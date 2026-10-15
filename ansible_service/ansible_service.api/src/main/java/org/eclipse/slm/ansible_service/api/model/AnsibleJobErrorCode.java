@@ -1,0 +1,14 @@
+package org.eclipse.slm.ansible_service.api.model;
+
+public enum AnsibleJobErrorCode {
+    RESOURCE_NOT_FOUND,
+    SECRET_ACCESS_DENIED,
+    REPO_CLONE_FAILED,
+    IMAGE_PULL_FAILED,
+    IMAGE_NOT_ALLOWED,
+    PLAYBOOK_FAILED,
+    TOKEN_ACCESS_NOT_SUPPORTED,
+    INVALID_REQUEST,
+    SERVICE_RESTARTED,
+    INTERNAL_ERROR
+}
