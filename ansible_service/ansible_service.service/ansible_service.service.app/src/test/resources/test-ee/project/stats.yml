@@ -1,0 +1,14 @@
+---
+- name: stats
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: say hello
+      ansible.builtin.debug:
+        msg: "hello {{ slm.job_id | default('none') }}"
+    - name: return result
+      ansible.builtin.set_stats:
+        data:
+          vm_ip: "10.0.0.42"
+        per_host: false
