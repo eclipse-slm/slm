@@ -1,0 +1,118 @@
+package org.eclipse.slm.ansible_service.service.app.persistence;
+
+import jakarta.persistence.*;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+
+@Entity
+@Table(name = "ansible_job", indexes = {
+        @Index(name = "idx_job_owner", columnList = "owner"),
+        @Index(name = "idx_job_status", columnList = "status")
+})
+public class AnsibleJobEntity {
+
+    @Id
+    private UUID id;
+
+    @Column(nullable = false)
+    private String owner;
+
+    private boolean systemJob;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AnsibleJobStatus status;
+
+    @Enumerated(EnumType.STRING)
+    private AnsibleJobErrorCode errorCode;
+
+    @Column(length = 4000)
+    private String errorMessage;
+
+    private String correlationType;
+    private String correlationId;
+
+    private UUID resourceId;
+    private String serviceName;
+
+    @Column(nullable = false, length = 1000)
+    private String repo;
+    @Column(nullable = false)
+    private String ref;
+    private String commitId;
+    @Column(nullable = false)
+    private String playbook;
+    @Column(nullable = false)
+    private String image;
+
+    /** JSON of the original AnsibleJobCreateRequest without secretVars. */
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    private String requestJson;
+
+    private String containerId;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+    private Instant startedAt;
+    private Instant finishedAt;
+
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    @Convert(converter = JsonMapConverter.class)
+    private Map<String, Object> artifactData;
+
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    @Convert(converter = JsonMapConverter.class)
+    private Map<String, Object> recap;
+
+    public UUID getId() { return id; }
+    public void setId(UUID id) { this.id = id; }
+    public String getOwner() { return owner; }
+    public void setOwner(String owner) { this.owner = owner; }
+    public boolean isSystemJob() { return systemJob; }
+    public void setSystemJob(boolean systemJob) { this.systemJob = systemJob; }
+    public AnsibleJobStatus getStatus() { return status; }
+    public void setStatus(AnsibleJobStatus status) { this.status = status; }
+    public AnsibleJobErrorCode getErrorCode() { return errorCode; }
+    public void setErrorCode(AnsibleJobErrorCode errorCode) { this.errorCode = errorCode; }
+    public String getErrorMessage() { return errorMessage; }
+    public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+    public String getCorrelationType() { return correlationType; }
+    public void setCorrelationType(String correlationType) { this.correlationType = correlationType; }
+    public String getCorrelationId() { return correlationId; }
+    public void setCorrelationId(String correlationId) { this.correlationId = correlationId; }
+    public UUID getResourceId() { return resourceId; }
+    public void setResourceId(UUID resourceId) { this.resourceId = resourceId; }
+    public String getServiceName() { return serviceName; }
+    public void setServiceName(String serviceName) { this.serviceName = serviceName; }
+    public String getRepo() { return repo; }
+    public void setRepo(String repo) { this.repo = repo; }
+    public String getRef() { return ref; }
+    public void setRef(String ref) { this.ref = ref; }
+    public String getCommitId() { return commitId; }
+    public void setCommitId(String commitId) { this.commitId = commitId; }
+    public String getPlaybook() { return playbook; }
+    public void setPlaybook(String playbook) { this.playbook = playbook; }
+    public String getImage() { return image; }
+    public void setImage(String image) { this.image = image; }
+    public String getRequestJson() { return requestJson; }
+    public void setRequestJson(String requestJson) { this.requestJson = requestJson; }
+    public String getContainerId() { return containerId; }
+    public void setContainerId(String containerId) { this.containerId = containerId; }
+    public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public Instant getStartedAt() { return startedAt; }
+    public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }
+    public Instant getFinishedAt() { return finishedAt; }
+    public void setFinishedAt(Instant finishedAt) { this.finishedAt = finishedAt; }
+    public Map<String, Object> getArtifactData() { return artifactData; }
+    public void setArtifactData(Map<String, Object> artifactData) { this.artifactData = artifactData; }
+    public Map<String, Object> getRecap() { return recap; }
+    public void setRecap(Map<String, Object> recap) { this.recap = recap; }
+}
