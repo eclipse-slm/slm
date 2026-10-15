@@ -2,8 +2,20 @@ package org.eclipse.slm.resource_management.common.execution_targets;
 
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessDTOReadMinimal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 
 /**
@@ -12,8 +24,16 @@ import java.util.function.Function;
  */
 public final class ExecutionTargetsSelector {
 
-    static final String KUBERNETES_CLUSTER_ADDRESS = "kubernetes-cluster";
+    private static final Logger LOG = LoggerFactory.getLogger(ExecutionTargetsSelector.class);
+
+    /** Suffix of the dummy address ClusterCreateFunctions assigns to cluster nodes/services ("&lt;capability&gt;-cluster"). */
+    static final String CLUSTER_ADDRESS_SUFFIX = "-cluster";
     static final String META_CONNECTION_TYPE = "connectionType";
+
+    /** Deterministic choice among several matching remote accesses: ConnectionType enum order, then remote access id. */
+    private static final Comparator<RemoteAccessDTOReadMinimal> REMOTE_ACCESS_ORDER =
+            Comparator.<RemoteAccessDTOReadMinimal>comparingInt(ra -> ra.getConnectionType().ordinal())
+                    .thenComparing(ra -> ra.getId().toString());
 
     private ExecutionTargetsSelector() {
     }
@@ -38,20 +58,26 @@ public final class ExecutionTargetsSelector {
         var hosts = new ArrayList<ExecutionTargetHostDTO>();
 
         for (var instance : instances) {
-            if (KUBERNETES_CLUSTER_ADDRESS.equals(instance.address())) {
+            if (isCluster(instance)) {
+                continue;
+            }
+            if (instance.address() == null || instance.address().isBlank()) {
+                LOG.warn("Skipping service instance '{}' on node '{}': no address", instance.serviceId(), instance.nodeId());
                 continue;
             }
             var metaConnectionType = normalize(instance.meta().get(META_CONNECTION_TYPE));
 
             if (metaConnectionType != null && requestedNonRemote.contains(metaConnectionType)) {
-                var groups = new ArrayList<>(instance.tags());
-                groups.add(metaConnectionType);
-                hosts.add(new ExecutionTargetHostDTO(instance.address(), instance.nodeId(), groups,
-                        metaConnectionType, instance.port(), null, null, true));
+                hosts.add(new ExecutionTargetHostDTO(instance.address(), instance.nodeId(),
+                        groups(instance.tags(), metaConnectionType), metaConnectionType, instance.port(), null, null, true));
                 continue;
             }
 
             if (!requestedRemote.isEmpty()) {
+                if (instance.nodeId() == null) {
+                    LOG.warn("Skipping service instance '{}': no node id to delegate to", instance.serviceId());
+                    continue;
+                }
                 firstMatchingRemoteAccess(remoteAccessesOfNode.apply(instance.nodeId()), requestedRemote)
                         .ifPresent(ra -> hosts.add(remoteHost(instance.address(), instance.nodeId(), instance.tags(), ra)));
             }
@@ -59,44 +85,62 @@ public final class ExecutionTargetsSelector {
         return hosts;
     }
 
+    /**
+     * Multi-host capabilities are registered by ClusterCreateFunctions as a dummy Consul node/service with
+     * node meta {@code resource_type=cluster} and the address {@code <capability>-cluster} (e.g.
+     * "kubernetes-cluster"). Such instances are no real hosts and are skipped. The explicit marker is
+     * preferred; the address suffix is a fallback for registries that do not expose it.
+     */
+    private static boolean isCluster(ServiceInstance instance) {
+        return instance.cluster()
+                || (instance.address() != null && instance.address().toLowerCase(Locale.ROOT).endsWith(CLUSTER_ADDRESS_SUFFIX));
+    }
+
     private static ExecutionTargetHostDTO remoteHost(String address, UUID resourceId, List<String> tags,
                                                      RemoteAccessDTOReadMinimal ra) {
         var type = normalize(ra.getConnectionType().name());
-        var groups = new ArrayList<>(tags);
-        groups.add(type);
-        return new ExecutionTargetHostDTO(address, resourceId, groups, type, ra.getConnectionPort(),
+        return new ExecutionTargetHostDTO(address, resourceId, groups(tags, type), type, ra.getConnectionPort(),
                 ra.getUsername(), ra.getCredentialId(), false);
+    }
+
+    private static List<String> groups(List<String> tags, String connectionType) {
+        var groups = new LinkedHashSet<>(tags);
+        groups.add(connectionType);
+        return List.copyOf(groups);
     }
 
     private static Optional<RemoteAccessDTOReadMinimal> firstMatchingRemoteAccess(
             List<RemoteAccessDTOReadMinimal> remoteAccesses, Set<String> requestedRemote) {
+        if (remoteAccesses == null) {
+            return Optional.empty();
+        }
         return remoteAccesses.stream()
+                .filter(Objects::nonNull)
+                .filter(ra -> ra.getConnectionType() != null)
                 .filter(ra -> requestedRemote.contains(normalize(ra.getConnectionType().name())))
-                .findFirst();
+                .min(REMOTE_ACCESS_ORDER);
     }
 
-    private static Set<String> remoteTypes(Set<String> requested) {
+    private static Set<String> remoteTypes(Collection<String> requested) {
+        return typesOf(requested, true);
+    }
+
+    private static Set<String> nonRemoteTypes(Collection<String> requested) {
+        return typesOf(requested, false);
+    }
+
+    private static Set<String> typesOf(Collection<String> requested, boolean remote) {
         var result = new HashSet<String>();
         for (var type : ConnectionType.values()) {
-            if (type.getRemoteAccess() && containsIgnoreCase(requested, type.name())) {
+            if (type.getRemoteAccess() == remote && containsIgnoreCase(requested, type.name())) {
                 result.add(normalize(type.name()));
             }
         }
         return result;
     }
 
-    private static Set<String> nonRemoteTypes(Set<String> requested) {
-        var result = new HashSet<String>();
-        for (var type : ConnectionType.values()) {
-            if (!type.getRemoteAccess() && containsIgnoreCase(requested, type.name())) {
-                result.add(normalize(type.name()));
-            }
-        }
-        return result;
-    }
-
-    private static boolean containsIgnoreCase(Set<String> values, String value) {
-        return values.stream().anyMatch(v -> v.equalsIgnoreCase(value));
+    private static boolean containsIgnoreCase(Collection<String> values, String value) {
+        return values.stream().filter(Objects::nonNull).anyMatch(v -> !v.isBlank() && v.strip().equalsIgnoreCase(value));
     }
 
     private static String normalize(String connectionType) {
