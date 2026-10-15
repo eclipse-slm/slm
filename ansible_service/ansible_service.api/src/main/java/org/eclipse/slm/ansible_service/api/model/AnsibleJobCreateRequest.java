@@ -11,4 +11,12 @@ public record AnsibleJobCreateRequest(
         Map<String, String> secretVars,
         JobCorrelation correlation
 ) {
+
+    @Override
+    public String toString() {
+        return "AnsibleJobCreateRequest[action=" + action + ", resourceId=" + resourceId
+                + ", serviceName=" + serviceName + ", vars=" + vars
+                + ", secretVars=" + (secretVars == null ? null : secretVars.keySet())
+                + ", correlation=" + correlation + "]";
+    }
 }

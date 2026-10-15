@@ -20,6 +20,11 @@
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>com.github.docker-java</groupId>
+            <artifactId>docker-java-transport-zerodep</artifactId>
+            <version>${docker-java.ansible-service.version}</version>
+        </dependency>
         <!-- Spring !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>

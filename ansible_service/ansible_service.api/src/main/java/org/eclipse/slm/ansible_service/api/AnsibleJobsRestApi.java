@@ -15,7 +15,7 @@ public interface AnsibleJobsRestApi {
     @Operation(summary = "Create and start an Ansible job (SLM services only)")
     ResponseEntity<AnsibleJobDTO> createJob(
             @Parameter(description = "Access token of the calling SLM service", required = true)
-            @RequestHeader(AnsibleJobsRestApiConfig.SERVICE_AUTHORIZATION_HEADER) String serviceAuthorization,
+            @RequestHeader(name = AnsibleJobsRestApiConfig.SERVICE_AUTHORIZATION_HEADER, required = false) String serviceAuthorization,
             @RequestBody AnsibleJobCreateRequest request);
 
     @RequestMapping(value = "", method = RequestMethod.GET)
