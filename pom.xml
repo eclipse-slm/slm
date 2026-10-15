@@ -16,6 +16,7 @@
         <module>service_management</module>
         <module>ui</module>
         <module>notification_service</module>
+        <module>ansible_service</module>
         <module>information_service</module>
         <module>catalog</module>
     </modules>
@@ -183,6 +184,8 @@
 
         <testcontainers.version>1.20.1</testcontainers.version>
         <testcontainers.keycloak.version>4.0.1</testcontainers.keycloak.version>
+        <docker-java.ansible-service.version>3.4.0</docker-java.ansible-service.version>
+        <commons-compress.version>1.27.1</commons-compress.version>
         <assertj.version>3.26.3</assertj.version>
         
         <docker.image.registry>ghcr.io/eclipse-slm</docker.image.registry>
