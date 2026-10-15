@@ -204,13 +204,23 @@ class ExecutionTargetsSelectorTest {
     }
 
     @Test
-    void instancesWithClusterDummyAddressAreSkipped() {
-        var instance = new ServiceInstance(UUID.randomUUID(), nodeA, "docker-swarm-cluster", 0, List.of(), Map.of());
+    void legacyKubernetesClusterAddressIsSkippedCaseInsensitive() {
+        var instance = new ServiceInstance(UUID.randomUUID(), nodeA, "Kubernetes-Cluster", 0, List.of(), Map.of());
 
         var hosts = ExecutionTargetsSelector.forServiceInstances(List.of(instance), Set.of("ssh"),
                 nodeId -> List.of(ssh(credA, "ubuntu", 22)));
 
         assertThat(hosts).isEmpty();
+    }
+
+    @Test
+    void hostNameEndingInClusterWithoutMarkerIsNotSkipped() {
+        var instance = new ServiceInstance(UUID.randomUUID(), nodeA, "db-cluster", 0, List.of(), Map.of());
+
+        var hosts = ExecutionTargetsSelector.forServiceInstances(List.of(instance), Set.of("ssh"),
+                nodeId -> List.of(ssh(credA, "ubuntu", 22)));
+
+        assertThat(hosts).extracting(ExecutionTargetHostDTO::name).containsExactly("db-cluster");
     }
 
     @Test

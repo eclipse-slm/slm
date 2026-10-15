@@ -26,8 +26,8 @@ public final class ExecutionTargetsSelector {
 
     private static final Logger LOG = LoggerFactory.getLogger(ExecutionTargetsSelector.class);
 
-    /** Suffix of the dummy address ClusterCreateFunctions assigns to cluster nodes/services ("&lt;capability&gt;-cluster"). */
-    static final String CLUSTER_ADDRESS_SUFFIX = "-cluster";
+    /** Legacy dummy address of Kubernetes cluster nodes/services registered by ClusterCreateFunctions. */
+    static final String LEGACY_KUBERNETES_CLUSTER_ADDRESS = "kubernetes-cluster";
     static final String META_CONNECTION_TYPE = "connectionType";
 
     /** Deterministic choice among several matching remote accesses: ConnectionType enum order, then remote access id. */
@@ -89,11 +89,11 @@ public final class ExecutionTargetsSelector {
      * Multi-host capabilities are registered by ClusterCreateFunctions as a dummy Consul node/service with
      * node meta {@code resource_type=cluster} and the address {@code <capability>-cluster} (e.g.
      * "kubernetes-cluster"). Such instances are no real hosts and are skipped. The explicit marker is
-     * preferred; the address suffix is a fallback for registries that do not expose it.
+     * authoritative; the only address-based fallback is an exact (case-insensitive) match on the legacy
+     * address "kubernetes-cluster". Real hosts whose name merely ends in "-cluster" are not skipped.
      */
     private static boolean isCluster(ServiceInstance instance) {
-        return instance.cluster()
-                || (instance.address() != null && instance.address().toLowerCase(Locale.ROOT).endsWith(CLUSTER_ADDRESS_SUFFIX));
+        return instance.cluster() || LEGACY_KUBERNETES_CLUSTER_ADDRESS.equalsIgnoreCase(instance.address());
     }
 
     private static ExecutionTargetHostDTO remoteHost(String address, UUID resourceId, List<String> tags,
