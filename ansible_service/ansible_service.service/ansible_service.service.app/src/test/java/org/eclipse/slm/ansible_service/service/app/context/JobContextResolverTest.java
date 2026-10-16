@@ -1,19 +1,31 @@
 package org.eclipse.slm.ansible_service.service.app.context;
 
+import feign.RetryableException;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetHost;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
+import org.eclipse.slm.common.credentials.exceptions.CredentialNotFoundException;
 import org.eclipse.slm.common.credentials.model.Credential;
 import org.eclipse.slm.common.credentials.model.CredentialDataKeyPair;
 import org.eclipse.slm.common.credentials.model.CredentialDataUsernamePassword;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
+import org.eclipse.slm.common.vault.client.exceptions.VaultPermissionDeniedException;
+import org.eclipse.slm.common.vault.client.exceptions.VaultRuntimeException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.UncheckedIOException;
+import java.net.ConnectException;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,6 +33,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class JobContextResolverTest {
+
+    private static final String LEAKY_HTTP = "POST http://rm/execution-targets HTTP/1.1\nAuthorization: Bearer secret-token\n";
+    private static final String LEAKY_VAULT = "X-Vault-Token: hvs.secret";
 
     private final UUID resourceId = UUID.randomUUID();
     private final UUID csId = UUID.randomUUID();
@@ -58,6 +73,50 @@ class JobContextResolverTest {
                 false, null, null);
         return new AnsibleJobCreateRequest(action, resourceId, serviceName, Map.of("a", 1), Map.of("pw", "p-3"), null);
     }
+
+    private static VaultSecretReader failingCredentials(Supplier<RuntimeException> error) {
+        return new VaultSecretReader() {
+            @Override
+            public Credential credential(UUID id) {
+                throw error.get();
+            }
+
+            @Override
+            public Optional<Map<String, String>> kv(String engine, String path) {
+                return Optional.empty();
+            }
+        };
+    }
+
+    private JobPreparationException failTargets(RuntimeException error) {
+        return failWith(request(List.of(), null), req -> { throw error; }, vault);
+    }
+
+    private static JobPreparationException failWith(AnsibleJobCreateRequest request,
+                                                    Function<ExecutionTargetsRequest, ExecutionTargets> lookup,
+                                                    VaultSecretReader reader) {
+        var thrown = new AtomicReference<Throwable>();
+        assertThatThrownBy(() -> new JobContextResolver().resolve(request, lookup, reader))
+                .isInstanceOf(JobPreparationException.class)
+                .satisfies(thrown::set);
+        return (JobPreparationException) thrown.get();
+    }
+
+    private static FeignResponseException feignError(int status) {
+        var e = mock(FeignResponseException.class);
+        when(e.getStatusCode()).thenReturn(status);
+        when(e.getMessage()).thenReturn("Error in method resolve: Status " + status + ", Request: " + LEAKY_HTTP);
+        return e;
+    }
+
+    private static RetryableException connectionError() {
+        var e = mock(RetryableException.class);
+        when(e.status()).thenReturn(-1);
+        when(e.getMessage()).thenReturn("Connection refused executing " + LEAKY_HTTP);
+        return e;
+    }
+
+    // ---------------------------------------------------------------- happy path
 
     @Test
     void resolvesHostsCredentialsAndSecrets() {
@@ -111,78 +170,13 @@ class JobContextResolverTest {
         assertThat(ctx.hosts().get(0).password()).isEqualTo("winpw");
     }
 
-    @Test
-    void missingSecretRefFailsWithSecretAccessDenied() {
-        assertThatThrownBy(() -> new JobContextResolver().resolve(
-                request(List.of(new NamedSecretRef("x", "registries", "missing")), null), req -> targets(keyCred), vault))
-                .isInstanceOfSatisfying(JobPreparationException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED));
-    }
-
-    @Test
-    void missingRepoCredentialFailsWithSecretAccessDenied() {
-        assertThatThrownBy(() -> new JobContextResolver().resolve(
-                request(List.of(), new VaultSecretRef("git", "missing")), req -> targets(keyCred), vault))
-                .isInstanceOfSatisfying(JobPreparationException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED));
-    }
-
-    @Test
-    void credentialErrorFailsWithSecretAccessDenied() {
-        assertThatThrownBy(() -> new JobContextResolver().resolve(request(List.of(), null), req -> targets(UUID.randomUUID()), vault))
-                .isInstanceOfSatisfying(JobPreparationException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED));
-    }
-
-    @Test
-    void targetLookupErrorFailsWithResourceNotFound() {
-        assertThatThrownBy(() -> new JobContextResolver().resolve(request(List.of(), null),
-                req -> { throw new RuntimeException("404"); }, vault))
-                .isInstanceOfSatisfying(JobPreparationException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.RESOURCE_NOT_FOUND));
-    }
-
-    private static FeignResponseException feignError(int status) {
-        var e = mock(FeignResponseException.class);
-        when(e.getStatusCode()).thenReturn(status);
-        return e;
-    }
-
     @ParameterizedTest
-    @ValueSource(ints = {400, 422})
-    void targetLookupBadRequestFailsWithInvalidRequest(int status) {
-        var error = feignError(status);
-        assertThatThrownBy(() -> new JobContextResolver().resolve(request(List.of(), null),
-                req -> { throw error; }, vault))
-                .isInstanceOfSatisfying(JobPreparationException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST));
-    }
-
-    @Test
-    void wrappedFeignBadRequestFailsWithInvalidRequest() {
-        var error = new IllegalStateException("wrapped", feignError(422));
-        assertThatThrownBy(() -> new JobContextResolver().resolve(request(List.of(), null),
-                req -> { throw error; }, vault))
-                .isInstanceOfSatisfying(JobPreparationException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST));
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {401, 403, 404, 500})
-    void targetLookupOtherFeignStatusFailsWithResourceNotFound(int status) {
-        var error = feignError(status);
-        assertThatThrownBy(() -> new JobContextResolver().resolve(request(List.of(), null),
-                req -> { throw error; }, vault))
-                .isInstanceOfSatisfying(JobPreparationException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.RESOURCE_NOT_FOUND));
-    }
-
-    @Test
-    void errorMessagesDoNotContainSecrets() {
-        var vaultLeakingErrors = new VaultSecretReader() {
+    @ValueSource(strings = {"", "  "})
+    void usernamePasswordCredentialWithBlankUsernameFallsBackToResourceManagementUsername(String username) {
+        var reader = new VaultSecretReader() {
             @Override
             public Credential credential(UUID id) {
-                throw new RuntimeException("token=SECRET-TOKEN");
+                return new Credential(id, "p", List.of(), new CredentialDataUsernamePassword(username, "winpw"));
             }
 
             @Override
@@ -190,10 +184,36 @@ class JobContextResolverTest {
                 return Optional.empty();
             }
         };
-        assertThatThrownBy(() -> new JobContextResolver().resolve(request(List.of(), null), req -> targets(keyCred),
-                vaultLeakingErrors))
-                .isInstanceOf(JobPreparationException.class)
-                .message().doesNotContain("SECRET-TOKEN");
+        var ctx = new JobContextResolver().resolve(request(List.of(), null), req -> targets(pwCred), reader);
+
+        assertThat(ctx.hosts().get(0).username()).isEqualTo("ubuntu");
+        assertThat(ctx.hosts().get(0).password()).isEqualTo("winpw");
+    }
+
+    @Test
+    void usernamePasswordCredentialWithNullUsernameFallsBackToResourceManagementUsername() {
+        // Kotlin declares username non-null, but Vault/Jackson can still deliver null at runtime.
+        var data = mock(CredentialDataUsernamePassword.class);
+        when(data.getUsername()).thenReturn(null);
+        when(data.getPassword()).thenReturn("winpw");
+        var credential = mock(Credential.class);
+        when(credential.getData()).thenReturn(data);
+        var reader = new VaultSecretReader() {
+            @Override
+            public Credential credential(UUID id) {
+                return credential;
+            }
+
+            @Override
+            public Optional<Map<String, String>> kv(String engine, String path) {
+                return Optional.empty();
+            }
+        };
+
+        var ctx = new JobContextResolver().resolve(request(List.of(), null), req -> targets(pwCred), reader);
+
+        assertThat(ctx.hosts().get(0).username()).isEqualTo("ubuntu");
+        assertThat(ctx.hosts().get(0).password()).isEqualTo("winpw");
     }
 
     @Test
@@ -204,5 +224,241 @@ class JobContextResolverTest {
 
         assertThat(ctx.hosts()).isEmpty();
         assertThat(ctx.vars()).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- vault errors
+
+    @Test
+    void missingSecretRefFailsWithSecretAccessDenied() {
+        var e = failWith(request(List.of(new NamedSecretRef("x", "registries", "missing")), null), req -> targets(keyCred), vault);
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED);
+    }
+
+    @Test
+    void missingRepoCredentialFailsWithSecretAccessDenied() {
+        var e = failWith(request(List.of(), new VaultSecretRef("git", "missing")), req -> targets(keyCred), vault);
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED);
+    }
+
+    @Test
+    void credentialErrorFailsWithSecretAccessDenied() {
+        var e = failWith(request(List.of(), null), req -> targets(UUID.randomUUID()), vault);
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED);
+    }
+
+    static Stream<Arguments> vaultErrors() {
+        return Stream.of(
+                Arguments.of("credential not found", (Supplier<RuntimeException>) () -> new CredentialNotFoundException(UUID.randomUUID()),
+                        AnsibleJobErrorCode.SECRET_ACCESS_DENIED),
+                Arguments.of("403 permission denied", (Supplier<RuntimeException>) () ->
+                        new VaultPermissionDeniedException("Permission denied calling Vault: " + LEAKY_VAULT, feignError(403)),
+                        AnsibleJobErrorCode.SECRET_ACCESS_DENIED),
+                Arguments.of("400 from vault", (Supplier<RuntimeException>) () ->
+                        new VaultRuntimeException("Error " + LEAKY_VAULT, feignError(400)),
+                        AnsibleJobErrorCode.SECRET_ACCESS_DENIED),
+                Arguments.of("503 sealed", (Supplier<RuntimeException>) () ->
+                        new VaultRuntimeException("Error " + LEAKY_VAULT, feignError(503)),
+                        AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE),
+                Arguments.of("500 directly", (Supplier<RuntimeException>) () -> feignError(500),
+                        AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE),
+                Arguments.of("connection refused", (Supplier<RuntimeException>) JobContextResolverTest::connectionError,
+                        AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE),
+                Arguments.of("io error", (Supplier<RuntimeException>) () ->
+                        new UncheckedIOException(new ConnectException("Connection refused")),
+                        AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("vaultErrors")
+    void vaultCredentialErrorsAreClassified(String name, Supplier<RuntimeException> error, AnsibleJobErrorCode expected) {
+        var e = failWith(request(List.of(), null), req -> targets(keyCred), failingCredentials(error));
+        assertThat(e.getErrorCode()).isEqualTo(expected);
+    }
+
+    @Test
+    void vaultKvConnectionFailureFailsWithDependencyUnavailable() {
+        var reader = new VaultSecretReader() {
+            @Override
+            public Credential credential(UUID id) {
+                return vault.credential(id);
+            }
+
+            @Override
+            public Optional<Map<String, String>> kv(String engine, String path) {
+                throw new VaultRuntimeException("Error " + LEAKY_VAULT, feignError(502));
+            }
+        };
+        var e = failWith(request(List.of(), null), req -> targets(keyCred), reader);
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+
+    // ---------------------------------------------------------------- targets lookup errors
+
+    @Test
+    void targetLookup404FailsWithResourceNotFound() {
+        assertThat(failTargets(feignError(404)).getErrorCode()).isEqualTo(AnsibleJobErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {400, 422})
+    void targetLookupBadRequestFailsWithInvalidRequest(int status) {
+        assertThat(failTargets(feignError(status)).getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void wrappedFeignBadRequestFailsWithInvalidRequest() {
+        var e = failTargets(new IllegalStateException("wrapped", feignError(422)));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    void targetLookupUnauthorizedFailsWithAuthorizationFailed(int status) {
+        var e = failTargets(feignError(status));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.AUTHORIZATION_FAILED);
+        assertThat(e.getMessage()).startsWith(
+                "Resource management rejected the job's authorization (token may have expired before execution)");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {500, 502, 503, 409})
+    void targetLookupServerErrorFailsWithDependencyUnavailable(int status) {
+        var e = failTargets(feignError(status));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+        assertThat(e.getMessage()).contains("HTTP " + status);
+    }
+
+    @Test
+    void targetLookupConnectionFailureFailsWithDependencyUnavailable() {
+        var e = failTargets(connectionError());
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+
+    @Test
+    void targetLookupIoFailureFailsWithDependencyUnavailable() {
+        var e = failTargets(new UncheckedIOException(new ConnectException("Connection refused")));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+        assertThat(e.getMessage()).contains("UncheckedIOException");
+    }
+
+    @Test
+    void targetLookupWithoutServiceInstanceFailsWithDependencyUnavailable() {
+        var e = failTargets(new IllegalStateException("No service instance 'resource-management' found"));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+        assertThat(e.getMessage()).contains("IllegalStateException");
+    }
+
+    @Test
+    void targetLookupUnexpectedErrorFailsWithDependencyUnavailable() {
+        var e = failTargets(new RuntimeException("boom"));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+
+    // ---------------------------------------------------------------- confused deputy guard
+
+    static Stream<Arguments> blockedSecretRefs() {
+        return Stream.of(
+                Arguments.of("credentials", "some-id"),
+                Arguments.of(" credentials/ ", "some-id"),
+                Arguments.of("/Credentials", "some-id"),
+                Arguments.of("git", "../credentials/data/some-id"),
+                Arguments.of("git/../credentials", "some-id"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("blockedSecretRefs")
+    void secretRefToBlockedEngineFailsWithInvalidRequest(String engine, String path) {
+        var vaultTouched = new AtomicBoolean();
+        var e = failWith(request(List.of(new NamedSecretRef("x", engine, path)), null),
+                req -> { throw new AssertionError("targets must not be resolved"); }, touching(vaultTouched));
+
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+        assertThat(vaultTouched).isFalse();
+    }
+
+    @ParameterizedTest
+    @MethodSource("blockedSecretRefs")
+    void repoCredentialRefToBlockedEngineFailsWithInvalidRequest(String engine, String path) {
+        var vaultTouched = new AtomicBoolean();
+        var e = failWith(request(List.of(), new VaultSecretRef(engine, path)),
+                req -> { throw new AssertionError("targets must not be resolved"); }, touching(vaultTouched));
+
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+        assertThat(vaultTouched).isFalse();
+    }
+
+    @Test
+    void blockedEnginesContainCredentialsEngine() {
+        assertThat(JobContextResolver.BLOCKED_SECRET_ENGINES).contains("credentials");
+    }
+
+    private static VaultSecretReader touching(AtomicBoolean touched) {
+        return new VaultSecretReader() {
+            @Override
+            public Credential credential(UUID id) {
+                touched.set(true);
+                throw new AssertionError("vault must not be called");
+            }
+
+            @Override
+            public Optional<Map<String, String>> kv(String engine, String path) {
+                touched.set(true);
+                throw new AssertionError("vault must not be called");
+            }
+        };
+    }
+
+    // ---------------------------------------------------------------- no secrets in exceptions
+
+    private static void assertNoSecretsAnywhere(Throwable error) {
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        var queue = new ArrayDeque<Throwable>(List.of(error));
+        while (!queue.isEmpty()) {
+            var t = queue.poll();
+            if (!seen.add(t)) continue;
+            var text = t + " " + t.getMessage() + " " + t.getLocalizedMessage();
+            assertThat(text).doesNotContain("secret-token").doesNotContain("Bearer").doesNotContain("hvs.secret");
+            if (t.getCause() != null) queue.add(t.getCause());
+            queue.addAll(Arrays.asList(t.getSuppressed()));
+        }
+        assertThat(error.getCause()).isNull();
+        assertThat(error.getSuppressed()).isEmpty();
+    }
+
+    static Stream<Arguments> leakyTargetErrors() {
+        return Stream.of(
+                Arguments.of(400), Arguments.of(401), Arguments.of(403), Arguments.of(404), Arguments.of(422),
+                Arguments.of(500));
+    }
+
+    @ParameterizedTest
+    @MethodSource("leakyTargetErrors")
+    void targetLookupErrorsDoNotCarrySecrets(int status) {
+        var leaky = new IllegalStateException("wrapped " + LEAKY_HTTP, feignError(status));
+        leaky.addSuppressed(new RuntimeException(LEAKY_VAULT));
+        assertNoSecretsAnywhere(failTargets(leaky));
+    }
+
+    @Test
+    void targetLookupConnectionErrorsDoNotCarrySecrets() {
+        assertNoSecretsAnywhere(failTargets(connectionError()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("vaultErrors")
+    void vaultErrorsDoNotCarrySecrets(String name, Supplier<RuntimeException> error, AnsibleJobErrorCode expected) {
+        Supplier<RuntimeException> leaky = () -> {
+            var e = error.get();
+            e.addSuppressed(new VaultRuntimeException("suppressed " + LEAKY_VAULT, feignError(500)));
+            return e;
+        };
+        assertNoSecretsAnywhere(failWith(request(List.of(), null), req -> targets(keyCred), failingCredentials(leaky)));
+    }
+
+    @Test
+    void vaultErrorWithSecretInMessageDoesNotLeak() {
+        var e = failWith(request(List.of(), null), req -> targets(keyCred),
+                failingCredentials(() -> new RuntimeException("token=Bearer secret-token " + LEAKY_VAULT)));
+        assertNoSecretsAnywhere(e);
     }
 }

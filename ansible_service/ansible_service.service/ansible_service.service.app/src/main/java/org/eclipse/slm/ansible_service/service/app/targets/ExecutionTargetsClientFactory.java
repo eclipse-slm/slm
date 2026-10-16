@@ -26,14 +26,18 @@ public class ExecutionTargetsClientFactory {
     }
 
     public ExecutionTargetsApi create(String bearerToken) {
+        return new Client(baseUrl(), this.messageConverters, bearerToken).api;
+    }
+
+    /** Base URL of the resources API of a resource management instance chosen by the load balancer. */
+    String baseUrl() {
         var instance = this.loadBalancerClient.choose(RESOURCE_MANAGEMENT_SERVICE);
         if (instance == null) {
             throw new IllegalStateException("No service instance '" + RESOURCE_MANAGEMENT_SERVICE + "' found");
         }
         var metadata = instance.getMetadata();
         var contextPath = metadata == null ? DEFAULT_CONTEXT_PATH : metadata.getOrDefault("contextPath", DEFAULT_CONTEXT_PATH);
-        var baseUrl = instance.getUri().toString() + contextPath + RESOURCES_PATH;
-        return new Client(baseUrl, this.messageConverters, bearerToken).api;
+        return instance.getUri().toString() + contextPath + RESOURCES_PATH;
     }
 
     private static class Client extends AbstractApiClient {

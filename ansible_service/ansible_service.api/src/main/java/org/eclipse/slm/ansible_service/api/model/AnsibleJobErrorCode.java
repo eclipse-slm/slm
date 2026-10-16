@@ -9,6 +9,10 @@ public enum AnsibleJobErrorCode {
     PLAYBOOK_FAILED,
     TOKEN_ACCESS_NOT_SUPPORTED,
     INVALID_REQUEST,
+    /** A downstream service rejected the job's token (e.g. it expired before the job was executed). */
+    AUTHORIZATION_FAILED,
+    /** A downstream service (resource management, Vault) was unreachable or failed with a server error. */
+    DEPENDENCY_UNAVAILABLE,
     SERVICE_RESTARTED,
     INTERNAL_ERROR
 }
