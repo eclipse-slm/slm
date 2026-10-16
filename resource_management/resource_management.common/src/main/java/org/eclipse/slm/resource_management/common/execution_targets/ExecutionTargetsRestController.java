@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.common.execution_targets;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.eclipse.slm.common.restclient.feign.FeignResponseException;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +11,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
 
 @RestController
 @RequestMapping(ExecutionTargetsRestApiConfig.BASE_PATH)
@@ -40,8 +44,22 @@ public class ExecutionTargetsRestController implements ExecutionTargetsRestApi {
                  | ResourceWithoutAddressException e) {
             throw e;
         } catch (RuntimeException e) {
-            LOG.error("Failed to resolve execution targets for {}", request, e);
+            // never log the exception or its message: Feign/Consul exceptions can carry the request headers
+            // (Authorization) and response bodies
+            LOG.error("Failed to resolve execution targets for resource {} ({}{})", request.resourceId(),
+                    e.getClass().getSimpleName(), httpStatus(e));
             throw e;
         }
+    }
+
+    /** ", HTTP <status>" of the first {@link FeignResponseException} in the cause chain, otherwise empty. */
+    private static String httpStatus(Throwable e) {
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        for (var t = e; t != null && seen.add(t); t = t.getCause()) {
+            if (t instanceof FeignResponseException feign) {
+                return ", HTTP " + feign.getStatusCode();
+            }
+        }
+        return "";
     }
 }
