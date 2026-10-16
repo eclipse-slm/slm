@@ -28,7 +28,8 @@ public class PrivateDataDirBuilder {
             }
         });
         dirs.forEach(d -> bundle.directory("project/" + d, 0555));
-        repo.files().forEach((path, content) -> bundle.file("project/" + path, content, 0444));
+        repo.files().forEach((path, content) ->
+                bundle.file("project/" + path, content, repo.executables().contains(path) ? 0555 : 0444));
 
         bundle.directory("inventory", 0755);
         bundle.directory("inventory/host_vars", 0700);

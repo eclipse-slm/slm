@@ -65,4 +65,42 @@ class ExtraVarsBuilderTest {
         var slm = (Map<String, Object>) new ObjectMapper().readValue(bundle.text("env/extravars"), Map.class).get("slm");
         assertThat(slm).doesNotContainKeys("service_name", "capability_service_id");
     }
+
+    @Test
+    void rejectsAnsiblePrefixedAndMagicVariableNames() {
+        for (var name : List.of("ansible_host", "ansible_become_pass", "ansible_ssh_common_args", "hostvars", "groups",
+                "group_names", "inventory_hostname", "inventory_hostname_short", "inventory_dir", "inventory_file",
+                "playbook_dir", "role_path", "omit", "environment", "vars")) {
+            assertThatThrownBy(() -> new ExtraVarsBuilder().write(jobId, context(Map.of(name, "x")), new WorkspaceBundle()))
+                    .as(name).isInstanceOf(IllegalArgumentException.class).hasMessageContaining(name);
+        }
+    }
+
+    @Test
+    void allowsOrdinaryNamesThatOnlyResembleReservedOnes() {
+        new ExtraVarsBuilder().write(jobId, context(Map.of("my_ansible_x", 1, "groups_extra", 2, "hostvars_x", 3)),
+                new WorkspaceBundle());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void keepsJsonTypes() throws Exception {
+        var vars = new java.util.LinkedHashMap<String, Object>();
+        vars.put("count", 3);
+        vars.put("ratio", 1.5);
+        vars.put("enabled", true);
+        vars.put("ports", List.of(80, 443));
+        vars.put("nested", Map.of("a", Map.of("b", List.of("x", false))));
+        vars.put("nothing", null);
+        var bundle = new WorkspaceBundle();
+        new ExtraVarsBuilder().write(jobId, context(vars), bundle);
+
+        var extravars = new ObjectMapper().readValue(bundle.text("env/extravars"), Map.class);
+        assertThat(extravars.get("count")).isEqualTo(3);
+        assertThat(extravars.get("ratio")).isEqualTo(1.5);
+        assertThat(extravars.get("enabled")).isEqualTo(true);
+        assertThat(extravars.get("ports")).isEqualTo(List.of(80, 443));
+        assertThat(extravars.get("nested")).isEqualTo(Map.of("a", Map.of("b", List.of("x", false))));
+        assertThat(extravars).containsEntry("nothing", null);
+    }
 }

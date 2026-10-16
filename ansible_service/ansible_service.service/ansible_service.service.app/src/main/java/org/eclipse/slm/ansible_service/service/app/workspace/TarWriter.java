@@ -16,6 +16,8 @@ public final class TarWriter {
         var out = new ByteArrayOutputStream();
         try (var tar = new TarArchiveOutputStream(out)) {
             tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
+            // OpenShift-style uids (e.g. 1000680000) exceed the 7-digit octal ustar field
+            tar.setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX);
             putDirectory(tar, "runner/", 0755, uid, gid);
             for (var e : bundle.entries().entrySet()) {
                 var entry = e.getValue();
@@ -24,7 +26,7 @@ public final class TarWriter {
                 } else {
                     var te = new TarArchiveEntry("runner/" + e.getKey());
                     te.setSize(entry.content().length);
-                    te.setMode(TarArchiveEntry.DEFAULT_FILE_MODE & ~07777 | entry.mode());
+                    te.setMode(TarArchiveEntry.DEFAULT_FILE_MODE & ~07777 | (entry.mode() & 07777));
                     te.setUserId(uid);
                     te.setGroupId(gid);
                     tar.putArchiveEntry(te);
@@ -41,7 +43,7 @@ public final class TarWriter {
 
     private static void putDirectory(TarArchiveOutputStream tar, String name, int mode, int uid, int gid) throws IOException {
         var te = new TarArchiveEntry(name);
-        te.setMode(TarArchiveEntry.DEFAULT_DIR_MODE & ~07777 | mode);
+        te.setMode(TarArchiveEntry.DEFAULT_DIR_MODE & ~07777 | (mode & 07777));
         te.setUserId(uid);
         te.setGroupId(gid);
         tar.putArchiveEntry(te);

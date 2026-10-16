@@ -7,10 +7,19 @@ import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.UUID;
 
-/** Writes env/extravars (JSON is valid YAML for ansible-runner). */
+/**
+ * Writes env/extravars (JSON is valid YAML for ansible-runner). Caller variables must not use the reserved
+ * names {@code slm}/{@code slm_secrets}, names starting with {@code ansible_} (connection/become settings,
+ * extravars have the highest precedence) or Ansible magic variables.
+ */
 public class ExtraVarsBuilder {
 
     static final Set<String> RESERVED = Set.of("slm", "slm_secrets");
+
+    /** Ansible magic / special variables a caller must not override via extravars. */
+    static final Set<String> ANSIBLE_MAGIC = Set.of("hostvars", "groups", "group_names", "inventory_hostname",
+            "inventory_hostname_short", "inventory_dir", "inventory_file", "playbook_dir", "role_path", "omit",
+            "environment", "vars");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -18,6 +27,9 @@ public class ExtraVarsBuilder {
         for (var key : context.vars().keySet()) {
             if (RESERVED.contains(key)) {
                 throw new IllegalArgumentException("Variable name '" + key + "' is reserved");
+            }
+            if (key.startsWith("ansible_") || ANSIBLE_MAGIC.contains(key)) {
+                throw new IllegalArgumentException("Variable name '" + key + "' is reserved by Ansible");
             }
         }
 
