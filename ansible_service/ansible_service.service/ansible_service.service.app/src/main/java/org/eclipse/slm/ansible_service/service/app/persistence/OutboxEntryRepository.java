@@ -7,4 +7,7 @@ import java.util.List;
 public interface OutboxEntryRepository extends JpaRepository<OutboxEntryEntity, Long> {
 
     List<OutboxEntryEntity> findTop100BySentAtIsNullOrderByIdAsc();
+
+    @org.springframework.transaction.annotation.Transactional
+    long deleteBySentAtBefore(java.time.Instant threshold);
 }
