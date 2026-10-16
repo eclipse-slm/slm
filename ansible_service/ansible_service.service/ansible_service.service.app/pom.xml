@@ -20,11 +20,6 @@
     </properties>
 
     <dependencies>
-        <dependency>
-            <groupId>com.github.docker-java</groupId>
-            <artifactId>docker-java-transport-zerodep</artifactId>
-            <version>${docker-java.ansible-service.version}</version>
-        </dependency>
         <!-- Spring !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -53,9 +48,11 @@
             <artifactId>docker-java-core</artifactId>
             <version>${docker-java.ansible-service.version}</version>
         </dependency>
+        <!-- Zerodep transport (shaded httpclient5): the httpclient5 5.6 managed by the root pom breaks the unix-socket
+             support of docker-java 3.4.0's httpclient5 transport !-->
         <dependency>
             <groupId>com.github.docker-java</groupId>
-            <artifactId>docker-java-transport-httpclient5</artifactId>
+            <artifactId>docker-java-transport-zerodep</artifactId>
             <version>${docker-java.ansible-service.version}</version>
         </dependency>
         <dependency>

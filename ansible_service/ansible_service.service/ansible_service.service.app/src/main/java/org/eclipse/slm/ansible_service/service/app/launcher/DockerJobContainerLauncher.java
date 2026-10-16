@@ -5,9 +5,13 @@ import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.PullImageResultCallback;
 import com.github.dockerjava.api.command.WaitContainerResultCallback;
 import com.github.dockerjava.api.exception.NotFoundException;
+import com.github.dockerjava.api.exception.NotModifiedException;
+import com.github.dockerjava.api.model.Capability;
+import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.StreamType;
+import org.eclipse.slm.ansible_service.service.app.launcher.FollowingLogStream.ContainerStatus;
 import org.eclipse.slm.ansible_service.service.app.workspace.TarWriter;
 import org.eclipse.slm.ansible_service.service.app.workspace.WorkspaceBundle;
 import org.slf4j.Logger;
@@ -20,6 +24,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +39,10 @@ import java.util.function.Consumer;
  * Runs jobs as containers on a Docker engine. The workspace is copied into the container as a tar archive before it
  * is started, so no filesystem has to be shared with the engine.
  *
+ * <p>Job containers drop all capabilities, may not gain privileges, have no swap and a limited number of processes.
+ * Their logs are not rotated: a re-attach (and a re-opened log stream, see {@link FollowingLogStream}) replays the
+ * complete output.
+ *
  * <p>Implements the contracts of {@link JobContainerLauncher}, {@link JobHandle} and {@link JobListener}.
  */
 public class DockerJobContainerLauncher implements JobContainerLauncher {
@@ -43,13 +52,16 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
     public static final String LABEL_JOB_ID = "slm.job-id";
     static final String LABEL_DEADLINE = "slm.job-deadline";
     static final int STOP_GRACE_SECONDS = 10;
+    static final long PIDS_LIMIT = 512L;
     /** Maximum length of a single output line; longer lines are truncated. */
     static final int MAX_LINE_BYTES = 8 * 1024 * 1024;
     /** How long {@link JobHandle#await()} waits for the log stream to drain after the container exited. */
     static final Duration LOG_DRAIN_COMPLETED = Duration.ofSeconds(60);
     /** How long {@link JobHandle#await()} waits for the log stream to drain after a timeout or cancel. */
     static final Duration LOG_DRAIN_ABORTED = Duration.ofSeconds(30);
+    private static final Duration LOG_REOPEN_BACKOFF = Duration.ofMillis(250);
     private static final Duration WAIT_RETRY_DELAY = Duration.ofSeconds(1);
+    private static final Duration MAX_WAIT_RETRY_DELAY = Duration.ofSeconds(10);
 
     private final DockerClient docker;
     private final RunnerEventParser parser;
@@ -59,14 +71,23 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         this.parser = parser;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>An image reference without tag and digest is pulled as {@code :latest} (the Docker API would otherwise pull
+     * all tags of the repository).
+     */
     @Override
     public void ensureImage(String image) {
         try {
             this.docker.inspectImageCmd(image).exec();
         } catch (NotFoundException e) {
             try {
-                var pulled = this.docker.pullImageCmd(image).exec(new PullImageResultCallback())
-                        .awaitCompletion(15, TimeUnit.MINUTES);
+                var pull = this.docker.pullImageCmd(image);
+                if (!hasTagOrDigest(image)) {
+                    pull = pull.withTag("latest");
+                }
+                var pulled = pull.exec(new PullImageResultCallback()).awaitCompletion(15, TimeUnit.MINUTES);
                 if (!pulled) {
                     throw new IllegalStateException("Timed out pulling " + image);
                 }
@@ -77,14 +98,29 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         }
     }
 
+    /**
+     * @return whether the image reference names a tag or digest; a {@code :} before the last {@code /} belongs to a
+     * registry port (e.g. {@code host:5000/img})
+     */
+    static boolean hasTagOrDigest(String image) {
+        if (image.indexOf('@') >= 0) {
+            return true;
+        }
+        return image.indexOf(':', image.lastIndexOf('/') + 1) >= 0;
+    }
+
     @Override
     public JobHandle start(UUID jobId, WorkspaceBundle bundle, ContainerSpec spec, JobListener listener) {
         var deadline = Instant.now().plus(spec.timeout());
+        var memoryBytes = spec.memoryMb() * 1024 * 1024;
         var hostConfig = HostConfig.newHostConfig()
                 .withNetworkMode(spec.network())
                 .withSecurityOpts(List.of("no-new-privileges"))
+                .withCapDrop(Capability.ALL)
+                .withPidsLimit(PIDS_LIMIT)
                 .withTmpFs(Map.of("/tmp", "rw,size=256m"))
-                .withMemory(spec.memoryMb() * 1024 * 1024)
+                .withMemory(memoryBytes)
+                .withMemorySwap(memoryBytes) // same as memory: no swap
                 .withNanoCPUs((long) (spec.cpus() * 1_000_000_000L));
         var env = spec.env().entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList();
 
@@ -116,8 +152,9 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
     /**
      * {@inheritDoc}
      *
-     * <p>Docker API failures (e.g. the engine is unreachable) are propagated; {@link Optional#empty()} is returned
-     * only if no container carries the job's label.
+     * <p>Docker API failures (e.g. the engine is unreachable) are propagated. {@link Optional#empty()} is returned if
+     * no container carries the job's label, or if the container was created but never started (it is removed). If
+     * several containers carry the label, the newest one is used.
      */
     @Override
     public Optional<JobHandle> reattach(UUID jobId, int lastCounter, JobListener listener) {
@@ -128,56 +165,61 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         if (containers.isEmpty()) {
             return Optional.empty();
         }
-        var container = containers.get(0);
+        if (containers.size() > 1) {
+            LOG.warn("{} containers carry the label of job {}; re-attaching to the newest", containers.size(), jobId);
+        }
+        var container = containers.stream()
+                .max(Comparator.comparingLong(c -> c.getCreated() == null ? Long.MIN_VALUE : c.getCreated()))
+                .orElseThrow();
+        if ("created".equalsIgnoreCase(container.getState())) {
+            LOG.info("Container {} of job {} was never started; removing it", container.getId(), jobId);
+            try {
+                this.docker.removeContainerCmd(container.getId()).withForce(true).exec();
+            } catch (NotFoundException e) {
+                LOG.debug("Container {} is already gone", container.getId());
+            }
+            return Optional.empty();
+        }
+        return Optional.of(attach(container.getId(), deadlineOf(jobId, container), lastCounter, listener));
+    }
+
+    private static Instant deadlineOf(UUID jobId, Container container) {
         var deadlineLabel = container.getLabels() == null ? null : container.getLabels().get(LABEL_DEADLINE);
         if (deadlineLabel == null) {
             throw new IllegalStateException("Container " + container.getId() + " of job " + jobId
                     + " has no " + LABEL_DEADLINE + " label");
         }
-        return Optional.of(attach(container.getId(), Instant.parse(deadlineLabel), lastCounter, listener));
+        return Instant.parse(deadlineLabel);
     }
 
     private JobHandle attach(String containerId, Instant deadline, int lastCounter, JobListener listener) {
-        var logCallback = this.docker.logContainerCmd(containerId)
-                .withStdOut(true).withStdErr(true).withFollowStream(true)
-                .exec(new LineCallback(line -> dispatch(containerId, line, lastCounter, listener), MAX_LINE_BYTES));
-        return new DockerJobHandle(containerId, deadline, logCallback);
+        var logs = new FollowingLogStream(containerId,
+                callback -> this.docker.logContainerCmd(containerId)
+                        .withStdOut(true).withStdErr(true).withFollowStream(true)
+                        .exec(callback),
+                () -> containerStatus(containerId),
+                deadline, this.parser, lastCounter, listener, MAX_LINE_BYTES, LOG_REOPEN_BACKOFF);
+        logs.start();
+        return new DockerJobHandle(containerId, deadline, logs);
     }
 
-    /** Parses a line and notifies the listener; listener and parser failures are logged and swallowed. */
-    private void dispatch(String containerId, String line, int lastCounter, JobListener listener) {
-        Optional<RunnerEvent> event;
+    private ContainerStatus containerStatus(String containerId) {
         try {
-            event = this.parser.parseLine(line);
-        } catch (RuntimeException e) {
-            warn("Parsing output", containerId, e);
-            event = Optional.empty();
-        }
-        if (event.isPresent()) {
-            var ev = event.get();
-            if (ev.counter() > lastCounter) {
-                if (ev.stdout() != null && !ev.stdout().isEmpty()) {
-                    notify(containerId, () -> listener.onLogLine(ev.stdout()));
-                }
-                notify(containerId, () -> listener.onEvent(ev));
+            var state = this.docker.inspectContainerCmd(containerId).exec().getState();
+            if (state == null || state.getRunning() == null) {
+                return ContainerStatus.UNKNOWN;
             }
-        } else if (lastCounter == 0) {
-            notify(containerId, () -> listener.onLogLine(line));
+            return state.getRunning() ? ContainerStatus.RUNNING : ContainerStatus.EXITED;
+        } catch (NotFoundException e) {
+            return ContainerStatus.GONE;
         }
     }
 
-    private static void notify(String containerId, Runnable callback) {
-        try {
-            callback.run();
-        } catch (RuntimeException e) {
-            warn("Listener", containerId, e);
+    /** The container was removed (e.g. externally) before its exit code could be read. */
+    private static final class ContainerGoneException extends Exception {
+        ContainerGoneException(Throwable cause) {
+            super(cause);
         }
-    }
-
-    /** Logs a failure without the output line it occurred on (which may contain sensitive data). */
-    private static void warn(String what, String containerId, Throwable e) {
-        LOG.warn("{} of container {} failed with {}; continuing", what, containerId, e.getClass().getName());
-        LOG.debug("{} of container {} failed", what, containerId, e);
     }
 
     private final class DockerJobHandle implements JobHandle {
@@ -186,14 +228,15 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
 
         private final String containerId;
         private final Instant deadline;
-        private final LineCallback logCallback;
+        private final FollowingLogStream logs;
         private final AtomicReference<State> state = new AtomicReference<>(State.RUNNING);
         private final AtomicBoolean awaited = new AtomicBoolean();
+        private int dockerFailures;
 
-        DockerJobHandle(String containerId, Instant deadline, LineCallback logCallback) {
+        DockerJobHandle(String containerId, Instant deadline, FollowingLogStream logs) {
             this.containerId = containerId;
             this.deadline = deadline;
-            this.logCallback = logCallback;
+            this.logs = logs;
         }
 
         @Override
@@ -203,10 +246,11 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
 
         @Override
         public void cancel() {
-            // Only the first cancel of a running job stops the container; later calls and calls after the job
-            // finished (or await() returned) are no-ops.
-            if (this.state.compareAndSet(State.RUNNING, State.CANCEL_REQUESTED)) {
-                stop(this.containerId);
+            // Only a cancel of a running job stops the container; calls while a stop request is in flight, after it
+            // succeeded and after the job finished (or await() returned) are no-ops. If the stop request fails, the
+            // job is running again from cancel()'s point of view, so a later call retries.
+            if (this.state.compareAndSet(State.RUNNING, State.CANCEL_REQUESTED) && !stop(this.containerId)) {
+                this.state.compareAndSet(State.CANCEL_REQUESTED, State.RUNNING);
             }
         }
 
@@ -216,87 +260,115 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
                 throw new IllegalStateException("await() must be called at most once");
             }
             var interrupted = false;
-            Result result;
+            var gone = false;
+            Outcome outcome;
+            int exitCode = -1;
             try {
-                Integer exitCode = null;
+                Integer exited = null;
                 try {
-                    exitCode = waitForExit();
+                    exited = waitForExit();
                 } catch (InterruptedException e) {
                     interrupted = true;
+                } catch (ContainerGoneException e) {
+                    gone = true;
                 }
 
                 if (interrupted) {
                     this.state.set(State.FINISHED);
                     stop(this.containerId);
-                    result = new Result(Outcome.CANCELED, -1);
-                } else if (exitCode == null) {
+                    outcome = Outcome.CANCELED;
+                } else if (gone) {
+                    var canceled = !this.state.compareAndSet(State.RUNNING, State.FINISHED);
+                    LOG.warn("Container {} disappeared before its exit code could be read", this.containerId);
+                    outcome = canceled ? Outcome.CANCELED : Outcome.COMPLETED;
+                } else if (exited == null) {
                     var timedOut = this.state.compareAndSet(State.RUNNING, State.FINISHED);
                     stop(this.containerId);
-                    result = new Result(timedOut ? Outcome.TIMED_OUT : Outcome.CANCELED, -1);
+                    outcome = timedOut ? Outcome.TIMED_OUT : Outcome.CANCELED;
                 } else {
                     var completed = this.state.compareAndSet(State.RUNNING, State.FINISHED);
-                    result = completed ? new Result(Outcome.COMPLETED, exitCode) : new Result(Outcome.CANCELED, -1);
+                    outcome = completed ? Outcome.COMPLETED : Outcome.CANCELED;
+                    exitCode = completed ? exited : -1;
                 }
 
-                if (!interrupted && !drainLogs(result.outcome() == Outcome.COMPLETED
-                        ? LOG_DRAIN_COMPLETED : LOG_DRAIN_ABORTED)) {
+                if (!interrupted && !drainLogs(outcome == Outcome.COMPLETED ? LOG_DRAIN_COMPLETED : LOG_DRAIN_ABORTED)) {
                     interrupted = true;
                     stop(this.containerId);
-                    result = new Result(Outcome.CANCELED, -1);
+                    outcome = Outcome.CANCELED;
+                    exitCode = -1;
                 }
             } finally {
                 // After close() no listener callback is running or will run any more.
-                this.logCallback.close();
+                this.logs.close();
                 this.state.set(State.FINISHED);
                 remove(this.containerId);
                 if (interrupted) {
                     Thread.currentThread().interrupt();
                 }
             }
-            return result;
+            return new Result(outcome, exitCode, !gone && this.logs.isComplete());
         }
 
         /**
-         * Waits until the container exited or the deadline passed.
+         * Waits until the container exited or the deadline passed. Docker failures are retried with backoff (the
+         * first one is logged at WARN, further ones at DEBUG).
          *
          * @return the exit code, or {@code null} if the deadline passed while the container was still running
+         * @throws ContainerGoneException if the container no longer exists
          */
-        private Integer waitForExit() throws InterruptedException {
+        private Integer waitForExit() throws InterruptedException, ContainerGoneException {
+            var retryDelay = WAIT_RETRY_DELAY;
             while (true) {
                 var remaining = Duration.between(Instant.now(), this.deadline);
                 if (remaining.isNegative() || remaining.isZero()) {
                     // e.g. re-attached after the deadline: report the exit code if the container already exited
                     try {
                         return exitCodeIfExited();
+                    } catch (NotFoundException e) {
+                        throw new ContainerGoneException(e);
                     } catch (RuntimeException e) {
-                        LOG.debug("Inspect of container {} failed: {}", this.containerId, e.toString());
+                        dockerFailure("Inspect", e);
                         return null;
                     }
                 }
-                var callback = docker.waitContainerCmd(this.containerId).exec(new WaitContainerResultCallback());
+                WaitContainerResultCallback callback = null;
                 try {
+                    callback = docker.waitContainerCmd(this.containerId).exec(new WaitContainerResultCallback());
                     if (callback.awaitCompletion(remaining.toMillis(), TimeUnit.MILLISECONDS)) {
                         return callback.awaitStatusCode();
                     }
                 } catch (RuntimeException e) {
                     // The wait request failed (e.g. connection reset); fall back to inspecting the container.
-                    LOG.warn("Waiting for container {} failed: {}", this.containerId, e.toString());
+                    dockerFailure("Waiting for", e);
                     Integer exitCode;
                     try {
                         exitCode = exitCodeIfExited();
                     } catch (NotFoundException notFound) {
-                        throw new IllegalStateException("Container " + this.containerId + " disappeared", notFound);
+                        throw new ContainerGoneException(notFound);
                     } catch (RuntimeException inspectFailure) {
-                        LOG.debug("Inspect of container {} failed: {}", this.containerId, inspectFailure.toString());
+                        dockerFailure("Inspect", inspectFailure);
                         exitCode = null;
                     }
                     if (exitCode != null) {
                         return exitCode;
                     }
-                    Thread.sleep(WAIT_RETRY_DELAY.toMillis());
+                    Thread.sleep(Math.max(1, Math.min(retryDelay.toMillis(), remaining.toMillis())));
+                    retryDelay = retryDelay.multipliedBy(2).compareTo(MAX_WAIT_RETRY_DELAY) > 0
+                            ? MAX_WAIT_RETRY_DELAY : retryDelay.multipliedBy(2);
                 } finally {
-                    closeQuietly(callback);
+                    if (callback != null) {
+                        closeQuietly(callback);
+                    }
                 }
+            }
+        }
+
+        private void dockerFailure(String what, RuntimeException e) {
+            if (++this.dockerFailures == 1) {
+                LOG.warn("{} container {} failed: {}", what, this.containerId, e.toString());
+            } else {
+                LOG.debug("{} container {} failed (failure {}): {}", what, this.containerId, this.dockerFailures,
+                        e.toString());
             }
         }
 
@@ -312,29 +384,34 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         /** @return {@code false} if the calling thread was interrupted while waiting */
         private boolean drainLogs(Duration timeout) {
             try {
-                if (!this.logCallback.awaitCompletion(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                if (!this.logs.awaitEnd(timeout)) {
                     LOG.warn("Log stream of container {} did not complete within {}", this.containerId, timeout);
                 }
             } catch (InterruptedException e) {
                 return false;
-            } catch (RuntimeException e) {
-                LOG.warn("Log stream of container {} failed: {}", this.containerId, e.toString());
             }
             return true;
         }
     }
 
-    private void stop(String containerId) {
+    /** @return {@code true} if the container is stopped (or was already stopped or is gone) */
+    private boolean stop(String containerId) {
         try {
             this.docker.stopContainerCmd(containerId).withTimeout(STOP_GRACE_SECONDS).exec();
+            return true;
+        } catch (NotModifiedException | NotFoundException e) {
+            return true;
         } catch (Exception e) {
-            LOG.debug("Stop of container {} failed: {}", containerId, e.getMessage());
+            LOG.warn("Stop of container {} failed: {}", containerId, e.toString());
+            return false;
         }
     }
 
     private void remove(String containerId) {
         try {
             this.docker.removeContainerCmd(containerId).withForce(true).exec();
+        } catch (NotFoundException e) {
+            LOG.debug("Container {} is already removed", containerId);
         } catch (Exception e) {
             LOG.warn("Remove of container {} failed: {}", containerId, e.getMessage());
         }
@@ -357,7 +434,7 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
      *     happens under {@link #lock}, so the consumer is never invoked concurrently and sees lines in output
      *     order.</li>
      *     <li>Lines longer than {@code maxLineBytes} are truncated (the rest is discarded, logged once per line).</li>
-     *     <li>Exceptions of the consumer are logged and swallowed.</li>
+     *     <li>Exceptions and errors of the consumer (except {@link VirtualMachineError}) are logged and swallowed.</li>
      *     <li>After {@link #close()} returned, the consumer is not invoked any more.</li>
      * </ul>
      */
@@ -395,7 +472,22 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         }
 
         @Override
+        public void onStart(Closeable stream) {
+            super.onStart(stream);
+            if (this.closed.get()) {
+                // closed before the response arrived: do not keep the connection open
+                closeQuietly(stream);
+            }
+        }
+
+        @Override
         public void onComplete() {
+            flushPartialLines();
+            super.onComplete();
+        }
+
+        /** Emits the incomplete trailing line of each stream, if any (unless closed). */
+        void flushPartialLines() {
             synchronized (this.lock) {
                 if (!this.closed.get()) {
                     for (var buffer : this.buffers.values()) {
@@ -405,7 +497,6 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
                     }
                 }
             }
-            super.onComplete();
         }
 
         @Override
@@ -428,7 +519,8 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
             }
             try {
                 this.lineConsumer.accept(line);
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
+                FollowingLogStream.rethrowIfFatal(e);
                 LOG.warn("Processing of an output line failed with {}; continuing", e.getClass().getName());
                 LOG.debug("Processing of an output line failed", e);
             }

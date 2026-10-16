@@ -4,6 +4,8 @@ import com.github.dockerjava.api.DockerClient;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.config.DockerConfig;
 import org.eclipse.slm.ansible_service.service.app.workspace.WorkspaceBundle;
+import com.github.dockerjava.api.model.Capability;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -36,8 +38,15 @@ class DockerJobContainerLauncherIT {
         new ImageFromDockerfile(IMAGE, false)
                 .withFileFromPath(".", Path.of("src/test/resources/test-ee"))
                 .get();
-        // Use the production client configuration (httpclient5 transport) instead of the Testcontainers client
+        // Use the production client configuration (zerodep transport) instead of the Testcontainers client
         docker = dockerClient("unix:///var/run/docker.sock");
+    }
+
+    @AfterAll
+    static void closeClient() throws Exception {
+        if (docker != null) {
+            docker.close();
+        }
     }
 
     static DockerClient dockerClient(String host) {
@@ -106,6 +115,7 @@ class DockerJobContainerLauncherIT {
 
         assertThat(result.outcome()).isEqualTo(JobHandle.Outcome.COMPLETED);
         assertThat(result.exitCode()).isZero();
+        assertThat(result.logComplete()).isTrue();
         assertThat(listener.events).anyMatch(e -> e.event().equals("runner_on_ok"));
         var stats = listener.events.stream().filter(RunnerEvent::isStats).findFirst().orElseThrow();
         assertThat(stats.artifactData()).containsEntry("vm_ip", "10.0.0.42");
@@ -134,6 +144,32 @@ class DockerJobContainerLauncherIT {
                 "1000:0 600 /runner/env/extravars",
                 "1000:0 755 /runner/artifacts",
                 "1000:0 755 /runner/home");
+        assertThat(result.logComplete()).isTrue();
+    }
+
+    @Test
+    void containerIsHardened() throws Exception {
+        var jobId = newJobId();
+        var listener = new Collecting();
+        var handle = launcher.start(jobId, bundle("{}"), spec(List.of("sh", "-c",
+                "grep -E '^Cap(Prm|Eff)' /proc/self/status; echo ready; sleep 120"), Duration.ofMinutes(2)), listener);
+        try {
+            var until = Instant.now().plusSeconds(30);
+            while (!listener.lines.contains("ready") && Instant.now().isBefore(until)) {
+                Thread.sleep(100);
+            }
+
+            var hostConfig = docker.inspectContainerCmd(handle.containerId()).exec().getHostConfig();
+            assertThat(hostConfig.getCapDrop()).contains(Capability.ALL);
+            assertThat(hostConfig.getPidsLimit()).isEqualTo(512L);
+            assertThat(hostConfig.getMemory()).isEqualTo(512L * 1024 * 1024);
+            assertThat(hostConfig.getMemorySwap()).isEqualTo(hostConfig.getMemory());
+            assertThat(hostConfig.getSecurityOpts()).contains("no-new-privileges");
+            assertThat(listener.lines).contains("CapPrm:\t0000000000000000", "CapEff:\t0000000000000000", "ready");
+        } finally {
+            handle.cancel();
+            assertThat(handle.await().outcome()).isEqualTo(JobHandle.Outcome.CANCELED);
+        }
     }
 
     @Test
@@ -146,6 +182,7 @@ class DockerJobContainerLauncherIT {
         assertThat(result.outcome()).isEqualTo(JobHandle.Outcome.COMPLETED);
         assertThat(result.exitCode()).isNotZero();
         assertThat(listener.events).anyMatch(RunnerEvent::failed);
+        assertThat(result.logComplete()).isTrue();
     }
 
     @Test
@@ -275,6 +312,21 @@ class DockerJobContainerLauncherIT {
     }
 
     @Test
+    void reattachRemovesNeverStartedContainer() {
+        var jobId = newJobId();
+        docker.createContainerCmd(IMAGE)
+                .withName("slm-job-" + jobId)
+                .withLabels(Map.of(DockerJobContainerLauncher.LABEL_JOB_ID, jobId.toString(),
+                        DockerJobContainerLauncher.LABEL_DEADLINE, Instant.now().plusSeconds(60).toString()))
+                .withCmd("true")
+                .exec();
+        assertThat(containersOf(jobId)).hasSize(1);
+
+        assertThat(launcher.reattach(jobId, 0, new Collecting())).isEmpty();
+        assertThat(containersOf(jobId)).isEmpty();
+    }
+
+    @Test
     void reattachToExitedContainerReturnsExitCodeAndSkipsSeenEvents() throws Exception {
         var jobId = newJobId();
         var first = launcher.start(jobId, bundle("{}"), spec("stats.yml", jobId, Duration.ofMinutes(3)), new Collecting());
@@ -292,14 +344,16 @@ class DockerJobContainerLauncherIT {
         assertThat(result.exitCode()).isZero();
         assertThat(listener.events).isNotEmpty().allMatch(e -> e.counter() > 2);
         assertThat(listener.events).anyMatch(RunnerEvent::isStats);
+        assertThat(result.logComplete()).isTrue();
     }
 
     @Test
-    void reattachThrowsWhenDockerIsUnreachable() {
-        var unreachable = new DockerJobContainerLauncher(dockerClient("unix:///nonexistent/docker.sock"),
-                new RunnerEventParser());
+    void reattachThrowsWhenDockerIsUnreachable() throws Exception {
+        try (var unreachableClient = dockerClient("unix:///nonexistent/docker.sock")) {
+            var unreachable = new DockerJobContainerLauncher(unreachableClient, new RunnerEventParser());
 
-        assertThatThrownBy(() -> unreachable.reattach(UUID.randomUUID(), 0, new Collecting()))
-                .isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> unreachable.reattach(UUID.randomUUID(), 0, new Collecting()))
+                    .isInstanceOf(RuntimeException.class);
+        }
     }
 }

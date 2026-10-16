@@ -24,9 +24,18 @@ public class DockerConfig {
         var httpClient = new ZerodepDockerHttpClient.Builder()
                 .dockerHost(config.getDockerHost())
                 .sslConfig(config.getSSLConfig())
-                .maxConnections(50)
+                .maxConnections(maxConnections(properties))
                 .connectionTimeout(Duration.ofSeconds(30))
                 .build();
         return DockerClientImpl.getInstance(config, httpClient);
+    }
+
+    /**
+     * Each running job holds two long-lived connections (waiting for the container and following its logs) plus
+     * short requests (inspect, stop, remove); at least 20 connections remain for image pulls and other requests.
+     */
+    static int maxConnections(AnsibleServiceProperties properties) {
+        var parallelism = properties.jobs() == null ? 0 : properties.jobs().parallelism();
+        return Math.max(20, parallelism * 3);
     }
 }

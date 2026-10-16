@@ -9,6 +9,10 @@ package org.eclipse.slm.ansible_service.service.app.launcher;
  *     <li>Exceptions thrown by a listener are caught and logged by the launcher; they do not stop streaming and do
  *     not affect the job's outcome.</li>
  *     <li>No callback happens after {@link JobHandle#await()} has returned.</li>
+ *     <li>Listeners must not block indefinitely: {@link JobHandle#await()} waits for a running callback to return,
+ *     and a blocked callback also stalls the delivery of further output.</li>
+ *     <li>After a broken output stream was re-opened, already delivered output is skipped, so each event and line is
+ *     delivered at most once.</li>
  * </ul>
  */
 public interface JobListener {
