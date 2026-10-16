@@ -10,15 +10,27 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "ansible_job", indexes = {
-        @Index(name = "idx_job_owner_created", columnList = "owner, createdAt"),
+        @Index(name = "idx_job_issuer_owner_created", columnList = "ownerIssuer, owner, createdAt"),
         @Index(name = "idx_job_status", columnList = "status")
 })
 public class AnsibleJobEntity {
 
+    /**
+     * Max length of {@link #getOwnerIssuer()}. Together with {@link #OWNER_MAX_LENGTH} it keeps the index
+     * (ownerIssuer, owner, createdAt) below InnoDB's 3072 byte key limit with utf8mb4 (512*4 + 200*4 + 8 bytes).
+     */
+    public static final int OWNER_ISSUER_MAX_LENGTH = 512;
+    /** Max length of {@link #getOwner()} (token subject; Keycloak subjects are 36 char UUIDs). */
+    public static final int OWNER_MAX_LENGTH = 200;
+
     @Id
     private UUID id;
 
-    @Column(nullable = false)
+    /** Issuer (Keycloak realm URL, without trailing "/") of the owner; jobs are only visible within it. */
+    @Column(nullable = false, length = OWNER_ISSUER_MAX_LENGTH)
+    private String ownerIssuer;
+
+    @Column(nullable = false, length = OWNER_MAX_LENGTH)
     private String owner;
 
     private boolean systemJob;
@@ -73,6 +85,8 @@ public class AnsibleJobEntity {
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
+    public String getOwnerIssuer() { return ownerIssuer; }
+    public void setOwnerIssuer(String ownerIssuer) { this.ownerIssuer = ownerIssuer; }
     public String getOwner() { return owner; }
     public void setOwner(String owner) { this.owner = owner; }
     public boolean isSystemJob() { return systemJob; }

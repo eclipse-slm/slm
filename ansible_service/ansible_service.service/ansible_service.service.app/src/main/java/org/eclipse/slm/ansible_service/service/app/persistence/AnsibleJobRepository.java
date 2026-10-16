@@ -9,9 +9,11 @@ import java.util.UUID;
 
 public interface AnsibleJobRepository extends JpaRepository<AnsibleJobEntity, UUID> {
 
-    List<AnsibleJobEntity> findByOwnerOrderByCreatedAtDesc(String owner);
+    /** Jobs of one owner, identified by issuer and subject. */
+    List<AnsibleJobEntity> findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(String ownerIssuer, String owner);
 
-    List<AnsibleJobEntity> findAllByOrderByCreatedAtDesc();
+    /** All jobs of one issuer (tenant), e.g. for admins of that issuer. */
+    List<AnsibleJobEntity> findByOwnerIssuerOrderByCreatedAtDesc(String ownerIssuer);
 
     List<AnsibleJobEntity> findByStatusIn(Collection<AnsibleJobStatus> statuses);
 }

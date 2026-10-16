@@ -1,10 +1,12 @@
 package org.eclipse.slm.ansible_service.service.app.config;
 
+import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties.ClientRef;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AnsibleServicePropertiesTest {
+
+    private static final String ISSUER = "https://kc.example/realms/tenant-a";
 
     private static AnsibleServiceProperties.Jobs jobs(int parallelism, int timeout, String image, List<String> prefixes,
                                                       double cpus, long memory, int uid, int gid, String cacheDir) {
@@ -27,7 +31,8 @@ class AnsibleServicePropertiesTest {
     void validRecordsConstruct() {
         var props = new AnsibleServiceProperties(validJobs(),
                 new AnsibleServiceProperties.Docker("unix:///var/run/docker.sock", "slm-jobs"),
-                new AnsibleServiceProperties.Security(List.of("resource-management"), List.of(), "slm-admin"));
+                new AnsibleServiceProperties.Security(List.of(new ClientRef(ISSUER, "resource-management")), List.of(),
+                        "slm-admin", "ansible-service"));
 
         assertThat(props.jobs().parallelism()).isEqualTo(2);
     }
@@ -77,12 +82,53 @@ class AnsibleServicePropertiesTest {
 
     @Test
     void securityValidation() {
-        var security = new AnsibleServiceProperties.Security(null, null, "slm-admin");
-        assertThat(security.allowedCallerClients()).isEmpty();
-        assertThat(security.systemClients()).isEmpty();
+        var security = new AnsibleServiceProperties.Security(null, null, "slm-admin", "ansible-service");
+        assertThat(security.allowedCallers()).isEmpty();
+        assertThat(security.systemCallers()).isEmpty();
+        assertThat(security.audience()).isEqualTo("ansible-service");
 
-        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), ""))
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "", "ansible-service"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("ansible-service.security.admin-role must not be blank");
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", " "))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("ansible-service.security.audience must not be blank");
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("ansible-service.security.audience must not be blank");
+    }
+
+    @Test
+    void securityListsAreImmutableCopies() {
+        var callers = new ArrayList<>(List.of(new ClientRef(ISSUER, "resource-management")));
+        var security = new AnsibleServiceProperties.Security(callers, List.of(), "slm-admin", "ansible-service");
+        callers.clear();
+
+        assertThat(security.allowedCallers()).hasSize(1);
+        assertThatThrownBy(() -> security.allowedCallers().add(new ClientRef(ISSUER, "x")))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void clientRefValidation() {
+        assertThatThrownBy(() -> new ClientRef(null, "resource-management"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("issuer must not be blank");
+        assertThatThrownBy(() -> new ClientRef(" ", "resource-management"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("issuer must not be blank");
+        assertThatThrownBy(() -> new ClientRef(ISSUER, ""))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("client-id must not be blank");
+        assertThatThrownBy(() -> new ClientRef(ISSUER, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("client-id must not be blank");
+    }
+
+    @Test
+    void clientRefMatchesIssuerIgnoringTrailingSlash() {
+        var ref = new ClientRef(ISSUER + "/", "resource-management");
+
+        assertThat(ref.issuer()).isEqualTo(ISSUER);
+        assertThat(ref.matches(ISSUER, "resource-management")).isTrue();
+        assertThat(ref.matches(ISSUER + "/", "resource-management")).isTrue();
+        assertThat(ref.matches(ISSUER, "Resource-Management")).isFalse();
+        assertThat(ref.matches("https://kc.example/realms/other", "resource-management")).isFalse();
+        assertThat(ref.matches(null, "resource-management")).isFalse();
+        assertThat(ref.matches(ISSUER, null)).isFalse();
     }
 
     private static Map<String, String> completeMap() {
@@ -98,7 +144,13 @@ class AnsibleServicePropertiesTest {
         map.put("ansible-service.jobs.repo-cache-dir", "/var/cache/repos");
         map.put("ansible-service.docker.host", "unix:///var/run/docker.sock");
         map.put("ansible-service.docker.job-network", "slm-jobs");
-        map.put("ansible-service.security.allowed-caller-clients[0]", "resource-management");
+        map.put("ansible-service.security.allowed-callers[0].issuer", ISSUER);
+        map.put("ansible-service.security.allowed-callers[0].client-id", "resource-management");
+        map.put("ansible-service.security.allowed-callers[1].issuer", "https://kc.example/realms/tenant-b/");
+        map.put("ansible-service.security.allowed-callers[1].client-id", "service-management");
+        map.put("ansible-service.security.system-callers[0].issuer", ISSUER);
+        map.put("ansible-service.security.system-callers[0].client-id", "resource-management");
+        map.put("ansible-service.security.audience", "ansible-service");
         map.put("ansible-service.security.admin-role", "slm-admin");
         return map;
     }
@@ -112,9 +164,23 @@ class AnsibleServicePropertiesTest {
         assertThat(props.jobs().defaultCpus()).isEqualTo(1.5);
         assertThat(props.jobs().allowedImagePrefixes()).containsExactly("ghcr.io/eclipse-slm/");
         assertThat(props.docker().jobNetwork()).isEqualTo("slm-jobs");
-        assertThat(props.security().allowedCallerClients()).containsExactly("resource-management");
-        assertThat(props.security().systemClients()).isEmpty();
+        assertThat(props.security().allowedCallers()).containsExactly(
+                new ClientRef(ISSUER, "resource-management"),
+                new ClientRef("https://kc.example/realms/tenant-b", "service-management"));
+        assertThat(props.security().systemCallers()).containsExactly(new ClientRef(ISSUER, "resource-management"));
+        assertThat(props.security().audience()).isEqualTo("ansible-service");
         assertThat(props.security().adminRole()).isEqualTo("slm-admin");
+    }
+
+    @Test
+    void bindingFailsForClientRefWithoutClientId() {
+        var map = completeMap();
+        map.remove("ansible-service.security.allowed-callers[0].client-id");
+
+        assertThatThrownBy(() -> new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class))
+                .isInstanceOf(BindException.class)
+                .rootCause().hasMessageContaining("client-id must not be blank");
     }
 
     @Test

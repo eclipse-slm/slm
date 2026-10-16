@@ -28,6 +28,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Testcontainers
 class PersistenceIT {
 
+    private static final String TENANT_A = "https://kc.example/realms/tenant-a";
+    private static final String TENANT_B = "https://kc.example/realms/tenant-b";
+
     @Container
     static MariaDBContainer<?> db = new MariaDBContainer<>("mariadb:11.4");
 
@@ -47,6 +50,7 @@ class PersistenceIT {
     private static AnsibleJobEntity newJob() {
         var job = new AnsibleJobEntity();
         job.setId(UUID.randomUUID());
+        job.setOwnerIssuer(TENANT_A);
         job.setOwner("user-1");
         job.setStatus(AnsibleJobStatus.PENDING);
         job.setRepo("https://git.example/r.git");
@@ -121,22 +125,72 @@ class PersistenceIT {
 
     @Test
     void storesJobWithArtifactData() {
-        var job = new AnsibleJobEntity();
-        job.setId(UUID.randomUUID());
-        job.setOwner("user-1");
-        job.setStatus(AnsibleJobStatus.PENDING);
-        job.setRepo("https://git.example/r.git");
-        job.setRef("main");
-        job.setPlaybook("install.yml");
-        job.setImage("ee:1");
-        job.setCreatedAt(Instant.now());
+        var job = newJob();
         job.setArtifactData(Map.of("vm_ip", "10.0.0.42"));
         jobs.saveAndFlush(job);
 
         var loaded = jobs.findById(job.getId()).orElseThrow();
         assertThat(loaded.getArtifactData()).containsEntry("vm_ip", "10.0.0.42");
         assertThat(jobs.findByStatusIn(java.util.List.of(AnsibleJobStatus.PENDING))).hasSize(1);
-        assertThat(jobs.findByOwnerOrderByCreatedAtDesc("user-1")).hasSize(1);
+        assertThat(jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(TENANT_A, "user-1")).hasSize(1);
+    }
+
+    private AnsibleJobEntity saveJob(String issuer, String owner, Instant createdAt) {
+        var job = newJob();
+        job.setOwnerIssuer(issuer);
+        job.setOwner(owner);
+        job.setCreatedAt(createdAt);
+        return jobs.saveAndFlush(job);
+    }
+
+    @Test
+    void jobQueriesAreScopedToIssuer() {
+        var t0 = Instant.parse("2024-01-01T00:00:00Z");
+        var a1 = saveJob(TENANT_A, "alice", t0);
+        var a2 = saveJob(TENANT_A, "alice", t0.plusSeconds(10));
+        var aBob = saveJob(TENANT_A, "bob", t0.plusSeconds(5));
+        var bAlice = saveJob(TENANT_B, "alice", t0.plusSeconds(20));
+        em.clear();
+
+        assertThat(jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(TENANT_A, "alice"))
+                .extracting(AnsibleJobEntity::getId).containsExactly(a2.getId(), a1.getId());
+        assertThat(jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(TENANT_B, "alice"))
+                .extracting(AnsibleJobEntity::getId).containsExactly(bAlice.getId());
+        assertThat(jobs.findByOwnerIssuerOrderByCreatedAtDesc(TENANT_A))
+                .extracting(AnsibleJobEntity::getId).containsExactly(a2.getId(), aBob.getId(), a1.getId());
+        assertThat(jobs.findByOwnerIssuerOrderByCreatedAtDesc(TENANT_B))
+                .extracting(AnsibleJobEntity::getId).containsExactly(bAlice.getId());
+    }
+
+    @Test
+    void ownerIssuerIsRequired() {
+        var job = newJob();
+        job.setOwnerIssuer(null);
+
+        assertThatThrownBy(() -> jobs.saveAndFlush(job)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void longIssuerIsStored() {
+        var issuer = "https://kc.example/realms/" + "\u00e4".repeat(AnsibleJobEntity.OWNER_ISSUER_MAX_LENGTH - 26);
+        var owner = "\u00f6".repeat(AnsibleJobEntity.OWNER_MAX_LENGTH);
+        var job = saveJob(issuer, owner, Instant.now());
+        em.clear();
+
+        var loaded = jobs.findById(job.getId()).orElseThrow();
+        assertThat(loaded.getOwnerIssuer()).isEqualTo(issuer).hasSize(AnsibleJobEntity.OWNER_ISSUER_MAX_LENGTH);
+        assertThat(loaded.getOwner()).isEqualTo(owner);
+    }
+
+    @Test
+    void ownerIssuerIndexExists() {
+        @SuppressWarnings("unchecked")
+        List<String> columns = em.getEntityManager().createNativeQuery(
+                "SELECT column_name FROM information_schema.statistics WHERE table_schema = DATABASE() "
+                        + "AND table_name = 'ansible_job' AND index_name = 'idx_job_issuer_owner_created' "
+                        + "ORDER BY seq_in_index").getResultList();
+
+        assertThat(columns).containsExactly("owner_issuer", "owner", "created_at");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.config;
 
+import org.eclipse.slm.ansible_service.service.app.security.Issuers;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.List;
@@ -48,11 +49,39 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
         }
     }
 
-    public record Security(List<String> allowedCallerClients, List<String> systemClients, String adminRole) {
+    /**
+     * Caller verification and job access settings.
+     *
+     * @param allowedCallers clients (per issuer/realm) whose service-account token is accepted in the
+     *                       {@code X-Slm-Service-Authorization} header
+     * @param systemCallers  clients (per issuer/realm) whose service account may create system jobs
+     * @param adminRole      realm role (without "ROLE_" prefix) that may see all jobs of its own issuer
+     * @param audience       audience the service-account token must contain
+     */
+    public record Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
+                           String audience) {
         public Security {
-            allowedCallerClients = allowedCallerClients == null ? List.of() : List.copyOf(allowedCallerClients);
-            systemClients = systemClients == null ? List.of() : List.copyOf(systemClients);
+            allowedCallers = allowedCallers == null ? List.of() : List.copyOf(allowedCallers);
+            systemCallers = systemCallers == null ? List.of() : List.copyOf(systemCallers);
             notBlank(adminRole, "security.admin-role");
+            notBlank(audience, "security.audience");
+        }
+    }
+
+    /**
+     * A Keycloak client identified by its issuer (realm URL) and client id. The issuer is stored without a trailing
+     * "/".
+     */
+    public record ClientRef(String issuer, String clientId) {
+        public ClientRef {
+            notBlank(issuer, "security.client-ref.issuer");
+            notBlank(clientId, "security.client-ref.client-id");
+            issuer = Issuers.normalize(issuer);
+        }
+
+        /** True if {@code issuer} (normalised) and {@code clientId} (exact) match this reference. */
+        public boolean matches(String issuer, String clientId) {
+            return Issuers.same(this.issuer, issuer) && this.clientId.equals(clientId);
         }
     }
 
