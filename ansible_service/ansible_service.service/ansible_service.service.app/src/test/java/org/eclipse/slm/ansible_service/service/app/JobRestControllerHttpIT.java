@@ -1,6 +1,8 @@
 package org.eclipse.slm.ansible_service.service.app;
 
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
+import org.eclipse.slm.ansible_service.service.app.jobs.PreparedContexts;
+import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobEntity;
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +18,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -38,6 +43,7 @@ class JobRestControllerHttpIT extends AbstractApplicationIT {
 
     @Autowired MockMvc mockMvc;
     @Autowired AnsibleJobRepository jobs;
+    @Autowired PreparedContexts preparedContexts;
 
     private final List<UUID> created = new ArrayList<>();
 
@@ -142,5 +148,47 @@ class JobRestControllerHttpIT extends AbstractApplicationIT {
     void logStreamWithoutTokenIsUnauthorized() throws Exception {
         mockMvc.perform(get("/jobs/{id}/logs/stream", UUID.randomUUID()).accept(MediaType.TEXT_EVENT_STREAM))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // --- jobs whose context cannot be resolved are rejected without being stored
+
+    private void verifiedCaller(String subject) {
+        doReturn(new JobIdentity(subject, ISSUER, "tok", false)).when(callerVerifier).verify(any(), any());
+    }
+
+    @Test
+    void createIsRejectedWith503AndRetryAfterIfResourceManagementIsUnavailable() throws Exception {
+        verifiedCaller("carol");
+        var body = "{\"action\":{\"repo\":\"https://git.example/r.git\",\"ref\":\"main\",\"playbook\":\"site.yml\","
+                + "\"connectionTypes\":[\"ssh\"]},\"resourceId\":\"" + UUID.randomUUID() + "\"}";
+
+        mockMvc.perform(post("/jobs").with(user(ISSUER, "carol")).header("X-Slm-Service-Authorization", "Bearer svc")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "30"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.errorCode").value("DEPENDENCY_UNAVAILABLE"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("tok"))));
+
+        assertThat(jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(ISSUER, "carol")).isEmpty();
+        assertThat(preparedContexts.size()).isZero();
+    }
+
+    @Test
+    void createIsRejectedWith400IfASecretRefAddressesTheCredentialsEngine() throws Exception {
+        verifiedCaller("dave");
+        var body = "{\"action\":{\"repo\":\"https://git.example/r.git\",\"ref\":\"main\",\"playbook\":\"site.yml\","
+                + "\"secretRefs\":[{\"name\":\"c\",\"engine\":\"credentials\",\"path\":\"x\"}]}}";
+
+        mockMvc.perform(post("/jobs").with(user(ISSUER, "dave")).header("X-Slm-Service-Authorization", "Bearer svc")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+
+        assertThat(jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(ISSUER, "dave")).isEmpty();
     }
 }

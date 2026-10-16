@@ -3,24 +3,36 @@ package org.eclipse.slm.ansible_service.service.app.jobs;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
+import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
+import org.eclipse.slm.ansible_service.service.app.context.JobPreparationException;
+import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
+import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReader;
 import org.eclipse.slm.ansible_service.service.app.persistence.*;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
+import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
+import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
 import org.eclipse.slm.ansible_service.service.app.workspace.ExtraVarsBuilder;
 import org.eclipse.slm.ansible_service.service.app.workspace.RepoFetcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
-@Service
+/**
+ * Creates, lists and cancels jobs.
+ *
+ * <p>The job's context (execution targets of resource management, credentials and secrets from Vault) is resolved
+ * synchronously in {@link #create}, with the caller's identity while its token is fresh, before anything is stored.
+ * The resolved context is only held in memory ({@link PreparedContexts}) until {@link JobRunner#run} takes it.
+ * Created by {@code JobBeans}.
+ */
 public class JobService {
 
     private static final Logger LOG = LoggerFactory.getLogger(JobService.class);
@@ -39,26 +51,44 @@ public class JobService {
     private final TaskExecutor executor;
     private final AnsibleServiceProperties properties;
     private final TransactionOperations transactions;
+    private final JobContextResolver contextResolver;
+    private final Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory;
+    private final Function<JobIdentity, VaultSecretReader> vaultFactory;
+    private final PreparedContexts preparedContexts;
 
-    public JobService(AnsibleJobRepository jobs, OutboxEntryRepository outbox, JobRunner runner,
-                      @Qualifier("ansibleJobExecutor") TaskExecutor executor, AnsibleServiceProperties properties,
-                      TransactionOperations transactions) {
+    /**
+     * @param executor             executor of the jobs ({@code ansibleJobExecutor})
+     * @param targetsLookupFactory execution targets lookup of resource management, authenticated as the identity
+     * @param vaultFactory         Vault access of the identity
+     */
+    public JobService(AnsibleJobRepository jobs, OutboxEntryRepository outbox, JobRunner runner, TaskExecutor executor,
+                      AnsibleServiceProperties properties, TransactionOperations transactions,
+                      JobContextResolver contextResolver,
+                      Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
+                      Function<JobIdentity, VaultSecretReader> vaultFactory, PreparedContexts preparedContexts) {
         this.jobs = jobs;
         this.outbox = outbox;
         this.runner = runner;
         this.executor = executor;
         this.properties = properties;
         this.transactions = transactions;
+        this.contextResolver = contextResolver;
+        this.targetsLookupFactory = targetsLookupFactory;
+        this.vaultFactory = vaultFactory;
+        this.preparedContexts = preparedContexts;
     }
 
     /**
-     * Stores a new PENDING job of the identity's issuer and subject and schedules its execution.
+     * Resolves the job's context with the identity, stores a new PENDING job of the identity's issuer and subject and
+     * schedules its execution.
      *
      * @throws IllegalArgumentException if the request is invalid (mapped to HTTP 400); nothing is stored then
+     * @throws JobRejectedException     if the context cannot be resolved (status by error code); nothing is stored then
      * @throws JobQueueFullException    if the job cannot be queued (mapped to HTTP 503); the job is stored as FAILED
      */
     public AnsibleJobEntity create(AnsibleJobCreateRequest request, JobIdentity identity) {
         validate(request);
+        var context = resolveContext(request, identity);
         var action = request.action();
         var job = new AnsibleJobEntity();
         job.setId(UUID.randomUUID());
@@ -80,14 +110,50 @@ public class JobService {
         job.setCreatedAt(Instant.now());
         saveWithEvent(job);
 
-        this.runner.register(job.getId());
+        var jobId = job.getId();
+        // before scheduling: the task may start right away
+        this.preparedContexts.put(jobId, context);
         try {
-            this.executor.execute(() -> this.runner.run(job.getId(), request, identity));
+            this.runner.register(jobId);
+            this.executor.execute(() -> this.runner.run(jobId, request));
         } catch (TaskRejectedException e) {
-            this.runner.unregister(job.getId());
+            this.preparedContexts.discard(jobId);
+            this.runner.unregister(jobId);
             rejectQueueFull(job);
+        } catch (RuntimeException | Error e) {
+            // the job stays PENDING and is failed by the recovery after the next restart
+            this.preparedContexts.discard(jobId);
+            this.runner.unregister(jobId);
+            throw e;
         }
         return job;
+    }
+
+    /**
+     * Resolves the context synchronously, i.e. with the caller's fresh token.
+     *
+     * @throws JobRejectedException with the error code of the resolver, {@code INVALID_REQUEST} for an
+     *                              {@link IllegalArgumentException} of the resolver or {@code INTERNAL_ERROR}
+     */
+    private ResolvedJobContext resolveContext(AnsibleJobCreateRequest request, JobIdentity identity) {
+        try {
+            return this.contextResolver.resolve(request, this.targetsLookupFactory.apply(identity),
+                    this.vaultFactory.apply(identity), identity.system());
+        } catch (JobPreparationException e) {
+            // the message is sanitized, but is not logged anyway: only the error code
+            LOG.info("Job of '{}' rejected: context could not be resolved ({})", identity.subject(), e.getErrorCode());
+            throw new JobRejectedException(e.getErrorCode(), e.getMessage());
+        } catch (IllegalArgumentException e) {
+            // own validation of the resolver; its messages never contain secret values
+            LOG.info("Job of '{}' rejected: invalid request", identity.subject());
+            throw new JobRejectedException(AnsibleJobErrorCode.INVALID_REQUEST, e.getMessage());
+        } catch (RuntimeException e) {
+            // never log the exception itself: messages of Feign/Vault exceptions can contain tokens
+            LOG.error("Resolving the context of a job of '{}' failed unexpectedly: {}", identity.subject(),
+                    e.getClass().getSimpleName());
+            throw new JobRejectedException(AnsibleJobErrorCode.INTERNAL_ERROR,
+                    "Unexpected error (" + e.getClass().getSimpleName() + ")");
+        }
     }
 
     /** Jobs of the given issuer: all of them for admins of that issuer, otherwise only the subject's own. */

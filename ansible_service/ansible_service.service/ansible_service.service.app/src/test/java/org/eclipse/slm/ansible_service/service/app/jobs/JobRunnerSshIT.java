@@ -10,9 +10,9 @@ import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReader;
 import org.eclipse.slm.ansible_service.service.app.launcher.DockerJobContainerLauncher;
 import org.eclipse.slm.ansible_service.service.app.launcher.RunnerEventParser;
 import org.eclipse.slm.ansible_service.service.app.persistence.*;
-import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetHost;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
+import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
 import org.eclipse.slm.ansible_service.service.app.workspace.*;
 import org.eclipse.slm.common.credentials.model.Credential;
 import org.eclipse.slm.common.credentials.model.CredentialDataUsernamePassword;
@@ -33,6 +33,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -132,8 +133,11 @@ class JobRunnerSshIT {
         final UUID resourceId = UUID.randomUUID();
         final UUID credentialId = UUID.randomUUID();
         final JobRunner runner;
+        final PreparedContexts prepared = new PreparedContexts();
+        final Function<ExecutionTargetsRequest, ExecutionTargets> targetsLookup;
+        final VaultSecretReader vault;
 
-        record ExecutionTargetsCall(JobIdentity identity, UUID resourceId, Set<String> connectionTypes) {
+        record ExecutionTargetsCall(UUID resourceId, Set<String> connectionTypes) {
         }
 
         Harness(String vaultPassword) {
@@ -157,7 +161,7 @@ class JobRunnerSshIT {
             var outbox = mock(OutboxEntryRepository.class);
             when(outbox.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            var vault = new VaultSecretReader() {
+            this.vault = new VaultSecretReader() {
                 @Override
                 public Credential credential(UUID id) {
                     assertThat(id).isEqualTo(credentialId);
@@ -178,17 +182,15 @@ class JobRunnerSshIT {
             var fetcher = new RepoFetcher(cacheDir,
                     new RepoFetcher.Options(Set.of("https", "file"), true, 50L * 1024 * 1024, 1000));
 
+            this.targetsLookup = request -> {
+                targetCalls.add(new ExecutionTargetsCall(request.resourceId(), request.connectionTypes()));
+                return new ExecutionTargets(resourceId, null, Map.of(), null, List.of(
+                        new ExecutionTargetHost("target", resourceId, List.of("ssh"), "ssh", 2222, SSH_USER,
+                                credentialId, false)));
+            };
             this.runner = new JobRunner(jobs, eventRepo, logRepo, outbox, fetcher,
                     new DockerJobContainerLauncher(docker, new RunnerEventParser()), mock(LogStreamHub.class),
-                    props, new JobContextResolver(),
-                    identity -> request -> {
-                        targetCalls.add(new ExecutionTargetsCall(identity, request.resourceId(), request.connectionTypes()));
-                        return new ExecutionTargets(resourceId, null, Map.of(), null, List.of(
-                                new ExecutionTargetHost("target", resourceId, List.of("ssh"), "ssh", 2222, SSH_USER,
-                                        credentialId, false)));
-                    },
-                    identity -> vault,
-                    new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()),
+                    props, prepared, new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()),
                     TransactionOperations.withoutTransaction());
         }
 
@@ -208,8 +210,11 @@ class JobRunnerSshIT {
             job.setCreatedAt(Instant.now());
             store.put(job.getId(), job);
 
-            runner.run(job.getId(), new AnsibleJobCreateRequest(action, resourceId, null, Map.of(), Map.of(), null),
-                    new JobIdentity("alice", ISSUER, "tok", false));
+            var request = new AnsibleJobCreateRequest(action, resourceId, null, Map.of(), Map.of(), null);
+            // as JobService.create does it: resolved before the job runs, handed over via PreparedContexts
+            prepared.put(job.getId(), new JobContextResolver().resolve(request, targetsLookup, vault, false));
+            runner.run(job.getId(), request);
+            assertThat(prepared.size()).isZero();
             return store.get(job.getId());
         }
 
@@ -261,7 +266,6 @@ class JobRunnerSshIT {
         assertThat(targetRecap).containsEntry("ok", 3).containsEntry("failures", 0).containsEntry("unreachable", 0);
 
         assertThat(h.targetCalls).singleElement().satisfies(call -> {
-            assertThat(call.identity().subject()).isEqualTo("alice");
             assertThat(call.resourceId()).isEqualTo(h.resourceId);
             assertThat(call.connectionTypes()).containsExactly("ssh");
         });

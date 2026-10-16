@@ -46,7 +46,8 @@ import java.util.stream.Collectors;
  *
  * <p>Errors with a body are thrown as {@link ErrorResponseException} and written as {@code application/problem+json}
  * by {@link JobRestExceptionHandler}: 400 (invalid request), 409 (cancel not possible) and 503 (queue full, with
- * {@code Retry-After}).
+ * {@code Retry-After}). A {@link JobRejectedException} (the job's context could not be resolved when the job was
+ * created; no job is stored) is mapped by its error code, see {@link JobRestExceptionHandler#httpStatus}.
  */
 @RestController
 @RequestMapping(AnsibleJobsRestApiConfig.BASE_PATH)

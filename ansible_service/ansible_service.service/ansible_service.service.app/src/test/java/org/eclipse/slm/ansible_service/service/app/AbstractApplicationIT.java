@@ -1,6 +1,7 @@
 package org.eclipse.slm.ansible_service.service.app;
 
 import com.github.dockerjava.api.DockerClient;
+import org.eclipse.slm.ansible_service.service.app.security.CallerVerifier;
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -8,6 +9,7 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -34,7 +36,10 @@ import org.testcontainers.containers.MariaDBContainer;
  *   <li>RabbitMQ: the {@link ConnectionFactory} is mocked (no broker connection; the outbox publisher only sends when
  *       there are entries).</li>
  *   <li>Vault: {@link VaultClientFactory} is mocked (clients are created per job only).</li>
+ *   <li>Resource management: not discoverable (no Consul), so execution targets cannot be resolved.</li>
  * </ul>
+ * {@link CallerVerifier} is a spy that behaves like the real bean unless a test stubs it (Keycloak cannot issue the
+ * service token it verifies); spies are reset after each test.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
         "ansible-service.jobs.parallelism=2",
@@ -80,4 +85,5 @@ abstract class AbstractApplicationIT {
     @MockBean VaultClientFactory vaultClientFactory;
     @MockBean ConsulClientFactory consulClientFactory;
     @MockBean MultiTenantKeycloakRegistration keycloakRegistration;
+    @SpyBean CallerVerifier callerVerifier;
 }

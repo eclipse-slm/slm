@@ -185,6 +185,61 @@ class JobRestControllerTest {
                 .andExpect(jsonPath("$.detail").value("Job queue full"));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "RESOURCE_NOT_FOUND, 404",
+            "INVALID_REQUEST, 400",
+            "SECRET_ACCESS_DENIED, 403",
+            "AUTHORIZATION_FAILED, 403",
+            "DEPENDENCY_UNAVAILABLE, 503",
+            "INTERNAL_ERROR, 500",
+            "TOKEN_ACCESS_NOT_SUPPORTED, 500",
+            "REPO_CLONE_FAILED, 500",
+            "IMAGE_PULL_FAILED, 500",
+            "IMAGE_NOT_ALLOWED, 500",
+            "PLAYBOOK_FAILED, 500",
+            "SERVICE_RESTARTED, 500"
+    })
+    void rejectedJobIsMappedToStatusWithErrorCodeOverHttp(AnsibleJobErrorCode code, int status) throws Exception {
+        authenticate("alice");
+        when(callerVerifier.verify(any(), any())).thenReturn(new JobIdentity("alice", ISSUER, "tok", false));
+        when(jobService.create(any(), any())).thenThrow(new JobRejectedException(code, "Rejected: " + code));
+
+        var result = mvc().perform(post("/jobs").header("X-Slm-Service-Authorization", "Bearer svc")
+                        .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().is(status))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(status))
+                .andExpect(jsonPath("$.detail").value("Rejected: " + code))
+                .andExpect(jsonPath("$.errorCode").value(code.name()))
+                .andReturn();
+
+        if (status == 503) {
+            assertThat(result.getResponse().getHeader("Retry-After")).isEqualTo("30");
+        } else {
+            assertThat(result.getResponse().getHeader("Retry-After")).isNull();
+        }
+    }
+
+    @Test
+    void everyErrorCodeHasAnHttpStatus() {
+        for (var code : AnsibleJobErrorCode.values()) {
+            assertThat(JobRestExceptionHandler.httpStatus(code).is4xxClientError()
+                    || JobRestExceptionHandler.httpStatus(code).is5xxServerError()).as(code.name()).isTrue();
+        }
+    }
+
+    @Test
+    void rejectedJobIsNotCaughtAsIllegalArgument() {
+        authenticate("alice");
+        when(callerVerifier.verify(any(), any())).thenReturn(new JobIdentity("alice", ISSUER, "tok", false));
+        when(jobService.create(any(), any()))
+                .thenThrow(new JobRejectedException(AnsibleJobErrorCode.RESOURCE_NOT_FOUND, "gone"));
+
+        assertThatThrownBy(() -> controller.createJob("Bearer svc", emptyRequest()))
+                .isInstanceOf(JobRejectedException.class);
+    }
+
     @Test
     void createReturns403WithoutBodyOverHttp() throws Exception {
         authenticate("alice");

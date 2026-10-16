@@ -3,14 +3,9 @@ package org.eclipse.slm.ansible_service.service.app.jobs;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
-import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
 import org.eclipse.slm.ansible_service.service.app.context.JobPreparationException;
-import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReader;
 import org.eclipse.slm.ansible_service.service.app.launcher.*;
 import org.eclipse.slm.ansible_service.service.app.persistence.*;
-import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
-import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
-import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
 import org.eclipse.slm.ansible_service.service.app.workspace.PrivateDataDirBuilder;
 import org.eclipse.slm.ansible_service.service.app.workspace.RepoFetcher;
 import org.slf4j.Logger;
@@ -25,7 +20,6 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -42,6 +36,10 @@ import java.util.function.Supplier;
  *
  * <p>Jobs can be canceled in every non-final state: a job that has not started its container yet is marked CANCELED
  * without being (further) prepared, a started one is stopped.
+ *
+ * <p>The runner resolves nothing itself: it takes the context that {@link JobService#create} resolved with the
+ * caller's identity from {@link PreparedContexts}. A context is never held after the run, and the context of a job
+ * canceled while it waits is dropped right away.
  */
 public class JobRunner {
 
@@ -51,6 +49,7 @@ public class JobRunner {
     static final int MAX_FAILURE_STDOUT = 1000;
     static final int FINAL_SAVE_ATTEMPTS = 3;
     static final String LOG_INCOMPLETE_MESSAGE = "Log stream incomplete; artifact data may be missing";
+    static final String PREPARED_CONTEXT_MISSING = "Prepared context missing";
 
     private final AnsibleJobRepository jobs;
     private final JobEventRepository events;
@@ -60,9 +59,7 @@ public class JobRunner {
     private final JobContainerLauncher launcher;
     private final LogStreamHub hub;
     private final AnsibleServiceProperties properties;
-    private final JobContextResolver contextResolver;
-    private final Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory;
-    private final Function<JobIdentity, VaultSecretReader> vaultFactory;
+    private final PreparedContexts preparedContexts;
     private final PrivateDataDirBuilder dataDirBuilder;
     private final TransactionOperations transactions;
     private final Map<UUID, JobHandle> running = new ConcurrentHashMap<>();
@@ -74,10 +71,8 @@ public class JobRunner {
 
     public JobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
                      OutboxEntryRepository outbox, RepoFetcher repoFetcher, JobContainerLauncher launcher,
-                     LogStreamHub hub, AnsibleServiceProperties properties, JobContextResolver contextResolver,
-                     Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
-                     Function<JobIdentity, VaultSecretReader> vaultFactory, PrivateDataDirBuilder dataDirBuilder,
-                     TransactionOperations transactions) {
+                     LogStreamHub hub, AnsibleServiceProperties properties, PreparedContexts preparedContexts,
+                     PrivateDataDirBuilder dataDirBuilder, TransactionOperations transactions) {
         this.jobs = jobs;
         this.events = events;
         this.logs = logs;
@@ -86,9 +81,7 @@ public class JobRunner {
         this.launcher = launcher;
         this.hub = hub;
         this.properties = properties;
-        this.contextResolver = contextResolver;
-        this.targetsLookupFactory = targetsLookupFactory;
-        this.vaultFactory = vaultFactory;
+        this.preparedContexts = preparedContexts;
         this.dataDirBuilder = dataDirBuilder;
         this.transactions = transactions;
     }
@@ -122,8 +115,11 @@ public class JobRunner {
         this.closing = true;
     }
 
-    /** Never throws (except {@link VirtualMachineError}s); the final status is always sent to SSE subscribers. */
-    public void run(UUID jobId, AnsibleJobCreateRequest request, JobIdentity identity) {
+    /**
+     * Runs the job with the context prepared for it in {@link PreparedContexts}. Never throws (except
+     * {@link VirtualMachineError}s); the final status is always sent to SSE subscribers.
+     */
+    public void run(UUID jobId, AnsibleJobCreateRequest request) {
         var state = new RunState();
         try {
             if (this.closing) {
@@ -135,7 +131,7 @@ public class JobRunner {
                 LOG.warn("Job {} not found, not executed", jobId);
                 return;
             }
-            execute(state, request, identity);
+            execute(state, request);
         } catch (Throwable t) {
             if (t instanceof VirtualMachineError vme) {
                 throw vme;
@@ -147,6 +143,8 @@ public class JobRunner {
                         unexpected(t));
             }
         } finally {
+            // never held after the run (shutdown, unknown job, failure before or after taking it)
+            this.preparedContexts.discard(jobId);
             this.running.remove(jobId);
             this.known.remove(jobId);
             this.cancelRequested.remove(jobId);
@@ -156,13 +154,23 @@ public class JobRunner {
         }
     }
 
-    private void execute(RunState state, AnsibleJobCreateRequest request, JobIdentity identity) {
+    private void execute(RunState state, AnsibleJobCreateRequest request) {
         var job = state.job;
         var jobId = job.getId();
+        // taken first: from now on the context only lives in this run
+        var prepared = this.preparedContexts.take(jobId);
         if (this.cancelRequested.contains(jobId)) {
+            // cancel() may also have dropped the context already
             completeFinal(state, AnsibleJobStatus.CANCELED, null, null);
             return;
         }
+        if (prepared.isEmpty()) {
+            // e.g. a job created by another instance or before a restart; the context is never persisted
+            LOG.error("Job {} has no prepared context", jobId);
+            completeFinal(state, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.INTERNAL_ERROR, PREPARED_CONTEXT_MISSING);
+            return;
+        }
+        var context = prepared.get();
         var masker = SecretMasker.none();
         var listenerState = new ListenerState();
         JobHandle.Result result;
@@ -175,8 +183,6 @@ public class JobRunner {
             }
             checkImageAllowed(job.getImage());
 
-            var context = invalidRequestOnIae(SecretMasker.none(), () -> this.contextResolver.resolve(request,
-                    this.targetsLookupFactory.apply(identity), this.vaultFactory.apply(identity), identity.system()));
             masker = new SecretMasker(context.allSecretValues());
             var jobMasker = masker;
 
@@ -321,6 +327,9 @@ public class JobRunner {
             this.cancelRequested.remove(jobId);
             return false;
         }
+        // after setting the flag: a run() that misses the context then sees the flag and reports CANCELED. A context
+        // already taken by run() is not affected; run() checks the flag before starting the container.
+        this.preparedContexts.discard(jobId);
         // the container may have been started between the first check and setting the flag
         handle = this.running.get(jobId);
         if (handle != null) {

@@ -2,10 +2,17 @@ package org.eclipse.slm.ansible_service.service.app.jobs;
 
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
+import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
+import org.eclipse.slm.ansible_service.service.app.context.JobPreparationException;
+import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
+import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReader;
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobEntity;
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobRepository;
 import org.eclipse.slm.ansible_service.service.app.persistence.OutboxEntryRepository;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
+import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetHost;
+import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
+import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,7 +49,17 @@ class JobServiceTest {
     JobRunnerTest.RecordingTransactions tx = new JobRunnerTest.RecordingTransactions();
     List<Boolean> savedInTransaction = new ArrayList<>();
 
-    JobService service = new JobService(jobs, outbox, runner, executor, props, tx);
+    PreparedContexts preparedContexts = new PreparedContexts();
+    JobContextResolver resolver = spy(new JobContextResolver());
+    VaultSecretReader vault = mock(VaultSecretReader.class);
+    /** Execution targets lookup of resource management; replaced by tests that use a resourceId. */
+    Function<ExecutionTargetsRequest, ExecutionTargets> targetsLookup = req -> { throw new AssertionError("no lookup"); };
+    List<JobIdentity> lookupIdentities = new ArrayList<>();
+    List<JobIdentity> vaultIdentities = new ArrayList<>();
+
+    JobService service = new JobService(jobs, outbox, runner, executor, props, tx, resolver,
+            identity -> { lookupIdentities.add(identity); return req -> targetsLookup.apply(req); },
+            identity -> { vaultIdentities.add(identity); return vault; }, preparedContexts);
 
     {
         when(jobs.save(any())).thenAnswer(inv -> { savedInTransaction.add(tx.active); return inv.getArgument(0); });
@@ -100,9 +118,29 @@ class JobServiceTest {
         verify(outbox).save(any());
         assertThat(savedInTransaction).containsExactly(true, true);
         assertThat(tx.count).isEqualTo(1);
-        var order = inOrder(runner, executor);
+        var order = inOrder(resolver, jobs, runner, executor);
+        order.verify(resolver).resolve(eq(request), any(), any(), eq(false));
+        order.verify(jobs).save(job);
         order.verify(runner).register(job.getId());
         order.verify(executor).execute(any());
+        assertThat(preparedContexts.size()).isEqualTo(1);
+        assertThat(preparedContexts.take(job.getId())).hasValueSatisfying(ctx -> {
+            assertThat(ctx.secretVars()).containsEntry("p", "pw-12345");
+            assertThat(ctx.vars()).containsEntry("a", 1);
+            assertThat(ctx.serviceName()).isEqualTo("svc");
+        });
+    }
+
+    @Test
+    void scheduledTaskRunsTheJobWithItsRequest() {
+        var request = request("https://git/r.git", "install.yml");
+        var task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+
+        var job = service.create(request, identity);
+
+        verify(executor).execute(task.capture());
+        task.getValue().run();
+        verify(runner).run(job.getId(), request);
     }
 
     @Test
@@ -123,6 +161,7 @@ class JobServiceTest {
         verify(outbox, times(2)).save(any());
         assertThat(tx.count).isEqualTo(2);
         verify(runner).unregister(job.getId());
+        assertThat(preparedContexts.size()).isZero();
     }
 
     @Test
@@ -174,7 +213,9 @@ class JobServiceTest {
     void resourceWithConnectionTypesIsAccepted() {
         var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
                 null, false, null, null);
-        assertThat(service.create(new AnsibleJobCreateRequest(action, UUID.randomUUID(), null, null, null, null),
+        var resourceId = UUID.randomUUID();
+        targetsLookup = req -> targets(resourceId);
+        assertThat(service.create(new AnsibleJobCreateRequest(action, resourceId, null, null, null, null),
                 identity).getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
     }
 
@@ -307,5 +348,173 @@ class JobServiceTest {
         job.setStatus(AnsibleJobStatus.RUNNING);
         when(runner.cancel(eq(job.getId()))).thenReturn(true);
         assertThat(service.cancel(job)).isTrue();
+    }
+
+    // --- context resolution at creation time
+
+    private static ExecutionTargets targets(UUID resourceId) {
+        return new ExecutionTargets(resourceId, null, Map.of(), null, List.of(
+                new ExecutionTargetHost("h1", resourceId, List.of(), "ssh", 22, "root", null, false)));
+    }
+
+    private static AnsibleJobCreateRequest resourceRequest(UUID resourceId) {
+        return new AnsibleJobCreateRequest(new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null,
+                Set.of("ssh"), List.of(), null, false, null, null), resourceId, "svc", Map.of(), Map.of(), null);
+    }
+
+    private void assertNothingCreated() {
+        verify(jobs, never()).save(any());
+        verifyNoInteractions(outbox, executor, runner);
+        assertThat(preparedContexts.size()).isZero();
+    }
+
+    @Test
+    void resolverRejectionCreatesNoJob() {
+        doThrow(new JobPreparationException(AnsibleJobErrorCode.RESOURCE_NOT_FOUND, "Resource not there"))
+                .when(resolver).resolve(any(), any(), any(), anyBoolean());
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.RESOURCE_NOT_FOUND);
+                    assertThat(e.getMessage()).isEqualTo("Resource not there");
+                    assertThat(e.getCause()).isNull();
+                });
+        assertNothingCreated();
+    }
+
+    @Test
+    void resourceWithoutMatchingHostsIsRejected() {
+        var resourceId = UUID.randomUUID();
+        targetsLookup = req -> new ExecutionTargets(resourceId, null, Map.of(), null, List.of());
+
+        assertThatThrownBy(() -> service.create(resourceRequest(resourceId), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.RESOURCE_NOT_FOUND);
+                    assertThat(e.getMessage())
+                            .isEqualTo("No matching execution target found for the requested connection types");
+                });
+        assertNothingCreated();
+    }
+
+    @Test
+    void unreachableResourceManagementIsRejectedWithoutExposingExceptionMessages() {
+        targetsLookup = req -> { throw new IllegalStateException("No service instance, Bearer secret-token"); };
+
+        assertThatThrownBy(() -> service.create(resourceRequest(UUID.randomUUID()), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+                    assertThat(e.getMessage()).doesNotContain("secret-token");
+                    assertThat(e.getCause()).isNull();
+                });
+        assertNothingCreated();
+    }
+
+    @Test
+    void deniedSecretRefIsRejected() {
+        when(vault.kv("registries", "demo")).thenThrow(new IllegalStateException("permission denied, token s.abc"));
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of(),
+                List.of(new NamedSecretRef("demo", "registries", "demo")), null, false, null, null);
+
+        assertThatThrownBy(() -> service.create(request(action), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED);
+                    assertThat(e.getMessage()).doesNotContain("s.abc");
+                });
+        assertNothingCreated();
+    }
+
+    @Test
+    void systemJobSecretRefIsRejectedWithoutAllowedEngines() {
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of(),
+                List.of(new NamedSecretRef("demo", "registries", "xyz")), null, false, null, null);
+
+        assertThatThrownBy(() -> service.create(request(action), new JobIdentity("svc", ISSUER, "tok", true)))
+                .isInstanceOfSatisfying(JobRejectedException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST));
+        verifyNoInteractions(vault);
+        assertNothingCreated();
+    }
+
+    @Test
+    void resolverIsCalledWithTheSystemFlagAndTheCallersIdentity() {
+        var system = new JobIdentity("svc", ISSUER, "svc-tok", true);
+
+        service.create(request("https://git/r.git", "install.yml"), system);
+        service.create(request("https://git/r.git", "install.yml"), identity);
+
+        verify(resolver).resolve(any(), any(), any(), eq(true));
+        verify(resolver).resolve(any(), any(), any(), eq(false));
+        assertThat(lookupIdentities).containsExactly(system, identity);
+        assertThat(vaultIdentities).containsExactly(system, identity);
+    }
+
+    @Test
+    void validationFailureDoesNotResolveTheContext() {
+        assertThatThrownBy(() -> service.create(request("file:///etc", "install.yml"), identity))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(resolver, vault);
+        assertThat(lookupIdentities).isEmpty();
+    }
+
+    @Test
+    void illegalArgumentOfResolverIsInvalidRequest() {
+        doThrow(new IllegalArgumentException("bad ref")).when(resolver).resolve(any(), any(), any(), anyBoolean());
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+                    assertThat(e.getMessage()).isEqualTo("bad ref");
+                });
+        assertNothingCreated();
+    }
+
+    @Test
+    void unexpectedResolverErrorIsInternalErrorWithoutMessage() {
+        doThrow(new IllegalStateException("Bearer secret-token")).when(resolver).resolve(any(), any(), any(), anyBoolean());
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR);
+                    assertThat(e.getMessage()).isEqualTo("Unexpected error (IllegalStateException)");
+                    assertThat(e.getCause()).isNull();
+                });
+        assertNothingCreated();
+    }
+
+    @Test
+    void failingSaveKeepsNoContext() {
+        when(outbox.save(any())).thenThrow(new IllegalStateException("db down"));
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(executor);
+        verify(runner, never()).register(any());
+        assertThat(preparedContexts.size()).isZero();
+    }
+
+    @Test
+    void unexpectedSchedulingFailureDiscardsTheContext() {
+        doThrow(new IllegalStateException("executor broken")).when(executor).execute(any());
+        var saved = new ArrayList<AnsibleJobEntity>();
+        when(jobs.save(any())).thenAnswer(inv -> { saved.add(inv.getArgument(0)); return inv.getArgument(0); });
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOf(IllegalStateException.class);
+        verify(runner).unregister(saved.get(0).getId());
+        assertThat(preparedContexts.size()).isZero();
+    }
+
+    @Test
+    void contextIsAvailableWhenTheScheduledTaskStarts() {
+        var seen = new ArrayList<Boolean>();
+        doAnswer(inv -> {
+            // the task may start immediately on another thread: the context must already be there
+            seen.add(preparedContexts.size() == 1);
+            return null;
+        }).when(executor).execute(any());
+
+        service.create(request("https://git/r.git", "install.yml"), identity);
+
+        assertThat(seen).containsExactly(true);
     }
 }
