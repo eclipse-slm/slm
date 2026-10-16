@@ -55,8 +55,34 @@ class OutboxPublisherTest {
         new OutboxPublisher(repo, m -> { }).deleteSentEntries();
 
         var captor = org.mockito.ArgumentCaptor.forClass(Instant.class);
-        verify(repo).deleteBySentAtBefore(captor.capture());
+        verify(repo).deleteSentBefore(captor.capture());
         var expected = before.minus(Duration.ofDays(7));
         assertThat(captor.getValue()).isBetween(expected, Instant.now().minus(Duration.ofDays(7)));
+    }
+
+    @Test
+    void poisonEntryIsSkippedAndFollowingEntriesArePublished() {
+        var repo = mock(OutboxEntryRepository.class);
+        var poison = new OutboxEntryEntity(UUID.randomUUID(), "{not json", Instant.now());
+        var next = new OutboxEntryEntity(UUID.randomUUID(), "{\"status\":\"RUNNING\"}", Instant.now());
+        when(repo.findTop100BySentAtIsNullOrderByIdAsc()).thenReturn(List.of(poison, next));
+        var sent = new ArrayList<AnsibleJobEventMessage>();
+
+        new OutboxPublisher(repo, sent::add).publishPending();
+
+        assertThat(poison.getSentAt()).isNotNull();
+        assertThat(next.getSentAt()).isNotNull();
+        assertThat(sent).hasSize(1);
+        verify(repo).save(poison);
+        verify(repo).save(next);
+    }
+
+    @Test
+    void failingRepositoryDoesNotEscape() {
+        var repo = mock(OutboxEntryRepository.class);
+        when(repo.findTop100BySentAtIsNullOrderByIdAsc()).thenThrow(new IllegalStateException("db down"));
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> new OutboxPublisher(repo, m -> { }).publishPending())
+                .doesNotThrowAnyException();
     }
 }

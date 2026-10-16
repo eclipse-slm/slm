@@ -72,6 +72,71 @@ class AnsibleServicePropertiesTest {
         assertThat(jobs(1, 20, "img", null, 1.0, 1024, 0, 0, "/c").allowedImagePrefixes()).isEmpty();
     }
 
+    private static AnsibleServiceProperties.Jobs limits(int maxTimeout, double maxCpus, long maxMemory, int maxQueued) {
+        return new AnsibleServiceProperties.Jobs(1, 20, "img", null, 1.0, 1024, 0, 0, "/c",
+                maxTimeout, maxCpus, maxMemory, maxQueued);
+    }
+
+    @Test
+    void shortConstructorUsesDefaultLimits() {
+        var jobs = validJobs();
+
+        assertThat(jobs.maxTimeoutMinutes()).isEqualTo(240);
+        assertThat(jobs.maxCpus()).isEqualTo(4.0);
+        assertThat(jobs.maxMemoryMb()).isEqualTo(8192);
+        assertThat(jobs.maxQueued()).isEqualTo(100);
+    }
+
+    @Test
+    void limitsValidation() {
+        assertThat(limits(20, 1.0, 1024, 1).maxQueued()).isEqualTo(1);
+        assertThatThrownBy(() -> limits(0, 4.0, 8192, 100))
+                .hasMessage("ansible-service.jobs.max-timeout-minutes must be > 0");
+        assertThatThrownBy(() -> limits(10, 4.0, 8192, 100))
+                .hasMessage("ansible-service.jobs.default-timeout-minutes must be <= jobs.max-timeout-minutes");
+        assertThatThrownBy(() -> limits(240, Double.NaN, 8192, 100))
+                .hasMessage("ansible-service.jobs.max-cpus must be > 0");
+        assertThatThrownBy(() -> limits(240, 0.5, 8192, 100))
+                .hasMessage("ansible-service.jobs.default-cpus must be <= jobs.max-cpus");
+        assertThatThrownBy(() -> limits(240, 4.0, 0, 100))
+                .hasMessage("ansible-service.jobs.max-memory-mb must be > 0");
+        assertThatThrownBy(() -> limits(240, 4.0, 512, 100))
+                .hasMessage("ansible-service.jobs.default-memory-mb must be <= jobs.max-memory-mb");
+        assertThatThrownBy(() -> limits(240, 4.0, 8192, 0))
+                .hasMessage("ansible-service.jobs.max-queued must be > 0");
+    }
+
+    @Test
+    void imageAllowlistRespectsRepositoryAndNamespaceBoundaries() {
+        var jobs = jobs(1, 20, "default-ee:1", List.of("default-ee", "ghcr.io/eclipse-slm/"), 1.0, 1024, 0, 0, "/c");
+
+        assertThat(jobs.isImageAllowed("default-ee:1")).isTrue();
+        assertThat(jobs.isImageAllowed("default-ee")).isTrue();
+        assertThat(jobs.isImageAllowed("default-ee:2")).isTrue();
+        assertThat(jobs.isImageAllowed("default-ee@sha256:abc")).isTrue();
+        assertThat(jobs.isImageAllowed("ghcr.io/eclipse-slm/ee:1")).isTrue();
+        assertThat(jobs.isImageAllowed("ghcr.io/eclipse-slm/sub/ee@sha256:abc")).isTrue();
+
+        assertThat(jobs.isImageAllowed("default-ee.evil.io/x:1")).isFalse();
+        assertThat(jobs.isImageAllowed("default-eevil/x")).isFalse();
+        assertThat(jobs.isImageAllowed("default-ee/x:1")).isFalse();
+        assertThat(jobs.isImageAllowed("ghcr.io/eclipse-slm")).isFalse();
+        assertThat(jobs.isImageAllowed("ghcr.io/eclipse-slm/")).isFalse();
+        assertThat(jobs.isImageAllowed("ghcr.io/eclipse-slmx/ee:1")).isFalse();
+        assertThat(jobs.isImageAllowed("ghcr.io/eclipse-slm/ee:1 --privileged")).isFalse();
+        assertThat(jobs.isImageAllowed("")).isFalse();
+        assertThat(jobs.isImageAllowed(null)).isFalse();
+    }
+
+    @Test
+    void emptyImageAllowlistOnlyAllowsDefaultImage() {
+        var jobs = jobs(1, 20, "default-ee:1", List.of(), 1.0, 1024, 0, 0, "/c");
+
+        assertThat(jobs.isImageAllowed("default-ee:1")).isTrue();
+        assertThat(jobs.isImageAllowed("default-ee:2")).isFalse();
+        assertThat(jobs.isImageAllowed("ghcr.io/eclipse-slm/ee:1")).isFalse();
+    }
+
     @Test
     void dockerValidation() {
         assertThatThrownBy(() -> new AnsibleServiceProperties.Docker(null, "net"))
@@ -163,6 +228,10 @@ class AnsibleServicePropertiesTest {
         assertThat(props.jobs().parallelism()).isEqualTo(4);
         assertThat(props.jobs().defaultCpus()).isEqualTo(1.5);
         assertThat(props.jobs().allowedImagePrefixes()).containsExactly("ghcr.io/eclipse-slm/");
+        assertThat(props.jobs().maxTimeoutMinutes()).isEqualTo(240);
+        assertThat(props.jobs().maxCpus()).isEqualTo(4.0);
+        assertThat(props.jobs().maxMemoryMb()).isEqualTo(8192);
+        assertThat(props.jobs().maxQueued()).isEqualTo(100);
         assertThat(props.docker().jobNetwork()).isEqualTo("slm-jobs");
         assertThat(props.security().allowedCallers()).containsExactly(
                 new ClientRef(ISSUER, "resource-management"),
@@ -170,6 +239,23 @@ class AnsibleServicePropertiesTest {
         assertThat(props.security().systemCallers()).containsExactly(new ClientRef(ISSUER, "resource-management"));
         assertThat(props.security().audience()).isEqualTo("ansible-service");
         assertThat(props.security().adminRole()).isEqualTo("slm-admin");
+    }
+
+    @Test
+    void bindsLimits() {
+        var map = completeMap();
+        map.put("ansible-service.jobs.max-timeout-minutes", "60");
+        map.put("ansible-service.jobs.max-cpus", "2.5");
+        map.put("ansible-service.jobs.max-memory-mb", "4096");
+        map.put("ansible-service.jobs.max-queued", "7");
+
+        var jobs = new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class).get().jobs();
+
+        assertThat(jobs.maxTimeoutMinutes()).isEqualTo(60);
+        assertThat(jobs.maxCpus()).isEqualTo(2.5);
+        assertThat(jobs.maxMemoryMb()).isEqualTo(4096);
+        assertThat(jobs.maxQueued()).isEqualTo(7);
     }
 
     @Test

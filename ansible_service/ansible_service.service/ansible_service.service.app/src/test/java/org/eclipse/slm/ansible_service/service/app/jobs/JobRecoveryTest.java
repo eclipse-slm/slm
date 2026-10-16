@@ -29,6 +29,7 @@ class JobRecoveryTest {
     private JobContainerLauncher launcher;
     private JobRunner runner;
     private LogStreamHub hub;
+    private JobRunnerTest.RecordingTransactions tx;
 
     @BeforeEach
     void setUp() {
@@ -38,10 +39,11 @@ class JobRecoveryTest {
         launcher = mock(JobContainerLauncher.class);
         runner = mock(JobRunner.class);
         hub = mock(LogStreamHub.class);
+        tx = new JobRunnerTest.RecordingTransactions();
     }
 
     private JobRecovery recovery() {
-        return new JobRecovery(jobs, events, outbox, launcher, runner, hub, new SyncTaskExecutor());
+        return new JobRecovery(jobs, events, outbox, launcher, runner, hub, new SyncTaskExecutor(), tx);
     }
 
     private AnsibleJobEntity job(AnsibleJobStatus status) {
@@ -183,5 +185,38 @@ class JobRecoveryTest {
 
         assertThat(fresh.getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
         verifyNoInteractions(launcher, outbox, runner, hub);
+    }
+
+    @Test
+    void failedJobAndItsEventAreStoredInOneTransaction() {
+        var pending = job(AnsibleJobStatus.PENDING);
+        when(jobs.findByStatusIn(anyCollection())).thenReturn(List.of(pending));
+        var inTransaction = new java.util.ArrayList<Boolean>();
+        when(jobs.save(any())).thenAnswer(inv -> { inTransaction.add(tx.active); return inv.getArgument(0); });
+        when(outbox.save(any())).thenAnswer(inv -> { inTransaction.add(tx.active); return inv.getArgument(0); });
+        when(launcher.reattach(any(), anyInt(), any())).thenReturn(Optional.empty());
+
+        recovery().recover();
+
+        assertThat(inTransaction).containsExactly(true, true);
+        assertThat(tx.count).isEqualTo(1);
+    }
+
+    @Test
+    void rejectedResumeCancelsAndAwaitsHandleAndIsRetried() {
+        var running = job(AnsibleJobStatus.RUNNING);
+        when(jobs.findByStatusIn(anyCollection())).thenReturn(List.of(running));
+        var handle = mock(JobHandle.class);
+        when(launcher.reattach(eq(running.getId()), anyInt(), any())).thenReturn(Optional.of(handle));
+        var recovery = new JobRecovery(jobs, events, outbox, launcher, runner, hub,
+                task -> { throw new org.springframework.core.task.TaskRejectedException("full"); }, tx);
+
+        assertThatCode(recovery::recover).doesNotThrowAnyException();
+
+        var order = inOrder(handle);
+        order.verify(handle).cancel();
+        order.verify(handle).await();
+        assertThat(running.getStatus()).isEqualTo(AnsibleJobStatus.RUNNING);
+        verifyNoInteractions(outbox);
     }
 }

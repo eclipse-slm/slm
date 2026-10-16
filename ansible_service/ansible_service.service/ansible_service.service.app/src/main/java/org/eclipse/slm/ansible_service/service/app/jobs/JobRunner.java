@@ -15,13 +15,18 @@ import org.eclipse.slm.ansible_service.service.app.workspace.PrivateDataDirBuild
 import org.eclipse.slm.ansible_service.service.app.workspace.RepoFetcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Executes one job: PREPARING -> RUNNING -> final status.
@@ -29,6 +34,14 @@ import java.util.function.Function;
  * <p>Everything that ends up in the database, SSE streams or job events (log lines, event stdout/task/host, artifact
  * data, error messages) is masked with the job's secrets. Messages of unexpected exceptions are never logged or stored
  * because exceptions of Feign, Vault or Docker can contain tokens.
+ *
+ * <p>Every status change stores the job and its outbox entry in one transaction, so the published events always match
+ * the stored status. Once the outcome of a started job is known it is never reclassified: if storing the final status
+ * fails even after {@link #FINAL_SAVE_ATTEMPTS} attempts, the job keeps its previous status in the database and is
+ * failed by {@link JobRecovery} after the next restart. SSE subscribers always get the final status.
+ *
+ * <p>Jobs can be canceled in every non-final state: a job that has not started its container yet is marked CANCELED
+ * without being (further) prepared, a started one is stopped.
  */
 public class JobRunner {
 
@@ -36,6 +49,7 @@ public class JobRunner {
     private static final ObjectMapper JSON = new ObjectMapper();
     static final int MAX_ARTIFACT_BYTES = 1024 * 1024;
     static final int MAX_FAILURE_STDOUT = 1000;
+    static final int FINAL_SAVE_ATTEMPTS = 3;
     static final String LOG_INCOMPLETE_MESSAGE = "Log stream incomplete; artifact data may be missing";
 
     private final AnsibleJobRepository jobs;
@@ -50,14 +64,30 @@ public class JobRunner {
     private final Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory;
     private final Function<JobIdentity, VaultSecretReader> vaultFactory;
     private final PrivateDataDirBuilder dataDirBuilder;
+    private final TransactionOperations transactions;
     private final Map<UUID, JobHandle> running = new ConcurrentHashMap<>();
-    private final Map<UUID, RunnerEvent> firstFailures = new ConcurrentHashMap<>();
+    /** Jobs handed to this runner ({@link #register}) that have not finished yet. */
+    private final Set<UUID> known = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> cancelRequested = ConcurrentHashMap.newKeySet();
+    private volatile Duration retryBackoff = Duration.ofMillis(200);
+    private volatile boolean closing;
 
+    /** Without transactions: only for tests that do not need atomic status changes. */
     public JobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
                      OutboxEntryRepository outbox, RepoFetcher repoFetcher, JobContainerLauncher launcher,
                      LogStreamHub hub, AnsibleServiceProperties properties, JobContextResolver contextResolver,
                      Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
                      Function<JobIdentity, VaultSecretReader> vaultFactory, PrivateDataDirBuilder dataDirBuilder) {
+        this(jobs, events, logs, outbox, repoFetcher, launcher, hub, properties, contextResolver, targetsLookupFactory,
+                vaultFactory, dataDirBuilder, TransactionOperations.withoutTransaction());
+    }
+
+    public JobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
+                     OutboxEntryRepository outbox, RepoFetcher repoFetcher, JobContainerLauncher launcher,
+                     LogStreamHub hub, AnsibleServiceProperties properties, JobContextResolver contextResolver,
+                     Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
+                     Function<JobIdentity, VaultSecretReader> vaultFactory, PrivateDataDirBuilder dataDirBuilder,
+                     TransactionOperations transactions) {
         this.jobs = jobs;
         this.events = events;
         this.logs = logs;
@@ -70,11 +100,82 @@ public class JobRunner {
         this.targetsLookupFactory = targetsLookupFactory;
         this.vaultFactory = vaultFactory;
         this.dataDirBuilder = dataDirBuilder;
+        this.transactions = transactions;
     }
 
+    /** Delay before the second attempt to store a final status; doubled for each further attempt. */
+    void setRetryBackoff(Duration retryBackoff) {
+        this.retryBackoff = retryBackoff;
+    }
+
+    /**
+     * Announces a job that will be {@link #run} by this runner, so it can be canceled while it waits for an execution
+     * slot. Must be followed by {@link #run} or {@link #unregister}.
+     */
+    public void register(UUID jobId) {
+        this.known.add(jobId);
+    }
+
+    /** Forgets a {@link #register registered} job that will not be run (e.g. its execution was rejected). */
+    public void unregister(UUID jobId) {
+        this.known.remove(jobId);
+        this.cancelRequested.remove(jobId);
+    }
+
+    /**
+     * Jobs waiting in the executor queue are not started any more once the application shuts down: they stay PENDING
+     * and are failed by {@link JobRecovery} after the restart. Running jobs are not interrupted; their containers
+     * keep running and are re-attached after the restart.
+     */
+    @EventListener(ContextClosedEvent.class)
+    public void onShutdown() {
+        this.closing = true;
+    }
+
+    /** Never throws (except {@link VirtualMachineError}s); the final status is always sent to SSE subscribers. */
     public void run(UUID jobId, AnsibleJobCreateRequest request, JobIdentity identity) {
-        var job = this.jobs.findById(jobId).orElseThrow();
+        var state = new RunState();
+        try {
+            if (this.closing) {
+                LOG.info("Job {} not started: service is shutting down", jobId);
+                return;
+            }
+            state.job = this.jobs.findById(jobId).orElse(null);
+            if (state.job == null) {
+                LOG.warn("Job {} not found, not executed", jobId);
+                return;
+            }
+            execute(state, request, identity);
+        } catch (Throwable t) {
+            if (t instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+            // never log the exception itself: messages of Feign/Vault/Docker exceptions can contain tokens
+            LOG.error("Job {} failed unexpectedly: {}", jobId, t.getClass().getSimpleName());
+            if (state.job != null && state.finalStatus == null) {
+                completeFinal(state, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.INTERNAL_ERROR,
+                        unexpected(t));
+            }
+        } finally {
+            this.running.remove(jobId);
+            this.known.remove(jobId);
+            this.cancelRequested.remove(jobId);
+            if (state.finalStatus != null) {
+                this.hub.complete(jobId, state.finalStatus.name());
+            }
+        }
+    }
+
+    private void execute(RunState state, AnsibleJobCreateRequest request, JobIdentity identity) {
+        var job = state.job;
+        var jobId = job.getId();
+        if (this.cancelRequested.contains(jobId)) {
+            completeFinal(state, AnsibleJobStatus.CANCELED, null, null);
+            return;
+        }
         var masker = SecretMasker.none();
+        var listenerState = new ListenerState();
+        JobHandle.Result result;
         try {
             transition(job, AnsibleJobStatus.PREPARING);
             var action = request.action();
@@ -84,19 +185,22 @@ public class JobRunner {
             }
             checkImageAllowed(job.getImage());
 
-            var context = this.contextResolver.resolve(request, this.targetsLookupFactory.apply(identity),
-                    this.vaultFactory.apply(identity));
+            var context = invalidRequestOnIae(SecretMasker.none(), () -> this.contextResolver.resolve(request,
+                    this.targetsLookupFactory.apply(identity), this.vaultFactory.apply(identity)));
             masker = new SecretMasker(context.allSecretValues());
+            var jobMasker = masker;
 
             RepoFetcher.FetchedRepo repo;
             try {
-                repo = this.repoFetcher.fetch(action.repo(), action.ref(), context.repoUsername(), context.repoPassword());
+                repo = invalidRequestOnIae(masker, () -> this.repoFetcher.fetch(action.repo(), action.ref(),
+                        context.repoUsername(), context.repoPassword()));
             } catch (RepoFetcher.RepoFetchException e) {
                 // RepoFetchException messages are free of credentials (URL redacted)
                 throw new JobPreparationException(AnsibleJobErrorCode.REPO_CLONE_FAILED, masker.mask(e.getMessage()));
             }
             job.setCommitId(repo.commitId());
-            var bundle = this.dataDirBuilder.build(jobId, context, repo);
+            var bundle = invalidRequestOnIae(masker, () -> this.dataDirBuilder.build(jobId, context, repo));
+            var spec = invalidRequestOnIae(masker, () -> containerSpec(job, action));
 
             try {
                 this.launcher.ensureImage(job.getImage());
@@ -106,45 +210,87 @@ public class JobRunner {
                         "Image pull failed (" + e.getClass().getSimpleName() + ")");
             }
 
-            var handle = this.launcher.start(jobId, bundle, containerSpec(job, action), listener(jobId, job, masker));
+            if (this.cancelRequested.contains(jobId)) {
+                completeFinal(state, AnsibleJobStatus.CANCELED, null, null);
+                return;
+            }
+            var handle = this.launcher.start(jobId, bundle, spec, listener(jobId, jobMasker, listenerState));
             this.running.put(jobId, handle);
             try {
+                if (this.cancelRequested.contains(jobId)) {
+                    handle.cancel();
+                }
                 job.setContainerId(handle.containerId());
                 job.setStartedAt(Instant.now());
                 transition(job, AnsibleJobStatus.RUNNING);
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 // every started handle must be awaited, otherwise container and log follower are never released
                 handle.cancel();
                 handle.await();
                 throw e;
             }
-
-            finish(job, handle.await(), masker);
+            result = handle.await();
         } catch (JobPreparationException e) {
-            fail(job, e.getErrorCode(), e.getMessage());
-        } catch (IllegalArgumentException e) {
-            fail(job, AnsibleJobErrorCode.INVALID_REQUEST, masker.mask(e.getMessage()));
+            completeFinal(state, AnsibleJobStatus.FAILED, e.getErrorCode(), e.getMessage());
+            return;
         } catch (Exception e) {
             // never log the exception itself: messages of Feign/Vault/Docker exceptions can contain tokens
             LOG.error("Job {} failed unexpectedly: {}", jobId, e.getClass().getSimpleName());
-            fail(job, AnsibleJobErrorCode.INTERNAL_ERROR, "Unexpected error (" + e.getClass().getSimpleName() + ")");
-        } finally {
-            this.running.remove(jobId);
-            this.firstFailures.remove(jobId);
+            completeFinal(state, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.INTERNAL_ERROR, unexpected(e));
+            return;
         }
+        // outside of the try: the outcome is known now and must not be reclassified
+        finish(state, result, masker, listenerState);
+    }
+
+    /**
+     * Runs one of our own validating steps: an {@link IllegalArgumentException} it throws is a problem of the request
+     * ({@link AnsibleJobErrorCode#INVALID_REQUEST}). Other {@link IllegalArgumentException}s are unexpected and become
+     * {@link AnsibleJobErrorCode#INTERNAL_ERROR}.
+     */
+    private static <T> T invalidRequestOnIae(SecretMasker masker, Supplier<T> step) {
+        try {
+            return step.get();
+        } catch (IllegalArgumentException e) {
+            throw new JobPreparationException(AnsibleJobErrorCode.INVALID_REQUEST, masker.mask(e.getMessage()));
+        }
+    }
+
+    private static String unexpected(Throwable t) {
+        return "Unexpected error (" + t.getClass().getSimpleName() + ")";
     }
 
     /**
      * Monitors a job whose container survived a service restart until it ends and sets its final status. The job's
      * secrets are not known any more (they are never persisted), so output cannot be masked: logs, events and
-     * artifact data after the restart are discarded (see {@link #resumeListener}).
+     * artifact data after the restart are discarded (see {@link #resumeListener}). Never throws (except
+     * {@link VirtualMachineError}s).
      */
     public void resume(AnsibleJobEntity job, JobHandle handle) {
+        var state = new RunState();
+        state.job = job;
         this.running.put(job.getId(), handle);
         try {
-            finishResumed(job, handle.await());
+            JobHandle.Result result;
+            try {
+                result = handle.await();
+            } catch (Exception e) {
+                LOG.error("Monitoring resumed job {} failed unexpectedly: {}", job.getId(), e.getClass().getSimpleName());
+                completeFinal(state, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.INTERNAL_ERROR, unexpected(e));
+                return;
+            }
+            finishResumed(state, result);
+        } catch (Throwable t) {
+            if (t instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+            LOG.error("Resumed job {} failed unexpectedly: {}", job.getId(), t.getClass().getSimpleName());
         } finally {
             this.running.remove(job.getId());
+            this.cancelRequested.remove(job.getId());
+            if (state.finalStatus != null) {
+                this.hub.complete(job.getId(), state.finalStatus.name());
+            }
         }
     }
 
@@ -163,20 +309,54 @@ public class JobRunner {
         };
     }
 
+    /**
+     * Requests cancellation of a job this runner knows (registered, running or resumed) and has not finished yet.
+     *
+     * @return {@code true} if the job is known and not finished: a started job is stopped, a job that has not started
+     * its container yet is marked CANCELED by {@link #run} without being (further) prepared; {@code false} otherwise
+     */
     public boolean cancel(UUID jobId) {
         var handle = this.running.get(jobId);
-        if (handle == null) {
+        if (handle != null) {
+            handle.cancel();
+            return true;
+        }
+        if (!this.known.contains(jobId)) {
             return false;
         }
-        handle.cancel();
+        this.cancelRequested.add(jobId);
+        // run() removes the job from 'known' before it clears the flag: if the job is not known any more, run() may
+        // already have cleared the flag, so it is removed here to not leak it
+        if (!this.known.contains(jobId)) {
+            this.cancelRequested.remove(jobId);
+            return false;
+        }
+        // the container may have been started between the first check and setting the flag
+        handle = this.running.get(jobId);
+        if (handle != null) {
+            handle.cancel();
+        }
         return true;
     }
 
-    /** Called after {@link JobHandle#await()}: no listener callbacks happen any more. */
-    private void finish(AnsibleJobEntity job, JobHandle.Result result, SecretMasker masker) {
+    /** Called after {@link JobHandle#await()}: no listener callbacks happen any more. Never throws. */
+    private void finish(RunState state, JobHandle.Result result, SecretMasker masker, ListenerState listenerState) {
+        var job = state.job;
+        try {
+            var artifactData = listenerState.artifactData.get();
+            if (artifactData != null) {
+                job.setArtifactData(artifactData);
+            }
+            var recap = listenerState.recap.get();
+            if (recap != null) {
+                job.setRecap(recap);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("Artifact data of job {} cannot be applied ({})", job.getId(), e.getClass().getSimpleName());
+        }
         switch (result.outcome()) {
-            case TIMED_OUT -> complete(job, AnsibleJobStatus.TIMED_OUT, null, "Job exceeded its timeout");
-            case CANCELED -> complete(job, AnsibleJobStatus.CANCELED, null, null);
+            case TIMED_OUT -> completeFinal(state, AnsibleJobStatus.TIMED_OUT, null, "Job exceeded its timeout");
+            case CANCELED -> completeFinal(state, AnsibleJobStatus.CANCELED, null, null);
             case COMPLETED -> {
                 if (result.exitCode() == 0) {
                     String message = null;
@@ -186,26 +366,32 @@ public class JobRunner {
                                 job.getId());
                         message = LOG_INCOMPLETE_MESSAGE;
                     }
-                    complete(job, AnsibleJobStatus.SUCCESSFUL, null, message);
+                    completeFinal(state, AnsibleJobStatus.SUCCESSFUL, null, message);
                 } else {
-                    complete(job, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.PLAYBOOK_FAILED,
-                            masker.mask(failureSummary(job.getId(), result.exitCode())));
+                    String message;
+                    try {
+                        message = masker.mask(failureSummary(listenerState, result.exitCode()));
+                    } catch (RuntimeException e) {
+                        message = "ansible-runner exited with code " + result.exitCode();
+                    }
+                    completeFinal(state, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.PLAYBOOK_FAILED, message);
                 }
             }
         }
     }
 
-    private void finishResumed(AnsibleJobEntity job, JobHandle.Result result) {
+    private void finishResumed(RunState state, JobHandle.Result result) {
+        var job = state.job;
         switch (result.outcome()) {
-            case TIMED_OUT -> complete(job, AnsibleJobStatus.TIMED_OUT, null, "Job exceeded its timeout");
-            case CANCELED -> complete(job, AnsibleJobStatus.CANCELED, null, null);
+            case TIMED_OUT -> completeFinal(state, AnsibleJobStatus.TIMED_OUT, null, "Job exceeded its timeout");
+            case CANCELED -> completeFinal(state, AnsibleJobStatus.CANCELED, null, null);
             case COMPLETED -> {
                 if (result.exitCode() == 0) {
                     LOG.warn("Job {} resumed after restart: logs, events and artifact data after the restart are not available",
                             job.getId());
-                    complete(job, AnsibleJobStatus.SUCCESSFUL, null, null);
+                    completeFinal(state, AnsibleJobStatus.SUCCESSFUL, null, null);
                 } else {
-                    complete(job, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.PLAYBOOK_FAILED,
+                    completeFinal(state, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.PLAYBOOK_FAILED,
                             "Job finished after service restart with exit code " + result.exitCode()
                                     + "; logs are not available");
                 }
@@ -214,8 +400,8 @@ public class JobRunner {
     }
 
     /** Already masked: built from masked events only. */
-    private String failureSummary(UUID jobId, int exitCode) {
-        var failure = this.firstFailures.get(jobId);
+    private static String failureSummary(ListenerState listenerState, int exitCode) {
+        var failure = listenerState.firstFailure.get();
         if (failure != null) {
             return "Task '" + failure.task() + "' failed on host '" + failure.host() + "': "
                     + truncate(failure.stdout(), MAX_FAILURE_STDOUT);
@@ -223,14 +409,43 @@ public class JobRunner {
         return "ansible-runner exited with code " + exitCode;
     }
 
-    private JobListener listener(UUID jobId, AnsibleJobEntity job, SecretMasker masker) {
+    /** State of one run, shared with the outer guard of {@link #run}. */
+    private static final class RunState {
+        AnsibleJobEntity job;
+        /** Set as soon as the final status is decided, before it is stored. */
+        volatile AnsibleJobStatus finalStatus;
+    }
+
+    /**
+     * Results collected by the listener. Applied to the job only in {@link #finish}, i.e. after
+     * {@link JobHandle#await()}, so the listener thread never modifies the entity while the runner thread stores it.
+     */
+    private static final class ListenerState {
+        final AtomicReference<Map<String, Object>> artifactData = new AtomicReference<>();
+        final AtomicReference<Map<String, Object>> recap = new AtomicReference<>();
+        final AtomicReference<RunnerEvent> firstFailure = new AtomicReference<>();
+    }
+
+    /**
+     * Output is stored and streamed best effort: a failure to store or stream one line or event is logged (class name
+     * only) and does not affect the job or its artifact data.
+     */
+    private JobListener listener(UUID jobId, SecretMasker masker, ListenerState state) {
         var sequence = new AtomicInteger(0);
         return new JobListener() {
             @Override
             public void onLogLine(String line) {
                 var masked = masker.mask(normalizeNewlines(line));
-                logs.save(new JobLogChunkEntity(jobId, sequence.incrementAndGet(), masked + "\n"));
-                hub.publish(jobId, masked);
+                try {
+                    logs.save(new JobLogChunkEntity(jobId, sequence.incrementAndGet(), masked + "\n"));
+                } catch (RuntimeException e) {
+                    LOG.warn("Storing a log line of job {} failed ({})", jobId, e.getClass().getSimpleName());
+                }
+                try {
+                    hub.publish(jobId, masked);
+                } catch (RuntimeException e) {
+                    LOG.warn("Streaming a log line of job {} failed ({})", jobId, e.getClass().getSimpleName());
+                }
             }
 
             @Override
@@ -239,13 +454,19 @@ public class JobRunner {
                         masker.mask(event.task()), event.failed(), masker.mask(normalizeNewlines(event.stdout())),
                         event.created(), null, null);
                 if (masked.failed()) {
-                    firstFailures.putIfAbsent(jobId, masked);
+                    state.firstFailure.compareAndSet(null, masked);
                 }
-                events.save(new JobEventEntity(jobId, masked.counter(), masked.event(), masked.host(), masked.task(),
-                        masked.failed(), masked.stdout(), masked.created()));
                 if (event.isStats()) {
-                    job.setArtifactData(limitArtifactData(jobId, masker.maskMap(event.artifactData())));
-                    job.setRecap(recap(event.recap(), masker));
+                    // before storing the event: a failing insert must not lose the artifact data
+                    state.artifactData.set(limitArtifactData(jobId, masker.maskMap(event.artifactData())));
+                    state.recap.set(recap(event.recap(), masker));
+                }
+                try {
+                    events.save(new JobEventEntity(jobId, masked.counter(), masked.event(), masked.host(),
+                            masked.task(), masked.failed(), masked.stdout(), masked.created()));
+                } catch (RuntimeException e) {
+                    LOG.warn("Storing event {} of job {} failed ({})", masked.counter(), jobId,
+                            e.getClass().getSimpleName());
                 }
             }
         };
@@ -293,28 +514,54 @@ public class JobRunner {
     }
 
     private void checkImageAllowed(String image) {
-        var allowed = this.properties.jobs().allowedImagePrefixes();
-        if (!allowed.isEmpty() && allowed.stream().noneMatch(image::startsWith)) {
+        if (!this.properties.jobs().isImageAllowed(image)) {
             throw new JobPreparationException(AnsibleJobErrorCode.IMAGE_NOT_ALLOWED, "Image '" + image + "' is not allowed");
         }
     }
 
-    private void fail(AnsibleJobEntity job, AnsibleJobErrorCode code, String message) {
-        complete(job, AnsibleJobStatus.FAILED, code, message);
-    }
-
-    private void complete(AnsibleJobEntity job, AnsibleJobStatus status, AnsibleJobErrorCode code, String message) {
+    /**
+     * Decides the final status and stores it with up to {@link #FINAL_SAVE_ATTEMPTS} attempts. Never throws (except
+     * {@link Error}s): if the status cannot be stored, the job keeps its previous status in the database and is
+     * handled by {@link JobRecovery} after the next restart.
+     */
+    private void completeFinal(RunState state, AnsibleJobStatus status, AnsibleJobErrorCode code, String message) {
+        var job = state.job;
+        state.finalStatus = status;
         job.setErrorCode(code);
         job.setErrorMessage(message); // truncated by the entity
         job.setFinishedAt(Instant.now());
-        transition(job, status);
-        this.hub.complete(job.getId(), status.name());
+        var backoff = this.retryBackoff;
+        for (var attempt = 1; ; attempt++) {
+            try {
+                transition(job, status);
+                return;
+            } catch (RuntimeException e) {
+                if (attempt >= FINAL_SAVE_ATTEMPTS) {
+                    LOG.error("Storing final status {} of job {} failed ({}); it is resolved by the recovery after "
+                            + "the next restart", status, job.getId(), e.getClass().getSimpleName());
+                    return;
+                }
+                LOG.warn("Storing final status {} of job {} failed ({}), retrying", status, job.getId(),
+                        e.getClass().getSimpleName());
+            }
+            try {
+                Thread.sleep(backoff.toMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                // retry once more without waiting, then give up
+                backoff = Duration.ZERO;
+            }
+            backoff = backoff.multipliedBy(2);
+        }
     }
 
+    /** Stores the job's new status and its outbox entry atomically. */
     private void transition(AnsibleJobEntity job, AnsibleJobStatus status) {
         job.setStatus(status);
-        this.jobs.save(job);
-        this.outbox.save(new OutboxEntryEntity(job.getId(), JobMapper.eventPayload(job), Instant.now()));
+        this.transactions.executeWithoutResult(tx -> {
+            this.jobs.save(job);
+            this.outbox.save(new OutboxEntryEntity(job.getId(), JobMapper.eventPayload(job), Instant.now()));
+        });
     }
 
     static String normalizeNewlines(String value) {

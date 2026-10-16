@@ -15,6 +15,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Instant;
 import java.util.List;
@@ -32,6 +33,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * never touched. Every job is handled on its own: if handling fails (e.g. Docker or the database is not reachable
  * yet), the job keeps its status and is retried by the next periodic run. Once a run has handled all jobs, later
  * periodic runs do nothing.
+ *
+ * <p>Status changes are stored atomically with their outbox entry (here and in {@link JobRunner}), so a final job
+ * always has its final event in the outbox; final jobs therefore need no re-publishing. Re-attached jobs are monitored
+ * on the separate {@code ansibleResumeExecutor}, so they never take execution slots of new jobs.
  */
 @Component
 public class JobRecovery {
@@ -56,6 +61,7 @@ public class JobRecovery {
     private final JobRunner runner;
     private final LogStreamHub hub;
     private final TaskExecutor executor;
+    private final TransactionOperations transactions;
     /** Created during context refresh, i.e. before this instance accepts jobs. */
     private final Instant serviceStart = Instant.now();
     /** Jobs already handed to {@link JobRunner#resume}; never re-attached twice. */
@@ -64,7 +70,7 @@ public class JobRecovery {
 
     public JobRecovery(AnsibleJobRepository jobs, JobEventRepository events, OutboxEntryRepository outbox,
                        JobContainerLauncher launcher, JobRunner runner, LogStreamHub hub,
-                       @Qualifier("ansibleJobExecutor") TaskExecutor executor) {
+                       @Qualifier("ansibleResumeExecutor") TaskExecutor executor, TransactionOperations transactions) {
         this.jobs = jobs;
         this.events = events;
         this.outbox = outbox;
@@ -72,6 +78,7 @@ public class JobRecovery {
         this.runner = runner;
         this.hub = hub;
         this.executor = executor;
+        this.transactions = transactions;
     }
 
     /** Never throws: an exception here would abort the application start. */
@@ -121,8 +128,10 @@ public class JobRecovery {
         job.setErrorCode(AnsibleJobErrorCode.SERVICE_RESTARTED);
         job.setErrorMessage("ansible_service restarted while the job was " + previousStatus.name().toLowerCase());
         job.setFinishedAt(Instant.now());
-        this.jobs.save(job);
-        this.outbox.save(new OutboxEntryEntity(job.getId(), JobMapper.eventPayload(job), Instant.now()));
+        this.transactions.executeWithoutResult(tx -> {
+            this.jobs.save(job);
+            this.outbox.save(new OutboxEntryEntity(job.getId(), JobMapper.eventPayload(job), Instant.now()));
+        });
         this.hub.complete(job.getId(), AnsibleJobStatus.FAILED.name());
         LOG.info("Job {} failed: service restarted while it was {}", job.getId(), previousStatus);
     }

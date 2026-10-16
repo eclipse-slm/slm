@@ -1,5 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.jobs;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
@@ -13,12 +14,17 @@ import org.eclipse.slm.ansible_service.service.app.workspace.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -46,11 +52,52 @@ class JobRunnerTest {
                     "slm-admin", "ansible-service"));
 
     JobRunner runner;
+    RecordingTransactions tx = new RecordingTransactions();
+    /** Statuses of the outbox entries stored successfully, in order. */
+    List<String> outboxStatuses = new ArrayList<>();
+    /** For each job/outbox save: whether it happened inside a transaction callback. */
+    List<Boolean> savedInTransaction = new ArrayList<>();
+
+    /** Runs callbacks directly and records whether a callback is active. */
+    static class RecordingTransactions implements TransactionOperations {
+        boolean active;
+        int count;
+
+        @Override
+        public <T> T execute(TransactionCallback<T> action) {
+            active = true;
+            count++;
+            try {
+                return action.doInTransaction(new SimpleTransactionStatus());
+            } finally {
+                active = false;
+            }
+        }
+    }
+
+    private static String status(OutboxEntryEntity entry) {
+        try {
+            return new ObjectMapper().readTree(entry.getPayload()).get("status").asText();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     @BeforeEach
     void setUp() {
         when(jobs.findById(any())).thenAnswer(inv -> Optional.ofNullable(store.get(inv.getArgument(0))));
-        when(jobs.save(any())).thenAnswer(inv -> { AnsibleJobEntity e = inv.getArgument(0); store.put(e.getId(), e); return e; });
+        when(jobs.save(any())).thenAnswer(inv -> {
+            savedInTransaction.add(tx.active);
+            AnsibleJobEntity e = inv.getArgument(0);
+            store.put(e.getId(), e);
+            return e;
+        });
+        when(outbox.save(any())).thenAnswer(inv -> {
+            savedInTransaction.add(tx.active);
+            OutboxEntryEntity e = inv.getArgument(0);
+            outboxStatuses.add(status(e));
+            return e;
+        });
         when(events.findByJobIdOrderByCounterAsc(any())).thenReturn(List.of());
         when(repoFetcher.fetch(any(), any(), any(), any())).thenReturn(
                 new RepoFetcher.FetchedRepo("c0ffee", Map.of("install.yml", "- hosts: all\n".getBytes())));
@@ -58,9 +105,11 @@ class JobRunnerTest {
     }
 
     private JobRunner runner(Function<ExecutionTargetsRequest, ExecutionTargets> lookup) {
-        return new JobRunner(jobs, events, logs, outbox, repoFetcher, launcher, hub, props,
+        var r = new JobRunner(jobs, events, logs, outbox, repoFetcher, launcher, hub, props,
                 new JobContextResolver(), identity -> lookup, identity -> vault,
-                new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()));
+                new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()), tx);
+        r.setRetryBackoff(Duration.ZERO);
+        return r;
     }
 
     private static JobIdentity identity() {
@@ -135,7 +184,9 @@ class JobRunnerTest {
         assertThat(done.getContainerId()).isEqualTo("cid");
         assertThat(done.getStartedAt()).isNotNull();
         assertThat(done.getFinishedAt()).isNotNull();
-        verify(outbox, atLeast(3)).save(any());  // PREPARING, RUNNING, SUCCESSFUL
+        assertThat(outboxStatuses).containsExactly("PREPARING", "RUNNING", "SUCCESSFUL");
+        assertThat(savedInTransaction).hasSize(6).containsOnly(true);
+        assertThat(tx.count).isEqualTo(3);
         verify(events).save(any());
         verify(hub).complete(job.getId(), "SUCCESSFUL");
     }
@@ -169,9 +220,10 @@ class JobRunnerTest {
         assertThat(store.get(job2.getId()).getStatus()).isEqualTo(AnsibleJobStatus.CANCELED);
     }
 
-    @Test
-    void disallowedImageFailsBeforeStart() {
-        var action = action("evil.io/ee:1", false);
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"evil.io/ee:1", "default-ee.evil.io/x:1", "default-eevil/x"})
+    void disallowedImageFailsBeforeStart(String image) {
+        var action = action(image, false);
         var job = pendingJob(action);
 
         runner.run(job.getId(), request(action, null), identity());
@@ -407,5 +459,245 @@ class JobRunnerTest {
 
         assertThat(awaited).containsExactly(true, true);
         assertThat(store.get(job.getId()).getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR);
+    }
+
+    // --- hardening: final status is never reclassified and always reaches SSE subscribers
+
+    @Test
+    void failingOutboxSaveOfFinalStatusIsRetriedAndStaysSuccessful() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of());
+        var failures = new int[1];
+        doAnswer(inv -> {
+            OutboxEntryEntity e = inv.getArgument(0);
+            if (status(e).equals("SUCCESSFUL") && failures[0]++ == 0) {
+                throw new IllegalStateException("deadlock");
+            }
+            outboxStatuses.add(status(e));
+            return e;
+        }).when(outbox).save(any());
+
+        runner.run(job.getId(), request(action, null), identity());
+
+        assertThat(outboxStatuses).containsExactly("PREPARING", "RUNNING", "SUCCESSFUL");
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.SUCCESSFUL);
+        assertThat(done.getErrorCode()).isNull();
+        verify(hub).complete(job.getId(), "SUCCESSFUL");
+    }
+
+    @Test
+    void finalStatusThatCannotBeStoredIsStillSentToSubscribersAndNothingEscapes() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of());
+        doAnswer(inv -> {
+            AnsibleJobEntity e = inv.getArgument(0);
+            if (e.getStatus().isFinal()) {
+                throw new IllegalStateException("db down");
+            }
+            return e;
+        }).when(jobs).save(any());
+
+        assertThatCode(() -> runner.run(job.getId(), request(action, null), identity())).doesNotThrowAnyException();
+
+        // PREPARING, RUNNING and the attempts to store SUCCESSFUL (the entity is the same object in every call)
+        verify(jobs, times(2 + JobRunner.FINAL_SAVE_ATTEMPTS)).save(any());
+        assertThat(outboxStatuses).containsExactly("PREPARING", "RUNNING");
+        verify(hub).complete(job.getId(), "SUCCESSFUL");
+        verify(hub, never()).complete(job.getId(), "FAILED");
+    }
+
+    @Test
+    void failingLookupOfJobDoesNotEscape() {
+        when(jobs.findById(any())).thenThrow(new IllegalStateException("db down"));
+
+        assertThatCode(() -> runner.run(UUID.randomUUID(), request(action(null, false), null), identity()))
+                .doesNotThrowAnyException();
+        verifyNoInteractions(launcher, hub);
+    }
+
+    @Test
+    void errorDuringPreparationFailsJobWithInternalError() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        when(repoFetcher.fetch(any(), any(), any(), any())).thenThrow(new NoClassDefFoundError("x"));
+
+        assertThatCode(() -> runner.run(job.getId(), request(action, null), identity())).doesNotThrowAnyException();
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.FAILED);
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR);
+        assertThat(done.getErrorMessage()).isEqualTo("Unexpected error (NoClassDefFoundError)");
+        verify(hub).complete(job.getId(), "FAILED");
+    }
+
+    @Test
+    void jobsQueuedAtShutdownAreNotStarted() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+
+        runner.onShutdown();
+        runner.run(job.getId(), request(action, null), identity());
+
+        assertThat(store.get(job.getId()).getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
+        verifyNoInteractions(outbox, launcher, hub);
+    }
+
+    // --- hardening: cancel of PENDING / PREPARING jobs
+
+    @Test
+    void cancelOfUnknownJobReturnsFalse() {
+        assertThat(runner.cancel(UUID.randomUUID())).isFalse();
+    }
+
+    @Test
+    void registeredJobCanceledBeforeRunIsCanceledWithoutPreparation() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        runner.register(job.getId());
+
+        assertThat(runner.cancel(job.getId())).isTrue();
+        runner.run(job.getId(), request(action, null), identity());
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.CANCELED);
+        assertThat(done.getFinishedAt()).isNotNull();
+        assertThat(outboxStatuses).containsExactly("CANCELED");
+        verifyNoInteractions(repoFetcher, launcher);
+        verify(hub).complete(job.getId(), "CANCELED");
+        assertThat(runner.cancel(job.getId())).isFalse();
+    }
+
+    @Test
+    void unregisteredJobCannotBeCanceled() {
+        var id = UUID.randomUUID();
+        runner.register(id);
+        runner.unregister(id);
+
+        assertThat(runner.cancel(id)).isFalse();
+    }
+
+    @Test
+    void cancelDuringPreparationPreventsStart() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        runner.register(job.getId());
+        when(repoFetcher.fetch(any(), any(), any(), any())).thenAnswer(inv -> {
+            assertThat(runner.cancel(job.getId())).isTrue();
+            return new RepoFetcher.FetchedRepo("c0ffee", Map.of("install.yml", "- hosts: all\n".getBytes()));
+        });
+
+        runner.run(job.getId(), request(action, null), identity());
+
+        assertThat(store.get(job.getId()).getStatus()).isEqualTo(AnsibleJobStatus.CANCELED);
+        assertThat(outboxStatuses).containsExactly("PREPARING", "CANCELED");
+        verify(launcher, never()).start(any(), any(), any(), any());
+        verify(hub).complete(job.getId(), "CANCELED");
+    }
+
+    @Test
+    void cancelWhileStartingStopsTheStartedContainer() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        runner.register(job.getId());
+        var canceled = new boolean[1];
+        when(launcher.start(any(), any(), any(), any())).thenAnswer(inv -> {
+            // the handle is not known to the runner yet
+            assertThat(runner.cancel(job.getId())).isTrue();
+            return new JobHandle() {
+                public String containerId() { return "cid"; }
+                public Result await() { return new Result(canceled[0] ? Outcome.CANCELED : Outcome.COMPLETED, 0); }
+                public void cancel() { canceled[0] = true; }
+            };
+        });
+
+        runner.run(job.getId(), request(action, null), identity());
+
+        assertThat(canceled[0]).isTrue();
+        assertThat(store.get(job.getId()).getStatus()).isEqualTo(AnsibleJobStatus.CANCELED);
+    }
+
+    @Test
+    void cancelOfRunningJobCancelsHandle() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        runner.register(job.getId());
+        var canceled = new boolean[1];
+        when(launcher.start(any(), any(), any(), any())).thenReturn(new JobHandle() {
+            public String containerId() { return "cid"; }
+            public Result await() {
+                assertThat(runner.cancel(job.getId())).isTrue();
+                return new Result(canceled[0] ? Outcome.CANCELED : Outcome.COMPLETED, 0);
+            }
+            public void cancel() { canceled[0] = true; }
+        });
+
+        runner.run(job.getId(), request(action, null), identity());
+
+        assertThat(store.get(job.getId()).getStatus()).isEqualTo(AnsibleJobStatus.CANCELED);
+    }
+
+    // --- hardening: listener persistence failures do not lose artifact data
+
+    @Test
+    void failingEventInsertDoesNotLoseArtifactData() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        var stats = new RunnerEvent(9, "playbook_on_stats", null, null, false, "PLAY RECAP", Instant.now(),
+                Map.of("vm_ip", "10.0.0.42"), Map.of("h1", new HostRecap(1, 0, 0, 0, 0, 0, 0)));
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of(stats));
+        when(events.save(any())).thenThrow(new IllegalStateException("duplicate"));
+        when(logs.save(any())).thenThrow(new IllegalStateException("db down"));
+
+        runner.run(job.getId(), request(action, null), identity());
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.SUCCESSFUL);
+        assertThat(done.getArtifactData()).containsEntry("vm_ip", "10.0.0.42");
+        assertThat(done.getRecap()).containsKey("h1");
+        verify(hub).publish(job.getId(), "PLAY RECAP");
+    }
+
+    // --- hardening: IllegalArgumentException classification
+
+    @Test
+    void ownValidationInsideRunFailsWithInvalidRequest() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+
+        runner.run(job.getId(), new AnsibleJobCreateRequest(action, null, null, Map.of("ansible_host", "x"), null, null),
+                identity());
+
+        var done = store.get(job.getId());
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+        assertThat(done.getErrorMessage()).contains("ansible_host");
+        verify(launcher, never()).start(any(), any(), any(), any());
+    }
+
+    @Test
+    void invalidContainerSpecFailsWithInvalidRequest() {
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of(), List.of(), null,
+                false, null, new ContainerResources(-1.0, null));
+        var job = pendingJob(action);
+
+        runner.run(job.getId(), request(action, null), identity());
+
+        assertThat(store.get(job.getId()).getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+        verify(launcher, never()).start(any(), any(), any(), any());
+    }
+
+    @Test
+    void unexpectedIllegalArgumentExceptionIsInternalError() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        when(launcher.start(any(), any(), any(), any())).thenThrow(new IllegalArgumentException("Bearer secret-token"));
+
+        runner.run(job.getId(), request(action, null), identity());
+
+        var done = store.get(job.getId());
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR);
+        assertThat(done.getErrorMessage()).isEqualTo("Unexpected error (IllegalArgumentException)");
     }
 }

@@ -2,6 +2,8 @@ package org.eclipse.slm.ansible_service.service.app.config;
 
 import org.eclipse.slm.ansible_service.service.app.security.Issuers;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 import java.util.List;
 
@@ -16,6 +18,19 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
 
     private static final String PREFIX = "ansible-service.";
 
+    /**
+     * Job execution settings.
+     *
+     * @param allowedImagePrefixes images a request may select in addition to {@code defaultImage}: an entry ending
+     *                             with "/" is a namespace prefix (e.g. {@code ghcr.io/eclipse-slm/}), any other entry
+     *                             is an exact repository that may be followed by a {@code :tag} or {@code @digest}
+     *                             (e.g. {@code quay.io/ansible/awx-ee}). Empty: only {@code defaultImage} is allowed.
+     * @param maxTimeoutMinutes    upper bound of a request's {@code timeoutMinutes}
+     * @param maxCpus              upper bound of a request's {@code resources.cpus}
+     * @param maxMemoryMb          upper bound of a request's {@code resources.memoryMb}
+     * @param maxQueued            number of accepted jobs that may wait for a free execution slot; further jobs are
+     *                             rejected (HTTP 503)
+     */
     public record Jobs(
             int parallelism,
             int defaultTimeoutMinutes,
@@ -25,8 +40,19 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             long defaultMemoryMb,
             int containerUid,
             int containerGid,
-            String repoCacheDir
+            String repoCacheDir,
+            @DefaultValue("240") int maxTimeoutMinutes,
+            @DefaultValue("4.0") double maxCpus,
+            @DefaultValue("8192") long maxMemoryMb,
+            @DefaultValue("100") int maxQueued
     ) {
+        // keep in sync with the @DefaultValue annotations above
+        public static final int DEFAULT_MAX_TIMEOUT_MINUTES = 240;
+        public static final double DEFAULT_MAX_CPUS = 4.0;
+        public static final long DEFAULT_MAX_MEMORY_MB = 8192;
+        public static final int DEFAULT_MAX_QUEUED = 100;
+
+        @ConstructorBinding
         public Jobs {
             positive(parallelism, "jobs.parallelism");
             positive(defaultTimeoutMinutes, "jobs.default-timeout-minutes");
@@ -38,7 +64,56 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             notNegative(containerUid, "jobs.container-uid");
             notNegative(containerGid, "jobs.container-gid");
             notBlank(repoCacheDir, "jobs.repo-cache-dir");
+            positive(maxTimeoutMinutes, "jobs.max-timeout-minutes");
+            if (!(maxCpus > 0) || Double.isInfinite(maxCpus)) {
+                throw new IllegalArgumentException(PREFIX + "jobs.max-cpus must be > 0");
+            }
+            positive(maxMemoryMb, "jobs.max-memory-mb");
+            positive(maxQueued, "jobs.max-queued");
+            if (defaultTimeoutMinutes > maxTimeoutMinutes) {
+                throw new IllegalArgumentException(PREFIX + "jobs.default-timeout-minutes must be <= jobs.max-timeout-minutes");
+            }
+            if (defaultCpus > maxCpus) {
+                throw new IllegalArgumentException(PREFIX + "jobs.default-cpus must be <= jobs.max-cpus");
+            }
+            if (defaultMemoryMb > maxMemoryMb) {
+                throw new IllegalArgumentException(PREFIX + "jobs.default-memory-mb must be <= jobs.max-memory-mb");
+            }
             allowedImagePrefixes = allowedImagePrefixes == null ? List.of() : List.copyOf(allowedImagePrefixes);
+            for (var prefix : allowedImagePrefixes) {
+                notBlank(prefix, "jobs.allowed-image-prefixes[]");
+            }
+        }
+
+        /** Uses the default limits ({@code max-*} properties). */
+        public Jobs(int parallelism, int defaultTimeoutMinutes, String defaultImage, List<String> allowedImagePrefixes,
+                    double defaultCpus, long defaultMemoryMb, int containerUid, int containerGid, String repoCacheDir) {
+            this(parallelism, defaultTimeoutMinutes, defaultImage, allowedImagePrefixes, defaultCpus, defaultMemoryMb,
+                    containerUid, containerGid, repoCacheDir, DEFAULT_MAX_TIMEOUT_MINUTES, DEFAULT_MAX_CPUS,
+                    DEFAULT_MAX_MEMORY_MB, DEFAULT_MAX_QUEUED);
+        }
+
+        /**
+         * Whether a job may run {@code image}: the default image, an exact repository entry (optionally followed by
+         * {@code :tag} or {@code @digest}) or an image below a namespace entry ending with "/".
+         */
+        public boolean isImageAllowed(String image) {
+            if (image == null || image.isBlank() || image.chars().anyMatch(c -> c <= ' ' || c == 0x7f)) {
+                return false;
+            }
+            if (image.equals(this.defaultImage)) {
+                return true;
+            }
+            for (var entry : this.allowedImagePrefixes) {
+                if (entry.endsWith("/")) {
+                    if (image.length() > entry.length() && image.startsWith(entry)) {
+                        return true;
+                    }
+                } else if (image.equals(entry) || image.startsWith(entry + ":") || image.startsWith(entry + "@")) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -66,6 +69,99 @@ class LogStreamHubTest {
         emitters(hub).get(id).add(0, bad);
 
         hub.complete(id, "FAILED");
+
+        assertThat(emitters(hub)).doesNotContainKey(id);
+    }
+
+    /** Records sent event names/data and completion instead of writing to a response. */
+    static class RecordingEmitter extends SseEmitter {
+        final List<String> sent = new ArrayList<>();
+        boolean completed;
+
+        RecordingEmitter(long timeout) {
+            super(timeout);
+        }
+
+        @Override
+        public void send(SseEventBuilder builder) throws IOException {
+            if (completed) {
+                throw new IllegalStateException("completed");
+            }
+            var text = new StringBuilder();
+            builder.build().forEach(part -> text.append(part.getData()));
+            sent.add(text.toString());
+        }
+
+        @Override
+        public void complete() {
+            completed = true;
+        }
+    }
+
+    static class TestHub extends LogStreamHub {
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+
+        TestHub(Duration timeout) {
+            super(timeout);
+        }
+
+        @Override
+        SseEmitter createEmitter(long timeoutMs) {
+            return new RecordingEmitter(timeoutMs);
+        }
+
+        @Override
+        Instant now() {
+            return now;
+        }
+    }
+
+    @Test
+    void emitterTimeoutIsConfigurableAndDefaultsToSixHours() {
+        assertThat(new LogStreamHub().subscribe(UUID.randomUUID()).getTimeout()).isEqualTo(Duration.ofHours(6).toMillis());
+        assertThat(new LogStreamHub(Duration.ofMinutes(5)).subscribe(UUID.randomUUID()).getTimeout())
+                .isEqualTo(Duration.ofMinutes(5).toMillis());
+    }
+
+    @Test
+    void subscribeAfterCompletionSendsStatusAndCompletesImmediately() throws Exception {
+        var hub = new TestHub(Duration.ofHours(6));
+        var id = UUID.randomUUID();
+        var live = (RecordingEmitter) hub.subscribe(id);
+
+        hub.complete(id, "SUCCESSFUL");
+        var late = (RecordingEmitter) hub.subscribe(id);
+
+        assertThat(live.completed).isTrue();
+        assertThat(late.completed).isTrue();
+        assertThat(late.sent).hasSize(1);
+        assertThat(late.sent.get(0)).contains("status").contains("SUCCESSFUL");
+        assertThat(emitters(hub)).doesNotContainKey(id);
+    }
+
+    @Test
+    void completedJobsAreForgottenAfterTenMinutes() throws Exception {
+        var hub = new TestHub(Duration.ofHours(6));
+        var id = UUID.randomUUID();
+        hub.complete(id, "FAILED");
+
+        hub.now = hub.now.plus(Duration.ofMinutes(11));
+        var late = (RecordingEmitter) hub.subscribe(id);
+
+        assertThat(late.completed).isFalse();
+        assertThat(late.sent).isEmpty();
+        assertThat(emitters(hub).get(id)).containsExactly(late);
+    }
+
+    @Test
+    void removedSubscribersDoNotLeaveEmptyLists() throws Exception {
+        var hub = new TestHub(Duration.ofHours(6));
+        var id = UUID.randomUUID();
+        var bad = new RecordingEmitter(0L);
+        bad.completed = true; // send fails
+        emitters(hub).computeIfAbsent(id, k -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(bad);
+
+        hub.publish(id, "line");
 
         assertThat(emitters(hub)).doesNotContainKey(id);
     }

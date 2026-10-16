@@ -208,4 +208,25 @@ class PersistenceIT {
         assertThat(outbox.findTop100BySentAtIsNullOrderByIdAsc()).hasSize(1);
         assertThat(events.findMaxCounter(jobId)).isEqualTo(2);
     }
+
+    @Test
+    void deleteSentBeforeOnlyRemovesEntriesSentBeforeThreshold() {
+        var jobId = UUID.randomUUID();
+        var now = Instant.now();
+        var old = new OutboxEntryEntity(jobId, "{}", now);
+        old.setSentAt(now.minus(java.time.Duration.ofDays(8)));
+        var recent = new OutboxEntryEntity(jobId, "{}", now);
+        recent.setSentAt(now.minus(java.time.Duration.ofDays(1)));
+        var unsent = new OutboxEntryEntity(jobId, "{}", now);
+        outbox.saveAndFlush(old);
+        outbox.saveAndFlush(recent);
+        outbox.saveAndFlush(unsent);
+
+        var deleted = outbox.deleteSentBefore(now.minus(java.time.Duration.ofDays(7)));
+        em.clear();
+
+        assertThat(deleted).isEqualTo(1);
+        assertThat(outbox.findAll()).extracting(OutboxEntryEntity::getId)
+                .containsExactlyInAnyOrder(recent.getId(), unsent.getId());
+    }
 }

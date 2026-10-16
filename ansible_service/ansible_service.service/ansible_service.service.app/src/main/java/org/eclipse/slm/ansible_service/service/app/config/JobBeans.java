@@ -15,6 +15,7 @@ import org.eclipse.slm.ansible_service.service.app.workspace.PrivateDataDirBuild
 import org.eclipse.slm.ansible_service.service.app.workspace.RepoFetcher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.file.Path;
 
@@ -30,12 +31,12 @@ public class JobBeans {
     JobRunner jobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
                         OutboxEntryRepository outbox, JobContainerLauncher launcher, LogStreamHub hub,
                         AnsibleServiceProperties properties, ExecutionTargetsClientFactory targetsClientFactory,
-                        VaultSecretReaderFactory vaultSecretReaderFactory) {
+                        VaultSecretReaderFactory vaultSecretReaderFactory, TransactionOperations transactions) {
         return new JobRunner(jobs, events, logs, outbox,
                 new RepoFetcher(Path.of(properties.jobs().repoCacheDir())), launcher, hub, properties,
                 new JobContextResolver(),
                 identity -> request -> targetsClientFactory.create(identity.bearerToken()).resolve(request),
                 vaultSecretReaderFactory::create,
-                new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()));
+                new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()), transactions);
     }
 }

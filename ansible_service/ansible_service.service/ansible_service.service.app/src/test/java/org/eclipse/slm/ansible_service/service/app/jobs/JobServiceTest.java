@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,10 +34,19 @@ class JobServiceTest {
     TaskExecutor executor = mock(TaskExecutor.class);
 
     AnsibleServiceProperties props = new AnsibleServiceProperties(
-            new AnsibleServiceProperties.Jobs(2, 20, "default-ee:1", List.of("default-ee"), 1.0, 1024, 1000, 0, "/tmp/cache"),
+            new AnsibleServiceProperties.Jobs(2, 20, "default-ee:1", List.of("default-ee", "ghcr.io/eclipse-slm/"),
+                    1.0, 1024, 1000, 0, "/tmp/cache", 240, 4.0, 8192, 100),
             null, null);
 
-    JobService service = new JobService(jobs, outbox, runner, executor, props);
+    JobRunnerTest.RecordingTransactions tx = new JobRunnerTest.RecordingTransactions();
+    List<Boolean> savedInTransaction = new ArrayList<>();
+
+    JobService service = new JobService(jobs, outbox, runner, executor, props, tx);
+
+    {
+        when(jobs.save(any())).thenAnswer(inv -> { savedInTransaction.add(tx.active); return inv.getArgument(0); });
+        when(outbox.save(any())).thenAnswer(inv -> { savedInTransaction.add(tx.active); return inv.getArgument(0); });
+    }
 
     JobIdentity identity = new JobIdentity("alice", ISSUER, "tok", false);
 
@@ -87,7 +98,156 @@ class JobServiceTest {
         assertThat(job.getRequestJson()).contains("install.yml").doesNotContain("pw-12345");
         verify(jobs).save(job);
         verify(outbox).save(any());
-        verify(executor).execute(any());
+        assertThat(savedInTransaction).containsExactly(true, true);
+        assertThat(tx.count).isEqualTo(1);
+        var order = inOrder(runner, executor);
+        order.verify(runner).register(job.getId());
+        order.verify(executor).execute(any());
+    }
+
+    @Test
+    void fullQueueFailsJobAtomicallyAndThrows() {
+        doThrow(new TaskRejectedException("full")).when(executor).execute(any());
+        var saved = new ArrayList<AnsibleJobEntity>();
+        when(jobs.save(any())).thenAnswer(inv -> { saved.add(inv.getArgument(0)); return inv.getArgument(0); });
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOf(JobQueueFullException.class)
+                .satisfies(e -> assertThat(((JobQueueFullException) e).getJobId()).isEqualTo(saved.get(0).getId()));
+
+        var job = saved.get(0);
+        assertThat(job.getStatus()).isEqualTo(AnsibleJobStatus.FAILED);
+        assertThat(job.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+        assertThat(job.getErrorMessage()).isEqualTo("Job queue full");
+        assertThat(job.getFinishedAt()).isNotNull();
+        verify(outbox, times(2)).save(any());
+        assertThat(tx.count).isEqualTo(2);
+        verify(runner).unregister(job.getId());
+    }
+
+    @Test
+    void fullQueueStillThrowsIfFailedJobCannotBeStored() {
+        doThrow(new TaskRejectedException("full")).when(executor).execute(any());
+        when(outbox.save(any())).thenReturn(null).thenThrow(new IllegalStateException("db down"));
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOf(JobQueueFullException.class);
+    }
+
+    private static AnsibleJobCreateRequest request(AnsibleActionDTO action) {
+        return new AnsibleJobCreateRequest(action, null, "svc", Map.of(), Map.of(), null);
+    }
+
+    private static AnsibleActionDTO action(String playbook, String image, Integer timeout, ContainerResources resources) {
+        return new AnsibleActionDTO("https://git/r.git", "main", playbook, image, Set.of(), List.of(), null, false,
+                timeout, resources);
+    }
+
+    private void assertRejected(AnsibleJobCreateRequest request) {
+        assertThatThrownBy(() -> service.create(request, identity)).isInstanceOf(IllegalArgumentException.class);
+        verify(jobs, never()).save(any());
+        verifyNoInteractions(outbox, executor);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a\\b.yml", "a\u0000b.yml", "-x.yml", "--help"})
+    void dangerousPlaybooksAreRejected(String playbook) {
+        assertRejected(request(action(playbook, null, null, null)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"default-ee.evil.io/x:1", "default-eevil/x", "evil.io/ee:1", "ghcr.io/eclipse-slmx/ee:1"})
+    void disallowedImagesAreRejected(String image) {
+        assertRejected(request(action("install.yml", image, null, null)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ghcr.io/eclipse-slm/ee:1", "default-ee:2", "default-ee@sha256:abc"})
+    void allowedImagesAreAccepted(String image) {
+        var job = service.create(request(action("install.yml", image, null, null)), identity);
+
+        assertThat(job.getImage()).isEqualTo(image);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, 241})
+    void timeoutOutOfRangeIsRejected(int timeout) {
+        assertRejected(request(action("install.yml", null, timeout, null)));
+    }
+
+    @Test
+    void limitsAreInclusive() {
+        var job = service.create(request(action("install.yml", null, 240, new ContainerResources(4.0, 8192L))), identity);
+
+        assertThat(job.getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {0.0, -1.0, 4.01, Double.NaN, Double.POSITIVE_INFINITY})
+    void cpusOutOfRangeAreRejected(double cpus) {
+        assertRejected(request(action("install.yml", null, null, new ContainerResources(cpus, null))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1, 8193})
+    void memoryOutOfRangeIsRejected(long memory) {
+        assertRejected(request(action("install.yml", null, null, new ContainerResources(null, memory))));
+    }
+
+    @Test
+    void overlongFieldsAreRejected() {
+        var longText = "x".repeat(256);
+        assertRejected(new AnsibleJobCreateRequest(new AnsibleActionDTO("https://git/" + "r".repeat(1000) + ".git",
+                "main", "install.yml", null, Set.of(), List.of(), null, false, null, null), null, null, null, null, null));
+        assertRejected(new AnsibleJobCreateRequest(new AnsibleActionDTO("https://git/r.git", longText, "install.yml",
+                null, Set.of(), List.of(), null, false, null, null), null, null, null, null, null));
+        assertRejected(request(action(longText + ".yml", null, null, null)));
+        assertRejected(request(action("install.yml", "ghcr.io/eclipse-slm/" + "e".repeat(500), null, null)));
+        assertRejected(new AnsibleJobCreateRequest(action("install.yml", null, null, null), null, longText, null, null, null));
+        assertRejected(new AnsibleJobCreateRequest(action("install.yml", null, null, null), null, null, null, null,
+                new JobCorrelation(longText, "1")));
+        assertRejected(new AnsibleJobCreateRequest(action("install.yml", null, null, null), null, null, null, null,
+                new JobCorrelation("deployment", longText)));
+    }
+
+    @Test
+    void maximumFieldLengthsAreAccepted() {
+        var text = "x".repeat(255);
+        var job = service.create(new AnsibleJobCreateRequest(new AnsibleActionDTO("https://git/r.git", text, text,
+                        null, Set.of(), List.of(), null, false, null, null), null, text, null, null,
+                new JobCorrelation(text, text)), identity);
+
+        assertThat(job.getPlaybook()).hasSize(255);
+    }
+
+    @Test
+    void tooLargeVarsAreRejected() {
+        assertRejected(new AnsibleJobCreateRequest(action("install.yml", null, null, null), null, null,
+                Map.of("big", "x".repeat(256 * 1024)), null, null));
+    }
+
+    @Test
+    void tooManySecretVarsAreRejected() {
+        var secrets = new java.util.HashMap<String, String>();
+        for (var i = 0; i <= 100; i++) {
+            secrets.put("s" + i, "value-" + i);
+        }
+        assertRejected(new AnsibleJobCreateRequest(action("install.yml", null, null, null), null, null, null, secrets, null));
+
+        secrets.remove("s0");
+        assertThat(service.create(new AnsibleJobCreateRequest(action("install.yml", null, null, null), null, null, null,
+                secrets, null), identity).getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
+    }
+
+    @Test
+    void cancelOfPendingJobDelegatesToRunner() {
+        var job = new AnsibleJobEntity();
+        job.setId(UUID.randomUUID());
+        job.setStatus(AnsibleJobStatus.PENDING);
+        when(runner.cancel(job.getId())).thenReturn(true);
+
+        assertThat(service.cancel(job)).isTrue();
+        verify(runner).cancel(job.getId());
     }
 
     @Test
