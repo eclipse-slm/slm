@@ -81,7 +81,7 @@ class ApiSerializationTest {
                 AnsibleJobErrorCode.PLAYBOOK_FAILED, "boom", new JobCorrelation("CAPABILITY_JOB", "42"),
                 UUID.randomUUID(), "docker-1", "https://git.example/repo.git", "main", "install.yml", "img:1",
                 now, now.plusSeconds(1), now.plusSeconds(2), Map.of("vm_ip", "10.0.0.42"),
-                Map.of("host1", new HostRecap(5, 2, 1, 0, 3)));
+                Map.of("host1", new HostRecap(5, 2, 1, 0, 3, 1, 2)));
 
         var parsed = mapper.readValue(mapper.writeValueAsString(dto), AnsibleJobDTO.class);
 

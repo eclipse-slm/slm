@@ -1,9 +1,11 @@
 package org.eclipse.slm.ansible_service.service.app.launcher;
 
+import org.eclipse.slm.ansible_service.api.model.HostRecap;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,6 +57,101 @@ class RunnerEventParserTest {
     }
 
     @Test
+    void recapIncludesHostsOnlyPresentInProcessedRescuedOrIgnored() {
+        var line = "{\"counter\":20,\"event\":\"playbook_on_stats\",\"event_data\":{"
+                + "\"ok\":{},\"changed\":{},\"failures\":{},\"dark\":{},\"skipped\":{},"
+                + "\"processed\":{\"p1\":1},\"rescued\":{\"r1\":2},\"ignored\":{\"i1\":3}}}";
+
+        var recap = parser.parseLine(line).orElseThrow().recap();
+
+        assertThat(recap).containsOnlyKeys("p1", "r1", "i1");
+        assertThat(recap.get("p1")).isEqualTo(new HostRecap(0, 0, 0, 0, 0, 0, 0));
+        assertThat(recap.get("r1").rescued()).isEqualTo(2);
+        assertThat(recap.get("i1").ignored()).isEqualTo(3);
+    }
+
+    @Test
+    void nonObjectArtifactDataBecomesEmptyMap() {
+        var line = "{\"counter\":20,\"event\":\"playbook_on_stats\",\"event_data\":{\"artifact_data\":\"oops\"}}";
+
+        assertThat(parser.parseLine(line).orElseThrow().artifactData()).isEmpty();
+    }
+
+    @Test
+    void nullArtifactDataBecomesEmptyMap() {
+        var line = "{\"counter\":20,\"event\":\"playbook_on_stats\",\"event_data\":{\"artifact_data\":null}}";
+
+        assertThat(parser.parseLine(line).orElseThrow().artifactData()).isEmpty();
+    }
+
+    @Test
+    void missingCounterIsEmpty() {
+        assertThat(parser.parseLine("{\"event\":\"runner_on_ok\",\"event_data\":{}}")).isEmpty();
+    }
+
+    @Test
+    void nonTextualEventIsEmpty() {
+        assertThat(parser.parseLine("{\"counter\":1,\"event\":5}")).isEmpty();
+        assertThat(parser.parseLine("{\"counter\":1,\"event\":{\"x\":1}}")).isEmpty();
+    }
+
+    @Test
+    void leadingWhitespaceAndCarriageReturnAreStripped() {
+        var event = parser.parseLine("  \t{\"counter\":4,\"event\":\"runner_on_ok\",\"event_data\":{}}\r").orElseThrow();
+
+        assertThat(event.counter()).isEqualTo(4);
+    }
+
+    @Test
+    void naiveTimestampWithoutOffsetIsTreatedAsUtc() {
+        var event = parser.parseLine("{\"counter\":1,\"event\":\"runner_on_ok\",\"created\":\"2026-10-15T10:00:00.123456\"}")
+                .orElseThrow();
+
+        assertThat(event.created()).isEqualTo(Instant.parse("2026-10-15T10:00:00.123456Z"));
+    }
+
+    @Test
+    void malformedCreatedIsNull() {
+        var event = parser.parseLine("{\"counter\":1,\"event\":\"runner_on_ok\",\"created\":\"yesterday\"}").orElseThrow();
+
+        assertThat(event.created()).isNull();
+    }
+
+    @Test
+    void arrayJsonLineIsEmpty() {
+        assertThat(parser.parseLine("[{\"counter\":1,\"event\":\"runner_on_ok\"}]")).isEmpty();
+        assertThat(parser.parseLine("{broken")).isEmpty();
+        assertThat(parser.parseLine(null)).isEmpty();
+    }
+
+    @Test
+    void asyncFailedIsFailed() {
+        var event = parser.parseLine("{\"counter\":1,\"event\":\"runner_on_async_failed\",\"event_data\":{}}").orElseThrow();
+
+        assertThat(event.failed()).isTrue();
+    }
+
+    @Test
+    void itemFailedIsFailedUnlessIgnored() {
+        var failed = parser.parseLine("{\"counter\":1,\"event\":\"runner_item_on_failed\",\"event_data\":{}}").orElseThrow();
+        var ignored = parser.parseLine("{\"counter\":2,\"event\":\"runner_item_on_failed\",\"event_data\":{\"ignore_errors\":true}}").orElseThrow();
+        var asyncIgnored = parser.parseLine("{\"counter\":3,\"event\":\"runner_on_async_failed\",\"event_data\":{\"ignore_errors\":true}}").orElseThrow();
+
+        assertThat(failed.failed()).isTrue();
+        assertThat(ignored.failed()).isFalse();
+        assertThat(asyncIgnored.failed()).isFalse();
+    }
+
+    @Test
+    void otherEventsAreNotFailed() {
+        var ok = parser.parseLine("{\"counter\":1,\"event\":\"runner_on_ok\",\"event_data\":{}}").orElseThrow();
+        var skipped = parser.parseLine("{\"counter\":2,\"event\":\"runner_on_skipped\",\"event_data\":{}}").orElseThrow();
+
+        assertThat(ok.failed()).isFalse();
+        assertThat(skipped.failed()).isFalse();
+    }
+
+    @Test
     void nonJsonLineIsEmpty() {
         assertThat(parser.parseLine("WARNING: something")).isEmpty();
         assertThat(parser.parseLine("")).isEmpty();
@@ -63,7 +160,9 @@ class RunnerEventParserTest {
 
     @Test
     void parsesRealSpikeOutput() throws Exception {
-        var lines = Files.readAllLines(Path.of("src/test/resources/runner-events/spike.jsonl"));
+        var resource = getClass().getResource("/runner-events/spike.jsonl");
+        assertThat(resource).isNotNull();
+        var lines = Files.readAllLines(Path.of(resource.toURI()));
 
         var task = parser.parseLine(lines.get(0)).orElseThrow();
         assertThat(task.counter()).isEqualTo(5);
