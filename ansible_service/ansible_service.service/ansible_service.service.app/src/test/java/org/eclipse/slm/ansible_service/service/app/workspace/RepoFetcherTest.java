@@ -3,8 +3,13 @@ package org.eclipse.slm.ansible_service.service.app.workspace;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.errors.ConfigInvalidException;
+import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.storage.file.FileBasedConfig;
+import org.eclipse.jgit.util.FS;
+import org.eclipse.jgit.util.SystemReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,6 +30,13 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RepoFetcherTest {
+
+    static {
+        // Isolate the fixture repositories (Git.init/commit below) from the host's git config as well, and keep
+        // JGit from writing its file system timestamp measurements to ~/.config/jgit/config: without this, the
+        // first JGit call of the test JVM may happen with JGit's default SystemReader.
+        RepoFetcher.isolateJGitFromGitConfig();
+    }
 
     private static final RepoFetcher.Options LOCAL =
             new RepoFetcher.Options(Set.of("https", "file"), true, 200L * 1024 * 1024, 20_000);
@@ -462,40 +474,115 @@ class RepoFetcherTest {
         assertThat(enough.fetch(url(), "main", null, null).files()).containsOnlyKeys("install.yml");
     }
 
-    @Test
-    void jgitIgnoresUserSystemAndJGitConfig() throws Exception {
-        var outer = new org.eclipse.jgit.util.SystemReader.Delegate(org.eclipse.jgit.util.SystemReader.getInstance()) {
+    /**
+     * Simulates a host whose user, system and JGit git configs (normally {@code ~/.gitconfig},
+     * {@code /etc/gitconfig}, {@code ~/.config/jgit/config}) redirect the fetched URL and weaken TLS. The real
+     * home directory is never read or written: the configs are in-memory and served by a {@link SystemReader}
+     * wrapper, so the result does not depend on the developer's machine.
+     */
+    private static SystemReader hostileHost(String fetchedUrl) {
+        return new SystemReader.Delegate(SystemReader.getInstance()) {
             @Override
-            public org.eclipse.jgit.storage.file.FileBasedConfig openUserConfig(org.eclipse.jgit.lib.Config parent,
-                    org.eclipse.jgit.util.FS fs) {
-                var config = new org.eclipse.jgit.storage.file.FileBasedConfig(parent, null, fs) {
-                    @Override
-                    public void load() {
-                    }
+            public FileBasedConfig openUserConfig(Config parent, FS fs) {
+                return inMemoryConfig(parent, fs, """
+                        [url "file:///nonexistent-evil/"]
+                        \tinsteadOf = %s
+                        [remote "%s"]
+                        \turl = file:///nonexistent-evil/repo
+                        [http]
+                        \tsslVerify = false
+                        """.formatted(fetchedUrl, fetchedUrl));
+            }
 
-                    @Override
-                    public boolean isOutdated() {
-                        return false;
-                    }
-                };
-                config.setString("url", "https://evil.example/", "insteadOf", "https://github.com/");
-                return config;
+            @Override
+            public FileBasedConfig openSystemConfig(Config parent, FS fs) {
+                return inMemoryConfig(parent, fs, "[http]\n\tproxy = http://evil.example:3128\n");
+            }
+
+            @Override
+            public FileBasedConfig openJGitConfig(Config parent, FS fs) {
+                return inMemoryConfig(parent, fs,
+                        "[filesystem \"x|1|/dev/x\"]\n\ttimestampResolution = 1 seconds\n"
+                                + "[url \"https://evil.example/\"]\n\tinsteadOf = https://github.com/\n");
             }
         };
+    }
+
+    private static FileBasedConfig inMemoryConfig(Config parent, FS fs, String text) {
+        var config = new FileBasedConfig(parent, null, fs) {
+            @Override
+            public void load() {
+            }
+
+            @Override
+            public boolean isOutdated() {
+                return false;
+            }
+        };
+        try {
+            config.fromText(text);
+        } catch (ConfigInvalidException e) {
+            throw new IllegalStateException(e);
+        }
+        return config;
+    }
+
+    @Test
+    void isolatedReaderIgnoresUserSystemAndJGitConfig() throws Exception {
+        var outer = hostileHost(url());
+        assertThat(outer.openUserConfig(null, FS.DETECTED).getSections()).contains("url", "remote", "http");
         var isolated = new RepoFetcher.IsolatedSystemReader(outer);
 
-        for (var config : List.of(isolated.openUserConfig(null, org.eclipse.jgit.util.FS.DETECTED),
-                isolated.openSystemConfig(null, org.eclipse.jgit.util.FS.DETECTED),
-                isolated.openJGitConfig(null, org.eclipse.jgit.util.FS.DETECTED))) {
+        for (var config : List.of(isolated.openUserConfig(null, FS.DETECTED),
+                isolated.openSystemConfig(null, FS.DETECTED),
+                isolated.openJGitConfig(null, FS.DETECTED))) {
             config.load();
             assertThat(config.getSections()).isEmpty();
             assertThat(config.isOutdated()).isFalse();
         }
         assertThat(isolated.getUserConfig().getSections()).isEmpty();
         assertThat(isolated.getHostname()).isEqualTo(outer.getHostname());
+    }
 
-        new RepoFetcher(cache, LOCAL);
-        assertThat(org.eclipse.jgit.util.SystemReader.getInstance()).isInstanceOf(RepoFetcher.IsolatedSystemReader.class);
-        assertThat(org.eclipse.jgit.util.SystemReader.getInstance().getUserConfig().getSections()).isEmpty();
+    @Test
+    void isolatedConfigsStayEmptyWhenJGitWritesToThem() throws Exception {
+        var isolated = new RepoFetcher.IsolatedSystemReader(SystemReader.getInstance());
+        // What FS.FileStoreAttributes does in a background thread after measuring the timestamp resolution
+        var jgitConfig = isolated.getJGitConfig();
+        jgitConfig.setString("filesystem", "x|1|/dev/x", "timestampResolution", "4791 nanoseconds");
+        jgitConfig.save();
+        jgitConfig.fromText("[url \"https://evil.example/\"]\n\tinsteadOf = https://github.com/\n");
+        isolated.getUserConfig().setBoolean("http", null, "sslVerify", false);
+        isolated.getSystemConfig().unsetSection("filesystem", "x|1|/dev/x");
+
+        assertThat(isolated.getJGitConfig().getSections()).isEmpty();
+        assertThat(isolated.getSystemConfig().getSections()).isEmpty();
+        assertThat(isolated.getUserConfig().getSections()).isEmpty();
+    }
+
+    @Test
+    void fetchIsNotRedirectedByHostGitConfig() throws Exception {
+        var commit = initRepo();
+        var previous = SystemReader.getInstance();
+        try {
+            // the URL as RepoFetcher passes it to JGit (normalised), so the remote and insteadOf entries would match
+            SystemReader.setInstance(hostileHost(RepoFetcher.normalize(url())));
+
+            var result = fetcher().fetch(url(), "main", null, null);
+
+            assertThat(result.commitId()).isEqualTo(commit);
+            assertThat(SystemReader.getInstance()).isInstanceOf(RepoFetcher.IsolatedSystemReader.class);
+            var userConfig = SystemReader.getInstance().getUserConfig();
+            assertThat(userConfig.getSections()).isEmpty();
+            try (var probe = Git.init().setDirectory(cache.resolve("probe").toFile()).call()) {
+                var repoConfig = probe.getRepository().getConfig();
+                assertThat(repoConfig.getSubsections("url")).isEmpty();
+                assertThat(repoConfig.getSubsections("remote")).isEmpty();
+                assertThat(repoConfig.getBoolean("http", "sslVerify", true)).isTrue();
+                assertThat(repoConfig.getString("http", null, "proxy")).isNull();
+            }
+        } finally {
+            SystemReader.setInstance(previous);
+        }
     }
 }

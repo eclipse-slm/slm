@@ -35,6 +35,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -578,7 +579,14 @@ public class RepoFetcher {
         }
     }
 
-    /** Empty, never outdated config without a backing file. */
+    /**
+     * Empty, never outdated and read-only config without a backing file. JGit itself writes into the JGit config:
+     * {@code FS.FileStoreAttributes} stores the measured file timestamp resolution of every file store it sees in a
+     * background thread ({@code setString} + {@code save}). Ignoring such writes keeps this config empty for the
+     * lifetime of the process - otherwise those entries would become visible through every repository's config
+     * chain - and keeps JGit from writing to the user's home directory. JGit simply re-measures the timestamp
+     * resolution once per file store and process.
+     */
     private static final class EmptyConfig extends FileBasedConfig {
 
         private final String name;
@@ -599,8 +607,24 @@ public class RepoFetcher {
         }
 
         @Override
-        public void save() throws IOException {
-            throw new IOException("The " + this.name + " git config is disabled for this process");
+        public void setStringList(String section, String subsection, String name, List<String> values) {
+            // read-only: set*/unset all end up here
+        }
+
+        @Override
+        public boolean removeSection(String section, String subsection) {
+            // read-only: unsetSection ends up here
+            return false;
+        }
+
+        @Override
+        public void fromText(String text) {
+            // read-only
+        }
+
+        @Override
+        public void save() {
+            // nothing to save: the config is read-only and has no backing file
         }
 
         @Override
