@@ -7,8 +7,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "ansible_job_event",
-        uniqueConstraints = @UniqueConstraint(name = "uq_job_event_counter", columnNames = {"jobId", "counter"}),
-        indexes = @Index(name = "idx_job_event_job", columnList = "jobId"))
+        uniqueConstraints = @UniqueConstraint(name = "uq_job_event_counter", columnNames = {"jobId", "counter"}))
 public class JobEventEntity {
 
     @Id
@@ -21,7 +20,7 @@ public class JobEventEntity {
     private int counter;
     private String event;
     private String host;
-    @Column(length = 1000)
+    @Column(length = Columns.TASK_LENGTH)
     private String task;
     private boolean failed;
     @Lob
@@ -32,13 +31,14 @@ public class JobEventEntity {
     protected JobEventEntity() {
     }
 
+    /** event, host (255) and task ({@value Columns#TASK_LENGTH}) are truncated to their column lengths. */
     public JobEventEntity(UUID jobId, int counter, String event, String host, String task, boolean failed,
                           String stdout, Instant created) {
         this.jobId = jobId;
         this.counter = counter;
-        this.event = event;
-        this.host = host;
-        this.task = task;
+        this.event = Columns.truncate(event, Columns.DEFAULT_LENGTH);
+        this.host = Columns.truncate(host, Columns.DEFAULT_LENGTH);
+        this.task = Columns.truncate(task, Columns.TASK_LENGTH);
         this.failed = failed;
         this.stdout = stdout;
         this.created = created;

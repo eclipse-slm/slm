@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -13,10 +15,12 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -38,6 +42,82 @@ class PersistenceIT {
     @Autowired JobEventRepository events;
     @Autowired JobLogChunkRepository logs;
     @Autowired OutboxEntryRepository outbox;
+    @Autowired TestEntityManager em;
+
+    private static AnsibleJobEntity newJob() {
+        var job = new AnsibleJobEntity();
+        job.setId(UUID.randomUUID());
+        job.setOwner("user-1");
+        job.setStatus(AnsibleJobStatus.PENDING);
+        job.setRepo("https://git.example/r.git");
+        job.setRef("main");
+        job.setPlaybook("install.yml");
+        job.setImage("ee:1");
+        job.setCreatedAt(Instant.now());
+        return job;
+    }
+
+    @Test
+    void duplicateEventCounterViolatesUniqueConstraint() {
+        var jobId = UUID.randomUUID();
+        events.saveAndFlush(new JobEventEntity(jobId, 1, "a", null, null, false, "", Instant.now()));
+
+        assertThatThrownBy(() -> events.saveAndFlush(new JobEventEntity(jobId, 1, "b", null, null, false, "", Instant.now())))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void duplicateLogSequenceViolatesUniqueConstraint() {
+        var jobId = UUID.randomUUID();
+        logs.saveAndFlush(new JobLogChunkEntity(jobId, 1, "a"));
+
+        assertThatThrownBy(() -> logs.saveAndFlush(new JobLogChunkEntity(jobId, 1, "b")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void instantRoundTripKeepsMicroseconds() {
+        var job = newJob();
+        var created = Instant.parse("2024-05-06T07:08:09.123456Z");
+        job.setCreatedAt(created);
+        jobs.saveAndFlush(job);
+        em.clear();
+
+        assertThat(jobs.findById(job.getId()).orElseThrow().getCreatedAt()).isEqualTo(created);
+    }
+
+    @Test
+    void nestedArtifactDataRoundTrip() {
+        var job = newJob();
+        var data = Map.<String, Object>of("vm", Map.of("ips", List.of("10.0.0.1", "10.0.0.2"), "count", 2),
+                "flags", List.of(true, Map.of("x", "y")));
+        job.setArtifactData(data);
+        jobs.saveAndFlush(job);
+        em.clear();
+
+        assertThat(jobs.findById(job.getId()).orElseThrow().getArtifactData()).isEqualTo(data);
+    }
+
+    @Test
+    void findMaxCounterIsZeroForJobWithoutEvents() {
+        assertThat(events.findMaxCounter(UUID.randomUUID())).isZero();
+    }
+
+    @Test
+    void overlongTaskAndErrorMessageAreTruncated() {
+        var job = newJob();
+        job.setErrorMessage("e".repeat(5000));
+        job.setImage("registry.example/" + "i".repeat(400) + ":1");
+        jobs.saveAndFlush(job);
+        var jobId = job.getId();
+        events.saveAndFlush(new JobEventEntity(jobId, 1, "runner_on_ok", "h".repeat(300), "t".repeat(2000), false, "", Instant.now()));
+        em.clear();
+
+        assertThat(jobs.findById(jobId).orElseThrow().getErrorMessage()).hasSize(4000);
+        var event = events.findByJobIdOrderByCounterAsc(jobId).get(0);
+        assertThat(event.getTask()).hasSize(1000);
+        assertThat(event.getHost()).hasSize(255);
+    }
 
     @Test
     void storesJobWithArtifactData() {

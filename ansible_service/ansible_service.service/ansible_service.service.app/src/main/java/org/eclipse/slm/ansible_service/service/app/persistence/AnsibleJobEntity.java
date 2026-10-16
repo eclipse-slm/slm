@@ -10,7 +10,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "ansible_job", indexes = {
-        @Index(name = "idx_job_owner", columnList = "owner"),
+        @Index(name = "idx_job_owner_created", columnList = "owner, createdAt"),
         @Index(name = "idx_job_status", columnList = "status")
 })
 public class AnsibleJobEntity {
@@ -30,7 +30,7 @@ public class AnsibleJobEntity {
     @Enumerated(EnumType.STRING)
     private AnsibleJobErrorCode errorCode;
 
-    @Column(length = 4000)
+    @Column(length = Columns.ERROR_MESSAGE_LENGTH)
     private String errorMessage;
 
     private String correlationType;
@@ -46,7 +46,7 @@ public class AnsibleJobEntity {
     private String commitId;
     @Column(nullable = false)
     private String playbook;
-    @Column(nullable = false)
+    @Column(nullable = false, length = Columns.IMAGE_LENGTH)
     private String image;
 
     /** JSON of the original AnsibleJobCreateRequest without secretVars. */
@@ -82,7 +82,10 @@ public class AnsibleJobEntity {
     public AnsibleJobErrorCode getErrorCode() { return errorCode; }
     public void setErrorCode(AnsibleJobErrorCode errorCode) { this.errorCode = errorCode; }
     public String getErrorMessage() { return errorMessage; }
-    public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+    /** Truncated to the column length ({@value Columns#ERROR_MESSAGE_LENGTH}) so updates never fail. */
+    public void setErrorMessage(String errorMessage) {
+        this.errorMessage = Columns.truncate(errorMessage, Columns.ERROR_MESSAGE_LENGTH);
+    }
     public String getCorrelationType() { return correlationType; }
     public void setCorrelationType(String correlationType) { this.correlationType = correlationType; }
     public String getCorrelationId() { return correlationId; }

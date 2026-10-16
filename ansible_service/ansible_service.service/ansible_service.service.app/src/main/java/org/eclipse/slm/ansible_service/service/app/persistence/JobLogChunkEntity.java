@@ -5,7 +5,8 @@ import jakarta.persistence.*;
 import java.util.UUID;
 
 @Entity
-@Table(name = "ansible_job_log_chunk", indexes = @Index(name = "idx_log_job", columnList = "jobId"))
+@Table(name = "ansible_job_log_chunk",
+        uniqueConstraints = @UniqueConstraint(name = "uq_log_chunk_sequence", columnNames = {"jobId", "sequence"}))
 public class JobLogChunkEntity {
 
     @Id
