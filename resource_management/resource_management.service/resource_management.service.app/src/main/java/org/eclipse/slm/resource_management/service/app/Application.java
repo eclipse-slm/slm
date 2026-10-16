@@ -42,6 +42,7 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.resource_management.features.profiler",
         "org.eclipse.slm.resource_management.features.importer",
         "org.eclipse.slm.platform_management.service.client",
+        "org.eclipse.slm.ansible_service.service.client",
         "org.eclipse.slm.notification_service.messaging",
         "org.eclipse.slm.aas",
         "org.eclipse.slm.awx",
