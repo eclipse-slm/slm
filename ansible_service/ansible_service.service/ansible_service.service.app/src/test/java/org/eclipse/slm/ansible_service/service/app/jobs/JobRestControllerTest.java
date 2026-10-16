@@ -1,0 +1,332 @@
+package org.eclipse.slm.ansible_service.service.app.jobs;
+
+import org.eclipse.slm.ansible_service.api.model.*;
+import org.eclipse.slm.ansible_service.service.app.persistence.*;
+import org.eclipse.slm.ansible_service.service.app.security.CallerVerifier;
+import org.eclipse.slm.ansible_service.service.app.security.JobAccessGuard;
+import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.util.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+class JobRestControllerTest {
+
+    private static final String ISSUER = "https://kc/realms/slm";
+    private static final String OTHER_ISSUER = "https://kc/realms/other";
+
+    JobService jobService = mock(JobService.class);
+    AnsibleJobRepository jobs = mock(AnsibleJobRepository.class);
+    JobEventRepository events = mock(JobEventRepository.class);
+    JobLogChunkRepository logs = mock(JobLogChunkRepository.class);
+    CallerVerifier callerVerifier = mock(CallerVerifier.class);
+    LogStreamHub hub = spy(new LogStreamHub());
+    JobRestController controller;
+
+    private void authenticate(String sub, String... roles) {
+        var jwt = Jwt.withTokenValue("tok").header("alg", "none").claim("sub", sub).claim("iss", ISSUER)
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
+        var authorities = Arrays.stream(roles).map(SimpleGrantedAuthority::new).toList();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, authorities));
+    }
+
+    private void authenticateNonJwt() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new TestingAuthenticationToken("alice", null, "ROLE_slm-admin"));
+    }
+
+    private AnsibleJobEntity job(String owner) {
+        return job(owner, ISSUER, AnsibleJobStatus.RUNNING);
+    }
+
+    private AnsibleJobEntity job(String owner, String issuer, AnsibleJobStatus status) {
+        var job = new AnsibleJobEntity();
+        job.setId(UUID.randomUUID());
+        job.setOwnerIssuer(issuer);
+        job.setOwner(owner);
+        job.setStatus(status);
+        job.setRepo("r"); job.setRef("main"); job.setPlaybook("p.yml"); job.setImage("ee");
+        job.setCreatedAt(Instant.now());
+        return job;
+    }
+
+    private AnsibleJobEntity copyWithStatus(AnsibleJobEntity job, AnsibleJobStatus status) {
+        var copy = job(job.getOwner(), job.getOwnerIssuer(), status);
+        copy.setId(job.getId());
+        return copy;
+    }
+
+    private static AnsibleJobCreateRequest emptyRequest() {
+        return new AnsibleJobCreateRequest(null, null, null, null, null, null);
+    }
+
+    @BeforeEach
+    void setUp() {
+        controller = new JobRestController(jobService, jobs, events, logs, callerVerifier, new JobAccessGuard("slm-admin"), hub);
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    // --- create ---
+
+    @Test
+    void createReturns202ForVerifiedCaller() {
+        authenticate("alice");
+        var created = job("alice");
+        var identity = new JobIdentity("alice", ISSUER, "tok", false);
+        when(callerVerifier.verify(any(), eq("Bearer svc"))).thenReturn(identity);
+        when(jobService.create(any(), eq(identity))).thenReturn(created);
+
+        var response = controller.createJob("Bearer svc", emptyRequest());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(202);
+        assertThat(response.getBody().id()).isEqualTo(created.getId());
+    }
+
+    @Test
+    void createReturns403ForUnknownCaller() {
+        authenticate("alice");
+        when(callerVerifier.verify(any(), any())).thenThrow(new CallerVerifier.CallerNotAllowedException("no"));
+
+        var response = controller.createJob(null, emptyRequest());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
+        verifyNoInteractions(jobService);
+    }
+
+    @Test
+    void createReturns400ForInvalidRequest() {
+        authenticate("alice");
+        when(callerVerifier.verify(any(), any())).thenReturn(new JobIdentity("alice", ISSUER, "tok", false));
+        when(jobService.create(any(), any())).thenThrow(new IllegalArgumentException("action is required"));
+
+        assertThat(controller.createJob("Bearer svc", emptyRequest()).getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
+    void createReturns503WhenQueueIsFull() {
+        authenticate("alice");
+        when(callerVerifier.verify(any(), any())).thenReturn(new JobIdentity("alice", ISSUER, "tok", false));
+        when(jobService.create(any(), any())).thenThrow(new JobQueueFullException(UUID.randomUUID()));
+
+        assertThat(controller.createJob("Bearer svc", emptyRequest()).getStatusCode().value()).isEqualTo(503);
+    }
+
+    // --- non-JWT authentication ---
+
+    @Test
+    void nonJwtAuthenticationIsForbiddenEverywhere() {
+        authenticateNonJwt();
+        var job = job("alice");
+        when(jobs.findById(job.getId())).thenReturn(Optional.of(job));
+
+        assertThat(controller.createJob("Bearer svc", emptyRequest()).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.getJob(job.getId()).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.getJobLogs(job.getId()).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.getJobEvents(job.getId()).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.cancelJob(job.getId()).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.streamJobLogs(job.getId()).getStatusCode().value()).isEqualTo(403);
+        assertThatThrownBy(() -> controller.getJobs(null, null))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(callerVerifier, jobService);
+    }
+
+    @Test
+    void missingAuthenticationIsForbidden() {
+        SecurityContextHolder.clearContext();
+
+        assertThat(controller.getJob(UUID.randomUUID()).getStatusCode().value()).isEqualTo(403);
+    }
+
+    // --- read access ---
+
+    @Test
+    void foreignJobIsNotFoundForNonAdmin() {
+        authenticate("alice");
+        var foreign = job("bob");
+        when(jobs.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+
+        assertThat(controller.getJob(foreign.getId()).getStatusCode().value()).isEqualTo(404);
+        assertThat(controller.getJobLogs(foreign.getId()).getStatusCode().value()).isEqualTo(404);
+        assertThat(controller.getJobEvents(foreign.getId()).getStatusCode().value()).isEqualTo(404);
+        assertThat(controller.cancelJob(foreign.getId()).getStatusCode().value()).isEqualTo(404);
+        assertThat(controller.streamJobLogs(foreign.getId()).getStatusCode().value()).isEqualTo(404);
+        verify(jobService, never()).cancel(any());
+    }
+
+    @Test
+    void unknownJobIsNotFound() {
+        authenticate("alice");
+        var id = UUID.randomUUID();
+        when(jobs.findById(id)).thenReturn(Optional.empty());
+
+        assertThat(controller.getJob(id).getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
+    void adminSeesForeignJob() {
+        authenticate("root", "ROLE_slm-admin");
+        var foreign = job("bob");
+        when(jobs.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+
+        assertThat(controller.getJob(foreign.getId()).getStatusCode().value()).isEqualTo(200);
+    }
+
+    @Test
+    void adminOfOtherIssuerGets404ForForeignJob() {
+        authenticate("root", "ROLE_slm-admin");
+        var foreign = job("bob", OTHER_ISSUER, AnsibleJobStatus.RUNNING);
+        when(jobs.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+
+        assertThat(controller.getJob(foreign.getId()).getStatusCode().value()).isEqualTo(404);
+        assertThat(controller.cancelJob(foreign.getId()).getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
+    void sameSubjectOfOtherIssuerGets404() {
+        authenticate("alice");
+        var foreign = job("alice", OTHER_ISSUER, AnsibleJobStatus.RUNNING);
+        when(jobs.findById(foreign.getId())).thenReturn(Optional.of(foreign));
+
+        assertThat(controller.getJob(foreign.getId()).getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
+    void listPassesSubjectIssuerAndAdminFlagAndFilters() {
+        authenticate("root", "ROLE_slm-admin");
+        var resourceId = UUID.randomUUID();
+        var match = job("bob");
+        match.setResourceId(resourceId);
+        var otherResource = job("bob");
+        otherResource.setResourceId(UUID.randomUUID());
+        var otherStatus = job("bob", ISSUER, AnsibleJobStatus.FAILED);
+        otherStatus.setResourceId(resourceId);
+        when(jobService.list("root", ISSUER, true)).thenReturn(List.of(match, otherResource, otherStatus));
+
+        var result = controller.getJobs(resourceId, AnsibleJobStatus.RUNNING);
+
+        assertThat(result).extracting(AnsibleJobDTO::id).containsExactly(match.getId());
+    }
+
+    @Test
+    void listForNonAdmin() {
+        authenticate("alice");
+        when(jobService.list("alice", ISSUER, false)).thenReturn(List.of(job("alice")));
+
+        assertThat(controller.getJobs(null, null)).hasSize(1);
+        verify(jobService).list("alice", ISSUER, false);
+    }
+
+    @Test
+    void logsAreConcatenated() {
+        authenticate("alice");
+        var own = job("alice");
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+        when(logs.findByJobIdOrderBySequenceAsc(own.getId())).thenReturn(List.of(
+                new JobLogChunkEntity(own.getId(), 1, "a\n"), new JobLogChunkEntity(own.getId(), 2, "b\n")));
+
+        assertThat(controller.getJobLogs(own.getId()).getBody()).isEqualTo("a\nb\n");
+    }
+
+    // --- cancel ---
+
+    @Test
+    void cancelOfRunningJobDelegates() {
+        authenticate("alice");
+        var own = job("alice");
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+        when(jobService.cancel(own)).thenReturn(true);
+
+        assertThat(controller.cancelJob(own.getId()).getStatusCode().value()).isEqualTo(202);
+    }
+
+    @Test
+    void cancelOfPendingJobIsAccepted() {
+        authenticate("alice");
+        var own = job("alice", ISSUER, AnsibleJobStatus.PENDING);
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+        when(jobService.cancel(own)).thenReturn(true);
+
+        assertThat(controller.cancelJob(own.getId()).getStatusCode().value()).isEqualTo(202);
+        verify(jobService).cancel(own);
+    }
+
+    @Test
+    void cancelOfFinalJobIsConflict() {
+        authenticate("alice");
+        var own = job("alice", ISSUER, AnsibleJobStatus.SUCCESSFUL);
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+        when(jobService.cancel(own)).thenReturn(false);
+
+        var response = controller.cancelJob(own.getId());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(409);
+        assertThat(response.getBody().status()).isEqualTo(AnsibleJobStatus.SUCCESSFUL);
+    }
+
+    // --- SSE ---
+
+    @Test
+    void streamOfRunningJobSubscribesWithoutCompleting() {
+        authenticate("alice");
+        var own = job("alice");
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+
+        var response = controller.streamJobLogs(own.getId());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody()).isNotNull();
+        verify(hub).subscribe(own.getId());
+        verify(hub, never()).complete(any(), any());
+    }
+
+    @Test
+    void streamOfFinalJobCompletesWithStatus() {
+        authenticate("alice");
+        var own = job("alice", ISSUER, AnsibleJobStatus.FAILED);
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+
+        var response = controller.streamJobLogs(own.getId());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        var order = inOrder(hub);
+        order.verify(hub).subscribe(own.getId());
+        order.verify(hub).complete(own.getId(), "FAILED");
+    }
+
+    @Test
+    void streamRereadsStatusAfterSubscribe() {
+        authenticate("alice");
+        var running = job("alice");
+        var finished = copyWithStatus(running, AnsibleJobStatus.SUCCESSFUL);
+        when(jobs.findById(running.getId())).thenReturn(Optional.of(running), Optional.of(finished));
+
+        var response = controller.streamJobLogs(running.getId());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        var order = inOrder(hub, jobs);
+        order.verify(jobs).findById(running.getId());
+        order.verify(hub).subscribe(running.getId());
+        order.verify(jobs).findById(running.getId());
+        order.verify(hub).complete(running.getId(), "SUCCESSFUL");
+    }
+}
