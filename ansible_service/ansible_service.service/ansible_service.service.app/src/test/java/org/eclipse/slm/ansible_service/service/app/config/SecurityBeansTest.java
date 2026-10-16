@@ -40,6 +40,24 @@ class SecurityBeansTest {
     }
 
     @Test
+    void callerVerifierFailsFastWithoutSecuritySection() {
+        var properties = new AnsibleServiceProperties(null, null, null);
+
+        assertThatThrownBy(() -> new SecurityBeans().callerVerifier(properties))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("ansible-service.security must be configured");
+    }
+
+    @Test
+    void jobAccessGuardFailsFastWithoutSecuritySection() {
+        var properties = new AnsibleServiceProperties(null, null, null);
+
+        assertThatThrownBy(() -> new SecurityBeans().jobAccessGuard(properties))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("ansible-service.security must be configured");
+    }
+
+    @Test
     void allowedIssuerGetsDecoderOfThatIssuer() {
         var fn = decoders(new ClientRef(ISSUER_A, "rm"));
 

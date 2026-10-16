@@ -20,6 +20,13 @@ class AsyncConfigTest {
     }
 
     @Test
+    void jobExecutorFailsFastWithoutJobsSection() {
+        assertThatThrownBy(() -> new AsyncConfig().ansibleJobExecutor(new AnsibleServiceProperties(null, null, null)))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("ansible-service.jobs must be configured");
+    }
+
+    @Test
     void jobExecutorRejectsJobsBeyondQueueCapacity() throws Exception {
         var executor = new AsyncConfig().ansibleJobExecutor(props(1, 2));
         var release = new CountDownLatch(1);

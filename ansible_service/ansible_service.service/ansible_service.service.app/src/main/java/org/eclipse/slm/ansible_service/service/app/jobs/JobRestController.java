@@ -14,14 +14,19 @@ import org.eclipse.slm.ansible_service.service.app.persistence.JobEventRepositor
 import org.eclipse.slm.ansible_service.service.app.persistence.JobLogChunkEntity;
 import org.eclipse.slm.ansible_service.service.app.persistence.JobLogChunkRepository;
 import org.eclipse.slm.ansible_service.service.app.security.CallerVerifier;
+import org.eclipse.slm.ansible_service.service.app.security.Issuers;
 import org.eclipse.slm.ansible_service.service.app.security.JobAccessGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,6 +43,10 @@ import java.util.stream.Collectors;
 /**
  * REST API of the ansible_service. Jobs of other owners (or other issuers) are answered with 404 instead of 403, so it
  * is not visible whether a job id exists. Requests that are not authenticated with a JWT get 403.
+ *
+ * <p>Errors with a body are thrown as {@link ErrorResponseException} and written as {@code application/problem+json}
+ * by {@link JobRestExceptionHandler}: 400 (invalid request), 409 (cancel not possible) and 503 (queue full, with
+ * {@code Retry-After}).
  */
 @RestController
 @RequestMapping(AnsibleJobsRestApiConfig.BASE_PATH)
@@ -45,6 +54,10 @@ import java.util.stream.Collectors;
 public class JobRestController implements AnsibleJobsRestApi {
 
     private static final Logger LOG = LoggerFactory.getLogger(JobRestController.class);
+
+    static final String RETRY_AFTER_SECONDS = "30";
+    static final String JOB_ALREADY_FINISHED = "Job already finished";
+    static final String JOB_NOT_RUNNING_HERE = "Job is not running on this instance";
 
     private final JobService jobService;
     private final AnsibleJobRepository jobs;
@@ -80,9 +93,12 @@ public class JobRestController implements AnsibleJobsRestApi {
             LOG.debug("Job creation rejected: caller not allowed");
             return forbidden();
         } catch (JobQueueFullException e) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+            var problem = problem(HttpStatus.SERVICE_UNAVAILABLE, "Job queue full");
+            problem.getHeaders().set(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
+            throw problem;
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
+            // messages of JobService.validate / RepoFetcher.validateRepoUrl never echo user-supplied values
+            throw problem(HttpStatus.BAD_REQUEST, e.getMessage());
         }
     }
 
@@ -90,7 +106,7 @@ public class JobRestController implements AnsibleJobsRestApi {
     public List<AnsibleJobDTO> getJobs(UUID resourceId, AnsibleJobStatus status) {
         var auth = auth().orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
         var jwt = auth.getToken();
-        return this.jobService.list(jwt.getSubject(), jwt.getClaimAsString("iss"), this.accessGuard.isAdmin(auth))
+        return this.jobService.list(jwt.getSubject(), issuer(jwt), this.accessGuard.isAdmin(auth))
                 .stream()
                 .filter(j -> resourceId == null || resourceId.equals(j.getResourceId()))
                 .filter(j -> status == null || status == j.getStatus())
@@ -117,9 +133,15 @@ public class JobRestController implements AnsibleJobsRestApi {
 
     @Override
     public ResponseEntity<AnsibleJobDTO> cancelJob(UUID jobId) {
-        return withAccessibleJob(jobId, j -> this.jobService.cancel(j)
-                ? ResponseEntity.accepted().body(JobMapper.toDto(j))
-                : ResponseEntity.status(HttpStatus.CONFLICT).body(JobMapper.toDto(j)));
+        return withAccessibleJob(jobId, j -> {
+            if (j.getStatus().isFinal()) {
+                throw problem(HttpStatus.CONFLICT, JOB_ALREADY_FINISHED);
+            }
+            if (!this.jobService.cancel(j)) {
+                throw problem(HttpStatus.CONFLICT, JOB_NOT_RUNNING_HERE);
+            }
+            return ResponseEntity.accepted().body(JobMapper.toDto(j));
+        });
     }
 
     @GetMapping(value = "/{jobId}/logs/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -143,11 +165,20 @@ public class JobRestController implements AnsibleJobsRestApi {
         }
         var jwt = auth.get().getToken();
         var subject = jwt.getSubject();
-        var issuer = jwt.getClaimAsString("iss");
+        var issuer = issuer(jwt);
         return this.jobs.findById(jobId)
                 .filter(j -> this.accessGuard.canAccess(j, subject, issuer, auth.get()))
                 .map(action)
                 .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /** Issuer of the caller, normalised like the stored {@code ownerIssuer} (see {@link Issuers#normalize}). */
+    private static String issuer(Jwt jwt) {
+        return Issuers.normalize(jwt.getClaimAsString("iss"));
+    }
+
+    private static ErrorResponseException problem(HttpStatus status, String detail) {
+        return new ErrorResponseException(status, ProblemDetail.forStatusAndDetail(status, detail), null);
     }
 
     private static Optional<JwtAuthenticationToken> auth() {

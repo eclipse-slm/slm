@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Configuration of the ansible_service ({@code ansible-service.*}).
@@ -17,6 +18,21 @@ import java.util.List;
 public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security security) {
 
     private static final String PREFIX = "ansible-service.";
+
+    /** {@link #jobs()}, failing fast with a message naming the missing section. */
+    public Jobs requireJobs() {
+        return Objects.requireNonNull(this.jobs, PREFIX + "jobs must be configured");
+    }
+
+    /** {@link #docker()}, failing fast with a message naming the missing section. */
+    public Docker requireDocker() {
+        return Objects.requireNonNull(this.docker, PREFIX + "docker must be configured");
+    }
+
+    /** {@link #security()}, failing fast with a message naming the missing section. */
+    public Security requireSecurity() {
+        return Objects.requireNonNull(this.security, PREFIX + "security must be configured");
+    }
 
     /**
      * Job execution settings.

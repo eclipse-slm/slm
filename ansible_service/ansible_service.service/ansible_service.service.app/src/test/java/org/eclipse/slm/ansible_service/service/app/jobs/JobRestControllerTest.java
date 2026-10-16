@@ -9,6 +9,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -24,6 +28,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class JobRestControllerTest {
 
@@ -39,7 +48,11 @@ class JobRestControllerTest {
     JobRestController controller;
 
     private void authenticate(String sub, String... roles) {
-        var jwt = Jwt.withTokenValue("tok").header("alg", "none").claim("sub", sub).claim("iss", ISSUER)
+        authenticateWithIssuer(ISSUER, sub, roles);
+    }
+
+    private void authenticateWithIssuer(String issuer, String sub, String... roles) {
+        var jwt = Jwt.withTokenValue("tok").header("alg", "none").claim("sub", sub).claim("iss", issuer)
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
         var authorities = Arrays.stream(roles).map(SimpleGrantedAuthority::new).toList();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, authorities));
@@ -80,6 +93,13 @@ class JobRestControllerTest {
         controller = new JobRestController(jobService, jobs, events, logs, callerVerifier, new JobAccessGuard("slm-admin"), hub);
     }
 
+    private MockMvc mvc() {
+        return MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new JobRestExceptionHandler()).build();
+    }
+
+    private static final String CREATE_BODY = "{\"action\":{\"repo\":\"https://git/r.git\",\"ref\":\"main\","
+            + "\"playbook\":\"p.yml\"}}";
+
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
@@ -118,7 +138,25 @@ class JobRestControllerTest {
         when(callerVerifier.verify(any(), any())).thenReturn(new JobIdentity("alice", ISSUER, "tok", false));
         when(jobService.create(any(), any())).thenThrow(new IllegalArgumentException("action is required"));
 
-        assertThat(controller.createJob("Bearer svc", emptyRequest()).getStatusCode().value()).isEqualTo(400);
+        assertThatThrownBy(() -> controller.createJob("Bearer svc", emptyRequest()))
+                .isInstanceOfSatisfying(ErrorResponseException.class, e -> {
+                    assertThat(e.getStatusCode().value()).isEqualTo(400);
+                    assertThat(e.getBody().getDetail()).isEqualTo("action is required");
+                });
+    }
+
+    @Test
+    void createReturns400ProblemDetailOverHttp() throws Exception {
+        authenticate("alice");
+        when(callerVerifier.verify(any(), any())).thenReturn(new JobIdentity("alice", ISSUER, "tok", false));
+        when(jobService.create(any(), any())).thenThrow(new IllegalArgumentException("action.playbook is invalid"));
+
+        mvc().perform(post("/jobs").header("X-Slm-Service-Authorization", "Bearer svc")
+                        .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("action.playbook is invalid"));
     }
 
     @Test
@@ -127,7 +165,34 @@ class JobRestControllerTest {
         when(callerVerifier.verify(any(), any())).thenReturn(new JobIdentity("alice", ISSUER, "tok", false));
         when(jobService.create(any(), any())).thenThrow(new JobQueueFullException(UUID.randomUUID()));
 
-        assertThat(controller.createJob("Bearer svc", emptyRequest()).getStatusCode().value()).isEqualTo(503);
+        assertThatThrownBy(() -> controller.createJob("Bearer svc", emptyRequest()))
+                .isInstanceOfSatisfying(ErrorResponseException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(503));
+    }
+
+    @Test
+    void createReturns503ProblemDetailWithRetryAfterOverHttp() throws Exception {
+        authenticate("alice");
+        when(callerVerifier.verify(any(), any())).thenReturn(new JobIdentity("alice", ISSUER, "tok", false));
+        when(jobService.create(any(), any())).thenThrow(new JobQueueFullException(UUID.randomUUID()));
+
+        mvc().perform(post("/jobs").header("X-Slm-Service-Authorization", "Bearer svc")
+                        .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "30"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.detail").value("Job queue full"));
+    }
+
+    @Test
+    void createReturns403WithoutBodyOverHttp() throws Exception {
+        authenticate("alice");
+        when(callerVerifier.verify(any(), any())).thenThrow(new CallerVerifier.CallerNotAllowedException("no"));
+
+        mvc().perform(post("/jobs").contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(""));
     }
 
     // --- non-JWT authentication ---
@@ -228,6 +293,25 @@ class JobRestControllerTest {
     }
 
     @Test
+    void listNormalizesIssuerWithTrailingSlash() {
+        authenticateWithIssuer(ISSUER + "/", "alice");
+        when(jobService.list("alice", ISSUER, false)).thenReturn(List.of(job("alice")));
+
+        assertThat(controller.getJobs(null, null)).hasSize(1);
+        verify(jobService).list("alice", ISSUER, false);
+    }
+
+    @Test
+    void ownJobIsAccessibleWithTrailingSlashIssuer() {
+        authenticateWithIssuer(ISSUER + "/", "alice");
+        var own = job("alice");
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+
+        assertThat(controller.getJob(own.getId()).getStatusCode().value()).isEqualTo(200);
+        assertThat(controller.getJobEvents(own.getId()).getStatusCode().value()).isEqualTo(200);
+    }
+
+    @Test
     void listForNonAdmin() {
         authenticate("alice");
         when(jobService.list("alice", ISSUER, false)).thenReturn(List.of(job("alice")));
@@ -277,10 +361,36 @@ class JobRestControllerTest {
         when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
         when(jobService.cancel(own)).thenReturn(false);
 
-        var response = controller.cancelJob(own.getId());
+        assertThatThrownBy(() -> controller.cancelJob(own.getId()))
+                .isInstanceOfSatisfying(ErrorResponseException.class, e -> {
+                    assertThat(e.getStatusCode().value()).isEqualTo(409);
+                    assertThat(e.getBody().getDetail()).isEqualTo("Job already finished");
+                });
+        verify(jobService, never()).cancel(any());
+    }
 
-        assertThat(response.getStatusCode().value()).isEqualTo(409);
-        assertThat(response.getBody().status()).isEqualTo(AnsibleJobStatus.SUCCESSFUL);
+    @Test
+    void cancelOfJobNotRunningOnThisInstanceIsConflictOverHttp() throws Exception {
+        authenticate("alice");
+        var own = job("alice");
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+        when(jobService.cancel(own)).thenReturn(false);
+
+        mvc().perform(post("/jobs/{id}/cancel", own.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Job is not running on this instance"));
+    }
+
+    @Test
+    void cancelOfFinalJobIsConflictOverHttp() throws Exception {
+        authenticate("alice");
+        var own = job("alice", ISSUER, AnsibleJobStatus.CANCELED);
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+
+        mvc().perform(post("/jobs/{id}/cancel", own.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Job already finished"));
     }
 
     // --- SSE ---

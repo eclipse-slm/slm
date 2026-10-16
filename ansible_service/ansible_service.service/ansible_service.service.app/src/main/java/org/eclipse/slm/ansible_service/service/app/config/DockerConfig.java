@@ -15,7 +15,7 @@ public class DockerConfig {
     @Bean
     public DockerClient dockerClient(AnsibleServiceProperties properties) {
         var config = DefaultDockerClientConfig.createDefaultConfigBuilder()
-                .withDockerHost(properties.docker().host())
+                .withDockerHost(properties.requireDocker().host())
                 .build();
         // Zerodep transport (shaded httpclient5): the plain httpclient5 transport of docker-java 3.4.0 does not work
         // with the httpclient5 version managed by the root pom (unix:// hosts are connected via TCP localhost:2375).

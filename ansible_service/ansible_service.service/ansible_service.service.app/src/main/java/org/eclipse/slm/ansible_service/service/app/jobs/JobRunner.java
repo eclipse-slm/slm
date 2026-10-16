@@ -501,7 +501,7 @@ public class JobRunner {
     }
 
     private ContainerSpec containerSpec(AnsibleJobEntity job, AnsibleActionDTO action) {
-        var jobsProps = this.properties.jobs();
+        var jobsProps = this.properties.requireJobs();
         var timeout = action.timeoutMinutes() != null ? action.timeoutMinutes() : jobsProps.defaultTimeoutMinutes();
         var cpus = action.resources() != null && action.resources().cpus() != null ? action.resources().cpus() : jobsProps.defaultCpus();
         var memory = action.resources() != null && action.resources().memoryMb() != null
@@ -509,12 +509,12 @@ public class JobRunner {
         return new ContainerSpec(job.getImage(),
                 List.of("ansible-runner", "run", "/runner", "-p", job.getPlaybook(), "--ident", job.getId().toString(), "-j"),
                 Map.of("HOME", "/runner/home"),
-                this.properties.docker().jobNetwork(), cpus, memory, jobsProps.containerUid(), jobsProps.containerGid(),
+                this.properties.requireDocker().jobNetwork(), cpus, memory, jobsProps.containerUid(), jobsProps.containerGid(),
                 Duration.ofMinutes(timeout));
     }
 
     private void checkImageAllowed(String image) {
-        if (!this.properties.jobs().isImageAllowed(image)) {
+        if (!this.properties.requireJobs().isImageAllowed(image)) {
             throw new JobPreparationException(AnsibleJobErrorCode.IMAGE_NOT_ALLOWED, "Image '" + image + "' is not allowed");
         }
     }

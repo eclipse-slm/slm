@@ -28,13 +28,13 @@ public class SecurityBeans {
 
     @Bean
     public CallerVerifier callerVerifier(AnsibleServiceProperties properties) {
-        var security = properties.security();
+        var security = properties.requireSecurity();
         return new CallerVerifier(serviceTokenDecoders(security.allowedCallers(), CustomJwtDecoder::fromIssuer), security);
     }
 
     @Bean
     public JobAccessGuard jobAccessGuard(AnsibleServiceProperties properties) {
-        return new JobAccessGuard(properties.security().adminRole());
+        return new JobAccessGuard(properties.requireSecurity().adminRole());
     }
 
     /**

@@ -68,7 +68,7 @@ public class JobService {
         job.setRepo(action.repo());
         job.setRef(action.ref());
         job.setPlaybook(action.playbook());
-        job.setImage(isBlank(action.image()) ? this.properties.jobs().defaultImage() : action.image());
+        job.setImage(isBlank(action.image()) ? this.properties.requireJobs().defaultImage() : action.image());
         job.setResourceId(request.resourceId());
         job.setServiceName(request.serviceName());
         if (request.correlation() != null) {
@@ -136,7 +136,7 @@ public class JobService {
             throw new IllegalArgumentException("action is required");
         }
         var action = request.action();
-        var limits = this.properties.jobs();
+        var limits = this.properties.requireJobs();
         if (isBlank(action.repo()) || isBlank(action.ref()) || isBlank(action.playbook())) {
             throw new IllegalArgumentException("action.repo, action.ref and action.playbook are required");
         }

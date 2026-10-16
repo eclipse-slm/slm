@@ -33,7 +33,7 @@ public class JobBeans {
                         AnsibleServiceProperties properties, ExecutionTargetsClientFactory targetsClientFactory,
                         VaultSecretReaderFactory vaultSecretReaderFactory, TransactionOperations transactions) {
         return new JobRunner(jobs, events, logs, outbox,
-                new RepoFetcher(Path.of(properties.jobs().repoCacheDir())), launcher, hub, properties,
+                new RepoFetcher(Path.of(properties.requireJobs().repoCacheDir())), launcher, hub, properties,
                 new JobContextResolver(),
                 identity -> request -> targetsClientFactory.create(identity.bearerToken()).resolve(request),
                 vaultSecretReaderFactory::create,

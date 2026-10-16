@@ -23,10 +23,11 @@ public class AsyncConfig {
      */
     @Bean(name = "ansibleJobExecutor")
     public ThreadPoolTaskExecutor ansibleJobExecutor(AnsibleServiceProperties properties) {
+        var jobs = properties.requireJobs();
         var executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(properties.jobs().parallelism());
-        executor.setMaxPoolSize(properties.jobs().parallelism());
-        executor.setQueueCapacity(properties.jobs().maxQueued());
+        executor.setCorePoolSize(jobs.parallelism());
+        executor.setMaxPoolSize(jobs.parallelism());
+        executor.setQueueCapacity(jobs.maxQueued());
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(AWAIT_TERMINATION_SECONDS);
         executor.setThreadNamePrefix("ansible-job-");
