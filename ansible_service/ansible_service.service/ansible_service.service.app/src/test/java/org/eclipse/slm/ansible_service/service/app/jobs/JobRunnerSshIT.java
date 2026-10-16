@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.transaction.support.TransactionOperations;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -173,7 +174,7 @@ class JobRunnerSshIT {
             var props = new AnsibleServiceProperties(
                     new AnsibleServiceProperties.Jobs(1, 5, EE_IMAGE, List.of(), 1.0, 512, 1000, 0, cacheDir.toString()),
                     new AnsibleServiceProperties.Docker("unix:///var/run/docker.sock", network.getId()),
-                    new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", "ansible-service"));
+                    new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", "ansible-service", List.of()));
             var fetcher = new RepoFetcher(cacheDir,
                     new RepoFetcher.Options(Set.of("https", "file"), true, 50L * 1024 * 1024, 1000));
 
@@ -187,7 +188,8 @@ class JobRunnerSshIT {
                                         credentialId, false)));
                     },
                     identity -> vault,
-                    new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()));
+                    new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()),
+                    TransactionOperations.withoutTransaction());
         }
 
         AnsibleJobEntity run(String playbook) {

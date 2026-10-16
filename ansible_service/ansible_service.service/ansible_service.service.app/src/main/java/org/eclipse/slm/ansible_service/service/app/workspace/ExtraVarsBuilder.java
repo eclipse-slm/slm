@@ -3,6 +3,7 @@ package org.eclipse.slm.ansible_service.service.app.workspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -27,8 +28,14 @@ public class ExtraVarsBuilder {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    public void write(UUID jobId, ResolvedJobContext context, WorkspaceBundle bundle) {
-        for (var key : context.vars().keySet()) {
+    /**
+     * Rejects caller variable names that are reserved (see class comment). Shared by the request validation at create
+     * time and {@link #write}.
+     *
+     * @throws IllegalArgumentException naming the first reserved variable
+     */
+    public static void validateVariableNames(Collection<String> names) {
+        for (var key : names) {
             if (RESERVED.contains(key)) {
                 throw new IllegalArgumentException("Variable name '" + key + "' is reserved");
             }
@@ -36,6 +43,10 @@ public class ExtraVarsBuilder {
                 throw new IllegalArgumentException("Variable name '" + key + "' is reserved by Ansible");
             }
         }
+    }
+
+    public void write(UUID jobId, ResolvedJobContext context, WorkspaceBundle bundle) {
+        validateVariableNames(context.vars().keySet());
 
         var slm = new LinkedHashMap<String, Object>();
         slm.put("job_id", jobId.toString());

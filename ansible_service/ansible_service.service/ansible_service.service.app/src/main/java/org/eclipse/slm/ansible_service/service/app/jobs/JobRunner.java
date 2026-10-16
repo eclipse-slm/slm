@@ -72,16 +72,6 @@ public class JobRunner {
     private volatile Duration retryBackoff = Duration.ofMillis(200);
     private volatile boolean closing;
 
-    /** Without transactions: only for tests that do not need atomic status changes. */
-    public JobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
-                     OutboxEntryRepository outbox, RepoFetcher repoFetcher, JobContainerLauncher launcher,
-                     LogStreamHub hub, AnsibleServiceProperties properties, JobContextResolver contextResolver,
-                     Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
-                     Function<JobIdentity, VaultSecretReader> vaultFactory, PrivateDataDirBuilder dataDirBuilder) {
-        this(jobs, events, logs, outbox, repoFetcher, launcher, hub, properties, contextResolver, targetsLookupFactory,
-                vaultFactory, dataDirBuilder, TransactionOperations.withoutTransaction());
-    }
-
     public JobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
                      OutboxEntryRepository outbox, RepoFetcher repoFetcher, JobContainerLauncher launcher,
                      LogStreamHub hub, AnsibleServiceProperties properties, JobContextResolver contextResolver,
@@ -186,7 +176,7 @@ public class JobRunner {
             checkImageAllowed(job.getImage());
 
             var context = invalidRequestOnIae(SecretMasker.none(), () -> this.contextResolver.resolve(request,
-                    this.targetsLookupFactory.apply(identity), this.vaultFactory.apply(identity)));
+                    this.targetsLookupFactory.apply(identity), this.vaultFactory.apply(identity), identity.system()));
             masker = new SecretMasker(context.allSecretValues());
             var jobMasker = masker;
 

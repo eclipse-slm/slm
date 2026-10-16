@@ -49,7 +49,7 @@ class JobRunnerTest {
             new AnsibleServiceProperties.Docker("unix:///var/run/docker.sock", "slm-jobs"),
             new AnsibleServiceProperties.Security(
                     List.of(new AnsibleServiceProperties.ClientRef(ISSUER, "resource-management")), List.of(),
-                    "slm-admin", "ansible-service"));
+                    "slm-admin", "ansible-service", List.of()));
 
     JobRunner runner;
     RecordingTransactions tx = new RecordingTransactions();
@@ -699,5 +699,41 @@ class JobRunnerTest {
         var done = store.get(job.getId());
         assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR);
         assertThat(done.getErrorMessage()).isEqualTo("Unexpected error (IllegalArgumentException)");
+    }
+
+    // --- system job secret refs and zero hosts
+
+    @Test
+    void systemJobSecretRefIsRejectedWithoutAllowedEngines() {
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of(),
+                List.of(new NamedSecretRef("demo", "registries", "xyz")), null, false, null, null);
+        var job = pendingJob(action);
+
+        runner.run(job.getId(), request(action, null), new JobIdentity("svc", ISSUER, "tok", true));
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.FAILED);
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+        verifyNoInteractions(vault);
+        verify(repoFetcher, never()).fetch(any(), any(), any(), any());
+    }
+
+    @Test
+    void resourceWithoutMatchingHostsFailsBeforeFetchingTheRepo() {
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
+                null, false, null, null);
+        var job = pendingJob(action);
+        var resourceId = UUID.randomUUID();
+        var emptyRunner = runner(req -> new ExecutionTargets(resourceId, null, Map.of(), null, List.of()));
+
+        emptyRunner.run(job.getId(), new AnsibleJobCreateRequest(action, resourceId, null, null, null, null), identity());
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.FAILED);
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(done.getErrorMessage())
+                .isEqualTo("No matching execution target found for the requested connection types");
+        verify(repoFetcher, never()).fetch(any(), any(), any(), any());
+        verify(launcher, never()).start(any(), any(), any(), any());
     }
 }

@@ -34,7 +34,7 @@ public class JobBeans {
                         VaultSecretReaderFactory vaultSecretReaderFactory, TransactionOperations transactions) {
         return new JobRunner(jobs, events, logs, outbox,
                 new RepoFetcher(Path.of(properties.requireJobs().repoCacheDir())), launcher, hub, properties,
-                new JobContextResolver(),
+                new JobContextResolver(properties.requireSecurity().systemJobSecretEngines()),
                 identity -> request -> targetsClientFactory.create(identity.bearerToken()).resolve(request),
                 vaultSecretReaderFactory::create,
                 new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()), transactions);

@@ -148,14 +148,22 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
      * @param systemCallers  clients (per issuer/realm) whose service account may create system jobs
      * @param adminRole      realm role (without "ROLE_" prefix) that may see all jobs of its own issuer
      * @param audience       audience the service-account token must contain
+     * @param systemJobSecretEngines Vault KV engines that the caller-supplied refs ({@code secretRefs},
+     *                       {@code repoCredentialRef}) of system jobs may address. System jobs read Vault with the
+     *                       service's admin client, so this list fails closed: empty (default) means system jobs must
+     *                       not carry any such ref. The {@code credentials} engine stays blocked even if listed.
      */
     public record Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
-                           String audience) {
+                           String audience, List<String> systemJobSecretEngines) {
         public Security {
             allowedCallers = allowedCallers == null ? List.of() : List.copyOf(allowedCallers);
             systemCallers = systemCallers == null ? List.of() : List.copyOf(systemCallers);
             notBlank(adminRole, "security.admin-role");
             notBlank(audience, "security.audience");
+            systemJobSecretEngines = systemJobSecretEngines == null ? List.of() : List.copyOf(systemJobSecretEngines);
+            for (var engine : systemJobSecretEngines) {
+                notBlank(engine, "security.system-job-secret-engines[]");
+            }
         }
     }
 

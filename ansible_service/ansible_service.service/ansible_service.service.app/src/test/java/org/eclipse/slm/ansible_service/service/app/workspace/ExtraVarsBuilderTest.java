@@ -78,6 +78,15 @@ class ExtraVarsBuilderTest {
     }
 
     @Test
+    void sharedValidatorRejectsReservedNamesAndAcceptsOrdinaryOnes() {
+        for (var name : List.of("slm", "slm_secrets", "ansible_host", "inventory_x", "playbook_dir", "hostvars", "omit")) {
+            assertThatThrownBy(() -> ExtraVarsBuilder.validateVariableNames(List.of("ok", name)))
+                    .as(name).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("'" + name + "'");
+        }
+        ExtraVarsBuilder.validateVariableNames(List.of("my_ansible_x", "groups_extra", "app_version"));
+    }
+
+    @Test
     void allowsOrdinaryNamesThatOnlyResembleReservedOnes() {
         new ExtraVarsBuilder().write(jobId, context(Map.of("my_ansible_x", 1, "groups_extra", 2, "hostvars_x", 3)),
                 new WorkspaceBundle());

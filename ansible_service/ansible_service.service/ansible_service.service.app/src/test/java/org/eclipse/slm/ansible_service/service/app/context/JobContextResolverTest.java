@@ -392,6 +392,94 @@ class JobContextResolverTest {
         assertThat(JobContextResolver.BLOCKED_SECRET_ENGINES).contains("credentials");
     }
 
+    // ---------------------------------------------------------------- system jobs: engine allowlist (fail closed)
+
+    private JobPreparationException failSystemJob(JobContextResolver resolver, AnsibleJobCreateRequest request) {
+        var vaultTouched = new AtomicBoolean();
+        var thrown = new AtomicReference<Throwable>();
+        assertThatThrownBy(() -> resolver.resolve(request,
+                req -> { throw new AssertionError("targets must not be resolved"); }, touching(vaultTouched), true))
+                .isInstanceOf(JobPreparationException.class)
+                .satisfies(thrown::set);
+        assertThat(vaultTouched).isFalse();
+        return (JobPreparationException) thrown.get();
+    }
+
+    @Test
+    void systemJobSecretRefIsRejectedWhenNoEngineIsAllowed() {
+        var e = failSystemJob(new JobContextResolver(List.of()),
+                request(List.of(new NamedSecretRef("demo", "registries", "xyz")), null));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+        assertThat(e.getMessage()).contains("registries").contains("system jobs");
+    }
+
+    @Test
+    void systemJobRepoCredentialRefIsRejectedWhenNoEngineIsAllowed() {
+        var e = failSystemJob(new JobContextResolver(List.of()), request(List.of(), new VaultSecretRef("git", "repo")));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void systemJobRefToEngineOutsideAllowlistIsRejected() {
+        var e = failSystemJob(new JobContextResolver(List.of("git")),
+                request(List.of(new NamedSecretRef("demo", "registries", "xyz")), new VaultSecretRef("git", "repo")));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void systemJobRefsAreAllowedWhenEnginesAreListed() {
+        var resolver = new JobContextResolver(List.of(" Registries ", "/git/"));
+        var ctx = resolver.resolve(
+                request(List.of(new NamedSecretRef("demo", "registries", "xyz")), new VaultSecretRef("git", "repo")),
+                req -> targets(keyCred), vault, true);
+
+        assertThat(ctx.secretRefs()).containsEntry("demo", Map.of("token", "t-2"));
+        assertThat(ctx.repoPassword()).isEqualTo("gp");
+    }
+
+    @Test
+    void credentialsEngineStaysBlockedForSystemJobsEvenIfListed() {
+        var e = failSystemJob(new JobContextResolver(List.of("credentials")),
+                request(List.of(new NamedSecretRef("x", "credentials", "id")), null));
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
+    }
+
+    @Test
+    void systemJobWithoutRefsNeedsNoAllowedEngine() {
+        var ctx = new JobContextResolver(List.of()).resolve(request(List.of(), null), req -> targets(keyCred), vault, true);
+        assertThat(ctx.hosts()).hasSize(1);
+    }
+
+    @Test
+    void userJobRefsAreNotRestrictedByTheSystemJobAllowlist() {
+        var ctx = new JobContextResolver(List.of()).resolve(
+                request(List.of(new NamedSecretRef("demo", "registries", "xyz")), new VaultSecretRef("git", "repo")),
+                req -> targets(keyCred), vault, false);
+
+        assertThat(ctx.secretRefs()).containsKey("demo");
+        assertThat(ctx.repoUsername()).isEqualTo("gu");
+    }
+
+    // ---------------------------------------------------------------- zero hosts
+
+    static Stream<Arguments> emptyHostLists() {
+        return Stream.of(Arguments.of(List.of()), Arguments.of((Object) null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("emptyHostLists")
+    void resourceWithoutMatchingHostsFailsWithResourceNotFound(List<ExecutionTargetHost> hosts) {
+        var vaultTouched = new AtomicBoolean();
+        var e = failWith(request(List.of(), null),
+                req -> new ExecutionTargets(resourceId, csId, Map.of(), new VaultSecretRef("capabilities", csId.toString()), hosts),
+                touching(vaultTouched));
+
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(e.getMessage()).isEqualTo(JobContextResolver.NO_MATCHING_TARGET_MESSAGE)
+                .isEqualTo("No matching execution target found for the requested connection types");
+        assertThat(vaultTouched).isFalse();
+    }
+
     private static VaultSecretReader touching(AtomicBoolean touched) {
         return new VaultSecretReader() {
             @Override

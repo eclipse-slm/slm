@@ -130,7 +130,11 @@ class JobRestControllerHttpIT extends AbstractApplicationIT {
 
         assertThat(MediaType.parseMediaType(result.getResponse().getContentType()))
                 .satisfies(type -> assertThat(type.isCompatibleWith(MediaType.TEXT_EVENT_STREAM)).isTrue());
-        // the job is final: the stream carries the final status event and is closed
+        // the job is final: the stream carries the final status event (sent asynchronously by the hub) and is closed
+        var deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
+        while (!result.getResponse().getContentAsString().contains("event:status") && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
         assertThat(result.getResponse().getContentAsString()).contains("event:status").contains("FAILED");
     }
 

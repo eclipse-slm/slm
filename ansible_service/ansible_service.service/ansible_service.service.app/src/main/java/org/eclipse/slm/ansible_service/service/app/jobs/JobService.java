@@ -5,6 +5,7 @@ import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.persistence.*;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
+import org.eclipse.slm.ansible_service.service.app.workspace.ExtraVarsBuilder;
 import org.eclipse.slm.ansible_service.service.app.workspace.RepoFetcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -172,6 +173,13 @@ public class JobService {
                 throw new IllegalArgumentException(
                         "action.resources.memoryMb must be > 0 and <= " + limits.maxMemoryMb());
             }
+        }
+        if (request.resourceId() != null && (action.connectionTypes() == null || action.connectionTypes().isEmpty())) {
+            // resource management would return no host: the playbook would run against an empty inventory
+            throw new IllegalArgumentException("action.connectionTypes must not be empty when resourceId is set");
+        }
+        if (request.vars() != null) {
+            ExtraVarsBuilder.validateVariableNames(request.vars().keySet());
         }
         if (request.vars() != null && serializedSize(request.vars()) > MAX_VARS_BYTES) {
             throw new IllegalArgumentException("vars must not exceed " + MAX_VARS_BYTES + " bytes as JSON");

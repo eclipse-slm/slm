@@ -32,7 +32,7 @@ class AnsibleServicePropertiesTest {
         var props = new AnsibleServiceProperties(validJobs(),
                 new AnsibleServiceProperties.Docker("unix:///var/run/docker.sock", "slm-jobs"),
                 new AnsibleServiceProperties.Security(List.of(new ClientRef(ISSUER, "resource-management")), List.of(),
-                        "slm-admin", "ansible-service"));
+                        "slm-admin", "ansible-service", List.of()));
 
         assertThat(props.jobs().parallelism()).isEqualTo(2);
     }
@@ -147,23 +147,28 @@ class AnsibleServicePropertiesTest {
 
     @Test
     void securityValidation() {
-        var security = new AnsibleServiceProperties.Security(null, null, "slm-admin", "ansible-service");
+        var security = new AnsibleServiceProperties.Security(null, null, "slm-admin", "ansible-service", null);
         assertThat(security.allowedCallers()).isEmpty();
         assertThat(security.systemCallers()).isEmpty();
         assertThat(security.audience()).isEqualTo("ansible-service");
+        assertThat(security.systemJobSecretEngines()).isEmpty();
 
-        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "", "ansible-service"))
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "", "ansible-service", List.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("ansible-service.security.admin-role must not be blank");
-        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", " "))
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", " ", List.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("ansible-service.security.audience must not be blank");
-        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", null))
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", null, List.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("ansible-service.security.audience must not be blank");
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", "ansible-service",
+                List.of(" ")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("ansible-service.security.system-job-secret-engines[] must not be blank");
     }
 
     @Test
     void securityListsAreImmutableCopies() {
         var callers = new ArrayList<>(List.of(new ClientRef(ISSUER, "resource-management")));
-        var security = new AnsibleServiceProperties.Security(callers, List.of(), "slm-admin", "ansible-service");
+        var security = new AnsibleServiceProperties.Security(callers, List.of(), "slm-admin", "ansible-service", List.of());
         callers.clear();
 
         assertThat(security.allowedCallers()).hasSize(1);
@@ -239,6 +244,19 @@ class AnsibleServicePropertiesTest {
         assertThat(props.security().systemCallers()).containsExactly(new ClientRef(ISSUER, "resource-management"));
         assertThat(props.security().audience()).isEqualTo("ansible-service");
         assertThat(props.security().adminRole()).isEqualTo("slm-admin");
+        assertThat(props.security().systemJobSecretEngines()).isEmpty();
+    }
+
+    @Test
+    void bindsSystemJobSecretEngines() {
+        var map = completeMap();
+        map.put("ansible-service.security.system-job-secret-engines[0]", "registries");
+        map.put("ansible-service.security.system-job-secret-engines[1]", "git");
+
+        var security = new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class).get().security();
+
+        assertThat(security.systemJobSecretEngines()).containsExactly("registries", "git");
     }
 
     @Test

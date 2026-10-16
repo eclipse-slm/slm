@@ -149,7 +149,7 @@ class CallerVerifierTest {
     @Test
     void constructsFromSecurityProperties() {
         var svc = service("resource-management");
-        var security = new AnsibleServiceProperties.Security(ALLOWED, SYSTEM, "slm-admin", AUDIENCE);
+        var security = new AnsibleServiceProperties.Security(ALLOWED, SYSTEM, "slm-admin", AUDIENCE, List.of());
         var v = new CallerVerifier(token -> t -> svc, security);
 
         assertThat(v.verify(svc, "Bearer x").system()).isTrue();

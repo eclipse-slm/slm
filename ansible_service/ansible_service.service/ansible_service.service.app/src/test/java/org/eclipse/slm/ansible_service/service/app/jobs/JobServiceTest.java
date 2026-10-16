@@ -143,6 +143,41 @@ class JobServiceTest {
                 timeout, resources);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"slm", "slm_secrets", "ansible_host", "ansible_become_pass", "inventory_hostname",
+            "playbook_dir", "hostvars", "group_names"})
+    void reservedVariableNamesAreRejectedAtCreateTime(String name) {
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action("install.yml", null, null, null), null,
+                null, Map.of(name, "x"), null, null), identity))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(name);
+        verify(jobs, never()).save(any());
+        verifyNoInteractions(outbox, executor);
+    }
+
+    @Test
+    void resourceWithoutConnectionTypesIsRejected() {
+        var noTypes = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of(), List.of(), null,
+                false, null, null);
+        var nullTypes = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, null, List.of(), null,
+                false, null, null);
+        for (var action : List.of(noTypes, nullTypes)) {
+            assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, UUID.randomUUID(), null, null,
+                    null, null), identity))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("action.connectionTypes must not be empty when resourceId is set");
+        }
+        verify(jobs, never()).save(any());
+        verifyNoInteractions(outbox, executor);
+    }
+
+    @Test
+    void resourceWithConnectionTypesIsAccepted() {
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
+                null, false, null, null);
+        assertThat(service.create(new AnsibleJobCreateRequest(action, UUID.randomUUID(), null, null, null, null),
+                identity).getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
+    }
+
     private void assertRejected(AnsibleJobCreateRequest request) {
         assertThatThrownBy(() -> service.create(request, identity)).isInstanceOf(IllegalArgumentException.class);
         verify(jobs, never()).save(any());
