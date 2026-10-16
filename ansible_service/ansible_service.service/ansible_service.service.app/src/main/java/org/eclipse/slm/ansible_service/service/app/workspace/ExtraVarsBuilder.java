@@ -4,13 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * Writes env/extravars (JSON is valid YAML for ansible-runner). Caller variables must not use the reserved
  * names {@code slm}/{@code slm_secrets}, names starting with {@code ansible_} (connection/become settings,
- * extravars have the highest precedence) or Ansible magic variables.
+ * extravars have the highest precedence), {@code inventory_} or {@code playbook_}, or Ansible magic variables.
  */
 public class ExtraVarsBuilder {
 
@@ -19,7 +20,10 @@ public class ExtraVarsBuilder {
     /** Ansible magic / special variables a caller must not override via extravars. */
     static final Set<String> ANSIBLE_MAGIC = Set.of("hostvars", "groups", "group_names", "inventory_hostname",
             "inventory_hostname_short", "inventory_dir", "inventory_file", "playbook_dir", "role_path", "omit",
-            "environment", "vars");
+            "environment", "vars", "play_hosts", "role_name", "role_names");
+
+    /** Name prefixes reserved by Ansible (connection settings and inventory/playbook magic variables). */
+    static final List<String> ANSIBLE_PREFIXES = List.of("ansible_", "inventory_", "playbook_");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -28,7 +32,7 @@ public class ExtraVarsBuilder {
             if (RESERVED.contains(key)) {
                 throw new IllegalArgumentException("Variable name '" + key + "' is reserved");
             }
-            if (key.startsWith("ansible_") || ANSIBLE_MAGIC.contains(key)) {
+            if (ANSIBLE_PREFIXES.stream().anyMatch(key::startsWith) || ANSIBLE_MAGIC.contains(key)) {
                 throw new IllegalArgumentException("Variable name '" + key + "' is reserved by Ansible");
             }
         }

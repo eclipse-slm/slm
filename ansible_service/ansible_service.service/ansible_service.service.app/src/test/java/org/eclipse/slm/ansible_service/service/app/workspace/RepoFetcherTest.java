@@ -358,4 +358,144 @@ class RepoFetcherTest {
         var repo = new RepoFetcher.FetchedRepo("c0ffee", java.util.Map.of("install.yml", new byte[0]));
         assertThat(repo.executables()).isEmpty();
     }
+    @Test
+    void commitOnlyReachableFromDeletedBranchIsNotResolvable() throws Exception {
+        initRepo();
+        originGit().checkout().setCreateBranch(true).setName("tmp").call();
+        var orphaned = commit("tmp only", "tmp.yml", "x");
+        originGit().checkout().setName("main").call();
+        var fetcher = fetcher();
+        assertThat(fetcher.fetch(url(), orphaned, null, null).commitId()).isEqualTo(orphaned);
+
+        originGit().branchDelete().setBranchNames("tmp").setForce(true).call();
+
+        // the commit is still present in the cache, but no longer reachable from the fetched refs
+        assertThatThrownBy(() -> fetcher.fetch(url(), orphaned, null, null))
+                .isInstanceOf(RepoFetcher.RepoFetchException.class).hasMessageContaining("not found");
+        assertThatThrownBy(() -> fetcher.fetch(url(), orphaned.substring(0, 10), null, null))
+                .isInstanceOf(RepoFetcher.RepoFetchException.class).hasMessageContaining("not found");
+    }
+
+    @Test
+    void commitReachableFromTagIsResolvable() throws Exception {
+        initRepo();
+        originGit().checkout().setCreateBranch(true).setName("tmp").call();
+        var tagged = commit("tmp only", "tmp.yml", "x");
+        originGit().tag().setName("v1").setMessage("release").setAnnotated(true).call();
+        originGit().checkout().setName("main").call();
+        originGit().branchDelete().setBranchNames("tmp").setForce(true).call();
+
+        assertThat(fetcher().fetch(url(), tagged, null, null).commitId()).isEqualTo(tagged);
+    }
+
+    @Test
+    void failedFirstFetchLeavesNoCacheDir() {
+        var missing = origin.resolve("missing").toUri().toString();
+
+        assertThatThrownBy(() -> fetcher().fetch(missing, "main", null, null))
+                .isInstanceOf(RepoFetcher.RepoFetchException.class);
+        assertThat(cache).isEmptyDirectory();
+    }
+
+    @Test
+    void unknownRefAfterSuccessfulFirstFetchKeepsCacheDir() throws Exception {
+        initRepo();
+
+        assertThatThrownBy(() -> fetcher().fetch(url(), "nope", null, null))
+                .isInstanceOf(RepoFetcher.RepoFetchException.class);
+        assertThat(cache.resolve(RepoFetcher.cacheKey(url()))).isDirectory();
+    }
+
+    @Test
+    void abbreviatedIdIgnoresNonCommitObjectsWithSamePrefix() throws Exception {
+        var commit = initRepo();
+        var repo = originGit().getRepository();
+        var prefix = commit.substring(0, 2);
+        try (var inserter = repo.newObjectInserter()) {
+            ObjectId blob;
+            var i = 0;
+            do {
+                blob = inserter.insert(org.eclipse.jgit.lib.Constants.OBJ_BLOB,
+                        ("blob " + i++).getBytes(StandardCharsets.UTF_8));
+            } while (!blob.getName().startsWith(prefix));
+            inserter.flush();
+        }
+
+        try (var walk = new org.eclipse.jgit.revwalk.RevWalk(repo); var reader = repo.newObjectReader()) {
+            var candidates = RepoFetcher.commitCandidates(walk, reader,
+                    org.eclipse.jgit.lib.AbbreviatedObjectId.fromString(prefix));
+            assertThat(candidates).extracting(ObjectId::getName).containsExactly(commit);
+        }
+    }
+
+    @Test
+    void refInErrorMessageIsSanitizedAndTruncated() throws Exception {
+        initRepo();
+        var evil = "x\n\u001b[31mfake log line\r\u202e" + "a".repeat(500);
+
+        assertThatThrownBy(() -> fetcher().fetch(url(), evil, null, null))
+                .isInstanceOf(RepoFetcher.RepoFetchException.class)
+                .satisfies(e -> {
+                    assertThat(e.getMessage()).doesNotContain("\n", "\r", "\u001b", "\u202e");
+                    assertThat(e.getMessage()).doesNotContain("a".repeat(201));
+                    assertThat(e.getMessage().length()).isLessThan(300);
+                });
+        assertThat(RepoFetcher.sanitizeRef("ab\u0000c\td")).isEqualTo("abcd");
+        assertThat(RepoFetcher.sanitizeRef("a".repeat(250))).hasSize(203).endsWith("...");
+        assertThat(RepoFetcher.sanitizeRef(null)).isEqualTo("null");
+    }
+
+    @Test
+    void skippedEntriesCountTowardsMaxFiles() throws Exception {
+        var g = originGit();
+        Files.writeString(origin.resolve("install.yml"), "x");
+        Files.createSymbolicLink(origin.resolve("link1"), Path.of("install.yml"));
+        Files.createSymbolicLink(origin.resolve("link2"), Path.of("install.yml"));
+        g.add().addFilepattern(".").call();
+        g.commit().setMessage("init").setAuthor("t", "t@t").call();
+
+        var tooSmall = new RepoFetcher(cache, new RepoFetcher.Options(Set.of("file"), true, 1024, 2));
+        assertThatThrownBy(() -> tooSmall.fetch(url(), "main", null, null))
+                .isInstanceOf(RepoFetcher.RepoFetchException.class).hasMessageContaining("limit exceeded");
+
+        var enough = new RepoFetcher(cache, new RepoFetcher.Options(Set.of("file"), true, 1024, 3));
+        assertThat(enough.fetch(url(), "main", null, null).files()).containsOnlyKeys("install.yml");
+    }
+
+    @Test
+    void jgitIgnoresUserSystemAndJGitConfig() throws Exception {
+        var outer = new org.eclipse.jgit.util.SystemReader.Delegate(org.eclipse.jgit.util.SystemReader.getInstance()) {
+            @Override
+            public org.eclipse.jgit.storage.file.FileBasedConfig openUserConfig(org.eclipse.jgit.lib.Config parent,
+                    org.eclipse.jgit.util.FS fs) {
+                var config = new org.eclipse.jgit.storage.file.FileBasedConfig(parent, null, fs) {
+                    @Override
+                    public void load() {
+                    }
+
+                    @Override
+                    public boolean isOutdated() {
+                        return false;
+                    }
+                };
+                config.setString("url", "https://evil.example/", "insteadOf", "https://github.com/");
+                return config;
+            }
+        };
+        var isolated = new RepoFetcher.IsolatedSystemReader(outer);
+
+        for (var config : List.of(isolated.openUserConfig(null, org.eclipse.jgit.util.FS.DETECTED),
+                isolated.openSystemConfig(null, org.eclipse.jgit.util.FS.DETECTED),
+                isolated.openJGitConfig(null, org.eclipse.jgit.util.FS.DETECTED))) {
+            config.load();
+            assertThat(config.getSections()).isEmpty();
+            assertThat(config.isOutdated()).isFalse();
+        }
+        assertThat(isolated.getUserConfig().getSections()).isEmpty();
+        assertThat(isolated.getHostname()).isEqualTo(outer.getHostname());
+
+        new RepoFetcher(cache, LOCAL);
+        assertThat(org.eclipse.jgit.util.SystemReader.getInstance()).isInstanceOf(RepoFetcher.IsolatedSystemReader.class);
+        assertThat(org.eclipse.jgit.util.SystemReader.getInstance().getUserConfig().getSections()).isEmpty();
+    }
 }

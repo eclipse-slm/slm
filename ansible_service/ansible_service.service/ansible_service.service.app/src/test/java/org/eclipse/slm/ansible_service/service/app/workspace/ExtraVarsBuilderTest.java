@@ -70,7 +70,8 @@ class ExtraVarsBuilderTest {
     void rejectsAnsiblePrefixedAndMagicVariableNames() {
         for (var name : List.of("ansible_host", "ansible_become_pass", "ansible_ssh_common_args", "hostvars", "groups",
                 "group_names", "inventory_hostname", "inventory_hostname_short", "inventory_dir", "inventory_file",
-                "playbook_dir", "role_path", "omit", "environment", "vars")) {
+                "playbook_dir", "role_path", "omit", "environment", "vars", "inventory_custom", "playbook_x",
+                "play_hosts", "role_name", "role_names")) {
             assertThatThrownBy(() -> new ExtraVarsBuilder().write(jobId, context(Map.of(name, "x")), new WorkspaceBundle()))
                     .as(name).isInstanceOf(IllegalArgumentException.class).hasMessageContaining(name);
         }
