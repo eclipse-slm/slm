@@ -1,6 +1,13 @@
 package org.eclipse.slm.ansible_service.service.app.launcher;
 
-/** Handle of a job started or re-attached by a {@link JobContainerLauncher}. */
+/**
+ * Handle of a job started or re-attached by a {@link JobContainerLauncher}.
+ *
+ * <p><b>Callers must call {@link #await()} on every handle</b> obtained from
+ * {@link JobContainerLauncher#start} or {@link JobContainerLauncher#reattach} (to abandon a job: {@link #cancel()},
+ * then {@link #await()}). Only {@link #await()} releases the job's resources: until it is called, the thread following
+ * the job's output keeps running and the job's container is not removed (it keeps its output until then).
+ */
 public interface JobHandle {
 
     enum Outcome { COMPLETED, TIMED_OUT, CANCELED }
@@ -41,6 +48,9 @@ public interface JobHandle {
      *     and {@link Result#logComplete()} {@code false}.</li>
      *     <li>Interrupted output streams are re-opened and continued without duplicates; if the output cannot be
      *     followed to its end, {@link Result#logComplete()} is {@code false}.</li>
+     *     <li>If the job's state cannot be determined once its deadline has passed (e.g. the launcher backend is
+     *     unreachable), the result is {@link Outcome#TIMED_OUT} (the job is stopped if possible), even if the job
+     *     may in fact have exited before.</li>
      *     <li>If the calling thread is interrupted while waiting, the job is canceled, the thread's interrupt flag is
      *     restored and a {@link Outcome#CANCELED} result is returned.</li>
      * </ul>

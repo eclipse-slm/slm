@@ -7,8 +7,8 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.BitSet;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -25,7 +25,19 @@ import java.util.concurrent.TimeUnit;
  *     (a re-attach after a restart cannot tell which raw lines the previous service instance delivered).</li>
  * </ul>
  * An incomplete trailing line of a broken stream is discarded (it is replayed in full by the next stream); only the
- * stream that ends after the container stopped flushes its trailing line.
+ * stream that ends after the container stopped flushes its trailing lines (in output order).
+ *
+ * <p><b>Log rotation.</b> Position-skipping requires that every re-opened stream replays the output from its very
+ * beginning, i.e. that the container's logs are never rotated (the launcher configures the job container's log
+ * driver accordingly, but a daemon-wide {@code log-opts} default such as {@code max-size} is merged into it by the
+ * Docker daemon). As a safety net, the first event counter of each stream is compared with the first event counter
+ * seen by the first stream that contained events: if a later replay starts with a greater counter, older output was
+ * rotated away. From then on raw lines are no longer delivered (they cannot be matched by position any more), only
+ * events with unseen counters are, and the stream is marked incomplete. Truncation that removes only raw lines (no
+ * events) or happens before the first event was seen cannot be detected.
+ *
+ * <p><b>Event de-duplication</b> is bounded in memory independent of the counter values (see
+ * {@link DeliveredCounters}).
  *
  * <p>Retries continue while the container runs (or its state cannot be determined) until the job's deadline, and
  * at most {@link #MAX_RETRIES_AFTER_EXIT} times after the container exited or the deadline passed. If the container
@@ -76,10 +88,16 @@ final class FollowingLogStream implements AutoCloseable {
 
     // Dispatch state, guarded by dispatchLock
     private final Object dispatchLock = new Object();
-    private final BitSet deliveredCounters = new BitSet();
+    private final DeliveredCounters deliveredCounters;
     private long rawLinesDelivered;
     private long rawLinesInAttempt;
     private boolean progress;
+    /** First event counter of the first stream that contained events; {@code null} until such a stream was seen. */
+    private Integer baselineFirstCounter;
+    /** Whether the current stream has seen an event yet. */
+    private boolean eventSeenInAttempt;
+    /** Whether a replay was detected that no longer starts at the beginning of the output (see class doc). */
+    private boolean truncated;
 
     FollowingLogStream(String containerId, Opener opener, StatusProbe probe, Instant deadline, RunnerEventParser parser,
                        int lastCounter, JobListener listener, int maxLineBytes, Duration initialBackoff) {
@@ -92,6 +110,7 @@ final class FollowingLogStream implements AutoCloseable {
         this.listener = listener;
         this.maxLineBytes = maxLineBytes;
         this.initialBackoff = initialBackoff;
+        this.deliveredCounters = new DeliveredCounters(lastCounter, DeliveredCounters.MAX_PENDING);
     }
 
     void start() {
@@ -109,7 +128,13 @@ final class FollowingLogStream implements AutoCloseable {
 
     /** @return {@code true} if the complete output of the container was delivered */
     boolean isComplete() {
-        return this.complete;
+        return this.complete && !isTruncated();
+    }
+
+    private boolean isTruncated() {
+        synchronized (this.dispatchLock) {
+            return this.truncated;
+        }
     }
 
     /** Stops following; after this method returned no listener callback is running or will run any more. */
@@ -142,6 +167,7 @@ final class FollowingLogStream implements AutoCloseable {
                 synchronized (this.dispatchLock) {
                     this.rawLinesInAttempt = 0;
                     this.progress = false;
+                    this.eventSeenInAttempt = false;
                 }
                 synchronized (this.lock) {
                     if (this.closed) {
@@ -241,19 +267,35 @@ final class FollowingLogStream implements AutoCloseable {
             }
             if (event.isPresent()) {
                 var ev = event.get();
-                if (ev.counter() > this.lastCounter && ev.counter() >= 0 && !this.deliveredCounters.get(ev.counter())) {
-                    this.deliveredCounters.set(ev.counter());
+                checkReplayStart(ev.counter());
+                if (this.deliveredCounters.add(ev.counter())) {
                     this.progress = true;
                     if (ev.stdout() != null && !ev.stdout().isEmpty()) {
                         notifyListener(() -> this.listener.onLogLine(ev.stdout()));
                     }
                     notifyListener(() -> this.listener.onEvent(ev));
                 }
-            } else if (this.lastCounter == 0 && ++this.rawLinesInAttempt > this.rawLinesDelivered) {
+            } else if (this.lastCounter == 0 && !this.truncated && ++this.rawLinesInAttempt > this.rawLinesDelivered) {
                 this.rawLinesDelivered++;
                 this.progress = true;
                 notifyListener(() -> this.listener.onLogLine(line));
             }
+        }
+    }
+
+    /** Detects a replay that no longer starts at the beginning of the output (rotated logs); see class doc. */
+    private void checkReplayStart(int counter) {
+        if (this.eventSeenInAttempt) {
+            return;
+        }
+        this.eventSeenInAttempt = true;
+        if (this.baselineFirstCounter == null) {
+            this.baselineFirstCounter = counter;
+        } else if (counter > this.baselineFirstCounter && !this.truncated) {
+            this.truncated = true;
+            LOG.warn("Re-opened log stream of container {} starts at event {} instead of {}: its logs were rotated "
+                    + "or truncated; raw output lines are no longer delivered and the output is incomplete",
+                    this.containerId, counter, this.baselineFirstCounter);
         }
     }
 
@@ -276,6 +318,63 @@ final class FollowingLogStream implements AutoCloseable {
     private void warn(String what, Throwable e) {
         LOG.warn("{} of container {} failed with {}; continuing", what, this.containerId, e.getClass().getName());
         LOG.debug("{} of container {} failed", what, this.containerId, e);
+    }
+
+    /**
+     * The set of delivered event counters, bounded in memory independent of the counter values: a contiguous
+     * high-water mark (all counters {@code <= highWater} count as delivered, initially {@code lastCounter}) plus a
+     * small sorted set of delivered counters above it (out of order or after a gap). If that set exceeds
+     * {@code maxPending} entries, the gaps below its smallest entry are assumed to be permanent (counters that will
+     * never be produced) and the high-water mark advances past them (logged once at WARN); an event that does arrive in
+     * such a gap later is not delivered. Counters {@code <= 0} are never delivered.
+     *
+     * <p>Not thread-safe (guarded by the caller).
+     */
+    static final class DeliveredCounters {
+
+        /** ansible-runner counters are contiguous, so the pending set normally holds at most a few entries. */
+        static final int MAX_PENDING = 10_000;
+
+        private final int maxPending;
+        private final TreeSet<Integer> pending = new TreeSet<>();
+        private long highWater;
+        private boolean warnedAboutDroppedGap;
+
+        DeliveredCounters(int lastCounter, int maxPending) {
+            this.highWater = Math.max(lastCounter, 0);
+            this.maxPending = maxPending;
+        }
+
+        /** @return {@code true} if the counter was not delivered yet (it is now recorded as delivered) */
+        boolean add(int counter) {
+            if (counter <= this.highWater) {
+                return false;
+            }
+            if (!this.pending.add(counter)) {
+                return false;
+            }
+            advance();
+            if (this.pending.size() > this.maxPending) {
+                if (!this.warnedAboutDroppedGap) {
+                    this.warnedAboutDroppedGap = true;
+                    LOG.warn("More than {} event counters were delivered after a gap in the counters; assuming the "
+                            + "missing counters are never produced", this.maxPending);
+                }
+                this.highWater = this.pending.pollFirst();
+                advance();
+            }
+            return true;
+        }
+
+        private void advance() {
+            while (!this.pending.isEmpty() && this.pending.first() == this.highWater + 1) {
+                this.highWater = this.pending.pollFirst();
+            }
+        }
+
+        int pendingSize() {
+            return this.pending.size();
+        }
     }
 
     /** One opened log stream; signals its end (completion, failure or close) instead of completing a latch. */

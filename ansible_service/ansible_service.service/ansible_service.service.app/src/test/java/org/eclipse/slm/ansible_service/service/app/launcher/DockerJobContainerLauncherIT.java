@@ -5,6 +5,7 @@ import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperti
 import org.eclipse.slm.ansible_service.service.app.config.DockerConfig;
 import org.eclipse.slm.ansible_service.service.app.workspace.WorkspaceBundle;
 import com.github.dockerjava.api.model.Capability;
+import com.github.dockerjava.api.model.LogConfig;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -165,6 +166,13 @@ class DockerJobContainerLauncherIT {
             assertThat(hostConfig.getMemory()).isEqualTo(512L * 1024 * 1024);
             assertThat(hostConfig.getMemorySwap()).isEqualTo(hostConfig.getMemory());
             assertThat(hostConfig.getSecurityOpts()).contains("no-new-privileges");
+            // logs must not be rotated (the reconnecting log stream replays the complete output); the daemon merges
+            // its default log-opts into the effective config, so this also checks the daemon's configuration
+            var logConfig = hostConfig.getLogConfig();
+            // compared by name: docker-java deserializes LoggingType into a new (non-identical) instance
+            assertThat(logConfig.getType().getType()).isEqualTo(LogConfig.LoggingType.JSON_FILE.getType());
+            assertThat(logConfig.getConfig() == null ? Map.of() : logConfig.getConfig())
+                    .doesNotContainKeys("max-size", "max-file");
             assertThat(listener.lines).contains("CapPrm:\t0000000000000000", "CapEff:\t0000000000000000", "ready");
         } finally {
             handle.cancel();

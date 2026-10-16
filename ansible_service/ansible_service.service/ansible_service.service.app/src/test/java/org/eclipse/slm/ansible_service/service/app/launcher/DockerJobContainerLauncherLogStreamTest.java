@@ -271,4 +271,164 @@ class DockerJobContainerLauncherLogStreamTest {
         assertThat(stream.isComplete()).isTrue();
         assertThat(listener.calls).containsExactlyElementsOf(EXPECTED);
     }
+
+    /** A frame of a scripted log stream. */
+    static Frame out(String text) {
+        return new Frame(StreamType.STDOUT, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static Frame err(String text) {
+        return new Frame(StreamType.STDERR, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** One scripted stream: its frames, then a failure ({@code fail}) or a normal end. */
+    record Script(List<Frame> frames, boolean fail) { }
+
+    /** Fake opener: the n-th opened stream replays {@code scripts.get(n)} (the last script for further streams). */
+    static class FramesOpener implements FollowingLogStream.Opener {
+        final List<Script> scripts;
+        final AtomicInteger opened = new AtomicInteger();
+
+        FramesOpener(Script... scripts) {
+            this.scripts = List.of(scripts);
+        }
+
+        @Override
+        public void open(ResultCallback<Frame> callback) {
+            var script = this.scripts.get(Math.min(this.opened.getAndIncrement(), this.scripts.size() - 1));
+            Thread.ofVirtual().start(() -> {
+                callback.onStart(() -> { });
+                script.frames().forEach(callback::onNext);
+                if (script.fail()) {
+                    callback.onError(new IOException("connection reset"));
+                } else {
+                    callback.onComplete();
+                }
+            });
+        }
+    }
+
+    static List<Frame> outLines(List<String> lines) {
+        return lines.stream().map(l -> out(l + "\n")).toList();
+    }
+
+    @Test
+    void stderrInterleavedWithStdoutAcrossReconnectIsDeliveredOnceInOrder() throws Exception {
+        var full = List.of(
+                out("raw a\n"), err("warn 1\n"), out(event(1) + "\n"), err("warn 2\nwarn"), out("raw b\n"),
+                err(" 3\n"), out(event(2) + "\n"), err("err tail"), out("out tail"));
+        var opener = new FramesOpener(
+                // broken after "raw b", with partial lines on both streams
+                new Script(List.of(out("raw a\n"), err("warn 1\n"), out(event(1) + "\n"), err("warn 2\nwarn"),
+                        out("raw b\n"), out("{\"event\":\"par")), true),
+                new Script(full, false));
+        var listener = new Recording();
+        var probes = new AtomicInteger();
+
+        var stream = stream(opener, () -> probes.incrementAndGet() == 1 ? ContainerStatus.RUNNING : ContainerStatus.EXITED,
+                0, listener, Instant.now().plusSeconds(60));
+
+        assertThat(stream.awaitEnd(Duration.ofSeconds(10))).isTrue();
+        assertThat(stream.isComplete()).isTrue();
+        assertThat(opener.opened).hasValue(2);
+        // trailing partial lines are flushed in output order: stderr's started before stdout's
+        assertThat(listener.calls).containsExactly("line:raw a", "line:warn 1", "line:out 1", "event:1",
+                "line:warn 2", "line:raw b", "line:warn 3", "line:out 2", "event:2", "line:err tail",
+                "line:out tail");
+    }
+
+    @Test
+    void replayThatNoLongerStartsAtTheBeginningIsDetectedAsTruncated() throws Exception {
+        // 1st stream: raw 1, e1, raw 2, e2, e3 (broken); the 2nd stream's replay starts at e2 (older output rotated
+        // away), so raw lines can no longer be matched by position
+        var opener = new FramesOpener(
+                new Script(outLines(OUTPUT.subList(0, 5)), true),
+                new Script(outLines(OUTPUT.subList(3, OUTPUT.size())), false));
+        var listener = new Recording();
+        var probes = new AtomicInteger();
+
+        var stream = stream(opener, () -> probes.incrementAndGet() == 1 ? ContainerStatus.RUNNING : ContainerStatus.EXITED,
+                0, listener, Instant.now().plusSeconds(60));
+
+        assertThat(stream.awaitEnd(Duration.ofSeconds(10))).isTrue();
+        assertThat(stream.isComplete()).isFalse();
+        assertThat(listener.calls).containsExactly(
+                "line:raw 1", "line:out 1", "event:1", "line:raw 2", "line:out 2", "event:2", "line:out 3", "event:3",
+                "line:out 4", "event:4", "line:out 5", "event:5");
+    }
+
+    @Test
+    void replayStartingWithFirstCounterIsNotTruncated() throws Exception {
+        // the 1st stream broke before any event: the baseline is taken from the first stream with events
+        var opener = new FramesOpener(
+                new Script(outLines(OUTPUT.subList(0, 1)), true),
+                new Script(outLines(OUTPUT.subList(0, 4)), true),
+                new Script(outLines(OUTPUT), false));
+        var listener = new Recording();
+        var probes = new AtomicInteger();
+
+        var stream = stream(opener, () -> probes.incrementAndGet() < 3 ? ContainerStatus.RUNNING : ContainerStatus.EXITED,
+                0, listener, Instant.now().plusSeconds(60));
+
+        assertThat(stream.awaitEnd(Duration.ofSeconds(10))).isTrue();
+        assertThat(stream.isComplete()).isTrue();
+        assertThat(listener.calls).containsExactlyElementsOf(EXPECTED);
+    }
+
+    @Test
+    void countersNearIntegerMaxValueDoNotAllocateHugeTrackingStructures() throws Exception {
+        var lines = List.of(event(Integer.MAX_VALUE - 1), event(Integer.MAX_VALUE));
+        var opener = new FramesOpener(
+                new Script(outLines(lines.subList(0, 1)), true),
+                new Script(outLines(lines), false));
+        var listener = new Recording();
+        var probes = new AtomicInteger();
+
+        var started = System.nanoTime();
+        var stream = stream(opener, () -> probes.incrementAndGet() == 1 ? ContainerStatus.RUNNING : ContainerStatus.EXITED,
+                0, listener, Instant.now().plusSeconds(60));
+
+        assertThat(stream.awaitEnd(Duration.ofSeconds(10))).isTrue();
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+        assertThat(stream.isComplete()).isTrue();
+        assertThat(listener.calls).containsExactly("line:out " + (Integer.MAX_VALUE - 1),
+                "event:" + (Integer.MAX_VALUE - 1), "line:out " + Integer.MAX_VALUE, "event:" + Integer.MAX_VALUE);
+    }
+
+    @Test
+    void deliveredCountersAreDeduplicatedWithGapsAndOutOfOrder() {
+        var counters = new FollowingLogStream.DeliveredCounters(0, 4);
+
+        assertThat(counters.add(1)).isTrue();
+        assertThat(counters.add(1)).isFalse();
+        assertThat(counters.add(3)).isTrue();  // gap at 2
+        assertThat(counters.add(2)).isTrue();  // out of order
+        assertThat(counters.add(3)).isFalse();
+        assertThat(counters.add(Integer.MAX_VALUE)).isTrue();
+        assertThat(counters.add(Integer.MAX_VALUE)).isFalse();
+        assertThat(counters.add(0)).isFalse();
+        assertThat(counters.add(-1)).isFalse();
+        assertThat(counters.pendingSize()).isEqualTo(1);
+    }
+
+    @Test
+    void deliveredCountersStayBoundedWithPermanentGaps() {
+        var counters = new FollowingLogStream.DeliveredCounters(0, 4);
+
+        for (int c = 2; c <= 2_000_000; c += 2) { // every odd counter is missing
+            assertThat(counters.add(c)).isTrue();
+            assertThat(counters.pendingSize()).isLessThanOrEqualTo(4);
+        }
+        // recent counters are still de-duplicated
+        assertThat(counters.add(2_000_000)).isFalse();
+        assertThat(counters.add(1_999_998)).isFalse();
+    }
+
+    @Test
+    void deliveredCountersSkipCountersUpToLastCounter() {
+        var counters = new FollowingLogStream.DeliveredCounters(5, 4);
+
+        assertThat(counters.add(5)).isFalse();
+        assertThat(counters.add(6)).isTrue();
+    }
 }

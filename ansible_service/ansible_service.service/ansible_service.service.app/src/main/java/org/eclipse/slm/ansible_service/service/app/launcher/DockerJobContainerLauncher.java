@@ -10,6 +10,7 @@ import com.github.dockerjava.api.model.Capability;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.LogConfig;
 import com.github.dockerjava.api.model.StreamType;
 import org.eclipse.slm.ansible_service.service.app.launcher.FollowingLogStream.ContainerStatus;
 import org.eclipse.slm.ansible_service.service.app.workspace.TarWriter;
@@ -40,8 +41,15 @@ import java.util.function.Consumer;
  * is started, so no filesystem has to be shared with the engine.
  *
  * <p>Job containers drop all capabilities, may not gain privileges, have no swap and a limited number of processes.
- * Their logs are not rotated: a re-attach (and a re-opened log stream, see {@link FollowingLogStream}) replays the
- * complete output.
+ *
+ * <p><b>Logs must not be rotated:</b> a re-attach (and a re-opened log stream, see {@link FollowingLogStream})
+ * replays the complete output from the beginning and skips what was already delivered. Job containers therefore use
+ * the {@code json-file} log driver without rotation options ({@link #jobLogConfig()}). The Docker daemon merges its
+ * own default {@code log-opts} (daemon.json) into a container's log config if the container uses the daemon's default
+ * driver; such a daemon must not configure rotation ({@code max-size}/{@code max-file}) for {@code json-file}, since
+ * an unlimited size cannot be requested per container. If rotation happens nevertheless, a truncated replay is
+ * detected by event counter where possible and reported as incomplete output ({@link JobHandle.Result#logComplete()}).
+ * Job output is kept until the container is removed by {@link JobHandle#await()}.
  *
  * <p>Implements the contracts of {@link JobContainerLauncher}, {@link JobHandle} and {@link JobListener}.
  */
@@ -98,6 +106,11 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         }
     }
 
+    /** @return {@code json-file} without rotation options, so the complete output can be replayed (see class doc) */
+    static LogConfig jobLogConfig() {
+        return new LogConfig(LogConfig.LoggingType.JSON_FILE, Map.of());
+    }
+
     /**
      * @return whether the image reference names a tag or digest; a {@code :} before the last {@code /} belongs to a
      * registry port (e.g. {@code host:5000/img})
@@ -121,7 +134,8 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
                 .withTmpFs(Map.of("/tmp", "rw,size=256m"))
                 .withMemory(memoryBytes)
                 .withMemorySwap(memoryBytes) // same as memory: no swap
-                .withNanoCPUs((long) (spec.cpus() * 1_000_000_000L));
+                .withNanoCPUs((long) (spec.cpus() * 1_000_000_000L))
+                .withLogConfig(jobLogConfig());
         var env = spec.env().entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList();
 
         var containerId = this.docker.createContainerCmd(spec.image())
@@ -313,7 +327,8 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
          * Waits until the container exited or the deadline passed. Docker failures are retried with backoff (the
          * first one is logged at WARN, further ones at DEBUG).
          *
-         * @return the exit code, or {@code null} if the deadline passed while the container was still running
+         * @return the exit code, or {@code null} if the deadline passed while the container was still running, or if
+         * its state could not be inspected once the deadline had passed (reported as {@link Outcome#TIMED_OUT})
          * @throws ContainerGoneException if the container no longer exists
          */
         private Integer waitForExit() throws InterruptedException, ContainerGoneException {
@@ -432,7 +447,8 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
      * <ul>
      *     <li>Sequential: docker-java delivers the frames of one stream sequentially; additionally all processing
      *     happens under {@link #lock}, so the consumer is never invoked concurrently and sees lines in output
-     *     order.</li>
+     *     order (complete lines in the order they were completed; the trailing partial lines flushed at the end in
+     *     the order they started).</li>
      *     <li>Lines longer than {@code maxLineBytes} are truncated (the rest is discarded, logged once per line).</li>
      *     <li>Exceptions and errors of the consumer (except {@link VirtualMachineError}) are logged and swallowed.</li>
      *     <li>After {@link #close()} returned, the consumer is not invoked any more.</li>
@@ -445,6 +461,8 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         private final Object lock = new Object();
         private final Map<StreamType, LineBuffer> buffers = new EnumMap<>(StreamType.class);
         private final AtomicBoolean closed = new AtomicBoolean();
+        /** Orders the partial lines of the streams by when they started (guarded by lock). */
+        private long sequence;
 
         LineCallback(Consumer<String> lineConsumer, int maxLineBytes) {
             this.lineConsumer = lineConsumer;
@@ -462,12 +480,12 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
                 int start = 0;
                 for (int i = 0; i < payload.length; i++) {
                     if (payload[i] == '\n') {
-                        buffer.append(payload, start, i - start, this.maxLineBytes);
+                        buffer.append(payload, start, i - start, this.maxLineBytes, ++this.sequence);
                         emit(buffer);
                         start = i + 1;
                     }
                 }
-                buffer.append(payload, start, payload.length - start, this.maxLineBytes);
+                buffer.append(payload, start, payload.length - start, this.maxLineBytes, ++this.sequence);
             }
         }
 
@@ -486,15 +504,18 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
             super.onComplete();
         }
 
-        /** Emits the incomplete trailing line of each stream, if any (unless closed). */
+        /**
+         * Emits the incomplete trailing line of each stream, if any (unless closed), in output order: the line that
+         * started first is emitted first.
+         */
         void flushPartialLines() {
             synchronized (this.lock) {
                 if (!this.closed.get()) {
-                    for (var buffer : this.buffers.values()) {
-                        if (buffer.size() > 0 || buffer.truncated) {
-                            emit(buffer);
-                        }
-                    }
+                    var partial = this.buffers.values().stream()
+                            .filter(buffer -> buffer.size() > 0 || buffer.truncated)
+                            .sorted(Comparator.comparingLong(buffer -> buffer.startedAt))
+                            .toList();
+                    partial.forEach(this::emit);
                 }
             }
         }
@@ -528,8 +549,13 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
 
         private static final class LineBuffer extends ByteArrayOutputStream {
             private boolean truncated;
+            /** Sequence number of the frame the current line started in. */
+            private long startedAt;
 
-            void append(byte[] bytes, int offset, int length, int maxLineBytes) {
+            void append(byte[] bytes, int offset, int length, int maxLineBytes, long sequence) {
+                if (this.count == 0 && !this.truncated && length > 0) {
+                    this.startedAt = sequence;
+                }
                 var room = maxLineBytes - this.count;
                 if (length > room) {
                     if (!this.truncated) {

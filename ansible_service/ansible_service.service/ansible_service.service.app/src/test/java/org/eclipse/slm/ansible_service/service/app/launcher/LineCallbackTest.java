@@ -108,4 +108,26 @@ class LineCallbackTest {
 
         assertThat(this.lines).containsExactly("before");
     }
+
+    @Test
+    void closesConnectionThatStartsAfterClose() {
+        var cb = new DockerJobContainerLauncher.LineCallback(this.lines::add, 1024);
+        var connectionClosed = new java.util.concurrent.atomic.AtomicBoolean();
+
+        cb.close();
+        cb.onStart(() -> connectionClosed.set(true));
+
+        assertThat(connectionClosed).isTrue();
+    }
+
+    @Test
+    void flushesTrailingPartialLinesInOutputOrder() {
+        var cb = new DockerJobContainerLauncher.LineCallback(this.lines::add, 1024);
+
+        cb.onNext(new Frame(StreamType.STDERR, "err\nerr tail".getBytes(StandardCharsets.UTF_8)));
+        cb.onNext(stdout("out tail"));
+        cb.onComplete();
+
+        assertThat(this.lines).containsExactly("err", "err tail", "out tail");
+    }
 }

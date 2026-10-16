@@ -10,6 +10,10 @@ import java.util.UUID;
  * require a filesystem shared with the ansible_service.
  *
  * <p>Listener callbacks follow the contract documented on {@link JobListener}; handles follow {@link JobHandle}.
+ *
+ * <p><b>Callers must call {@link JobHandle#await()} (or {@link JobHandle#cancel()} and then
+ * {@link JobHandle#await()}) on every handle returned by {@link #start} and {@link #reattach}</b>; otherwise the thread
+ * following the job's output and the job's container are never released.
  */
 public interface JobContainerLauncher {
 
