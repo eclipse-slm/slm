@@ -9,12 +9,16 @@ import javax.net.ssl.SSLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
  * Supplies the raw access token of the service account (client credentials grant) and caches it
- * until {@value #REFRESH_MARGIN_SECONDS} seconds before it expires. Thread-safe: concurrent callers
- * trigger a single fetch. Failures are not cached; exception messages and logs never contain the
+ * until {@value #REFRESH_MARGIN_SECONDS} seconds before it expires. Thread-safe and single-flight: at most one
+ * thread fetches a token at a time. While a thread refreshes a token that is due for refresh but not yet expired,
+ * concurrent callers get the still-valid cached token instead of waiting; only if no valid token exists do they
+ * wait for the running fetch. If a refresh fails while the cached token is still valid, the cached token is
+ * returned (and the next call tries again). Failures are not cached; exception messages and logs never contain the
  * token or client credentials.
  * <p>
  * Intentionally not a Spring component: consuming services declare their own bean
@@ -29,9 +33,12 @@ public class ServiceAccountTokenSupplier implements Supplier<String> {
     private final Supplier<JwtAuthenticationToken> tokenSource;
     private final Clock clock;
 
-    private final Object lock = new Object();
-    private String cachedToken;
-    private Instant refreshAt;
+    /** Held while a token is fetched (single flight). */
+    private final ReentrantLock fetchLock = new ReentrantLock();
+    private volatile CachedToken cached;
+
+    private record CachedToken(String value, Instant refreshAt, Instant expiresAt) {
+    }
 
     public ServiceAccountTokenSupplier(KeycloakServiceClient keycloakServiceClient) {
         this(() -> {
@@ -50,36 +57,59 @@ public class ServiceAccountTokenSupplier implements Supplier<String> {
 
     @Override
     public String get() {
-        synchronized (lock) {
-            if (cachedToken != null && clock.instant().isBefore(refreshAt)) {
-                return cachedToken;
-            }
-            cachedToken = null;
-            refreshAt = null;
-
-            JwtAuthenticationToken auth;
-            try {
-                auth = tokenSource.get();
-            } catch (RuntimeException e) {
-                // deliberately no cause / message: they could contain request data
-                LOG.warn("Fetching service account token failed ({})", e.getClass().getSimpleName());
-                throw new IllegalStateException(
-                        "Fetching service account token failed (" + e.getClass().getSimpleName() + ")");
-            }
-            if (auth == null || auth.getToken() == null) {
-                throw new IllegalStateException("Fetching service account token failed (no token returned)");
-            }
-            Jwt jwt = auth.getToken();
-            String value = jwt.getTokenValue();
-            Instant exp = jwt.getExpiresAt();
-            if (exp != null) {
-                Instant refresh = exp.minus(REFRESH_MARGIN);
-                if (clock.instant().isBefore(refresh)) {
-                    cachedToken = value;
-                    refreshAt = refresh;
-                }
-            }
-            return value;
+        var current = this.cached;
+        if (current != null && clock.instant().isBefore(current.refreshAt())) {
+            return current.value();
         }
+        if (current != null && clock.instant().isBefore(current.expiresAt())) {
+            // due for refresh but still valid: refresh unless another thread already does
+            if (!fetchLock.tryLock()) {
+                return current.value();
+            }
+        } else {
+            fetchLock.lock();
+        }
+        try {
+            current = this.cached;
+            if (current != null && clock.instant().isBefore(current.refreshAt())) {
+                return current.value(); // refreshed by another thread meanwhile
+            }
+            try {
+                return fetch();
+            } catch (IllegalStateException e) {
+                if (current != null && clock.instant().isBefore(current.expiresAt())) {
+                    return current.value();
+                }
+                throw e;
+            }
+        } finally {
+            fetchLock.unlock();
+        }
+    }
+
+    /** Fetches a new token and caches it if it does not have to be refreshed right away. Called with the lock held. */
+    private String fetch() {
+        JwtAuthenticationToken auth;
+        try {
+            auth = tokenSource.get();
+        } catch (RuntimeException e) {
+            // deliberately no cause / message: they could contain request data
+            LOG.warn("Fetching service account token failed ({})", e.getClass().getSimpleName());
+            throw new IllegalStateException(
+                    "Fetching service account token failed (" + e.getClass().getSimpleName() + ")");
+        }
+        if (auth == null || auth.getToken() == null) {
+            throw new IllegalStateException("Fetching service account token failed (no token returned)");
+        }
+        Jwt jwt = auth.getToken();
+        String value = jwt.getTokenValue();
+        Instant exp = jwt.getExpiresAt();
+        if (exp != null) {
+            Instant refresh = exp.minus(REFRESH_MARGIN);
+            if (clock.instant().isBefore(refresh)) {
+                this.cached = new CachedToken(value, refresh, exp);
+            }
+        }
+        return value;
     }
 }

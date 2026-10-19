@@ -118,4 +118,103 @@ class ServiceAccountTokenSupplierTest {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void concurrentCallersGetTheStillValidTokenWhileOneThreadRefreshes() throws Exception {
+        var calls = new AtomicInteger();
+        var inRefresh = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var clock = new MutableClock();
+        var supplier = new ServiceAccountTokenSupplier(() -> {
+            if (calls.incrementAndGet() == 2) {
+                inRefresh.countDown();
+                try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { throw new RuntimeException(e); }
+            }
+            return jwt("tok-" + calls.get(), clock.now.plusSeconds(300));
+        }, clock);
+        assertThat(supplier.get()).isEqualTo("tok-1");
+        clock.now = NOW.plusSeconds(280); // past exp - 30 s, before exp
+        var pool = Executors.newFixedThreadPool(4);
+        try {
+            var refresher = pool.submit(supplier::get);
+            assertThat(inRefresh.await(5, TimeUnit.SECONDS)).isTrue();
+
+            // does not block on the running refresh
+            for (int i = 0; i < 3; i++) {
+                assertThat(pool.submit(supplier::get).get(1, TimeUnit.SECONDS)).isEqualTo("tok-1");
+            }
+            assertThat(refresher.isDone()).isFalse();
+
+            release.countDown();
+            assertThat(refresher.get(5, TimeUnit.SECONDS)).isEqualTo("tok-2");
+            assertThat(supplier.get()).isEqualTo("tok-2");
+            assertThat(calls).hasValue(2);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void callersWaitForTheRefreshIfTheCachedTokenHasExpired() throws Exception {
+        var calls = new AtomicInteger();
+        var inRefresh = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var clock = new MutableClock();
+        var supplier = new ServiceAccountTokenSupplier(() -> {
+            if (calls.incrementAndGet() == 2) {
+                inRefresh.countDown();
+                try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { throw new RuntimeException(e); }
+            }
+            return jwt("tok-" + calls.get(), clock.now.plusSeconds(300));
+        }, clock);
+        supplier.get();
+        clock.now = NOW.plusSeconds(300); // expired
+        var pool = Executors.newFixedThreadPool(4);
+        try {
+            var refresher = pool.submit(supplier::get);
+            assertThat(inRefresh.await(5, TimeUnit.SECONDS)).isTrue();
+            var waiter = pool.submit(supplier::get);
+            Thread.sleep(200);
+            assertThat(waiter.isDone()).as("no expired token is handed out").isFalse();
+
+            release.countDown();
+            assertThat(refresher.get(5, TimeUnit.SECONDS)).isEqualTo("tok-2");
+            assertThat(waiter.get(5, TimeUnit.SECONDS)).isEqualTo("tok-2");
+            assertThat(calls).hasValue(2);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void failedRefreshFallsBackToTheStillValidToken() {
+        var calls = new AtomicInteger();
+        var clock = new MutableClock();
+        var supplier = new ServiceAccountTokenSupplier(() -> {
+            if (calls.incrementAndGet() == 2) throw new IllegalStateException("keycloak down");
+            return jwt("tok-" + calls.get(), clock.now.plusSeconds(300));
+        }, clock);
+        supplier.get();
+        clock.now = NOW.plusSeconds(280);
+
+        assertThat(supplier.get()).isEqualTo("tok-1");
+        assertThat(supplier.get()).isEqualTo("tok-3"); // failure not cached: next call refreshes again
+        assertThat(calls).hasValue(3);
+    }
+
+    @Test
+    void failedRefreshOfAnExpiredTokenFails() {
+        var calls = new AtomicInteger();
+        var clock = new MutableClock();
+        var supplier = new ServiceAccountTokenSupplier(() -> {
+            if (calls.incrementAndGet() == 2) throw new IllegalStateException("keycloak down");
+            return jwt("tok-" + calls.get(), clock.now.plusSeconds(300));
+        }, clock);
+        supplier.get();
+        clock.now = NOW.plusSeconds(300);
+
+        assertThatThrownBy(supplier::get).isInstanceOf(IllegalStateException.class);
+    }
 }
