@@ -7,6 +7,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.sun.net.httpserver.HttpServer;
 import feign.Request;
 import feign.Response;
+import feign.Retryer;
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
@@ -25,7 +26,10 @@ import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -37,6 +41,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -191,6 +197,20 @@ class AnsibleJobSubmitterTest {
 
         assertThat(e.getHttpStatus()).isEqualTo(201);
         assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR);
+        assertThat(e.isOutcomeUnknown()).isTrue();
+        assertNoSecrets(e);
+    }
+
+    @Test
+    void undecodableSuccessIsOutcomeUnknown() {
+        respond(202, "application/json", "{not json Bearer " + USER_TOKEN);
+
+        var e = catchThrowableOfType(() -> submitDefault(submitter()), AnsibleJobRejectedException.class);
+
+        assertThat(e.getHttpStatus()).isEqualTo(202);
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR);
+        assertThat(e.isOutcomeUnknown()).isTrue();
+        assertThat(requests).hasSize(1);
         assertNoSecrets(e);
     }
 
@@ -226,6 +246,8 @@ class AnsibleJobSubmitterTest {
         assertThat(e.getHttpStatus()).isEqualTo(status);
         assertThat(e.getErrorCode()).isEqualTo(expected);
         assertThat(e.getMessage()).isEqualTo("Ansible service rejected the job (HTTP " + status + ", " + expected + ")");
+        assertThat(e.isOutcomeUnknown()).isFalse();
+        assertThat(requests).hasSize(1);
         assertNoSecrets(e);
     }
 
@@ -249,6 +271,7 @@ class AnsibleJobSubmitterTest {
 
         assertThat(e.getHttpStatus()).isEqualTo(status);
         assertThat(e.getErrorCode()).isEqualTo(expected);
+        assertThat(e.isOutcomeUnknown()).isFalse();
         assertNoSecrets(e);
     }
 
@@ -325,6 +348,7 @@ class AnsibleJobSubmitterTest {
 
         assertThat(e.getHttpStatus()).isEqualTo(503);
         assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+        assertThat(e.isOutcomeUnknown()).as("connection refused: nothing was sent").isFalse();
         assertNoSecrets(e);
     }
 
@@ -336,6 +360,7 @@ class AnsibleJobSubmitterTest {
 
         assertThat(e.getHttpStatus()).isEqualTo(503);
         assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+        assertThat(e.isOutcomeUnknown()).isFalse();
         assertThat(requests).isEmpty();
     }
 
@@ -349,6 +374,7 @@ class AnsibleJobSubmitterTest {
 
         assertThat(e.getHttpStatus()).isEqualTo(503);
         assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+        assertThat(e.isOutcomeUnknown()).isFalse();
         assertThat(requests).isEmpty();
         assertNoSecrets(e);
     }
@@ -358,6 +384,107 @@ class AnsibleJobSubmitterTest {
         assertThatThrownBy(() -> submitter().submit(" ", ACTION, RESOURCE_ID, null, null, null, CORRELATION))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(requests).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- timeouts, no retry, unknown outcome
+
+    /** Accepts connections and never answers, or closes them after reading the request. */
+    private static final class SilentServer implements AutoCloseable {
+        final ServerSocket socket;
+        final AtomicInteger connections = new AtomicInteger();
+        final List<Socket> open = new CopyOnWriteArrayList<>();
+
+        SilentServer(boolean closeAfterRequest) throws IOException {
+            socket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+            var acceptor = new Thread(() -> {
+                while (!socket.isClosed()) {
+                    try {
+                        var s = socket.accept();
+                        connections.incrementAndGet();
+                        if (closeAfterRequest) {
+                            s.getInputStream().read(new byte[16384]);
+                            s.close();
+                        } else {
+                            open.add(s);
+                        }
+                    } catch (IOException e) {
+                        return;
+                    }
+                }
+            });
+            acceptor.setDaemon(true);
+            acceptor.start();
+        }
+
+        @Override
+        public void close() throws IOException {
+            socket.close();
+            for (var s : open) {
+                s.close();
+            }
+        }
+    }
+
+    private AnsibleJobSubmitter submitterFor(SilentServer silent, feign.Request.Options options) {
+        var instance = mock(ServiceInstance.class);
+        when(instance.getUri()).thenReturn(URI.create("http://127.0.0.1:" + silent.socket.getLocalPort()));
+        when(instance.getMetadata()).thenReturn(Map.of("contextPath", "/ansible-service"));
+        var balancer = mock(LoadBalancerClient.class);
+        when(balancer.choose("ansible-service")).thenReturn(instance);
+        var converters = new HttpMessageConverters(false, List.of(new MappingJackson2HttpMessageConverter(objectMapper)));
+        return new AnsibleJobSubmitter(new AnsibleServiceClientFactory(balancer, () -> converters, options),
+                () -> SERVICE_TOKEN);
+    }
+
+    @Test
+    void jobsClientUsesBoundedTimeoutsAndNeverRetries() {
+        assertThat(AnsibleServiceClient.JOBS_OPTIONS.connectTimeoutMillis()).isEqualTo(3_000);
+        assertThat(AnsibleServiceClient.JOBS_OPTIONS.readTimeoutMillis()).isEqualTo(60_000);
+        assertThat(AnsibleServiceClient.JOBS_RETRYER).isSameAs(Retryer.NEVER_RETRY);
+    }
+
+    @Test
+    void readTimeoutIsOutcomeUnknownAndTheJobIsNotSentTwice() throws Exception {
+        try (var silent = new SilentServer(false)) {
+            var submitter = submitterFor(silent, new feign.Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true));
+
+            var start = System.nanoTime();
+            var e = catchThrowableOfType(() -> submitDefault(submitter), AnsibleJobRejectedException.class);
+            var elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+            assertThat(e.getHttpStatus()).isEqualTo(503);
+            assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+            assertThat(e.isOutcomeUnknown()).isTrue();
+            assertThat(elapsedMillis).isBetween(900L, 5000L);
+            assertThat(silent.connections).hasValue(1);
+            assertNoSecrets(e);
+        }
+    }
+
+    @Test
+    void connectionClosedAfterSendingIsOutcomeUnknownAndNotResent() throws Exception {
+        try (var silent = new SilentServer(true)) {
+            var submitter = submitterFor(silent, new feign.Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true));
+
+            var e = catchThrowableOfType(() -> submitDefault(submitter), AnsibleJobRejectedException.class);
+
+            assertThat(e.isOutcomeUnknown()).isTrue();
+            assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+            assertThat(silent.connections).hasValue(1);
+        }
+    }
+
+    @Test
+    void exceptionConstructorsAreBackwardCompatible() {
+        var definite = new AnsibleJobRejectedException(404, AnsibleJobErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(definite.isOutcomeUnknown()).isFalse();
+        assertThat(definite.getMessage()).isEqualTo("Ansible service rejected the job (HTTP 404, RESOURCE_NOT_FOUND)");
+
+        var unknown = new AnsibleJobRejectedException(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, true);
+        assertThat(unknown.isOutcomeUnknown()).isTrue();
+        assertThat(unknown.getMessage())
+                .isEqualTo("Outcome of the ansible job submission is unknown (HTTP 503, DEPENDENCY_UNAVAILABLE)");
+        assertThat(unknown.getCause()).isNull();
     }
 
     // ---------------------------------------------------------------- helpers

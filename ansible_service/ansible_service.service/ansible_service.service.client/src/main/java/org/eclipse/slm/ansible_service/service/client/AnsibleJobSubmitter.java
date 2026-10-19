@@ -3,6 +3,7 @@ package org.eclipse.slm.ansible_service.service.client;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
 import feign.RetryableException;
+import feign.codec.EncodeException;
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobCreateRequest;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobDTO;
@@ -14,6 +15,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -24,6 +30,10 @@ import java.util.function.Supplier;
  *
  * <p>Every failure is reported as {@link AnsibleJobRejectedException} without cause and with a fixed message, so no
  * token, request header or response body ends up in exceptions or logs.
+ *
+ * <p>A job is submitted exactly once: the client never retries {@code POST /jobs} (see {@link AnsibleServiceClient})
+ * and callers must not either. If {@link AnsibleJobRejectedException#isOutcomeUnknown()} is {@code true}, the job
+ * may exist although the call failed.
  */
 @Component
 public class AnsibleJobSubmitter {
@@ -49,7 +59,12 @@ public class AnsibleJobSubmitter {
      * @param vars            playbook variables; {@code null} is sent as empty map
      * @param secretVars      secret playbook variables; {@code null} is sent as empty map
      * @return the created job (status PENDING)
-     * @throws AnsibleJobRejectedException if the service rejected the job or could not be reached
+     * @throws AnsibleJobRejectedException if the service rejected the job or could not be reached. If
+     *                                     {@link AnsibleJobRejectedException#isOutcomeUnknown()} is {@code true}
+     *                                     (read timeout or I/O error after sending, undecodable 2xx response),
+     *                                     callers must treat the job as <b>possibly existing</b>: never re-submit it
+     *                                     automatically, reconcile via its correlation (e.g. list the jobs of the
+     *                                     resource) or wait for its job events instead.
      */
     public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, UUID resourceId, String serviceName,
                                 Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation) {
@@ -60,22 +75,49 @@ public class AnsibleJobSubmitter {
             var client = this.clientFactory.create(token, this.serviceAccountTokenSupplier);
             var response = client.jobs().createJob(null, request);
             if (response == null || response.getBody() == null) {
-                throw rejected(response == null ? 500 : response.getStatusCode().value(), AnsibleJobErrorCode.INTERNAL_ERROR);
+                // accepted, but the created job is unknown
+                throw rejected(response == null ? 500 : response.getStatusCode().value(),
+                        AnsibleJobErrorCode.INTERNAL_ERROR, true);
             }
             return response.getBody();
         } catch (FeignResponseException e) {
-            throw rejected(e.getStatusCode(), errorCode(e.getStatusCode(), e.getBody()));
+            throw rejected(e.getStatusCode(), errorCode(e.getStatusCode(), e.getBody()), false);
         } catch (RetryableException e) {
-            // I/O error (connection refused, timeout, ...)
-            throw rejected(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+            // I/O error (connection refused, timeout, ...); never retried (POST /jobs is not idempotent)
+            throw rejected(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, !isBeforeSending(e));
+        } catch (EncodeException e) {
+            // request could not be serialized: nothing was sent
+            throw rejected(500, AnsibleJobErrorCode.INTERNAL_ERROR, false);
         } catch (FeignException e) {
-            // e.g. undecodable response
+            // e.g. undecodable response: a 2xx means the job was probably created
             var status = e.status() > 0 ? e.status() : 500;
-            throw rejected(status, AnsibleJobErrorCode.INTERNAL_ERROR);
+            var unknown = e.status() <= 0 || (e.status() >= 200 && e.status() < 300);
+            throw rejected(status, AnsibleJobErrorCode.INTERNAL_ERROR, unknown);
         } catch (IllegalStateException e) {
-            // no ansible-service instance registered, or no service-account token available
-            throw rejected(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+            // no ansible-service instance registered, or no service-account token available: nothing was sent
+            throw rejected(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, false);
         }
+    }
+
+    /**
+     * Whether an I/O error happened before the request was sent: connection refused, unknown host, no route or a
+     * connect timeout. Read timeouts and connections closed after sending are not.
+     */
+    static boolean isBeforeSending(RetryableException e) {
+        if (e.status() > 0) {
+            return false; // a response was received
+        }
+        for (Throwable t = e.getCause(); t != null && t != t.getCause(); t = t.getCause()) {
+            if (t instanceof ConnectException || t instanceof UnknownHostException
+                    || t instanceof NoRouteToHostException) {
+                return true;
+            }
+            if (t instanceof SocketTimeoutException) {
+                var message = t.getMessage();
+                return message != null && message.toLowerCase(Locale.ROOT).contains("connect");
+            }
+        }
+        return false;
     }
 
     private static String rawToken(String userBearerToken) {
@@ -89,8 +131,9 @@ public class AnsibleJobSubmitter {
         return token;
     }
 
-    private static AnsibleJobRejectedException rejected(int status, AnsibleJobErrorCode errorCode) {
-        var e = new AnsibleJobRejectedException(status, errorCode);
+    private static AnsibleJobRejectedException rejected(int status, AnsibleJobErrorCode errorCode,
+                                                        boolean outcomeUnknown) {
+        var e = new AnsibleJobRejectedException(status, errorCode, outcomeUnknown);
         LOG.warn(e.getMessage());
         return e;
     }

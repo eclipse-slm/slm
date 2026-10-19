@@ -1,8 +1,10 @@
 package org.eclipse.slm.ansible_service.service.client;
 
+import feign.Request;
 import org.eclipse.slm.common.restclient.feign.auth.AuthRequestInterceptor;
 import org.eclipse.slm.common.restclient.feign.auth.BearerTokenAuthRequestInterceptor;
 import org.springframework.beans.factory.ObjectFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.stereotype.Component;
@@ -25,10 +27,20 @@ public class AnsibleServiceClientFactory {
     private final LoadBalancerClient loadBalancerClient;
     private final ObjectFactory<HttpMessageConverters> messageConverters;
 
+    private final Request.Options jobsOptions;
+
+    @Autowired
     public AnsibleServiceClientFactory(LoadBalancerClient loadBalancerClient,
                                        ObjectFactory<HttpMessageConverters> messageConverters) {
+        this(loadBalancerClient, messageConverters, AnsibleServiceClient.JOBS_OPTIONS);
+    }
+
+    /** @param jobsOptions timeouts of the jobs client (tests) */
+    AnsibleServiceClientFactory(LoadBalancerClient loadBalancerClient,
+                                ObjectFactory<HttpMessageConverters> messageConverters, Request.Options jobsOptions) {
         this.loadBalancerClient = loadBalancerClient;
         this.messageConverters = messageConverters;
+        this.jobsOptions = jobsOptions;
     }
 
     /**
@@ -50,7 +62,7 @@ public class AnsibleServiceClientFactory {
     }
 
     private AnsibleServiceClient create(AuthRequestInterceptor interceptor) {
-        return new AnsibleServiceClient(baseUrl(), this.messageConverters, interceptor);
+        return new AnsibleServiceClient(baseUrl(), this.messageConverters, interceptor, this.jobsOptions);
     }
 
     /** Base URL (including context path) of an ansible_service instance chosen by the load balancer. */
