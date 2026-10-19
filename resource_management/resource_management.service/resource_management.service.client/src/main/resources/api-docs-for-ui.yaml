@@ -4155,26 +4155,6 @@
         }
       }
     },
-    "/jobs": {
-      "get": {
-        "tags": [
-          "Jobs"
-        ],
-        "operationId": "getJobs",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/aas/submodels/templates/{smTemplateSemanticId}/instances": {
       "get": {
         "tags": [
@@ -4871,14 +4851,14 @@
           "RUN"
         ]
       },
-      "AwxAction": {
+      "AnsibleAction": {
         "required": [
           "actionClass",
-          "awxBranch",
-          "awxRepo",
           "configParameters",
           "connectionTypes",
           "playbook",
+          "ref",
+          "repo",
           "skipable"
         ],
         "type": "object",
@@ -4889,49 +4869,86 @@
           {
             "type": "object",
             "properties": {
-              "awxRepo": {
+              "repo": {
                 "type": "string"
               },
-              "awxBranch": {
+              "ref": {
                 "type": "string"
               },
               "playbook": {
                 "type": "string"
               },
+              "image": {
+                "type": "string"
+              },
+              "secretRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NamedSecretRef"
+                }
+              },
+              "repoCredentialRef": {
+                "$ref": "#/components/schemas/VaultSecretRef"
+              },
+              "tokenAccess": {
+                "type": "boolean"
+              },
+              "timeoutMinutes": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "resources": {
+                "$ref": "#/components/schemas/ContainerResources"
+              },
               "parameter": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/SurveyItem"
+                  "$ref": "#/components/schemas/ActionParameter"
                 }
               }
             }
           }
         ]
       },
-      "ProfilerDTOApi": {
-        "required": [
-          "id",
-          "name"
-        ],
+      "NamedSecretRef": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
           "name": {
             "type": "string"
           },
-          "action": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/AwxAction"
-              }
-            ]
+          "engine": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
           }
         }
       },
-      "SurveyItem": {
+      "VaultSecretRef": {
+        "type": "object",
+        "properties": {
+          "engine": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "ContainerResources": {
+        "type": "object",
+        "properties": {
+          "cpus": {
+            "type": "number",
+            "format": "double"
+          },
+          "memoryMb": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ActionParameter": {
         "required": [
           "choices",
           "default",
@@ -4944,7 +4961,7 @@
         "type": "object",
         "properties": {
           "type": {
-            "$ref": "#/components/schemas/SurveyItemType"
+            "$ref": "#/components/schemas/ActionParameterType"
           },
           "question_name": {
             "type": "string"
@@ -4977,7 +4994,7 @@
           }
         }
       },
-      "SurveyItemType": {
+      "ActionParameterType": {
         "type": "string",
         "enum": [
           "text",
@@ -4987,6 +5004,29 @@
           "multiplechoice",
           "multiselect"
         ]
+      },
+      "ProfilerDTOApi": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "action": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnsibleAction"
+              }
+            ]
+          }
+        }
       },
       "Profiler": {
         "required": [
@@ -5005,7 +5045,7 @@
           "action": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AwxAction"
+                "$ref": "#/components/schemas/AnsibleAction"
               }
             ]
           }
@@ -5140,16 +5180,13 @@
             "additionalProperties": {
               "oneOf": [
                 {
-                  "$ref": "#/components/schemas/AwxAction"
+                  "$ref": "#/components/schemas/AnsibleAction"
                 }
               ]
             }
           },
           "connection": {
             "$ref": "#/components/schemas/ConnectionType"
-          },
-          "executionEnvironment": {
-            "$ref": "#/components/schemas/ExecutionEnvironment"
           }
         },
         "discriminator": {
@@ -5200,37 +5237,6 @@
           "DOCKER_COMPOSE",
           "KUBERNETES",
           "CODESYS"
-        ]
-      },
-      "ExecutionEnvironment": {
-        "required": [
-          "description",
-          "image",
-          "pull"
-        ],
-        "type": "object",
-        "properties": {
-          "image": {
-            "type": "string"
-          },
-          "pull": {
-            "$ref": "#/components/schemas/ExecutionEnvironmentPull"
-          },
-          "description": {
-            "type": "string"
-          },
-          "registryCredential": {
-            "$ref": "#/components/schemas/RegistryCredentials"
-          }
-        }
-      },
-      "ExecutionEnvironmentPull": {
-        "type": "string",
-        "enum": [
-          "",
-          "always",
-          "missing",
-          "never"
         ]
       },
       "RegistryCredentials": {
@@ -6472,7 +6478,7 @@
             "additionalProperties": {
               "oneOf": [
                 {
-                  "$ref": "#/components/schemas/AwxAction"
+                  "$ref": "#/components/schemas/AnsibleAction"
                 }
               ]
             }
@@ -6485,9 +6491,6 @@
           },
           "connection": {
             "$ref": "#/components/schemas/ConnectionType"
-          },
-          "executionEnvironment": {
-            "$ref": "#/components/schemas/ExecutionEnvironment"
           },
           "connectionTypes": {
             "uniqueItems": true,

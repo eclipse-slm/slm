@@ -49,12 +49,6 @@
             <groupId>org.modelmapper</groupId>
             <artifactId>modelmapper</artifactId>
         </dependency>
-        <!-- AWX !-->
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>awx.client</artifactId>
-            <scope>compile</scope>
-        </dependency>
         <!-- ansible_service !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>

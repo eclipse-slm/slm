@@ -5,6 +5,7 @@ import com.c4_soft.springaddons.security.oauth2.test.annotations.WithMockJwtAuth
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.model.DeploymentType;
+import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.assertj.core.api.Assertions;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityFilter;
@@ -155,6 +156,19 @@ public class CapabilityRestControllerTest {
                 new ClusterMemberType("Worker","docker_worker", 1, true)
         ));
         //endregion
+    }
+
+    @Test
+    @DisplayName("Create capability with invalid action returns 400 (POST " + BASE_PATH + ")")
+    public void createCapabilityWithInvalidActionReturnsBadRequest() throws Exception {
+        Mockito.doThrow(new InvalidActionDefinitionException("Invalid INSTALL action: playbook must not be blank"))
+                .when(capabilitiesManager).addCapability(any());
+
+        mockMvc.perform(
+                        post(BASE_PATH)
+                                .content(getSingleHostDeploymentCapabilityDTOAsJsonString())
+                                .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 
     @Nested

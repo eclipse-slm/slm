@@ -1,12 +1,9 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import org.eclipse.slm.awx.client.AwxClient;
-import org.eclipse.slm.awx.client.AwxProjectUpdateFailedException;
-import org.eclipse.slm.awx.model.*;
-
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
-import org.eclipse.slm.resource_management.common.actions.ActionParameter;
+import org.eclipse.slm.resource_management.common.actions.AnsibleActionValidator;
+import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotCreatedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceRuntimeException;
@@ -24,11 +21,9 @@ import org.eclipse.slm.resource_management.features.capabilities.persistence.Sin
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
-import javax.net.ssl.SSLException;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -39,27 +34,19 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
     private final CapabilitiesConsulClient capabilitiesConsulClient;
     private final SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
-    private final AwxClient awxClient;
     private final CapabilityJpaRepository capabilityJpaRepository;
     private final MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient;
-
-    private final List<String> jobTemplateCredentialNames = List.of("Consul", "HashiCorp Vault", "Minio");
-
-    @Value("${awx.default-execution-environment}")
-    private String defaultExecutionEnvironment;
 
     @Autowired
     public CapabilitiesManager(
         CapabilitiesConsulClient capabilitiesConsulClient,
         SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
         MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
-        AwxClient awxClient,
         CapabilityJpaRepository capabilityJpaRepository
     ) {
         this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
         this.multiHostCapabilitiesConsulClient = multiHostCapabilitiesConsulClient;
         this.capabilitiesConsulClient = capabilitiesConsulClient;
-        this.awxClient = awxClient;
         this.capabilityJpaRepository = capabilityJpaRepository;
     }
 
@@ -105,50 +92,29 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
     }
 
+    /**
+     * Validates the actions of the capability and stores it. Nothing is registered elsewhere: the ansible_service
+     * fetches the repository when a job runs.
+     *
+     * @throws InvalidActionDefinitionException if an action is missing or invalid (HTTP 400)
+     */
     public void addCapability(Capability capability)
             throws ConsulLoginFailedException, ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JsonProcessingException, ResourceRuntimeException {
-
-        capability.getActions().forEach((capabilityActionType, capabilityAction) -> {
-                    if (capabilityAction instanceof AnsibleAction ansibleCapabilityAction) {
-                        try {
-                            JobTemplate jobTemplate = awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(
-                                    ansibleCapabilityAction.getRepo(),
-                                    ansibleCapabilityAction.getRef(),
-                                    ansibleCapabilityAction.getPlaybook(),
-                                    this.jobTemplateCredentialNames,
-                                    defaultExecutionEnvironment);
-
-                            List<SurveyItem> params = toSurveyItems(ansibleCapabilityAction.getParameter());
-                            if(params != null) {
-                                awxClient.createSurvey(
-                                        jobTemplate.getId(),
-                                        new Survey(
-                                            "Survey",
-                                        "Survey for "+jobTemplate.getName(),
-                                                params
-                                        )
-                                );
-                                awxClient.enableSurvey(jobTemplate.getId());
-                            }
-                        } catch (AwxProjectUpdateFailedException | SSLException | JsonProcessingException e) {
-                            LOG.error("Failed to clone AWX Project from " + ansibleCapabilityAction.getRepo() + " - " + ansibleCapabilityAction.getRef());
-                        }
-                    }
-                });
-
+        validateActions(capability);
         capabilityJpaRepository.save(capability);
     }
 
-    // Temporary bridge until the AWX registration is removed (plan 2, task 6).
-    private static List<SurveyItem> toSurveyItems(List<ActionParameter> parameters) {
-        if (parameters == null) {
-            return null;
-        }
-        return parameters.stream()
-                .map(p -> new SurveyItem(SurveyItemType.valueOf(p.getType().name()), p.getQuestionName(),
-                        p.getQuestionDescription(), p.getVariable(), p.getChoices(), p.getMin(), p.getMax(),
-                        p.getRequired(), p.getDefault()))
-                .toList();
+    private static void validateActions(Capability capability) {
+        capability.getActions().forEach((actionType, action) -> {
+            var actionName = actionType + " action";
+            if (action == null) {
+                throw new InvalidActionDefinitionException("Invalid " + actionName + ": action must not be null");
+            }
+            if (action instanceof AnsibleAction ansibleAction) {
+                AnsibleActionValidator.validate(actionName, ansibleAction.getRepo(), ansibleAction.getRef(),
+                        ansibleAction.getPlaybook(), ansibleAction.getTimeoutMinutes());
+            }
+        });
     }
 
     public boolean deleteCapability(UUID capabilityId) throws ConsulLoginFailedException {
@@ -164,26 +130,8 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
     private void deleteCapability(Capability capability)
             throws ConsulLoginFailedException {
-        this.singleHostCapabilitiesConsulClient.removeCapabilityServiceFromAllConsulNodes(
-                
-                capability
-        );
+        this.singleHostCapabilitiesConsulClient.removeCapabilityServiceFromAllConsulNodes(capability);
         this.capabilityJpaRepository.delete(capability);
-
-        capability.getActions().forEach((capabilityActionType, capabilityAction) -> {
-            if (capabilityAction instanceof AnsibleAction awxCapabilityAction) {
-                awxClient.deleteJobTemplate(
-                        awxCapabilityAction.getRepo(),
-                        awxCapabilityAction.getRef(),
-                        awxCapabilityAction.getPlaybook()
-                );
-
-                awxClient.deleteProject(
-                    awxCapabilityAction.getRepo(),
-                    awxCapabilityAction.getRef()
-                );
-            }
-        });
         LOG.info("Capability with id '" + capability.getId()  + "' deleted");
     }
 
