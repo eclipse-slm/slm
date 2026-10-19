@@ -88,6 +88,42 @@ class AnsibleServicePropertiesTest {
     }
 
     @Test
+    void shortConstructorsUseDefaultResolutionLimits() {
+        assertThat(validJobs().maxConcurrentResolutions()).isEqualTo(16);
+        assertThat(validJobs().resolveTimeoutSeconds()).isEqualTo(30);
+        assertThat(limits(240, 4.0, 8192, 100).maxConcurrentResolutions()).isEqualTo(16);
+        assertThat(limits(240, 4.0, 8192, 100).resolveTimeoutSeconds()).isEqualTo(30);
+    }
+
+    private static AnsibleServiceProperties.Jobs resolution(int maxConcurrentResolutions, int resolveTimeoutSeconds) {
+        return new AnsibleServiceProperties.Jobs(1, 20, "img", null, 1.0, 1024, 0, 0, "/c", 240, 4.0, 8192, 100,
+                maxConcurrentResolutions, resolveTimeoutSeconds);
+    }
+
+    @Test
+    void resolutionLimitsValidation() {
+        assertThat(resolution(1, 1).maxConcurrentResolutions()).isEqualTo(1);
+        assertThat(resolution(1, 1).resolveTimeoutSeconds()).isEqualTo(1);
+        assertThatThrownBy(() -> resolution(0, 30))
+                .hasMessage("ansible-service.jobs.max-concurrent-resolutions must be > 0");
+        assertThatThrownBy(() -> resolution(16, 0))
+                .hasMessage("ansible-service.jobs.resolve-timeout-seconds must be > 0");
+    }
+
+    @Test
+    void bindsResolutionLimits() {
+        var map = completeMap();
+        map.put("ansible-service.jobs.max-concurrent-resolutions", "4");
+        map.put("ansible-service.jobs.resolve-timeout-seconds", "12");
+
+        var jobs = new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class).get().jobs();
+
+        assertThat(jobs.maxConcurrentResolutions()).isEqualTo(4);
+        assertThat(jobs.resolveTimeoutSeconds()).isEqualTo(12);
+    }
+
+    @Test
     void limitsValidation() {
         assertThat(limits(20, 1.0, 1024, 1).maxQueued()).isEqualTo(1);
         assertThatThrownBy(() -> limits(0, 4.0, 8192, 100))
@@ -237,6 +273,8 @@ class AnsibleServicePropertiesTest {
         assertThat(props.jobs().maxCpus()).isEqualTo(4.0);
         assertThat(props.jobs().maxMemoryMb()).isEqualTo(8192);
         assertThat(props.jobs().maxQueued()).isEqualTo(100);
+        assertThat(props.jobs().maxConcurrentResolutions()).isEqualTo(16);
+        assertThat(props.jobs().resolveTimeoutSeconds()).isEqualTo(30);
         assertThat(props.docker().jobNetwork()).isEqualTo("slm-jobs");
         assertThat(props.security().allowedCallers()).containsExactly(
                 new ClientRef(ISSUER, "resource-management"),

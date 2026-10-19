@@ -24,7 +24,7 @@ class JobBeansTest {
                         "/tmp/cache"),
                 null, null);
 
-        assertThatThrownBy(() -> new JobBeans().jobService(null, null, null, null, properties, null, null, null, null))
+        assertThatThrownBy(() -> new JobBeans().jobService(null, null, null, null, null, properties, null, null, null, null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("ansible-service.security must be configured");
     }

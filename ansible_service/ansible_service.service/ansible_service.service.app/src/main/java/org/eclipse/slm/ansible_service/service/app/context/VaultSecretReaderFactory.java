@@ -3,7 +3,13 @@ package org.eclipse.slm.ansible_service.service.app.context;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
 import org.eclipse.slm.common.credentials.model.Credential;
 import org.eclipse.slm.common.credentials.persistence.VaultCredentialRepository;
-import org.eclipse.slm.common.restclient.feign.FeignClientFactory;
+import com.fasterxml.jackson.module.kotlin.KotlinModule;
+import feign.Feign;
+import feign.Request;
+import feign.Retryer;
+import feign.jackson.JacksonDecoder;
+import feign.jackson.JacksonEncoder;
+import org.eclipse.slm.common.restclient.feign.ResponseErrorDecoder;
 import org.eclipse.slm.common.vault.client.VaultClient;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
 import org.eclipse.slm.common.vault.client.apiclients.VaultApiClientAuth;
@@ -15,9 +21,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -31,6 +39,9 @@ import java.util.function.Supplier;
  */
 @Component
 public class VaultSecretReaderFactory {
+
+    /** Timeouts of the JWT login: connect 3 s, read 15 s (like the resource management lookup). */
+    static final Request.Options LOGIN_OPTIONS = new Request.Options(3, TimeUnit.SECONDS, 15, TimeUnit.SECONDS, true);
 
     private final VaultClientFactory vaultClientFactory;
     private final Function<String, String> jwtLogin;
@@ -49,14 +60,35 @@ public class VaultSecretReaderFactory {
         this.clientCreator = clientCreator;
     }
 
-    /** Same login call as common.vault's VaultJwtAuthRequestInterceptor, but performed once. */
+    /**
+     * Same login call as common.vault's VaultJwtAuthRequestInterceptor, but performed once, with bounded timeouts
+     * ({@link #LOGIN_OPTIONS}) and never retried.
+     */
     static String loginWithJwt(String vaultUrl, String jwt) {
+        return loginWithJwt(vaultUrl, jwt, LOGIN_OPTIONS);
+    }
+
+    static String loginWithJwt(String vaultUrl, String jwt, Request.Options options) {
         var url = vaultUrl.endsWith("/v1") ? vaultUrl : vaultUrl + "/v1";
-        var auth = FeignClientFactory.createClient(VaultApiClientAuth.class, url).loginWithJwt(new JwtLoginRequest(jwt));
+        var auth = authClient(url, options).loginWithJwt(new JwtLoginRequest(jwt));
         if (auth == null || auth.getAuth() == null) {
             throw new IllegalStateException("Vault JWT login returned no auth");
         }
         return auth.getAuth().getClientToken();
+    }
+
+    /**
+     * Built like {@code FeignClientFactory.createClient} (Jackson with Kotlin module, {@link ResponseErrorDecoder}),
+     * which offers no timeouts or retry settings, plus {@code options} and {@link Retryer#NEVER_RETRY}.
+     */
+    private static VaultApiClientAuth authClient(String url, Request.Options options) {
+        return Feign.builder()
+                .decoder(new JacksonDecoder(List.of(new KotlinModule.Builder().build())))
+                .encoder(new JacksonEncoder())
+                .errorDecoder(new ResponseErrorDecoder())
+                .options(options)
+                .retryer(Retryer.NEVER_RETRY)
+                .target(VaultApiClientAuth.class, url);
     }
 
     public VaultSecretReader create(JobIdentity identity) {

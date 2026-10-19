@@ -11,11 +11,13 @@ public class JobQueueFullException extends RuntimeException {
 
     private final UUID jobId;
 
+    /** @param jobId the job stored as FAILED, or {@code null} if nothing has been stored */
     public JobQueueFullException(UUID jobId) {
         super("Job queue full");
         this.jobId = jobId;
     }
 
+    /** The job stored as FAILED; {@code null} if the job was rejected before it was stored. */
     public UUID getJobId() {
         return jobId;
     }

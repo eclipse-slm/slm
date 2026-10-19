@@ -17,12 +17,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
 /**
@@ -30,8 +38,10 @@ import java.util.function.Function;
  *
  * <p>The job's context (execution targets of resource management, credentials and secrets from Vault) is resolved
  * synchronously in {@link #create}, with the caller's identity while its token is fresh, before anything is stored.
- * The resolved context is only held in memory ({@link PreparedContexts}) until {@link JobRunner#run} takes it.
- * Created by {@code JobBeans}.
+ * The resolution runs on the bounded {@code ansibleResolveExecutor} ({@code jobs.max-concurrent-resolutions} at a
+ * time, nothing queued) within {@code jobs.resolve-timeout-seconds}, so slow or hanging dependencies cannot tie up
+ * an unbounded number of request threads. The resolved context is only held in memory ({@link PreparedContexts})
+ * until {@link JobRunner#run} takes it. Created by {@code JobBeans}.
  */
 public class JobService {
 
@@ -44,11 +54,15 @@ public class JobService {
     static final int MAX_VARS_BYTES = 256 * 1024;
     static final int MAX_SECRET_VARS = 100;
     static final String QUEUE_FULL_MESSAGE = "Job queue full";
+    static final String TOKEN_ACCESS_NOT_SUPPORTED_MESSAGE = "tokenAccess is not supported yet";
+    static final String RESOLVE_TIMEOUT_MESSAGE = "Resolving the job context timed out";
+    static final String TOO_MANY_RESOLUTIONS_MESSAGE = "Too many concurrent job submissions";
 
     private final AnsibleJobRepository jobs;
     private final OutboxEntryRepository outbox;
     private final JobRunner runner;
     private final TaskExecutor executor;
+    private final ExecutorService resolveExecutor;
     private final AnsibleServiceProperties properties;
     private final TransactionOperations transactions;
     private final JobContextResolver contextResolver;
@@ -58,11 +72,14 @@ public class JobService {
 
     /**
      * @param executor             executor of the jobs ({@code ansibleJobExecutor})
+     * @param resolveExecutor      bounded executor of the context resolution ({@code ansibleResolveExecutor}); rejects
+     *                             submissions when saturated
      * @param targetsLookupFactory execution targets lookup of resource management, authenticated as the identity
      * @param vaultFactory         Vault access of the identity
      */
     public JobService(AnsibleJobRepository jobs, OutboxEntryRepository outbox, JobRunner runner, TaskExecutor executor,
-                      AnsibleServiceProperties properties, TransactionOperations transactions,
+                      ExecutorService resolveExecutor, AnsibleServiceProperties properties,
+                      TransactionOperations transactions,
                       JobContextResolver contextResolver,
                       Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
                       Function<JobIdentity, VaultSecretReader> vaultFactory, PreparedContexts preparedContexts) {
@@ -70,6 +87,7 @@ public class JobService {
         this.outbox = outbox;
         this.runner = runner;
         this.executor = executor;
+        this.resolveExecutor = resolveExecutor;
         this.properties = properties;
         this.transactions = transactions;
         this.contextResolver = contextResolver;
@@ -83,11 +101,26 @@ public class JobService {
      * schedules its execution.
      *
      * @throws IllegalArgumentException if the request is invalid (mapped to HTTP 400); nothing is stored then
-     * @throws JobRejectedException     if the context cannot be resolved (status by error code); nothing is stored then
-     * @throws JobQueueFullException    if the job cannot be queued (mapped to HTTP 503); the job is stored as FAILED
+     * @throws JobRejectedException     if {@code tokenAccess} is requested (checked first), the context cannot be
+     *                                  resolved in time or too many contexts are being resolved (status by error
+     *                                  code); nothing is stored then
+     * @throws JobQueueFullException    if the job cannot be queued (mapped to HTTP 503): without job id if the queue
+     *                                  is already full before resolving (nothing stored), otherwise the job is stored
+     *                                  as FAILED
      */
     public AnsibleJobEntity create(AnsibleJobCreateRequest request, JobIdentity identity) {
+        if (request != null && request.action() != null && request.action().tokenAccess()) {
+            // before any resolution: the job's token must not be handed to resource management or Vault in vain
+            LOG.info("Job of '{}' rejected: tokenAccess is not supported", identity.subject());
+            throw new JobRejectedException(AnsibleJobErrorCode.TOKEN_ACCESS_NOT_SUPPORTED,
+                    TOKEN_ACCESS_NOT_SUPPORTED_MESSAGE);
+        }
         validate(request);
+        if (isJobQueueFull()) {
+            // cheap pre-check: do not resolve (and load resource management / Vault) for a job that cannot be queued
+            LOG.warn("Job of '{}' rejected before resolving: job queue full", identity.subject());
+            throw new JobQueueFullException(null);
+        }
         var context = resolveContext(request, identity);
         var action = request.action();
         var job = new AnsibleJobEntity();
@@ -130,30 +163,72 @@ public class JobService {
     }
 
     /**
-     * Resolves the context synchronously, i.e. with the caller's fresh token.
+     * Whether the job executor's queue has no remaining capacity, i.e. a job would be rejected right now. Only a
+     * pre-check: a {@link TaskRejectedException} on scheduling is still handled.
+     */
+    private boolean isJobQueueFull() {
+        if (this.executor instanceof ThreadPoolTaskExecutor pool) {
+            try {
+                return pool.getThreadPoolExecutor().getQueue().remainingCapacity() == 0;
+            } catch (IllegalStateException e) {
+                return false; // not initialized: scheduling decides
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Resolves the context synchronously, i.e. with the caller's fresh token, on the bounded resolve executor and
+     * within {@code jobs.resolve-timeout-seconds}.
      *
-     * @throws JobRejectedException with the error code of the resolver, {@code INVALID_REQUEST} for an
-     *                              {@link IllegalArgumentException} of the resolver or {@code INTERNAL_ERROR}
+     * @throws JobRejectedException with the error code of the resolver, {@code DEPENDENCY_UNAVAILABLE} if the
+     *                              resolution timed out or too many resolutions are running, or {@code INTERNAL_ERROR}
+     *                              for any other exception (including {@link IllegalArgumentException}s from deep
+     *                              inside Feign, Vault or Jackson: neither a problem of the request nor safe messages)
      */
     private ResolvedJobContext resolveContext(AnsibleJobCreateRequest request, JobIdentity identity) {
+        Future<ResolvedJobContext> resolution;
         try {
-            return this.contextResolver.resolve(request, this.targetsLookupFactory.apply(identity),
-                    this.vaultFactory.apply(identity), identity.system());
-        } catch (JobPreparationException e) {
+            resolution = this.resolveExecutor.submit(() -> this.contextResolver.resolve(request,
+                    this.targetsLookupFactory.apply(identity), this.vaultFactory.apply(identity), identity.system()));
+        } catch (RejectedExecutionException e) {
+            LOG.warn("Job of '{}' rejected: too many concurrent job context resolutions", identity.subject());
+            throw new JobRejectedException(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, TOO_MANY_RESOLUTIONS_MESSAGE);
+        }
+        try {
+            return resolution.get(this.properties.requireJobs().resolveTimeoutSeconds(), TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            resolution.cancel(true);
+            LOG.warn("Job of '{}' rejected: resolving its context timed out", identity.subject());
+            throw new JobRejectedException(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, RESOLVE_TIMEOUT_MESSAGE);
+        } catch (InterruptedException e) {
+            resolution.cancel(true);
+            Thread.currentThread().interrupt();
+            throw unexpected(identity, e);
+        } catch (ExecutionException e) {
+            throw classify(identity, e.getCause());
+        } catch (CancellationException e) {
+            throw unexpected(identity, e);
+        }
+    }
+
+    private static RuntimeException classify(JobIdentity identity, Throwable error) {
+        if (error instanceof JobPreparationException e) {
             // the message is sanitized, but is not logged anyway: only the error code
             LOG.info("Job of '{}' rejected: context could not be resolved ({})", identity.subject(), e.getErrorCode());
-            throw new JobRejectedException(e.getErrorCode(), e.getMessage());
-        } catch (IllegalArgumentException e) {
-            // own validation of the resolver; its messages never contain secret values
-            LOG.info("Job of '{}' rejected: invalid request", identity.subject());
-            throw new JobRejectedException(AnsibleJobErrorCode.INVALID_REQUEST, e.getMessage());
-        } catch (RuntimeException e) {
-            // never log the exception itself: messages of Feign/Vault exceptions can contain tokens
-            LOG.error("Resolving the context of a job of '{}' failed unexpectedly: {}", identity.subject(),
-                    e.getClass().getSimpleName());
-            throw new JobRejectedException(AnsibleJobErrorCode.INTERNAL_ERROR,
-                    "Unexpected error (" + e.getClass().getSimpleName() + ")");
+            return new JobRejectedException(e.getErrorCode(), e.getMessage());
         }
+        if (error instanceof Error e) {
+            throw e;
+        }
+        return unexpected(identity, error);
+    }
+
+    /** Never logs or exposes the exception itself: messages of Feign/Vault exceptions can contain tokens. */
+    private static JobRejectedException unexpected(JobIdentity identity, Throwable error) {
+        var name = error == null ? "unknown" : error.getClass().getSimpleName();
+        LOG.error("Resolving the context of a job of '{}' failed unexpectedly: {}", identity.subject(), name);
+        return new JobRejectedException(AnsibleJobErrorCode.INTERNAL_ERROR, "Unexpected error (" + name + ")");
     }
 
     /** Jobs of the given issuer: all of them for admins of that issuer, otherwise only the subject's own. */

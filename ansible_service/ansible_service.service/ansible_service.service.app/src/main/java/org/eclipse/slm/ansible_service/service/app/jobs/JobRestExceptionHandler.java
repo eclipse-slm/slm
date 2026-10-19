@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(assignableTypes = JobRestController.class)
 public class JobRestExceptionHandler {
 
-    /** Additional property of the problem detail of a rejected job. */
+    /** Additional property of the problem detail of a rejected job and of every 400 response. */
     static final String ERROR_CODE_PROPERTY = "errorCode";
 
     @ExceptionHandler(ErrorResponseException.class)
@@ -51,7 +51,7 @@ public class JobRestExceptionHandler {
         }
         return switch (errorCode) {
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
+            case INVALID_REQUEST, TOKEN_ACCESS_NOT_SUPPORTED -> HttpStatus.BAD_REQUEST;
             case SECRET_ACCESS_DENIED, AUTHORIZATION_FAILED -> HttpStatus.FORBIDDEN;
             case DEPENDENCY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;

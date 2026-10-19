@@ -317,7 +317,7 @@ class JobContextResolverTest {
         var e = failTargets(feignError(status));
         assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.AUTHORIZATION_FAILED);
         assertThat(e.getMessage()).startsWith(
-                "Resource management rejected the job's authorization (token may have expired before execution)");
+                "Authorization for the job was rejected by a dependency (resource management or vault)");
     }
 
     @ParameterizedTest

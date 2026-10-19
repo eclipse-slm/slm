@@ -156,7 +156,8 @@ class JobRestControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value("action.playbook is invalid"));
+                .andExpect(jsonPath("$.detail").value("action.playbook is invalid"))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
     }
 
     @Test
@@ -193,7 +194,7 @@ class JobRestControllerTest {
             "AUTHORIZATION_FAILED, 403",
             "DEPENDENCY_UNAVAILABLE, 503",
             "INTERNAL_ERROR, 500",
-            "TOKEN_ACCESS_NOT_SUPPORTED, 500",
+            "TOKEN_ACCESS_NOT_SUPPORTED, 400",
             "REPO_CLONE_FAILED, 500",
             "IMAGE_PULL_FAILED, 500",
             "IMAGE_NOT_ALLOWED, 500",

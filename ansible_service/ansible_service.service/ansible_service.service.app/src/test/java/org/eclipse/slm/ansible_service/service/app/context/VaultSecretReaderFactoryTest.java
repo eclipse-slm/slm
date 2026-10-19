@@ -1,5 +1,9 @@
 package org.eclipse.slm.ansible_service.service.app.context;
 
+import com.sun.net.httpserver.HttpServer;
+import feign.Request;
+import feign.RetryableException;
+import org.eclipse.slm.ansible_service.service.app.SilentHttpServer;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
 import org.eclipse.slm.common.credentials.exceptions.CredentialNotFoundException;
 import org.eclipse.slm.common.vault.client.VaultClient;
@@ -16,6 +20,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -145,5 +153,55 @@ class VaultSecretReaderFactoryTest {
 
         assertThat(result).containsEntry("k", null);
         assertThatThrownBy(() -> result.put("x", "y")).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    // --- JWT login: bounded timeouts, never retried
+
+    @Test
+    void jwtLoginUsesBoundedTimeouts() {
+        assertThat(VaultSecretReaderFactory.LOGIN_OPTIONS.connectTimeoutMillis()).isEqualTo(3_000);
+        assertThat(VaultSecretReaderFactory.LOGIN_OPTIONS.readTimeoutMillis()).isEqualTo(15_000);
+    }
+
+    @Test
+    void unansweredJwtLoginFailsAfterTheReadTimeoutWithoutRetry() throws Exception {
+        try (var server = new SilentHttpServer()) {
+            var start = System.nanoTime();
+            assertThatThrownBy(() -> VaultSecretReaderFactory.loginWithJwt(server.url(), "user-jwt",
+                    new Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true)))
+                    .isInstanceOf(RetryableException.class);
+            var elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+            assertThat(elapsedMillis).isBetween(900L, 5000L);
+            assertThat(server.connections()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void jwtLoginPostsTheJwtAndReturnsTheClientToken() throws Exception {
+        var bodies = new CopyOnWriteArrayList<String>();
+        var paths = new CopyOnWriteArrayList<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            paths.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            var response = ("{\"auth\":{\"client_token\":\"hvs.from-login\",\"accessor\":\"a\",\"policies\":[],"
+                    + "\"lease_duration\":60,\"renewable\":true}}").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var token = VaultSecretReaderFactory.loginWithJwt("http://127.0.0.1:" + server.getAddress().getPort(),
+                    "user-jwt");
+
+            assertThat(token).isEqualTo("hvs.from-login");
+            assertThat(paths).containsExactly("POST /v1/auth/jwt/login");
+            assertThat(bodies).singleElement().satisfies(b -> assertThat(b).contains("\"jwt\"").contains("user-jwt"));
+        } finally {
+            server.stop(0);
+        }
     }
 }

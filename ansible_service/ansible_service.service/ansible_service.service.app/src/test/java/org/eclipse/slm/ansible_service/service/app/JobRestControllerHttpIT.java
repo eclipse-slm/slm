@@ -191,4 +191,31 @@ class JobRestControllerHttpIT extends AbstractApplicationIT {
 
         assertThat(jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(ISSUER, "dave")).isEmpty();
     }
+
+    @Test
+    void createIsRejectedWith400IfTokenAccessIsRequested() throws Exception {
+        verifiedCaller("erin");
+        var body = "{\"action\":{\"repo\":\"https://git.example/r.git\",\"ref\":\"main\",\"playbook\":\"site.yml\","
+                + "\"connectionTypes\":[\"ssh\"],\"tokenAccess\":true},\"resourceId\":\"" + UUID.randomUUID() + "\"}";
+
+        mockMvc.perform(post("/jobs").with(user(ISSUER, "erin")).header("X-Slm-Service-Authorization", "Bearer svc")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("TOKEN_ACCESS_NOT_SUPPORTED"));
+
+        assertThat(jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(ISSUER, "erin")).isEmpty();
+    }
+
+    @Test
+    void invalidRequestIsRejectedWith400AndErrorCode() throws Exception {
+        verifiedCaller("frank");
+        var body = "{\"action\":{\"repo\":\"file:///etc\",\"ref\":\"main\",\"playbook\":\"site.yml\"}}";
+
+        mockMvc.perform(post("/jobs").with(user(ISSUER, "frank")).header("X-Slm-Service-Authorization", "Bearer svc")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+    }
 }

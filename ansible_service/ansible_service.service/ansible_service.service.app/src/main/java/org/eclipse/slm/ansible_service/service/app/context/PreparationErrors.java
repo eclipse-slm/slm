@@ -24,7 +24,7 @@ import java.util.function.Predicate;
 final class PreparationErrors {
 
     static final String AUTHORIZATION_FAILED_MESSAGE =
-            "Resource management rejected the job's authorization (token may have expired before execution)";
+            "Authorization for the job was rejected by a dependency (resource management or vault)";
 
     private PreparationErrors() {
     }

@@ -7,9 +7,13 @@ public enum AnsibleJobErrorCode {
     IMAGE_PULL_FAILED,
     IMAGE_NOT_ALLOWED,
     PLAYBOOK_FAILED,
+    /** {@code tokenAccess} was requested, which is not supported yet; rejected at job creation (HTTP 400). */
     TOKEN_ACCESS_NOT_SUPPORTED,
     INVALID_REQUEST,
-    /** A downstream service rejected the job's token (e.g. it expired before the job was executed). */
+    /**
+     * A dependency (resource management or Vault) rejected the caller's authorization while the job's context was
+     * resolved at job creation (HTTP 403); no job has been created.
+     */
     AUTHORIZATION_FAILED,
     /** A downstream service (resource management, Vault) was unreachable or failed with a server error. */
     DEPENDENCY_UNAVAILABLE,

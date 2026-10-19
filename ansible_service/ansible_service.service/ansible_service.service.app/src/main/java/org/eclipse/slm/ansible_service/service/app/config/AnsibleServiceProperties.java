@@ -46,6 +46,10 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
      * @param maxMemoryMb          upper bound of a request's {@code resources.memoryMb}
      * @param maxQueued            number of accepted jobs that may wait for a free execution slot; further jobs are
      *                             rejected (HTTP 503)
+     * @param maxConcurrentResolutions number of job contexts (resource management, Vault) resolved concurrently at job
+     *                             creation; further submissions are rejected right away (HTTP 503) instead of queued
+     * @param resolveTimeoutSeconds overall deadline of resolving a job's context at job creation; afterwards the
+     *                             submission is rejected (HTTP 503). Callers' read timeouts must exceed it.
      */
     public record Jobs(
             int parallelism,
@@ -60,13 +64,17 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             @DefaultValue("240") int maxTimeoutMinutes,
             @DefaultValue("4.0") double maxCpus,
             @DefaultValue("8192") long maxMemoryMb,
-            @DefaultValue("100") int maxQueued
+            @DefaultValue("100") int maxQueued,
+            @DefaultValue("16") int maxConcurrentResolutions,
+            @DefaultValue("30") int resolveTimeoutSeconds
     ) {
         // keep in sync with the @DefaultValue annotations above
         public static final int DEFAULT_MAX_TIMEOUT_MINUTES = 240;
         public static final double DEFAULT_MAX_CPUS = 4.0;
         public static final long DEFAULT_MAX_MEMORY_MB = 8192;
         public static final int DEFAULT_MAX_QUEUED = 100;
+        public static final int DEFAULT_MAX_CONCURRENT_RESOLUTIONS = 16;
+        public static final int DEFAULT_RESOLVE_TIMEOUT_SECONDS = 30;
 
         @ConstructorBinding
         public Jobs {
@@ -86,6 +94,8 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             }
             positive(maxMemoryMb, "jobs.max-memory-mb");
             positive(maxQueued, "jobs.max-queued");
+            positive(maxConcurrentResolutions, "jobs.max-concurrent-resolutions");
+            positive(resolveTimeoutSeconds, "jobs.resolve-timeout-seconds");
             if (defaultTimeoutMinutes > maxTimeoutMinutes) {
                 throw new IllegalArgumentException(PREFIX + "jobs.default-timeout-minutes must be <= jobs.max-timeout-minutes");
             }
@@ -101,12 +111,21 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             }
         }
 
-        /** Uses the default limits ({@code max-*} properties). */
+        /** Uses the default limits ({@code max-*} properties) and the default resolution limits. */
         public Jobs(int parallelism, int defaultTimeoutMinutes, String defaultImage, List<String> allowedImagePrefixes,
                     double defaultCpus, long defaultMemoryMb, int containerUid, int containerGid, String repoCacheDir) {
             this(parallelism, defaultTimeoutMinutes, defaultImage, allowedImagePrefixes, defaultCpus, defaultMemoryMb,
                     containerUid, containerGid, repoCacheDir, DEFAULT_MAX_TIMEOUT_MINUTES, DEFAULT_MAX_CPUS,
                     DEFAULT_MAX_MEMORY_MB, DEFAULT_MAX_QUEUED);
+        }
+
+        /** Uses the default resolution limits ({@code max-concurrent-resolutions}, {@code resolve-timeout-seconds}). */
+        public Jobs(int parallelism, int defaultTimeoutMinutes, String defaultImage, List<String> allowedImagePrefixes,
+                    double defaultCpus, long defaultMemoryMb, int containerUid, int containerGid, String repoCacheDir,
+                    int maxTimeoutMinutes, double maxCpus, long maxMemoryMb, int maxQueued) {
+            this(parallelism, defaultTimeoutMinutes, defaultImage, allowedImagePrefixes, defaultCpus, defaultMemoryMb,
+                    containerUid, containerGid, repoCacheDir, maxTimeoutMinutes, maxCpus, maxMemoryMb, maxQueued,
+                    DEFAULT_MAX_CONCURRENT_RESOLUTIONS, DEFAULT_RESOLVE_TIMEOUT_SECONDS);
         }
 
         /**

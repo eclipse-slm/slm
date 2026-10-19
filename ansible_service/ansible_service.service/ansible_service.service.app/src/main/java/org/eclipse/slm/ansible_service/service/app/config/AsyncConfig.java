@@ -6,6 +6,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.util.concurrent.ThreadPoolExecutor;
+
 @Configuration
 @EnableConfigurationProperties(AnsibleServiceProperties.class)
 public class AsyncConfig {
@@ -33,6 +35,17 @@ public class AsyncConfig {
         executor.setThreadNamePrefix("ansible-job-");
         executor.initialize();
         return executor;
+    }
+
+    /**
+     * Resolves the contexts of new jobs (resource management, Vault) while their creation request is open:
+     * {@code jobs.max-concurrent-resolutions} at a time, nothing is queued; further submissions are rejected with a
+     * {@link java.util.concurrent.RejectedExecutionException} (HTTP 503). Shut down with interrupts: a pending
+     * resolution is useless once the service stops.
+     */
+    @Bean(name = "ansibleResolveExecutor", destroyMethod = "shutdownNow")
+    public ThreadPoolExecutor ansibleResolveExecutor(AnsibleServiceProperties properties) {
+        return new BoundedResolveExecutor(properties.requireJobs().maxConcurrentResolutions(), "ansible-resolve-");
     }
 
     /**

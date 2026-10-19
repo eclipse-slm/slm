@@ -6,6 +6,7 @@ import org.eclipse.slm.ansible_service.api.AnsibleJobsRestApi;
 import org.eclipse.slm.ansible_service.api.AnsibleJobsRestApiConfig;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobCreateRequest;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobDTO;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobEventDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobEntity;
@@ -45,7 +46,7 @@ import java.util.stream.Collectors;
  * is not visible whether a job id exists. Requests that are not authenticated with a JWT get 403.
  *
  * <p>Errors with a body are thrown as {@link ErrorResponseException} and written as {@code application/problem+json}
- * by {@link JobRestExceptionHandler}: 400 (invalid request), 409 (cancel not possible) and 503 (queue full, with
+ * by {@link JobRestExceptionHandler}: 400 (invalid request, with {@code errorCode} INVALID_REQUEST), 409 (cancel not possible) and 503 (queue full, with
  * {@code Retry-After}). A {@link JobRejectedException} (the job's context could not be resolved when the job was
  * created; no job is stored) is mapped by its error code, see {@link JobRestExceptionHandler#httpStatus}.
  */
@@ -99,7 +100,10 @@ public class JobRestController implements AnsibleJobsRestApi {
             throw problem;
         } catch (IllegalArgumentException e) {
             // messages of JobService.validate / RepoFetcher.validateRepoUrl never echo user-supplied values
-            throw problem(HttpStatus.BAD_REQUEST, e.getMessage());
+            var problem = problem(HttpStatus.BAD_REQUEST, e.getMessage());
+            problem.getBody().setProperty(JobRestExceptionHandler.ERROR_CODE_PROPERTY,
+                    AnsibleJobErrorCode.INVALID_REQUEST.name());
+            throw problem;
         }
     }
 

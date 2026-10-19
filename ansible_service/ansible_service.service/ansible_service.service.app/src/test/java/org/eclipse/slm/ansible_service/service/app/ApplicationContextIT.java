@@ -12,6 +12,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.concurrent.ThreadPoolExecutor;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -34,6 +36,8 @@ class ApplicationContextIT extends AbstractApplicationIT {
         assertThat(context.getBean(WebSecurityConfig.class)).isNotNull();
         assertThat(context.getBean("ansibleJobExecutor", TaskExecutor.class)).isNotNull();
         assertThat(context.getBean("ansibleResumeExecutor", TaskExecutor.class)).isNotNull();
+        assertThat(context.getBean("ansibleResolveExecutor", ThreadPoolExecutor.class).getMaximumPoolSize())
+                .isEqualTo(16);
     }
 
     @Test
@@ -41,6 +45,8 @@ class ApplicationContextIT extends AbstractApplicationIT {
         var properties = context.getBean(AnsibleServiceProperties.class);
         assertThat(properties.jobs().parallelism()).isEqualTo(2);
         assertThat(properties.jobs().maxQueued()).isEqualTo(100);
+        assertThat(properties.jobs().maxConcurrentResolutions()).isEqualTo(16);
+        assertThat(properties.jobs().resolveTimeoutSeconds()).isEqualTo(30);
         assertThat(properties.jobs().allowedImagePrefixes())
                 .containsExactly("quay.io/ansible/awx-ee", "ghcr.io/eclipse-slm/");
         assertThat(properties.security().allowedCallers()).hasSize(2);

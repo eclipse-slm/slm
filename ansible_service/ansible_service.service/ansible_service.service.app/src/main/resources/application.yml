@@ -164,6 +164,10 @@ ansible-service:
     max-cpus: 4.0
     max-memory-mb: 8192
     max-queued: 100
+    # Job contexts (resource management, Vault) resolved concurrently at job creation; more submissions get 503
+    max-concurrent-resolutions: 16
+    # Deadline of resolving a job's context at job creation (503 afterwards); callers' read timeouts must exceed it
+    resolve-timeout-seconds: 30
     # Maximum duration of an SSE log stream (GET /jobs/{id}/logs/stream)
     log-stream-timeout: PT6H
     # Exact repositories or namespace prefixes ending with "/". Empty = only default-image allowed.

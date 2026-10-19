@@ -13,17 +13,26 @@ import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetHost;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +49,8 @@ class JobServiceTest {
     OutboxEntryRepository outbox = mock(OutboxEntryRepository.class);
     JobRunner runner = mock(JobRunner.class);
     TaskExecutor executor = mock(TaskExecutor.class);
+    /** Executor of the context resolution ({@code ansibleResolveExecutor}). */
+    ExecutorService resolveExecutor = Executors.newCachedThreadPool();
 
     AnsibleServiceProperties props = new AnsibleServiceProperties(
             new AnsibleServiceProperties.Jobs(2, 20, "default-ee:1", List.of("default-ee", "ghcr.io/eclipse-slm/"),
@@ -57,9 +68,19 @@ class JobServiceTest {
     List<JobIdentity> lookupIdentities = new ArrayList<>();
     List<JobIdentity> vaultIdentities = new ArrayList<>();
 
-    JobService service = new JobService(jobs, outbox, runner, executor, props, tx, resolver,
-            identity -> { lookupIdentities.add(identity); return req -> targetsLookup.apply(req); },
-            identity -> { vaultIdentities.add(identity); return vault; }, preparedContexts);
+    JobService service = service(executor, resolveExecutor, props);
+
+    private JobService service(TaskExecutor jobExecutor, ExecutorService resolveExecutor,
+                               AnsibleServiceProperties properties) {
+        return new JobService(jobs, outbox, runner, jobExecutor, resolveExecutor, properties, tx, resolver,
+                identity -> { lookupIdentities.add(identity); return req -> targetsLookup.apply(req); },
+                identity -> { vaultIdentities.add(identity); return vault; }, preparedContexts);
+    }
+
+    @AfterEach
+    void stopResolveExecutor() {
+        resolveExecutor.shutdownNow();
+    }
 
     {
         when(jobs.save(any())).thenAnswer(inv -> { savedInTransaction.add(tx.active); return inv.getArgument(0); });
@@ -457,13 +478,16 @@ class JobServiceTest {
     }
 
     @Test
-    void illegalArgumentOfResolverIsInvalidRequest() {
-        doThrow(new IllegalArgumentException("bad ref")).when(resolver).resolve(any(), any(), any(), anyBoolean());
+    void strayIllegalArgumentOfResolverIsInternalErrorWithoutMessage() {
+        // e.g. thrown deep inside Feign, Vault or Jackson: neither a problem of the request nor a safe message
+        doThrow(new IllegalArgumentException("Bearer secret-token")).when(resolver)
+                .resolve(any(), any(), any(), anyBoolean());
 
         assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
                 .isInstanceOfSatisfying(JobRejectedException.class, e -> {
-                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST);
-                    assertThat(e.getMessage()).isEqualTo("bad ref");
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR);
+                    assertThat(e.getMessage()).isEqualTo("Unexpected error (IllegalArgumentException)");
+                    assertThat(e.getCause()).isNull();
                 });
         assertNothingCreated();
     }
@@ -516,5 +540,211 @@ class JobServiceTest {
         service.create(request("https://git/r.git", "install.yml"), identity);
 
         assertThat(seen).containsExactly(true);
+    }
+
+    // --- token access
+
+    private static AnsibleJobCreateRequest tokenAccessRequest(UUID resourceId) {
+        return new AnsibleJobCreateRequest(new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null,
+                Set.of("ssh"), List.of(new NamedSecretRef("demo", "registries", "demo")), null, true, null, null),
+                resourceId, "svc", Map.of(), Map.of(), null);
+    }
+
+    @Test
+    void tokenAccessIsRejectedBeforeAnyResolution() {
+        targetsLookup = req -> { throw new AssertionError("resource management must not be called"); };
+
+        assertThatThrownBy(() -> service.create(tokenAccessRequest(UUID.randomUUID()), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.TOKEN_ACCESS_NOT_SUPPORTED);
+                    assertThat(e.getMessage()).isEqualTo("tokenAccess is not supported yet");
+                    assertThat(e.getCause()).isNull();
+                });
+        verifyNoInteractions(resolver, vault);
+        assertThat(lookupIdentities).isEmpty();
+        assertThat(vaultIdentities).isEmpty();
+        assertNothingCreated();
+    }
+
+    @Test
+    void tokenAccessIsRejectedEvenIfTheRestOfTheRequestIsInvalid() {
+        var action = new AnsibleActionDTO("file:///etc", "main", "install.yml", null, Set.of(), List.of(), null, true,
+                null, null);
+
+        assertThatThrownBy(() -> service.create(request(action), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> assertThat(e.getErrorCode())
+                        .isEqualTo(AnsibleJobErrorCode.TOKEN_ACCESS_NOT_SUPPORTED));
+        verifyNoInteractions(resolver, vault);
+    }
+
+    // --- bounded, time-boxed context resolution
+
+    private static AnsibleServiceProperties resolveProps(int maxConcurrentResolutions, int resolveTimeoutSeconds) {
+        return new AnsibleServiceProperties(new AnsibleServiceProperties.Jobs(2, 20, "default-ee:1",
+                List.of("default-ee"), 1.0, 1024, 1000, 0, "/tmp/cache", 240, 4.0, 8192, 100,
+                maxConcurrentResolutions, resolveTimeoutSeconds), null, null);
+    }
+
+    @Test
+    void contextIsResolvedOnTheResolveExecutor() {
+        var resolvingThread = new AtomicReference<Thread>();
+        doAnswer(inv -> { resolvingThread.set(Thread.currentThread()); return inv.callRealMethod(); })
+                .when(resolver).resolve(any(), any(), any(), anyBoolean());
+
+        service.create(request("https://git/r.git", "install.yml"), identity);
+
+        assertThat(resolvingThread.get()).isNotNull().isNotSameAs(Thread.currentThread());
+    }
+
+    @Test
+    void resolutionTimeoutCancelsTheResolutionAndCreatesNoJob() throws Exception {
+        var started = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        doAnswer(inv -> {
+            started.countDown();
+            try {
+                new CountDownLatch(1).await(); // hangs like an unanswered HTTP call
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return null;
+        }).when(resolver).resolve(any(), any(), any(), anyBoolean());
+        var timeBoxed = service(executor, resolveExecutor, resolveProps(16, 1));
+
+        var start = System.nanoTime();
+        assertThatThrownBy(() -> timeBoxed.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+                    assertThat(e.getMessage()).isEqualTo("Resolving the job context timed out");
+                    assertThat(e.getCause()).isNull();
+                });
+        var elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+        assertThat(started.await(0, TimeUnit.SECONDS)).isTrue();
+        assertThat(elapsedMillis).isBetween(900L, 5000L);
+        assertThat(interrupted.await(5, TimeUnit.SECONDS)).as("resolution interrupted").isTrue();
+        assertNothingCreated();
+    }
+
+    @Test
+    void saturatedResolveExecutorRejectsWithoutResolving() {
+        var saturated = mock(ExecutorService.class);
+        when(saturated.submit(any(java.util.concurrent.Callable.class)))
+                .thenThrow(new RejectedExecutionException("saturated"));
+        var bounded = service(executor, saturated, props);
+
+        assertThatThrownBy(() -> bounded.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+                    assertThat(e.getMessage()).isEqualTo("Too many concurrent job submissions");
+                    assertThat(e.getCause()).isNull();
+                });
+        verifyNoInteractions(resolver, vault);
+        assertNothingCreated();
+    }
+
+    @Test
+    void fullJobQueueIsRejectedBeforeResolving() throws Exception {
+        var jobExecutor = new ThreadPoolTaskExecutor();
+        jobExecutor.setCorePoolSize(1);
+        jobExecutor.setMaxPoolSize(1);
+        jobExecutor.setQueueCapacity(1);
+        jobExecutor.initialize();
+        var release = new CountDownLatch(1);
+        var running = new CountDownLatch(1);
+        try {
+            jobExecutor.execute(() -> { running.countDown(); awaitQuietly(release); });
+            assertThat(running.await(5, TimeUnit.SECONDS)).isTrue();
+            jobExecutor.execute(() -> awaitQuietly(release)); // queue full now
+            var preChecked = service(jobExecutor, resolveExecutor, props);
+
+            assertThatThrownBy(() -> preChecked.create(request("https://git/r.git", "install.yml"), identity))
+                    .isInstanceOfSatisfying(JobQueueFullException.class, e -> assertThat(e.getJobId()).isNull());
+            verifyNoInteractions(resolver, vault);
+            assertThat(lookupIdentities).isEmpty();
+            verify(jobs, never()).save(any());
+            verifyNoInteractions(outbox, runner);
+            assertThat(preparedContexts.size()).isZero();
+        } finally {
+            release.countDown();
+            jobExecutor.shutdown();
+        }
+    }
+
+    @Test
+    void jobQueueWithRemainingCapacityIsAccepted() {
+        var jobExecutor = new ThreadPoolTaskExecutor();
+        jobExecutor.setCorePoolSize(1);
+        jobExecutor.setMaxPoolSize(1);
+        jobExecutor.setQueueCapacity(1);
+        jobExecutor.initialize();
+        try {
+            var job = service(jobExecutor, resolveExecutor, props).create(request("https://git/r.git", "install.yml"),
+                    identity);
+            assertThat(job.getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
+        } finally {
+            jobExecutor.shutdown();
+        }
+    }
+
+    @Test
+    void preparationErrorOnTheResolveThreadKeepsItsErrorCode() {
+        var resolvingThread = new AtomicReference<Thread>();
+        doAnswer(inv -> {
+            resolvingThread.set(Thread.currentThread());
+            throw new JobPreparationException(AnsibleJobErrorCode.SECRET_ACCESS_DENIED, "Access denied");
+        }).when(resolver).resolve(any(), any(), any(), anyBoolean());
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED);
+                    assertThat(e.getMessage()).isEqualTo("Access denied");
+                    assertThat(e.getCause()).isNull();
+                });
+        assertThat(resolvingThread.get()).isNotSameAs(Thread.currentThread());
+        assertNothingCreated();
+    }
+
+    @Test
+    void interruptedCallerCancelsTheResolution() throws Exception {
+        var started = new CountDownLatch(1);
+        var cancelled = new AtomicBoolean();
+        doAnswer(inv -> {
+            started.countDown();
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException e) {
+                cancelled.set(true);
+            }
+            return null;
+        }).when(resolver).resolve(any(), any(), any(), anyBoolean());
+        var failure = new AtomicReference<Throwable>();
+        var caller = new Thread(() -> {
+            try {
+                service.create(request("https://git/r.git", "install.yml"), identity);
+            } catch (Throwable t) {
+                failure.set(t);
+            }
+        });
+
+        caller.start();
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+        caller.interrupt();
+        caller.join(5000);
+
+        assertThat(failure.get()).isInstanceOfSatisfying(JobRejectedException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INTERNAL_ERROR));
+        resolveExecutor.shutdown();
+        assertThat(resolveExecutor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(cancelled).isTrue();
+        assertNothingCreated();
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

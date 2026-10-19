@@ -22,6 +22,7 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.file.Path;
+import java.util.concurrent.ExecutorService;
 
 @Configuration
 public class JobBeans {
@@ -45,10 +46,12 @@ public class JobBeans {
     /** Resolves job contexts with the caller's identity: resource management and Vault are called with its token. */
     @Bean
     JobService jobService(AnsibleJobRepository jobs, OutboxEntryRepository outbox, JobRunner runner,
-                          @Qualifier("ansibleJobExecutor") TaskExecutor executor, AnsibleServiceProperties properties,
+                          @Qualifier("ansibleJobExecutor") TaskExecutor executor,
+                          @Qualifier("ansibleResolveExecutor") ExecutorService resolveExecutor,
+                          AnsibleServiceProperties properties,
                           TransactionOperations transactions, ExecutionTargetsClientFactory targetsClientFactory,
                           VaultSecretReaderFactory vaultSecretReaderFactory, PreparedContexts preparedContexts) {
-        return new JobService(jobs, outbox, runner, executor, properties, transactions,
+        return new JobService(jobs, outbox, runner, executor, resolveExecutor, properties, transactions,
                 new JobContextResolver(properties.requireSecurity().systemJobSecretEngines()),
                 identity -> request -> targetsClientFactory.create(identity.bearerToken()).resolve(request),
                 vaultSecretReaderFactory::create, preparedContexts);
