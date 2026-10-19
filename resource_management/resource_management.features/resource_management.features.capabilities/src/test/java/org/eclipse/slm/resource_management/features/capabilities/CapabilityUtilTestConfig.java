@@ -5,7 +5,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityType;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.*;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 
 import java.util.Arrays;
 import java.util.List;
@@ -20,7 +20,7 @@ public class CapabilityUtilTestConfig {
             CapabilityType.SETUP,
             CapabilityType.DEPLOY
     );
-    private static AwxAction awxCapabilityAction = new AwxAction(
+    private static AnsibleAction awxCapabilityAction = new AnsibleAction(
             "repo",
             "branch",
             "playbook"

@@ -18,7 +18,7 @@ import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiH
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,8 +59,8 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions implements 
     ) {
         var clusterJob = new ClusterJob(multiHostCapabilityService);
 
-        AwxAction uninstallAction =
-                (AwxAction) multiHostCapabilityService.getCapability().getActions().get(ActionType.UNINSTALL);
+        AnsibleAction uninstallAction =
+                (AnsibleAction) multiHostCapabilityService.getCapability().getActions().get(ActionType.UNINSTALL);
 
         Map<String, Object> extraVarsMap = new HashMap<>();
         extraVarsMap.put("resource_id",multiHostCapabilityService.getId().toString());
@@ -71,8 +71,8 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions implements 
 
         var jobId = awxJobExecutor.executeJob(
                 new AwxCredential(jwtAuthenticationToken),
-                uninstallAction.getAwxRepo(),
-                uninstallAction.getAwxBranch(),
+                uninstallAction.getRepo(),
+                uninstallAction.getRef(),
                 uninstallAction.getPlaybook(),
                 extraVars
         );

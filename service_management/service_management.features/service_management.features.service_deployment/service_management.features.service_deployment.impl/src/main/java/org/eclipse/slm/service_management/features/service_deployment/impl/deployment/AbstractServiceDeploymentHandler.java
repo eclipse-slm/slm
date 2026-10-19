@@ -5,7 +5,7 @@ import org.eclipse.slm.awx.client.observer.*;
 import org.eclipse.slm.awx.model.ExtraVars;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHosterFilter;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
@@ -33,12 +33,12 @@ public class AbstractServiceDeploymentHandler {
         this.awxJobExecutor = awxJobExecutor;
     }
 
-    protected AwxAction getAwxDeployCapabilityAction(ActionType actionType, Capability capability) {
+    protected AnsibleAction getAwxDeployCapabilityAction(ActionType actionType, Capability capability) {
         if (capability.getActions().containsKey(actionType)) {
             var capabilityAction = capability.getActions().get(actionType);
 
-            if (capabilityAction instanceof AwxAction) {
-                var awxCapabilityAction = (AwxAction) capabilityAction;
+            if (capabilityAction instanceof AnsibleAction) {
+                var awxCapabilityAction = (AnsibleAction) capabilityAction;
                 return awxCapabilityAction;
             }
             else {
@@ -51,7 +51,7 @@ public class AbstractServiceDeploymentHandler {
         }
     }
 
-    protected AwxJobObserver runAwxCapabilityAction(AwxAction awxCapabilityAction,
+    protected AwxJobObserver runAwxCapabilityAction(AnsibleAction awxCapabilityAction,
                                                     JwtAuthenticationToken jwtAuthenticationToken,
                                                     ExtraVars extraVars,
                                                     JobGoal jobGoal,
@@ -60,7 +60,7 @@ public class AbstractServiceDeploymentHandler {
         var jobTarget = JobTarget.SERVICE;
         var awxJobId = awxJobExecutor.executeJob(
                 new AwxCredential(jwtAuthenticationToken),
-                awxCapabilityAction.getAwxRepo(), awxCapabilityAction.getAwxBranch(), awxCapabilityAction.getPlaybook(),
+                awxCapabilityAction.getRepo(), awxCapabilityAction.getRef(), awxCapabilityAction.getPlaybook(),
                 extraVars);
         var awxJobObserver = awxJobObserverInitializer.initNewObserver(awxJobId, jobTarget, jobGoal, listner);
 

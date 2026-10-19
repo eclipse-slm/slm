@@ -74,8 +74,8 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceInstance.getCapabilityServiceId());
 
         var awxCapabilityAction = this.getAwxDeployCapabilityAction(ActionType.UNDEPLOY, serviceHoster.getCapabilityService().getCapability());
-        var awxGitRepoOfProject = awxCapabilityAction.getAwxRepo();
-        var awxGitBranchOfProject = awxCapabilityAction.getAwxBranch();
+        var awxGitRepoOfProject = awxCapabilityAction.getRepo();
+        var awxGitBranchOfProject = awxCapabilityAction.getRef();
         var awxPlaybook = awxCapabilityAction.getPlaybook();
 
         Map<String, Object> extraVarsMap = new HashMap<>() {{

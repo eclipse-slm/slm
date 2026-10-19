@@ -3,7 +3,7 @@ package org.eclipse.slm.resource_management.features.capabilities.dto
 import com.fasterxml.jackson.annotation.JsonTypeName
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.Action
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction
 import java.util.*
 import java.util.function.Consumer
 
@@ -12,16 +12,16 @@ open class BaseConfigurationCapabilityDTOApi(id: UUID? = null) : CapabilityDTOAp
 
     fun setActions(
         repo: String,
-        branch: String,
+        ref: String,
         actionTypes: List<ActionType>
     ) {
         val actions = HashMap<ActionType, Action>()
 
         actionTypes.forEach(
             Consumer { t: ActionType ->
-                actions[t] = AwxAction(
+                actions[t] = AnsibleAction(
                     repo,
-                    branch,
+                    ref,
                     t.name + ".yml"
                 )
             }

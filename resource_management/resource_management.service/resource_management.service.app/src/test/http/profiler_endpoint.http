@@ -24,10 +24,10 @@ Content-Type: application/json
 {
   "name": "ansible-facts",
   "action": {
-    "actionClass": "AwxAction",
+    "actionClass": "AnsibleAction",
     "actionType": "RUN",
-    "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-    "awxBranch": "main",
+    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+    "ref": "main",
     "playbook": "install.yml"
   }
 }

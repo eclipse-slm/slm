@@ -9,6 +9,8 @@ import org.eclipse.slm.awx.model.ExtraVars;
 import org.eclipse.slm.awx.model.JobTemplate;
 import org.eclipse.slm.awx.model.Survey;
 import org.eclipse.slm.awx.model.SurveyItem;
+import org.eclipse.slm.awx.model.SurveyItemType;
+import org.eclipse.slm.resource_management.common.actions.ActionParameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,30 +45,18 @@ public class ProfilerService implements IAwxJobObserverListener {
     }
 
     public Profiler createProfiler(Profiler profiler) {
-        if(isProfilerActionAwxAction(profiler)) {
-            AwxAction awxProfilerAction = (AwxAction) profiler.getAction();
+        if(isProfilerActionAnsibleAction(profiler)) {
+            AnsibleAction awxProfilerAction = (AnsibleAction) profiler.getAction();
             try {
                 var jobTemplateCredentialNames = List.of("Consul", "HashiCorp Vault");
-                JobTemplate jobTemplate;
-                if(!awxProfilerAction.getUsername().equals("") && !awxProfilerAction.getPassword().equals("")) {
-                    jobTemplate = awxClient.createJobTemplateAddExecuteRoleToDefaultTeamAddScmCredential(
-                            awxProfilerAction.getAwxRepo(),
-                            awxProfilerAction.getAwxBranch(),
-                            awxProfilerAction.getPlaybook(),
-                            awxProfilerAction.getUsername(),
-                            awxProfilerAction.getPassword(),
-                            jobTemplateCredentialNames,
-                            defaultExecutionEnvironment);
-                } else {
-                    jobTemplate = awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(
-                            awxProfilerAction.getAwxRepo(),
-                            awxProfilerAction.getAwxBranch(),
-                            awxProfilerAction.getPlaybook(),
-                            jobTemplateCredentialNames,
-                            defaultExecutionEnvironment);
-                }
+                JobTemplate jobTemplate = awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(
+                        awxProfilerAction.getRepo(),
+                        awxProfilerAction.getRef(),
+                        awxProfilerAction.getPlaybook(),
+                        jobTemplateCredentialNames,
+                        defaultExecutionEnvironment);
 
-                List<SurveyItem> params = awxProfilerAction.getParameter();
+                List<SurveyItem> params = toSurveyItems(awxProfilerAction.getParameter());
                 if(params != null) {
                     awxClient.createSurvey(
                             jobTemplate.getId(),
@@ -79,7 +69,7 @@ public class ProfilerService implements IAwxJobObserverListener {
                     awxClient.enableSurvey(jobTemplate.getId());
                 }
             } catch (AwxProjectUpdateFailedException | SSLException | JsonProcessingException e) {
-                LOG.error("Failed to clone AWX Project from " + awxProfilerAction.getAwxRepo() + " - " + awxProfilerAction.getAwxBranch());
+                LOG.error("Failed to clone AWX Project from " + awxProfilerAction.getRepo() + " - " + awxProfilerAction.getRef());
             }
         }
 
@@ -110,13 +100,13 @@ public class ProfilerService implements IAwxJobObserverListener {
 
         Profiler profiler = optionalProfiler.get();
 
-        if(isProfilerActionAwxAction(profiler)) {
-            AwxAction action = (AwxAction) profiler.getAction();
+        if(isProfilerActionAnsibleAction(profiler)) {
+            AnsibleAction action = (AnsibleAction) profiler.getAction();
 
             int awxJobId = awxJobExecutor.executeJob(
                     new AwxCredential(jwtAuthenticationToken),
-                    action.getAwxRepo(),
-                    action.getAwxBranch(),
+                    action.getRepo(),
+                    action.getRef(),
                     action.getPlaybook(),
                     new ExtraVars(new HashMap<>())
             );
@@ -131,25 +121,37 @@ public class ProfilerService implements IAwxJobObserverListener {
 
         Profiler profiler = optionalProfiler.get();
 
-        if (profiler.getAction().getActionClass().equals(AwxAction.class.getSimpleName())) {
-            AwxAction awxCapabilityAction = (AwxAction) profiler.getAction();
+        if (profiler.getAction() instanceof AnsibleAction) {
+            AnsibleAction awxCapabilityAction = (AnsibleAction) profiler.getAction();
             awxClient.deleteJobTemplate(
-                    awxCapabilityAction.getAwxRepo(),
-                    awxCapabilityAction.getAwxBranch(),
+                    awxCapabilityAction.getRepo(),
+                    awxCapabilityAction.getRef(),
                     awxCapabilityAction.getPlaybook()
             );
 
             awxClient.deleteProject(
-                    awxCapabilityAction.getAwxRepo(),
-                    awxCapabilityAction.getAwxBranch()
+                    awxCapabilityAction.getRepo(),
+                    awxCapabilityAction.getRef()
             );
         }
 
         profilerJpaRepository.deleteById(profilerId);
     }
 
-    private Boolean isProfilerActionAwxAction(Profiler profiler) {
-        return profiler.getAction().getActionClass().equals(AwxAction.class.getSimpleName());
+    private Boolean isProfilerActionAnsibleAction(Profiler profiler) {
+        return profiler.getAction() instanceof AnsibleAction;
+    }
+
+    // Temporary bridge until the AWX registration is removed (plan 2, task 6).
+    private static List<SurveyItem> toSurveyItems(List<ActionParameter> parameters) {
+        if (parameters == null) {
+            return null;
+        }
+        return parameters.stream()
+                .map(p -> new SurveyItem(SurveyItemType.valueOf(p.getType().name()), p.getQuestionName(),
+                        p.getQuestionDescription(), p.getVariable(), p.getChoices(), p.getMin(), p.getMax(),
+                        p.getRequired(), p.getDefault()))
+                .toList();
     }
 
     @Override

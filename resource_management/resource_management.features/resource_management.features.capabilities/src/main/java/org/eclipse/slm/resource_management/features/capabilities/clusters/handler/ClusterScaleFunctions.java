@@ -19,7 +19,7 @@ import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessMana
 import org.eclipse.slm.resource_management.features.capabilities.clusters.*;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,7 +73,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions implements I
         }
 
         MultiHostCapabilityService service = serviceOptional.get();
-        AwxAction scaleUpAction = (AwxAction) service.getCapability().getActions().get(ActionType.SCALE_UP);
+        AnsibleAction scaleUpAction = (AnsibleAction) service.getCapability().getActions().get(ActionType.SCALE_UP);
         Optional<ClusterMemberType> clusterMemberTypeOptional = service.getCapability().getClusterMemberTypes()
                 .stream()
                 .findFirst();
@@ -101,7 +101,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions implements I
 
         int jobId = awxJobExecutor.executeJob(
                 new AwxCredential(jwtAuthenticationToken),
-                scaleUpAction.getAwxRepo(), scaleUpAction.getAwxBranch(), scaleUpAction.getPlaybook(),
+                scaleUpAction.getRepo(), scaleUpAction.getRef(), scaleUpAction.getPlaybook(),
                 extraVars
         );
         var awxJobObserver =this.awxJobObserverInitializer.initNewObserver(
@@ -136,7 +136,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions implements I
             return -1;
 
         MultiHostCapabilityService service = serviceOptional.get();
-        AwxAction scaleDownAction = (AwxAction) service.getCapability().getActions().get(ActionType.SCALE_DOWN);
+        AnsibleAction scaleDownAction = (AnsibleAction) service.getCapability().getActions().get(ActionType.SCALE_DOWN);
 
         var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
         var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, accessToken);
@@ -154,7 +154,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions implements I
 
         int jobId = awxJobExecutor.executeJob(
                 new AwxCredential(jwtAuthenticationToken),
-                scaleDownAction.getAwxRepo(), scaleDownAction.getAwxBranch(), scaleDownAction.getPlaybook(),
+                scaleDownAction.getRepo(), scaleDownAction.getRef(), scaleDownAction.getPlaybook(),
                 extraVars
         );
 

@@ -11,7 +11,7 @@ import org.eclipse.slm.resource_management.features.capabilities.exceptions.Capa
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,7 +78,7 @@ public class CapabilityJobExecutor implements IAwxJobObserverListener {
         }
 
         var capabilityInstallAction = capability.getActions().get(ActionType.INSTALL);
-        if (!(capabilityInstallAction instanceof AwxAction awxInstallCapabilityAction)) {
+        if (!(capabilityInstallAction instanceof AnsibleAction awxInstallCapabilityAction)) {
             throw new CapabilityJobRuntimeException(capability.getId(), "Capability action type [type='" + capabilityInstallAction.getClass() + "'] " +
                     "not implemented");
         }
@@ -101,7 +101,7 @@ public class CapabilityJobExecutor implements IAwxJobObserverListener {
 
             int awxJobId = awxJobExecutor.executeJob(
                     awxCredential,
-                    awxInstallCapabilityAction.getAwxRepo(), awxInstallCapabilityAction.getAwxBranch(), awxInstallCapabilityAction.getPlaybook(),
+                    awxInstallCapabilityAction.getRepo(), awxInstallCapabilityAction.getRef(), awxInstallCapabilityAction.getPlaybook(),
                     new ExtraVars(extraVars)
             );
             var awxJobObserver = this.awxJobObserverInitializer.initNewObserver(
@@ -137,7 +137,7 @@ public class CapabilityJobExecutor implements IAwxJobObserverListener {
 
         try {
             var awxCredential = new AwxCredential(jwtAuthenticationToken);
-            var uninstallAction = (AwxAction) capability.getActions().get(ActionType.UNINSTALL);
+            var uninstallAction = (AnsibleAction) capability.getActions().get(ActionType.UNINSTALL);
             Map<String, Object> extraVars = new HashMap<>();
             extraVars.put("keycloak_token", KeycloakTokenUtil.getToken(jwtAuthenticationToken));
             extraVars.put("resource_id", resourceId.toString());
@@ -146,7 +146,7 @@ public class CapabilityJobExecutor implements IAwxJobObserverListener {
 
             int awxJobId = awxJobExecutor.executeJob(
                     awxCredential,
-                    uninstallAction.getAwxRepo(), uninstallAction.getAwxBranch(), uninstallAction.getPlaybook(),
+                    uninstallAction.getRepo(), uninstallAction.getRef(), uninstallAction.getPlaybook(),
                     new ExtraVars(extraVars)
             );
 

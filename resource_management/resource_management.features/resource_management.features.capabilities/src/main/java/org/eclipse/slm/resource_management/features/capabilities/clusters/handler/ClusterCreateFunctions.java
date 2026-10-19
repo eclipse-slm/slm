@@ -28,7 +28,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameter;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterRequiredType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,7 +78,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
         }
 
         var capability = multiHostCapabilityService.getCapability();
-        var capabilityAction = (AwxAction) capability.getActions().get(ActionType.INSTALL);
+        var capabilityAction = (AnsibleAction) capability.getActions().get(ActionType.INSTALL);
 
         var extraVarsMap = new HashMap<String, Object>();
         String resourceId = multiHostCapabilityService.getId().toString();
@@ -90,8 +90,8 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
 
         var awxJobId = awxJobExecutor.executeJob(
                 new AwxCredential(jwtAuthenticationToken),
-                capabilityAction.getAwxRepo(),
-                capabilityAction.getAwxBranch(),
+                capabilityAction.getRepo(),
+                capabilityAction.getRef(),
                 capabilityAction.getPlaybook(),
                 extraVars
         );

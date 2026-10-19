@@ -10,7 +10,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.actions.A
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterRequiredType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterValueType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,13 +35,13 @@ public class SingleHostCapabilitiesConsulClientTestData {
         var deploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-dummy";
         var deploymentCapabilityBranch = "main";
         testSingleHostDeploymentCapability.getActions()
-                .put(ActionType.INSTALL, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
+                .put(ActionType.INSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
         testSingleHostDeploymentCapability.getActions()
-                .put(ActionType.UNINSTALL, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "uninstall.yml"));
+                .put(ActionType.UNINSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "uninstall.yml"));
         testSingleHostDeploymentCapability.getActions()
-                .put(ActionType.DEPLOY, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "deploy.yml"));
+                .put(ActionType.DEPLOY, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "deploy.yml"));
         testSingleHostDeploymentCapability.getActions()
-                .put(ActionType.UNDEPLOY, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "undeploy.yml"));
+                .put(ActionType.UNDEPLOY, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "undeploy.yml"));
 
     List<ActionConfigParameter> configParamters = Arrays.asList(
             new ActionConfigParameter("username", "Username", "",

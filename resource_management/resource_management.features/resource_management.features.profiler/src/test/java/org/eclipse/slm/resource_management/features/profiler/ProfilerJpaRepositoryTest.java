@@ -51,7 +51,7 @@ public class ProfilerJpaRepositoryTest {
     public class CrudTests {
         UUID testProfilerId = null;
         Profiler testProfiler = null;
-        AwxAction testAction = new AwxAction(
+        AnsibleAction testAction = new AnsibleAction(
                 "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
                 "main",
                 "install.yml"

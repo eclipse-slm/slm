@@ -10,38 +10,38 @@
     ],
     "actions": {
       "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "INSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "install.yml"
       },
       "UNINSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNINSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UNINSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "uninstall.yml"
       },
       "DEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "DEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "DEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "deploy.yml"
       },
       "UNDEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UNDEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "undeploy.yml"
       },
       "UPDATE": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UPDATE",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "deploy.yml"
       }
     },
@@ -49,18 +49,7 @@
       "DOCKER_CONTAINER",
       "DOCKER_COMPOSE"
     ],
-    "clusterMemberTypes": [],
-    "executionEnvironment": {
-      "image": "ghcr.io/eclipse-slm/awx-ee-slm-default:1.5.0-SNAPSHOT",
-      "pull": "",
-      "description": "TEST TEST TEST",
-      "registryCredential": {
-        "description": "TEST TEST TEST",
-        "authenticationURL": "quary.io",
-        "username": "username-test",
-        "password": "password-test"
-      }
-    }
+    "clusterMemberTypes": []
   },
   {
     "id": "b5cc76b3-c3cf-4df2-94ec-622245de34d1",
@@ -73,31 +62,31 @@
     ],
     "actions": {
       "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "INSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "install.yml"
       },
       "UNINSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNINSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UNINSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "uninstall.yml"
       },
       "DEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "DEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "DEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "deploy.yml"
       },
       "UNDEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UNDEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "undeploy.yml"
       }
     },
@@ -119,45 +108,45 @@
     ],
     "actions": {
       "DEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "DEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "DEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "deploy.yml"
       },
       "UNINSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNINSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UNINSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "uninstall.yml"
       },
       "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "INSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "install.yml"
       },
       "UNDEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UNDEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "undeploy.yml"
       },
       "SCALE_UP": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "SCALE_UP",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "SCALE_UP",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "scaleup.yml"
       },
       "SCALE_DOWN": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "SCALE_DOWN",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "SCALE_DOWN",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "scaledown.yml"
       }
     },
@@ -191,45 +180,45 @@
     ],
     "actions": {
       "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "INSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "install.yml"
       },
       "UNINSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNINSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UNINSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "uninstall.yml"
       },
       "DEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "DEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "DEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "deploy.yml"
       },
       "UNDEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "UNDEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "undeploy.yml"
       },
       "SCALE_UP": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "SCALE_UP",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "SCALE_UP",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "scaleup.yml"
       },
       "SCALE_DOWN": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "SCALE_DOWN",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "SCALE_DOWN",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
         "playbook": "scaledown.yml"
       }
     },
