@@ -143,6 +143,33 @@ public class SingleHostCapabilitiesConsulClientTest {
 
     @Nested
     @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @Order(25)
+    class MergeCapabilityServiceMeta {
+        @Test
+        @Order(10)
+        void shouldMergeMetaAndKeepReservedKeys() {
+            // Arrange
+            var nodeId = SingleHostCapabilitiesConsulClientTestData.testResource1.getId();
+            var capabilityId = SingleHostCapabilitiesConsulClientTestData.testSingleHostDeploymentCapability.getId();
+            var before = singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capabilityId, nodeId);
+            // Act
+            singleHostCapabilitiesConsulClient.mergeCapabilityServiceMeta(nodeId, capabilityId,
+                    Map.of("url", "http://host:9000", CapabilityService.META_KEY_STATUS, "UNKNOWN"));
+            singleHostCapabilitiesConsulClient.mergeCapabilityServiceMeta(nodeId, capabilityId,
+                    Map.of("version", "1.2"));
+            // Assert
+            var after = singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capabilityId, nodeId);
+            assertThat(after.getCustomMeta())
+                    .containsEntry("url", "http://host:9000")
+                    .containsEntry("version", "1.2");
+            assertThat(after.getStatus()).isEqualTo(before.getStatus());
+            assertThat(after.getServiceId()).isEqualTo(before.getServiceId());
+            assertThat(after.getMeta()).containsEntry(CapabilityService.META_KEY_CAPABILITY_ID, capabilityId.toString());
+        }
+    }
+
+    @Nested
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
     @Order(30)
     class GetSingleHostCapabilityServicesOfResource {
         @Test

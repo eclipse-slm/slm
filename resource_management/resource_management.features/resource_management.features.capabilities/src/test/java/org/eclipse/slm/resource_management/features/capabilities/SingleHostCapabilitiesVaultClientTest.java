@@ -58,6 +58,38 @@ public class SingleHostCapabilitiesVaultClientTest {
     }
 
     @Test
+    @Order(15)
+    public void testMergeSecretsOfSingleHostCapabilityService() {
+        var serviceId = SingleHostCapabilitiesVaultClientTestData.singleHostCapabilityService.getServiceId();
+        // Act
+        singleHostCapabilitiesVaultClient.mergeSingleHostCapabilityServiceSecrets(serviceId,
+                java.util.Map.of("admin_token", "generated-token"));
+        // Assert | Existing secrets kept, new secret added
+        var secrets = singleHostCapabilitiesVaultClient.getSingleHostCapabilityServiceSecrets(serviceId);
+        assertThat(secrets)
+                .hasSize(2)
+                .containsEntry("password", SingleHostCapabilitiesVaultClientTestData.configParameters.get("password"))
+                .containsEntry("admin_token", "generated-token");
+        // Act | Existing key is overwritten
+        singleHostCapabilitiesVaultClient.mergeSingleHostCapabilityServiceSecrets(serviceId,
+                java.util.Map.of("admin_token", "rotated-token"));
+        assertThat(singleHostCapabilitiesVaultClient.getSingleHostCapabilityServiceSecrets(serviceId))
+                .hasSize(2)
+                .containsEntry("admin_token", "rotated-token");
+    }
+
+    @Test
+    @Order(16)
+    public void testMergeSecretsWithoutExistingSecrets() {
+        var serviceId = java.util.UUID.randomUUID();
+        // Act
+        singleHostCapabilitiesVaultClient.mergeSingleHostCapabilityServiceSecrets(serviceId, java.util.Map.of("a", "b"));
+        // Assert
+        assertThat(singleHostCapabilitiesVaultClient.getSingleHostCapabilityServiceSecrets(serviceId))
+                .containsExactlyEntriesOf(java.util.Map.of("a", "b"));
+    }
+
+    @Test
     @Order(20)
     public void testDeleteSecretConfigParametersOfSingleHostCapabilityService() {
         // Act

@@ -38,6 +38,10 @@ class CapabilityJob(id: UUID? = null,
     @Column(name = "state", nullable = false)
     var state: CapabilityJobState? = CapabilityJobState.CREATED
 
+    /** Id of the current (or last) job in the ansible_service; null if none was started or its creation is unknown. */
+    @Column(name = "ansible_job_id", length = 36)
+    var ansibleJobId: UUID? = null
+
     @Column(name = "created_at", nullable = false)
     var createdAt: Date = Date()
 

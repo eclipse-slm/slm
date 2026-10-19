@@ -94,6 +94,33 @@ public class SingleHostCapabilitiesConsulClient {
         this.adminConsulClient.services().registerService(nodeId, serviceRegistration);
     }
 
+    /**
+     * Merges {@code meta} into the custom service meta of the capability service of the capability on the resource
+     * (existing keys are overwritten). Keys reserved for the capability service itself (status, capabilityId, ...)
+     * are ignored.
+     *
+     * @return the updated capability service
+     */
+    public CapabilityService mergeCapabilityServiceMeta(UUID resourceId, UUID capabilityId, Map<String, String> meta) {
+        var capabilityService = this.getCapabilityServiceOfResourceByCapabilityId(capabilityId, resourceId);
+        var reservedKeys = capabilityService.getMeta().keySet().stream()
+                .filter(key -> !capabilityService.getCustomMeta().containsKey(key))
+                .collect(java.util.stream.Collectors.toSet());
+
+        var mergedCustomMeta = new HashMap<>(capabilityService.getCustomMeta());
+        for (var entry : meta.entrySet()) {
+            if (reservedKeys.contains(entry.getKey())) {
+                LOG.warn("Ignoring reserved meta key '{}' for capability service [id='{}']", entry.getKey(),
+                        capabilityService.getServiceId());
+                continue;
+            }
+            mergedCustomMeta.put(entry.getKey(), entry.getValue());
+        }
+        capabilityService.setCustomMeta(mergedCustomMeta);
+        this.updateCapabilityService(resourceId, capabilityService);
+        return capabilityService;
+    }
+
     public void removeSingleHostCapabilityFromNode(Capability capability, UUID resourceId) throws ResourceNotFoundException {
         // Get capability service on Consul node of resource
         var nodeServices = this.adminConsulClient.services().getNodeServicesByNodeId(resourceId);
