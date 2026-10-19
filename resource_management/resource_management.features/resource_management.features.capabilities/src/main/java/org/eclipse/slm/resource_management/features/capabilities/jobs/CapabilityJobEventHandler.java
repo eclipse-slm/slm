@@ -4,7 +4,6 @@ import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesVaultClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -15,13 +14,20 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Completes capability install / uninstall jobs from the job events of the ansible_service (correlation type
- * {@link CapabilityJobExecutor#CORRELATION_TYPE}, id = capability job id).
+ * Completes capability install / uninstall jobs from the job events of the ansible_service (correlation types
+ * {@link CapabilityJobExecutor#CORRELATION_TYPE_INSTALL} / {@link CapabilityJobExecutor#CORRELATION_TYPE_UNINSTALL},
+ * id = capability job id).
  *
- * <p>Idempotent: only final statuses are processed, and only while the capability job is INSTALLING / UNINSTALLING
- * and the event belongs to its current ansible job. On a successful install the {@code artifactData} of the playbook
- * ({@code set_stats}) is applied first: {@code service_meta} is merged into the Consul service meta,
- * {@code service_secrets} into the Vault secrets of the capability service. Other keys are ignored.
+ * <p>Idempotent: only final statuses are processed, an install event only while the capability job is INSTALLING, an
+ * uninstall event only while it is UNINSTALLING, and only if the event belongs to the current ansible job of the
+ * capability job. The ansible job id is unknown ({@code null}) while the job is submitted and when the outcome of the
+ * submission is unknown; then the phase specific correlation type is sufficient. The state transition itself is
+ * guarded again by the {@link CapabilityJobExecutorListener} (reload, expected state).
+ *
+ * <p>On a successful install the {@code artifactData} of the playbook ({@code set_stats}) is applied first:
+ * {@code service_meta} is merged into the Consul service meta. Values containing the mask {@value #MASK} are rejected
+ * (the ansible_service replaced a secret). {@code service_secrets} is not supported (secrets never travel through
+ * {@code artifactData}) and ignored; other keys are ignored as well.
  */
 @Component
 public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
@@ -31,33 +37,36 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
     static final String ARTIFACT_SERVICE_META = "service_meta";
     static final String ARTIFACT_SERVICE_SECRETS = "service_secrets";
 
+    /** Replacement of secrets in data of the ansible_service. */
+    static final String MASK = "********";
+
     private final CapabilityJobJpaRepository capabilityJobJpaRepository;
 
     private final CapabilityJobExecutorListener capabilityJobExecutorListener;
 
     private final SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
 
-    private final SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient;
-
     public CapabilityJobEventHandler(CapabilityJobJpaRepository capabilityJobJpaRepository,
                                      CapabilityJobExecutorListener capabilityJobExecutorListener,
-                                     SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
-                                     SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient) {
+                                     SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient) {
         this.capabilityJobJpaRepository = capabilityJobJpaRepository;
         this.capabilityJobExecutorListener = capabilityJobExecutorListener;
         this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
-        this.singleHostCapabilitiesVaultClient = singleHostCapabilitiesVaultClient;
     }
 
     @Override
     public Set<String> correlationTypes() {
-        return Set.of(CapabilityJobExecutor.CORRELATION_TYPE);
+        return Set.of(CapabilityJobExecutor.CORRELATION_TYPE_INSTALL, CapabilityJobExecutor.CORRELATION_TYPE_UNINSTALL);
     }
 
     @Override
     public void handle(AnsibleJobEventMessage event) {
         var status = event.getStatus();
         if (status == null || !status.isFinal()) {
+            return;
+        }
+        var phase = phaseOf(event.getCorrelation().type());
+        if (phase == null) {
             return;
         }
         UUID capabilityJobId;
@@ -75,9 +84,9 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
         }
         var capabilityJob = optionalCapabilityJob.get();
         var state = capabilityJob.getState();
-        if (state != CapabilityJobState.INSTALLING && state != CapabilityJobState.UNINSTALLING) {
-            LOG.debug("Ignoring ansible job event of job [id='{}'] for capability job [id='{}'] in state {}",
-                    event.getJobId(), capabilityJobId, state);
+        if (state != phase) {
+            LOG.debug("Ignoring {} event of ansible job [id='{}'] for capability job [id='{}'] in state {}",
+                    event.getCorrelation().type(), event.getJobId(), capabilityJobId, state);
             return;
         }
         if (capabilityJob.getAnsibleJobId() != null && !capabilityJob.getAnsibleJobId().equals(event.getJobId())) {
@@ -99,17 +108,22 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
 
         CapabilityService capabilityService = null;
         try {
+            if (event.getArtifactData() != null && event.getArtifactData().containsKey(ARTIFACT_SERVICE_SECRETS)) {
+                LOG.warn("Ignoring artifactData key '{}' of ansible job [id='{}']: secrets are not accepted from playbooks",
+                        ARTIFACT_SERVICE_SECRETS, event.getJobId());
+            }
             var serviceMeta = stringMap(event.getArtifactData(), ARTIFACT_SERVICE_META);
-            var serviceSecrets = stringMap(event.getArtifactData(), ARTIFACT_SERVICE_SECRETS);
+            for (var entry : serviceMeta.entrySet()) {
+                if (entry.getValue().contains(MASK)) {
+                    throw new InvalidArtifactDataException("Invalid artifactData '" + ARTIFACT_SERVICE_META + "': value of '"
+                            + entry.getKey() + "' contains a masked secret");
+                }
+            }
             capabilityService = this.singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(
                     capabilityJob.getCapabilityId(), capabilityJob.getResourceId());
             if (!serviceMeta.isEmpty()) {
                 this.singleHostCapabilitiesConsulClient.mergeCapabilityServiceMeta(
                         capabilityJob.getResourceId(), capabilityJob.getCapabilityId(), serviceMeta);
-            }
-            if (!serviceSecrets.isEmpty()) {
-                this.singleHostCapabilitiesVaultClient.mergeSingleHostCapabilityServiceSecrets(
-                        capabilityService.getServiceId(), serviceSecrets);
             }
         } catch (InvalidArtifactDataException e) {
             this.capabilityJobExecutorListener.onError(capabilityJob, capabilityService,
@@ -125,6 +139,17 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
         }
 
         this.capabilityJobExecutorListener.onCapabilityInstalled(capabilityJob, capabilityService);
+    }
+
+    /** The only state in which events of the correlation type are applied; {@code null} for foreign types. */
+    private static CapabilityJobState phaseOf(String correlationType) {
+        if (CapabilityJobExecutor.CORRELATION_TYPE_INSTALL.equals(correlationType)) {
+            return CapabilityJobState.INSTALLING;
+        }
+        if (CapabilityJobExecutor.CORRELATION_TYPE_UNINSTALL.equals(correlationType)) {
+            return CapabilityJobState.UNINSTALLING;
+        }
+        return null;
     }
 
     /** Status, error code and (already masked) error message of the event. */

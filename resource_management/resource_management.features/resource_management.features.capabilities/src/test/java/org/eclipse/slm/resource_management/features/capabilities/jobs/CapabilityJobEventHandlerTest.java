@@ -6,7 +6,6 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesVaultClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,10 +30,12 @@ import static org.mockito.Mockito.when;
 
 class CapabilityJobEventHandlerTest {
 
+    private static final String INSTALL = "CAPABILITY_INSTALL";
+    private static final String UNINSTALL = "CAPABILITY_UNINSTALL";
+
     private CapabilityJobJpaRepository repository;
     private CapabilityJobExecutorListener listener;
     private SingleHostCapabilitiesConsulClient consulClient;
-    private SingleHostCapabilitiesVaultClient vaultClient;
     private CapabilityJobEventHandler handler;
 
     private UUID resourceId;
@@ -47,8 +48,7 @@ class CapabilityJobEventHandlerTest {
         repository = mock(CapabilityJobJpaRepository.class);
         listener = mock(CapabilityJobExecutorListener.class);
         consulClient = mock(SingleHostCapabilitiesConsulClient.class);
-        vaultClient = mock(SingleHostCapabilitiesVaultClient.class);
-        handler = new CapabilityJobEventHandler(repository, listener, consulClient, vaultClient);
+        handler = new CapabilityJobEventHandler(repository, listener, consulClient);
 
         var capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();
@@ -61,7 +61,12 @@ class CapabilityJobEventHandlerTest {
     }
 
     private AnsibleJobEventMessage event(AnsibleJobStatus status, Map<String, Object> artifactData) {
-        return new AnsibleJobEventMessage(ansibleJobId, status, new JobCorrelation("CAPABILITY_JOB", job.getId().toString()),
+        var type = job.getState() == CapabilityJobState.UNINSTALLING ? UNINSTALL : INSTALL;
+        return event(type, status, artifactData);
+    }
+
+    private AnsibleJobEventMessage event(String type, AnsibleJobStatus status, Map<String, Object> artifactData) {
+        return new AnsibleJobEventMessage(ansibleJobId, status, new JobCorrelation(type, job.getId().toString()),
                 status == AnsibleJobStatus.SUCCESSFUL ? null : AnsibleJobErrorCode.PLAYBOOK_FAILED,
                 status == AnsibleJobStatus.SUCCESSFUL ? null : "Task 'install' failed", artifactData);
     }
@@ -73,8 +78,8 @@ class CapabilityJobEventHandlerTest {
     }
 
     @Test
-    void handlesCapabilityJobCorrelationType() {
-        assertThat(handler.correlationTypes()).containsExactly("CAPABILITY_JOB");
+    void handlesInstallAndUninstallCorrelationTypes() {
+        assertThat(handler.correlationTypes()).containsExactlyInAnyOrder(INSTALL, UNINSTALL);
     }
 
     @Test
@@ -84,11 +89,10 @@ class CapabilityJobEventHandlerTest {
         verify(listener).onCapabilityInstalled(job, capabilityService);
         verify(listener, never()).onError(any(), any(), any());
         verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
-        verifyNoInteractions(vaultClient);
     }
 
     @Test
-    void installingAndSuccessfulAppliesArtifactDataBeforeCompleting() {
+    void installingAndSuccessfulAppliesServiceMetaBeforeCompletingAndIgnoresOtherKeys() {
         var artifactData = new HashMap<String, Object>();
         artifactData.put("service_meta", Map.of("url", "http://host:9000"));
         artifactData.put("service_secrets", Map.of("admin_password", "pw"));
@@ -96,10 +100,28 @@ class CapabilityJobEventHandlerTest {
 
         handler.handle(event(AnsibleJobStatus.SUCCESSFUL, artifactData));
 
-        var order = org.mockito.Mockito.inOrder(consulClient, vaultClient, listener);
+        var order = org.mockito.Mockito.inOrder(consulClient, listener);
         order.verify(consulClient).mergeCapabilityServiceMeta(resourceId, job.getCapabilityId(), Map.of("url", "http://host:9000"));
-        order.verify(vaultClient).mergeSingleHostCapabilityServiceSecrets(capabilityService.getServiceId(), Map.of("admin_password", "pw"));
         order.verify(listener).onCapabilityInstalled(job, capabilityService);
+        verify(listener, never()).onError(any(), any(), any());
+    }
+
+    @Test
+    void serviceSecretsAreIgnoredEvenIfInvalid() {
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_secrets", "not-a-map")));
+
+        verify(listener).onCapabilityInstalled(job, capabilityService);
+        verify(listener, never()).onError(any(), any(), any());
+    }
+
+    @Test
+    void maskedServiceMetaValueIsAnError() {
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta",
+                Map.of("url", "http://host:9000", "token", "Bearer ********"))));
+
+        assertThat(errorMessage()).contains("service_meta").contains("token").doesNotContain("Bearer");
+        verify(listener, never()).onCapabilityInstalled(any(), any());
+        verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
     }
 
     @Test
@@ -109,28 +131,23 @@ class CapabilityJobEventHandlerTest {
         assertThat(errorMessage()).contains("service_meta");
         verify(listener, never()).onCapabilityInstalled(any(), any());
         verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
-        verifyNoInteractions(vaultClient);
     }
 
     @Test
-    void invalidServiceSecretsValueTypeIsAnError() {
-        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of(
-                "service_meta", Map.of("url", "x"),
-                "service_secrets", Map.of("port", 8080))));
+    void invalidServiceMetaValueTypeIsAnError() {
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("port", 8080))));
 
-        assertThat(errorMessage()).contains("service_secrets");
+        assertThat(errorMessage()).contains("service_meta");
         verify(listener, never()).onCapabilityInstalled(any(), any());
-        // validated before anything is written
         verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
-        verifyNoInteractions(vaultClient);
     }
 
     @Test
     void failureWhileApplyingArtifactDataIsAnError() {
-        org.mockito.Mockito.doThrow(new IllegalStateException("X-Vault-Token: secret"))
-                .when(vaultClient).mergeSingleHostCapabilityServiceSecrets(any(), any());
+        org.mockito.Mockito.doThrow(new IllegalStateException("X-Consul-Token: secret"))
+                .when(consulClient).mergeCapabilityServiceMeta(any(), any(), any());
 
-        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_secrets", Map.of("a", "b"))));
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("a", "b"))));
 
         assertThat(errorMessage()).contains("IllegalStateException").doesNotContain("secret");
         verify(listener, never()).onCapabilityInstalled(any(), any());
@@ -199,12 +216,52 @@ class CapabilityJobEventHandlerTest {
 
     @Test
     void eventOfAnotherAnsibleJobIsIgnored() {
-        // e.g. a late duplicate of the install job while the uninstall job runs
         job.setState(CapabilityJobState.UNINSTALLING);
         job.setAnsibleJobId(UUID.randomUUID());
 
         handler.handle(event(AnsibleJobStatus.SUCCESSFUL, null));
 
+        verifyNoInteractions(listener);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AnsibleJobStatus.class, names = {"SUCCESSFUL", "FAILED"})
+    void installEventWhileUninstallingIsIgnored(AnsibleJobStatus status) {
+        // a redelivered event of the install job while the uninstall job is submitted (ansible job id not yet known)
+        job.setState(CapabilityJobState.UNINSTALLING);
+        job.setAnsibleJobId(null);
+
+        handler.handle(event(INSTALL, status, null));
+
+        verifyNoInteractions(listener);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AnsibleJobStatus.class, names = {"SUCCESSFUL", "FAILED"})
+    void uninstallEventWhileInstallingIsIgnored(AnsibleJobStatus status) {
+        job.setAnsibleJobId(null);
+
+        handler.handle(event(UNINSTALL, status, null));
+
+        verifyNoInteractions(listener);
+    }
+
+    @Test
+    void uninstallEventIsAcceptedWhileAnsibleJobIdIsUnknown() {
+        // the event arrives before the id of the submitted uninstall job is stored
+        job.setState(CapabilityJobState.UNINSTALLING);
+        job.setAnsibleJobId(null);
+
+        handler.handle(event(UNINSTALL, AnsibleJobStatus.SUCCESSFUL, null));
+
+        verify(listener).onCapabilityUninstalled(eq(job), any());
+    }
+
+    @Test
+    void foreignCorrelationTypeIsIgnored() {
+        handler.handle(event("CLUSTER_CREATE", AnsibleJobStatus.SUCCESSFUL, null));
+
+        verify(repository, never()).findById(any());
         verifyNoInteractions(listener);
     }
 
@@ -223,7 +280,7 @@ class CapabilityJobEventHandlerTest {
         when(repository.findById(any())).thenReturn(Optional.empty());
 
         handler.handle(new AnsibleJobEventMessage(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
-                new JobCorrelation("CAPABILITY_JOB", UUID.randomUUID().toString()), null, null, null));
+                new JobCorrelation(INSTALL, UUID.randomUUID().toString()), null, null, null));
 
         verifyNoInteractions(listener);
     }
@@ -231,7 +288,7 @@ class CapabilityJobEventHandlerTest {
     @Test
     void invalidCorrelationIdIsIgnored() {
         handler.handle(new AnsibleJobEventMessage(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
-                new JobCorrelation("CAPABILITY_JOB", "not-a-uuid"), null, null, null));
+                new JobCorrelation(INSTALL, "not-a-uuid"), null, null, null));
 
         verify(repository, never()).findById(any());
         verifyNoInteractions(listener);

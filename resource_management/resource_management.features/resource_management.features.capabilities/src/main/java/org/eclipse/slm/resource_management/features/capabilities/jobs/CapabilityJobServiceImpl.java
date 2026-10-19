@@ -3,7 +3,6 @@ package org.eclipse.slm.resource_management.features.capabilities.jobs;
 import jakarta.annotation.PostConstruct;
 
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.model.exceptions.EventNotAcceptedException;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
@@ -20,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.Message;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -52,13 +52,18 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
 
     private final SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient;
 
-    private final KeycloakAdminClient keycloakAdminClient;
-
     /** Grace period on top of the job timeout before a job without result is failed (see {@link #failStaleCapabilityJobs()}). */
     static final Duration STALE_JOB_GRACE_PERIOD = Duration.ofMinutes(5);
 
     private static final EnumSet<CapabilityJobState> RUNNING_STATES =
             EnumSet.of(CapabilityJobState.INSTALLING, CapabilityJobState.UNINSTALLING);
+
+    /** States in which an error may fail a job: never a completed install (INSTALLED) or an end state. */
+    private static final EnumSet<CapabilityJobState> FAILABLE_STATES =
+            EnumSet.of(CapabilityJobState.CREATED, CapabilityJobState.INSTALLING, CapabilityJobState.UNINSTALLING);
+
+    /** Attempts to append log messages of a running job when the job is changed concurrently. */
+    static final int LOG_MESSAGE_APPEND_ATTEMPTS = 3;
 
     /** User token for starting the job; only needed until the job has been submitted. */
     private final Map<UUID, JwtAuthenticationToken> capabilityJobIdToJwtAuthToken = new ConcurrentHashMap<>();
@@ -72,7 +77,6 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                     CapabilityJobStateMachineFactory capabilityJobStateMachineFactory,
                                     SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
                                     SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient,
-                                    KeycloakAdminClient keycloakAdminClient,
                                     @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes) {
         this.resourcesManager = resourcesManager;
         this.capabilitiesService = capabilitiesService;
@@ -81,28 +85,27 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         this.capabilityJobStateMachineFactory = capabilityJobStateMachineFactory;
         this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
         this.singleHostCapabilitiesVaultClient = singleHostCapabilitiesVaultClient;
-        this.keycloakAdminClient = keycloakAdminClient;
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
     }
 
+    /**
+     * Fails jobs that were CREATED during a restart: the user token needed to start their job is lost (memory only).
+     * INSTALLING / UNINSTALLING jobs are kept: their ansible job may still run, its event (the queue survives the
+     * restart) or the stale job check ({@link #failStaleCapabilityJobs()}) decides.
+     */
     @PostConstruct
     public void init() {
-        var allCapabilityJobs = this.capabilityJobJpaRepository.findAll();
-        for (var capabilityJob : allCapabilityJobs) {
-            StateMachine<CapabilityJobState, CapabilityJobEvent> capabilityJobStateMachine = null;
-            try {
-                capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(capabilityJob, this);
-                if (!CapabilityJobState.getStableStates().contains(capabilityJobStateMachine.getState().getId())) {
-                    LOG.info("Capability job with id: " + capabilityJob.getId() + " was in unstable state '" + capabilityJob.getState() + "' " +
-                            "during system restart, setting it to FAILED");
-                    capabilityJob.addLogMessage("Set job to FAILED state because it was in unstable state '" +  capabilityJob.getState() + "' during system restart");
-                    capabilityJob = this.capabilityJobJpaRepository.save(capabilityJob);
-                    this.changeStateOfCapabilityJobStateMachine(capabilityJob, capabilityJobStateMachine, CapabilityJobEvent.ERROR_OCCURRED);
-                }
-            } catch (Exception e) {
-                LOG.error("Error while initializing capability job state machine for capability job with id: {} ({})",
-                        capabilityJob.getId(), e.getClass().getSimpleName());
-            }
+        List<CapabilityJob> createdCapabilityJobs;
+        try {
+            createdCapabilityJobs = this.capabilityJobJpaRepository.findByStateIn(EnumSet.of(CapabilityJobState.CREATED));
+        } catch (RuntimeException e) {
+            LOG.error("Reading created capability jobs failed ({})", e.getClass().getSimpleName());
+            return;
+        }
+        for (var capabilityJob : createdCapabilityJobs) {
+            LOG.info("Capability job [id={}] was CREATED during system restart, setting it to FAILED", capabilityJob.getId());
+            this.failCapabilityJob(capabilityJob.getId(), "Set job to FAILED state because it was in state CREATED "
+                    + "during system restart", EnumSet.of(CapabilityJobState.CREATED));
         }
     }
 
@@ -138,12 +141,11 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                 var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(capabilityJob, this);
                 if (!capabilityJobStateMachine.isComplete()) {
                     if (force) {
-                        LOG.info("Capability job with id: " + capabilityJob.getId() + " was in uncompleted state '" + capabilityJob.getState() + "' " +
-                                ", setting it to FAILED because init of new capability job was forced");
-                        this.changeStateOfCapabilityJobStateMachine(capabilityJob, capabilityJobStateMachine, CapabilityJobEvent.ERROR_OCCURRED);
-                        capabilityJob.addLogMessage("Set job to FAILED state because it was in uncompleted state '" +  capabilityJob.getState() + "' " +
-                                "during system restart and init of new capability job was forced");
-                        this.capabilityJobJpaRepository.save(capabilityJob);
+                        LOG.info("Capability job [id={}] is in uncompleted state {}, setting it to FAILED because init "
+                                + "of new capability job was forced", capabilityJob.getId(), capabilityJob.getState());
+                        this.failCapabilityJob(capabilityJob.getId(), "Set job to FAILED state because it was in "
+                                + "uncompleted state '" + capabilityJob.getState() + "' and init of new capability job "
+                                + "was forced", EnumSet.of(capabilityJob.getState()));
                     }
                     else {
                         throw new CapabilityJobRuntimeException("Uncompleted capability job already exists for resource [id=" + resourceId + "] and capability [id=" + capabilityId + "]");
@@ -179,7 +181,12 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                 this.changeStateOfCapabilityJobStateMachine(capabilityJob, capabilityJobStateMachine, CapabilityJobEvent.INSTALL_SKIPPED);
             } else {
                 this.capabilityJobIdToJwtAuthToken.put(capabilityJob.getId(), jwtAuthenticationToken);
-                this.changeStateOfCapabilityJobStateMachine(capabilityJob, capabilityJobStateMachine, CapabilityJobEvent.INSTALL_TRIGGERED);
+                capabilityJob.setAnsibleJobId(null);
+                try {
+                    this.changeStateOfCapabilityJobStateMachine(capabilityJob, capabilityJobStateMachine, CapabilityJobEvent.INSTALL_TRIGGERED);
+                } finally {
+                    this.capabilityJobIdToJwtAuthToken.remove(capabilityJob.getId());
+                }
             }
         }
         catch (Exception e) {
@@ -214,7 +221,14 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         }
         else {
             this.capabilityJobIdToJwtAuthToken.put(uncompletedCapabilityJob.getId(), jwtAuthenticationToken);
-            this.changeStateOfCapabilityJobStateMachine(uncompletedCapabilityJob, capabilityJobStateMachine, CapabilityJobEvent.UNINSTALL_TRIGGERED);
+            // persisted with the transition: until the uninstall job is submitted, no ansible job id is known and
+            // events are matched by their correlation type only
+            uncompletedCapabilityJob.setAnsibleJobId(null);
+            try {
+                this.changeStateOfCapabilityJobStateMachine(uncompletedCapabilityJob, capabilityJobStateMachine, CapabilityJobEvent.UNINSTALL_TRIGGERED);
+            } finally {
+                this.capabilityJobIdToJwtAuthToken.remove(uncompletedCapabilityJob.getId());
+            }
         }
     }
     //endregion CapabilityJobService
@@ -233,53 +247,103 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         );
     }
 
-    private void handleInstallingStateEntry(CapabilityJob capabilityJob) throws Exception {
+    private void handleInstallingStateEntry(CapabilityJob capabilityJob) {
         try {
-            var jwtAuthenticationToken = this.capabilityJobIdToJwtAuthToken.get(capabilityJob.getId());
-            this.capabilityJobIdToJwtAuthToken.remove(capabilityJob.getId());
-            var capabilityId = capabilityJob.getCapabilityId();
-            var capability = this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId);
-            var capabilityService = this.singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capabilityId, capabilityJob.getResourceId());
+            var jwtAuthenticationToken = this.capabilityJobIdToJwtAuthToken.remove(capabilityJob.getId());
+            var capabilityService = this.singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(
+                    capabilityJob.getCapabilityId(), capabilityJob.getResourceId());
 
+            var logMessageCount = capabilityJob.getLogMessages().size();
             var capabilityJobExecutor = this.capabilityJobExecutorFactory.create(capabilityJob, capabilityService, this);
             capabilityJobExecutor.installCapabilityOnResource(jwtAuthenticationToken);
-            // The transition persisted the job before this entry action: persist ansibleJobId / log messages set by
-            // the executor.
-            this.capabilityJobJpaRepository.save(this.withCurrentVersion(capabilityJob));
+            this.persistSubmission(capabilityJob, logMessageCount);
             LOG.info("Installation of capability [id= " + capabilityJob.getId() + "] on resource [id= " + capabilityJob.getResourceId() + "] started");
         } catch (Exception e) {
             LOG.error("Error while installing capability of capability job [id={}] ({})", capabilityJob.getId(), e.getClass().getSimpleName());
-            this.failCapabilityJob(capabilityJob, startFailureMessage("install", e));
+            this.failCapabilityJob(capabilityJob.getId(), startFailureMessage("install", e), FAILABLE_STATES);
         }
     }
 
-    private void handleUninstallingStateEntry(CapabilityJob capabilityJob) throws Exception {
+    private void handleUninstallingStateEntry(CapabilityJob capabilityJob) {
         try {
-            var jwtAuthenticationToken = this.capabilityJobIdToJwtAuthToken.get(capabilityJob.getId());
-            this.capabilityJobIdToJwtAuthToken.remove(capabilityJob.getId());
-            var capabilityId = capabilityJob.getCapabilityId();
-            var capability = this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId);
-
-            var capabilityService = this.singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capabilityId, capabilityJob.getResourceId());
-            // If capability service is managed, skip install and remove capability service from node
+            var jwtAuthenticationToken = this.capabilityJobIdToJwtAuthToken.remove(capabilityJob.getId());
+            var capabilityService = this.singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(
+                    capabilityJob.getCapabilityId(), capabilityJob.getResourceId());
+            // A managed capability service has no uninstall job: remove it and complete the uninstall directly
             if (capabilityService.getManaged()) {
-                this.singleHostCapabilitiesConsulClient.removeSingleHostCapabilityFromNode( capability, capabilityJob.getResourceId());
-
-                singleHostCapabilitiesVaultClient.deleteSingleHostCapabilityServiceSecrets(capabilityService.getServiceId());
+                this.singleHostCapabilitiesConsulClient.removeSingleHostCapabilityFromNode(capabilityService.getCapability(),
+                        capabilityJob.getResourceId());
+                this.singleHostCapabilitiesVaultClient.deleteSingleHostCapabilityServiceSecrets(capabilityService.getServiceId());
+                LOG.info("Removed managed capability of capability job [id={}] from resource [id={}]", capabilityJob.getId(),
+                        capabilityJob.getResourceId());
+                this.transitionIfInState(capabilityJob.getId(), CapabilityJobEvent.UNINSTALL_COMPLETED,
+                        EnumSet.of(CapabilityJobState.UNINSTALLING), null);
+                return;
             }
 
+            var logMessageCount = capabilityJob.getLogMessages().size();
             var capabilityJobExecutor = this.capabilityJobExecutorFactory.create(capabilityJob, capabilityService, this);
             capabilityJobExecutor.uninstallCapabilityFromResource(jwtAuthenticationToken);
-            // see handleInstallingStateEntry
-            this.capabilityJobJpaRepository.save(this.withCurrentVersion(capabilityJob));
+            this.persistSubmission(capabilityJob, logMessageCount);
 
             LOG.info("Deinstallation of capability [id= " + capabilityJob.getId() + "] on resource [id= " + capabilityJob.getResourceId() + "] started");
         } catch (Exception e) {
             LOG.error("Error while uninstalling capability of capability job [id={}] ({})", capabilityJob.getId(), e.getClass().getSimpleName());
-            this.failCapabilityJob(capabilityJob, startFailureMessage("uninstall", e));
+            this.failCapabilityJob(capabilityJob.getId(), startFailureMessage("uninstall", e), FAILABLE_STATES);
         }
     }
 
+    /**
+     * Persists what the executor changed on the (outdated) job object of the state entry action: the ansible job id
+     * by a targeted update, new log messages by appending them to the persisted job. Concurrent changes (e.g. a fast
+     * job event) are kept. A failure is logged only and never fails the job: the job is already running.
+     */
+    private void persistSubmission(CapabilityJob capabilityJob, int logMessageCountBeforeSubmission) {
+        if (capabilityJob.getAnsibleJobId() != null) {
+            try {
+                this.capabilityJobJpaRepository.updateAnsibleJobId(capabilityJob.getId(), capabilityJob.getAnsibleJobId());
+            } catch (RuntimeException e) {
+                LOG.warn("Storing the ansible job id of capability job [id={}] failed ({})", capabilityJob.getId(),
+                        e.getClass().getSimpleName());
+            }
+        }
+        var logMessages = capabilityJob.getLogMessages();
+        if (logMessages.size() > logMessageCountBeforeSubmission) {
+            this.appendLogMessages(capabilityJob.getId(),
+                    new ArrayList<>(logMessages.subList(logMessageCountBeforeSubmission, logMessages.size())));
+        }
+    }
+
+    /** Appends {@code newLogMessages} to the persisted job (merge with concurrent changes); never throws. */
+    private void appendLogMessages(UUID capabilityJobId, List<String> newLogMessages) {
+        for (int attempt = 1; attempt <= LOG_MESSAGE_APPEND_ATTEMPTS; attempt++) {
+            try {
+                var persistedCapabilityJob = this.capabilityJobJpaRepository.findById(capabilityJobId).orElse(null);
+                if (persistedCapabilityJob == null) {
+                    return;
+                }
+                persistedCapabilityJob.getLogMessages().addAll(newLogMessages);
+                this.capabilityJobJpaRepository.save(persistedCapabilityJob);
+                return;
+            } catch (ObjectOptimisticLockingFailureException e) {
+                LOG.debug("Capability job [id={}] changed concurrently while appending log messages (attempt {})",
+                        capabilityJobId, attempt);
+            } catch (RuntimeException e) {
+                LOG.warn("Storing log messages of capability job [id={}] failed ({})", capabilityJobId,
+                        e.getClass().getSimpleName());
+                return;
+            }
+        }
+        LOG.warn("Storing log messages of capability job [id={}] failed (ObjectOptimisticLockingFailureException)",
+                capabilityJobId);
+    }
+
+    /**
+     * Sends {@code event} to the state machine of {@code capabilityJob}.
+     *
+     * @throws EventNotAcceptedException                if the current state does not accept the event
+     * @throws ObjectOptimisticLockingFailureException if the job was changed concurrently (state change skipped)
+     */
     private boolean changeStateOfCapabilityJobStateMachine(CapabilityJob capabilityJob,
                                                             StateMachine<CapabilityJobState, CapabilityJobEvent> capabilityJobStateMachine,
                                                             CapabilityJobEvent event) {
@@ -289,6 +353,12 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
 
         var result = capabilityJobStateMachine.sendEvent(Mono.just(message)).blockFirst();
 
+        var persistenceError = capabilityJobStateMachine.getExtendedState().getVariables()
+                .remove(CapabilityJobStateMachineInterceptor.PERSISTENCE_ERROR);
+        if (persistenceError instanceof RuntimeException e) {
+            throw e;
+        }
+
         if (result.getResultType().equals(StateMachineEventResult.ResultType.DENIED)) {
             var currentState = result.getRegion().getState().getId();
             throw new EventNotAcceptedException(currentState.toString(), event.toString());
@@ -297,34 +367,56 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         return true;
     }
 
-
     /**
-     * Adds {@code message} to the log of the job and sends ERROR_OCCURRED (the transition persists the job). The
-     * message must not contain tokens or other secrets.
+     * Reloads the job and sends {@code event} only if its current state is one of {@code expectedStates}; otherwise
+     * (job completed or failed in the meantime, outdated caller) nothing happens. {@code logMessage} (optional, must not
+     * contain secrets) is added to the reloaded job and persisted with the transition. If the job is changed
+     * concurrently between reload and transition, reload and transition are retried once.
+     *
+     * @return whether the event was applied
      */
-    private void failCapabilityJob(CapabilityJob capabilityJob, String message) {
-        capabilityJob.addLogMessage(message);
-        try {
-            var currentCapabilityJob = this.withCurrentVersion(capabilityJob);
-            var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(currentCapabilityJob, this);
-            this.changeStateOfCapabilityJobStateMachine(currentCapabilityJob, capabilityJobStateMachine, CapabilityJobEvent.ERROR_OCCURRED);
-        } catch (Exception e) {
-            LOG.error("Error while setting capability job [id={}] to FAILED ({})", capabilityJob.getId(), e.getClass().getSimpleName());
+    boolean transitionIfInState(UUID capabilityJobId, CapabilityJobEvent event, Set<CapabilityJobState> expectedStates,
+                                String logMessage) {
+        for (int attempt = 1; ; attempt++) {
+            var capabilityJob = this.capabilityJobJpaRepository.findById(capabilityJobId).orElse(null);
+            if (capabilityJob == null) {
+                LOG.info("Not sending {} to capability job [id={}]: job does not exist", event, capabilityJobId);
+                return false;
+            }
+            if (!expectedStates.contains(capabilityJob.getState())) {
+                LOG.info("Not sending {} to capability job [id={}] in state {}", event, capabilityJobId, capabilityJob.getState());
+                return false;
+            }
+            if (logMessage != null) {
+                capabilityJob.addLogMessage(logMessage);
+            }
+            try {
+                var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(capabilityJob, this);
+                return this.changeStateOfCapabilityJobStateMachine(capabilityJob, capabilityJobStateMachine, event);
+            } catch (ObjectOptimisticLockingFailureException e) {
+                if (attempt >= 2) {
+                    throw e;
+                }
+                LOG.info("Capability job [id={}] changed concurrently, retrying {}", capabilityJobId, event);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new CapabilityJobRuntimeException(capabilityJobId, "Creating the state machine failed ("
+                        + e.getClass().getSimpleName() + ")");
+            }
         }
     }
 
     /**
-     * The persisted job (current state and entity version) with the ansible job id and log messages of
-     * {@code capabilityJob}. Needed because a state transition saves the job passed through it without updating that
-     * object's entity version: the object of a state entry action is outdated, saving it again would fail.
+     * Fails the job with {@code message} (must not contain secrets) if its freshly loaded state is one of
+     * {@code expectedStates} (see {@link #transitionIfInState}); never throws.
      */
-    private CapabilityJob withCurrentVersion(CapabilityJob capabilityJob) {
-        var persistedCapabilityJob = this.capabilityJobJpaRepository.findById(capabilityJob.getId()).orElse(capabilityJob);
-        if (persistedCapabilityJob != capabilityJob) {
-            persistedCapabilityJob.setAnsibleJobId(capabilityJob.getAnsibleJobId());
-            persistedCapabilityJob.setLogMessages(new ArrayList<>(capabilityJob.getLogMessages()));
+    private void failCapabilityJob(UUID capabilityJobId, String message, Set<CapabilityJobState> expectedStates) {
+        try {
+            this.transitionIfInState(capabilityJobId, CapabilityJobEvent.ERROR_OCCURRED, expectedStates, message);
+        } catch (Exception e) {
+            LOG.error("Error while setting capability job [id={}] to FAILED ({})", capabilityJobId, e.getClass().getSimpleName());
         }
-        return persistedCapabilityJob;
     }
 
     /** Own exceptions carry safe messages; for all others only the class name is used (may contain tokens). */
@@ -360,8 +452,9 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             }
             LOG.warn("Capability job [id={}] is {} since {} without result of its ansible job [id={}], setting it to FAILED",
                     capabilityJob.getId(), capabilityJob.getState(), since, capabilityJob.getAnsibleJobId());
-            this.failCapabilityJob(capabilityJob, "No result of the ansible job after " + maxAge.toMinutes()
-                    + " minutes in state " + capabilityJob.getState() + ", setting job to FAILED");
+            this.failCapabilityJob(capabilityJob.getId(), "No result of the ansible job after " + maxAge.toMinutes()
+                    + " minutes in state " + capabilityJob.getState() + ", setting job to FAILED",
+                    EnumSet.of(capabilityJob.getState()));
         }
     }
 
@@ -449,30 +542,41 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
     //endregion CapabilityJobStateMachineListener
 
     //region CapabilityJobExecutorListener
+    /** Completes the install if the job is (still) INSTALLING; {@code capabilityJob} is only used for its id. */
     @Override
     public void onCapabilityInstalled(CapabilityJob capabilityJob, CapabilityService capabilityService) {
         try {
-            var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(capabilityJob, this);
-            this.changeStateOfCapabilityJobStateMachine(capabilityJob, capabilityJobStateMachine, CapabilityJobEvent.INSTALL_COMPLETED);
+            this.transitionIfInState(capabilityJob.getId(), CapabilityJobEvent.INSTALL_COMPLETED,
+                    EnumSet.of(CapabilityJobState.INSTALLING), null);
         } catch (Exception e) {
             LOG.error("Error while handling capability installation for capability job [id={}] ({})", capabilityJob.getId(), e.getClass().getSimpleName());
         }
     }
 
+    /** Completes the uninstall if the job is (still) UNINSTALLING; {@code capabilityJob} is only used for its id. */
     @Override
     public void onCapabilityUninstalled(CapabilityJob capabilityJob, CapabilityService capabilityService) {
         try {
-            var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(capabilityJob, this);
-            this.changeStateOfCapabilityJobStateMachine(capabilityJob, capabilityJobStateMachine, CapabilityJobEvent.UNINSTALL_COMPLETED);
+            this.transitionIfInState(capabilityJob.getId(), CapabilityJobEvent.UNINSTALL_COMPLETED,
+                    EnumSet.of(CapabilityJobState.UNINSTALLING), null);
         } catch (Exception e) {
             LOG.error("Error while handling capability uninstallation for capability job [id={}] ({})", capabilityJob.getId(), e.getClass().getSimpleName());
         }
     }
 
+    /**
+     * Fails the job if it is still in the state the caller saw ({@code capabilityJob.getState()}, one of CREATED,
+     * INSTALLING, UNINSTALLING): a late error never tears down a job that completed or moved on in the meantime.
+     */
     @Override
     public void onError(CapabilityJob capabilityJob, CapabilityService capabilityService, Exception jobExecutorException) {
+        var seenState = capabilityJob.getState();
+        if (seenState == null || !FAILABLE_STATES.contains(seenState)) {
+            LOG.info("Not failing capability job [id={}] seen in state {}", capabilityJob.getId(), seenState);
+            return;
+        }
         // the executor and the job event handler only pass exceptions with safe messages
-        this.failCapabilityJob(capabilityJob, jobExecutorException.getMessage());
+        this.failCapabilityJob(capabilityJob.getId(), jobExecutorException.getMessage(), EnumSet.of(seenState));
     }
     //endregion CapabilityJobExecutorListener
 

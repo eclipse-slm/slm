@@ -45,11 +45,11 @@ class AnsibleJobEventDispatcherTest {
 
     @Test
     void routesEventToHandlerOfCorrelationType() {
-        var capabilityHandler = new RecordingHandler("CAPABILITY_JOB");
+        var capabilityHandler = new RecordingHandler("CAPABILITY_INSTALL");
         var clusterHandler = new RecordingHandler("CLUSTER_CREATE", "CLUSTER_DELETE");
         var dispatcher = new AnsibleJobEventDispatcher(List.of(capabilityHandler, clusterHandler));
 
-        var capabilityEvent = event(new JobCorrelation("CAPABILITY_JOB", UUID.randomUUID().toString()));
+        var capabilityEvent = event(new JobCorrelation("CAPABILITY_INSTALL", UUID.randomUUID().toString()));
         var clusterEvent = event(new JobCorrelation("CLUSTER_DELETE", UUID.randomUUID().toString()));
         dispatcher.dispatch(capabilityEvent);
         dispatcher.dispatch(clusterEvent);
@@ -60,7 +60,7 @@ class AnsibleJobEventDispatcherTest {
 
     @Test
     void ignoresUnknownCorrelationType() {
-        var handler = new RecordingHandler("CAPABILITY_JOB");
+        var handler = new RecordingHandler("CAPABILITY_INSTALL");
         var dispatcher = new AnsibleJobEventDispatcher(List.of(handler));
 
         assertThatCode(() -> dispatcher.dispatch(event(new JobCorrelation("SERVICE_DEPLOY", "1"))))
@@ -70,7 +70,7 @@ class AnsibleJobEventDispatcherTest {
 
     @Test
     void ignoresNullCorrelationAndNullType() {
-        var handler = new RecordingHandler("CAPABILITY_JOB");
+        var handler = new RecordingHandler("CAPABILITY_INSTALL");
         var dispatcher = new AnsibleJobEventDispatcher(List.of(handler));
 
         assertThatCode(() -> {
@@ -83,11 +83,11 @@ class AnsibleJobEventDispatcherTest {
 
     @Test
     void handlerFailureDoesNotPropagate() {
-        var handler = new RecordingHandler("CAPABILITY_JOB");
+        var handler = new RecordingHandler("CAPABILITY_INSTALL");
         handler.toThrow = new IllegalStateException("token=secret");
         var dispatcher = new AnsibleJobEventDispatcher(List.of(handler));
 
-        assertThatCode(() -> dispatcher.dispatch(event(new JobCorrelation("CAPABILITY_JOB", "1"))))
+        assertThatCode(() -> dispatcher.dispatch(event(new JobCorrelation("CAPABILITY_INSTALL", "1"))))
                 .doesNotThrowAnyException();
         assertThat(handler.received).hasSize(1);
     }
@@ -95,8 +95,8 @@ class AnsibleJobEventDispatcherTest {
     @Test
     void rejectsTwoHandlersForSameType() {
         assertThatThrownBy(() -> new AnsibleJobEventDispatcher(List.of(
-                new RecordingHandler("CAPABILITY_JOB"), new RecordingHandler("CAPABILITY_JOB"))))
+                new RecordingHandler("CAPABILITY_INSTALL"), new RecordingHandler("CAPABILITY_INSTALL"))))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("CAPABILITY_JOB");
+                .hasMessageContaining("CAPABILITY_INSTALL");
     }
 }

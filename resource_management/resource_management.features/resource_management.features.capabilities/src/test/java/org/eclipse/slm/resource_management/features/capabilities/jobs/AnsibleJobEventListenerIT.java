@@ -68,7 +68,7 @@ class AnsibleJobEventListenerIT {
 
         @Override
         public Set<String> correlationTypes() {
-            return Set.of("CAPABILITY_JOB");
+            return Set.of("CAPABILITY_INSTALL");
         }
 
         @Override
@@ -121,14 +121,14 @@ class AnsibleJobEventListenerIT {
                         new JobCorrelation("SERVICE_DEPLOY", "x"), null, null, null));
         publisher.convertAndSend(AnsibleJobEventMessage.EXCHANGE_NAME, "ansible-job.changed",
                 new AnsibleJobEventMessage(jobId, AnsibleJobStatus.SUCCESSFUL,
-                        new JobCorrelation("CAPABILITY_JOB", capabilityJobId), null, null,
+                        new JobCorrelation("CAPABILITY_INSTALL", capabilityJobId), null, null,
                         Map.of("service_meta", Map.of("url", "http://host:9000"))));
 
         var received = handler.received.poll(30, TimeUnit.SECONDS);
         assertThat(received).isNotNull();
         assertThat(received.getJobId()).isEqualTo(jobId);
         assertThat(received.getStatus()).isEqualTo(AnsibleJobStatus.SUCCESSFUL);
-        assertThat(received.getCorrelation()).isEqualTo(new JobCorrelation("CAPABILITY_JOB", capabilityJobId));
+        assertThat(received.getCorrelation()).isEqualTo(new JobCorrelation("CAPABILITY_INSTALL", capabilityJobId));
         assertThat(received.getArtifactData()).containsEntry("service_meta", Map.of("url", "http://host:9000"));
         assertThat(handler.received.poll(1, TimeUnit.SECONDS)).isNull();
     }

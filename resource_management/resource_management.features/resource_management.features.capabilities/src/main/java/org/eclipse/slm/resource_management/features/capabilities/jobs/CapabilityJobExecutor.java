@@ -21,17 +21,21 @@ import java.util.Map;
 
 /**
  * Starts the INSTALL / UNINSTALL action of a capability as job of the ansible_service. The result arrives
- * asynchronously as job event (correlation {@link #CORRELATION_TYPE} + capability job id) and is processed by
- * {@link CapabilityJobEventHandler}.
+ * asynchronously as job event (correlation {@link #CORRELATION_TYPE_INSTALL} / {@link #CORRELATION_TYPE_UNINSTALL} +
+ * capability job id) and is processed by {@link CapabilityJobEventHandler}.
  *
  * <p>The executor only changes the given {@link CapabilityJob} object ({@code ansibleJobId}, log messages); it runs in
- * the entry action of the INSTALLING / UNINSTALLING state, and the state transition persists the job.
+ * the entry action of the INSTALLING / UNINSTALLING state, and the caller persists these changes.
  */
 public class CapabilityJobExecutor {
 
     private static final Logger LOG = LoggerFactory.getLogger(CapabilityJobExecutor.class);
 
-    public static final String CORRELATION_TYPE = "CAPABILITY_JOB";
+    /** Correlation type of install jobs; the correlation id is the capability job id. */
+    public static final String CORRELATION_TYPE_INSTALL = "CAPABILITY_INSTALL";
+
+    /** Correlation type of uninstall jobs; the correlation id is the capability job id. */
+    public static final String CORRELATION_TYPE_UNINSTALL = "CAPABILITY_UNINSTALL";
 
     static final String OUTCOME_UNKNOWN_MESSAGE = "Outcome unknown, waiting for job event";
 
@@ -101,7 +105,8 @@ public class CapabilityJobExecutor {
 
     private void submit(ActionType actionType, AnsibleAction action, String userToken) {
         var actionDto = action.toDto(this.jobTimeoutInMinutes);
-        var correlation = new JobCorrelation(CORRELATION_TYPE, this.capabilityJob.getId().toString());
+        var correlationType = actionType == ActionType.UNINSTALL ? CORRELATION_TYPE_UNINSTALL : CORRELATION_TYPE_INSTALL;
+        var correlation = new JobCorrelation(correlationType, this.capabilityJob.getId().toString());
 
         Map<String, Object> vars = new HashMap<>();
         vars.put("resource_id", this.capabilityJob.getResourceId().toString());

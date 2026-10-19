@@ -112,7 +112,7 @@ class CapabilityJobExecutorTest {
             assertThat((List<String>) submitted.vars().get("supported_connection_types")).containsExactly("ssh", "winssh");
             assertThat(submitted.vars().toString()).doesNotContain("secret-pw", CapabilityJobTestData.USER_TOKEN);
             assertThat(submitted.secretVars()).isEmpty();
-            assertThat(submitted.correlation()).isEqualTo(new JobCorrelation("CAPABILITY_JOB", capabilityJob.getId().toString()));
+            assertThat(submitted.correlation()).isEqualTo(new JobCorrelation("CAPABILITY_INSTALL", capabilityJob.getId().toString()));
         }
 
         @Test
@@ -221,7 +221,7 @@ class CapabilityJobExecutorTest {
             assertThat(submitted.vars()).containsOnlyKeys("resource_id", "service_name", "supported_connection_types");
             assertThat((List<String>) submitted.vars().get("supported_connection_types")).containsExactly("ssh");
             assertThat(submitted.secretVars()).isEmpty();
-            assertThat(submitted.correlation()).isEqualTo(new JobCorrelation("CAPABILITY_JOB", capabilityJob.getId().toString()));
+            assertThat(submitted.correlation()).isEqualTo(new JobCorrelation("CAPABILITY_UNINSTALL", capabilityJob.getId().toString()));
             assertThat(capabilityJob.getAnsibleJobId()).isEqualTo(ansibleJobId);
         }
 

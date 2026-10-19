@@ -10,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -63,16 +62,6 @@ public class SingleHostCapabilitiesVaultClient {
         var capabilityPolicyRule = SingleHostCapabilitiesVaultClient.getCapabilityServicePolicyRule(capabilityService.getServiceId());
         this.vaultAdminClient.acl().createOrUpdatePolicy(capabilityPolicyName, capabilityPolicyRule);
         this.vaultAdminClient.acl().addPolicyToGroup(fullPathOwnerGroupId, capabilityPolicyName);
-    }
-
-    /**
-     * Merges {@code secrets} into the secrets of the capability service (existing keys are overwritten, others kept).
-     */
-    public void mergeSingleHostCapabilityServiceSecrets(UUID capabilityServiceId, Map<String, String> secrets) {
-        var mergedSecrets = new HashMap<>(this.getSingleHostCapabilityServiceSecrets(capabilityServiceId));
-        mergedSecrets.putAll(secrets);
-        this.vaultAdminClient.kv(VAULT_SECRETS_ENGINE_NAME)
-                .addSecretsToKvEngine(getSecretPathForSingleHostCapabilityServiceSecrets(capabilityServiceId), mergedSecrets);
     }
 
     public void deleteSingleHostCapabilityServiceSecrets(

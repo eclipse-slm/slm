@@ -5,7 +5,6 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesManager;
@@ -77,6 +76,14 @@ class CapabilityJobServiceImplTest {
         when(repository.findByResourceIdAndCapabilityId(any(), any())).thenAnswer(inv -> jobs.values().stream()
                 .filter(j -> j.getResourceId().equals(inv.getArgument(0)) && j.getCapabilityId().equals(inv.getArgument(1)))
                 .toList());
+        when(repository.updateAnsibleJobId(any(), any())).thenAnswer(inv -> {
+            var job = jobs.get((UUID) inv.getArgument(0));
+            if (job == null) {
+                return 0;
+            }
+            job.setAnsibleJobId(inv.getArgument(1));
+            return 1;
+        });
         when(repository.findByStateIn(any())).thenAnswer(inv -> jobs.values().stream()
                 .filter(j -> ((Collection<CapabilityJobState>) inv.getArgument(0)).contains(j.getState()))
                 .toList());
@@ -87,12 +94,11 @@ class CapabilityJobServiceImplTest {
         capabilitiesManager = mock(CapabilitiesManager.class);
         resourcesManager = mock(ResourcesManager.class);
 
-        var interceptor = new CapabilityJobStateMachineInterceptor(repository,
-                mock(CapabilityJobStateTransitionJpaRepository.class), mock(CapabilityJobEventMessageSender.class));
+        var interceptor = new CapabilityJobStateMachineInterceptor(repository, mock(CapabilityJobEventMessageSender.class));
         var stateMachineFactory = new CapabilityJobStateMachineFactory(interceptor);
         var executorFactory = new CapabilityJobExecutorFactory(submitter, consulClient, JOB_TIMEOUT_MINUTES);
         service = new CapabilityJobServiceImpl(resourcesManager, capabilitiesManager, executorFactory, repository,
-                stateMachineFactory, consulClient, vaultClient, mock(KeycloakAdminClient.class), JOB_TIMEOUT_MINUTES);
+                stateMachineFactory, consulClient, vaultClient, JOB_TIMEOUT_MINUTES);
 
         capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();
@@ -220,6 +226,21 @@ class CapabilityJobServiceImplTest {
         }
 
         @Test
+        void managedCapabilityIsRemovedAndUninstallCompleted() throws Exception {
+            var managedCapabilityService = CapabilityJobTestData.capabilityService(capability, resourceId, true);
+            when(consulClient.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), resourceId))
+                    .thenReturn(managedCapabilityService);
+            var job = storedJob(CapabilityJobState.INSTALLED, Instant.now());
+
+            service.uninstallCapability(CapabilityJobTestData.jwt(), resourceId, capability.getId());
+
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLED);
+            verify(consulClient, org.mockito.Mockito.atLeastOnce()).removeSingleHostCapabilityFromNode(capability, resourceId);
+            verify(vaultClient, org.mockito.Mockito.atLeastOnce()).deleteSingleHostCapabilityServiceSecrets(managedCapabilityService.getServiceId());
+            verify(submitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+        }
+
+        @Test
         void unknownOutcomeKeepsJobUninstalling() throws Exception {
             var job = storedJob(CapabilityJobState.INSTALLED, Instant.now());
             when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
@@ -298,13 +319,18 @@ class CapabilityJobServiceImplTest {
     }
 
     @Test
-    void restartFailsUnstableJobs() {
+    void restartFailsOnlyCreatedJobs() {
+        var created = storedJob(CapabilityJobState.CREATED, null);
         var installing = storedJob(CapabilityJobState.INSTALLING, Instant.now());
+        var uninstalling = storedJob(CapabilityJobState.UNINSTALLING, Instant.now());
         var installed = storedJob(CapabilityJobState.INSTALLED, Instant.now());
 
         service.init();
 
-        assertThat(installing.getState()).isEqualTo(CapabilityJobState.FAILED);
+        assertThat(created.getState()).isEqualTo(CapabilityJobState.FAILED);
+        assertThat(created.getLogMessages()).anySatisfy(m -> assertThat(m).contains("CREATED during system restart"));
+        assertThat(installing.getState()).isEqualTo(CapabilityJobState.INSTALLING);
+        assertThat(uninstalling.getState()).isEqualTo(CapabilityJobState.UNINSTALLING);
         assertThat(installed.getState()).isEqualTo(CapabilityJobState.INSTALLED);
     }
 }
