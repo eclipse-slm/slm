@@ -128,6 +128,8 @@ resource-management:
   capabilities:
     # Default timeout of ansible jobs (capability and cluster actions) if the action defines none.
     job-timeout-in-minutes: 15
+    # Installing/uninstalling capability jobs without result after their action timeout (or the default above) plus this grace period are failed.
+    stale-grace-minutes: 90
   clusters:
     # Running cluster operations without result after their job timeout (action timeout or the default above) plus
     # this grace period are dropped. The grace covers queue wait, repository fetch and image pull.

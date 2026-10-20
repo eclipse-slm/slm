@@ -13,6 +13,8 @@ import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesMan
 import org.eclipse.slm.resource_management.features.capabilities.jobs.messaging.CapabilityJobEventMessageSender;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesVaultClient;
 import org.junit.jupiter.api.AfterEach;
@@ -29,7 +31,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -59,6 +60,7 @@ import static org.mockito.Mockito.when;
 class CapabilityJobServiceImplJpaTest {
 
     private static final int JOB_TIMEOUT_MINUTES = 15;
+    private static final int STALE_GRACE_MINUTES = 90;
     private static final String INSTALL = CapabilityJobExecutor.CORRELATION_TYPE_INSTALL;
     private static final String UNINSTALL = CapabilityJobExecutor.CORRELATION_TYPE_UNINSTALL;
 
@@ -73,6 +75,7 @@ class CapabilityJobServiceImplJpaTest {
     private SingleHostCapabilitiesConsulClient consulClient;
     private SingleHostCapabilitiesVaultClient vaultClient;
     private CapabilityJobServiceImpl service;
+    private MutableClock clock;
     private CapabilityJobEventHandler eventHandler;
 
     private DeploymentCapability capability;
@@ -88,12 +91,14 @@ class CapabilityJobServiceImplJpaTest {
         consulClient = mock(SingleHostCapabilitiesConsulClient.class);
         vaultClient = mock(SingleHostCapabilitiesVaultClient.class);
         var capabilitiesManager = mock(CapabilitiesManager.class);
+        clock = new MutableClock();
         var resourcesManager = mock(ResourcesManager.class);
 
         var interceptor = new CapabilityJobStateMachineInterceptor(repository, mock(CapabilityJobEventMessageSender.class));
         var executorFactory = new CapabilityJobExecutorFactory(submitter, consulClient, JOB_TIMEOUT_MINUTES);
         service = new CapabilityJobServiceImpl(resourcesManager, capabilitiesManager, executorFactory, repository,
-                new CapabilityJobStateMachineFactory(interceptor), consulClient, vaultClient, JOB_TIMEOUT_MINUTES);
+                new CapabilityJobStateMachineFactory(interceptor), consulClient, vaultClient, JOB_TIMEOUT_MINUTES,
+                STALE_GRACE_MINUTES, clock);
         eventHandler = new CapabilityJobEventHandler(repository, service, consulClient);
 
         capability = CapabilityJobTestData.capability();
@@ -231,10 +236,27 @@ class CapabilityJobServiceImplJpaTest {
     void staleJobIsFailedUsingPersistedTransitionTime() throws Exception {
         var job = initJob();
 
-        service.failStaleCapabilityJobs(Instant.now().plus(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + 4)));
+        clock.advance(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + STALE_GRACE_MINUTES - 1));
+        service.failStaleCapabilityJobs();
         assertThat(reload(job).getState()).isEqualTo(CapabilityJobState.INSTALLING);
 
-        service.failStaleCapabilityJobs(Instant.now().plus(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + 6)));
+        clock.advance(Duration.ofMinutes(2));
+        service.failStaleCapabilityJobs();
+        assertThat(reload(job).getState()).isEqualTo(CapabilityJobState.FAILED);
+    }
+
+    @Test
+    void staleCheckUsesTheActionTimeoutOfThePersistedJob() throws Exception {
+        ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setTimeoutMinutes(240);
+        var job = initJob();
+
+        clock.advance(Duration.ofMinutes(300));
+        service.failStaleCapabilityJobs();
+        assertThat(reload(job).getState()).isEqualTo(CapabilityJobState.INSTALLING);
+        verify(vaultClient, never()).deleteSingleHostCapabilityServiceSecrets(any());
+
+        clock.advance(Duration.ofMinutes(31));
+        service.failStaleCapabilityJobs();
         assertThat(reload(job).getState()).isEqualTo(CapabilityJobState.FAILED);
     }
 
@@ -270,7 +292,8 @@ class CapabilityJobServiceImplJpaTest {
             // the success event is processed after the sweeper read the running jobs
             racing.afterFindByStateIn(() -> eventHandler.handle(event(job, AnsibleJobStatus.SUCCESSFUL)));
 
-            service.failStaleCapabilityJobs(Instant.now().plus(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + 6)));
+            clock.advance(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + STALE_GRACE_MINUTES + 1));
+            service.failStaleCapabilityJobs();
 
             assertThat(reload(job).getState()).isEqualTo(CapabilityJobState.INSTALLED);
             verify(vaultClient, never()).deleteSingleHostCapabilityServiceSecrets(any());

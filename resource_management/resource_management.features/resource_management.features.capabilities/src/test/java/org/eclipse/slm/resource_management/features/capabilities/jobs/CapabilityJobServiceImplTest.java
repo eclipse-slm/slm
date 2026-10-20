@@ -11,7 +11,10 @@ import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesMan
 import org.eclipse.slm.resource_management.features.capabilities.jobs.messaging.CapabilityJobEventMessageSender;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
+import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesVaultClient;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +32,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -46,6 +50,7 @@ import static org.mockito.Mockito.when;
 class CapabilityJobServiceImplTest {
 
     private static final int JOB_TIMEOUT_MINUTES = 15;
+    private static final int STALE_GRACE_MINUTES = 90;
 
     private final Map<UUID, CapabilityJob> jobs = new ConcurrentHashMap<>();
 
@@ -56,6 +61,7 @@ class CapabilityJobServiceImplTest {
     private CapabilitiesManager capabilitiesManager;
     private ResourcesManager resourcesManager;
     private CapabilityJobServiceImpl service;
+    private MutableClock clock;
 
     private DeploymentCapability capability;
     private UUID resourceId;
@@ -97,8 +103,9 @@ class CapabilityJobServiceImplTest {
         var interceptor = new CapabilityJobStateMachineInterceptor(repository, mock(CapabilityJobEventMessageSender.class));
         var stateMachineFactory = new CapabilityJobStateMachineFactory(interceptor);
         var executorFactory = new CapabilityJobExecutorFactory(submitter, consulClient, JOB_TIMEOUT_MINUTES);
+        clock = new MutableClock();
         service = new CapabilityJobServiceImpl(resourcesManager, capabilitiesManager, executorFactory, repository,
-                stateMachineFactory, consulClient, vaultClient, JOB_TIMEOUT_MINUTES);
+                stateMachineFactory, consulClient, vaultClient, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES, clock);
 
         capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();
@@ -133,7 +140,7 @@ class CapabilityJobServiceImplTest {
             job.getStateTransitions().add(new CapabilityJobStateTransition(CapabilityJobState.CREATED, state,
                     Date.from(lastTransition), job));
         }
-        job.setCreatedAt(Date.from(Instant.now().minus(Duration.ofDays(2))));
+        job.setCreatedAt(Date.from(clock.instant().minus(Duration.ofDays(2))));
         jobs.put(job.getId(), job);
         return job;
     }
@@ -256,45 +263,165 @@ class CapabilityJobServiceImplTest {
     @Nested
     class StaleJobSweeper {
 
-        private final Instant now = Instant.now();
+        private static final int DEFAULT_CUTOFF_MINUTES = JOB_TIMEOUT_MINUTES + STALE_GRACE_MINUTES;
+
+        private AnsibleAction action(ActionType actionType) {
+            return (AnsibleAction) capability.getActions().get(actionType);
+        }
+
+        /** Job that entered {@code state} at the current clock time. */
+        private CapabilityJob runningJob(CapabilityJobState state) {
+            return storedJob(state, clock.instant());
+        }
+
+        private void sweepAfter(Duration duration) {
+            clock.advance(duration);
+            service.failStaleCapabilityJobs();
+        }
 
         @Test
         void failsInstallingJobOlderThanTimeoutPlusGrace() {
-            var stale = storedJob(CapabilityJobState.INSTALLING, now.minus(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + 6)));
+            var stale = runningJob(CapabilityJobState.INSTALLING);
 
-            service.failStaleCapabilityJobs(now);
+            sweepAfter(Duration.ofMinutes(DEFAULT_CUTOFF_MINUTES + 1));
 
             assertThat(stale.getState()).isEqualTo(CapabilityJobState.FAILED);
-            assertThat(stale.getLogMessages()).anySatisfy(m -> assertThat(m).contains("No result"));
+            assertThat(stale.getLogMessages()).anySatisfy(m -> assertThat(m).contains("No result")
+                    .contains(DEFAULT_CUTOFF_MINUTES + " minutes"));
         }
 
         @Test
         void failsUninstallingJobOlderThanTimeoutPlusGrace() {
-            var stale = storedJob(CapabilityJobState.UNINSTALLING, now.minus(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + 6)));
+            var stale = runningJob(CapabilityJobState.UNINSTALLING);
 
-            service.failStaleCapabilityJobs(now);
+            sweepAfter(Duration.ofMinutes(DEFAULT_CUTOFF_MINUTES + 1));
 
             assertThat(stale.getState()).isEqualTo(CapabilityJobState.FAILED);
         }
 
         @Test
-        void keepsFreshJob() {
-            var fresh = storedJob(CapabilityJobState.INSTALLING, now.minus(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + 4)));
+        void defaultTimeoutJobIsFailedExactlyAtDefaultTimeoutPlusGrace() {
+            var job = runningJob(CapabilityJobState.INSTALLING);
 
-            service.failStaleCapabilityJobs(now);
+            sweepAfter(Duration.ofMinutes(DEFAULT_CUTOFF_MINUTES - 1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.INSTALLING);
+            assertThat(job.getLogMessages()).isEmpty();
 
-            assertThat(fresh.getState()).isEqualTo(CapabilityJobState.INSTALLING);
-            assertThat(fresh.getLogMessages()).isEmpty();
+            sweepAfter(Duration.ofMinutes(1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+        }
+
+        @Test
+        void installWithLongActionTimeoutSurvivesTheDefaultCutoff() {
+            action(ActionType.INSTALL).setTimeoutMinutes(240);
+            var job = runningJob(CapabilityJobState.INSTALLING);
+
+            sweepAfter(Duration.ofMinutes(100));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.INSTALLING);
+
+            // far beyond default timeout + grace, still within 240 + 90
+            sweepAfter(Duration.ofMinutes(200));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.INSTALLING);
+            assertThat(job.getLogMessages()).isEmpty();
+            verify(vaultClient, never()).deleteSingleHostCapabilityServiceSecrets(any());
+
+            sweepAfter(Duration.ofMinutes(30));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+            assertThat(job.getLogMessages()).anySatisfy(m -> assertThat(m).contains("330 minutes"));
+        }
+
+        @Test
+        void installWithShortActionTimeoutIsFailedBeforeTheDefaultCutoff() {
+            action(ActionType.INSTALL).setTimeoutMinutes(5);
+            var job = runningJob(CapabilityJobState.INSTALLING);
+
+            sweepAfter(Duration.ofMinutes(5 + STALE_GRACE_MINUTES - 1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.INSTALLING);
+
+            sweepAfter(Duration.ofMinutes(1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+        }
+
+        @Test
+        void uninstallUsesTheUninstallActionTimeout() {
+            action(ActionType.INSTALL).setTimeoutMinutes(240);
+            action(ActionType.UNINSTALL).setTimeoutMinutes(60);
+            var job = runningJob(CapabilityJobState.UNINSTALLING);
+
+            sweepAfter(Duration.ofMinutes(60 + STALE_GRACE_MINUTES - 1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLING);
+
+            // well within the install timeout + grace
+            sweepAfter(Duration.ofMinutes(1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+        }
+
+        @Test
+        void uninstallWithLongUninstallActionTimeoutSurvivesTheDefaultCutoff() {
+            action(ActionType.UNINSTALL).setTimeoutMinutes(240);
+            var job = runningJob(CapabilityJobState.UNINSTALLING);
+
+            sweepAfter(Duration.ofMinutes(300));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLING);
+
+            sweepAfter(Duration.ofMinutes(30));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+        }
+
+        @Test
+        void deletedCapabilityFallsBackToTheDefaultTimeout() {
+            action(ActionType.INSTALL).setTimeoutMinutes(240);
+            when(capabilitiesManager.getCapabilityByIdOrThrow(capability.getId()))
+                    .thenThrow(new CapabilityNotFoundException(capability.getId()));
+            var job = runningJob(CapabilityJobState.INSTALLING);
+
+            sweepAfter(Duration.ofMinutes(DEFAULT_CUTOFF_MINUTES - 1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.INSTALLING);
+
+            sweepAfter(Duration.ofMinutes(1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+        }
+
+        @Test
+        void missingActionFallsBackToTheDefaultTimeout() {
+            action(ActionType.INSTALL).setTimeoutMinutes(240);
+            capability.getActions().remove(ActionType.UNINSTALL);
+            var job = runningJob(CapabilityJobState.UNINSTALLING);
+
+            sweepAfter(Duration.ofMinutes(DEFAULT_CUTOFF_MINUTES - 1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLING);
+
+            sweepAfter(Duration.ofMinutes(1));
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+        }
+
+        @Test
+        void eachJobUsesTheTimeoutOfItsOwnCapability() {
+            action(ActionType.INSTALL).setTimeoutMinutes(240);
+            var longJob = runningJob(CapabilityJobState.INSTALLING);
+            var otherCapability = CapabilityJobTestData.capability();
+            when(capabilitiesManager.getCapabilityByIdOrThrow(otherCapability.getId())).thenReturn(otherCapability);
+            var defaultJob = CapabilityJobTestData.job(resourceId, otherCapability.getId(), CapabilityJobState.INSTALLING);
+            defaultJob.getStateTransitions().add(new CapabilityJobStateTransition(CapabilityJobState.CREATED,
+                    CapabilityJobState.INSTALLING, Date.from(clock.instant()), defaultJob));
+            defaultJob.setCreatedAt(Date.from(clock.instant()));
+            jobs.put(defaultJob.getId(), defaultJob);
+
+            sweepAfter(Duration.ofMinutes(DEFAULT_CUTOFF_MINUTES));
+
+            assertThat(longJob.getState()).isEqualTo(CapabilityJobState.INSTALLING);
+            assertThat(defaultJob.getState()).isEqualTo(CapabilityJobState.FAILED);
         }
 
         @Test
         void usesLastTransitionIntoCurrentStateNotCreationTime() {
             // created two days ago (see storedJob), entered UNINSTALLING just now
+            var now = clock.instant();
             var job = storedJob(CapabilityJobState.UNINSTALLING, now.minus(Duration.ofMinutes(1)));
             job.getStateTransitions().add(0, new CapabilityJobStateTransition(CapabilityJobState.CREATED,
                     CapabilityJobState.INSTALLING, Date.from(now.minus(Duration.ofDays(1))), job));
 
-            service.failStaleCapabilityJobs(now);
+            service.failStaleCapabilityJobs();
 
             assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLING);
         }
@@ -303,18 +430,26 @@ class CapabilityJobServiceImplTest {
         void fallsBackToCreationTimeWithoutTransitions() {
             var job = storedJob(CapabilityJobState.INSTALLING, null);
 
-            service.failStaleCapabilityJobs(now);
+            service.failStaleCapabilityJobs();
 
             assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
         }
 
         @Test
         void ignoresStableJobs() {
-            var installed = storedJob(CapabilityJobState.INSTALLED, now.minus(Duration.ofDays(1)));
+            var installed = storedJob(CapabilityJobState.INSTALLED, clock.instant().minus(Duration.ofDays(1)));
 
-            service.failStaleCapabilityJobs(now);
+            service.failStaleCapabilityJobs();
 
             assertThat(installed.getState()).isEqualTo(CapabilityJobState.INSTALLED);
+        }
+
+        @Test
+        void negativeGracePeriodIsRejected() {
+            assertThatThrownBy(() -> new CapabilityJobServiceImpl(resourcesManager, capabilitiesManager, null,
+                    repository, null, consulClient, vaultClient, JOB_TIMEOUT_MINUTES, -1, clock))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("stale-grace-minutes");
         }
     }
 

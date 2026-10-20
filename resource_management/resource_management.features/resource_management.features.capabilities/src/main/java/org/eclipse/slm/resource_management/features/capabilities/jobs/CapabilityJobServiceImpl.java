@@ -11,12 +11,16 @@ import org.eclipse.slm.resource_management.common.resources.ResourceEventInterna
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesManager;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityRuntimeException;
+import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesVaultClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.Message;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -28,6 +32,7 @@ import org.springframework.statemachine.StateMachineEventResult;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -52,9 +57,6 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
 
     private final SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient;
 
-    /** Grace period on top of the job timeout before a job without result is failed (see {@link #failStaleCapabilityJobs()}). */
-    static final Duration STALE_JOB_GRACE_PERIOD = Duration.ofMinutes(5);
-
     private static final EnumSet<CapabilityJobState> RUNNING_STATES =
             EnumSet.of(CapabilityJobState.INSTALLING, CapabilityJobState.UNINSTALLING);
 
@@ -70,6 +72,15 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
 
     private final int jobTimeoutInMinutes;
 
+    /**
+     * Grace period on top of the effective action timeout before a job without result is failed (see
+     * {@link #failStaleCapabilityJobs()}); covers queue wait, repository fetch and image pull of the ansible_service.
+     */
+    private final Duration staleGracePeriod;
+
+    private final Clock clock;
+
+    @Autowired
     public CapabilityJobServiceImpl(ResourcesManager resourcesManager,
                                     CapabilitiesManager capabilitiesService,
                                     CapabilityJobExecutorFactory capabilityJobExecutorFactory,
@@ -77,7 +88,23 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                     CapabilityJobStateMachineFactory capabilityJobStateMachineFactory,
                                     SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
                                     SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient,
-                                    @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes) {
+                                    @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
+                                    @Value("${resource-management.capabilities.stale-grace-minutes:90}") int staleGraceMinutes) {
+        this(resourcesManager, capabilitiesService, capabilityJobExecutorFactory, capabilityJobJpaRepository,
+                capabilityJobStateMachineFactory, singleHostCapabilitiesConsulClient, singleHostCapabilitiesVaultClient,
+                jobTimeoutInMinutes, staleGraceMinutes, Clock.systemUTC());
+    }
+
+    CapabilityJobServiceImpl(ResourcesManager resourcesManager,
+                             CapabilitiesManager capabilitiesService,
+                             CapabilityJobExecutorFactory capabilityJobExecutorFactory,
+                             CapabilityJobJpaRepository capabilityJobJpaRepository,
+                             CapabilityJobStateMachineFactory capabilityJobStateMachineFactory,
+                             SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                             SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient,
+                             int jobTimeoutInMinutes,
+                             int staleGraceMinutes,
+                             Clock clock) {
         this.resourcesManager = resourcesManager;
         this.capabilitiesService = capabilitiesService;
         this.capabilityJobExecutorFactory = capabilityJobExecutorFactory;
@@ -85,7 +112,13 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         this.capabilityJobStateMachineFactory = capabilityJobStateMachineFactory;
         this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
         this.singleHostCapabilitiesVaultClient = singleHostCapabilitiesVaultClient;
+        if (staleGraceMinutes < 0) {
+            throw new IllegalArgumentException("resource-management.capabilities.stale-grace-minutes must not be "
+                    + "negative, but was " + staleGraceMinutes);
+        }
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
+        this.staleGracePeriod = Duration.ofMinutes(staleGraceMinutes);
+        this.clock = clock;
     }
 
     /**
@@ -427,16 +460,15 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
     }
 
     /**
-     * Fails capability jobs that are INSTALLING / UNINSTALLING for longer than the job timeout plus
-     * {@link #STALE_JOB_GRACE_PERIOD}: no job event arrived (unknown submission outcome, lost event, broker outage).
+     * Fails capability jobs that are INSTALLING / UNINSTALLING for longer than the timeout of their running action
+     * (see {@link #effectiveTimeoutMinutes}) plus the stale grace period
+     * ({@code resource-management.capabilities.stale-grace-minutes}): no job event arrived (unknown submission outcome,
+     * lost event, broker outage).
      */
     @Scheduled(fixedDelayString = "${resource-management.capabilities.stale-job-check-interval-ms:60000}",
             initialDelayString = "${resource-management.capabilities.stale-job-check-interval-ms:60000}")
     public void failStaleCapabilityJobs() {
-        this.failStaleCapabilityJobs(Instant.now());
-    }
-
-    void failStaleCapabilityJobs(Instant now) {
+        var now = this.clock.instant();
         List<CapabilityJob> runningCapabilityJobs;
         try {
             runningCapabilityJobs = this.capabilityJobJpaRepository.findByStateIn(RUNNING_STATES);
@@ -444,9 +476,12 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             LOG.warn("Reading running capability jobs failed ({}), retrying later", e.getClass().getSimpleName());
             return;
         }
-        var maxAge = Duration.ofMinutes(this.jobTimeoutInMinutes).plus(STALE_JOB_GRACE_PERIOD);
+        // capabilities looked up in this run (empty if not resolvable)
+        Map<UUID, Optional<Capability>> capabilities = new HashMap<>();
         for (var capabilityJob : runningCapabilityJobs) {
             var since = runningSince(capabilityJob);
+            var maxAge = Duration.ofMinutes(this.effectiveTimeoutMinutes(capabilityJob, capabilities))
+                    .plus(this.staleGracePeriod);
             if (since.plus(maxAge).isAfter(now)) {
                 continue;
             }
@@ -455,6 +490,33 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             this.failCapabilityJob(capabilityJob.getId(), "No result of the ansible job after " + maxAge.toMinutes()
                     + " minutes in state " + capabilityJob.getState() + ", setting job to FAILED",
                     EnumSet.of(capabilityJob.getState()));
+        }
+    }
+
+    /**
+     * Timeout (minutes) of the action the job runs: the UNINSTALL action while UNINSTALLING, else the INSTALL action
+     * of the job's capability. As sent with the job ({@link AnsibleAction#toDto}), the action's own timeout wins over
+     * the configured default; the default is also used if the capability (deleted) or the action cannot be resolved.
+     */
+    private int effectiveTimeoutMinutes(CapabilityJob capabilityJob, Map<UUID, Optional<Capability>> capabilities) {
+        var actionType = capabilityJob.getState() == CapabilityJobState.UNINSTALLING
+                ? ActionType.UNINSTALL : ActionType.INSTALL;
+        var action = capabilities.computeIfAbsent(capabilityJob.getCapabilityId(), this::findCapability)
+                .map(capability -> capability.getActions().get(actionType))
+                .orElse(null);
+        if (action instanceof AnsibleAction ansibleAction && ansibleAction.getTimeoutMinutes() != null) {
+            return ansibleAction.getTimeoutMinutes();
+        }
+        return this.jobTimeoutInMinutes;
+    }
+
+    private Optional<Capability> findCapability(UUID capabilityId) {
+        try {
+            return Optional.ofNullable(this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId));
+        } catch (RuntimeException e) {
+            LOG.info("Capability [id={}] not resolvable ({}), using the default job timeout for the stale job check",
+                    capabilityId, e.getClass().getSimpleName());
+            return Optional.empty();
         }
     }
 
