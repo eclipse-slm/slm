@@ -61,7 +61,7 @@ class ServiceUndeploymentHandlerTest {
     @BeforeEach
     void setUp() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
-        serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES);
+        serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
         keycloakAdminClient = mock(KeycloakAdminClient.class);
         serviceOfferingVersionHandler = mock(ServiceOfferingVersionHandler.class);
         serviceInstancesConsulClient = mock(ServiceInstancesConsulClient.class);

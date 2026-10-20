@@ -9,14 +9,15 @@ import org.eclipse.slm.resource_management.features.capabilities.model.actions.A
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -28,27 +29,40 @@ import java.util.concurrent.ConcurrentHashMap;
  * operations in memory until their result arrives as job event (see {@link ServiceJobEventHandler}). Key is
  * {@code <correlationType>:<serviceInstanceId>}, so at most one operation per type runs for a service instance.
  *
- * <p>The running operations are not persisted: after a restart events for them are ignored.
- * Entries without result after the job timeout plus {@link #STALE_JOB_GRACE_PERIOD} are dropped, so the map cannot grow
- * unbounded.
+ * <p>The running operations are not persisted: after a restart events for them are ignored, and only a single replica
+ * of the service management may consume the job events. Entries without result after the timeout sent with the job
+ * (action timeout or configured default) plus the stale grace period
+ * ({@code service-management.deployment.stale-grace-minutes}, covering queue wait, repository fetch and image pull)
+ * are dropped, so the map cannot grow unbounded.
  */
 @Component
 public class ServiceJobRegistry {
 
     private static final Logger LOG = LoggerFactory.getLogger(ServiceJobRegistry.class);
 
-    static final Duration STALE_JOB_GRACE_PERIOD = Duration.ofMinutes(5);
-
     private final AnsibleJobSubmitter ansibleJobSubmitter;
 
     private final int jobTimeoutInMinutes;
 
+    private final Duration staleGracePeriod;
+
+    private final Clock clock;
+
     private final Map<String, ServiceJobRun> serviceJobRuns = new ConcurrentHashMap<>();
 
+    @Autowired
     public ServiceJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter,
-                              @Value("${service-management.deployment.job-timeout-in-minutes:15}") int jobTimeoutInMinutes) {
+                              @Value("${service-management.deployment.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
+                              @Value("${service-management.deployment.stale-grace-minutes:90}") int staleGraceMinutes) {
+        this(ansibleJobSubmitter, jobTimeoutInMinutes, staleGraceMinutes, Clock.systemUTC());
+    }
+
+    ServiceJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter, int jobTimeoutInMinutes, int staleGraceMinutes,
+                       Clock clock) {
         this.ansibleJobSubmitter = ansibleJobSubmitter;
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
+        this.staleGracePeriod = Duration.ofMinutes(staleGraceMinutes);
+        this.clock = clock;
     }
 
     /**
@@ -67,14 +81,15 @@ public class ServiceJobRegistry {
     public void submit(ServiceJobRun jobRun, String userToken, AnsibleAction action, UUID resourceId,
                        String serviceName, Map<String, Object> vars) {
         var key = jobRun.getKey();
-        jobRun.setSubmittedAt(Instant.now());
+        var actionDto = action.toDto(this.jobTimeoutInMinutes);
+        jobRun.setSubmittedAt(this.clock.instant());
+        jobRun.setTimeoutMinutes(actionDto.timeoutMinutes());
         jobRun.setAnsibleJobId(null);
         if (this.serviceJobRuns.putIfAbsent(key, jobRun) != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Service instance [id='"
                     + jobRun.getServiceInstanceId() + "'] has a running operation " + jobRun.getCorrelationType());
         }
 
-        var actionDto = action.toDto(this.jobTimeoutInMinutes);
         var jobVars = new HashMap<>(vars);
         jobVars.put("supported_connection_types", actionDto.connectionTypes().stream().sorted().toList());
         var correlation = new JobCorrelation(jobRun.getCorrelationType(), jobRun.getServiceInstanceId().toString());
@@ -137,27 +152,31 @@ public class ServiceJobRegistry {
         return Optional.ofNullable(this.serviceJobRuns.get(key));
     }
 
-    /** Drops runs without result after the job timeout plus {@link #STALE_JOB_GRACE_PERIOD}. */
+    /**
+     * Drops runs without result after the timeout sent with their job plus the stale grace period (runs without
+     * submission time are dropped right away).
+     */
     @Scheduled(fixedDelayString = "${service-management.deployment.stale-job-check-interval-ms:60000}",
             initialDelayString = "${service-management.deployment.stale-job-check-interval-ms:60000}")
     public void removeStaleJobs() {
-        this.removeStaleJobs(Instant.now());
-    }
-
-    void removeStaleJobs(Instant now) {
-        var maxAge = Duration.ofMinutes(this.jobTimeoutInMinutes).plus(STALE_JOB_GRACE_PERIOD);
+        var now = this.clock.instant();
         for (var entry : this.serviceJobRuns.entrySet()) {
             var jobRun = entry.getValue();
             var submittedAt = jobRun.getSubmittedAt();
-            if (submittedAt != null && submittedAt.plus(maxAge).isAfter(now)) {
+            if (submittedAt != null && submittedAt.plus(this.maxAge(jobRun)).isAfter(now)) {
                 continue;
             }
             if (this.removeIfSame(entry.getKey(), jobRun)) {
-                LOG.warn("No result of ansible job [id='{}'] for {} of service instance [id='{}'] after {} minutes, "
-                                + "dropping the operation", jobRun.getAnsibleJobId(), jobRun.getCorrelationType(),
-                        jobRun.getServiceInstanceId(), maxAge.toMinutes());
+                LOG.warn("Dropping stale {} operation of service instance [id='{}']: no job result received",
+                        jobRun.getCorrelationType(), jobRun.getServiceInstanceId());
             }
         }
+    }
+
+    private Duration maxAge(ServiceJobRun jobRun) {
+        var timeoutMinutes = jobRun.getTimeoutMinutes();
+        return Duration.ofMinutes(timeoutMinutes != null ? timeoutMinutes : this.jobTimeoutInMinutes)
+                .plus(this.staleGracePeriod);
     }
 
     /** Removes the entry only if it is still this very run (runs are data classes: compare by identity). */

@@ -23,5 +23,8 @@ data class DeploymentJobRun(
     override var submittedAt: Instant? = null
 
     @Volatile
+    override var timeoutMinutes: Int? = null
+
+    @Volatile
     override var ansibleJobId: UUID? = null
 }

@@ -28,6 +28,13 @@ class ClusterJob(
     @Volatile
     var submittedAt: Instant? = null
 
+    /**
+     * Timeout (minutes) actually sent with the job: the action's own timeout or the configured default. Base of the
+     * stale entry cutoff.
+     */
+    @Volatile
+    var timeoutMinutes: Int? = null
+
     /** Id of the ansible job returned by the submission; `null` before and if the outcome of the submission is unknown. */
     @Volatile
     var ansibleJobId: UUID? = null

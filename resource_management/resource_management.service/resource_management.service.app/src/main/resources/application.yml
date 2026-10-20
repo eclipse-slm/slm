@@ -120,9 +120,18 @@ platform-management:
   consul-service-name: platform-management
 
 ### Resource Management Config
+# Operation via the ansible_service:
+# - Single replica only: running cluster operations are kept in memory (ClusterJobRegistry) and the job events arrive
+#   on one shared RabbitMQ queue, so a second replica would consume events of operations it does not know.
+# - RabbitMQ is required at startup: the job event listener connects when the application starts.
 resource-management:
   capabilities:
+    # Default timeout of ansible jobs (capability and cluster actions) if the action defines none.
     job-timeout-in-minutes: 15
+  clusters:
+    # Running cluster operations without result after their job timeout (action timeout or the default above) plus
+    # this grace period are dropped. The grace covers queue wait, repository fetch and image pull.
+    stale-grace-minutes: 90
 
 ### Components - Internal
 notification-service:

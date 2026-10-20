@@ -225,10 +225,18 @@ consul:
 
 service-management:
   url: http://localhost:9020
+  # Operation via the ansible_service:
+  # - Single replica only: running deployments, updates and undeployments are kept in memory (ServiceJobRegistry) and
+  #   the job events arrive on one shared RabbitMQ queue, so a second replica would consume events of operations it
+  #   does not know.
+  # - RabbitMQ is required at startup: the job event listener connects when the application starts.
   deployment:
     # Default timeout of the ansible jobs of service deployments, updates and undeployments (if the capability action
-    # defines none); running operations without result after this time plus 5 minutes are dropped.
+    # defines none).
     job-timeout-in-minutes: 15
+    # Running operations without result after their job timeout (action timeout or the default above) plus this grace
+    # period are dropped. The grace covers queue wait, repository fetch and image pull.
+    stale-grace-minutes: 90
 
 ### Logging
 logging:

@@ -43,6 +43,7 @@ import static org.mockito.Mockito.when;
 
 class ServiceJobEventHandlerTest {
 
+    private ServiceJobRegistryTest.MutableClock clock;
     private ServiceJobRegistry registry;
     private ServiceDeploymentHandler deploymentHandler;
     private ServiceUpdateHandler updateHandler;
@@ -54,7 +55,8 @@ class ServiceJobEventHandlerTest {
     @BeforeEach
     void setUp() {
         var submitter = mock(AnsibleJobSubmitter.class);
-        registry = new ServiceJobRegistry(submitter, JOB_TIMEOUT_MINUTES);
+        clock = new ServiceJobRegistryTest.MutableClock();
+        registry = new ServiceJobRegistry(submitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES, clock);
         deploymentHandler = mock(ServiceDeploymentHandler.class);
         updateHandler = mock(ServiceUpdateHandler.class);
         undeploymentHandler = mock(ServiceUndeploymentHandler.class);
@@ -169,7 +171,8 @@ class ServiceJobEventHandlerTest {
     @Test
     void eventAfterStaleCleanupIsIgnored() {
         var run = submitDeployment();
-        registry.removeStaleJobs(run.getSubmittedAt().plus(java.time.Duration.ofDays(1)));
+        clock.advance(java.time.Duration.ofDays(1));
+        registry.removeStaleJobs();
 
         handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_DEPLOY", run.getServiceInstanceId()));
 

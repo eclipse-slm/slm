@@ -28,6 +28,7 @@ public final class ServiceJobTestData {
     public static final String USER_UUID = "3b0f8a0e-5c1c-4f55-9a43-1f5b0d1e6a11";
     public static final String REPO = "https://github.com/eclipse-slm/docker";
     public static final int JOB_TIMEOUT_MINUTES = 15;
+    public static final int STALE_GRACE_MINUTES = 90;
 
     private ServiceJobTestData() {
     }

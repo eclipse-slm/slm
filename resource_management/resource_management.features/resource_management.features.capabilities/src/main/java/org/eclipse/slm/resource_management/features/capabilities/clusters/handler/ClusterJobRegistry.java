@@ -8,14 +8,15 @@ import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectionStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -27,27 +28,41 @@ import java.util.concurrent.ConcurrentHashMap;
  * result arrives as job event (see {@link ClusterJobEventHandler}). Key is {@code <correlationType>:<clusterServiceId>},
  * so at most one operation per type runs on a cluster.
  *
- * <p>The running operations are not persisted: after a restart events for them are ignored.
- * Entries without result after the job timeout plus {@link #STALE_JOB_GRACE_PERIOD} are dropped, so the map cannot grow
- * unbounded (a cluster being created keeps the Consul status INSTALL, as for a failed install).
+ * <p>The running operations are not persisted: after a restart events for them are ignored, and only a single replica
+ * of the resource management may consume the job events. Entries without result after the timeout sent with the job
+ * (action timeout or configured default) plus the stale grace period
+ * ({@code resource-management.clusters.stale-grace-minutes}, covering queue wait, repository fetch and image pull) are
+ * dropped, so the map cannot grow unbounded (a cluster being created keeps the Consul status INSTALL, as for a failed
+ * install).
  */
 @Component
 public class ClusterJobRegistry {
 
     private static final Logger LOG = LoggerFactory.getLogger(ClusterJobRegistry.class);
 
-    static final Duration STALE_JOB_GRACE_PERIOD = Duration.ofMinutes(5);
-
     private final AnsibleJobSubmitter ansibleJobSubmitter;
 
     private final int jobTimeoutInMinutes;
 
+    private final Duration staleGracePeriod;
+
+    private final Clock clock;
+
     private final Map<String, ClusterJob> clusterJobs = new ConcurrentHashMap<>();
 
+    @Autowired
     public ClusterJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter,
-                              @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes) {
+                              @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
+                              @Value("${resource-management.clusters.stale-grace-minutes:90}") int staleGraceMinutes) {
+        this(ansibleJobSubmitter, jobTimeoutInMinutes, staleGraceMinutes, Clock.systemUTC());
+    }
+
+    ClusterJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter, int jobTimeoutInMinutes, int staleGraceMinutes,
+                       Clock clock) {
         this.ansibleJobSubmitter = ansibleJobSubmitter;
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
+        this.staleGracePeriod = Duration.ofMinutes(staleGraceMinutes);
+        this.clock = clock;
     }
 
     /**
@@ -65,14 +80,15 @@ public class ClusterJobRegistry {
     public void submit(ClusterJob clusterJob, String userToken, AnsibleAction action, UUID resourceId,
                        Map<String, Object> vars) {
         var key = clusterJob.getKey();
-        clusterJob.setSubmittedAt(Instant.now());
+        var actionDto = action.toDto(this.jobTimeoutInMinutes);
+        clusterJob.setSubmittedAt(this.clock.instant());
+        clusterJob.setTimeoutMinutes(actionDto.timeoutMinutes());
         clusterJob.setAnsibleJobId(null);
         if (this.clusterJobs.putIfAbsent(key, clusterJob) != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cluster [id='" + clusterJob.getClusterServiceId()
                     + "'] has a running operation " + clusterJob.getCorrelationType());
         }
 
-        var actionDto = action.toDto(this.jobTimeoutInMinutes);
         var jobVars = new HashMap<>(vars);
         jobVars.put("supported_connection_types", actionDto.connectionTypes().stream().sorted().toList());
         var correlation = new JobCorrelation(clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
@@ -134,28 +150,32 @@ public class ClusterJobRegistry {
         return Optional.ofNullable(this.clusterJobs.get(key));
     }
 
-    /** Drops cluster jobs without result after the job timeout plus {@link #STALE_JOB_GRACE_PERIOD}. */
+    /**
+     * Drops cluster jobs without result after the timeout sent with their job plus the stale grace period (entries
+     * without submission time are dropped right away).
+     */
     @Scheduled(fixedDelayString = "${resource-management.clusters.stale-job-check-interval-ms:60000}",
             initialDelayString = "${resource-management.clusters.stale-job-check-interval-ms:60000}")
     public void removeStaleClusterJobs() {
-        this.removeStaleClusterJobs(Instant.now());
-    }
-
-    void removeStaleClusterJobs(Instant now) {
-        var maxAge = Duration.ofMinutes(this.jobTimeoutInMinutes).plus(STALE_JOB_GRACE_PERIOD);
+        var now = this.clock.instant();
         for (var entry : this.clusterJobs.entrySet()) {
             var clusterJob = entry.getValue();
             var submittedAt = clusterJob.getSubmittedAt();
-            if (submittedAt != null && submittedAt.plus(maxAge).isAfter(now)) {
+            if (submittedAt != null && submittedAt.plus(this.maxAge(clusterJob)).isAfter(now)) {
                 continue;
             }
             if (this.clusterJobs.remove(entry.getKey(), clusterJob)) {
-                LOG.warn("No result of ansible job [id='{}'] for {} of cluster [id='{}'] after {} minutes, dropping the "
-                                + "operation{}", clusterJob.getAnsibleJobId(), clusterJob.getCorrelationType(),
-                        clusterJob.getClusterServiceId(), maxAge.toMinutes(),
+                LOG.warn("Dropping stale {} operation of cluster [id='{}']: no job result received{}",
+                        clusterJob.getCorrelationType(), clusterJob.getClusterServiceId(),
                         ClusterJob.CORRELATION_TYPE_CREATE.equals(clusterJob.getCorrelationType())
                                 ? " (cluster keeps status INSTALL)" : "");
             }
         }
+    }
+
+    private Duration maxAge(ClusterJob clusterJob) {
+        var timeoutMinutes = clusterJob.getTimeoutMinutes();
+        return Duration.ofMinutes(timeoutMinutes != null ? timeoutMinutes : this.jobTimeoutInMinutes)
+                .plus(this.staleGracePeriod);
     }
 }

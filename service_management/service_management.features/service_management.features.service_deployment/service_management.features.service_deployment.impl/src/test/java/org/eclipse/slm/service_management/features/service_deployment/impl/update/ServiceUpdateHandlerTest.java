@@ -4,7 +4,6 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
 import org.eclipse.slm.resource_management.service.client.ProvidersApiClient;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClient;
@@ -65,7 +64,7 @@ class ServiceUpdateHandlerTest {
     @BeforeEach
     void setUp() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
-        serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES);
+        serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
         serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
         serviceInstancesConsulClient = mock(ServiceInstancesConsulClient.class);
         serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
@@ -99,7 +98,7 @@ class ServiceUpdateHandlerTest {
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
                 .thenReturn(job(ansibleJobId));
 
-        serviceUpdateHandler = new ServiceUpdateHandler(serviceJobRegistry, mock(KeycloakAdminClient.class),
+        serviceUpdateHandler = new ServiceUpdateHandler(serviceJobRegistry,
                 resourceManagementClientFactory, serviceOrderJpaRepository, serviceInstancesConsulClient,
                 serviceInstanceEventMessageSender);
     }

@@ -40,7 +40,8 @@ class ClusterFunctionsFixture {
     final VaultClientKv resourcesKv = mock(VaultClientKv.class);
     final RemoteAccessManager remoteAccessManager = mock(RemoteAccessManager.class);
     final AnsibleJobSubmitter submitter = mock(AnsibleJobSubmitter.class);
-    final ClusterJobRegistry registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES);
+    final ClusterJobRegistry registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES,
+                ClusterTestData.STALE_GRACE_MINUTES);
     final UUID ansibleJobId = UUID.randomUUID();
 
     ClusterFunctionsFixture() {

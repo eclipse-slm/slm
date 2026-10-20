@@ -5239,36 +5239,6 @@
           "CODESYS"
         ]
       },
-      "RegistryCredentials": {
-        "required": [
-          "authenticationURL",
-          "password",
-          "username",
-          "verifySSL"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "description": {
-            "type": "string"
-          },
-          "authenticationURL": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string"
-          },
-          "password": {
-            "type": "string"
-          },
-          "verifySSL": {
-            "type": "boolean"
-          }
-        }
-      },
       "ResourceUpdateRequest": {
         "type": "object",
         "properties": {

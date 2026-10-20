@@ -17,8 +17,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,9 +42,35 @@ import static org.mockito.Mockito.when;
 class ServiceJobRegistryTest {
 
     static final int JOB_TIMEOUT_MINUTES = 15;
+    static final int STALE_GRACE_MINUTES = 90;
     static final String USER_TOKEN = "user-token-value";
 
+    /** Clock whose time the test moves forward. */
+    static final class MutableClock extends Clock {
+        private Instant now = Instant.parse("2026-10-20T08:00:00Z");
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
     private AnsibleJobSubmitter submitter;
+    private MutableClock clock;
     private ServiceJobRegistry registry;
     private AnsibleAction action;
     private UUID ansibleJobId;
@@ -61,7 +90,8 @@ class ServiceJobRegistryTest {
     @BeforeEach
     void setUp() {
         submitter = mock(AnsibleJobSubmitter.class);
-        registry = new ServiceJobRegistry(submitter, JOB_TIMEOUT_MINUTES);
+        clock = new MutableClock();
+        registry = new ServiceJobRegistry(submitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES, clock);
         action = new AnsibleAction("https://github.com/eclipse-slm/docker", "main", "undeploy.yml",
                 Set.of(ConnectionType.WinSsh, ConnectionType.ssh));
         ansibleJobId = UUID.randomUUID();
@@ -191,14 +221,59 @@ class ServiceJobRegistryTest {
     }
 
     @Test
-    void staleRunsAreRemovedAfterTimeoutPlusGracePeriod() {
-        var run = submitUndeploy();
-        var maxAge = Duration.ofMinutes(JOB_TIMEOUT_MINUTES).plus(ServiceJobRegistry.STALE_JOB_GRACE_PERIOD);
+    void submitStoresTheEffectiveTimeoutOnTheRun() {
+        var defaultTimeoutRun = submitUndeploy();
+        assertThat(defaultTimeoutRun.getTimeoutMinutes()).isEqualTo(JOB_TIMEOUT_MINUTES);
+        registry.claim(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_UNDEPLOY", serviceInstanceId));
 
-        registry.removeStaleJobs(run.getSubmittedAt().plus(maxAge).minusSeconds(1));
+        action.setTimeoutMinutes(240);
+        var longRun = submitUndeploy();
+        assertThat(longRun.getTimeoutMinutes()).isEqualTo(240);
+    }
+
+    @Test
+    void runWithLongActionTimeoutSurvivesTheDefaultCutoff() {
+        action.setTimeoutMinutes(240);
+        var run = submitUndeploy();
+
+        clock.advance(Duration.ofMinutes(100));
+        registry.removeStaleJobs();
         assertThat(registry.find(run.getKey())).containsSame(run);
 
-        registry.removeStaleJobs(run.getSubmittedAt().plus(maxAge).plusSeconds(1));
+        // far beyond default timeout + grace (105 min), still within 240 + 90
+        clock.advance(Duration.ofMinutes(200));
+        registry.removeStaleJobs();
+        assertThat(registry.find(run.getKey())).containsSame(run);
+
+        clock.advance(Duration.ofMinutes(30));
+        registry.removeStaleJobs();
+        assertThat(registry.find(run.getKey())).isEmpty();
+    }
+
+    @Test
+    void runWithDefaultTimeoutIsDroppedAfterDefaultTimeoutPlusGrace() {
+        var run = submitUndeploy();
+
+        clock.advance(Duration.ofMinutes(JOB_TIMEOUT_MINUTES + STALE_GRACE_MINUTES - 1));
+        registry.removeStaleJobs();
+        assertThat(registry.find(run.getKey())).containsSame(run);
+
+        clock.advance(Duration.ofMinutes(2));
+        registry.removeStaleJobs();
+        assertThat(registry.find(run.getKey())).isEmpty();
+    }
+
+    @Test
+    void staleCutoffBoundary() {
+        var run = submitUndeploy();
+        var cutoff = Duration.ofMinutes(JOB_TIMEOUT_MINUTES + STALE_GRACE_MINUTES);
+
+        clock.advance(cutoff.minusMillis(1));
+        registry.removeStaleJobs();
+        assertThat(registry.find(run.getKey())).containsSame(run);
+
+        clock.advance(Duration.ofMillis(1));
+        registry.removeStaleJobs();
         assertThat(registry.find(run.getKey())).isEmpty();
     }
 
@@ -206,8 +281,9 @@ class ServiceJobRegistryTest {
     void staleCleanupKeepsFreshRuns() {
         var run = submitUndeploy();
 
-        registry.removeStaleJobs(Instant.now());
+        registry.removeStaleJobs();
 
+        assertThat(run.getSubmittedAt()).isEqualTo(clock.instant());
         assertThat(registry.find(run.getKey())).containsSame(run);
     }
 }

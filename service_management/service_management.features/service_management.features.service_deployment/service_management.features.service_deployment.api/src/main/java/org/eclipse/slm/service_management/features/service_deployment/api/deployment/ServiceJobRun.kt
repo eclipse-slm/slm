@@ -25,6 +25,12 @@ interface ServiceJobRun {
     /** Time the job was registered, right before it was submitted. */
     var submittedAt: Instant?
 
+    /**
+     * Timeout (minutes) actually sent with the job: the action's own timeout or the configured default. Base of the
+     * stale entry cutoff.
+     */
+    var timeoutMinutes: Int?
+
     /** Id of the ansible job returned by the submission; `null` before and if the outcome of the submission is unknown. */
     var ansibleJobId: UUID?
 

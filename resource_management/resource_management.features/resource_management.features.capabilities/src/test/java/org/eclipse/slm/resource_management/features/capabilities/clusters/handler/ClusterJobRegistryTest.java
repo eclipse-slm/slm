@@ -15,8 +15,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +39,32 @@ import static org.mockito.Mockito.when;
 
 class ClusterJobRegistryTest {
 
+    /** Clock whose time the test moves forward. */
+    static final class MutableClock extends Clock {
+        private Instant now = Instant.parse("2026-10-20T08:00:00Z");
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
     private AnsibleJobSubmitter submitter;
+    private MutableClock clock;
     private ClusterJobRegistry registry;
     private MultiHostCapabilityService service;
     private AnsibleAction installAction;
@@ -45,7 +73,9 @@ class ClusterJobRegistryTest {
     @BeforeEach
     void setUp() {
         submitter = mock(AnsibleJobSubmitter.class);
-        registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES);
+        clock = new MutableClock();
+        registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES,
+                ClusterTestData.STALE_GRACE_MINUTES, clock);
         var capability = ClusterTestData.capability();
         service = ClusterTestData.clusterService(capability);
         installAction = (AnsibleAction) capability.getActions().get(ActionType.INSTALL);
@@ -170,20 +200,72 @@ class ClusterJobRegistryTest {
     }
 
     @Test
-    void staleEntriesAreRemovedAfterJobTimeoutPlusGracePeriod() {
+    void submitStoresTheEffectiveTimeoutOnTheJob() {
+        var defaultTimeoutJob = submitCreateJob();
+        assertThat(defaultTimeoutJob.getTimeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
+
+        installAction.setTimeoutMinutes(240);
+        var deleteJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, service, ClusterTestData.USER_UUID);
+        registry.submit(deleteJob, ClusterTestData.USER_TOKEN, installAction, null, Map.of());
+        assertThat(deleteJob.getTimeoutMinutes()).isEqualTo(240);
+    }
+
+    @Test
+    void entryWithLongActionTimeoutSurvivesTheDefaultCutoff() {
+        installAction.setTimeoutMinutes(240);
         var job = submitCreateJob();
-        var submittedAt = job.getSubmittedAt();
 
-        registry.removeStaleClusterJobs(submittedAt.plus(Duration.ofMinutes(ClusterTestData.JOB_TIMEOUT_MINUTES + 4)));
-        assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).isPresent();
+        clock.advance(Duration.ofMinutes(100));
+        registry.removeStaleClusterJobs();
+        assertThat(registry.find(job.getKey())).containsSame(job);
 
-        registry.removeStaleClusterJobs(submittedAt.plus(Duration.ofMinutes(ClusterTestData.JOB_TIMEOUT_MINUTES + 6)));
-        assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).isEmpty();
+        // far beyond default timeout + grace (105 min), still within 240 + 90
+        clock.advance(Duration.ofMinutes(200));
+        registry.removeStaleClusterJobs();
+        assertThat(registry.find(job.getKey())).containsSame(job);
+
+        clock.advance(Duration.ofMinutes(30));
+        registry.removeStaleClusterJobs();
+        assertThat(registry.find(job.getKey())).isEmpty();
+    }
+
+    @Test
+    void entryWithDefaultTimeoutIsDroppedAfterDefaultTimeoutPlusGrace() {
+        var job = submitCreateJob();
+
+        clock.advance(Duration.ofMinutes(ClusterTestData.JOB_TIMEOUT_MINUTES + ClusterTestData.STALE_GRACE_MINUTES - 1));
+        registry.removeStaleClusterJobs();
+        assertThat(registry.find(job.getKey())).containsSame(job);
+
+        clock.advance(Duration.ofMinutes(2));
+        registry.removeStaleClusterJobs();
+        assertThat(registry.find(job.getKey())).isEmpty();
+    }
+
+    @Test
+    void staleCutoffBoundary() {
+        var job = submitCreateJob();
+        var cutoff = Duration.ofMinutes(ClusterTestData.JOB_TIMEOUT_MINUTES + ClusterTestData.STALE_GRACE_MINUTES);
+
+        clock.advance(cutoff.minusMillis(1));
+        registry.removeStaleClusterJobs();
+        assertThat(registry.find(job.getKey())).containsSame(job);
+
+        clock.advance(Duration.ofMillis(1));
+        registry.removeStaleClusterJobs();
+        assertThat(registry.find(job.getKey())).isEmpty();
+    }
+
+    @Test
+    void submittedAtComesFromTheClock() {
+        var job = submitCreateJob();
+
+        assertThat(job.getSubmittedAt()).isEqualTo(clock.instant());
     }
 
     @Test
     void staleCheckOnEmptyRegistryDoesNothing() {
-        registry.removeStaleClusterJobs(Instant.now());
+        registry.removeStaleClusterJobs();
         verifyNoInteractions(submitter);
     }
 }

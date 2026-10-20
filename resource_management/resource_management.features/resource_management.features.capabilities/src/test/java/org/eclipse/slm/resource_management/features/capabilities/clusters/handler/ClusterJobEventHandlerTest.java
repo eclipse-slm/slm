@@ -47,7 +47,8 @@ class ClusterJobEventHandlerTest {
         ansibleJobId = UUID.randomUUID();
         when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
-        registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES);
+        registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES,
+                ClusterTestData.STALE_GRACE_MINUTES);
         createFunctions = mock(ClusterCreateFunctions.class);
         scaleFunctions = mock(ClusterScaleFunctions.class);
         deleteFunctions = mock(ClusterDeleteFunctions.class);

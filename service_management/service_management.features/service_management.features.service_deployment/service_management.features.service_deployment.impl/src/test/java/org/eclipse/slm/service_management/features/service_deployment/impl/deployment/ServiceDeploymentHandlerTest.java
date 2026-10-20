@@ -72,7 +72,7 @@ public class ServiceDeploymentHandlerTest {
     @BeforeEach
     public void initEach() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
-        serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES);
+        serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
         keycloakAdminClient = mock(KeycloakAdminClient.class);
         serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
         serviceInstancesConsulClient = mock(ServiceInstancesConsulClient.class);

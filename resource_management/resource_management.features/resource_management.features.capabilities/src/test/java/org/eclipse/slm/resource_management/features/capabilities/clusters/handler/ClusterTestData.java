@@ -33,6 +33,7 @@ final class ClusterTestData {
     static final String REF = "main";
     static final String KUBE_CONF_PARAMETER = "kubeconfig";
     static final int JOB_TIMEOUT_MINUTES = 15;
+    static final int STALE_GRACE_MINUTES = 90;
 
     static final String KUBE_CONF = """
             apiVersion: v1

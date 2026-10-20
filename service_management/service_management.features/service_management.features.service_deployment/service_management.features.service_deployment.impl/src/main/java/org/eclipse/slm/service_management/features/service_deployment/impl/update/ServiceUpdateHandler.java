@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
@@ -46,7 +45,6 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
 
     public ServiceUpdateHandler(ServiceJobRegistry serviceJobRegistry,
-                                KeycloakAdminClient keycloakAdminClient,
                                 ResourceManagementClientFactory resourceManagementClientFactory,
                                 ServiceOrderJpaRepository serviceOrderJpaRepository,
                                 ServiceInstancesConsulClient serviceInstancesConsulClient,
