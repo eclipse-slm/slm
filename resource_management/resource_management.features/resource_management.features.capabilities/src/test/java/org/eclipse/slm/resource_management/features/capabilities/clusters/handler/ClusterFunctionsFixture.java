@@ -63,10 +63,9 @@ class ClusterFunctionsFixture {
                 capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry);
     }
 
-    ClusterDeleteFunctions deleteFunctions(String jobRunnerPolicyName) {
+    ClusterDeleteFunctions deleteFunctions() {
         return new ClusterDeleteFunctions(notificationMessageSender, keycloakRegistration, consulClientFactory,
-                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry,
-                jobRunnerPolicyName);
+                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry);
     }
 
     record Submitted(String token, AnsibleActionDTO action, UUID resourceId, String serviceName,

@@ -19,7 +19,6 @@ import org.eclipse.slm.resource_management.features.capabilities.model.actions.A
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,9 +37,6 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
 
     private final ClusterJobRegistry clusterJobRegistry;
 
-    /** Vault policy of the job runner that got read access to the secrets of the cluster. */
-    private final String jobRunnerPolicyName;
-
     public ClusterDeleteFunctions(
             NotificationMessageSender notificationMessageSender,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
@@ -49,8 +45,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
             MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
-            ClusterJobRegistry clusterJobRegistry,
-            @Value("${vault.policy.job-runner:awx}") String jobRunnerPolicyName) {
+            ClusterJobRegistry clusterJobRegistry) {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
@@ -60,7 +55,6 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
-        this.jobRunnerPolicyName = jobRunnerPolicyName;
     }
 
     /**
@@ -118,12 +112,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
     public void completeDelete(ClusterJob clusterJob) {
         var multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
 
-        // Remove read access of the job runner policy for the secrets of the cluster
         String resourceId = multiHostCapabilityService.getId().toString();
-        this.vaultAdminClient.acl().removeRuleFromPolicy(
-                this.jobRunnerPolicyName,
-                "resources/data/"+ resourceId
-        );
 
         // Delete secret from KV engine
         this.vaultAdminClient.kv("resources").deleteSecretFromKvEngine(resourceId);

@@ -7,9 +7,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.annotation.Value;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +16,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -40,7 +39,7 @@ class ClusterDeleteFunctionsTest {
 
     @Test
     void deleteSubmitsUninstallActionAndSetsStatusUninstall() throws Exception {
-        fixture.deleteFunctions("awx").delete(ClusterTestData.jwt(), clusterUuid);
+        fixture.deleteFunctions().delete(ClusterTestData.jwt(), clusterUuid);
 
         var submitted = fixture.captureSubmit();
         assertThat(submitted.token()).isEqualTo(ClusterTestData.USER_TOKEN);
@@ -63,38 +62,32 @@ class ClusterDeleteFunctionsTest {
 
     @Test
     void deleteOfUnknownClusterStartsNoJob() throws Exception {
-        fixture.deleteFunctions("awx").delete(ClusterTestData.jwt(), UUID.randomUUID());
+        fixture.deleteFunctions().delete(ClusterTestData.jwt(), UUID.randomUUID());
 
         verifyNoInteractions(fixture.submitter);
         verify(fixture.multiHostConsulClient, never()).updateMultiHostCapabilityService(any());
     }
 
     @Test
-    void completeDeleteRemovesVaultAndConsulDataUsingTheConfiguredJobRunnerPolicy() throws Exception {
+    void completeDeleteRemovesVaultAndConsulDataInOrder() throws Exception {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, service, ClusterTestData.USER_UUID);
 
-        fixture.deleteFunctions("ansible-job-runner").completeDelete(clusterJob);
+        fixture.deleteFunctions().completeDelete(clusterJob);
 
         var id = service.getId();
-        verify(fixture.vaultAdminClient.acl()).removeRuleFromPolicy("ansible-job-runner", "resources/data/" + id);
-        verify(fixture.vaultAdminClient.acl(), never()).removeRuleFromPolicy("awx", "resources/data/" + id);
-        verify(fixture.resourcesKv).deleteSecretFromKvEngine(id);
-        verify(fixture.vaultAdminClient.acl()).deletePolicy("policy_resource_" + id);
-        verify(fixture.vaultAdminClient.acl()).deleteGroupByName("group_resource_" + id);
-        verify(fixture.multiHostConsulClient).removeMultiHostCapabilityService(service.getServiceId());
+        var acl = fixture.vaultAdminClient.acl();
+        var order = inOrder(fixture.resourcesKv, acl, fixture.multiHostConsulClient, fixture.notificationMessageSender);
+        order.verify(fixture.resourcesKv).deleteSecretFromKvEngine(id);
+        order.verify(acl).deletePolicy("policy_resource_" + id);
+        order.verify(acl).deleteGroupByName("group_resource_" + id);
+        order.verify(fixture.multiHostConsulClient).removeMultiHostCapabilityService(service.getServiceId());
         var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
-        verify(fixture.notificationMessageSender).sendMessage(notification.capture());
+        order.verify(fixture.notificationMessageSender).sendMessage(notification.capture());
         assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);
         assertThat(notification.getValue().getNotificationEventType()).isEqualTo(NotificationEventType.DELETED);
-    }
-
-    @Test
-    void jobRunnerPolicyIsReadFromConfigurationWithDefaultAwx() {
-        var parameter = Arrays.stream(ClusterDeleteFunctions.class.getConstructors()[0].getParameters())
-                .filter(p -> p.isAnnotationPresent(Value.class))
-                .findFirst().orElseThrow();
-
-        assertThat(parameter.getType()).isEqualTo(String.class);
-        assertThat(parameter.getAnnotation(Value.class).value()).isEqualTo("${vault.policy.job-runner:awx}");
+        // no job runner policy is granted access to cluster secrets any more: nothing to remove (and getPolicy of a
+        // non-existing policy would throw before the cleanup)
+        verify(acl, never()).removeRuleFromPolicy(anyString(), anyString());
+        verify(acl, never()).getPolicy(anyString());
     }
 }

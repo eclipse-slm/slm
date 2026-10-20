@@ -165,10 +165,6 @@ vault:
     role-id: resource-management
     secret-id: your-secret-id
     app-role-path: approle
-  policy:
-    # Vault policy of the job runner whose read rule for a cluster's secrets is removed when the cluster is deleted.
-    # Plan 3 switches the default to the policy of the ansible_service.
-    job-runner: awx
 
 ### Minio
 minio:
