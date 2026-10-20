@@ -1,8 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.undeployment;
 
-import org.eclipse.slm.awx.client.AwxCredential;
-import org.eclipse.slm.awx.client.observer.*;
-import org.eclipse.slm.awx.model.ExtraVars;
+import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.consul.model.catalog.Service;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
@@ -14,6 +13,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.servic
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.AbstractServiceDeploymentHandler;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
 import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingNotFoundException;
@@ -26,11 +26,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
-import javax.net.ssl.SSLException;
 import java.util.*;
 
 @Component
-public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler implements IAwxJobObserverListener {
+public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler {
 
     private final static Logger LOG = LoggerFactory.getLogger(ServiceUndeploymentHandler.class);
 
@@ -40,25 +39,22 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
     private final ServiceOfferingVersionHandler serviceOfferingVersionHandler;
 
-    private Map<AwxJobObserver, UndeploymentJobRun> observedAwxJobsToUndeploymentJobDetails = new HashMap<>();
-
     public ServiceUndeploymentHandler(
-            AwxJobObserverInitializer awxJobObserverInitializer,
-            AwxJobExecutor awxJobExecutor,
+            ServiceJobRegistry serviceJobRegistry,
             KeycloakAdminClient keycloakAdminClient,
             ResourceManagementClientFactory resourceManagementClientFactory,
             ServiceOfferingVersionHandler serviceOfferingVersionHandler,
             ServiceInstancesConsulClient serviceInstancesConsulClient,
             ServiceInstanceEventMessageSender serviceInstanceEventMessageSender
     ) {
-        super(resourceManagementClientFactory, serviceInstancesConsulClient, awxJobObserverInitializer, awxJobExecutor);
+        super(resourceManagementClientFactory, serviceInstancesConsulClient, serviceJobRegistry);
         this.keycloakAdminClient = keycloakAdminClient;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
 
     public void deleteService(JwtAuthenticationToken jwtAuthenticationToken, List<Service> consulService)
-            throws SSLException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, CapabilityServiceNotFoundException {
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, CapabilityServiceNotFoundException {
         if (consulService.isEmpty())
         {
             throw new RuntimeException("List contains no services");
@@ -73,68 +69,55 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceInstance.getCapabilityServiceId());
 
-        var awxCapabilityAction = this.getAwxDeployCapabilityAction(ActionType.UNDEPLOY, serviceHoster.getCapabilityService().getCapability());
-        var awxGitRepoOfProject = awxCapabilityAction.getRepo();
-        var awxGitBranchOfProject = awxCapabilityAction.getRef();
-        var awxPlaybook = awxCapabilityAction.getPlaybook();
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UNDEPLOY, serviceHoster.getCapabilityService().getCapability());
+        var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
-        Map<String, Object> extraVarsMap = new HashMap<>() {{
-            put("service_id", serviceInstance.getId().toString());
-            put("keycloak_token", jwtAuthenticationToken.getToken().getTokenValue());
-            put("service_name", serviceHoster.getCapabilityService().getServiceName());
-            put("supported_connection_types", awxCapabilityAction.getConnectionTypes());
-        }};
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("service_id", serviceInstance.getId().toString());
+        vars.put("service_name", serviceName);
 
         switch (serviceOfferingVersion.getDeploymentType()) {
             case KUBERNETES: {
                 var kubernetesServiceOffering = (KubernetesDeploymentDefinition) serviceOfferingVersion.getDeploymentDefinition();
-                extraVarsMap.put("manifest_file", kubernetesServiceOffering.getManifestFile());
+                vars.put("manifest_file", kubernetesServiceOffering.getManifestFile());
             }
         }
 
-        var extraVars = new ExtraVars(extraVarsMap);
-
-        var jobTarget = JobTarget.SERVICE;
-        var jobGoal = JobGoal.DELETE;
-        var awxJobId = awxJobExecutor.executeJob(new AwxCredential(jwtAuthenticationToken), awxGitRepoOfProject, awxGitBranchOfProject, awxPlaybook, extraVars);
-        var awxJobObserver = awxJobObserverInitializer.initNewObserver(awxJobId, jobTarget, jobGoal, this);
-        this.observedAwxJobsToUndeploymentJobDetails.put(awxJobObserver, new UndeploymentJobRun(jwtAuthenticationToken, serviceInstance.getId(), serviceInstance.getResourceId()));
-    }
-    @Override
-    public void onJobStateChanged(AwxJobObserver sender, JobState newState) {
+        var undeploymentJobRun = new UndeploymentJobRun(
+                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(), serviceInstance.getResourceId());
+        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                serviceInstance.getResourceId(), serviceName, vars, undeploymentJobRun);
     }
 
-    @Override
-    public void onJobStateFinished(AwxJobObserver sender, JobFinalState finalState) {
-        if (this.observedAwxJobsToUndeploymentJobDetails.containsKey(sender)) {
-            var jobDetails = this.observedAwxJobsToUndeploymentJobDetails.get(sender);
-            var jwtAuthenticationToken = jobDetails.getJwtAuthenticationToken();
-            var userUuid = KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken);
-            var serviceInstanceId = jobDetails.getServiceInstanceId();
-            var resourceId = jobDetails.getResourceId();
+    /**
+     * Completes the undeployment after the final job event of its ansible job (see
+     * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}): on
+     * success the Keycloak role and the Consul service of the service instance are removed; any other final status is
+     * only logged.
+     */
+    public void onUndeploymentJobFinished(UndeploymentJobRun jobDetails, AnsibleJobEventMessage event) {
+        var userUuid = jobDetails.getUserUuid();
+        var serviceInstanceId = jobDetails.getServiceInstanceId();
 
-            switch (finalState) {
-                case SUCCESSFUL -> {
-                    // Remove role for service instance in Keycloak
-                    var serviceKeycloakRoleName = "service_" + serviceInstanceId;
-                    this.keycloakAdminClient.deleteRealmRole(serviceKeycloakRoleName);
+        if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
+            // Remove role for service instance in Keycloak
+            var serviceKeycloakRoleName = "service_" + serviceInstanceId;
+            this.keycloakAdminClient.deleteRealmRole(serviceKeycloakRoleName);
 
-                    // Remove Consul service of service instance
-                    try {
-                        var serviceInstance = this.serviceInstancesConsulClient.getServiceInstance(serviceInstanceId);
-                        this.serviceInstancesConsulClient.deregisterConsulServiceForServiceInstance(serviceInstance);
-                        this.serviceInstanceEventMessageSender.sendMessage(serviceInstance, ServiceInstanceEventType.DELETED);
-                    } catch (ConsulLoginFailedException | ServiceInstanceNotFoundException e) {
-                        LOG.error(e.getMessage());
-                    }
-                }
-
-                default -> {
-                    LOG.info("Service undeployed for service '" + serviceInstanceId + "' and user '" + userUuid + "' " +
-                            "failed, because job '" + sender.jobId + "' " + finalState);
-                }
+            // Remove Consul service of service instance
+            try {
+                var serviceInstance = this.serviceInstancesConsulClient.getServiceInstance(serviceInstanceId);
+                this.serviceInstancesConsulClient.deregisterConsulServiceForServiceInstance(serviceInstance);
+                this.serviceInstanceEventMessageSender.sendMessage(serviceInstance, ServiceInstanceEventType.DELETED);
+            } catch (ConsulLoginFailedException | ServiceInstanceNotFoundException e) {
+                // Class name only: messages of Consul client exceptions may contain tokens
+                LOG.error("Removing Consul service of service instance '" + serviceInstanceId + "' failed ("
+                        + e.getClass().getSimpleName() + ")");
             }
+        }
+        else {
+            LOG.info("Service undeployed for service '" + serviceInstanceId + "' and user '" + userUuid + "' " +
+                    "failed, because job '" + event.getJobId() + "' " + event.getStatus());
         }
     }
 }
-

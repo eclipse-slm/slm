@@ -1,18 +1,16 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.update
 
-import org.eclipse.slm.awx.client.observer.AwxJobObserver
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import java.time.Instant
 import java.util.UUID
 
 data class UpdateJobRun(
 
-    val awxJobObserver: AwxJobObserver,
+    override val userUuid: String,
 
-    val jwtAuthenticationToken: JwtAuthenticationToken,
-
-    val serviceInstanceId: UUID,
+    override val serviceInstanceId: UUID,
 
     val serviceOrder: ServiceOrder,
 
@@ -20,4 +18,14 @@ data class UpdateJobRun(
 
     val serviceOfferingVersion: ServiceOfferingVersion,
 
-    )
+) : ServiceJobRun {
+
+    override val correlationType: String
+        get() = ServiceJobRun.CORRELATION_TYPE_UPDATE
+
+    @Volatile
+    override var submittedAt: Instant? = null
+
+    @Volatile
+    override var ansibleJobId: UUID? = null
+}

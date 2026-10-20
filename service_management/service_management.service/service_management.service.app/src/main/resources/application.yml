@@ -103,6 +103,10 @@ spring:
     init:
       mode: always
       platform: mysql
+  # Overridden by the Consul config (config/service_management/data) of the installation
+  rabbitmq:
+    host: "localhost"
+    port: 5672
 
 management:
   endpoints:
@@ -146,15 +150,6 @@ security:
 keycloak:
   tenants:
     config-path: consul:keycloak
-
-### AWX
-awx:
-  scheme: http
-  host: localhost
-  port: 8013
-  username: admin
-  password: password
-  polling-interval-in-s: 4
 
 ### Vault
 vault:
@@ -230,4 +225,15 @@ consul:
 
 service-management:
   url: http://localhost:9020
+  deployment:
+    # Default timeout of the ansible jobs of service deployments, updates and undeployments (if the capability action
+    # defines none); running operations without result after this time plus 5 minutes are dropped.
+    job-timeout-in-minutes: 15
+
+### Logging
+logging:
+  level:
+    # Feign clients of the ansible_service log with level FULL (AbstractApiClient), which includes request headers
+    # (Authorization, X-Slm-Service-Authorization). Never set this to DEBUG: it would leak user and service tokens.
+    org.eclipse.slm.ansible_service.service.client: INFO
 

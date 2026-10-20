@@ -1,14 +1,25 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.undeployment
 
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun
+import java.time.Instant
 import java.util.UUID
 
 data class UndeploymentJobRun(
 
-    val jwtAuthenticationToken: JwtAuthenticationToken,
+    override val userUuid: String,
 
-    val serviceInstanceId: UUID,
+    override val serviceInstanceId: UUID,
 
     val resourceId: UUID
 
-    )
+) : ServiceJobRun {
+
+    override val correlationType: String
+        get() = ServiceJobRun.CORRELATION_TYPE_UNDEPLOY
+
+    @Volatile
+    override var submittedAt: Instant? = null
+
+    @Volatile
+    override var ansibleJobId: UUID? = null
+}

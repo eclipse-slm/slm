@@ -1,8 +1,5 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
-import org.eclipse.slm.awx.client.AwxCredential;
-import org.eclipse.slm.awx.client.observer.*;
-import org.eclipse.slm.awx.model.ExtraVars;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
@@ -10,10 +7,12 @@ import org.eclipse.slm.resource_management.features.capabilities.providers.Servi
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHosterFilter;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-import javax.net.ssl.SSLException;
+import java.util.Map;
 import java.util.UUID;
 
 public class AbstractServiceDeploymentHandler {
@@ -22,49 +21,44 @@ public class AbstractServiceDeploymentHandler {
 
     protected final ServiceInstancesConsulClient serviceInstancesConsulClient;
 
-    protected final AwxJobObserverInitializer awxJobObserverInitializer;
+    protected final ServiceJobRegistry serviceJobRegistry;
 
-    protected final AwxJobExecutor awxJobExecutor;
-
-    public AbstractServiceDeploymentHandler(ResourceManagementClientFactory resourceManagementClientFactory, ServiceInstancesConsulClient serviceInstancesConsulClient, AwxJobObserverInitializer awxJobObserverInitializer, AwxJobExecutor awxJobExecutor) {
+    public AbstractServiceDeploymentHandler(ResourceManagementClientFactory resourceManagementClientFactory,
+                                            ServiceInstancesConsulClient serviceInstancesConsulClient,
+                                            ServiceJobRegistry serviceJobRegistry) {
         this.resourceManagementClientFactory = resourceManagementClientFactory;
         this.serviceInstancesConsulClient = serviceInstancesConsulClient;
-        this.awxJobObserverInitializer = awxJobObserverInitializer;
-        this.awxJobExecutor = awxJobExecutor;
+        this.serviceJobRegistry = serviceJobRegistry;
     }
 
-    protected AnsibleAction getAwxDeployCapabilityAction(ActionType actionType, Capability capability) {
+    protected AnsibleAction getAnsibleDeployCapabilityAction(ActionType actionType, Capability capability) {
         if (capability.getActions().containsKey(actionType)) {
             var capabilityAction = capability.getActions().get(actionType);
 
-            if (capabilityAction instanceof AnsibleAction) {
-                var awxCapabilityAction = (AnsibleAction) capabilityAction;
-                return awxCapabilityAction;
+            if (capabilityAction instanceof AnsibleAction ansibleAction) {
+                return ansibleAction;
             }
             else {
-                throw new RuntimeException("'CapabilityActionType.deploy' of Deployment Capability '"
-                        + capability.getName() + "' needs to be of type 'AwxCapabilityAction'");
+                throw new RuntimeException("'CapabilityActionType." + actionType + "' of Deployment Capability '"
+                        + capability.getName() + "' needs to be of type 'AnsibleAction'");
             }
         }
         else {
-            throw new RuntimeException("Deployment Capability '" + capability.getName() + "' has no 'CapabilityActionType.deploy'");
+            throw new RuntimeException("Deployment Capability '" + capability.getName() + "' has no 'CapabilityActionType."
+                    + actionType + "'");
         }
     }
 
-    protected AwxJobObserver runAwxCapabilityAction(AnsibleAction awxCapabilityAction,
-                                                    JwtAuthenticationToken jwtAuthenticationToken,
-                                                    ExtraVars extraVars,
-                                                    JobGoal jobGoal,
-                                                    IAwxJobObserverListener listner)
-            throws SSLException {
-        var jobTarget = JobTarget.SERVICE;
-        var awxJobId = awxJobExecutor.executeJob(
-                new AwxCredential(jwtAuthenticationToken),
-                awxCapabilityAction.getRepo(), awxCapabilityAction.getRef(), awxCapabilityAction.getPlaybook(),
-                extraVars);
-        var awxJobObserver = awxJobObserverInitializer.initNewObserver(awxJobId, jobTarget, jobGoal, listner);
-
-        return awxJobObserver;
+    /**
+     * Registers {@code jobRun} and starts {@code action} as job of the ansible_service with correlation
+     * {@code (jobRun.correlationType, jobRun.serviceInstanceId)}; the result arrives as job event (see
+     * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}).
+     *
+     * @see ServiceJobRegistry#submit
+     */
+    protected void runAnsibleCapabilityAction(String userToken, AnsibleAction action, UUID resourceId,
+                                              String serviceName, Map<String, Object> vars, ServiceJobRun jobRun) {
+        this.serviceJobRegistry.submit(jobRun, userToken, action, resourceId, serviceName, vars);
     }
 
     protected ServiceHoster getServiceHoster(
@@ -84,5 +78,9 @@ public class AbstractServiceDeploymentHandler {
 
         throw new CapabilityServiceNotFoundException(deploymentCapabilityServiceId);
     }
-}
 
+    /** Id of the resource (single host) or cluster (multi host) the capability service of the hoster runs on. */
+    protected static UUID getResourceIdOfServiceHoster(ServiceHoster serviceHoster) {
+        return serviceHoster.getCapabilityService().getResourceId();
+    }
+}

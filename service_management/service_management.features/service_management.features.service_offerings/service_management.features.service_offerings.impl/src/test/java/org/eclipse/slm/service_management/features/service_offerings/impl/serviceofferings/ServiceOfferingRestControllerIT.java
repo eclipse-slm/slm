@@ -6,7 +6,6 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
-import org.eclipse.slm.service_management.features.service_offerings.impl.AwxMockedResponses;
 import org.eclipse.slm.service_management.features.service_offerings.impl.servicecategories.ServiceOfferingCategoryHandler;
 import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
@@ -101,48 +100,6 @@ public class ServiceOfferingRestControllerIT extends AbstractRestControllerIT {
     @BeforeEach
     public void beforeEach()
     {
-        // Mock AWX
-        wireMockServer.stubFor(WireMock.post(WireMock.urlEqualTo("/jwt/token/"))
-                .willReturn(aResponse()
-                        .withStatus(HttpStatus.OK.value())
-                        .withHeader("Content-Type", "text/plain")
-                        .withBody("FakeTokenKkaNZby2DOXFw9zrD6wuC")));
-
-        wireMockServer.stubFor(
-                WireMock.get(WireMock.urlPathMatching("/api/v2/projects/"))
-                        .withQueryParam("scm_type", WireMock.matching("(.*)"))
-                        .withQueryParam("scm_url__icontains", WireMock.matching("(.*)"))
-                        .withQueryParam("scm_branch", WireMock.matching("(.*)"))
-                        .willReturn(aResponse()
-                                .withStatus(HttpStatus.OK.value())
-                                .withHeader("Content-Type", "application/json")
-                                .withBody(AwxMockedResponses.GET_PROJECT_RESPONSE_JSON)));
-
-        wireMockServer.stubFor(
-                WireMock.get(WireMock.urlPathMatching("/api/v2/job_templates/"))
-                        .withQueryParam("project", WireMock.matching("(.*)"))
-                        .withQueryParam("playbook", WireMock.matching("(.*)"))
-                        .willReturn(aResponse()
-                                .withStatus(HttpStatus.OK.value())
-                                .withHeader("Content-Type", "application/json")
-                                .withBody(AwxMockedResponses.GET_JOB_TEMPLATE_RESPONSE_JSON)));
-
-        wireMockServer.stubFor(
-                WireMock.get(WireMock.urlPathMatching("/api/v2/jobs/(.*)/"))
-                        .willReturn(aResponse()
-                                .withStatus(HttpStatus.OK.value())
-                                .withHeader("Content-Type", "application/json")
-                                .withBody(AwxMockedResponses.GET_JOB_RESPONSE_JSON)));
-
-        wireMockServer.stubFor(
-                WireMock.post(WireMock.urlPathMatching("/observer/job"))
-                        .withQueryParam("userUuid", WireMock.matching("(.*)"))
-                        .withQueryParam("jobId", WireMock.matching("(.*)"))
-                        .withQueryParam("jobTarget", WireMock.matching("(.*)"))
-                        .withQueryParam("jobGoal", WireMock.matching("(.*)"))
-                        .willReturn(aResponse()
-                                .withStatus(HttpStatus.OK.value())));
-
         // Mock Resource Management
         wireMockServer.stubFor(
                 WireMock.get(WireMock.urlPathMatching("/resources/.*/deployment-capabilities"))
@@ -208,16 +165,8 @@ public class ServiceOfferingRestControllerIT extends AbstractRestControllerIT {
                         new ServiceOptionValue("label2", "labelVal2")
                 ));
 
-                wireMockServer.stubFor(
-                        WireMock.post(WireMock.urlPathMatching("/api/v2/job_templates/(.*)/launch/"))
-                                .withRequestBody(WireMock.equalToJson(
-                                        ServiceOfferingsRestControllerITData.serviceOfferingExists_expectedAwxJobLaunchRequestBody,
-                                        true, true))
-                                .willReturn(aResponse()
-                                        .withStatus(HttpStatus.OK.value())
-                                        .withHeader("Content-Type", "application/json")
-                                        .withBody(AwxMockedResponses.POST_JOB_RUN_RESPONSE_JSON)));
-
+                // The order starts the deployment as job of the ansible_service (AnsibleJobSubmitter); the deployment
+                // classes are not part of this module's test context (cyclic Maven dependency), see class comment.
                 mockMvc.perform(
                                 post(path).with(csrf())
                                         .queryParam("resourceId", testResourceId)
