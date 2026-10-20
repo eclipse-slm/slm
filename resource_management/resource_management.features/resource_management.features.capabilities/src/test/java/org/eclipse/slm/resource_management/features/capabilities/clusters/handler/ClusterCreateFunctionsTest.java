@@ -1,0 +1,161 @@
+package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
+
+import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
+import org.eclipse.slm.common.vault.client.exceptions.VaultKvSecretsNotFoundException;
+import org.eclipse.slm.common.vault.model.kv.KvSecrets;
+import org.eclipse.slm.common.vault.model.kv.KvSecretsMetadata;
+import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
+import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterCreateRequest;
+import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
+import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class ClusterCreateFunctionsTest {
+
+    private ClusterFunctionsFixture fixture;
+    private ClusterCreateFunctions functions;
+    private DeploymentCapability capability;
+    private MultiHostCapabilityService service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        fixture = new ClusterFunctionsFixture();
+        functions = fixture.createFunctions();
+        capability = ClusterTestData.capability();
+        service = ClusterTestData.clusterService(capability);
+        when(fixture.resourcesKv.getSecretsOfPathOrThrow(anyString()))
+                .thenThrow(new VaultKvSecretsNotFoundException("resources"));
+        when(fixture.resourcesKv.getSecretsOfPath(anyString())).thenReturn(Optional.empty());
+    }
+
+    private ClusterJob job(ClusterCreateRequest request) {
+        var job = new ClusterJob(ClusterJob.CORRELATION_TYPE_CREATE, service, ClusterTestData.USER_UUID);
+        job.setClusterCreateRequest(request);
+        return job;
+    }
+
+    private static KvSecrets secrets(Map<String, String> data) {
+        return new KvSecrets(new HashMap<>(data), mock(KvSecretsMetadata.class));
+    }
+
+    @Test
+    void createSubmitsInstallActionWithoutResourceAndServiceName() {
+        var clusterJob = functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
+
+        var submitted = fixture.captureSubmit();
+        assertThat(submitted.token()).isEqualTo(ClusterTestData.USER_TOKEN);
+        assertThat(submitted.action().playbook()).isEqualTo("install.yml");
+        assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
+        assertThat(submitted.resourceId()).isNull();
+        assertThat(submitted.serviceName()).isNull();
+        assertThat(submitted.vars()).containsOnly(
+                Map.entry("resource_id", service.getId()),
+                Map.entry("service_name", service.getServiceName()),
+                Map.entry("supported_connection_types", List.of("ssh", "winssh")));
+        assertThat(submitted.secretVars()).isEmpty();
+        assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_CREATE");
+        assertThat(submitted.correlation().id()).isEqualTo(service.getId());
+        assertThat(clusterJob.getUserUuid()).isEqualTo(ClusterTestData.USER_UUID);
+        assertThat(clusterJob.getAnsibleJobId()).isEqualTo(fixture.ansibleJobId);
+        assertThat(fixture.registry.find("CLUSTER_CREATE:" + service.getId())).containsSame(clusterJob);
+        // Consul entry stays INSTALL until the job event arrives
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.INSTALL);
+        verify(fixture.multiHostConsulClient).addMultiHostCapabilityService(service);
+        verify(fixture.notificationMessageSender, never()).sendMessage(any());
+    }
+
+    @Test
+    void createWithSkipInstallSubmitsNothingAndCompletesImmediately() {
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
+
+        verifyNoInteractions(fixture.submitter);
+        assertThat(fixture.registry.find("CLUSTER_CREATE:" + service.getId())).isEmpty();
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        verify(fixture.consulAdminClient.nodes()).registerEntity(any());
+        verify(fixture.notificationMessageSender).sendMessage(any(NotificationEventMessage.class));
+    }
+
+    @Test
+    void completeInstallSetsReadyRegistersClusterAndNotifiesUser() {
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)), null);
+
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        verify(fixture.multiHostConsulClient).updateMultiHostCapabilityService(service);
+        verify(fixture.consulAdminClient.nodes()).registerEntity(any());
+        verify(fixture.consulAdminClient.acl()).addPolicyToRole(eq("/owner-group"), any());
+        var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
+        verify(fixture.notificationMessageSender).sendMessage(notification.capture());
+        assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);
+        verify(fixture.resourcesKv, never()).addSecretsToKvEngine(anyString(), anyMap());
+    }
+
+    @Test
+    void completeInstallWritesKubeConfToVaultBeforeProcessing() throws Exception {
+        when(fixture.resourcesKv.getSecretsOfPath(service.getId())).thenReturn(Optional.of(secrets(Map.of("other", "kept"))));
+        doReturn(secrets(Map.of(ClusterTestData.KUBE_CONF_PARAMETER, ClusterTestData.KUBE_CONF)))
+                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getId());
+
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)),
+                Map.of("kube_conf", ClusterTestData.KUBE_CONF, "ignored", "value"));
+
+        var order = inOrder(fixture.resourcesKv, fixture.multiHostConsulClient);
+        order.verify(fixture.resourcesKv).addSecretsToKvEngine(service.getId(),
+                Map.of("other", "kept", ClusterTestData.KUBE_CONF_PARAMETER, ClusterTestData.KUBE_CONF));
+        order.verify(fixture.multiHostConsulClient).updateMultiHostCapabilityService(service);
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        // the kubeconfig read back from Vault is evaluated as before
+        var registration = ArgumentCaptor.forClass(CatalogRegistration.class);
+        verify(fixture.consulAdminClient.nodes()).registerEntity(registration.capture());
+        assertThat(registration.getValue().getNodeMeta())
+                .containsEntry("cluster_name", "k3s-cluster").containsEntry("cluster_user", "k3s-admin");
+    }
+
+    @Test
+    void maskedKubeConfIsRejectedAndTheClusterStaysInInstall() {
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)),
+                Map.of("kube_conf", "token: ********"));
+
+        verify(fixture.resourcesKv, never()).addSecretsToKvEngine(anyString(), anyMap());
+        verify(fixture.multiHostConsulClient, never()).updateMultiHostCapabilityService(any());
+        verify(fixture.notificationMessageSender, never()).sendMessage(any());
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.INSTALL);
+    }
+
+    @Test
+    void nonStringKubeConfIsRejected() {
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)),
+                Map.of("kube_conf", Map.of("apiVersion", "v1")));
+
+        verify(fixture.multiHostConsulClient, never()).updateMultiHostCapabilityService(any());
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.INSTALL);
+    }
+
+    @Test
+    void blankKubeConfIsIgnored() {
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)), Map.of("kube_conf", " "));
+
+        verify(fixture.resourcesKv, never()).addSecretsToKvEngine(anyString(), anyMap());
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+    }
+}

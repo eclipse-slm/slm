@@ -1,0 +1,161 @@
+package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
+
+import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
+import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
+import org.eclipse.slm.resource_management.common.exceptions.AnsibleJobRejectionStatus;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Submits the jobs of cluster operations to the ansible_service and keeps the running operations in memory until their
+ * result arrives as job event (see {@link ClusterJobEventHandler}). Key is {@code <correlationType>:<clusterServiceId>},
+ * so at most one operation per type runs on a cluster.
+ *
+ * <p>Like before with AWX, the running operations are not persisted: after a restart events for them are ignored.
+ * Entries without result after the job timeout plus {@link #STALE_JOB_GRACE_PERIOD} are dropped, so the map cannot grow
+ * unbounded (a cluster being created keeps the Consul status INSTALL, as for a failed install).
+ */
+@Component
+public class ClusterJobRegistry {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ClusterJobRegistry.class);
+
+    static final Duration STALE_JOB_GRACE_PERIOD = Duration.ofMinutes(5);
+
+    private final AnsibleJobSubmitter ansibleJobSubmitter;
+
+    private final int jobTimeoutInMinutes;
+
+    private final Map<String, ClusterJob> clusterJobs = new ConcurrentHashMap<>();
+
+    public ClusterJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter,
+                              @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes) {
+        this.ansibleJobSubmitter = ansibleJobSubmitter;
+        this.jobTimeoutInMinutes = jobTimeoutInMinutes;
+    }
+
+    /**
+     * Registers the cluster job and submits {@code action} with correlation {@code (clusterJob.correlationType,
+     * clusterServiceId)}. {@code supported_connection_types} (lowercase, sorted) is added to {@code vars}. The job is
+     * registered before the submission, so an early event finds it; the returned ansible job id is stored afterwards.
+     *
+     * <p>If the outcome of the submission is unknown, the entry is kept (a job event or the stale entry cleanup
+     * decides) and the job is never submitted again.
+     *
+     * @throws ResponseStatusException 409 if an operation of the same type is already running on the cluster; the
+     *                                 status mapped by {@link AnsibleJobRejectionStatus} if the ansible_service rejected
+     *                                 the job (the entry is removed then)
+     */
+    public void submit(ClusterJob clusterJob, String userToken, AnsibleAction action, UUID resourceId,
+                       Map<String, Object> vars) {
+        var key = clusterJob.getKey();
+        clusterJob.setSubmittedAt(Instant.now());
+        clusterJob.setAnsibleJobId(null);
+        if (this.clusterJobs.putIfAbsent(key, clusterJob) != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cluster [id='" + clusterJob.getClusterServiceId()
+                    + "'] has a running operation " + clusterJob.getCorrelationType());
+        }
+
+        var actionDto = action.toDto(this.jobTimeoutInMinutes);
+        var jobVars = new HashMap<>(vars);
+        jobVars.put("supported_connection_types", actionDto.connectionTypes().stream().sorted().toList());
+        var correlation = new JobCorrelation(clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
+        try {
+            var ansibleJob = this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, null, jobVars, Map.of(),
+                    correlation);
+            clusterJob.setAnsibleJobId(ansibleJob.id());
+            LOG.info("Started ansible job [id='{}'] for {} of cluster [id='{}']", ansibleJob.id(),
+                    clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
+        } catch (AnsibleJobRejectedException e) {
+            if (e.isOutcomeUnknown()) {
+                LOG.warn("{} of cluster [id='{}']: {}. The job may have been started; it is not submitted again, "
+                                + "waiting for its job event.", clusterJob.getCorrelationType(),
+                        clusterJob.getClusterServiceId(), e.getMessage());
+                return;
+            }
+            this.clusterJobs.remove(key, clusterJob);
+            LOG.warn("{} of cluster [id='{}']: {}", clusterJob.getCorrelationType(), clusterJob.getClusterServiceId(),
+                    e.getMessage());
+            throw AnsibleJobRejectionStatus.toResponseStatusException(e.getHttpStatus(), clusterJob.getCorrelationType()
+                    + " of cluster [id='" + clusterJob.getClusterServiceId() + "'] could not be started: " + e.getMessage());
+        } catch (RuntimeException e) {
+            this.clusterJobs.remove(key, clusterJob);
+            throw e;
+        }
+    }
+
+    /**
+     * Removes and returns the cluster job the event belongs to. Empty (event ignored) if no operation of the
+     * correlation is running, e.g. a duplicate event or one after a restart, or if the event belongs to another ansible
+     * job than the submitted one. Only one caller gets the job, so it is completed at most once.
+     */
+    public Optional<ClusterJob> claim(AnsibleJobEventMessage event) {
+        var correlation = event.getCorrelation();
+        if (correlation == null || correlation.type() == null || correlation.id() == null) {
+            return Optional.empty();
+        }
+        var key = ClusterJob.key(correlation.type(), correlation.id());
+        var clusterJob = this.clusterJobs.get(key);
+        if (clusterJob == null) {
+            LOG.warn("Ignoring ansible job event of job [id='{}']: no running {} operation of cluster [id='{}']",
+                    event.getJobId(), correlation.type(), correlation.id());
+            return Optional.empty();
+        }
+        var expectedJobId = clusterJob.getAnsibleJobId();
+        if (expectedJobId != null && !expectedJobId.equals(event.getJobId())) {
+            LOG.debug("Ignoring ansible job event of job [id='{}'], {} of cluster [id='{}'] waits for job [id='{}']",
+                    event.getJobId(), correlation.type(), correlation.id(), expectedJobId);
+            return Optional.empty();
+        }
+        if (!this.clusterJobs.remove(key, clusterJob)) {
+            return Optional.empty();
+        }
+        return Optional.of(clusterJob);
+    }
+
+    /** The running cluster job with the key {@code <correlationType>:<clusterServiceId>}. */
+    public Optional<ClusterJob> find(String key) {
+        return Optional.ofNullable(this.clusterJobs.get(key));
+    }
+
+    /** Drops cluster jobs without result after the job timeout plus {@link #STALE_JOB_GRACE_PERIOD}. */
+    @Scheduled(fixedDelayString = "${resource-management.clusters.stale-job-check-interval-ms:60000}",
+            initialDelayString = "${resource-management.clusters.stale-job-check-interval-ms:60000}")
+    public void removeStaleClusterJobs() {
+        this.removeStaleClusterJobs(Instant.now());
+    }
+
+    void removeStaleClusterJobs(Instant now) {
+        var maxAge = Duration.ofMinutes(this.jobTimeoutInMinutes).plus(STALE_JOB_GRACE_PERIOD);
+        for (var entry : this.clusterJobs.entrySet()) {
+            var clusterJob = entry.getValue();
+            var submittedAt = clusterJob.getSubmittedAt();
+            if (submittedAt != null && submittedAt.plus(maxAge).isAfter(now)) {
+                continue;
+            }
+            if (this.clusterJobs.remove(entry.getKey(), clusterJob)) {
+                LOG.warn("No result of ansible job [id='{}'] for {} of cluster [id='{}'] after {} minutes, dropping the "
+                                + "operation{}", clusterJob.getAnsibleJobId(), clusterJob.getCorrelationType(),
+                        clusterJob.getClusterServiceId(), maxAge.toMinutes(),
+                        ClusterJob.CORRELATION_TYPE_CREATE.equals(clusterJob.getCorrelationType())
+                                ? " (cluster keeps status INSTALL)" : "");
+            }
+        }
+    }
+}

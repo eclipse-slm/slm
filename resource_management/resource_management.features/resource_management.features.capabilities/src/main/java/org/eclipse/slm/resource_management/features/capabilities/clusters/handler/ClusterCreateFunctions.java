@@ -1,9 +1,5 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.awx.client.AwxCredential;
-import org.eclipse.slm.awx.client.observer.*;
-import org.eclipse.slm.awx.model.ExtraVars;
-
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.consul.model.acl.policies.Policy;
 import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
@@ -27,6 +23,7 @@ import org.eclipse.slm.resource_management.features.capabilities.clusters.model.
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameter;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterRequiredType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterValueType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
@@ -34,44 +31,65 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
-import javax.net.ssl.SSLException;
 import java.io.StringReader;
 import java.util.*;
 
+/**
+ * Creates clusters. The INSTALL action runs as job of the ansible_service (correlation
+ * {@link ClusterJob#CORRELATION_TYPE_CREATE}); {@link ClusterJobEventHandler} calls {@link #completeInstall} with the
+ * result of a successful job.
+ */
 @Component
-public class ClusterCreateFunctions extends AbstractClusterFunctions implements IAwxJobObserverListener {
+public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
     private final static Logger LOG = LoggerFactory.getLogger(ClusterCreateFunctions.class);
 
+    /** {@code artifactData} key of the kubeconfig of the created cluster (set by the playbook via {@code set_stats}). */
+    static final String ARTIFACT_KUBE_CONF = "kube_conf";
+
+    /** Vault key of the kubeconfig if the INSTALL action defines no config parameter of type KUBE_CONF. */
+    static final String DEFAULT_KUBE_CONF_PARAMETER = "kube_conf";
+
+    /** Replacement of secrets in data of the ansible_service. */
+    static final String MASK = "********";
+
+    private final ClusterJobRegistry clusterJobRegistry;
+
     public ClusterCreateFunctions(
             NotificationMessageSender notificationMessageSender,
-            AwxJobExecutor awxJobExecutor,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
             ConsulClientFactory consulClientFactory,
             CapabilitiesConsulClient capabilitiesConsulClient,
             MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
-            AwxJobObserverInitializer awxJobObserverInitializer,
             VaultClientFactory vaultClientFactory,
-            RemoteAccessManager remoteAccessManager) {
+            RemoteAccessManager remoteAccessManager,
+            ClusterJobRegistry clusterJobRegistry) {
         super(
                 notificationMessageSender,
-                awxJobExecutor,
                 multiTenantKeycloakRegistration,
                 consulClientFactory,
                 capabilitiesConsulClient,
                 multiHostCapabilitiesConsulClient,
-                awxJobObserverInitializer,
                 vaultClientFactory,
                 remoteAccessManager);
+        this.clusterJobRegistry = clusterJobRegistry;
     }
 
+    /**
+     * Submits the INSTALL action of the cluster capability, unless the install is skipped.
+     *
+     * @throws ResponseStatusException if the ansible_service rejected the job (see {@link ClusterJobRegistry#submit})
+     */
     public ClusterJob startInstallAction(
             MultiHostCapabilityService multiHostCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
     ) {
-        var clusterJob = new ClusterJob(multiHostCapabilityService);
+        var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_CREATE, multiHostCapabilityService,
+                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+        clusterJob.setClusterCreateRequest(clusterCreateRequest);
 
         if(clusterCreateRequest.getSkipInstall()) {
             return clusterJob;
@@ -80,30 +98,13 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
         var capability = multiHostCapabilityService.getCapability();
         var capabilityAction = (AnsibleAction) capability.getActions().get(ActionType.INSTALL);
 
-        var extraVarsMap = new HashMap<String, Object>();
-        String resourceId = multiHostCapabilityService.getId().toString();
-        extraVarsMap.put("resource_id", resourceId);
-        extraVarsMap.put("keycloak_token", jwtAuthenticationToken.getToken().getTokenValue());
-        extraVarsMap.put("service_name", multiHostCapabilityService.getServiceName());
-        extraVarsMap.put("supported_connection_types", capabilityAction.getConnectionTypes());
-        ExtraVars extraVars = new ExtraVars(extraVarsMap);
+        var vars = new HashMap<String, Object>();
+        vars.put("resource_id", multiHostCapabilityService.getId());
+        vars.put("service_name", multiHostCapabilityService.getServiceName());
 
-        var awxJobId = awxJobExecutor.executeJob(
-                new AwxCredential(jwtAuthenticationToken),
-                capabilityAction.getRepo(),
-                capabilityAction.getRef(),
-                capabilityAction.getPlaybook(),
-                extraVars
-        );
-
-        var awxJobObserver = awxJobObserverInitializer.initNewObserver(
-                awxJobId,
-                JobTarget.RESOURCE,
-                JobGoal.CREATE,
-                this
-        );
-
-        clusterJob.setAwxJobObserver(awxJobObserver);
+        // The cluster is no resource with remote access: no resourceId / serviceName for the job
+        this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), capabilityAction,
+                null, vars);
 
         return clusterJob;
     }
@@ -112,7 +113,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
             MultiHostCapabilityService multiHostCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
-    ) throws SSLException, ConsulLoginFailedException {
+    ) throws ConsulLoginFailedException {
         multiHostCapabilityService.setStatus(CapabilityServiceStatus.INSTALL);
         this.multiHostCapabilitiesConsulClient.addMultiHostCapabilityService(
                 
@@ -171,20 +172,55 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
                 clusterCreateRequest
         );
 
-        clusterJob.setJwtAuthenticationToken(jwtAuthenticationToken);
-        clusterJob.setClusterCreateRequest(clusterCreateRequest);
-
-        if (!clusterCreateRequest.getSkipInstall()) {
-            this.clusterJobMap.put(clusterJob.getAwxJobObserver(), clusterJob);
-        }
-        else {
-            this.processSuccessfulClusterInstall(jwtAuthenticationToken, multiHostCapabilityService, clusterCreateRequest);
+        if (clusterCreateRequest.getSkipInstall()) {
+            this.processSuccessfulClusterInstall(clusterJob.getUserUuid(), multiHostCapabilityService, clusterCreateRequest);
         }
 
         return clusterJob;
     }
 
-    private void processSuccessfulClusterInstall(JwtAuthenticationToken jwtAuthenticationToken,
+    /**
+     * Completes the create operation after its INSTALL job succeeded. A non-blank String {@code kube_conf} in the
+     * {@code artifactData} is written to Vault {@code resources/<id>} first, as value of the INSTALL config parameter
+     * of type KUBE_CONF (existing secrets are kept). A {@code kube_conf} that is no String or contains a masked secret
+     * is rejected like a failed job: the cluster keeps the status INSTALL. Other keys are ignored.
+     */
+    public void completeInstall(ClusterJob clusterJob, Map<String, Object> artifactData) {
+        var multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
+        var kubeConf = artifactData == null ? null : artifactData.get(ARTIFACT_KUBE_CONF);
+        if (kubeConf != null) {
+            if (!(kubeConf instanceof String kubeConfString) || kubeConfString.contains(MASK)) {
+                LOG.error("Create of cluster [id='{}'] failed: artifactData '{}' of ansible job [id='{}'] is rejected ({}), "
+                                + "cluster keeps status INSTALL", multiHostCapabilityService.getId(), ARTIFACT_KUBE_CONF,
+                        clusterJob.getAnsibleJobId(), kubeConf instanceof String ? "contains a masked secret" : "no string");
+                return;
+            }
+            if (!kubeConfString.isBlank()) {
+                this.writeKubeConfToVault(multiHostCapabilityService, kubeConfString);
+            }
+        }
+
+        this.processSuccessfulClusterInstall(clusterJob.getUserUuid(), multiHostCapabilityService,
+                clusterJob.getClusterCreateRequest());
+    }
+
+    private void writeKubeConfToVault(MultiHostCapabilityService multiHostCapabilityService, String kubeConf) {
+        var parameterName = multiHostCapabilityService.getCapability().getActions().get(ActionType.INSTALL)
+                .getConfigParameters().stream()
+                .filter(p -> p.getValueType() == ActionConfigParameterValueType.KUBE_CONF)
+                .map(ActionConfigParameter::getName)
+                .findFirst()
+                .orElse(DEFAULT_KUBE_CONF_PARAMETER);
+        var kvPath = multiHostCapabilityService.getId();
+        var resourcesKv = this.vaultAdminClient.kv("resources");
+        var secrets = new HashMap<String, String>();
+        resourcesKv.getSecretsOfPath(kvPath).ifPresent(existing -> secrets.putAll(existing.getData()));
+        secrets.put(parameterName, kubeConf);
+        resourcesKv.addSecretsToKvEngine(kvPath, secrets);
+        LOG.info("Kubeconfig of cluster [id='{}'] written to Vault as config parameter '{}'", kvPath, parameterName);
+    }
+
+    private void processSuccessfulClusterInstall(String userUuid,
                                                  MultiHostCapabilityService multiHostCapabilityService,
                                                  ClusterCreateRequest clusterCreateRequest) {
         // Update capability status
@@ -271,7 +307,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
         this.consulAdminClient.acl().addPolicyToRole(roleName, createdPolicy.getId());
         // Send notification
         this.notificationMessageSender.sendMessage(new NotificationEventMessage(
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken),
+                userUuid,
                 NotificationCategory.RESOURCES, NotificationSubCategory.CLUSTER, NotificationEventType.CREATED,
                 null
         ));
@@ -319,38 +355,4 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
             LOG.info("Config parameters have been saved to vault");
         }
     }
-
-    //region IAwxJobObserverListener
-    @Override
-    public void onJobStateChanged(AwxJobObserver sender, JobState newState) {}
-
-    @Override
-    public void onJobStateFinished(AwxJobObserver sender, JobFinalState finalState) {
-        LOG.info("Job on cluster finished.");
-        var jobGoal = sender.jobGoal;
-        var clusterJob = this.clusterJobMap.get(sender);
-        var jwtAuthenticationToken = clusterJob.getJwtAuthenticationToken();
-        var multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
-        var clusterCreateRequest = clusterJob.getClusterCreateRequest();
-
-        if (finalState.equals(JobFinalState.SUCCESSFUL)) {
-            if (jobGoal.equals(JobGoal.CREATE)) {
-                try {
-                    this.processSuccessfulClusterInstall(
-                            jwtAuthenticationToken,
-                            multiHostCapabilityService,
-                            clusterCreateRequest
-                    );
-                } catch (ConsulLoginFailedException e) {
-                    throw new RuntimeException(e);
-                }
-                this.clusterJobMap.remove(sender);
-            }
-        }
-        else {
-            LOG.warn("Job [id=" + sender.jobId + "] finished not successful ('" + finalState.name() + "')");
-            this.clusterJobMap.remove(sender);
-        }
-    }
-    //endregion IAwxJobObserverListener
 }
