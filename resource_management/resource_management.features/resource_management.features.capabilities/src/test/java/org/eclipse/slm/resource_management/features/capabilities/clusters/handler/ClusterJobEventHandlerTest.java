@@ -4,7 +4,7 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.ScaleDownOperation;
-import org.eclipse.slm.resource_management.features.capabilities.jobs.AnsibleJobEventHandler;
+import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,4 +1,4 @@
-package org.eclipse.slm.resource_management.features.capabilities.jobs;
+package org.eclipse.slm.ansible_service.service.client.events;
 
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;

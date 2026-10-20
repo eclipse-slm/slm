@@ -2,7 +2,7 @@ package org.eclipse.slm.resource_management.features.capabilities.clusters.handl
 
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
-import org.eclipse.slm.resource_management.features.capabilities.jobs.AnsibleJobEventHandler;
+import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

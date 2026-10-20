@@ -1,4 +1,4 @@
-package org.eclipse.slm.resource_management.features.capabilities.jobs;
+package org.eclipse.slm.ansible_service.service.client.events;
 
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
@@ -60,7 +60,7 @@ class AnsibleJobEventListenerIT {
     static void rabbitProperties(DynamicPropertyRegistry registry) {
         registry.add("test.rabbitmq.host", RABBITMQ::getHost);
         registry.add("test.rabbitmq.port", () -> RABBITMQ.getMappedPort(5672));
-        registry.add("spring.application.name", () -> "resource_management");
+        registry.add("spring.application.name", () -> "ansible-job-event-listener-it");
     }
 
     static class RecordingHandler implements AnsibleJobEventHandler {

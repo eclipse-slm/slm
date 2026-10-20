@@ -2,6 +2,7 @@ package org.eclipse.slm.resource_management.features.capabilities.jobs;
 
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
+import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
 import org.slf4j.Logger;

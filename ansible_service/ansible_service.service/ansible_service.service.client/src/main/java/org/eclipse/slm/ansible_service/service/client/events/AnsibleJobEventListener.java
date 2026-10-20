@@ -1,4 +1,4 @@
-package org.eclipse.slm.resource_management.features.capabilities.jobs;
+package org.eclipse.slm.ansible_service.service.client.events;
 
 import jakarta.annotation.PostConstruct;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
@@ -38,7 +38,7 @@ public class AnsibleJobEventListener extends GenericMessageListener<AnsibleJobEv
 
     /**
      * Declares the exchange (same arguments as the ansible_service, so idempotent) before the queue is bound to it:
-     * binding to a missing exchange would fail if the resource management starts before the ansible_service.
+     * binding to a missing exchange would fail if the receiving service starts before the ansible_service.
      */
     @Override
     @PostConstruct
