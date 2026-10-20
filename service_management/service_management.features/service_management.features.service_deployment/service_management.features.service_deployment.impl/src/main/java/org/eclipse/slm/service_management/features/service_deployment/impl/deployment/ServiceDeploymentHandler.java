@@ -111,7 +111,7 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             case KUBERNETES: {
                 KubernetesManifestFile deployableManifestFile = this.getDeployableManifestFile(serviceOfferingVersion, serviceOrder);
 
-                // resource_id is the capability service id here, as before with AWX
+                // resource_id is the capability service id here (unchanged playbook variable contract)
                 vars.put("resource_id", serviceOrder.getDeploymentCapabilityServiceId().toString());
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);

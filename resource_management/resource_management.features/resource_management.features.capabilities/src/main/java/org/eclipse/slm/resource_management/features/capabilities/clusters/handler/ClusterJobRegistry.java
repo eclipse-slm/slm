@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * result arrives as job event (see {@link ClusterJobEventHandler}). Key is {@code <correlationType>:<clusterServiceId>},
  * so at most one operation per type runs on a cluster.
  *
- * <p>Like before with AWX, the running operations are not persisted: after a restart events for them are ignored.
+ * <p>The running operations are not persisted: after a restart events for them are ignored.
  * Entries without result after the job timeout plus {@link #STALE_JOB_GRACE_PERIOD} are dropped, so the map cannot grow
  * unbounded (a cluster being created keeps the Consul status INSTALL, as for a failed install).
  */

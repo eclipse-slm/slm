@@ -22,12 +22,12 @@ public class SingleHostCapabilitiesVaultClientTestData {
             CapabilityType.SETUP,
             CapabilityType.DEPLOY
     );
-    public static final AnsibleAction awxCapabilityAction = new AnsibleAction("repo", "branch", "playbook");
+    public static final AnsibleAction capabilityAction = new AnsibleAction("repo", "branch", "playbook");
     public static final Map<ActionType, Action> actions = Map.of(
-            ActionType.INSTALL, awxCapabilityAction,
-            ActionType.UNINSTALL, awxCapabilityAction,
-            ActionType.DEPLOY, awxCapabilityAction,
-            ActionType.UNDEPLOY, awxCapabilityAction
+            ActionType.INSTALL, capabilityAction,
+            ActionType.UNINSTALL, capabilityAction,
+            ActionType.DEPLOY, capabilityAction,
+            ActionType.UNDEPLOY, capabilityAction
     );
 
     public static final List<ActionConfigParameter> capabilityConfigParameters = Arrays.asList(

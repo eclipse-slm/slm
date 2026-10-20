@@ -142,8 +142,6 @@
         <gpg.skip>true</gpg.skip>
         <maven.central.deployment.name>${project.artifactId}-${revision}</maven.central.deployment.name>
 
-        <common.awx.client.version>1.0.0-SNAPSHOT</common.awx.client.version>
-
         <spring.boot.version>3.3.9</spring.boot.version>
         <spring-cloud.version>2023.0.3</spring-cloud.version>
         <spring-cloud-contract-wiremock.version>4.1.4</spring-cloud-contract-wiremock.version>
@@ -210,19 +208,6 @@
                 <version>${spring-cloud.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
-            </dependency>
-            <!-- Common Modules !-->
-            <dependency>
-                <groupId>org.eclipse.slm</groupId>
-                <artifactId>awx.client</artifactId>
-                <version>${common.awx.client.version}</version>
-                <scope>compile</scope>
-            </dependency>
-            <dependency>
-                <groupId>org.eclipse.slm</groupId>
-                <artifactId>awx.model</artifactId>
-                <version>${common.awx.client.version}</version>
-                <scope>compile</scope>
             </dependency>
             <!-- AAS SDK !-->
             <!-- BaSyx (pulled in transitively) targets Spring Boot 4 and depends on the Boot 4 only

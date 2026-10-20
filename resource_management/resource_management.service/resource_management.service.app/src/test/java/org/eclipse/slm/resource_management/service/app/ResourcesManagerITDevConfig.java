@@ -63,7 +63,7 @@ public class ResourcesManagerITDevConfig {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         HashMap<ActionType, Action> capabilityActions = new HashMap();
         capabilityActions.put(
                 ActionType.INSTALL,

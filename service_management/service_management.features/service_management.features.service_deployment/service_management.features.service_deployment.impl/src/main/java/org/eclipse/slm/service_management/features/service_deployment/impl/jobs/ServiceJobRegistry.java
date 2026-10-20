@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * operations in memory until their result arrives as job event (see {@link ServiceJobEventHandler}). Key is
  * {@code <correlationType>:<serviceInstanceId>}, so at most one operation per type runs for a service instance.
  *
- * <p>Like before with AWX, the running operations are not persisted: after a restart events for them are ignored.
+ * <p>The running operations are not persisted: after a restart events for them are ignored.
  * Entries without result after the job timeout plus {@link #STALE_JOB_GRACE_PERIOD} are dropped, so the map cannot grow
  * unbounded.
  */

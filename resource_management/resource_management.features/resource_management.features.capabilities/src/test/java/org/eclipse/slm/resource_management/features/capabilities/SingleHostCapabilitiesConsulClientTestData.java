@@ -31,7 +31,7 @@ public class SingleHostCapabilitiesConsulClientTestData {
         testSingleHostDeploymentCapability.setType(Arrays.asList(CapabilityType.SETUP, CapabilityType.DEPLOY));
         testSingleHostDeploymentCapability.setCapabilityClass("DeploymentCapability");
         testSingleHostDeploymentCapability.setSupportedDeploymentTypes(Arrays.asList(DeploymentType.DOCKER_CONTAINER, DeploymentType.DOCKER_COMPOSE));
-        // Set AWX Capability Actions
+        // Set capability actions
         var deploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-dummy";
         var deploymentCapabilityBranch = "main";
         testSingleHostDeploymentCapability.getActions()

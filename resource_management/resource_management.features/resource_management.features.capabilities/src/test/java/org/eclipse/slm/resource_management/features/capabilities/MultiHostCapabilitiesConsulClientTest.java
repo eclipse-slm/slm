@@ -125,7 +125,7 @@
 //                    DeploymentType.DOCKER_COMPOSE
 //            ));
 //
-//            // Set AWX Capability Actions
+//            // Set capability actions
 //            var repo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
 //            var branch = "1.0.0";
 //            multiHostCapabilityWithoutHealthCheck.getActions().put(ActionType.INSTALL,

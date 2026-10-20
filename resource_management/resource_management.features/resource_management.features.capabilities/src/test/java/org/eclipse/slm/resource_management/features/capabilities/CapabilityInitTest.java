@@ -36,7 +36,7 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         var deploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker.git";
         var deploymentCapabilityBranch = "1.0.0";
         capability.getActions()
@@ -73,7 +73,7 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         var dockerSwarmDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
         var dockerSwarmDeploymentCapabilityBranch = "1.0.0";
         capability.getActions().put(ActionType.INSTALL,
@@ -119,7 +119,7 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         var deploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker.git";
         var deploymentCapabilityBranch = "1.0.0";
         capability1.getActions()
@@ -149,7 +149,7 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         capability2.getActions()
                 .put(ActionType.INSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
         capability2.getActions()
@@ -183,7 +183,7 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         var dockerSwarmDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
         var dockerSwarmDeploymentCapabilityBranch = "1.0.0";
         capability1.getActions().put(ActionType.INSTALL,
@@ -223,7 +223,7 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         capability2.getActions().put(ActionType.INSTALL,
                 new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
         capability2.getActions().put(ActionType.UNINSTALL,

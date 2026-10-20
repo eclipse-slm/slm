@@ -216,7 +216,7 @@ public class ServiceDeploymentHandlerTest {
         assertThat(captured.correlation()).isEqualTo(new JobCorrelation("SERVICE_DEPLOY", serviceId.toString()));
         assertThat(captured.vars()).containsOnlyKeys("resource_id", "service_id", "service_name",
                 "supported_connection_types", "manifest_file");
-        // as before with AWX: resource_id is the id of the deployment capability service
+        // unchanged playbook variable contract: resource_id is the id of the deployment capability service
         assertThat(captured.vars()).containsEntry("resource_id", capabilityServiceId.toString())
                 .containsEntry("service_id", serviceId.toString());
         assertThat(captured.vars().get("manifest_file")).asString().contains("ConfigMap");

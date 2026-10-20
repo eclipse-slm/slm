@@ -105,7 +105,7 @@ public class CapabilityRestControllerTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         var dockerDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker.git";
         var dockerDeploymentCapabilityBranch = "1.0.0";
         dockerDeploymentCapability.getActions()
@@ -134,7 +134,7 @@ public class CapabilityRestControllerTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         var dockerSwarmDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
         var dockerSwarmDeploymentCapabilityBranch = "1.0.0";
         dockerSwarmDeploymentCapability.getActions().put(ActionType.INSTALL,

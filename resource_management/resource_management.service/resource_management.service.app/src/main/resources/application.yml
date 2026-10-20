@@ -122,8 +122,6 @@ platform-management:
 ### Resource Management Config
 resource-management:
   capabilities:
-    # TODO remove with the AWX cleanup (replaced by job-timeout-in-minutes)
-    awx-job-timeout-in-minutes: 15
     job-timeout-in-minutes: 15
 
 ### Components - Internal
@@ -143,16 +141,6 @@ security:
 keycloak:
    tenants:
       config-path: consul:keycloak
-
-### AWX
-awx:
-  scheme: http
-  host: localhost
-  port: 8013
-  username: admin
-  password: password
-  polling-interval-in-s: 4
-  default-execution-environment: AWX-EE-SLM-1.5.0-SNAPSHOT
 
 ### Vault
 vault:

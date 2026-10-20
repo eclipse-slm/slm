@@ -20,16 +20,16 @@ public class CapabilityUtilTestConfig {
             CapabilityType.SETUP,
             CapabilityType.DEPLOY
     );
-    private static AnsibleAction awxCapabilityAction = new AnsibleAction(
+    private static AnsibleAction capabilityAction = new AnsibleAction(
             "repo",
             "branch",
             "playbook"
     );
     private static Map<ActionType, Action> actions = Map.of(
-            ActionType.INSTALL, awxCapabilityAction,
-            ActionType.UNINSTALL, awxCapabilityAction,
-            ActionType.DEPLOY, awxCapabilityAction,
-            ActionType.UNDEPLOY, awxCapabilityAction
+            ActionType.INSTALL, capabilityAction,
+            ActionType.UNINSTALL, capabilityAction,
+            ActionType.DEPLOY, capabilityAction,
+            ActionType.UNDEPLOY, capabilityAction
     );
     private static List<DeploymentType> deploymentTypes = Arrays.asList(
             DeploymentType.DOCKER_CONTAINER,
