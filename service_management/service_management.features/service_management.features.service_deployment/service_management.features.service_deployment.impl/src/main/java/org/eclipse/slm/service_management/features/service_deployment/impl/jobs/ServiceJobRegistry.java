@@ -4,7 +4,7 @@ import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.resource_management.common.exceptions.AnsibleJobRejectionStatus;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectionStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.slf4j.Logger;

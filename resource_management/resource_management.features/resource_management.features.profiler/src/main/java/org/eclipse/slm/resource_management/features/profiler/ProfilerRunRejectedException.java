@@ -1,7 +1,7 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
-import org.eclipse.slm.resource_management.common.exceptions.AnsibleJobRejectionStatus;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectionStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 

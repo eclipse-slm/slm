@@ -1,12 +1,12 @@
-package org.eclipse.slm.resource_management.common.exceptions;
+package org.eclipse.slm.ansible_service.service.client;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * HTTP status with which the resource management answers when the ansible_service rejected a job: 400 for invalid
- * requests, 403 for authorization failures (401/403), 404 if something referenced was not found, 503 otherwise
- * (service unavailable, overloaded or failing).
+ * HTTP status with which a client service (resource or service management) answers when the ansible_service rejected
+ * a job ({@link AnsibleJobRejectedException}): 400 for invalid requests, 403 for authorization failures (401/403), 404
+ * if something referenced was not found, 503 otherwise (service unavailable, overloaded or failing).
  */
 public final class AnsibleJobRejectionStatus {
 

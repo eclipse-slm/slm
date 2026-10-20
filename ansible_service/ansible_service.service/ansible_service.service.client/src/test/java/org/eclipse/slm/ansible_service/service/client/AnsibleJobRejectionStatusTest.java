@@ -1,4 +1,4 @@
-package org.eclipse.slm.resource_management.common.exceptions;
+package org.eclipse.slm.ansible_service.service.client;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
