@@ -12,7 +12,8 @@ import java.util.Map;
 /**
  * Hands job events of the ansible_service to the {@link AnsibleJobEventHandler} registered for the event's
  * correlation type. Events without correlation or with a type no handler owns (other callers, e.g. the
- * service_management) are ignored.
+ * service_management) are ignored, as are events without status (a status unknown to this consumer, sent by a newer
+ * ansible_service, is deserialised as {@code null}).
  */
 @Component
 public class AnsibleJobEventDispatcher {
@@ -40,6 +41,10 @@ public class AnsibleJobEventDispatcher {
             return;
         }
         var type = event.getCorrelation().type();
+        if (event.getStatus() == null) {
+            LOG.debug("Ignoring ansible job event of job [id='{}'] without (known) status", event.getJobId());
+            return;
+        }
         var handler = this.handlersByCorrelationType.get(type);
         if (handler == null) {
             LOG.debug("Ignoring ansible job event of job [id='{}'] with correlation type '{}'", event.getJobId(), type);

@@ -188,10 +188,9 @@ ansible-service:
         client-id: resource-management
       - issuer: "https://localhost/auth/realms/fabos"
         client-id: service-management
-    # Service accounts allowed to run system jobs (Vault admin access!). Keep minimal.
-    system-callers:
-      - issuer: "https://localhost/auth/realms/fabos"
-        client-id: resource-management
+    # Service accounts allowed to run system jobs (Vault admin access!). Keep minimal: empty by default. Add the
+    # resource-management client (issuer + client-id) only when a real system-job use exists.
+    system-callers: []
     admin-role: slm-admin
     # Keycloak clients resource-management/service-management need an audience mapper adding this value.
     audience: ansible-service

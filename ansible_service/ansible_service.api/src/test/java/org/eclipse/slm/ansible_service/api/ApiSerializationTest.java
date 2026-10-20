@@ -75,6 +75,24 @@ class ApiSerializationTest {
     }
 
     @Test
+    void eventMessageWithUnknownEnumValuesDeserialisesToNull() throws Exception {
+        // a newer ansible_service may send status / error code / event type values this consumer does not know yet
+        var jobId = UUID.randomUUID();
+        var json = "{\"jobId\":\"" + jobId + "\",\"status\":\"SOME_FUTURE_STATUS\","
+                + "\"correlation\":{\"type\":\"SERVICE_DEPLOYMENT\",\"id\":\"7\"},"
+                + "\"errorCode\":\"SOME_FUTURE_ERROR\",\"errorMessage\":\"boom\","
+                + "\"eventType\":\"SOME_FUTURE_EVENT\",\"exchangeName\":\"ansible\"}";
+
+        var parsed = new ObjectMapper().readValue(json, AnsibleJobEventMessage.class);
+
+        assertThat(parsed.getJobId()).isEqualTo(jobId);
+        assertThat(parsed.getStatus()).isNull();
+        assertThat(parsed.getErrorCode()).isNull();
+        assertThat(parsed.getErrorMessage()).isEqualTo("boom");
+        assertThat(parsed.getCorrelation().type()).isEqualTo("SERVICE_DEPLOYMENT");
+    }
+
+    @Test
     void jobDtoRoundTrip() throws Exception {
         var now = Instant.parse("2026-01-02T03:04:05.123Z");
         var dto = new AnsibleJobDTO(UUID.randomUUID(), "owner", AnsibleJobStatus.FAILED,

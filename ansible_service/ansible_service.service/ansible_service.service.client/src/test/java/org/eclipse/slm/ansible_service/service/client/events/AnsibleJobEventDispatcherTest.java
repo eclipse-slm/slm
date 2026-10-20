@@ -82,6 +82,18 @@ class AnsibleJobEventDispatcherTest {
     }
 
     @Test
+    void ignoresEventWithoutStatus() {
+        // a status unknown to this consumer (newer ansible_service) is deserialised as null
+        var handler = new RecordingHandler("CAPABILITY_INSTALL");
+        var dispatcher = new AnsibleJobEventDispatcher(List.of(handler));
+
+        dispatcher.dispatch(new AnsibleJobEventMessage(UUID.randomUUID(), null,
+                new JobCorrelation("CAPABILITY_INSTALL", "1"), null, null, null));
+
+        assertThat(handler.received).isEmpty();
+    }
+
+    @Test
     void handlerFailureDoesNotPropagate() {
         var handler = new RecordingHandler("CAPABILITY_INSTALL");
         handler.toThrow = new IllegalStateException("token=secret");
