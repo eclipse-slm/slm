@@ -123,15 +123,6 @@ keycloak:
   tenants:
     config-path: consul:keycloak
 
-### AWX
-awx:
-  scheme: http
-  host: localhost
-  port: 8013
-  username: admin
-  password: password
-  polling-interval-in-s: 4
-
 ### Consul
 consul:
   service:

@@ -15,37 +15,6 @@ security:
 - bearer_auth: []
 - spring_oauth: []
 paths:
-  /observer/job:
-    post:
-      tags:
-      - "observer-rest-controller"
-      summary: "Create observer for running job"
-      operationId: "createJobObserver"
-      parameters:
-      - name: "userUuid"
-        in: "query"
-        required: true
-        schema:
-          type: "string"
-      - name: "jobId"
-        in: "query"
-        required: true
-        schema:
-          type: "integer"
-          format: "int32"
-      - name: "jobTarget"
-        in: "query"
-        required: true
-        schema:
-          $ref: "#/components/schemas/JobTarget"
-      - name: "jobGoal"
-        in: "query"
-        required: true
-        schema:
-          $ref: "#/components/schemas/JobGoal"
-      responses:
-        "200":
-          description: "OK"
   /notification:
     post:
       tags:
@@ -121,25 +90,6 @@ paths:
                 $ref: "#/components/schemas/EventNotificationModel"
 components:
   schemas:
-    JobTarget:
-      type: "string"
-      enum:
-      - "PROJECT"
-      - "RESOURCE"
-      - "SERVICE"
-      - "DEPLOYMENT_CAPABILITY"
-      - "BASE_CONFIGURATION_CAPABILITY"
-      - "DISCOVERY"
-    JobGoal:
-      type: "string"
-      enum:
-      - "CREATE"
-      - "DELETE"
-      - "UPDATE"
-      - "UPGRADE"
-      - "MOVE"
-      - "MODIFY"
-      - "ADD"
     Notification:
       required:
       - "id"
