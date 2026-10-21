@@ -183,6 +183,13 @@ ansible-service:
     # whole job duration (see DockerJobContainerLauncher). Configured in the stack (plan 3).
     host: "tcp://docker-socket-proxy:2375"
     job-network: "slm-jobs"
+  # Public, non-secret platform description handed to playbooks as slm.platform (self-description). All optional,
+  # blank entries are omitted.
+  platform:
+    hostname: "${SLM_HOSTNAME:}"
+    keycloak-url: "${ANSIBLE_SERVICE_PLATFORM_KEYCLOAK_URL:}"
+    resource-management-url: "${ANSIBLE_SERVICE_PLATFORM_RESOURCE_MANAGEMENT_URL:}"
+    service-management-url: "${ANSIBLE_SERVICE_PLATFORM_SERVICE_MANAGEMENT_URL:}"
   security:
     # Only these (issuer, client) pairs may create jobs (header X-Slm-Service-Authorization). Per tenant: list its
     # issuer (realm URL) in allowed-issuers; every issuer allows every client id of allowed-client-ids (default:

@@ -15,7 +15,40 @@ import java.util.Objects;
  * themselves on construction and fail fast with an {@link IllegalArgumentException} naming the offending property.
  */
 @ConfigurationProperties(prefix = "ansible-service")
-public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security security) {
+public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security security, Platform platform) {
+
+    @ConstructorBinding
+    public AnsibleServiceProperties {
+    }
+
+    /** Without platform description. */
+    public AnsibleServiceProperties(Jobs jobs, Docker docker, Security security) {
+        this(jobs, docker, security, null);
+    }
+
+    /**
+     * Public, non-secret description of the platform, handed to playbooks as {@code slm.platform} (for
+     * self-description). Every field is optional and omitted from the extravars when blank.
+     */
+    public record Platform(String hostname, String keycloakUrl, String resourceManagementUrl,
+                           String serviceManagementUrl) {
+        /** The set fields as {@code slm.platform} entries (camelCase keys), in a fixed order. */
+        public java.util.Map<String, String> asVars() {
+            var vars = new java.util.LinkedHashMap<String, String>();
+            putIfSet(vars, "hostname", hostname);
+            putIfSet(vars, "keycloakUrl", keycloakUrl);
+            putIfSet(vars, "resourceManagementUrl", resourceManagementUrl);
+            putIfSet(vars, "serviceManagementUrl", serviceManagementUrl);
+            return vars;
+        }
+
+        private static void putIfSet(java.util.Map<String, String> vars, String key, String value) {
+            if (value != null && !value.isBlank()) {
+                vars.put(key, value.trim());
+            }
+        }
+    }
+
 
     private static final String PREFIX = "ansible-service.";
 

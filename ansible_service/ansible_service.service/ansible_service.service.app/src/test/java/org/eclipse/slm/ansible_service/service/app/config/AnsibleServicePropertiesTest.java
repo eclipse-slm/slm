@@ -393,4 +393,21 @@ class AnsibleServicePropertiesTest {
                 List.of(), List.of(), List.of(" "), null))
                 .hasMessage("ansible-service.security.allowed-issuers[] must not be blank");
     }
+
+    @Test
+    void bindsPlatformAndOmitsBlankFields() {
+        var map = completeMap();
+        map.put("ansible-service.platform.hostname", "slm.example");
+        map.put("ansible-service.platform.keycloak-url", "https://slm.example/auth");
+        map.put("ansible-service.platform.service-management-url", "");
+
+        var props = new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class).get();
+
+        assertThat(props.platform().asVars()).containsExactly(
+                java.util.Map.entry("hostname", "slm.example"),
+                java.util.Map.entry("keycloakUrl", "https://slm.example/auth"));
+        assertThat(new Binder(new MapConfigurationPropertySource(completeMap()))
+                .bind("ansible-service", AnsibleServiceProperties.class).get().platform()).isNull();
+    }
 }

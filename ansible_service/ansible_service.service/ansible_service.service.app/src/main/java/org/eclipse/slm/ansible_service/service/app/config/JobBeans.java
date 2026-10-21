@@ -39,7 +39,7 @@ public class JobBeans {
                         TransactionOperations transactions) {
         return new JobRunner(jobs, events, logs, outbox,
                 new RepoFetcher(Path.of(properties.requireJobs().repoCacheDir())), launcher, hub, properties,
-                preparedContexts, new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()),
+                preparedContexts, new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder(properties.platform())),
                 transactions);
     }
 
