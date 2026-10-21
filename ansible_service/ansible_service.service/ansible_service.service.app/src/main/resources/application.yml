@@ -197,5 +197,9 @@ ansible-service:
     # Vault KV engines that secretRefs/repoCredentialRef of system jobs may address. System jobs read Vault with
     # the admin client: empty = no caller-supplied refs allowed for system jobs (fail closed). Never list "credentials".
     system-job-secret-engines: []
+    # Vault locations (<engine> or <engine>/<prefix>) a job's secretOutputPath must lie under. The playbook's
+    # slm_secret_outputs are written there. Empty = secret output channel disabled. Never list "credentials".
+    secret-output-prefixes:
+      - resources
   outbox:
     interval-ms: 1000

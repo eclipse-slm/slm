@@ -130,6 +130,24 @@ public class VaultSecretReaderFactory {
         }
 
         @Override
+        public void ensureAuthenticated() {
+            this.client.get();
+        }
+
+        @Override
+        public void putKv(String engine, String path, Map<String, String> data) {
+            var kv = this.client.get().kv(engine);
+            var merged = new LinkedHashMap<String, String>();
+            kv.getSecretsOfPath(path).ifPresent(s -> {
+                if (s.getData() != null) {
+                    merged.putAll(s.getData());
+                }
+            });
+            merged.putAll(data);
+            kv.addSecretsToKvEngine(path, merged);
+        }
+
+        @Override
         public String toString() {
             return "VaultSecretReader";
         }

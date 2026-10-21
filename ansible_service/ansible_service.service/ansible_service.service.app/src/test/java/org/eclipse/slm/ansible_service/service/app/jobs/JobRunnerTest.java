@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
+import org.eclipse.slm.ansible_service.service.app.context.SecretOutputs;
 import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReader;
 import org.eclipse.slm.ansible_service.service.app.launcher.*;
 import org.eclipse.slm.ansible_service.service.app.persistence.*;
@@ -22,6 +23,7 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -830,5 +832,176 @@ class JobRunnerTest {
 
         assertThat(store.get(job.getId()).getStatus()).isEqualTo(AnsibleJobStatus.CANCELED);
         assertThat(prepared.size()).isZero();
+    }
+
+    // ------------------------------------------------------------ secret output channel
+
+    static final String OUT_SECRET = "kube-secret-value-9876";
+
+    private static RunnerEvent statsWith(Map<String, Object> artifactData) {
+        return new RunnerEvent(9, "playbook_on_stats", null, null, false, "PLAY RECAP", Instant.now(), artifactData,
+                Map.of("h1", new HostRecap(1, 0, 0, 0, 0, 0, 0)));
+    }
+
+    private SecretOutputs.Writer prepareWithOutput(UUID jobId, AnsibleJobCreateRequest request) {
+        prepare(jobId, request);
+        var outputs = new SecretOutputs(List.of("resources"));
+        var writer = outputs.writer(outputs.parse("resources/c1"), vault);
+        prepared.putOutputWriter(jobId, writer);
+        return writer;
+    }
+
+    private String allStoredText(UUID jobId) {
+        var text = new StringBuilder();
+        var logCaptor = ArgumentCaptor.forClass(JobLogChunkEntity.class);
+        verify(logs, atLeast(0)).save(logCaptor.capture());
+        logCaptor.getAllValues().forEach(l -> text.append(l.getContent()));
+        var eventCaptor = ArgumentCaptor.forClass(JobEventEntity.class);
+        verify(events, atLeast(0)).save(eventCaptor.capture());
+        eventCaptor.getAllValues().forEach(e -> text.append(e.getStdout()).append(e.getTask()).append(e.getHost()));
+        var outboxCaptor = ArgumentCaptor.forClass(OutboxEntryEntity.class);
+        verify(outbox, atLeast(0)).save(outboxCaptor.capture());
+        outboxCaptor.getAllValues().forEach(o -> text.append(o.getPayload()));
+        var job = store.get(jobId);
+        text.append(job.getArtifactData()).append(job.getErrorMessage());
+        text.append(JobMapper.toDto(job));
+        return text.toString();
+    }
+
+    @Test
+    void secretOutputsAreWrittenToVaultAndStrippedEverywhere() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        var request = request(action, Map.of());
+        prepareWithOutput(job.getId(), request);
+        var artifact = new LinkedHashMap<String, Object>();
+        artifact.put("vm_ip", "10.0.0.42");
+        artifact.put(JobRunner.SECRET_OUTPUTS_KEY, Map.of("kube_conf", OUT_SECRET));
+        // the secret also shows up in a later output line: it is masked once known
+        var later = event(10, "runner_on_ok", "h1", "debug", false, "value " + OUT_SECRET);
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of(statsWith(artifact), later));
+
+        runner.run(job.getId(), request);
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.SUCCESSFUL);
+        assertThat(done.getErrorCode()).isNull();
+        verify(vault).putKv("resources", "c1", Map.of("kube_conf", OUT_SECRET));
+        assertThat(done.getArtifactData()).containsEntry("vm_ip", "10.0.0.42")
+                .doesNotContainKey(JobRunner.SECRET_OUTPUTS_KEY);
+        assertThat(JobMapper.toDto(done).artifactData()).doesNotContainKey(JobRunner.SECRET_OUTPUTS_KEY);
+        assertThat(allStoredText(job.getId())).doesNotContain(OUT_SECRET).doesNotContain(JobRunner.SECRET_OUTPUTS_KEY);
+        var published = ArgumentCaptor.forClass(String.class);
+        verify(hub, atLeastOnce()).publish(eq(job.getId()), published.capture());
+        assertThat(String.join("\n", published.getAllValues())).doesNotContain(OUT_SECRET);
+        assertThat(prepared.takeOutputWriter(job.getId())).isEmpty();
+    }
+
+    @Test
+    void secretOutputsWithoutSecretOutputPathFailTheJobAndAreStillStripped() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        var request = request(action, Map.of());
+        prepare(job.getId(), request); // no writer
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of(statsWith(
+                Map.of("a", "b", JobRunner.SECRET_OUTPUTS_KEY, Map.of("kube_conf", OUT_SECRET)))));
+
+        runner.run(job.getId(), request);
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.FAILED);
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_OUTPUT_NOT_CONFIGURED);
+        assertThat(done.getArtifactData()).containsOnlyKeys("a");
+        assertThat(allStoredText(job.getId())).doesNotContain(OUT_SECRET);
+        verify(vault, never()).putKv(any(), any(), any());
+    }
+
+    @Test
+    void vaultWriteFailureFailsTheJobWithoutSecretInMessage() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        var request = request(action, Map.of());
+        prepareWithOutput(job.getId(), request);
+        doThrow(new IllegalStateException("vault said " + OUT_SECRET + " Bearer hvs.tok")).when(vault)
+                .putKv(any(), any(), any());
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of(statsWith(
+                Map.of(JobRunner.SECRET_OUTPUTS_KEY, Map.of("kube_conf", OUT_SECRET)))));
+
+        runner.run(job.getId(), request);
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.FAILED);
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+        assertThat(done.getErrorMessage()).doesNotContain(OUT_SECRET).doesNotContain("hvs.tok");
+        assertThat(done.getArtifactData()).isEmpty();
+        assertThat(allStoredText(job.getId())).doesNotContain(OUT_SECRET).doesNotContain("hvs.tok");
+    }
+
+    @Test
+    void failedPlaybookDoesNotWriteSecretOutputsButStripsAndMasksThem() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        var request = request(action, Map.of());
+        prepareWithOutput(job.getId(), request);
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 2), List.of(
+                statsWith(Map.of(JobRunner.SECRET_OUTPUTS_KEY, Map.of("kube_conf", OUT_SECRET))),
+                event(10, "runner_on_failed", "h1", "t", true, "fatal " + OUT_SECRET)));
+
+        runner.run(job.getId(), request);
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.FAILED);
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.PLAYBOOK_FAILED);
+        verify(vault, never()).putKv(any(), any(), any());
+        assertThat(allStoredText(job.getId())).doesNotContain(OUT_SECRET);
+    }
+
+    @Test
+    void malformedSecretOutputsFailTheJobAndAreMaskedAndStripped() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        var request = request(action, Map.of());
+        prepareWithOutput(job.getId(), request);
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of(
+                statsWith(Map.of(JobRunner.SECRET_OUTPUTS_KEY, Map.of("a", OUT_SECRET, "b", 5))),
+                event(10, "runner_on_ok", "h1", "t", false, "x " + OUT_SECRET)));
+
+        runner.run(job.getId(), request);
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.FAILED);
+        assertThat(done.getErrorCode()).isEqualTo(AnsibleJobErrorCode.PLAYBOOK_FAILED);
+        verify(vault, never()).putKv(any(), any(), any());
+        assertThat(allStoredText(job.getId())).doesNotContain(OUT_SECRET);
+    }
+
+    @Test
+    void emptySecretOutputsAreNoOpEvenWithoutPath() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        var request = request(action, Map.of());
+        prepare(job.getId(), request);
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of(statsWith(
+                Map.of("a", "b", JobRunner.SECRET_OUTPUTS_KEY, Map.of()))));
+
+        runner.run(job.getId(), request);
+
+        var done = store.get(job.getId());
+        assertThat(done.getStatus()).isEqualTo(AnsibleJobStatus.SUCCESSFUL);
+        assertThat(done.getArtifactData()).containsOnlyKeys("a");
+    }
+
+    @Test
+    void jobsWithoutSecretOutputsNeverTouchVault() {
+        var action = action(null, false);
+        var job = pendingJob(action);
+        var request = request(action, Map.of());
+        prepareWithOutput(job.getId(), request);
+        startReturns(new JobHandle.Result(JobHandle.Outcome.COMPLETED, 0), List.of(statsWith(Map.of("a", "b"))));
+
+        runner.run(job.getId(), request);
+
+        assertThat(store.get(job.getId()).getStatus()).isEqualTo(AnsibleJobStatus.SUCCESSFUL);
+        verify(vault, never()).putKv(any(), any(), any());
     }
 }

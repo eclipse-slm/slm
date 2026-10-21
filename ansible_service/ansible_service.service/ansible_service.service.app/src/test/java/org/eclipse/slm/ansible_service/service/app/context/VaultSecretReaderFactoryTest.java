@@ -204,4 +204,28 @@ class VaultSecretReaderFactoryTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void putKvMergesWithExistingKeysAndLogsInOnce() {
+        when(client.kv(anyString())).thenReturn(kv);
+        var existing = secrets(Map.of("keep", "1", "kube_conf", "old"));
+        when(kv.getSecretsOfPath("c1")).thenReturn(Optional.of(existing));
+        var reader = factory.create(user());
+
+        reader.ensureAuthenticated();
+        reader.putKv("resources", "c1", Map.of("kube_conf", "new"));
+
+        assertThat(logins.get()).isEqualTo(1);
+        verify(kv).addSecretsToKvEngine("c1", Map.of("keep", "1", "kube_conf", "new"));
+    }
+
+    @Test
+    void putKvCreatesMissingSecret() {
+        when(client.kv(anyString())).thenReturn(kv);
+        when(kv.getSecretsOfPath("c1")).thenReturn(Optional.empty());
+
+        factory.create(user()).putKv("resources", "c1", Map.of("a", "b"));
+
+        verify(kv).addSecretsToKvEngine("c1", Map.of("a", "b"));
+    }
 }

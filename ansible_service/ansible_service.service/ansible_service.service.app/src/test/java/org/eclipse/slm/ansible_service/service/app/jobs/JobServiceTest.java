@@ -5,6 +5,7 @@ import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperti
 import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
 import org.eclipse.slm.ansible_service.service.app.context.JobPreparationException;
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
+import org.eclipse.slm.ansible_service.service.app.context.SecretOutputs;
 import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReader;
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobEntity;
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobRepository;
@@ -746,5 +747,80 @@ class JobServiceTest {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    // ------------------------------------------------------------ secretOutputPath
+
+    private JobService serviceWithOutputPrefixes(String... prefixes) {
+        return new JobService(jobs, outbox, runner, executor, resolveExecutor, props, tx, resolver,
+                identity -> req -> targetsLookup.apply(req), identity -> vault, preparedContexts,
+                new SecretOutputs(List.of(prefixes)));
+    }
+
+    private AnsibleJobCreateRequest requestWithOutput(String path) {
+        return new AnsibleJobCreateRequest(action("install.yml", null, null, null), null, "svc", Map.of(), Map.of(),
+                null, path);
+    }
+
+    @Test
+    void secretOutputPathIsAuthenticatedKeptInRequestJsonAndHandedToTheRunnerContext() {
+        var svc = serviceWithOutputPrefixes("resources");
+
+        var job = svc.create(requestWithOutput("resources/c1"), identity);
+
+        verify(vault).ensureAuthenticated();
+        assertThat(job.getRequestJson()).contains("resources/c1");
+        assertThat(preparedContexts.takeOutputWriter(job.getId())).hasValueSatisfying(
+                w -> assertThat(w.target()).isEqualTo(new SecretOutputs.Target("resources", "c1")));
+    }
+
+    @Test
+    void jobWithoutSecretOutputPathHasNoWriter() {
+        var job = serviceWithOutputPrefixes("resources").create(request("https://git/r.git", "install.yml"), identity);
+
+        assertThat(preparedContexts.takeOutputWriter(job.getId())).isEmpty();
+        verify(vault, never()).ensureAuthenticated();
+    }
+
+    @Test
+    void invalidSecretOutputPathIsRejectedBeforeAnyDependencyIsCalled() {
+        var svc = serviceWithOutputPrefixes("resources");
+
+        assertThatThrownBy(() -> svc.create(requestWithOutput("resources/../credentials/x"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST));
+        verify(jobs, never()).save(any());
+        verifyNoInteractions(vault, outbox, executor);
+        assertThat(vaultIdentities).isEmpty();
+    }
+
+    @Test
+    void secretOutputPathOutsideAllowlistIsDenied() {
+        var svc = serviceWithOutputPrefixes("resources");
+
+        for (var path : List.of("credentials/x", "other/x")) {
+            assertThatThrownBy(() -> svc.create(requestWithOutput(path), identity))
+                    .isInstanceOfSatisfying(JobRejectedException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED));
+        }
+        // default service: no prefixes configured (props has no security section) -> fail closed
+        assertThatThrownBy(() -> service.create(requestWithOutput("resources/x"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED));
+        verify(jobs, never()).save(any());
+    }
+
+    @Test
+    void failingVaultLoginRejectsTheJobAndStoresNothing() {
+        doThrow(new IllegalStateException("jwt eyJsecret")).when(vault).ensureAuthenticated();
+
+        assertThatThrownBy(() -> serviceWithOutputPrefixes("resources").create(requestWithOutput("resources/c1"), identity))
+                .isInstanceOfSatisfying(JobRejectedException.class, e -> {
+                    assertThat(e.getErrorCode()).isIn(AnsibleJobErrorCode.SECRET_ACCESS_DENIED,
+                            AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE);
+                    assertThat(e.getMessage()).doesNotContain("eyJsecret");
+                });
+        verify(jobs, never()).save(any());
+        assertThat(preparedContexts.size()).isZero();
     }
 }

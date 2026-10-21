@@ -6,6 +6,7 @@ import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperti
 import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
 import org.eclipse.slm.ansible_service.service.app.context.JobPreparationException;
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
+import org.eclipse.slm.ansible_service.service.app.context.SecretOutputs;
 import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReader;
 import org.eclipse.slm.ansible_service.service.app.persistence.*;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
@@ -69,6 +70,7 @@ public class JobService {
     private final Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory;
     private final Function<JobIdentity, VaultSecretReader> vaultFactory;
     private final PreparedContexts preparedContexts;
+    private final SecretOutputs secretOutputs;
 
     /**
      * @param executor             executor of the jobs ({@code ansibleJobExecutor})
@@ -83,6 +85,20 @@ public class JobService {
                       JobContextResolver contextResolver,
                       Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
                       Function<JobIdentity, VaultSecretReader> vaultFactory, PreparedContexts preparedContexts) {
+        this(jobs, outbox, runner, executor, resolveExecutor, properties, transactions, contextResolver,
+                targetsLookupFactory, vaultFactory, preparedContexts,
+                new SecretOutputs(properties.security() == null ? List.of()
+                        : properties.security().secretOutputPrefixes()));
+    }
+
+    /** @param secretOutputs validation and writing of the jobs' {@code secretOutputPath} */
+    public JobService(AnsibleJobRepository jobs, OutboxEntryRepository outbox, JobRunner runner, TaskExecutor executor,
+                      ExecutorService resolveExecutor, AnsibleServiceProperties properties,
+                      TransactionOperations transactions,
+                      JobContextResolver contextResolver,
+                      Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
+                      Function<JobIdentity, VaultSecretReader> vaultFactory, PreparedContexts preparedContexts,
+                      SecretOutputs secretOutputs) {
         this.jobs = jobs;
         this.outbox = outbox;
         this.runner = runner;
@@ -94,6 +110,7 @@ public class JobService {
         this.targetsLookupFactory = targetsLookupFactory;
         this.vaultFactory = vaultFactory;
         this.preparedContexts = preparedContexts;
+        this.secretOutputs = secretOutputs;
     }
 
     /**
@@ -121,7 +138,10 @@ public class JobService {
             LOG.warn("Job of '{}' rejected before resolving: job queue full", identity.subject());
             throw new JobQueueFullException(null);
         }
-        var context = resolveContext(request, identity);
+        // before the resolution: no dependency is called for a request with an unusable secretOutputPath
+        var outputTarget = parseOutputTarget(request, identity);
+        var vault = this.vaultFactory.apply(identity);
+        var context = resolveContext(request, identity, vault, outputTarget);
         var action = request.action();
         var job = new AnsibleJobEntity();
         job.setId(UUID.randomUUID());
@@ -146,6 +166,9 @@ public class JobService {
         var jobId = job.getId();
         // before scheduling: the task may start right away
         this.preparedContexts.put(jobId, context);
+        if (outputTarget != null) {
+            this.preparedContexts.putOutputWriter(jobId, this.secretOutputs.writer(outputTarget, vault));
+        }
         try {
             this.runner.register(jobId);
             this.executor.execute(() -> this.runner.run(jobId, request));
@@ -186,11 +209,19 @@ public class JobService {
      *                              for any other exception (including {@link IllegalArgumentException}s from deep
      *                              inside Feign, Vault or Jackson: neither a problem of the request nor safe messages)
      */
-    private ResolvedJobContext resolveContext(AnsibleJobCreateRequest request, JobIdentity identity) {
+    private ResolvedJobContext resolveContext(AnsibleJobCreateRequest request, JobIdentity identity,
+                                              VaultSecretReader vault, SecretOutputs.Target outputTarget) {
         Future<ResolvedJobContext> resolution;
         try {
-            resolution = this.resolveExecutor.submit(() -> this.contextResolver.resolve(request,
-                    this.targetsLookupFactory.apply(identity), this.vaultFactory.apply(identity), identity.system()));
+            resolution = this.resolveExecutor.submit(() -> {
+                var resolved = this.contextResolver.resolve(request, this.targetsLookupFactory.apply(identity), vault,
+                        identity.system());
+                if (outputTarget != null) {
+                    // log in now: the job's token may have expired when the job finishes and writes its outputs
+                    this.secretOutputs.writer(outputTarget, vault).authenticate();
+                }
+                return resolved;
+            });
         } catch (RejectedExecutionException e) {
             LOG.warn("Job of '{}' rejected: too many concurrent job context resolutions", identity.subject());
             throw new JobRejectedException(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, TOO_MANY_RESOLUTIONS_MESSAGE);
@@ -209,6 +240,15 @@ public class JobService {
             throw classify(identity, e.getCause());
         } catch (CancellationException e) {
             throw unexpected(identity, e);
+        }
+    }
+
+    private SecretOutputs.Target parseOutputTarget(AnsibleJobCreateRequest request, JobIdentity identity) {
+        try {
+            return this.secretOutputs.parse(request.secretOutputPath());
+        } catch (JobPreparationException e) {
+            LOG.info("Job of '{}' rejected: secretOutputPath ({})", identity.subject(), e.getErrorCode());
+            throw new JobRejectedException(e.getErrorCode(), e.getMessage());
         }
     }
 
@@ -352,7 +392,7 @@ public class JobService {
     private static String requestJsonWithoutSecrets(AnsibleJobCreateRequest request) {
         try {
             return JSON.writeValueAsString(new AnsibleJobCreateRequest(request.action(), request.resourceId(),
-                    request.serviceName(), request.vars(), null, request.correlation()));
+                    request.serviceName(), request.vars(), null, request.correlation(), request.secretOutputPath()));
         } catch (Exception e) {
             // the request is user input: no cause, no message
             throw new IllegalArgumentException("Request cannot be serialized (" + e.getClass().getSimpleName() + ")");

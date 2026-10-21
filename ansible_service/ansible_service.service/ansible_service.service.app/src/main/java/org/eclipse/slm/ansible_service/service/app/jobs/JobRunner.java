@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.JobPreparationException;
+import org.eclipse.slm.ansible_service.service.app.context.SecretOutputs;
 import org.eclipse.slm.ansible_service.service.app.launcher.*;
 import org.eclipse.slm.ansible_service.service.app.persistence.*;
 import org.eclipse.slm.ansible_service.service.app.workspace.PrivateDataDirBuilder;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -49,6 +51,12 @@ public class JobRunner {
     static final int MAX_FAILURE_STDOUT = 1000;
     static final int FINAL_SAVE_ATTEMPTS = 3;
     static final String LOG_INCOMPLETE_MESSAGE = "Log stream incomplete; artifact data may be missing";
+    /** Reserved {@code set_stats} key a playbook returns secrets under; never stored, streamed or returned. */
+    public static final String SECRET_OUTPUTS_KEY = "slm_secret_outputs";
+    static final String SECRET_OUTPUT_NOT_CONFIGURED_MESSAGE =
+            "The playbook returned " + SECRET_OUTPUTS_KEY + " but the job has no secretOutputPath";
+    static final String SECRET_OUTPUT_INVALID_MESSAGE =
+            SECRET_OUTPUTS_KEY + " must be a map of names to string values";
     static final String PREPARED_CONTEXT_MISSING = "Prepared context missing";
 
     private final AnsibleJobRepository jobs;
@@ -171,6 +179,7 @@ public class JobRunner {
             return;
         }
         var context = prepared.get();
+        var outputWriter = this.preparedContexts.takeOutputWriter(jobId).orElse(null);
         var masker = SecretMasker.none();
         var listenerState = new ListenerState();
         JobHandle.Result result;
@@ -236,7 +245,7 @@ public class JobRunner {
             return;
         }
         // outside of the try: the outcome is known now and must not be reclassified
-        finish(state, result, masker, listenerState);
+        finish(state, result, masker, listenerState, outputWriter);
     }
 
     /**
@@ -339,7 +348,8 @@ public class JobRunner {
     }
 
     /** Called after {@link JobHandle#await()}: no listener callbacks happen any more. Never throws. */
-    private void finish(RunState state, JobHandle.Result result, SecretMasker masker, ListenerState listenerState) {
+    private void finish(RunState state, JobHandle.Result result, SecretMasker masker, ListenerState listenerState,
+                        SecretOutputs.Writer outputWriter) {
         var job = state.job;
         try {
             var artifactData = listenerState.artifactData.get();
@@ -358,6 +368,12 @@ public class JobRunner {
             case CANCELED -> completeFinal(state, AnsibleJobStatus.CANCELED, null, null);
             case COMPLETED -> {
                 if (result.exitCode() == 0) {
+                    var outputFailure = storeSecretOutputs(job.getId(), listenerState, outputWriter);
+                    if (outputFailure != null) {
+                        completeFinal(state, AnsibleJobStatus.FAILED, outputFailure.getErrorCode(),
+                                outputFailure.getMessage());
+                        return;
+                    }
                     String message = null;
                     if (!result.logComplete()) {
                         // not FAILED: the playbook succeeded, failing would make callers run it again
@@ -376,6 +392,41 @@ public class JobRunner {
                     completeFinal(state, AnsibleJobStatus.FAILED, AnsibleJobErrorCode.PLAYBOOK_FAILED, message);
                 }
             }
+        }
+    }
+
+    /**
+     * Writes the secrets the playbook returned under {@link #SECRET_OUTPUTS_KEY} to Vault. Only called for a
+     * successful playbook run; for any other outcome the secrets are dropped.
+     *
+     * @return the failure that makes the job FAILED, or {@code null} if there was nothing to write or it succeeded.
+     * The failure message never contains secret values.
+     */
+    private JobPreparationException storeSecretOutputs(UUID jobId, ListenerState listenerState,
+                                                       SecretOutputs.Writer writer) {
+        if (listenerState.secretOutputsInvalid.get()) {
+            return new JobPreparationException(AnsibleJobErrorCode.PLAYBOOK_FAILED, SECRET_OUTPUT_INVALID_MESSAGE);
+        }
+        var values = listenerState.secretOutputs.get();
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        if (writer == null) {
+            return new JobPreparationException(AnsibleJobErrorCode.SECRET_OUTPUT_NOT_CONFIGURED,
+                    SECRET_OUTPUT_NOT_CONFIGURED_MESSAGE);
+        }
+        try {
+            writer.write(values);
+            LOG.info("Job {}: {} secret output(s) written to Vault", jobId, values.size());
+            return null;
+        } catch (JobPreparationException e) {
+            // sanitized: only status / exception class
+            LOG.warn("Job {}: writing the secret outputs failed ({})", jobId, e.getErrorCode());
+            return e;
+        } catch (RuntimeException e) {
+            LOG.warn("Job {}: writing the secret outputs failed ({})", jobId, e.getClass().getSimpleName());
+            return new JobPreparationException(AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "Writing the secret outputs to Vault failed");
         }
     }
 
@@ -423,6 +474,9 @@ public class JobRunner {
         final AtomicReference<Map<String, Object>> artifactData = new AtomicReference<>();
         final AtomicReference<Map<String, Object>> recap = new AtomicReference<>();
         final AtomicReference<RunnerEvent> firstFailure = new AtomicReference<>();
+        /** Secrets returned under {@link #SECRET_OUTPUTS_KEY}; never persisted, only handed to the Vault writer. */
+        final AtomicReference<Map<String, String>> secretOutputs = new AtomicReference<>();
+        final AtomicBoolean secretOutputsInvalid = new AtomicBoolean();
     }
 
     /**
@@ -449,6 +503,8 @@ public class JobRunner {
 
             @Override
             public void onEvent(RunnerEvent event) {
+                // first: registers the returned secrets with the masker, so everything below is masked with them
+                var artifactData = event.isStats() ? extractSecretOutputs(event.artifactData(), masker, state) : null;
                 var masked = new RunnerEvent(event.counter(), event.event(), masker.mask(event.host()),
                         masker.mask(event.task()), event.failed(), masker.mask(normalizeNewlines(event.stdout())),
                         event.created(), null, null);
@@ -457,7 +513,7 @@ public class JobRunner {
                 }
                 if (event.isStats()) {
                     // before storing the event: a failing insert must not lose the artifact data
-                    state.artifactData.set(limitArtifactData(jobId, masker.maskMap(event.artifactData())));
+                    state.artifactData.set(limitArtifactData(jobId, masker.maskMap(artifactData)));
                     state.recap.set(recap(event.recap(), masker));
                 }
                 try {
@@ -469,6 +525,56 @@ public class JobRunner {
                 }
             }
         };
+    }
+
+    /**
+     * Removes {@link #SECRET_OUTPUTS_KEY} from the artifact data and keeps its values in {@code state} (never
+     * stored). All its values are registered with the masker, even if the structure is invalid.
+     *
+     * @return the artifact data without the reserved key (the same instance if it was not present)
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> extractSecretOutputs(Map<String, Object> artifactData, SecretMasker masker,
+                                                            ListenerState state) {
+        if (artifactData == null || !artifactData.containsKey(SECRET_OUTPUTS_KEY)) {
+            return artifactData;
+        }
+        var stripped = new LinkedHashMap<>(artifactData);
+        var raw = stripped.remove(SECRET_OUTPUTS_KEY);
+        var leaves = new ArrayList<String>();
+        collectStrings(raw, leaves);
+        masker.addSecrets(leaves);
+        if (raw == null) {
+            return stripped;
+        }
+        var values = new LinkedHashMap<String, String>();
+        var valid = raw instanceof Map<?, ?>;
+        if (valid) {
+            for (var entry : ((Map<Object, Object>) raw).entrySet()) {
+                if (!(entry.getKey() instanceof String name) || name.isBlank() || name.length() > 255
+                        || !(entry.getValue() instanceof String value)) {
+                    valid = false;
+                    break;
+                }
+                values.put(name, value);
+            }
+        }
+        if (valid) {
+            state.secretOutputs.set(values);
+        } else {
+            state.secretOutputsInvalid.set(true);
+        }
+        return stripped;
+    }
+
+    private static void collectStrings(Object value, List<String> target) {
+        if (value instanceof String s) {
+            target.add(s);
+        } else if (value instanceof Map<?, ?> m) {
+            m.values().forEach(v -> collectStrings(v, target));
+        } else if (value instanceof Collection<?> c) {
+            c.forEach(v -> collectStrings(v, target));
+        }
     }
 
     /** Recap as JSON map; host names (keys) are masked like the host of events. */

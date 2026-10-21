@@ -335,4 +335,15 @@ class AnsibleServicePropertiesTest {
                 .isInstanceOf(BindException.class)
                 .rootCause().hasMessage("ansible-service.jobs.parallelism must be > 0");
     }
+
+    @Test
+    void secretOutputPrefixesDefaultToEmptyAndRejectBlankEntries() {
+        assertThat(new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", "ansible-service",
+                List.of()).secretOutputPrefixes()).isEmpty();
+        assertThat(new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", "ansible-service",
+                List.of(), List.of("resources")).secretOutputPrefixes()).containsExactly("resources");
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin",
+                "ansible-service", List.of(), List.of(" ")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("secret-output-prefixes");
+    }
 }

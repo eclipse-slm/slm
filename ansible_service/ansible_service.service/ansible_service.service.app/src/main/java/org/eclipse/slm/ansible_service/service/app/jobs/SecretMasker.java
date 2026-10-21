@@ -34,10 +34,20 @@ public class SecretMasker {
     static final String MASK = "********";
     static final int MIN_SECRET_LENGTH = 4;
 
-    private final List<String> secrets;
+    /** All variants registered so far; guarded by {@code this}. */
+    private final Set<String> variants = new LinkedHashSet<>();
+    /** Sorted snapshot of {@link #variants} (longest first), replaced on {@link #addSecrets}. */
+    private volatile List<String> secrets = List.of();
 
     public SecretMasker(Collection<String> secrets) {
-        var variants = new LinkedHashSet<String>();
+        addSecrets(secrets);
+    }
+
+    /**
+     * Registers further secret values (e.g. outputs a playbook returns while the job runs). Applies to all later
+     * {@link #mask} calls; thread-safe.
+     */
+    public synchronized void addSecrets(Collection<String> secrets) {
         var skipped = 0;
         for (var secret : secrets) {
             if (secret == null || secret.isBlank()) {
@@ -47,14 +57,14 @@ public class SecretMasker {
                 skipped++;
                 continue;
             }
-            addWithEncodings(variants, secret);
+            addWithEncodings(this.variants, secret);
             var normalised = secret.replace("\r\n", "\n");
-            addWithEncodings(variants, normalised);
+            addWithEncodings(this.variants, normalised);
             if (normalised.indexOf('\n') >= 0) {
                 for (var line : normalised.split("\n")) {
                     var trimmed = line.strip();
                     if (isMaskable(trimmed) && !isPemBoundary(trimmed)) {
-                        addWithEncodings(variants, trimmed);
+                        addWithEncodings(this.variants, trimmed);
                     }
                 }
             }
@@ -63,7 +73,7 @@ public class SecretMasker {
             LOG.warn("{} secret value(s) shorter than {} characters will not be masked in job output",
                     skipped, MIN_SECRET_LENGTH);
         }
-        this.secrets = variants.stream()
+        this.secrets = this.variants.stream()
                 .filter(SecretMasker::isMaskable)
                 .sorted(Comparator.comparingInt(String::length).reversed())
                 .toList();
@@ -106,12 +116,13 @@ public class SecretMasker {
     }
 
     public String mask(String text) {
-        if (text == null || this.secrets.isEmpty() || text.isEmpty()) {
+        var secrets = this.secrets;
+        if (text == null || secrets.isEmpty() || text.isEmpty()) {
             return text;
         }
         // mark every character covered by any occurrence of any secret
         BitSet covered = null;
-        for (var secret : this.secrets) {
+        for (var secret : secrets) {
             var from = text.indexOf(secret);
             while (from >= 0) {
                 if (covered == null) {

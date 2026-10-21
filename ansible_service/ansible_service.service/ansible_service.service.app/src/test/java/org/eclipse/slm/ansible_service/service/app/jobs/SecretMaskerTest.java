@@ -172,4 +172,14 @@ class SecretMaskerTest {
 
         assertThat(appender.list).isEmpty();
     }
+
+    @Test
+    void secretsAddedLaterAreMaskedFromThenOn() {
+        var masker = new SecretMasker(List.of("first-secret"));
+        assertThat(masker.mask("late-secret first-secret")).isEqualTo("late-secret ********");
+
+        masker.addSecrets(List.of("late-secret"));
+
+        assertThat(masker.mask("late-secret first-secret")).isEqualTo("******** ********");
+    }
 }

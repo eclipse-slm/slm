@@ -1,6 +1,7 @@
 package org.eclipse.slm.ansible_service.service.app.jobs;
 
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
+import org.eclipse.slm.ansible_service.service.app.context.SecretOutputs;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -22,6 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class PreparedContexts {
 
     private final Map<UUID, ResolvedJobContext> contexts = new ConcurrentHashMap<>();
+    /** Writers of secret outputs (hold the job's authenticated Vault access); same lifecycle as the contexts. */
+    private final Map<UUID, SecretOutputs.Writer> outputWriters = new ConcurrentHashMap<>();
 
     /** @throws IllegalStateException if a context for the job is already held (the first one is kept) */
     public void put(UUID jobId, ResolvedJobContext context) {
@@ -32,6 +35,16 @@ public class PreparedContexts {
         }
     }
 
+    /** Holds the writer of the job's secret outputs; dropped together with the context. */
+    public void putOutputWriter(UUID jobId, SecretOutputs.Writer writer) {
+        this.outputWriters.put(Objects.requireNonNull(jobId, "jobId"), Objects.requireNonNull(writer, "writer"));
+    }
+
+    /** Removes and returns the job's secret output writer; empty if the job has none. */
+    public Optional<SecretOutputs.Writer> takeOutputWriter(UUID jobId) {
+        return Optional.ofNullable(this.outputWriters.remove(jobId));
+    }
+
     /** Removes and returns the job's context; empty if there is none (any more). */
     public Optional<ResolvedJobContext> take(UUID jobId) {
         return Optional.ofNullable(this.contexts.remove(jobId));
@@ -40,6 +53,7 @@ public class PreparedContexts {
     /** Drops the job's context, if any. */
     public void discard(UUID jobId) {
         this.contexts.remove(jobId);
+        this.outputWriters.remove(jobId);
     }
 
     public int size() {
