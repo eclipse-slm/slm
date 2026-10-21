@@ -9,7 +9,6 @@ import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.api.model.VaultSecretRef;
 import org.eclipse.slm.resource_management.common.actions.ActionParameter;
 import org.eclipse.slm.resource_management.common.actions.ActionParameterType;
-import org.eclipse.slm.resource_management.common.actions.LegacyActionTypeProblemHandler;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
 import org.junit.jupiter.api.Test;
@@ -24,8 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AnsibleActionTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper()
-            .addHandler(new LegacyActionTypeProblemHandler());
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static AnsibleAction fullAction() {
         var action = new AnsibleAction("https://github.com/eclipse-slm/slm-dc-docker", "1.0.6", "install.yml",
@@ -60,7 +58,6 @@ class AnsibleActionTest {
 
         assertThat(json).contains("\"actionClass\":\"AnsibleAction\"", "\"repo\":", "\"ref\":",
                 "\"question_name\":\"Version\"", "\"question_description\":", "\"variable\":\"version\"");
-        assertThat(json).doesNotContain("awxRepo", "awxBranch");
         assertThat(read).isEqualTo(action);
         assertThat(read.getRepo()).isEqualTo(action.getRepo());
         assertThat(read.getRef()).isEqualTo(action.getRef());
@@ -155,37 +152,6 @@ class AnsibleActionTest {
         assertThat(dto.repoCredentialRef()).isNull();
         assertThat(dto.image()).isNull();
         assertThat(dto.resources()).isNull();
-    }
-
-    @Test
-    void legacyAwxActionIsRejectedWithClearMessage() {
-        var json = """
-                {"actionClass": "AwxAction", "awxRepo": "https://github.com/x/y", "awxBranch": "main", "playbook": "install.yml"}
-                """;
-
-        assertThatThrownBy(() -> objectMapper.readValue(json, Action.class))
-                .isInstanceOf(InvalidTypeIdException.class)
-                .hasMessageContaining("'AwxAction' is no longer supported")
-                .hasMessageContaining("AnsibleAction")
-                .hasMessageContaining("'repo'")
-                .hasMessageContaining("'ref'");
-    }
-
-    @Test
-    void legacyAwxActionInsideCapabilityIsRejectedWithClearMessage() {
-        var json = """
-                {
-                  "capabilityClass": "DeploymentCapability",
-                  "name": "Docker",
-                  "actions": {
-                    "INSTALL": {"actionClass": "AwxAction", "awxRepo": "r", "awxBranch": "b", "playbook": "install.yml"}
-                  }
-                }
-                """;
-
-        assertThatThrownBy(() -> objectMapper.readValue(json, CapabilityDTOApi.class))
-                .isInstanceOf(InvalidTypeIdException.class)
-                .hasMessageContaining("'AwxAction' is no longer supported");
     }
 
     @Test

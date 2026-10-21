@@ -177,7 +177,6 @@ ansible-service:
     log-stream-timeout: PT6H
     # Exact repositories or namespace prefixes ending with "/". Empty = only default-image allowed.
     allowed-image-prefixes:
-      - "quay.io/ansible/awx-ee"
       - "ghcr.io/eclipse-slm/"
   docker:
     # Docker access goes through a socket proxy (e.g. tecnativa/docker-socket-proxy) with

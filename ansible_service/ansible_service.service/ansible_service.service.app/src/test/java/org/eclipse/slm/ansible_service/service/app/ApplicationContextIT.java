@@ -48,7 +48,7 @@ class ApplicationContextIT extends AbstractApplicationIT {
         assertThat(properties.jobs().maxConcurrentResolutions()).isEqualTo(16);
         assertThat(properties.jobs().resolveTimeoutSeconds()).isEqualTo(30);
         assertThat(properties.jobs().allowedImagePrefixes())
-                .containsExactly("quay.io/ansible/awx-ee", "ghcr.io/eclipse-slm/");
+                .containsExactly("ghcr.io/eclipse-slm/");
         assertThat(properties.security().allowedCallers()).hasSize(2);
         // no system jobs by default: no client may run jobs with Vault admin access
         assertThat(properties.security().systemCallers()).isEmpty();

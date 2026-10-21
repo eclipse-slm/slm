@@ -65,7 +65,7 @@ class JobRestControllerHttpIT extends AbstractApplicationIT {
         job.setRepo("https://git.example/r.git");
         job.setRef("main");
         job.setPlaybook("site.yml");
-        job.setImage("quay.io/ansible/awx-ee:24.6.1");
+        job.setImage("ghcr.io/eclipse-slm/ansible-ee-base:test");
         job.setCreatedAt(Instant.now());
         if (status.isFinal()) {
             job.setFinishedAt(Instant.now());

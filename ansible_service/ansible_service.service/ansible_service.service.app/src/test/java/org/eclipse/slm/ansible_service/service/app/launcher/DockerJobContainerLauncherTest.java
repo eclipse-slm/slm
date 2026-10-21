@@ -12,8 +12,8 @@ class DockerJobContainerLauncherTest {
     @ParameterizedTest
     @CsvSource({
             "ee, false",
-            "quay.io/ansible/awx-ee, false",
-            "quay.io/ansible/awx-ee:24.6.1, true",
+            "ghcr.io/eclipse-slm/ansible-ee-base, false",
+            "ghcr.io/eclipse-slm/ansible-ee-base:1.5.0, true",
             "host:5000/img, false",
             "host:5000/img:1, true",
             "img@" + DIGEST + ", true",

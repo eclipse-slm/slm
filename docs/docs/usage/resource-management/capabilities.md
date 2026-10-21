@@ -34,7 +34,7 @@ The actions of a capability are executed by the [Ansible Service](/docs/getting-
 | `skipable` | The action can be skipped (e.g. Docker is already installed) |
 | `issueResourceCertificate` | Resource Management issues a certificate for the resource and passes it as `slm_secrets.params.resource_certificate` / `resource_private_key` |
 
-The legacy action class `AwxCapabilityAction` / `AwxAction` (`awxRepo`, `awxBranch`) does not exist anymore. How playbooks must be written: [Playbook authors](/docs/development/playbook-migration).
+How playbooks must be written: [Playbook authors](/docs/development/playbook-migration).
 
 ### Add a new Deployment Capability
 Additional deployment capabilites can be imported using the endpoint `POST /resources/capabilites` of the Resource Registry. A request at the example of the [Docker Deployment Capability](https://github.com/eclipse-slm/slm-dc-docker) looks like this:

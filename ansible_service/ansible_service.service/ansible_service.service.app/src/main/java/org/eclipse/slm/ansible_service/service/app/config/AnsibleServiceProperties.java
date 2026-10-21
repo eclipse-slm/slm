@@ -73,7 +73,7 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
      * @param allowedImagePrefixes images a request may select in addition to {@code defaultImage}: an entry ending
      *                             with "/" is a namespace prefix (e.g. {@code ghcr.io/eclipse-slm/}), any other entry
      *                             is an exact repository that may be followed by a {@code :tag} or {@code @digest}
-     *                             (e.g. {@code quay.io/ansible/awx-ee}). Empty: only {@code defaultImage} is allowed.
+     *                             (e.g. {@code ghcr.io/eclipse-slm/ansible-ee-base}). Empty: only {@code defaultImage} is allowed.
      * @param maxTimeoutMinutes    upper bound of a request's {@code timeoutMinutes}
      * @param maxCpus              upper bound of a request's {@code resources.cpus}
      * @param maxMemoryMb          upper bound of a request's {@code resources.memoryMb}

@@ -1,14 +1,12 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.exc.InvalidTypeIdException;
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.ContainerResources;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.api.model.VaultSecretRef;
 import org.eclipse.slm.resource_management.common.actions.ActionParameter;
 import org.eclipse.slm.resource_management.common.actions.ActionParameterType;
-import org.eclipse.slm.resource_management.common.actions.LegacyActionTypeProblemHandler;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.junit.jupiter.api.Test;
 
@@ -17,12 +15,10 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AnsibleActionTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper()
-            .addHandler(new LegacyActionTypeProblemHandler());
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static AnsibleAction fullAction() {
         var action = new AnsibleAction("https://github.com/eclipse-slm/slm-pr-ansible-facts", "1.1.0", "run.yml",
@@ -81,16 +77,5 @@ class AnsibleActionTest {
         assertThat(action.toDto(20).timeoutMinutes()).isEqualTo(20);
         action.setTimeoutMinutes(3);
         assertThat(action.toDto(20).timeoutMinutes()).isEqualTo(3);
-    }
-
-    @Test
-    void legacyAwxActionIsRejectedWithClearMessage() {
-        var json = """
-                {"name": "ansible-facts", "action": {"actionClass": "AwxAction", "awxRepo": "r", "awxBranch": "b", "playbook": "run.yml"}}
-                """;
-
-        assertThatThrownBy(() -> objectMapper.readValue(json, Profiler.class))
-                .isInstanceOf(InvalidTypeIdException.class)
-                .hasMessageContaining("'AwxAction' is no longer supported");
     }
 }
