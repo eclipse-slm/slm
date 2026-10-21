@@ -7,7 +7,8 @@
       "actionType": "RUN",
       "repo": "https://github.com/eclipse-slm/slm-pr-ansible-facts",
       "ref": "1.1.0",
-      "playbook": "run.yml"
+      "playbook": "run.yml",
+      "connectionTypes": ["ssh"]
     }
   },
   {
@@ -18,7 +19,8 @@
       "actionType": "RUN",
       "repo": "https://github.com/eclipse-slm/slm-pr-webcams",
       "ref": "1.0.0",
-      "playbook": "run.yml"
+      "playbook": "run.yml",
+      "connectionTypes": ["ssh"]
     }
   }
 ]

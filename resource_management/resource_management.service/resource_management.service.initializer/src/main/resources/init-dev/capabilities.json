@@ -14,35 +14,40 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "install.yml"
+        "playbook": "install.yml",
+        "connectionTypes": ["ssh"]
       },
       "UNINSTALL": {
         "actionClass": "AnsibleAction",
         "actionType": "UNINSTALL",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "uninstall.yml"
+        "playbook": "uninstall.yml",
+        "connectionTypes": ["ssh"]
       },
       "DEPLOY": {
         "actionClass": "AnsibleAction",
         "actionType": "DEPLOY",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "deploy.yml"
+        "playbook": "deploy.yml",
+        "connectionTypes": ["ssh"]
       },
       "UNDEPLOY": {
         "actionClass": "AnsibleAction",
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "undeploy.yml"
+        "playbook": "undeploy.yml",
+        "connectionTypes": ["ssh"]
       },
       "UPDATE": {
         "actionClass": "AnsibleAction",
         "actionType": "UPDATE",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "deploy.yml"
+        "playbook": "deploy.yml",
+        "connectionTypes": ["ssh"]
       }
     },
     "supportedDeploymentTypes": [
@@ -66,28 +71,32 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "install.yml"
+        "playbook": "install.yml",
+        "connectionTypes": ["ssh"]
       },
       "UNINSTALL": {
         "actionClass": "AnsibleAction",
         "actionType": "UNINSTALL",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "uninstall.yml"
+        "playbook": "uninstall.yml",
+        "connectionTypes": ["ssh"]
       },
       "DEPLOY": {
         "actionClass": "AnsibleAction",
         "actionType": "DEPLOY",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "deploy.yml"
+        "playbook": "deploy.yml",
+        "connectionTypes": ["ssh"]
       },
       "UNDEPLOY": {
         "actionClass": "AnsibleAction",
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "undeploy.yml"
+        "playbook": "undeploy.yml",
+        "connectionTypes": ["ssh"]
       }
     },
     "supportedDeploymentTypes": [
@@ -112,42 +121,48 @@
         "actionType": "DEPLOY",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "deploy.yml"
+        "playbook": "deploy.yml",
+        "connectionTypes": ["ssh"]
       },
       "UNINSTALL": {
         "actionClass": "AnsibleAction",
         "actionType": "UNINSTALL",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "uninstall.yml"
+        "playbook": "uninstall.yml",
+        "connectionTypes": ["ssh"]
       },
       "INSTALL": {
         "actionClass": "AnsibleAction",
         "actionType": "INSTALL",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "install.yml"
+        "playbook": "install.yml",
+        "connectionTypes": ["ssh"]
       },
       "UNDEPLOY": {
         "actionClass": "AnsibleAction",
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "undeploy.yml"
+        "playbook": "undeploy.yml",
+        "connectionTypes": ["ssh"]
       },
       "SCALE_UP": {
         "actionClass": "AnsibleAction",
         "actionType": "SCALE_UP",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "scaleup.yml"
+        "playbook": "scaleup.yml",
+        "connectionTypes": ["ssh"]
       },
       "SCALE_DOWN": {
         "actionClass": "AnsibleAction",
         "actionType": "SCALE_DOWN",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "scaledown.yml"
+        "playbook": "scaledown.yml",
+        "connectionTypes": ["ssh"]
       }
     },
     "supportedDeploymentTypes": [
@@ -184,42 +199,48 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "install.yml"
+        "playbook": "install.yml",
+        "connectionTypes": ["ssh"]
       },
       "UNINSTALL": {
         "actionClass": "AnsibleAction",
         "actionType": "UNINSTALL",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "uninstall.yml"
+        "playbook": "uninstall.yml",
+        "connectionTypes": ["ssh"]
       },
       "DEPLOY": {
         "actionClass": "AnsibleAction",
         "actionType": "DEPLOY",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "deploy.yml"
+        "playbook": "deploy.yml",
+        "connectionTypes": ["ssh"]
       },
       "UNDEPLOY": {
         "actionClass": "AnsibleAction",
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "undeploy.yml"
+        "playbook": "undeploy.yml",
+        "connectionTypes": ["ssh"]
       },
       "SCALE_UP": {
         "actionClass": "AnsibleAction",
         "actionType": "SCALE_UP",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "scaleup.yml"
+        "playbook": "scaleup.yml",
+        "connectionTypes": ["ssh"]
       },
       "SCALE_DOWN": {
         "actionClass": "AnsibleAction",
         "actionType": "SCALE_DOWN",
         "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
         "ref": "main",
-        "playbook": "scaledown.yml"
+        "playbook": "scaledown.yml",
+        "connectionTypes": ["ssh"]
       }
     },
     "supportedDeploymentTypes": [

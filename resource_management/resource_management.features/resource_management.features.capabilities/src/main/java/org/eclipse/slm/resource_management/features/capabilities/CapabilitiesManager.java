@@ -112,7 +112,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
             }
             if (action instanceof AnsibleAction ansibleAction) {
                 AnsibleActionValidator.validate(actionName, ansibleAction.getRepo(), ansibleAction.getRef(),
-                        ansibleAction.getPlaybook(), ansibleAction.getTimeoutMinutes());
+                        ansibleAction.getPlaybook(), ansibleAction.getConnectionTypes(), ansibleAction.getTimeoutMinutes());
             }
         });
     }

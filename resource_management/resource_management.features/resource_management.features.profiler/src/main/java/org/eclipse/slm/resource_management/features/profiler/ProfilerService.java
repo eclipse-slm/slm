@@ -42,7 +42,7 @@ public class ProfilerService {
     public Profiler createProfiler(Profiler profiler) {
         if (profiler.getAction() instanceof AnsibleAction action) {
             AnsibleActionValidator.validate("profiler action", action.getRepo(), action.getRef(),
-                    action.getPlaybook(), action.getTimeoutMinutes());
+                    action.getPlaybook(), action.getConnectionTypes(), action.getTimeoutMinutes());
         }
 
         return profilerJpaRepository.save(profiler);

@@ -2,8 +2,10 @@ package org.eclipse.slm.resource_management.common.actions;
 
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 
+import java.util.Collection;
+
 /**
- * Format and length checks for Ansible action definitions (repository, ref, playbook, timeout) when capabilities or
+ * Format and length checks for Ansible action definitions (repository, ref, playbook, connection types, timeout) when capabilities or
  * profilers are registered. The ansible_service checks the repository itself (allowed hosts, schemes) when a job is
  * created; this only rejects definitions that can never work.
  *
@@ -15,6 +17,7 @@ public final class AnsibleActionValidator {
     public static final int MAX_REF_LENGTH = 255;
     public static final int MAX_PLAYBOOK_LENGTH = 255;
     public static final int MIN_TIMEOUT_MINUTES = 1;
+    /** Mirrors ansible-service.jobs.max-timeout-minutes of the ansible_service (default 240). */
     public static final int MAX_TIMEOUT_MINUTES = 240;
 
     private AnsibleActionValidator() {
@@ -24,10 +27,14 @@ public final class AnsibleActionValidator {
      * @param actionName name of the action used in messages, e.g. "INSTALL action"
      * @throws InvalidActionDefinitionException if a field is invalid
      */
-    public static void validate(String actionName, String repo, String ref, String playbook, Integer timeoutMinutes) {
+    public static void validate(String actionName, String repo, String ref, String playbook,
+                                Collection<?> connectionTypes, Integer timeoutMinutes) {
         requireText(actionName, "repo", repo, MAX_REPO_LENGTH);
         requireText(actionName, "ref", ref, MAX_REF_LENGTH);
         requireText(actionName, "playbook", playbook, MAX_PLAYBOOK_LENGTH);
+        if (connectionTypes == null || connectionTypes.isEmpty()) {
+            throw invalid(actionName, "connectionTypes must not be empty");
+        }
         if (containsWhitespaceOrControl(repo)) {
             throw invalid(actionName, "repo must not contain whitespace or control characters");
         }

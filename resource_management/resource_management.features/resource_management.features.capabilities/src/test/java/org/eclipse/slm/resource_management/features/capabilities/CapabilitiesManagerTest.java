@@ -69,7 +69,6 @@ class CapabilitiesManagerTest {
     @Test
     void addCapabilityPersistsValidCapabilityWithoutExternalCalls() throws Exception {
         var action = validAction();
-        action.setConnectionTypes(new java.util.HashSet<>());
         action.setTimeoutMinutes(null);
         var capability = capabilityWith(action);
 
@@ -97,6 +96,7 @@ class CapabilitiesManagerTest {
 
     static Stream<Arguments> invalidActions() {
         return Stream.of(
+                invalid("empty connectionTypes", a -> a.setConnectionTypes(new java.util.HashSet<>()), "connectionTypes"),
                 invalid("blank repo", a -> a.setRepo(" "), "repo"),
                 invalid("empty repo", a -> a.setRepo(""), "repo"),
                 invalid("too long repo", a -> a.setRepo("r".repeat(1001)), "repo"),
