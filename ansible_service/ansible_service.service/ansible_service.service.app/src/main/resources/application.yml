@@ -154,7 +154,8 @@ ansible-service:
   jobs:
     parallelism: 10
     default-timeout-minutes: 20
-    default-image: "quay.io/ansible/awx-ee:24.6.1"
+    # Project EE (ansible_service/ee) with all collections/roles baked in; jobs install nothing at start.
+    default-image: "ghcr.io/eclipse-slm/ansible-ee:${ANSIBLE_EE_VERSION:latest}"
     default-cpus: 1.0
     default-memory-mb: 1024
     container-uid: 1000

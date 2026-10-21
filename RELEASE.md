@@ -5,11 +5,11 @@ Ensure that all capabilities and profilers initialized via the [Resource Managem
 use tagged versions rather than branch names. This ensures that  the correct versions are used when creating releases and that changes made to the capabilities 
 and profilers after the release do not affect the released version.
 
-## AWX Execution Environment
-* Create a release for the [AWX Execution Environment](https://github.com/eclipse-slm/awx-execution-environment) by updating the version in the Github Actions
-  Workflow and creating a tag.
-* Update the version of the AWX Execution Environment in the core repository to the new release version (e.g., X.X.X-RELEASE) of the AWX Execution Environment.
-* Set the version of the AWX Execution Environment to the next SNAPSHOT version (e.g., X.X.X-SNAPSHOT)
+## Ansible Execution Environment
+* Build and publish the job image of the ansible_service from [ansible_service/ee](/ansible_service/ee) with the release version
+  (`ANSIBLE_EE_VERSION=X.X.X PUSH=true ansible_service/ee/build.sh`, image `ghcr.io/eclipse-slm/ansible-ee`).
+* Make sure it contains the collections and roles of all capability and profiler repositories at their released tags.
+* Set `ANSIBLE_EE_VERSION` of the stack to the new image version (e.g., X.X.X-RELEASE), and afterwards to the next SNAPSHOT version.
 
 ## Release Version
 + Create a new release branch from the `develop` branch with the name `release/X.X.X-RELEASE`, where X.X.X is the version number of the release.

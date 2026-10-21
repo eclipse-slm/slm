@@ -1,0 +1,14 @@
+ansible-core==2.17.*
+ansible-runner==2.4.*
+# connection plugins / modules
+pywinrm>=0.4.3
+requests>=2.31
+# community.docker, kubernetes.core, community.hashi_vault, amazon.aws, slm.aas
+docker>=7.0
+kubernetes>=26.1
+PyYAML>=6.0
+hvac>=2.1
+boto3>=1.34
+jsonschema>=4.0
+passlib>=1.7
+basyx-python-sdk>=1.0
