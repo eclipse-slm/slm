@@ -33,6 +33,7 @@ import org.eclipse.slm.resource_management.features.capabilities.jobs.Capability
 import org.eclipse.slm.resource_management.features.capabilities.jobs.CapabilityJobExecutorListener;
 import org.eclipse.slm.resource_management.features.capabilities.jobs.CapabilityJobJpaRepository;
 import org.eclipse.slm.resource_management.features.capabilities.jobs.CapabilityJobSchedulingConfig;
+import org.eclipse.slm.resource_management.features.capabilities.jobs.PrometheusTargetRegistrar;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
@@ -109,7 +110,7 @@ class AnsibleWiringTest {
             AnsibleJobEventDispatcher.class, AnsibleJobEventListener.class,
             ClusterJobRegistry.class, ClusterCreateFunctions.class, ClusterScaleFunctions.class,
             ClusterDeleteFunctions.class, ClusterGetFunctions.class, ClusterHandler.class, ClusterJobEventHandler.class,
-            CapabilityJobEventHandler.class, CapabilityJobSchedulingConfig.class, ProfilerService.class})
+            CapabilityJobEventHandler.class, PrometheusTargetRegistrar.class, CapabilityJobSchedulingConfig.class, ProfilerService.class})
     static class Config {
 
         @Bean

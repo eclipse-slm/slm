@@ -8,6 +8,7 @@ import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventList
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
+import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceDeploymentHandler;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
@@ -80,6 +81,8 @@ class AnsibleWiringTest {
     LoadBalancerClient loadBalancerClient;
     @MockBean
     ConsulClientFactory consulClientFactory;
+    @MockBean
+    MinioClient minioClient;
     @MockBean
     KeycloakAdminClient keycloakAdminClient;
     @MockBean
