@@ -29,8 +29,6 @@ spec:
         - name: KEYCLOAK_AUTHSERVERURL
           value: http://keycloak:{{.Values.keycloak.port}}/auth
       volumeMounts:
-        - mountPath: /config/awx-jwt-authenticator
-          name: keycloak-config-awx-jwt-authenticator-pv
         - mountPath: /config/notification-service
           name: keycloak-config-notification-service-pv
         - mountPath: /config/resource-management
@@ -48,9 +46,6 @@ spec:
     - name: keycloak-database-config-pv
       persistentVolumeClaim:
         claimName: keycloak-database-config-pvc
-    - name: keycloak-config-awx-jwt-authenticator-pv
-      persistentVolumeClaim:
-        claimName: keycloak-config-awx-jwt-authenticator-pvc
     - name: keycloak-config-notification-service-pv
       persistentVolumeClaim:
         claimName: keycloak-config-notification-service-pvc
