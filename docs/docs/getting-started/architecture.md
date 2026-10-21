@@ -46,6 +46,10 @@ How it works:
 * Results of a playbook are returned only via `set_stats` (artifact data) and are published as job events. Secrets returned by a playbook are written to Vault by the service and never stored in job data, events or logs.
 * The service is stateful (running containers are reattached after a restart) and must run as **exactly one replica**.
 
+![Architecture of the Ansible Service](/img/figures/development/ansible-service-architecture.png)
+
+The diagram source is available as [draw.io file](/img/figures/development/ansible-service-architecture.drawio) and [SVG](/img/figures/development/ansible-service-architecture.svg). The module documentation with the job lifecycle, the sequence of a job, the security model, the workspace layout and the configuration reference is the [README of the ansible_service](https://github.com/eclipse-slm/slm/blob/main/ansible_service/README.md).
+
 ### Identity and Access Management
 For `Identity and Access Management` [Keycloak](https://www.keycloak.org) is used. It provides the following functionalities:
 Provided functionalities:
