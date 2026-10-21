@@ -1,0 +1,4 @@
+---
+# ansible-role-resource-self-description-service (community.general.java_cert)
+collections:
+  - name: community.general
