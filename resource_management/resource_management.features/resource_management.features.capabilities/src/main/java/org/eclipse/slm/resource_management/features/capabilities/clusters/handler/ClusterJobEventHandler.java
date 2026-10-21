@@ -75,7 +75,7 @@ public class ClusterJobEventHandler implements AnsibleJobEventHandler {
         try {
             switch (clusterJob.getCorrelationType()) {
                 case ClusterJob.CORRELATION_TYPE_CREATE ->
-                        this.clusterCreateFunctions.completeInstall(clusterJob, event.getArtifactData());
+                        this.clusterCreateFunctions.completeInstall(clusterJob);
                 case ClusterJob.CORRELATION_TYPE_SCALE -> this.clusterScaleFunctions.completeScale(clusterJob);
                 case ClusterJob.CORRELATION_TYPE_DELETE -> this.clusterDeleteFunctions.completeDelete(clusterJob);
                 default -> LOG.warn("Ignoring ansible job event of job [id='{}'] with correlation type '{}'",

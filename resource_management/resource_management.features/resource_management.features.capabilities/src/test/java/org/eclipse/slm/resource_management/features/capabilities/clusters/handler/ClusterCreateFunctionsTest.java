@@ -7,6 +7,11 @@ import org.eclipse.slm.common.vault.model.kv.KvSecretsMetadata;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterCreateRequest;
+import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameter;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterRequiredType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterValueType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,6 +74,8 @@ class ClusterCreateFunctionsTest {
         assertThat(submitted.action().playbook()).isEqualTo("install.yml");
         assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
         assertThat(submitted.resourceId()).isNull();
+        assertThat(submitted.additionalResourceIds()).isEmpty();
+        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getId());
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
                 Map.entry("resource_id", service.getId()),
@@ -98,7 +106,7 @@ class ClusterCreateFunctionsTest {
 
     @Test
     void completeInstallSetsReadyRegistersClusterAndNotifiesUser() {
-        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)), null);
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
 
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
         verify(fixture.multiHostConsulClient).updateMultiHostCapabilityService(service);
@@ -111,13 +119,13 @@ class ClusterCreateFunctionsTest {
     }
 
     @Test
-    void completeInstallWritesKubeConfToVaultBeforeProcessing() throws Exception {
-        when(fixture.resourcesKv.getSecretsOfPath(service.getId())).thenReturn(Optional.of(secrets(Map.of("other", "kept"))));
+    void completeInstallCopiesTheSecretOutputToTheKubeConfParameterName() throws Exception {
+        var inVault = Map.of("kube_conf", ClusterTestData.KUBE_CONF, "other", "kept");
+        when(fixture.resourcesKv.getSecretsOfPath(service.getId())).thenReturn(Optional.of(secrets(inVault)));
         doReturn(secrets(Map.of(ClusterTestData.KUBE_CONF_PARAMETER, ClusterTestData.KUBE_CONF)))
                 .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getId());
 
-        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)),
-                Map.of("kube_conf", ClusterTestData.KUBE_CONF, "ignored", "value"));
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
 
         var order = inOrder(fixture.resourcesKv, fixture.multiHostConsulClient);
         order.verify(fixture.resourcesKv).addSecretsToKvEngine(service.getId(),
@@ -132,30 +140,43 @@ class ClusterCreateFunctionsTest {
     }
 
     @Test
-    void maskedKubeConfIsRejectedAndTheClusterStaysInInstall() {
-        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)),
-                Map.of("kube_conf", "token: ********"));
+    void completeInstallKeepsTheSecretOutputIfItAlreadyHasTheParameterName() throws Exception {
+        var parameter = new ActionConfigParameter("kube_conf", "Kube config", "", ActionConfigParameterValueType.KUBE_CONF,
+                "", ActionConfigParameterRequiredType.SKIP, true);
+        capability.getActions().get(ActionType.INSTALL).setConfigParameters(List.of(parameter));
+        when(fixture.resourcesKv.getSecretsOfPath(service.getId()))
+                .thenReturn(Optional.of(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF))));
 
-        verify(fixture.resourcesKv, never()).addSecretsToKvEngine(anyString(), anyMap());
-        verify(fixture.multiHostConsulClient, never()).updateMultiHostCapabilityService(any());
-        verify(fixture.notificationMessageSender, never()).sendMessage(any());
-        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.INSTALL);
-    }
-
-    @Test
-    void nonStringKubeConfIsRejected() {
-        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)),
-                Map.of("kube_conf", Map.of("apiVersion", "v1")));
-
-        verify(fixture.multiHostConsulClient, never()).updateMultiHostCapabilityService(any());
-        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.INSTALL);
-    }
-
-    @Test
-    void blankKubeConfIsIgnored() {
-        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)), Map.of("kube_conf", " "));
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
 
         verify(fixture.resourcesKv, never()).addSecretsToKvEngine(anyString(), anyMap());
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+    }
+
+    @Test
+    void completeInstallWithoutKubeConfSecretStillCompletes() {
+        functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
+
+        verify(fixture.resourcesKv, never()).addSecretsToKvEngine(anyString(), anyMap());
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+    }
+
+    @Test
+    void createTargetsTheMembersAndSubmitsTheSecretOutputPath() {
+        var master = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var worker1 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        var worker2 = UUID.fromString("00000000-0000-0000-0000-000000000003");
+        capability.setClusterMemberTypes(List.of(new ClusterMemberType("master", "Master", 1, false),
+                new ClusterMemberType("worker", "Worker", 0, true)));
+        service.getMemberMapping().put(worker2, "worker");
+        service.getMemberMapping().put(master, "master");
+        service.getMemberMapping().put(worker1, "worker");
+
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
+
+        var submitted = fixture.captureSubmit();
+        assertThat(submitted.resourceId()).isEqualTo(master);
+        assertThat(submitted.additionalResourceIds()).containsExactly(worker1, worker2);
+        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getId());
     }
 }

@@ -74,9 +74,10 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         vars.put("resource_id", multiHostCapabilityService.getId());
         vars.put("service_name", multiHostCapabilityService.getServiceName());
 
-        // The cluster is no resource with remote access: no resourceId / serviceName for the job
+        // The cluster members are the hosts of the job
+        var targets = ClusterTargets.ofMembers(multiHostCapabilityService);
         this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), uninstallAction,
-                null, vars);
+                targets.primary(), vars, null, targets.additional());
 
         return clusterJob;
     }

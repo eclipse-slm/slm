@@ -15,6 +15,7 @@ import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiH
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -49,7 +50,7 @@ class ClusterFunctionsFixture {
         when(vaultClientFactory.createAdminClient()).thenReturn(vaultAdminClient);
         when(vaultAdminClient.kv("resources")).thenReturn(resourcesKv);
         when(vaultAdminClient.auth().getJwtAuthMethod().getAccessor()).thenReturn("");
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
     }
 
@@ -69,7 +70,8 @@ class ClusterFunctionsFixture {
     }
 
     record Submitted(String token, AnsibleActionDTO action, UUID resourceId, String serviceName,
-                     Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation) {
+                     Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation,
+                     String secretOutputPath, List<UUID> additionalResourceIds) {
     }
 
     @SuppressWarnings("unchecked")
@@ -81,9 +83,13 @@ class ClusterFunctionsFixture {
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<Map<String, String>> secretVars = ArgumentCaptor.forClass(Map.class);
         var correlation = ArgumentCaptor.forClass(JobCorrelation.class);
+        var secretOutputPath = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<List<UUID>> additional = ArgumentCaptor.forClass(List.class);
         verify(submitter).submit(token.capture(), action.capture(), resource.capture(), serviceName.capture(),
-                vars.capture(), secretVars.capture(), correlation.capture());
+                vars.capture(), secretVars.capture(), correlation.capture(), secretOutputPath.capture(),
+                additional.capture());
         return new Submitted(token.getValue(), action.getValue(), resource.getValue(), serviceName.getValue(),
-                vars.getValue(), secretVars.getValue(), correlation.getValue());
+                vars.getValue(), secretVars.getValue(), correlation.getValue(), secretOutputPath.getValue(),
+                additional.getValue());
     }
 }

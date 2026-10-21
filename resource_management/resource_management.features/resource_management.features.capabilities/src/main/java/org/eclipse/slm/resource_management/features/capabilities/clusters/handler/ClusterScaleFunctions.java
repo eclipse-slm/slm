@@ -142,8 +142,10 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_SCALE, service,
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
         clusterJob.setScaleOperation(scaleOperation);
-        // resourceId: the resource to add / remove is the target host of the job
-        this.clusterJobRegistry.submit(clusterJob, accessToken, action, resourceId, vars);
+        // The resource to add / remove is the primary host of the job, the current cluster members the additional ones
+        var targets = ClusterTargets.ofScale(service, resourceId);
+        this.clusterJobRegistry.submit(clusterJob, accessToken, action, targets.primary(), vars, null,
+                targets.additional());
 
         return clusterJob;
     }

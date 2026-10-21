@@ -45,7 +45,7 @@ class ClusterJobEventHandlerTest {
     void setUp() {
         var submitter = mock(AnsibleJobSubmitter.class);
         ansibleJobId = UUID.randomUUID();
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
         registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES,
                 ClusterTestData.STALE_GRACE_MINUTES);
@@ -60,7 +60,7 @@ class ClusterJobEventHandlerTest {
 
     private ClusterJob submit(String correlationType) {
         var job = new ClusterJob(correlationType, service, ClusterTestData.USER_UUID);
-        registry.submit(job, ClusterTestData.USER_TOKEN, action, null, new HashMap<>());
+        registry.submit(job, ClusterTestData.USER_TOKEN, action, null, new HashMap<>(), null, null);
         return job;
     }
 
@@ -71,13 +71,12 @@ class ClusterJobEventHandlerTest {
     }
 
     @Test
-    void successfulCreateCompletesTheInstallWithArtifactData() {
+    void successfulCreateCompletesTheInstall() {
         var job = submit("CLUSTER_CREATE");
-        Map<String, Object> artifactData = Map.of("kube_conf", ClusterTestData.KUBE_CONF);
 
-        handler.handle(ClusterTestData.event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "CLUSTER_CREATE", service, artifactData));
+        handler.handle(ClusterTestData.event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "CLUSTER_CREATE", service, Map.of()));
 
-        verify(createFunctions).completeInstall(same(job), eq(artifactData));
+        verify(createFunctions).completeInstall(same(job));
         assertThat(registry.find(job.getKey())).isEmpty();
     }
 
@@ -157,7 +156,7 @@ class ClusterJobEventHandlerTest {
     @Test
     void failingCompletionDoesNotPropagate() {
         var job = submit("CLUSTER_CREATE");
-        doThrow(new IllegalStateException("consul down")).when(createFunctions).completeInstall(any(), any());
+        doThrow(new IllegalStateException("consul down")).when(createFunctions).completeInstall(any());
 
         assertThatCode(() -> handler.handle(
                 ClusterTestData.event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "CLUSTER_CREATE", service, null)))

@@ -80,7 +80,7 @@ class ClusterJobRegistryTest {
         service = ClusterTestData.clusterService(capability);
         installAction = (AnsibleAction) capability.getActions().get(ActionType.INSTALL);
         ansibleJobId = UUID.randomUUID();
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
     }
 
@@ -90,7 +90,7 @@ class ClusterJobRegistryTest {
 
     private ClusterJob submitCreateJob() {
         var job = createJob();
-        registry.submit(job, ClusterTestData.USER_TOKEN, installAction, null, new HashMap<>(Map.of("resource_id", service.getId())));
+        registry.submit(job, ClusterTestData.USER_TOKEN, installAction, null, new HashMap<>(Map.of("resource_id", service.getId())), null, null);
         return job;
     }
 
@@ -104,7 +104,7 @@ class ClusterJobRegistryTest {
         ArgumentCaptor<Map<String, String>> secretVars = ArgumentCaptor.forClass(Map.class);
         var correlation = ArgumentCaptor.forClass(JobCorrelation.class);
         verify(submitter).submit(eq(ClusterTestData.USER_TOKEN), action.capture(), eq(null), eq(null), vars.capture(),
-                secretVars.capture(), correlation.capture());
+                secretVars.capture(), correlation.capture(), eq(null), eq(null));
         assertThat(action.getValue().playbook()).isEqualTo("install.yml");
         assertThat(action.getValue().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
         assertThat(vars.getValue()).containsEntry("resource_id", service.getId())
@@ -118,7 +118,7 @@ class ClusterJobRegistryTest {
 
     @Test
     void rejectionIsMappedToResponseStatusAndRemovesTheEntry() {
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
                 .thenThrow(new AnsibleJobRejectedException(403, AnsibleJobErrorCode.AUTHORIZATION_FAILED));
 
         assertThatThrownBy(this::submitCreateJob)
@@ -131,7 +131,7 @@ class ClusterJobRegistryTest {
 
     @Test
     void unavailableServiceIsAnsweredWith503() {
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
                 .thenThrow(new AnsibleJobRejectedException(500, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE));
 
         assertThatThrownBy(this::submitCreateJob)
@@ -141,12 +141,12 @@ class ClusterJobRegistryTest {
 
     @Test
     void unknownOutcomeKeepsTheEntryAndIsNotResubmitted() {
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
                 .thenThrow(new AnsibleJobRejectedException(0, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, true));
 
         var job = submitCreateJob();
 
-        verify(submitter, times(1)).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+        verify(submitter, times(1)).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any());
         assertThat(job.getAnsibleJobId()).isNull();
         assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).containsSame(job);
     }
@@ -158,7 +158,7 @@ class ClusterJobRegistryTest {
         assertThatThrownBy(this::submitCreateJob)
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-        verify(submitter, times(1)).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+        verify(submitter, times(1)).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any());
     }
 
     @Test
@@ -182,7 +182,7 @@ class ClusterJobRegistryTest {
 
     @Test
     void claimAcceptsAnyJobIdWhileTheAnsibleJobIdIsUnknown() {
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
                 .thenThrow(new AnsibleJobRejectedException(0, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, true));
         var job = submitCreateJob();
         var event = ClusterTestData.event(UUID.randomUUID(), AnsibleJobStatus.FAILED, "CLUSTER_CREATE", service, null);
@@ -206,7 +206,7 @@ class ClusterJobRegistryTest {
 
         installAction.setTimeoutMinutes(240);
         var deleteJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, service, ClusterTestData.USER_UUID);
-        registry.submit(deleteJob, ClusterTestData.USER_TOKEN, installAction, null, Map.of());
+        registry.submit(deleteJob, ClusterTestData.USER_TOKEN, installAction, null, Map.of(), null, null);
         assertThat(deleteJob.getTimeoutMinutes()).isEqualTo(240);
     }
 

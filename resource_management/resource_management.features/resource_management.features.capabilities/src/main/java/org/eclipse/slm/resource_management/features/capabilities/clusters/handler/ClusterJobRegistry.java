@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -70,6 +71,10 @@ public class ClusterJobRegistry {
      * clusterServiceId)}. {@code supported_connection_types} (lowercase, sorted) is added to {@code vars}. The job is
      * registered before the submission, so an early event finds it; the returned ansible job id is stored afterwards.
      *
+     * <p>{@code resourceId} and {@code additionalResourceIds} are the target hosts of the job (cluster members, see
+     * {@link ClusterTargets}). {@code secretOutputPath} ({@code <engine>/<path>}) is where the ansible_service writes
+     * the secrets the playbook returns as {@code slm_secret_outputs}; {@code null} for none.
+     *
      * <p>If the outcome of the submission is unknown, the entry is kept (a job event or the stale entry cleanup
      * decides) and the job is never submitted again.
      *
@@ -78,7 +83,7 @@ public class ClusterJobRegistry {
      *                                 the job (the entry is removed then)
      */
     public void submit(ClusterJob clusterJob, String userToken, AnsibleAction action, UUID resourceId,
-                       Map<String, Object> vars) {
+                       Map<String, Object> vars, String secretOutputPath, List<UUID> additionalResourceIds) {
         var key = clusterJob.getKey();
         var actionDto = action.toDto(this.jobTimeoutInMinutes);
         clusterJob.setSubmittedAt(this.clock.instant());
@@ -94,7 +99,7 @@ public class ClusterJobRegistry {
         var correlation = new JobCorrelation(clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
         try {
             var ansibleJob = this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, null, jobVars, Map.of(),
-                    correlation);
+                    correlation, secretOutputPath, additionalResourceIds);
             clusterJob.setAnsibleJobId(ansibleJob.id());
             LOG.info("Started ansible job [id='{}'] for {} of cluster [id='{}']", ansibleJob.id(),
                     clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());

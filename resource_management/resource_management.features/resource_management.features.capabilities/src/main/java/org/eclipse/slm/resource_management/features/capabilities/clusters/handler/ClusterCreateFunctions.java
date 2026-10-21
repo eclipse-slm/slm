@@ -39,21 +39,21 @@ import java.util.*;
 /**
  * Creates clusters. The INSTALL action runs as job of the ansible_service (correlation
  * {@link ClusterJob#CORRELATION_TYPE_CREATE}); {@link ClusterJobEventHandler} calls {@link #completeInstall} with the
- * result of a successful job.
+ * secret outputs of a successful job (kubeconfig).
  */
 @Component
 public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
     private final static Logger LOG = LoggerFactory.getLogger(ClusterCreateFunctions.class);
 
-    /** {@code artifactData} key of the kubeconfig of the created cluster (set by the playbook via {@code set_stats}). */
-    static final String ARTIFACT_KUBE_CONF = "kube_conf";
+    /** Vault secrets engine of the cluster secrets, also the engine of the secretOutputPath of the INSTALL job. */
+    static final String VAULT_ENGINE = "resources";
 
-    /** Vault key of the kubeconfig if the INSTALL action defines no config parameter of type KUBE_CONF. */
-    static final String DEFAULT_KUBE_CONF_PARAMETER = "kube_conf";
-
-    /** Replacement of secrets in data of the ansible_service. */
-    static final String MASK = "********";
+    /**
+     * Name of the kubeconfig in the {@code slm_secret_outputs} the INSTALL playbook returns (written by the
+     * ansible_service to Vault {@code resources/<clusterId>}).
+     */
+    static final String SECRET_OUTPUT_KUBE_CONF = "kube_conf";
 
     private final ClusterJobRegistry clusterJobRegistry;
 
@@ -102,11 +102,18 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         vars.put("resource_id", multiHostCapabilityService.getId());
         vars.put("service_name", multiHostCapabilityService.getServiceName());
 
-        // The cluster is no resource with remote access: no resourceId / serviceName for the job
+        // The cluster members are the hosts of the job; the kubeconfig the playbook returns as slm_secret_outputs
+        // (key kube_conf) is written to Vault resources/<clusterId> by the ansible_service
+        var targets = ClusterTargets.ofMembers(multiHostCapabilityService);
         this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), capabilityAction,
-                null, vars);
+                targets.primary(), vars, secretOutputPath(multiHostCapabilityService), targets.additional());
 
         return clusterJob;
+    }
+
+    /** Vault location the INSTALL job writes its secret outputs to: {@code resources/<clusterId>}. */
+    static String secretOutputPath(MultiHostCapabilityService multiHostCapabilityService) {
+        return VAULT_ENGINE + "/" + multiHostCapabilityService.getId();
     }
 
     public ClusterJob create(
@@ -180,44 +187,45 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
     }
 
     /**
-     * Completes the create operation after its INSTALL job succeeded. A non-blank String {@code kube_conf} in the
-     * {@code artifactData} is written to Vault {@code resources/<id>} first, as value of the INSTALL config parameter
-     * of type KUBE_CONF (existing secrets are kept). A {@code kube_conf} that is no String or contains a masked secret
-     * is rejected like a failed job: the cluster keeps the status INSTALL. Other keys are ignored.
+     * Completes the create operation after its INSTALL job succeeded. The kubeconfig is no job result any more: the
+     * playbook returns it as {@code slm_secret_outputs: {kube_conf: ...}} and the ansible_service has written it to
+     * Vault {@code resources/<id>} (see {@link #secretOutputPath}) before the job event. It is stored there under the
+     * name {@value #SECRET_OUTPUT_KUBE_CONF}; if the INSTALL config parameter of type KUBE_CONF has another name, the
+     * secret is copied to that name (other secrets are kept), as the consumers read it by the parameter name. A
+     * missing kubeconfig is only logged: not every cluster type has one.
      */
-    public void completeInstall(ClusterJob clusterJob, Map<String, Object> artifactData) {
+    public void completeInstall(ClusterJob clusterJob) {
         var multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
-        var kubeConf = artifactData == null ? null : artifactData.get(ARTIFACT_KUBE_CONF);
-        if (kubeConf != null) {
-            if (!(kubeConf instanceof String kubeConfString) || kubeConfString.contains(MASK)) {
-                LOG.error("Create of cluster [id='{}'] failed: artifactData '{}' of ansible job [id='{}'] is rejected ({}), "
-                                + "cluster keeps status INSTALL", multiHostCapabilityService.getId(), ARTIFACT_KUBE_CONF,
-                        clusterJob.getAnsibleJobId(), kubeConf instanceof String ? "contains a masked secret" : "no string");
-                return;
-            }
-            if (!kubeConfString.isBlank()) {
-                this.writeKubeConfToVault(multiHostCapabilityService, kubeConfString);
-            }
-        }
+        this.provideKubeConfFromSecretOutput(multiHostCapabilityService);
 
         this.processSuccessfulClusterInstall(clusterJob.getUserUuid(), multiHostCapabilityService,
                 clusterJob.getClusterCreateRequest());
     }
 
-    private void writeKubeConfToVault(MultiHostCapabilityService multiHostCapabilityService, String kubeConf) {
+    private void provideKubeConfFromSecretOutput(MultiHostCapabilityService multiHostCapabilityService) {
+        var kvPath = multiHostCapabilityService.getId();
         var parameterName = multiHostCapabilityService.getCapability().getActions().get(ActionType.INSTALL)
                 .getConfigParameters().stream()
                 .filter(p -> p.getValueType() == ActionConfigParameterValueType.KUBE_CONF)
                 .map(ActionConfigParameter::getName)
-                .findFirst()
-                .orElse(DEFAULT_KUBE_CONF_PARAMETER);
-        var kvPath = multiHostCapabilityService.getId();
-        var resourcesKv = this.vaultAdminClient.kv("resources");
+                .findFirst();
+        var resourcesKv = this.vaultAdminClient.kv(VAULT_ENGINE);
         var secrets = new HashMap<String, String>();
         resourcesKv.getSecretsOfPath(kvPath).ifPresent(existing -> secrets.putAll(existing.getData()));
-        secrets.put(parameterName, kubeConf);
-        resourcesKv.addSecretsToKvEngine(kvPath, secrets);
-        LOG.info("Kubeconfig of cluster [id='{}'] written to Vault as config parameter '{}'", kvPath, parameterName);
+        var kubeConf = secrets.get(SECRET_OUTPUT_KUBE_CONF);
+        if (kubeConf == null || kubeConf.isBlank()) {
+            if (parameterName.isPresent() && !secrets.containsKey(parameterName.get())) {
+                LOG.warn("Create of cluster [id='{}']: the job returned no secret output '{}', Vault has no kubeconfig",
+                        kvPath, SECRET_OUTPUT_KUBE_CONF);
+            }
+            return;
+        }
+        if (parameterName.isPresent() && !parameterName.get().equals(SECRET_OUTPUT_KUBE_CONF)) {
+            secrets.remove(SECRET_OUTPUT_KUBE_CONF);
+            secrets.put(parameterName.get(), kubeConf);
+            resourcesKv.addSecretsToKvEngine(kvPath, secrets);
+            LOG.info("Kubeconfig of cluster [id='{}'] stored in Vault as config parameter '{}'", kvPath, parameterName.get());
+        }
     }
 
     private void processSuccessfulClusterInstall(String userUuid,

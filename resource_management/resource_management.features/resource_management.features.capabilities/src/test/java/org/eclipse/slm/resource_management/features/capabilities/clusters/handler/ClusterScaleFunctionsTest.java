@@ -80,6 +80,7 @@ class ClusterScaleFunctionsTest {
         var submitted = fixture.captureSubmit();
         assertThat(submitted.action().playbook()).isEqualTo("scale-down.yml");
         assertThat(submitted.resourceId()).isEqualTo(resourceId);
+        assertThat(submitted.secretOutputPath()).isNull();
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
                 Map.entry("resource_service_id", service.getServiceName()),
@@ -88,6 +89,21 @@ class ClusterScaleFunctionsTest {
         assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_SCALE");
         var clusterJob = fixture.registry.find("CLUSTER_SCALE:" + service.getId()).orElseThrow();
         assertThat(clusterJob.getScaleOperation()).isInstanceOf(ScaleDownOperation.class);
+    }
+
+    @Test
+    void scaleTargetsTheResourceAsPrimaryAndTheCurrentMembersAsAdditionalHosts() throws Exception {
+        var member1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var member2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        service.getMemberMapping().put(member2, "worker");
+        service.getMemberMapping().put(member1, "worker");
+        service.getMemberMapping().put(resourceId, "worker");
+
+        functions.scaleDown(ClusterTestData.jwt(), clusterUuid, resourceId);
+
+        var submitted = fixture.captureSubmit();
+        assertThat(submitted.resourceId()).isEqualTo(resourceId);
+        assertThat(submitted.additionalResourceIds()).containsExactly(member1, member2);
     }
 
     @Test
