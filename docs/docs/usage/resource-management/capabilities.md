@@ -5,7 +5,7 @@ permalink: /docs/usage/resource-management/capabilities
 # Capabilities
 
 ## Deployment Capabilities
-Deployment Capabilities are used to deploy a service on a resource. They can be added dynamically via the REST API of the [Resource Registry](/docs/usage/common/api#resource-registry).
+Deployment Capabilities are used to deploy a service on a resource. They can be added dynamically via the REST API of the [Resource Management](/docs/usage/common/api#resource-management).
 
 ### Import officially supported Deployment Capabilities
 After installation, a new Service Lifecycle Management instance has no deployment capabilities. During the first startup the `Resource Management` initializer imports the officially supported capabilities from `init/capabilities.json`:

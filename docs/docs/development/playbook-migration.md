@@ -18,7 +18,7 @@ Playbooks of capabilities (and of service deployments) are executed by the [Ansi
 
 ## Extra vars
 
-All platform data is passed in two extra vars (`env/extravars`). All string values are `!unsafe`, i.e. never templated by Ansible, even if they contain `{{`.
+All platform data is passed in two extra vars (`env/extravars`). All string values are `!unsafe`, i.e. never templated by Ansible, even if they contain Jinja delimiters such as <code v-pre>{{ ... }}</code>.
 
 ```yaml
 slm:

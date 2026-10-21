@@ -130,7 +130,7 @@ The different components of the stack can be reached under the following ports:
 * UI: [http://myhost.local:8080]()
 
 ::: warning ATTENTION
-**You need to replace `myhost.local` with the hostname of the host where you have installated the Service Lifecycle Management (see section [Start](#start)).**
+**You need to replace `myhost.local` with the hostname of the host where you have installated the Service Lifecycle Management (see section [Install](#install)).**
 :::
 
 ### Ansible Service
