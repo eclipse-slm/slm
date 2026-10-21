@@ -154,8 +154,10 @@ ansible-service:
   jobs:
     parallelism: 10
     default-timeout-minutes: 20
-    # Project EE (ansible_service/ee) with all collections/roles baked in; jobs install nothing at start.
-    default-image: "ghcr.io/eclipse-slm/ansible-ee:${ANSIBLE_EE_VERSION:latest}"
+    # FALLBACK ONLY, used when an action names no image: the bare base EE (ansible-core + runner, no collections or
+    # roles). Every shipped capability selects its own image ghcr.io/eclipse-slm/ansible-ee-<capability>:<SLM version>
+    # (ansible_service/ee); jobs install nothing at start.
+    default-image: "ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}"
     default-cpus: 1.0
     default-memory-mb: 1024
     container-uid: 1000
