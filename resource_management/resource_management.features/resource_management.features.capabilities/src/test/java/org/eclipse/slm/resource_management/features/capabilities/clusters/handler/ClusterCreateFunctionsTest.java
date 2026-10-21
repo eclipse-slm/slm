@@ -154,6 +154,25 @@ class ClusterCreateFunctionsTest {
     }
 
     @Test
+    void completeInstallOfManagedClusterMergesRequestParametersIntoTheExistingSecret() throws Exception {
+        var parameter = new ActionConfigParameter("api_token", "Token", "", ActionConfigParameterValueType.STRING,
+                "", ActionConfigParameterRequiredType.ALWAYS, true);
+        capability.getActions().get(ActionType.INSTALL).setConfigParameters(List.of(parameter));
+        service.setManaged(true);
+        when(fixture.resourcesKv.getSecretsOfPath(service.getId()))
+                .thenReturn(Optional.of(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "old"))));
+        doReturn(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "new")))
+                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getId());
+        var request = ClusterTestData.createRequest(capability, false);
+        request.setConfigParameterValues(new HashMap<>(Map.of("api_token", "new")));
+
+        functions.completeInstall(job(request));
+
+        verify(fixture.resourcesKv).addSecretsToKvEngine(service.getId(),
+                Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "new"));
+    }
+
+    @Test
     void completeInstallWithoutKubeConfSecretStillCompletes() {
         functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
 

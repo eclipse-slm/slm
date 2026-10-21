@@ -355,11 +355,14 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         // add cluster config parameters to vault, if present
         if (configParametersForVault.size() > 0) {
 
-            // add secrets as kv pairs
-            this.vaultAdminClient.kv("resources").addSecretsToKvEngine(
-                    multiHostCapabilityService.getId().toString(),
-                    configParametersForVault
-            );
+            // addSecretsToKvEngine writes a new version of the secret and replaces all keys: merge with the existing
+            // secret, which already holds e.g. the kubeconfig written through the secret channel of the job
+            var resourcesKv = this.vaultAdminClient.kv("resources");
+            var kvPath = multiHostCapabilityService.getId().toString();
+            var mergedSecrets = new HashMap<String, String>();
+            resourcesKv.getSecretsOfPath(kvPath).ifPresent(existing -> mergedSecrets.putAll(existing.getData()));
+            mergedSecrets.putAll(configParametersForVault);
+            resourcesKv.addSecretsToKvEngine(kvPath, mergedSecrets);
             LOG.info("Config parameters have been saved to vault");
         }
     }
