@@ -107,6 +107,20 @@ class ServiceJobRegistryTest {
     }
 
     @Test
+    void submitAddsExtraSecretRefsToActionRefsAndSendsSecretVars() {
+        var ref = new org.eclipse.slm.ansible_service.api.model.NamedSecretRef("docker_registry_0", "service-repositories", "vendor_1/2");
+        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(job(ansibleJobId));
+        var run = new UndeploymentJobRun("user-1", serviceInstanceId, resourceId);
+
+        registry.submit(run, USER_TOKEN, action, resourceId, "docker_1", Map.of(), List.of(ref), Map.of("application_url", "u"));
+
+        var actionDto = ArgumentCaptor.forClass(AnsibleActionDTO.class);
+        verify(submitter).submit(eq(USER_TOKEN), actionDto.capture(), eq(resourceId), eq("docker_1"), anyMap(),
+                eq(Map.of("application_url", "u")), any());
+        assertThat(actionDto.getValue().secretRefs()).containsExactly(ref);
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void submitSendsActionResourceServiceNameCorrelationAndSortedConnectionTypes() {
         var run = submitUndeploy();

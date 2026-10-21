@@ -17,6 +17,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.deplo
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.DockerComposeFile;
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.DockerComposeFileParser;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.dockercontainer.DockerContainerServiceOfferingOrderUtil;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceRepositorySecretRefs;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
@@ -84,7 +85,6 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
                 // in the job request of the ansible_service).
                 vars.put("docker_compose_file", deployableComposeFile);
-                this.addExtraVarsForServiceRepositories(vars, serviceOfferingVersion);
 
                 var updateServiceOrder = new ServiceOrder();
                 updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
@@ -94,23 +94,14 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                         KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                         updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
                 this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
-                        serviceInstance.getResourceId(), serviceName, vars, updateJobRun);
+                        serviceInstance.getResourceId(), serviceName, vars,
+                        ServiceRepositorySecretRefs.of(serviceOfferingVersion), Map.of(), updateJobRun);
 
                 return updateJobRun;
             }
 
             default:
                 throw new NotImplementedException("Update for deployment type '" + serviceOfferingVersion.getDeploymentType() + "' not supported");
-        }
-    }
-
-    private void addExtraVarsForServiceRepositories(Map<String, Object> extraVarsMap, ServiceOfferingVersion serviceOfferingVersion) {
-        if (serviceOfferingVersion.getServiceRepositories().size() > 0) {
-            var dockerRegistriesVaultPaths = new ArrayList<String>();
-            for (var serviceRepositoryId : serviceOfferingVersion.getServiceRepositories()) {
-                dockerRegistriesVaultPaths.add("vendor_" + serviceOfferingVersion.getServiceOffering().getServiceVendor().getId() + "/" + serviceRepositoryId);
-            }
-            extraVarsMap.put("docker_registries_vault_paths", dockerRegistriesVaultPaths);
         }
     }
 

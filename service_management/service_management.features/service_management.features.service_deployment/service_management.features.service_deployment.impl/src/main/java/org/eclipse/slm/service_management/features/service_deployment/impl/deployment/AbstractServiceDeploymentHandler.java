@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
@@ -12,6 +13,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -59,6 +61,14 @@ public class AbstractServiceDeploymentHandler {
     protected void runAnsibleCapabilityAction(String userToken, AnsibleAction action, UUID resourceId,
                                               String serviceName, Map<String, Object> vars, ServiceJobRun jobRun) {
         this.serviceJobRegistry.submit(jobRun, userToken, action, resourceId, serviceName, vars);
+    }
+
+    /** Like the variant without secrets, with extra secret refs and secret variables (see {@link ServiceJobRegistry#submit}). */
+    protected void runAnsibleCapabilityAction(String userToken, AnsibleAction action, UUID resourceId,
+                                              String serviceName, Map<String, Object> vars,
+                                              List<NamedSecretRef> secretRefs, Map<String, String> secretVars,
+                                              ServiceJobRun jobRun) {
+        this.serviceJobRegistry.submit(jobRun, userToken, action, resourceId, serviceName, vars, secretRefs, secretVars);
     }
 
     protected ServiceHoster getServiceHoster(

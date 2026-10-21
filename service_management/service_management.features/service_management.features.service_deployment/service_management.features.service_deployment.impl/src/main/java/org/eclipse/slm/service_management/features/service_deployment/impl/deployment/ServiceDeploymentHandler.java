@@ -6,6 +6,7 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.consul.client.ConsulClient;
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
+import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
@@ -35,12 +36,19 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.*;
 
 @Component
 public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
     private final static Logger LOG = LoggerFactory.getLogger(ServiceDeploymentHandler.class);
+
+    /** Minio bucket of the CODESYS applications (see ServiceOfferingVersionHandler). */
+    private static final String CODESYS_BUCKET = "slm";
+    private static final Duration CODESYS_URL_VALIDITY = Duration.ofMinutes(60);
+
+    private final MinioClient minioClient;
 
     private final ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
 
@@ -57,8 +65,10 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                                     ResourceManagementClientFactory resourceManagementClientFactory,
                                     ServiceOrderJpaRepository serviceOrderJpaRepository,
                                     ServiceInstancesConsulClient serviceInstancesConsulClient,
-                                    ServiceInstanceEventMessageSender serviceInstanceEventMessageSender) {
+                                    ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
+                                    MinioClient minioClient) {
         super(resourceManagementClientFactory, serviceInstancesConsulClient, serviceJobRegistry);
+        this.minioClient = minioClient;
         this.consulClientFactory = consulClientFactory;
         this.consulAdminClient = consulClientFactory.createAdminClient();
         this.keycloakAdminClient = keycloakAdminClient;
@@ -83,6 +93,9 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
         Map<String, String> serviceMetaData = new HashMap<>();
         List<Integer> servicePorts = new ArrayList<>();
+        // Docker registry credentials stay in Vault and reach the playbook as slm_secrets.refs.docker_registry_<i>
+        var secretRefs = ServiceRepositorySecretRefs.of(serviceOfferingVersion);
+        var secretVars = new HashMap<String, String>();
         HashMap<String, Object> vars = new HashMap<>();
         switch (serviceOfferingDeploymentType) {
             case DOCKER_CONTAINER:
@@ -96,7 +109,6 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
                 // in the job request of the ansible_service).
                 vars.put("docker_compose_file", deployableComposeFile);
-                this.addExtraVarsForServiceRepositories(vars, serviceOfferingVersion);
 
                 if (serviceHoster.getCapabilityService().getCapability().getName().toLowerCase().contains("transferapp")) {
                     Map<String, String> configYaml = new HashMap<>() {{
@@ -116,7 +128,6 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
                 vars.put("manifest_file", KubernetesManifestFileParser.manifestFinalizer(deployableManifestFile));
-                this.addExtraVarsForServiceRepositories(vars, serviceOfferingVersion);
                 break;
             }
 
@@ -124,8 +135,9 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 var codesysDeploymentDefinition = (CodesysDeploymentDefinition)serviceOfferingVersion.getDeploymentDefinition();
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
-                vars.put("application_path", codesysDeploymentDefinition.getApplicationPath());
-                this.addExtraVarsForServiceRepositories(vars, serviceOfferingVersion);
+                // The application is fetched by the playbook via a short-lived pre-signed URL; the URL is a secret
+                secretVars.put("application_url", this.minioClient.getPresignedGetUrl(CODESYS_BUCKET,
+                        codesysDeploymentDefinition.getApplicationPath(), CODESYS_URL_VALIDITY));
             }
             break;
             default:
@@ -147,7 +159,7 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         var deploymentJobRun = new DeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance, serviceOrder);
         this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction, resourceId,
-                serviceName, vars, deploymentJobRun);
+                serviceName, vars, secretRefs, secretVars, deploymentJobRun);
 
         return deploymentJobRun;
     }
@@ -196,16 +208,6 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         servicePorts.addAll(serviceOfferingVersion.getServicePorts());
 
         return servicePorts;
-    }
-
-    private void addExtraVarsForServiceRepositories(Map<String, Object> extraVarsMap, ServiceOfferingVersion serviceOfferingVersion) {
-        if (serviceOfferingVersion.getServiceRepositories().size() > 0) {
-            var dockerRegistriesVaultPaths = new ArrayList<String>();
-            for (var serviceRepositoryId : serviceOfferingVersion.getServiceRepositories()) {
-                dockerRegistriesVaultPaths.add("vendor_" + serviceOfferingVersion.getServiceOffering().getServiceVendor().getId() + "/" + serviceRepositoryId);
-            }
-            extraVarsMap.put("docker_registries_vault_paths", dockerRegistriesVaultPaths);
-        }
     }
 
     private DockerComposeFile getDeployableComposeFile(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)

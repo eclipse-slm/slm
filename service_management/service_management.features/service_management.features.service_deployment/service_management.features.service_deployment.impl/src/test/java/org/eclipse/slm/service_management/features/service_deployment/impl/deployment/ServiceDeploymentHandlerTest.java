@@ -4,11 +4,13 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.common.consul.client.ConsulClient;
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
+import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
 import org.eclipse.slm.resource_management.service.client.ProvidersApiClient;
@@ -63,6 +65,7 @@ public class ServiceDeploymentHandlerTest {
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     private ProvidersApiClient providersApiClient;
     private ServiceDeploymentHandler serviceDeploymentHandler;
+    private MinioClient minioClient;
 
     private UUID ansibleJobId;
     private UUID resourceId;
@@ -74,6 +77,7 @@ public class ServiceDeploymentHandlerTest {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
         serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
         keycloakAdminClient = mock(KeycloakAdminClient.class);
+        minioClient = mock(MinioClient.class);
         serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
         serviceInstancesConsulClient = mock(ServiceInstancesConsulClient.class);
         serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
@@ -101,7 +105,8 @@ public class ServiceDeploymentHandlerTest {
                 resourceManagementClientFactory,
                 serviceOrderJpaRepository,
                 serviceInstancesConsulClient,
-                serviceInstanceEventMessageSender);
+                serviceInstanceEventMessageSender,
+                minioClient);
     }
 
     private void useHoster(DeploymentCapability capability) {
@@ -135,14 +140,16 @@ public class ServiceDeploymentHandlerTest {
     private Captured verifySubmit() {
         var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, String>> secretVars = ArgumentCaptor.forClass(Map.class);
         var correlation = ArgumentCaptor.forClass(JobCorrelation.class);
         verify(ansibleJobSubmitter).submit(eq(USER_TOKEN), action.capture(), eq(resourceId),
-                eq(serviceHoster.getCapabilityService().getServiceName()), vars.capture(), eq(Map.of()),
+                eq(serviceHoster.getCapabilityService().getServiceName()), vars.capture(), secretVars.capture(),
                 correlation.capture());
-        return new Captured(action.getValue(), vars.getValue(), correlation.getValue());
+        return new Captured(action.getValue(), vars.getValue(), secretVars.getValue(), correlation.getValue());
     }
 
-    private record Captured(AnsibleActionDTO action, Map<String, Object> vars, JobCorrelation correlation) {
+    private record Captured(AnsibleActionDTO action, Map<String, Object> vars, Map<String, String> secretVars,
+                            JobCorrelation correlation) {
     }
 
     @Test
@@ -160,12 +167,14 @@ public class ServiceDeploymentHandlerTest {
         assertThat(captured.action().playbook()).isEqualTo("deploy.yml");
         assertThat(captured.correlation()).isEqualTo(new JobCorrelation("SERVICE_DEPLOY", serviceId.toString()));
         assertThat(captured.vars()).containsOnlyKeys("service_id", "service_name", "supported_connection_types",
-                "docker_compose_file", "docker_registries_vault_paths");
+                "docker_compose_file");
+        assertThat(captured.secretVars()).isEmpty();
+        assertThat(captured.action().secretRefs()).containsExactly(new NamedSecretRef("docker_registry_0",
+                "service-repositories", "vendor_" + serviceOfferingVersion.getServiceOffering().getServiceVendor().getId()
+                + "/" + repositoryId));
         assertThat(captured.vars()).containsEntry("service_id", serviceId.toString())
                 .containsEntry("service_name", serviceHoster.getCapabilityService().getServiceName())
-                .containsEntry("supported_connection_types", List.of("ssh", "winssh"))
-                .containsEntry("docker_registries_vault_paths", List.of("vendor_"
-                        + serviceOfferingVersion.getServiceOffering().getServiceVendor().getId() + "/" + repositoryId));
+                .containsEntry("supported_connection_types", List.of("ssh", "winssh"));
         assertThat(captured.vars().get("docker_compose_file")).isInstanceOf(DockerComposeFile.class);
 
         assertThat(deploymentJobRun.getUserUuid()).isEqualTo(USER_UUID);
@@ -226,13 +235,16 @@ public class ServiceDeploymentHandlerTest {
     public void deployCodesysServiceOffering() throws Exception {
         var definition = new CodesysDeploymentDefinition();
         definition.setApplicationPath("/apps/app.project");
+        when(minioClient.getPresignedGetUrl(eq("slm"), eq("/apps/app.project"), any()))
+                .thenReturn("https://minio.example/slm/apps/app.project?X-Amz-Signature=abc");
 
         var deploymentJobRun = serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version(definition), order());
 
         var captured = verifySubmit();
-        assertThat(captured.vars()).containsOnlyKeys("service_id", "service_name", "supported_connection_types",
-                "application_path");
-        assertThat(captured.vars()).containsEntry("application_path", "/apps/app.project")
+        assertThat(captured.vars()).containsOnlyKeys("service_id", "service_name", "supported_connection_types");
+        assertThat(captured.secretVars()).containsOnlyKeys("application_url")
+                .containsEntry("application_url", "https://minio.example/slm/apps/app.project?X-Amz-Signature=abc");
+        assertThat(captured.vars()).doesNotContainKey("application_url")
                 .containsEntry("service_id", deploymentJobRun.getServiceInstance().getId().toString());
     }
 

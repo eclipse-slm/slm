@@ -1,7 +1,9 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.jobs;
 
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
+import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectionStatus;
@@ -18,7 +20,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -80,8 +84,20 @@ public class ServiceJobRegistry {
      */
     public void submit(ServiceJobRun jobRun, String userToken, AnsibleAction action, UUID resourceId,
                        String serviceName, Map<String, Object> vars) {
+        this.submit(jobRun, userToken, action, resourceId, serviceName, vars, List.of(), Map.of());
+    }
+
+    /**
+     * Like {@link #submit(ServiceJobRun, String, AnsibleAction, UUID, String, Map)} with per-operation secrets:
+     * {@code extraSecretRefs} are added to the secret refs of the action (exposed as {@code slm_secrets.refs.<name>},
+     * e.g. docker registry credentials) and {@code secretVars} are sent as secret playbook variables
+     * ({@code slm_secrets.params.<name>}). Neither appears in logs.
+     */
+    public void submit(ServiceJobRun jobRun, String userToken, AnsibleAction action, UUID resourceId,
+                       String serviceName, Map<String, Object> vars, List<NamedSecretRef> extraSecretRefs,
+                       Map<String, String> secretVars) {
         var key = jobRun.getKey();
-        var actionDto = action.toDto(this.jobTimeoutInMinutes);
+        var actionDto = withExtraSecretRefs(action.toDto(this.jobTimeoutInMinutes), extraSecretRefs);
         jobRun.setSubmittedAt(this.clock.instant());
         jobRun.setTimeoutMinutes(actionDto.timeoutMinutes());
         jobRun.setAnsibleJobId(null);
@@ -95,7 +111,7 @@ public class ServiceJobRegistry {
         var correlation = new JobCorrelation(jobRun.getCorrelationType(), jobRun.getServiceInstanceId().toString());
         try {
             var ansibleJob = this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, serviceName, jobVars,
-                    Map.of(), correlation);
+                    secretVars == null ? Map.of() : secretVars, correlation);
             jobRun.setAnsibleJobId(ansibleJob.id());
             LOG.info("Started ansible job [id='{}'] for {} of service instance [id='{}']", ansibleJob.id(),
                     jobRun.getCorrelationType(), jobRun.getServiceInstanceId());
@@ -116,6 +132,16 @@ public class ServiceJobRegistry {
             this.removeIfSame(key, jobRun);
             throw e;
         }
+    }
+
+    private static AnsibleActionDTO withExtraSecretRefs(AnsibleActionDTO dto, List<NamedSecretRef> extra) {
+        if (extra == null || extra.isEmpty()) {
+            return dto;
+        }
+        var refs = new ArrayList<NamedSecretRef>(dto.secretRefs() == null ? List.of() : dto.secretRefs());
+        refs.addAll(extra);
+        return new AnsibleActionDTO(dto.repo(), dto.ref(), dto.playbook(), dto.image(), dto.connectionTypes(), refs,
+                dto.repoCredentialRef(), dto.tokenAccess(), dto.timeoutMinutes(), dto.resources());
     }
 
     /**
