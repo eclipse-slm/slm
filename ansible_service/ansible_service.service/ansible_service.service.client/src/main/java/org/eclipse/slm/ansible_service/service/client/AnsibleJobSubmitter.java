@@ -12,6 +12,7 @@ import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
@@ -22,11 +23,12 @@ import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
  * Creates jobs in the ansible_service for SLM services: the user's token as {@code Authorization} and the calling
- * service's own service-account token (bean {@code serviceAccountTokenSupplier}) as X-Slm-Service-Authorization.
+ * service's own service-account token of the same issuer (bean {@code serviceAccountTokenSuppliers}) as X-Slm-Service-Authorization.
  *
  * <p>Every failure is reported as {@link AnsibleJobRejectedException} without cause and with a fixed message, so no
  * token, request header or response body ends up in exceptions or logs.
@@ -44,12 +46,27 @@ public class AnsibleJobSubmitter {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final AnsibleServiceClientFactory clientFactory;
-    private final Supplier<String> serviceAccountTokenSupplier;
+    /** Service-account token supplier for the issuer (tenant) of the user token. */
+    private final Function<String, Supplier<String>> serviceAccountTokenSupplierForIssuer;
 
+    /**
+     * @param serviceAccountTokenSuppliers service-account token supplier per issuer (bean
+     *                                     {@code serviceAccountTokenSuppliers}): the service token sent with a job is
+     *                                     the one of the issuer of the user token, so user and service token always
+     *                                     belong to the same tenant. Must fail with an
+     *                                     {@link IllegalStateException} for an unknown issuer (no fallback).
+     */
+    @Autowired
     public AnsibleJobSubmitter(AnsibleServiceClientFactory clientFactory,
-                               @Qualifier("serviceAccountTokenSupplier") Supplier<String> serviceAccountTokenSupplier) {
+                               @Qualifier("serviceAccountTokenSuppliers")
+                               Function<String, Supplier<String>> serviceAccountTokenSuppliers) {
         this.clientFactory = clientFactory;
-        this.serviceAccountTokenSupplier = serviceAccountTokenSupplier;
+        this.serviceAccountTokenSupplierForIssuer = serviceAccountTokenSuppliers;
+    }
+
+    /** A single service-account token supplier for all issuers (single tenant, tests). */
+    public AnsibleJobSubmitter(AnsibleServiceClientFactory clientFactory, Supplier<String> serviceAccountTokenSupplier) {
+        this(clientFactory, issuer -> serviceAccountTokenSupplier);
     }
 
     /**
@@ -101,7 +118,8 @@ public class AnsibleJobSubmitter {
                 secretOutputPath == null || secretOutputPath.isBlank() ? null : secretOutputPath,
                 additionalResourceIds == null || additionalResourceIds.isEmpty() ? null : additionalResourceIds);
         try {
-            var client = this.clientFactory.create(token, this.serviceAccountTokenSupplier);
+            var serviceTokenSupplier = this.serviceAccountTokenSupplierForIssuer.apply(issuerOf(token));
+            var client = this.clientFactory.create(token, serviceTokenSupplier);
             var response = client.jobs().createJob(null, request);
             if (response == null || response.getBody() == null) {
                 // accepted, but the created job is unknown
@@ -147,6 +165,24 @@ public class AnsibleJobSubmitter {
             }
         }
         return false;
+    }
+
+    /**
+     * The (unverified) {@code iss} claim of a JWT, or {@code null} if the token is not a JWT. Only used to select the
+     * service account of the same tenant; the ansible_service verifies the token and its binding to the service token.
+     */
+    static String issuerOf(String token) {
+        try {
+            var parts = token.split("\\.");
+            if (parts.length < 2) {
+                return null;
+            }
+            var payload = OBJECT_MAPPER.readTree(java.util.Base64.getUrlDecoder().decode(parts[1]));
+            var iss = payload == null ? null : payload.get("iss");
+            return iss != null && iss.isTextual() ? iss.asText() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static String rawToken(String userBearerToken) {

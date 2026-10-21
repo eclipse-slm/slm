@@ -76,6 +76,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,10 +203,11 @@ class AnsibleWiringTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void submitterGetsTheServiceAccountTokenSupplierOfTheApp() {
-        var supplier = (Supplier<String>) ReflectionTestUtils.getField(submitter, "serviceAccountTokenSupplier");
+    void submitterGetsTheServiceAccountTokenSuppliersOfTheApp() {
+        var supplier = (Function<String, Supplier<String>>) ReflectionTestUtils.getField(submitter,
+                "serviceAccountTokenSupplierForIssuer");
 
-        assertThat(supplier).isSameAs(context.getBean("serviceAccountTokenSupplier"));
+        assertThat(supplier).isSameAs(context.getBean("serviceAccountTokenSuppliers"));
     }
 
     @Test
@@ -236,19 +238,20 @@ class AnsibleWiringTest {
 
     @Test
     void clusterDeleteSubmitsTheJobWithBothTokensAndIsCompletedByItsJobEvent() throws Exception {
-        when(keycloakServiceClient.getJwtAuthentication()).thenReturn(jwt("svc-token", "service-account"));
+        when(keycloakServiceClient.knowsIssuer(TENANT_ISSUER)).thenReturn(true);
+        when(keycloakServiceClient.getJwtAuthentication(TENANT_ISSUER)).thenReturn(jwt("svc-token", "service-account"));
         when(loadBalancerClient.choose("ansible-service")).thenReturn(new DefaultServiceInstance("ansible-service-1",
                 "ansible-service", "127.0.0.1", fakeAnsibleService.getAddress().getPort(), false,
                 Map.of("contextPath", "/ansible-service")));
         var cluster = cluster();
 
-        var clusterJob = clusterDeleteFunctions.createClusterJob(jwt("user-token", "user-1"), cluster);
+        var clusterJob = clusterDeleteFunctions.createClusterJob(jwt(USER_TOKEN, "user-1"), cluster);
 
         assertThat(REQUESTS).hasSize(1);
         var request = REQUESTS.get(0);
         assertThat(request.method()).isEqualTo("POST");
         assertThat(request.path()).isEqualTo("/ansible-service/jobs");
-        assertThat(request.authorization()).isEqualTo("Bearer user-token");
+        assertThat(request.authorization()).isEqualTo("Bearer " + USER_TOKEN);
         assertThat(request.serviceAuthorization()).isEqualTo("Bearer svc-token");
         JsonNode body = new ObjectMapper().readTree(request.body());
         assertThat(body.at("/action/repo").asText()).isEqualTo("https://github.com/eclipse-slm/k3s.git");
@@ -268,6 +271,13 @@ class AnsibleWiringTest {
         verify(multiHostCapabilitiesConsulClient).removeMultiHostCapabilityService(cluster.getServiceId());
         verify(notificationMessageSender).sendMessage(any());
     }
+
+    private static final String TENANT_ISSUER = "https://kc.example/auth/realms/tenant-b";
+    /** Unsigned compact JWT: the submitter only reads its issuer to select the service account of the same tenant. */
+    private static final String USER_TOKEN = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"alg\":\"none\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8)) + "."
+            + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+            ("{\"iss\":\"" + TENANT_ISSUER + "\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".sig";
 
     private static JwtAuthenticationToken jwt(String tokenValue, String subject) {
         return new JwtAuthenticationToken(Jwt.withTokenValue(tokenValue).header("alg", "none").subject(subject)

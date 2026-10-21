@@ -519,4 +519,48 @@ class AnsibleJobSubmitterTest {
             queue.addAll(List.of(t.getSuppressed()));
         }
     }
+
+    private static String jwtWithIssuer(String issuer) {
+        var enc = java.util.Base64.getUrlEncoder().withoutPadding();
+        return enc.encodeToString("{\"alg\":\"none\"}".getBytes(StandardCharsets.UTF_8)) + "."
+                + enc.encodeToString(("{\"iss\":\"" + issuer + "\"}").getBytes(StandardCharsets.UTF_8)) + ".sig";
+    }
+
+    private AnsibleJobSubmitter submitterPerIssuer(java.util.function.Function<String, Supplier<String>> perIssuer) {
+        var converter = new MappingJackson2HttpMessageConverter(objectMapper);
+        var converters = new HttpMessageConverters(false, List.of(converter));
+        return new AnsibleJobSubmitter(new AnsibleServiceClientFactory(loadBalancer, () -> converters), perIssuer);
+    }
+
+    @Test
+    void serviceTokenIsTakenFromTheIssuerOfTheUserToken() throws Exception {
+        respondJob();
+        var asked = new CopyOnWriteArrayList<String>();
+        var submitter = submitterPerIssuer(issuer -> {
+            asked.add(issuer);
+            return () -> "svc-" + issuer;
+        });
+
+        submitter.submit(jwtWithIssuer("https://kc/realms/b"), ACTION, RESOURCE_ID, null, null, null, CORRELATION);
+
+        assertThat(asked).containsExactly("https://kc/realms/b");
+        assertThat(requests.get(0).headers().get("x-slm-service-authorization"))
+                .containsExactly("Bearer svc-https://kc/realms/b");
+    }
+
+    @Test
+    void unknownIssuerOrNonJwtUserTokenIsRejectedWithoutSendingAndWithoutFallback() throws Exception {
+        respondJob();
+        var submitter = submitterPerIssuer(issuer -> {
+            throw new IllegalStateException("No service account configured for the issuer");
+        });
+
+        for (var token : List.of(jwtWithIssuer("https://evil/realms/x"), USER_TOKEN)) {
+            var e = catchThrowableOfType(AnsibleJobRejectedException.class,
+                    () -> submitter.submit(token, ACTION, RESOURCE_ID, null, null, null, CORRELATION));
+            assertThat(e).isNotNull();
+            assertThat(e.isOutcomeUnknown()).isFalse();
+        }
+        assertThat(requests).isEmpty();
+    }
 }

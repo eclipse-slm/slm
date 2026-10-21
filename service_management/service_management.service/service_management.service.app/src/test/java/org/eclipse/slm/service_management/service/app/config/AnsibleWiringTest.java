@@ -36,6 +36,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -105,10 +106,11 @@ class AnsibleWiringTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void submitterGetsTheServiceAccountTokenSupplierOfTheApp() {
-        var supplier = (Supplier<String>) ReflectionTestUtils.getField(submitter, "serviceAccountTokenSupplier");
+    void submitterGetsTheServiceAccountTokenSuppliersOfTheApp() {
+        var supplier = (Function<String, Supplier<String>>) ReflectionTestUtils.getField(submitter,
+                "serviceAccountTokenSupplierForIssuer");
 
-        assertThat(supplier).isSameAs(context.getBean("serviceAccountTokenSupplier"));
+        assertThat(supplier).isSameAs(context.getBean("serviceAccountTokenSuppliers"));
     }
 
     @Test
