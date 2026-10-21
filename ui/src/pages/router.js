@@ -41,6 +41,11 @@ const routes = [
         path: '/jobs',
         component: () => import('@/pages/JobsPage.vue'),
       },
+      {
+        name: 'Job Details',
+        path: '/jobs/:id',
+        component: () => import('@/pages/JobDetailPage.vue'),
+      },
       // Discovery
       {
         name: 'Discovery Inbox',

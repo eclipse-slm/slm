@@ -1,54 +1,58 @@
 import {defineStore} from "pinia";
-import ResourceManagementClient from "@/api/resource-management/resource-management-client";
+import AnsibleServiceClient from "@/api/ansible-service/ansible-service-client";
+import type {AnsibleJobDTO} from "@/api/ansible-service/client";
 import logRequestError from "@/api/restApiHelper";
 import ApiState from "@/api/apiState";
+import {isFinalJobStatus} from "@/utils/jobStatus";
 
-export interface JobsStoreState{
-  apiState: number,
-  jobs: any[],
-  jobs_running: any[],
-  timeoutObject:  NodeJS.Timeout | null,
+const POLL_INTERVAL_MS = 5000;
+
+export interface JobsStoreState {
+    apiState: number,
+    jobs: AnsibleJobDTO[],
 }
 
-export const useJobsStore = defineStore('jobsStore', {
-    persist: true,
+let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+export const useJobsStore = defineStore('jobsStore', {
     state: (): JobsStoreState => ({
         apiState: ApiState.INIT,
         jobs: [],
-        jobs_running: [],
-        timeoutObject: null,
     }),
 
-    getters: {},
+    getters: {
+        activeJobs: (state) => state.jobs.filter(job => !isFinalJobStatus(job.status)),
+    },
 
     actions: {
         async getJobs() {
-            ResourceManagementClient.jobApi.getJobs().then(result => {
-                if (result.data) {
-                    const jobs = <any[]>result.data;
-                    this.jobs = jobs;
-
-                    if (this.jobs && this.jobs.length > 0) {
-                        if (jobs.filter(job => job.status === 'running').length > 0) {
-                            this.timeoutObject = setInterval(() => {
-                                this.calculateElapsed();
-                            }, 1000)
-                        } else {
-                            if (this.timeoutObject) {
-                                clearInterval(this.timeoutObject)
-                            }
-                        }
-                    }
-                }
-            }).catch(logRequestError)
+            try {
+                const result = await AnsibleServiceClient.jobsApi.getJobs();
+                this.jobs = [...(result.data ?? [])].sort(
+                    (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
+            } catch (e) {
+                logRequestError(e);
+                throw e;
+            }
+            this.updatePolling();
         },
 
-        calculateElapsed() {
-            this.jobs_running.forEach(job => {
-                const elapsed = new Date().getTime() - new Date(job.started).getTime()
-                this.jobs_running.find(j => j.id === job.id).elapsed = elapsed;
-            })
+        /** Polls while at least one job is not finished; stops otherwise. */
+        updatePolling() {
+            const needed = this.jobs.some(job => !isFinalJobStatus(job.status));
+            if (needed && pollTimer === null) {
+                pollTimer = setInterval(() => {
+                    this.getJobs().catch(() => undefined);
+                }, POLL_INTERVAL_MS);
+            } else if (!needed && pollTimer !== null) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
+        },
+
+        async cancelJob(jobId: string) {
+            await AnsibleServiceClient.jobsApi.cancelJob(jobId);
+            await this.getJobs();
         },
 
         async updateStore() {
@@ -58,16 +62,12 @@ export const useJobsStore = defineStore('jobsStore', {
                 this.apiState = ApiState.UPDATING;
             }
 
-            return Promise.all([
-                this.getJobs(),
-            ]).then(() => {
+            return this.getJobs().then(() => {
                 this.apiState = ApiState.LOADED;
-                console.log("jobsStore updated")
             }).catch((e) => {
                 this.apiState = ApiState.ERROR;
-                console.log("Failed to update jobsStore: ", e)
+                console.log("Failed to update jobsStore: ", e);
             });
         },
     }
 });
-
