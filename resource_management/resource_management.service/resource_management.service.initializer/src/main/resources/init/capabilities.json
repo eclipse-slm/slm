@@ -278,7 +278,7 @@
         "actionClass": "AnsibleAction",
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
-        "ref": "1.0.0.",
+        "ref": "1.0.0",
         "playbook": "uninstall.yml",
         "connectionTypes": ["ssh"]
       },
