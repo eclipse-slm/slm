@@ -14,6 +14,7 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
         "ref": "1.0.6",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
         "playbook": "install.yml",
         "skipable": true,
         "connectionTypes": ["ssh", "WinSsh"]
@@ -23,6 +24,7 @@
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
         "ref": "1.0.6",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
         "playbook": "uninstall.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -31,6 +33,7 @@
         "actionType": "DEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
         "ref": "1.0.6",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
         "playbook": "deploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -39,6 +42,7 @@
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
         "ref": "1.0.6",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
         "playbook": "undeploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -47,6 +51,7 @@
         "actionType": "UPDATE",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
         "ref": "1.0.6",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
         "playbook": "deploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       }
@@ -73,6 +78,7 @@
         "actionType": "DEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
         "playbook": "deploy.yml",
         "connectionTypes": ["http"]
       },
@@ -81,6 +87,7 @@
         "actionType": "UPDATE",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
         "playbook": "update.yml",
         "connectionTypes": ["http"]
       },
@@ -89,6 +96,7 @@
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
         "playbook": "uninstall.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -97,6 +105,7 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
         "playbook": "install.yml",
         "connectionTypes": ["ssh", "WinSsh"],
         "skipable": true,
@@ -125,6 +134,7 @@
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
         "playbook": "undeploy.yml",
         "connectionTypes": ["http"]
       }
@@ -149,6 +159,7 @@
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/slm-cc-base",
         "ref": "1.0.1",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-cc-base:${slm.version}",
         "playbook": "uninstall.yml",
         "connectionTypes": [
           "ssh"
@@ -159,6 +170,7 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/slm-cc-base",
         "ref": "1.0.1",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-cc-base:${slm.version}",
         "playbook": "install.yml",
         "connectionTypes": [
           "ssh"
@@ -182,6 +194,7 @@
         "actionType": "DEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-k3s-single:${slm.version}",
         "playbook": "deploy.yml",
         "connectionTypes": ["ssh"]
       },
@@ -190,6 +203,7 @@
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-k3s-single:${slm.version}",
         "playbook": "uninstall.yml",
         "connectionTypes": ["ssh"]
       },
@@ -198,6 +212,7 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-k3s-single:${slm.version}",
         "playbook": "install.yml",
         "connectionTypes": ["ssh"]
       },
@@ -206,6 +221,7 @@
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-k3s-single:${slm.version}",
         "playbook": "undeploy.yml",
         "connectionTypes": ["ssh"]
       }
@@ -231,6 +247,7 @@
         "actionType": "DEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-codesys",
         "ref": "main",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-codesys:${slm.version}",
         "playbook": "deploy.yml",
         "connectionTypes": ["ssh"]
       },
@@ -239,6 +256,7 @@
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-codesys",
         "ref": "main",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-codesys:${slm.version}",
         "playbook": "uninstall.yml",
         "connectionTypes": ["ssh"]
       },
@@ -247,6 +265,7 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-codesys",
         "ref": "main",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-codesys:${slm.version}",
         "playbook": "install.yml",
         "connectionTypes": ["ssh"]
       },
@@ -255,6 +274,7 @@
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-codesys",
         "ref": "main",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-codesys:${slm.version}",
         "playbook": "undeploy.yml",
         "connectionTypes": ["ssh"]
       }
@@ -279,6 +299,7 @@
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-resource-self-description-service:${slm.version}",
         "playbook": "uninstall.yml",
         "connectionTypes": ["ssh"]
       },
@@ -287,6 +308,7 @@
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
         "ref": "1.0.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-resource-self-description-service:${slm.version}",
         "playbook": "install.yml",
         "connectionTypes": ["ssh"],
         "issueResourceCertificate": true,

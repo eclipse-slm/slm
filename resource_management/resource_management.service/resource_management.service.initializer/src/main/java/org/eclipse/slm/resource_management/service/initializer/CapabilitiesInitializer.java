@@ -1,21 +1,31 @@
 package org.eclipse.slm.resource_management.service.initializer;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PostConstruct;
 import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class CapabilitiesInitializer extends AbstractInitializer {
     private static final Logger LOG = LoggerFactory.getLogger(CapabilitiesInitializer.class);
     private static final String FILENAME = "capabilities";
     private static final String FILE_EXTENSION= ".json";
+
+    /** Replaces {@code ${slm.version}} in the init file; defaults to the version of this application. */
+    @Value("${ansible-ee.version:${application.version:latest}}")
+    private String slmVersion;
 
     public CapabilitiesInitializer(
             FileUtil fileUtil,
@@ -39,9 +49,15 @@ public class CapabilitiesInitializer extends AbstractInitializer {
         } else {
             var capabilitiesInitFile = files[0];
 
-            List<CapabilityDTOApi> capabilities = FileUtil.loadFromFile(
-                    capabilitiesInitFile,
-                    new TypeReference<List<CapabilityDTOApi>>(){});
+            List<CapabilityDTOApi> capabilities = null;
+            try {
+                var content = InitPlaceholders.resolve(
+                        Files.readString(capabilitiesInitFile.toPath(), StandardCharsets.UTF_8),
+                        Map.of(InitPlaceholders.SLM_VERSION, this.slmVersion));
+                capabilities = new ObjectMapper().readValue(content, new TypeReference<List<CapabilityDTOApi>>(){});
+            } catch (IOException e) {
+                LOG.error("Unable to read capabilities from '{}'", capabilitiesInitFile.getAbsolutePath(), e);
+            }
 
             if (capabilities == null) {
                 LOG.error("Failed to load capabilities from file '" + capabilitiesInitFile.getAbsolutePath() + "'. Skipping initialization of capabilities.");
