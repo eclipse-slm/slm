@@ -2,7 +2,6 @@ package org.eclipse.slm.ansible_service.service.client;
 
 import feign.Request;
 import org.eclipse.slm.common.restclient.feign.auth.AuthRequestInterceptor;
-import org.eclipse.slm.common.restclient.feign.auth.BearerTokenAuthRequestInterceptor;
 import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
@@ -14,8 +13,7 @@ import java.util.function.Supplier;
 /**
  * Creates clients for the ansible_service. Jobs are created with the user's (or system's) token as bearer and the
  * caller's own service-account token in the X-Slm-Service-Authorization header (see AnsibleJobsRestApi#createJob).
- * The service token is either passed explicitly as {@code createJob} argument (client from {@link #create(String)})
- * or added by the client itself (client from {@link #create(String, Supplier)}).
+ * The service token is added by the client itself (see {@link #create(String, Supplier)}).
  */
 @Component
 public class AnsibleServiceClientFactory {
@@ -41,14 +39,6 @@ public class AnsibleServiceClientFactory {
         this.loadBalancerClient = loadBalancerClient;
         this.messageConverters = messageConverters;
         this.jobsOptions = jobsOptions;
-    }
-
-    /**
-     * Client authenticated with {@code bearerToken} only; {@code createJob} needs the service token as argument
-     * ({@code "Bearer <token>"}).
-     */
-    public AnsibleServiceClient create(String bearerToken) {
-        return create(new BearerTokenAuthRequestInterceptor(bearerToken));
     }
 
     /**
