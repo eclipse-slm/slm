@@ -37,6 +37,13 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
 
     var tokenAccess: Boolean = false
 
+    /**
+     * Resource Management issues a certificate for the resource from the resource's intermediate CA before the
+     * INSTALL job and passes it as secret variables `resource_certificate` (PEM with CA chain) and
+     * `resource_private_key` (`slm_secrets.params.*`).
+     */
+    var issueResourceCertificate: Boolean = false
+
     /** Job timeout; null falls back to the caller's default (see [toDto]). */
     var timeoutMinutes: Int? = null
 

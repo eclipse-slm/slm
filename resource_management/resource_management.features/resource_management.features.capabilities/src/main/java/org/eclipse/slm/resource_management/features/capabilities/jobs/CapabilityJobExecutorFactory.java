@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.features.capabilities.jobs;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -15,9 +16,21 @@ public class CapabilityJobExecutorFactory {
 
     private final int jobTimeoutInMinutes;
 
+    private final ResourceCertificateIssuer resourceCertificateIssuer;
+
+    /** Without certificate issuing: actions with {@code issueResourceCertificate} fail. */
     public CapabilityJobExecutorFactory(AnsibleJobSubmitter ansibleJobSubmitter,
                                         SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
-                                        @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes) {
+                                        int jobTimeoutInMinutes) {
+        this(ansibleJobSubmitter, singleHostCapabilitiesConsulClient, jobTimeoutInMinutes, null);
+    }
+
+    @Autowired
+    public CapabilityJobExecutorFactory(AnsibleJobSubmitter ansibleJobSubmitter,
+                                        SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                                        @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
+                                        ResourceCertificateIssuer resourceCertificateIssuer) {
+        this.resourceCertificateIssuer = resourceCertificateIssuer;
         this.ansibleJobSubmitter = ansibleJobSubmitter;
         this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
@@ -30,7 +43,8 @@ public class CapabilityJobExecutorFactory {
                 this.singleHostCapabilitiesConsulClient,
                 capabilityJob,
                 capabilityService,
-                this.jobTimeoutInMinutes
+                this.jobTimeoutInMinutes,
+                this.resourceCertificateIssuer
         );
         capabilityJobExecutor.addCapabilityJobExecutorListener(capabilityJobExecutorListener);
 

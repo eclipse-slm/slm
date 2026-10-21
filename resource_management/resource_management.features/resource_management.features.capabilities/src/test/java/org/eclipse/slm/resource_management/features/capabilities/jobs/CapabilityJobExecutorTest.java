@@ -116,6 +116,39 @@ class CapabilityJobExecutorTest {
         }
 
         @Test
+        void passesIssuedResourceCertificateAsSecretVarsIfActionRequestsIt() {
+            ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setIssueResourceCertificate(true);
+            var issuer = mock(ResourceCertificateIssuer.class);
+            when(issuer.issueSecretVars(resourceId, CapabilityJobTestData.USER_TOKEN))
+                    .thenReturn(Map.of("resource_certificate", "CERT", "resource_private_key", "KEY"));
+            var factory = new CapabilityJobExecutorFactory(submitter, consulClient, CONFIG_TIMEOUT, issuer);
+
+            factory.create(capabilityJob, capabilityService, listener)
+                    .installCapabilityOnResource(CapabilityJobTestData.jwt());
+
+            var submitted = captureSubmit();
+            assertThat(submitted.secretVars()).containsEntry("resource_certificate", "CERT")
+                    .containsEntry("resource_private_key", "KEY");
+            assertThat(submitted.vars().toString()).doesNotContain("KEY");
+        }
+
+        @Test
+        void failsTheJobWithoutSubmittingIfTheCertificateCannotBeIssued() {
+            ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setIssueResourceCertificate(true);
+            var issuer = mock(ResourceCertificateIssuer.class);
+            when(issuer.issueSecretVars(any(), anyString())).thenThrow(new IllegalStateException("vault said KEY"));
+            var factory = new CapabilityJobExecutorFactory(submitter, consulClient, CONFIG_TIMEOUT, issuer);
+
+            factory.create(capabilityJob, capabilityService, listener)
+                    .installCapabilityOnResource(CapabilityJobTestData.jwt());
+
+            verifyNoInteractions(submitter);
+            var error = ArgumentCaptor.forClass(Exception.class);
+            verify(listener).onError(eq(capabilityJob), eq(capabilityService), error.capture());
+            assertThat(error.getValue().getMessage()).doesNotContain("KEY");
+        }
+
+        @Test
         void storesAnsibleJobIdOnCapabilityJob() {
             executor(capabilityService).installCapabilityOnResource(CapabilityJobTestData.jwt());
 

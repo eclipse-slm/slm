@@ -51,11 +51,15 @@ public class CapabilityJobExecutor {
 
     private final int jobTimeoutInMinutes;
 
+    private final ResourceCertificateIssuer resourceCertificateIssuer;
+
     public CapabilityJobExecutor(AnsibleJobSubmitter ansibleJobSubmitter,
                                  SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
                                  @NonNull CapabilityJob capabilityJob,
                                  @NonNull CapabilityService capabilityService,
-                                 int jobTimeoutInMinutes) {
+                                 int jobTimeoutInMinutes,
+                                 ResourceCertificateIssuer resourceCertificateIssuer) {
+        this.resourceCertificateIssuer = resourceCertificateIssuer;
         this.ansibleJobSubmitter = ansibleJobSubmitter;
         this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
         this.capabilityJob = capabilityJob;
@@ -113,11 +117,31 @@ public class CapabilityJobExecutor {
         vars.put("service_name", this.capabilityService.getServiceName());
         vars.put("supported_connection_types", actionDto.connectionTypes().stream().sorted().toList());
 
+        Map<String, String> secretVars = Map.of();
+        if (actionType == ActionType.INSTALL && action.getIssueResourceCertificate()) {
+            try {
+                if (this.resourceCertificateIssuer == null) {
+                    throw new IllegalStateException("No certificate issuer available");
+                }
+                secretVars = this.resourceCertificateIssuer.issueSecretVars(this.capabilityJob.getResourceId(), userToken);
+            } catch (RuntimeException ex) {
+                // only the class name: the exception may carry Vault response data
+                LOG.warn("Capability job [id='{}']: certificate for resource [id='{}'] could not be issued: {}",
+                        this.capabilityJob.getId(), this.capabilityJob.getResourceId(), ex.getClass().getSimpleName());
+                var error = new CapabilityJobRuntimeException(this.capabilityJob.getId(),
+                        "Failed to issue the certificate of the resource");
+                for (var listener : this.capabilityJobExecutorListeners) {
+                    listener.onError(this.capabilityJob, this.capabilityService, error);
+                }
+                return;
+            }
+        }
+
         try {
-            // Secrets are not sent: the ansible_service reads the service meta from Consul and the capability secrets
+            // Capability secrets are not sent: the ansible_service reads the service meta from Consul and the capability secrets
             // from Vault itself (written in CapabilityJobServiceImpl.initCapabilityJob).
             var ansibleJob = this.ansibleJobSubmitter.submit(userToken, actionDto, this.capabilityJob.getResourceId(),
-                    this.capabilityService.getServiceName(), vars, Map.of(), correlation);
+                    this.capabilityService.getServiceName(), vars, secretVars, correlation);
             this.capabilityJob.setAnsibleJobId(ansibleJob.id());
             LOG.info("Started ansible job [id='{}'] for {} of capability job [id='{}']", ansibleJob.id(), actionType,
                     this.capabilityJob.getId());
