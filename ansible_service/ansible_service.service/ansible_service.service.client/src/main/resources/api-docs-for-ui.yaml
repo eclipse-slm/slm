@@ -1,0 +1,262 @@
+# Hand-maintained OpenAPI description of the ansible_service REST API, used to generate the TypeScript client of the UI.
+# Keep in sync with JobRestController / AnsibleJobsRestApi (job creation is reserved for SLM services and not part of
+# the UI client). The live log stream (GET /jobs/{jobId}/logs/stream, Server-Sent Events) is documented here for
+# completeness; the UI consumes it with fetch (EventSource cannot send an Authorization header).
+openapi: 3.0.1
+info:
+  title: Ansible Service
+  description: REST API of the Ansible Service (UI subset)
+  version: 1.5.0-SNAPSHOT
+servers:
+  - url: https://localhost/ansible-service
+    description: Default server url
+security:
+  - bearer_auth: []
+tags:
+  - name: Jobs
+paths:
+  /jobs:
+    get:
+      tags: [Jobs]
+      summary: List jobs visible to the caller
+      operationId: getJobs
+      parameters:
+        - name: resourceId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AnsibleJobStatus'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnsibleJobDTO'
+        '403':
+          description: Not authenticated with a JWT
+  /jobs/{jobId}:
+    get:
+      tags: [Jobs]
+      summary: Get job by id
+      operationId: getJob
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnsibleJobDTO'
+        '404':
+          description: Job not found or not accessible
+  /jobs/{jobId}/logs:
+    get:
+      tags: [Jobs]
+      summary: Get complete (masked) log of a job
+      operationId: getJobLogs
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Job not found or not accessible
+  /jobs/{jobId}/events:
+    get:
+      tags: [Jobs]
+      summary: Get structured events of a job
+      operationId: getJobEvents
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnsibleJobEventDTO'
+        '404':
+          description: Job not found or not accessible
+  /jobs/{jobId}/cancel:
+    post:
+      tags: [Jobs]
+      summary: Cancel a job
+      operationId: cancelJob
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '202':
+          description: Cancellation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnsibleJobDTO'
+        '404':
+          description: Job not found or not accessible
+        '409':
+          description: Job already finished or not running on this instance
+  /jobs/{jobId}/logs/stream:
+    get:
+      tags: [Jobs]
+      summary: "Live log of a running job (Server-Sent Events: 'log' and final 'status')"
+      description: >-
+        Events: 'log' (data is one log line) and a final 'status' (data is the final AnsibleJobStatus name), after
+        which the stream completes. Consumed by the UI with fetch, not through the generated client.
+      operationId: streamJobLogs
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '404':
+          description: Job not found or not accessible
+components:
+  parameters:
+    jobId:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    AnsibleJobStatus:
+      type: string
+      enum: [PENDING, PREPARING, RUNNING, SUCCESSFUL, FAILED, CANCELED, TIMED_OUT]
+    AnsibleJobErrorCode:
+      type: string
+      enum:
+        - RESOURCE_NOT_FOUND
+        - SECRET_ACCESS_DENIED
+        - REPO_CLONE_FAILED
+        - IMAGE_PULL_FAILED
+        - IMAGE_NOT_ALLOWED
+        - PLAYBOOK_FAILED
+        - TOKEN_ACCESS_NOT_SUPPORTED
+        - INVALID_REQUEST
+        - AUTHORIZATION_FAILED
+        - DEPENDENCY_UNAVAILABLE
+        - SECRET_OUTPUT_NOT_CONFIGURED
+        - SERVICE_RESTARTED
+        - INTERNAL_ERROR
+    JobCorrelation:
+      type: object
+      properties:
+        type:
+          type: string
+        id:
+          type: string
+    HostRecap:
+      type: object
+      properties:
+        ok:
+          type: integer
+          format: int32
+        changed:
+          type: integer
+          format: int32
+        failures:
+          type: integer
+          format: int32
+        unreachable:
+          type: integer
+          format: int32
+        skipped:
+          type: integer
+          format: int32
+        rescued:
+          type: integer
+          format: int32
+        ignored:
+          type: integer
+          format: int32
+    AnsibleJobDTO:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner:
+          type: string
+        status:
+          $ref: '#/components/schemas/AnsibleJobStatus'
+        errorCode:
+          $ref: '#/components/schemas/AnsibleJobErrorCode'
+        errorMessage:
+          type: string
+        correlation:
+          $ref: '#/components/schemas/JobCorrelation'
+        resourceId:
+          type: string
+          format: uuid
+        serviceName:
+          type: string
+        repo:
+          type: string
+        ref:
+          type: string
+        playbook:
+          type: string
+        image:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        artifactData:
+          type: object
+          additionalProperties:
+            type: object
+        recap:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/HostRecap'
+    AnsibleJobEventDTO:
+      type: object
+      properties:
+        counter:
+          type: integer
+          format: int32
+        event:
+          type: string
+        host:
+          type: string
+        task:
+          type: string
+        failed:
+          type: boolean
+        stdout:
+          type: string
+        created:
+          type: string
+          format: date-time
+  securitySchemes:
+    bearer_auth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
