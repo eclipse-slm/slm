@@ -8,14 +8,8 @@
       "enabled": true
     },
     {
-      "key": "awx.url",
-      "value": "{{ awx_scheme }}://{{ awx_hostname }}:{{ awx_port }}",
-      "type": "default",
-      "enabled": true
-    },
-    {
-      "key": "awx.jwt-authenticator.url",
-      "value": "{{ awx_scheme }}://{{ awx_hostname }}:{{ awx_port }}",
+      "key": "ansible-service.url",
+      "value": "{{ ansible_service_scheme }}://{{ ansible_service_hostname }}:{{ ansible_service_port }}",
       "type": "default",
       "enabled": true
     },

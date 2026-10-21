@@ -14,24 +14,6 @@
           - (INSTALLER_API_COMMAND is defined) and (INSTALLER_API_COMMAND|length > 0)
           - (BUILD_INSTALLER_API_IMAGE is defined) and (BUILD_INSTALLER_API_IMAGE|length > 0)
 
-    - name: "Disable Apparmor for rsyslogd on target host (AWX Bug)"
-      when:
-        - (ansible_facts['distribution'] is defined) and (ansible_facts['distribution'] == "Ubuntu")
-        - (ansible_facts['distribution_version'] is defined) and (ansible_facts['distribution_version'] is version('24.04', '>='))
-        - (ansible_facts['virtualization_type'] is defined) and (ansible_facts['virtualization_type'] != "docker")
-      block:
-        - name: "Disable AppArmor for rsyslogd"
-          ansible.builtin.file:
-            src: /etc/apparmor.d/usr.sbin.rsyslogd
-            dest: /etc/apparmor.d/disable/usr.sbin.rsyslogd
-            state: link
-            force: true
-
-        - name: "Remove AppArmor profile for rsyslogd"
-          ansible.builtin.command: "apparmor_parser -R /etc/apparmor.d/usr.sbin.rsyslogd"
-          changed_when: false
-          failed_when: false
-
     - name: Make sure target host src dir exists
       ansible.builtin.file:
         path: "{{ target_host_src_dir }}"

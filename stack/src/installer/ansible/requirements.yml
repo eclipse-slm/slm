@@ -3,17 +3,11 @@ collections:
   - community.docker
   - community.rabbitmq
   - community.crypto
-  - awx.awx
   - name: https://github.com/eclipse-slm/ansible-collection-slm
     type: git
     version: main
 
 roles:
-  - name: eclipse-slm.awx_client
-    src: "git+https://github.com/eclipse-slm/slm-ansible-role-awx-client"
-    scm: git
-    version: main
-
   - name: eclipse-slm.consul_client
     src: "git+https://github.com/eclipse-slm/slm-ansible-role-consul-client"
     scm: git
