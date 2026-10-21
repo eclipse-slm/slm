@@ -361,4 +361,36 @@ class AnsibleServicePropertiesTest {
         assertThatThrownBy(() -> new Binder(new MapConfigurationPropertySource(map))
                 .bind("ansible-service", AnsibleServiceProperties.class)).isInstanceOf(BindException.class);
     }
+
+    @Test
+    void allowedIssuersAndClientIdsExpandToCallerPairsNextToExplicitOnes() {
+        var map = completeMap();
+        map.put("ansible-service.security.allowed-issuers[0]", "https://kc.example/realms/tenant-c/");
+        map.put("ansible-service.security.allowed-issuers[1]", "https://kc.example/realms/tenant-d");
+        map.put("ansible-service.security.allowed-client-ids[0]", "resource-management");
+        map.put("ansible-service.security.allowed-client-ids[1]", "other");
+
+        var security = new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class).get().security();
+
+        assertThat(security.allowedCallers()).containsExactlyInAnyOrder(
+                new ClientRef(ISSUER, "resource-management"),
+                new ClientRef("https://kc.example/realms/tenant-b", "service-management"),
+                new ClientRef("https://kc.example/realms/tenant-c", "resource-management"),
+                new ClientRef("https://kc.example/realms/tenant-c", "other"),
+                new ClientRef("https://kc.example/realms/tenant-d", "resource-management"),
+                new ClientRef("https://kc.example/realms/tenant-d", "other"));
+    }
+
+    @Test
+    void allowedIssuersDefaultToTheServiceClientsAndDeduplicate() {
+        var security = new AnsibleServiceProperties.Security(List.of(new ClientRef(ISSUER, "resource_management")),
+                List.of(), "slm-admin", "ansible-service", List.of(), List.of(), List.of(ISSUER + "/"), null);
+
+        assertThat(security.allowedCallers()).containsExactlyInAnyOrder(
+                new ClientRef(ISSUER, "resource_management"), new ClientRef(ISSUER, "service_management"));
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", "a",
+                List.of(), List.of(), List.of(" "), null))
+                .hasMessage("ansible-service.security.allowed-issuers[] must not be blank");
+    }
 }

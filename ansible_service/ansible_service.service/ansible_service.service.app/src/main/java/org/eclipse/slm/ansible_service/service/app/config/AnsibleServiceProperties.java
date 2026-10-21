@@ -177,6 +177,9 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
      *
      * @param allowedCallers clients (per issuer/realm) whose service-account token is accepted in the
      *                       {@code X-Slm-Service-Authorization} header
+     *                       Besides explicit pairs, the convention {@code allowedIssuers} x {@code allowedClientIds}
+     *                       adds one pair per issuer and client id (a tenant is added by listing its issuer only).
+     *                       The resulting {@code allowedCallers()} contains the explicit pairs plus the expansion.
      * @param systemCallers  clients (per issuer/realm) whose service account may create system jobs
      * @param adminRole      realm role (without "ROLE_" prefix) that may see all jobs of its own issuer
      * @param audience       audience the service-account token must contain
@@ -184,16 +187,30 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
      *                       {@code repoCredentialRef}) of system jobs may address. System jobs read Vault with the
      *                       service's admin client, so this list fails closed: empty (default) means system jobs must
      *                       not carry any such ref. The {@code credentials} engine stays blocked even if listed.
+     * @param allowedIssuers issuers (realm URLs) of all tenants whose {@code allowedClientIds} may create jobs
+     * @param allowedClientIds client ids allowed for every issuer of {@code allowedIssuers}; defaults to
+     *                       {@link #DEFAULT_CALLER_CLIENT_IDS} if issuers are given but no client ids
      * @param secretOutputPrefixes Vault locations ({@code <engine>} or {@code <engine>/<prefix>}) that a job's
      *                       {@code secretOutputPath} must lie under. Empty means no job may use the secret output
      *                       channel (fail closed). The {@code credentials} engine stays blocked even if listed.
      */
     public record Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
-                           String audience, List<String> systemJobSecretEngines, List<String> secretOutputPrefixes) {
+                           String audience, List<String> systemJobSecretEngines, List<String> secretOutputPrefixes,
+                           List<String> allowedIssuers, List<String> allowedClientIds) {
+        /** Client ids of the SLM services that create jobs. */
+        public static final List<String> DEFAULT_CALLER_CLIENT_IDS = List.of("resource_management", "service_management");
+
         /** Without secret output prefixes (the secret output channel is disabled). */
         public Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
                         String audience, List<String> systemJobSecretEngines) {
             this(allowedCallers, systemCallers, adminRole, audience, systemJobSecretEngines, null);
+        }
+
+        /** Without per-issuer caller convention. */
+        public Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
+                        String audience, List<String> systemJobSecretEngines, List<String> secretOutputPrefixes) {
+            this(allowedCallers, systemCallers, adminRole, audience, systemJobSecretEngines, secretOutputPrefixes,
+                    null, null);
         }
 
         @org.springframework.boot.context.properties.bind.ConstructorBinding
@@ -202,7 +219,23 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             for (var prefix : secretOutputPrefixes) {
                 notBlank(prefix, "security.secret-output-prefixes[]");
             }
-            allowedCallers = allowedCallers == null ? List.of() : List.copyOf(allowedCallers);
+            allowedIssuers = allowedIssuers == null ? List.of() : List.copyOf(allowedIssuers);
+            for (var issuer : allowedIssuers) {
+                notBlank(issuer, "security.allowed-issuers[]");
+            }
+            allowedClientIds = allowedClientIds == null
+                    ? (allowedIssuers.isEmpty() ? List.of() : DEFAULT_CALLER_CLIENT_IDS)
+                    : List.copyOf(allowedClientIds);
+            for (var clientId : allowedClientIds) {
+                notBlank(clientId, "security.allowed-client-ids[]");
+            }
+            var callers = new java.util.LinkedHashSet<ClientRef>(allowedCallers == null ? List.of() : allowedCallers);
+            for (var issuer : allowedIssuers) {
+                for (var clientId : allowedClientIds) {
+                    callers.add(new ClientRef(issuer, clientId));
+                }
+            }
+            allowedCallers = List.copyOf(callers);
             systemCallers = systemCallers == null ? List.of() : List.copyOf(systemCallers);
             notBlank(adminRole, "security.admin-role");
             notBlank(audience, "security.audience");

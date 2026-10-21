@@ -184,12 +184,14 @@ ansible-service:
     host: "tcp://docker-socket-proxy:2375"
     job-network: "slm-jobs"
   security:
-    # Only these (issuer, client) pairs may create jobs (header X-Slm-Service-Authorization).
-    allowed-callers:
-      - issuer: "https://${SLM_HOSTNAME:localhost}/auth/realms/fabos"
-        client-id: resource_management
-      - issuer: "https://${SLM_HOSTNAME:localhost}/auth/realms/fabos"
-        client-id: service_management
+    # Only these (issuer, client) pairs may create jobs (header X-Slm-Service-Authorization). Per tenant: list its
+    # issuer (realm URL) in allowed-issuers; every issuer allows every client id of allowed-client-ids (default:
+    # resource_management, service_management). Explicit pairs can be added with allowed-callers[].issuer/client-id.
+    allowed-issuers:
+      - "https://${SLM_HOSTNAME:localhost}/auth/realms/fabos"
+    allowed-client-ids:
+      - resource_management
+      - service_management
     # Service accounts allowed to run system jobs (Vault admin access!). Keep minimal: empty by default. Add the
     # resource_management client (issuer + client-id) only when a real system-job use exists.
     system-callers: []
