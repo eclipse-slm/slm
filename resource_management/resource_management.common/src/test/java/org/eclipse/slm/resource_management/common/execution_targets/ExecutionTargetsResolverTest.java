@@ -47,6 +47,9 @@ class ExecutionTargetsResolverTest {
             return switch (serviceName) {
                 case "docker-1" -> List.of(new ServiceInstance(serviceId, resourceId, "10.0.0.5", 0, List.of("docker"),
                         Map.of("version", "27")));
+                case "docker-multi" -> List.of(
+                        new ServiceInstance(serviceId, resourceId, "10.0.0.5", 0, List.of(), Map.of()),
+                        new ServiceInstance(UUID.randomUUID(), hostnameOnlyResourceId, "10.0.0.6", 0, List.of(), Map.of()));
                 case "no-id" -> List.of(new ServiceInstance(null, resourceId, "10.0.0.5", 0, List.of(), Map.of()));
                 default -> List.of();
             };
@@ -149,5 +152,77 @@ class ExecutionTargetsResolverTest {
         var result = resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, null, null), lookups);
 
         assertThat(result.hosts()).isEmpty();
+    }
+
+    @Test
+    void resolvesHostsOfPrimaryAndAdditionalResources() {
+        var request = new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"),
+                List.of(hostnameOnlyResourceId, resourceId, hostnameOnlyResourceId));
+
+        var result = resolver.resolve(request, lookups);
+
+        assertThat(result.resourceId()).isEqualTo(resourceId);
+        assertThat(result.capabilitySecrets()).isNull();
+        assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::name).containsExactly("10.0.0.5", "host-b.local");
+        assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::resourceId)
+                .containsExactly(resourceId, hostnameOnlyResourceId);
+    }
+
+    @Test
+    void unknownAdditionalResourceFailsTheWholeRequest() {
+        var request = new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), List.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> resolver.resolve(request, lookups)).isInstanceOf(ExecutionTargetNotFoundException.class);
+    }
+
+    @Test
+    void additionalResourceWithoutAddressFails() {
+        var request = new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), List.of(addresslessResourceId));
+
+        assertThatThrownBy(() -> resolver.resolve(request, lookups)).isInstanceOf(ResourceWithoutAddressException.class);
+    }
+
+    @Test
+    void additionalResourceWithoutMatchingRemoteAccessFails() {
+        var request = new ExecutionTargetsRequestDTO(resourceId, null, Set.of("winrm"), List.of(hostnameOnlyResourceId));
+
+        // ssh-only remote accesses: no host for the primary, hence also none for the additional one
+        assertThatThrownBy(() -> resolver.resolve(request, lookups)).isInstanceOf(ExecutionTargetNotFoundException.class);
+    }
+
+    @Test
+    void nullAdditionalResourceIdIsInvalid() {
+        var ids = new java.util.ArrayList<UUID>();
+        ids.add(null);
+
+        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), ids), lookups))
+                .isInstanceOf(InvalidExecutionTargetsRequestException.class);
+    }
+
+    @Test
+    void tooManyAdditionalResourcesAreInvalid() {
+        var ids = java.util.stream.IntStream.range(0, ExecutionTargetsResolver.MAX_ADDITIONAL_RESOURCES + 1)
+                .mapToObj(i -> UUID.randomUUID()).toList();
+
+        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), ids), lookups))
+                .isInstanceOf(InvalidExecutionTargetsRequestException.class);
+    }
+
+    @Test
+    void multiHostServiceOmitsCapabilitySecrets() {
+        var result = resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, "docker-multi", Set.of("ssh")), lookups);
+
+        assertThat(result.capabilityServiceId()).isEqualTo(serviceId);
+        assertThat(result.capabilitySecrets()).isNull();
+        assertThat(result.hosts()).hasSize(2);
+    }
+
+    @Test
+    void serviceWithAdditionalResourcesOmitsCapabilitySecretsAndAddsHosts() {
+        var result = resolver.resolve(
+                new ExecutionTargetsRequestDTO(resourceId, "docker-1", Set.of("ssh"), List.of(hostnameOnlyResourceId)), lookups);
+
+        assertThat(result.capabilitySecrets()).isNull();
+        assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::name).containsExactly("10.0.0.5", "host-b.local");
     }
 }

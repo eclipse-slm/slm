@@ -93,6 +93,72 @@ class ExecutionTargetsRestControllerTest {
         assertThat(usedJwts).containsExactly("token-123");
     }
 
+    @Test
+    void severalResourcesAreResolvedWithCallersToken() {
+        authenticate();
+        var other = UUID.randomUUID();
+        var jwts = new ArrayList<String>();
+        ExecutionTargetsLookupsFactory factory = jwt -> {
+            jwts.add(jwt);
+            return new ExecutionTargetsResolver.Lookups() {
+                @Override
+                public Optional<ResourceAddress> resourceAddress(UUID id) {
+                    return Optional.of(new ResourceAddress(id.equals(other) ? "10.0.0.6" : "10.0.0.5", null));
+                }
+
+                @Override
+                public List<RemoteAccessDTOReadMinimal> remoteAccesses(UUID nodeId) {
+                    return List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(), UUID.randomUUID(), "u", 22,
+                            org.eclipse.slm.resource_management.common.remote_access.ConnectionType.ssh));
+                }
+
+                @Override
+                public List<ServiceInstance> serviceInstances(String serviceName) {
+                    return List.of();
+                }
+            };
+        };
+
+        var response = new ExecutionTargetsRestController(factory, new ExecutionTargetsResolver()).resolveExecutionTargets(
+                new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), List.of(other)));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().hosts()).extracting(ExecutionTargetHostDTO::name).containsExactly("10.0.0.5", "10.0.0.6");
+        assertThat(response.getBody().capabilitySecrets()).isNull();
+        assertThat(jwts).containsExactly("token-123");
+    }
+
+    @Test
+    void accessDeniedOnAnAdditionalResourceIsRethrown() {
+        authenticate();
+        var other = UUID.randomUUID();
+        var denied = feignError(403);
+        ExecutionTargetsLookupsFactory factory = jwt -> new ExecutionTargetsResolver.Lookups() {
+            @Override
+            public Optional<ResourceAddress> resourceAddress(UUID id) {
+                if (id.equals(other)) {
+                    throw denied;
+                }
+                return Optional.of(new ResourceAddress("10.0.0.5", null));
+            }
+
+            @Override
+            public List<RemoteAccessDTOReadMinimal> remoteAccesses(UUID nodeId) {
+                return List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(), UUID.randomUUID(), "u", 22,
+                        org.eclipse.slm.resource_management.common.remote_access.ConnectionType.ssh));
+            }
+
+            @Override
+            public List<ServiceInstance> serviceInstances(String serviceName) {
+                return List.of();
+            }
+        };
+
+        assertThatThrownBy(() -> new ExecutionTargetsRestController(factory, new ExecutionTargetsResolver())
+                .resolveExecutionTargets(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), List.of(other))))
+                .isSameAs(denied);
+    }
+
     // ---------------------------------------------------------------- no secrets in logs
 
     private static final String SECRET = "Bearer secret-token-xyz";
