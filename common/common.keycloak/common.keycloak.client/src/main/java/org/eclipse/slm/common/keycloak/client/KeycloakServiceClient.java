@@ -3,6 +3,7 @@ package org.eclipse.slm.common.keycloak.client;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
+import org.eclipse.slm.common.keycloak.config.KeycloakOidcConfig;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
@@ -30,11 +31,34 @@ public class KeycloakServiceClient {
         this.multiTenantKeycloakRegistration = multiTenantKeycloakRegistration;
     }
     
+    /** Service-account token of the first configured realm. */
     public JwtAuthenticationToken getJwtAuthentication() throws SSLException {
-        var authUrl = this.multiTenantKeycloakRegistration.getFirstOidcConfig().getAuthServerUrl();
-        var realm = this.multiTenantKeycloakRegistration.getFirstOidcConfig().getRealm();
-        var clientId = this.multiTenantKeycloakRegistration.getFirstOidcConfig().getResource();
-        var clientSecret = this.multiTenantKeycloakRegistration.getFirstOidcConfig().getCredentials().getSecret();
+        return getJwtAuthentication(this.multiTenantKeycloakRegistration.getFirstOidcConfig());
+    }
+
+    /**
+     * Service-account token of the realm with the given issuer.
+     *
+     * @throws IllegalStateException if no configured realm has this issuer (no fallback to another realm)
+     */
+    public JwtAuthenticationToken getJwtAuthentication(String issuer) throws SSLException {
+        var config = this.multiTenantKeycloakRegistration.getOidcConfigByIssuer(issuer);
+        if (config == null) {
+            throw new IllegalStateException("No Keycloak realm configured for the issuer");
+        }
+        return getJwtAuthentication(config);
+    }
+
+    /** Whether a realm with this issuer is configured. */
+    public boolean knowsIssuer(String issuer) {
+        return this.multiTenantKeycloakRegistration.getOidcConfigByIssuer(issuer) != null;
+    }
+
+    private JwtAuthenticationToken getJwtAuthentication(KeycloakOidcConfig config) throws SSLException {
+        var authUrl = config.getAuthServerUrl();
+        var realm = config.getRealm();
+        var clientId = config.getResource();
+        var clientSecret = config.getCredentials().getSecret();
 
         var tokenUrl = authUrl + "/realms/" + realm + "/protocol/openid-connect/token";
 

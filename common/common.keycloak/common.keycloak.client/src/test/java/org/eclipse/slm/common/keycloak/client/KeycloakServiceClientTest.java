@@ -102,4 +102,15 @@ class KeycloakServiceClientTest {
     void tokenRequestIsBoundedToTenSeconds() {
         assertThat(KeycloakServiceClient.TOKEN_REQUEST_TIMEOUT).isEqualTo(Duration.ofSeconds(10));
     }
+
+    @Test
+    void unknownIssuerFailsInsteadOfFallingBackToTheFirstRealm() {
+        var registration = org.mockito.Mockito.mock(org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration.class);
+        var client = new KeycloakServiceClient(registration);
+
+        assertThatThrownBy(() -> client.getJwtAuthentication("https://other/auth/realms/x"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(client.knowsIssuer("https://other/auth/realms/x")).isFalse();
+        org.mockito.Mockito.verify(registration, org.mockito.Mockito.never()).getFirstOidcConfig();
+    }
 }
