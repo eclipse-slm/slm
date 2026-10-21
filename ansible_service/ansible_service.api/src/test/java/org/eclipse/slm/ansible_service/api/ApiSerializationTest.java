@@ -35,6 +35,19 @@ class ApiSerializationTest {
     }
 
     @Test
+    void secretOutputPathRoundTripAndLegacyJsonWithoutIt() throws Exception {
+        var request = new AnsibleJobCreateRequest(null, null, "s", Map.of(), Map.of(), null, "resources/c1");
+
+        var json = mapper.writeValueAsString(request);
+
+        assertThat(json).contains("\"secretOutputPath\":\"resources/c1\"");
+        assertThat(mapper.readValue(json, AnsibleJobCreateRequest.class).secretOutputPath()).isEqualTo("resources/c1");
+        assertThat(mapper.readValue("{\"serviceName\":\"s\"}", AnsibleJobCreateRequest.class).secretOutputPath())
+                .isNull();
+        assertThat(AnsibleJobErrorCode.valueOf("SECRET_OUTPUT_NOT_CONFIGURED")).isNotNull();
+    }
+
+    @Test
     void finalStatuses() {
         assertThat(AnsibleJobStatus.SUCCESSFUL.isFinal()).isTrue();
         assertThat(AnsibleJobStatus.FAILED.isFinal()).isTrue();

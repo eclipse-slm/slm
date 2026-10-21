@@ -167,6 +167,18 @@ class AnsibleJobSubmitterTest {
     }
 
     @Test
+    void secretOutputPathIsSentWhenGivenAndOmittedOtherwise() throws IOException {
+        respondJob();
+        submitter().submit(USER_TOKEN, ACTION, RESOURCE_ID, null, null, null, CORRELATION, "resources/c1");
+        submitter().submit(USER_TOKEN, ACTION, RESOURCE_ID, null, null, null, CORRELATION);
+
+        assertThat(objectMapper.readTree(requests.get(0).body()).get("secretOutputPath").asText())
+                .isEqualTo("resources/c1");
+        var without = objectMapper.readTree(requests.get(1).body()).get("secretOutputPath");
+        assertThat(without == null || without.isNull()).isTrue();
+    }
+
+    @Test
     void userTokenWithBearerPrefixIsNotPrefixedTwice() throws IOException {
         respondJob();
 

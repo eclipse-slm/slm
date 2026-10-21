@@ -68,9 +68,24 @@ public class AnsibleJobSubmitter {
      */
     public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, UUID resourceId, String serviceName,
                                 Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation) {
+        return submit(userBearerToken, action, resourceId, serviceName, vars, secretVars, correlation, null);
+    }
+
+    /**
+     * Like {@link #submit(String, AnsibleActionDTO, UUID, String, Map, Map, JobCorrelation)} with a secret output
+     * channel: secrets the playbook returns under the {@code set_stats} key {@code slm_secret_outputs} are written
+     * to the Vault location {@code secretOutputPath} ({@code <engine>/<path>}) by the ansible_service and never
+     * appear in the job's {@code artifactData}.
+     *
+     * @param secretOutputPath Vault location for the playbook's secret outputs; {@code null} for none
+     */
+    public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, UUID resourceId, String serviceName,
+                                Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation,
+                                String secretOutputPath) {
         var token = rawToken(userBearerToken);
         var request = new AnsibleJobCreateRequest(action, resourceId, serviceName,
-                vars == null ? Map.of() : vars, secretVars == null ? Map.of() : secretVars, correlation);
+                vars == null ? Map.of() : vars, secretVars == null ? Map.of() : secretVars, correlation,
+                secretOutputPath == null || secretOutputPath.isBlank() ? null : secretOutputPath);
         try {
             var client = this.clientFactory.create(token, this.serviceAccountTokenSupplier);
             var response = client.jobs().createJob(null, request);

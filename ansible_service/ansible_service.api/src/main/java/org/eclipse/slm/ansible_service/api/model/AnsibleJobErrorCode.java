@@ -17,6 +17,11 @@ public enum AnsibleJobErrorCode {
     AUTHORIZATION_FAILED,
     /** A downstream service (resource management, Vault) was unreachable or failed with a server error. */
     DEPENDENCY_UNAVAILABLE,
+    /**
+     * The playbook returned {@code slm_secret_outputs} but the job has no {@code secretOutputPath}. The secrets are
+     * dropped.
+     */
+    SECRET_OUTPUT_NOT_CONFIGURED,
     SERVICE_RESTARTED,
     INTERNAL_ERROR
 }
