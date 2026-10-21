@@ -14,7 +14,7 @@ deployment:
 
 ### Server / API
 server:
-  port: 9010
+  port: 9030
   error:
     # Unhandled errors must not expose exception messages (may contain tokens). ProblemDetail responses of the
     # controllers set their own "detail" and are unaffected.
@@ -184,15 +184,15 @@ ansible-service:
   security:
     # Only these (issuer, client) pairs may create jobs (header X-Slm-Service-Authorization).
     allowed-callers:
-      - issuer: "https://localhost/auth/realms/fabos"
-        client-id: resource-management
-      - issuer: "https://localhost/auth/realms/fabos"
-        client-id: service-management
+      - issuer: "https://${SLM_HOSTNAME:localhost}/auth/realms/fabos"
+        client-id: resource_management
+      - issuer: "https://${SLM_HOSTNAME:localhost}/auth/realms/fabos"
+        client-id: service_management
     # Service accounts allowed to run system jobs (Vault admin access!). Keep minimal: empty by default. Add the
-    # resource-management client (issuer + client-id) only when a real system-job use exists.
+    # resource_management client (issuer + client-id) only when a real system-job use exists.
     system-callers: []
     admin-role: slm-admin
-    # Keycloak clients resource-management/service-management need an audience mapper adding this value.
+    # Keycloak clients resource_management/service_management need an audience mapper adding this value.
     audience: ansible-service
     # Vault KV engines that secretRefs/repoCredentialRef of system jobs may address. System jobs read Vault with
     # the admin client: empty = no caller-supplied refs allowed for system jobs (fail closed). Never list "credentials".
