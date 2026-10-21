@@ -90,11 +90,15 @@ public class JobContextResolver {
                     action.repoCredentialRef().path(), systemJob);
         }
 
+        var additionalIds = request.additionalResourceIds() == null ? List.<UUID>of()
+                : request.additionalResourceIds().stream().filter(Objects::nonNull).distinct()
+                        .filter(id -> !id.equals(request.resourceId())).toList();
         ExecutionTargets targets = null;
         if (request.resourceId() != null) {
             try {
                 var connectionTypes = action.connectionTypes() == null ? Set.<String>of() : action.connectionTypes();
-                targets = targetsLookup.apply(new ExecutionTargetsRequest(request.resourceId(), serviceName, connectionTypes));
+                targets = targetsLookup.apply(new ExecutionTargetsRequest(request.resourceId(), serviceName, connectionTypes,
+                        additionalIds.isEmpty() ? null : additionalIds));
             } catch (RuntimeException e) {
                 var errorCode = PreparationErrors.classifyTargetsLookup(e);
                 var message = errorCode == AnsibleJobErrorCode.AUTHORIZATION_FAILED
@@ -133,7 +137,8 @@ public class JobContextResolver {
         }
 
         Map<String, String> capabilitySecrets = Map.of();
-        if (targets != null && targets.capabilitySecrets() != null) {
+        // multi-target jobs never get capability secrets, even if a (misbehaving) resource management returns a ref
+        if (targets != null && targets.capabilitySecrets() != null && additionalIds.isEmpty()) {
             var ref = targets.capabilitySecrets();
             capabilitySecrets = withSecretAccess("capability secrets", () -> vault.kv(ref.engine(), ref.path())).orElse(Map.of());
         }
@@ -164,7 +169,7 @@ public class JobContextResolver {
                 serviceName,
                 targets == null ? null : targets.capabilityServiceId(),
                 targets == null || targets.serviceMeta() == null ? Map.of() : targets.serviceMeta(),
-                hosts, capabilitySecrets, secretRefs, secretVars, vars, repoUsername, repoPassword);
+                hosts, capabilitySecrets, secretRefs, secretVars, vars, repoUsername, repoPassword, additionalIds);
     }
 
     /**

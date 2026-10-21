@@ -346,4 +346,19 @@ class AnsibleServicePropertiesTest {
                 "ansible-service", List.of(), List.of(" ")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("secret-output-prefixes");
     }
+
+    @Test
+    void maxAdditionalResourcesDefaultsAndBinds() {
+        assertThat(validJobs().maxAdditionalResources()).isEqualTo(50);
+
+        var map = completeMap();
+        map.put("ansible-service.jobs.max-additional-resources", "7");
+        var jobs = new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class).get().jobs();
+        assertThat(jobs.maxAdditionalResources()).isEqualTo(7);
+
+        map.put("ansible-service.jobs.max-additional-resources", "0");
+        assertThatThrownBy(() -> new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class)).isInstanceOf(BindException.class);
+    }
 }

@@ -82,10 +82,24 @@ public class AnsibleJobSubmitter {
     public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, UUID resourceId, String serviceName,
                                 Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation,
                                 String secretOutputPath) {
+        return submit(userBearerToken, action, resourceId, serviceName, vars, secretVars, correlation, secretOutputPath, null);
+    }
+
+    /**
+     * Like {@link #submit(String, AnsibleActionDTO, UUID, String, Map, Map, JobCorrelation, String)} for a job that
+     * targets further resources besides {@code resourceId} (e.g. cluster members): the inventory contains the hosts of
+     * all of them, grouped as {@code slm_primary} / {@code slm_additional}, see {@link AnsibleJobCreateRequest}.
+     *
+     * @param additionalResourceIds further target resources; {@code null} or empty for none
+     */
+    public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, UUID resourceId, String serviceName,
+                                Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation,
+                                String secretOutputPath, java.util.List<UUID> additionalResourceIds) {
         var token = rawToken(userBearerToken);
         var request = new AnsibleJobCreateRequest(action, resourceId, serviceName,
                 vars == null ? Map.of() : vars, secretVars == null ? Map.of() : secretVars, correlation,
-                secretOutputPath == null || secretOutputPath.isBlank() ? null : secretOutputPath);
+                secretOutputPath == null || secretOutputPath.isBlank() ? null : secretOutputPath,
+                additionalResourceIds == null || additionalResourceIds.isEmpty() ? null : additionalResourceIds);
         try {
             var client = this.clientFactory.create(token, this.serviceAccountTokenSupplier);
             var response = client.jobs().createJob(null, request);

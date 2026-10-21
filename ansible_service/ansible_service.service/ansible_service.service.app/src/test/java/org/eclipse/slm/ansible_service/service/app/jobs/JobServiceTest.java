@@ -823,4 +823,42 @@ class JobServiceTest {
         verify(jobs, never()).save(any());
         assertThat(preparedContexts.size()).isZero();
     }
+
+    @Test
+    void tooManyAdditionalResourcesAreRejected() {
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
+                null, false, null, null);
+        var ids = java.util.stream.IntStream.range(0, 51).mapToObj(i -> UUID.randomUUID()).toList();
+
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, UUID.randomUUID(), null, null, null,
+                null, null, ids), identity))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("additionalResourceIds");
+        verify(jobs, never()).save(any());
+    }
+
+    @Test
+    void additionalResourcesWithoutResourceIdOrWithNullEntryAreRejected() {
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
+                null, false, null, null);
+        var withNull = new java.util.ArrayList<UUID>();
+        withNull.add(null);
+
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, null, null, null, null,
+                null, null, List.of(UUID.randomUUID())), identity)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, UUID.randomUUID(), null, null, null,
+                null, null, withNull), identity)).isInstanceOf(IllegalArgumentException.class);
+        verify(jobs, never()).save(any());
+    }
+
+    @Test
+    void additionalResourcesWithinLimitAreAccepted() {
+        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
+                null, false, null, null);
+        var resourceId = UUID.randomUUID();
+        targetsLookup = req -> targets(resourceId);
+        var ids = java.util.stream.IntStream.range(0, 50).mapToObj(i -> UUID.randomUUID()).toList();
+
+        assertThat(service.create(new AnsibleJobCreateRequest(action, resourceId, null, null, null, null, null, ids),
+                identity).getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
+    }
 }

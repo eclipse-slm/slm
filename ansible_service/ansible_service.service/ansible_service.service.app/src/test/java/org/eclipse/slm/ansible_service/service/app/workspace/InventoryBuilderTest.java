@@ -322,4 +322,70 @@ class InventoryBuilderTest {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
+
+    private static List<ResolvedHost> members(int n) {
+        var hosts = new java.util.ArrayList<ResolvedHost>();
+        for (var i = 0; i < n; i++) {
+            hosts.add(new ResolvedHost("10.1.0." + (i + 1), new UUID(0, i + 1), List.of("ssh", "k3s"), "ssh", 22,
+                    "ubuntu", "pw" + i, null, false));
+        }
+        return hosts;
+    }
+
+    @Test
+    void manyHostsGetOwnHostVarsUnsafeSecretsAndGroups() throws Exception {
+        var hosts = members(5);
+        var bundle = new WorkspaceBundle();
+        new InventoryBuilder().write(hosts, new UUID(0, 1), true, bundle);
+
+        @SuppressWarnings("unchecked")
+        var all = (Map<String, Object>) ((Map<String, Object>) parsed(bundle, "inventory/hosts.yml")).get("all");
+        @SuppressWarnings("unchecked")
+        var children = (Map<String, Map<String, Map<String, Object>>>) all.get("children");
+        assertThat(children.get("slm_primary").get("hosts").keySet()).containsExactly("10.1.0.1");
+        assertThat(children.get("slm_additional").get("hosts").keySet())
+                .containsExactly("10.1.0.2", "10.1.0.3", "10.1.0.4", "10.1.0.5");
+        assertThat(children.get("ssh").get("hosts")).hasSize(5);
+        for (var i = 1; i <= 5; i++) {
+            var yaml = bundle.text("inventory/host_vars/10.1.0." + i + ".yml");
+            assertThat(yaml).contains("ansible_password: !unsafe \"pw" + (i - 1) + "\"");
+            assertThat(loadYaml11(yaml)).containsEntry("ansible_host", "10.1.0." + i)
+                    .containsEntry("resource_id", new UUID(0, i).toString());
+        }
+    }
+
+    @Test
+    void withoutMultiTargetNoSlmGroupsAreWritten() throws Exception {
+        var bundle = new WorkspaceBundle();
+        new InventoryBuilder().write(members(2), new UUID(0, 1), false, bundle);
+
+        assertThat(bundle.text("inventory/hosts.yml")).doesNotContain("slm_primary").doesNotContain("slm_additional");
+    }
+
+    @Test
+    void allHostsOfAdditionalResourcesAreAdditionalEvenIfPrimaryHasNoHost() throws Exception {
+        var bundle = new WorkspaceBundle();
+        new InventoryBuilder().write(members(2), new UUID(0, 99), true, bundle);
+
+        assertThat(bundle.text("inventory/hosts.yml")).doesNotContain("slm_primary").contains("slm_additional");
+    }
+
+    @Test
+    void invalidHostNameAmongManyHostsIsRejected() {
+        var hosts = new java.util.ArrayList<>(members(3));
+        hosts.add(new ResolvedHost("bad host;rm", new UUID(0, 9), List.of("ssh"), "ssh", 22, "u", null, null, false));
+
+        assertThatThrownBy(() -> new InventoryBuilder().write(hosts, new UUID(0, 1), true, new WorkspaceBundle()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid host name");
+    }
+
+    @Test
+    void duplicateHostNamesOfDifferentResourcesGetUniqueInventoryNames() {
+        var a = new ResolvedHost("10.9.9.9", new UUID(0, 1), List.of("ssh"), "ssh", 2201, "u", null, null, false);
+        var b = new ResolvedHost("10.9.9.9", new UUID(0, 2), List.of("ssh"), "ssh", 2202, "u", null, null, false);
+        var bundle = new WorkspaceBundle();
+        new InventoryBuilder().write(List.of(a, b), new UUID(0, 1), true, bundle);
+
+        assertThat(bundle.entries()).containsKeys("inventory/host_vars/10.9.9.9_2201.yml", "inventory/host_vars/10.9.9.9_2202.yml");
+    }
 }

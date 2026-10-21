@@ -549,4 +549,55 @@ class JobContextResolverTest {
                 failingCredentials(() -> new RuntimeException("token=Bearer secret-token " + LEAKY_VAULT)));
         assertNoSecretsAnywhere(e);
     }
+
+    private ExecutionTargets multiTargets() {
+        var second = UUID.randomUUID();
+        return new ExecutionTargets(resourceId, null, Map.of(), null, List.of(
+                new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", pwCred, false),
+                new ExecutionTargetHost("10.0.0.6", second, List.of("ssh"), "ssh", 22, "ubuntu", keyCred, false)));
+    }
+
+    @Test
+    void additionalResourcesAreSentDeduplicatedWithoutPrimary() {
+        var a = UUID.randomUUID();
+        var captured = new AtomicReference<ExecutionTargetsRequest>();
+        var base = request(List.of(), null, null);
+        var request = new AnsibleJobCreateRequest(base.action(), resourceId, null, null, null, null, null,
+                java.util.Arrays.asList(a, null, a, resourceId));
+
+        var ctx = new JobContextResolver().resolve(request, req -> {
+            captured.set(req);
+            return multiTargets();
+        }, vault);
+
+        assertThat(captured.get().additionalResourceIds()).containsExactly(a);
+        assertThat(ctx.additionalResourceIds()).containsExactly(a);
+        assertThat(ctx.hosts()).hasSize(2);
+        assertThat(ctx.hosts()).extracting(ResolvedHost::password).containsExactly("winpw", null);
+        assertThat(ctx.hosts()).extracting(ResolvedHost::privateKey).containsExactly(null, "PRIVATE");
+        assertThat(ctx.allSecretValues()).contains("winpw", "PRIVATE");
+        assertThat(ctx.toString()).doesNotContain("winpw").doesNotContain("PRIVATE");
+    }
+
+    @Test
+    void multiTargetJobIgnoresCapabilitySecretsRef() {
+        var base = request(List.of(), null, "docker-1");
+        var request = new AnsibleJobCreateRequest(base.action(), resourceId, "docker-1", null, null, null, null,
+                List.of(UUID.randomUUID()));
+
+        var ctx = new JobContextResolver().resolve(request, req -> targets(keyCred), vault);
+
+        assertThat(ctx.capabilitySecrets()).isEmpty();
+    }
+
+    @Test
+    void singleTargetJobSendsNoAdditionalResourceIds() {
+        var captured = new AtomicReference<ExecutionTargetsRequest>();
+        new JobContextResolver().resolve(request(List.of(), null), req -> {
+            captured.set(req);
+            return targets(keyCred);
+        }, vault);
+
+        assertThat(captured.get().additionalResourceIds()).isNull();
+    }
 }

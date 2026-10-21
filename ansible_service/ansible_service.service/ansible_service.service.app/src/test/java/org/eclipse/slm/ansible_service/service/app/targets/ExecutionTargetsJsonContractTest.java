@@ -40,4 +40,18 @@ class ExecutionTargetsJsonContractTest {
         assertThat(json.get("serviceName").asText()).isEqualTo("svc");
         assertThat(json.get("connectionTypes").get(0).asText()).isEqualTo("ssh");
     }
+
+    @Test
+    void requestSerializesAdditionalResourceIdsOnlyWhenSet() throws Exception {
+        var mapper = Jackson2ObjectMapperBuilder.json().build();
+        var id = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a01");
+        var other = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a02");
+
+        var without = mapper.readTree(mapper.writeValueAsString(new ExecutionTargetsRequest(id, null, java.util.Set.of("ssh"))));
+        var with = mapper.readTree(mapper.writeValueAsString(
+                new ExecutionTargetsRequest(id, null, java.util.Set.of("ssh"), List.of(other))));
+
+        assertThat(without.has("additionalResourceIds")).isFalse();
+        assertThat(with.get("additionalResourceIds").get(0).asText()).isEqualTo(other.toString());
+    }
 }

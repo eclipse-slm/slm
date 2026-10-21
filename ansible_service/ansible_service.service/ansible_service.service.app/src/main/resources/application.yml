@@ -164,6 +164,8 @@ ansible-service:
     max-cpus: 4.0
     max-memory-mb: 8192
     max-queued: 100
+    # Maximum number of additionalResourceIds of a job (cluster members for create/scale/delete)
+    max-additional-resources: 50
     # Job contexts (resource management, Vault) resolved concurrently at job creation; more submissions get 503
     max-concurrent-resolutions: 16
     # Deadline of resolving a job's context at job creation (503 afterwards); callers' read timeouts must exceed it

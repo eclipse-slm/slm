@@ -66,7 +66,8 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             @DefaultValue("8192") long maxMemoryMb,
             @DefaultValue("100") int maxQueued,
             @DefaultValue("16") int maxConcurrentResolutions,
-            @DefaultValue("30") int resolveTimeoutSeconds
+            @DefaultValue("30") int resolveTimeoutSeconds,
+            @DefaultValue("50") int maxAdditionalResources
     ) {
         // keep in sync with the @DefaultValue annotations above
         public static final int DEFAULT_MAX_TIMEOUT_MINUTES = 240;
@@ -75,6 +76,7 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
         public static final int DEFAULT_MAX_QUEUED = 100;
         public static final int DEFAULT_MAX_CONCURRENT_RESOLUTIONS = 16;
         public static final int DEFAULT_RESOLVE_TIMEOUT_SECONDS = 30;
+        public static final int DEFAULT_MAX_ADDITIONAL_RESOURCES = 50;
 
         @ConstructorBinding
         public Jobs {
@@ -96,6 +98,7 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             positive(maxQueued, "jobs.max-queued");
             positive(maxConcurrentResolutions, "jobs.max-concurrent-resolutions");
             positive(resolveTimeoutSeconds, "jobs.resolve-timeout-seconds");
+            positive(maxAdditionalResources, "jobs.max-additional-resources");
             if (defaultTimeoutMinutes > maxTimeoutMinutes) {
                 throw new IllegalArgumentException(PREFIX + "jobs.default-timeout-minutes must be <= jobs.max-timeout-minutes");
             }
@@ -126,6 +129,16 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             this(parallelism, defaultTimeoutMinutes, defaultImage, allowedImagePrefixes, defaultCpus, defaultMemoryMb,
                     containerUid, containerGid, repoCacheDir, maxTimeoutMinutes, maxCpus, maxMemoryMb, maxQueued,
                     DEFAULT_MAX_CONCURRENT_RESOLUTIONS, DEFAULT_RESOLVE_TIMEOUT_SECONDS);
+        }
+
+        /** Uses the default {@code max-additional-resources}. */
+        public Jobs(int parallelism, int defaultTimeoutMinutes, String defaultImage, List<String> allowedImagePrefixes,
+                    double defaultCpus, long defaultMemoryMb, int containerUid, int containerGid, String repoCacheDir,
+                    int maxTimeoutMinutes, double maxCpus, long maxMemoryMb, int maxQueued,
+                    int maxConcurrentResolutions, int resolveTimeoutSeconds) {
+            this(parallelism, defaultTimeoutMinutes, defaultImage, allowedImagePrefixes, defaultCpus, defaultMemoryMb,
+                    containerUid, containerGid, repoCacheDir, maxTimeoutMinutes, maxCpus, maxMemoryMb, maxQueued,
+                    maxConcurrentResolutions, resolveTimeoutSeconds, DEFAULT_MAX_ADDITIONAL_RESOURCES);
         }
 
         /**

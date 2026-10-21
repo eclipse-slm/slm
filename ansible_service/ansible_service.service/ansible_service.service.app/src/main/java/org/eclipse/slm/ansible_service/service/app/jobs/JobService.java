@@ -359,6 +359,19 @@ public class JobService {
             // resource management would return no host: the playbook would run against an empty inventory
             throw new IllegalArgumentException("action.connectionTypes must not be empty when resourceId is set");
         }
+        var additional = request.additionalResourceIds();
+        if (additional != null) {
+            if (request.resourceId() == null && !additional.isEmpty()) {
+                throw new IllegalArgumentException("additionalResourceIds requires resourceId");
+            }
+            if (additional.size() > limits.maxAdditionalResources()) {
+                throw new IllegalArgumentException(
+                        "additionalResourceIds must not contain more than " + limits.maxAdditionalResources() + " entries");
+            }
+            if (additional.stream().anyMatch(java.util.Objects::isNull)) {
+                throw new IllegalArgumentException("additionalResourceIds must not contain null");
+            }
+        }
         if (request.vars() != null) {
             ExtraVarsBuilder.validateVariableNames(request.vars().keySet());
         }
@@ -392,7 +405,8 @@ public class JobService {
     private static String requestJsonWithoutSecrets(AnsibleJobCreateRequest request) {
         try {
             return JSON.writeValueAsString(new AnsibleJobCreateRequest(request.action(), request.resourceId(),
-                    request.serviceName(), request.vars(), null, request.correlation(), request.secretOutputPath()));
+                    request.serviceName(), request.vars(), null, request.correlation(), request.secretOutputPath(),
+                    request.additionalResourceIds()));
         } catch (Exception e) {
             // the request is user input: no cause, no message
             throw new IllegalArgumentException("Request cannot be serialized (" + e.getClass().getSimpleName() + ")");
