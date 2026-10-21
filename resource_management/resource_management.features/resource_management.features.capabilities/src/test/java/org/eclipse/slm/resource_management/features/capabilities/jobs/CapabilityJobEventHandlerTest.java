@@ -36,6 +36,7 @@ class CapabilityJobEventHandlerTest {
     private CapabilityJobJpaRepository repository;
     private CapabilityJobExecutorListener listener;
     private SingleHostCapabilitiesConsulClient consulClient;
+    private PrometheusTargetRegistrar prometheus;
     private CapabilityJobEventHandler handler;
 
     private UUID resourceId;
@@ -48,7 +49,8 @@ class CapabilityJobEventHandlerTest {
         repository = mock(CapabilityJobJpaRepository.class);
         listener = mock(CapabilityJobExecutorListener.class);
         consulClient = mock(SingleHostCapabilitiesConsulClient.class);
-        handler = new CapabilityJobEventHandler(repository, listener, consulClient);
+        prometheus = mock(PrometheusTargetRegistrar.class);
+        handler = new CapabilityJobEventHandler(repository, listener, consulClient, prometheus);
 
         var capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();
@@ -162,6 +164,67 @@ class CapabilityJobEventHandlerTest {
         verify(listener).onCapabilityUninstalled(eq(job), any());
         verify(listener, never()).onError(any(), any(), any());
         verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
+    }
+
+    @Test
+    void installRegistersPrometheusTargetFromNodeExporterPort() {
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("node_exporter_port", "9100"))));
+
+        verify(prometheus).register(resourceId, job.getCapabilityId(), "9100");
+        verify(listener).onCapabilityInstalled(eq(job), any());
+    }
+
+    @Test
+    void installWithoutNodeExporterPortRegistersNothing() {
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("a", "b"))));
+
+        verifyNoInteractions(prometheus);
+    }
+
+    @Test
+    void failedPrometheusRegistrationDoesNotFailTheInstall() {
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("bad")).when(prometheus).register(any(), any(), any());
+
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("node_exporter_port", "x"))));
+
+        verify(listener).onCapabilityInstalled(eq(job), any());
+        verify(listener, never()).onError(any(), any(), any());
+    }
+
+    @Test
+    void failedInstallRegistersNoPrometheusTarget() {
+        handler.handle(event(AnsibleJobStatus.FAILED, Map.of("service_meta", Map.of("node_exporter_port", "9100"))));
+
+        verifyNoInteractions(prometheus);
+    }
+
+    @Test
+    void successfulUninstallDeregistersPrometheusTarget() {
+        job.setState(CapabilityJobState.UNINSTALLING);
+
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, null));
+
+        verify(prometheus).deregister(resourceId, job.getCapabilityId());
+        verify(listener).onCapabilityUninstalled(eq(job), any());
+    }
+
+    @Test
+    void failedUninstallKeepsPrometheusTarget() {
+        job.setState(CapabilityJobState.UNINSTALLING);
+
+        handler.handle(event(AnsibleJobStatus.FAILED, null));
+
+        verifyNoInteractions(prometheus);
+    }
+
+    @Test
+    void failedPrometheusDeregistrationDoesNotFailTheUninstall() {
+        job.setState(CapabilityJobState.UNINSTALLING);
+        org.mockito.Mockito.doThrow(new RuntimeException("consul down")).when(prometheus).deregister(any(), any());
+
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, null));
+
+        verify(listener).onCapabilityUninstalled(eq(job), any());
     }
 
     @ParameterizedTest

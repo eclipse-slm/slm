@@ -28,7 +28,9 @@ import java.util.UUID;
  * <p>On a successful install the {@code artifactData} of the playbook ({@code set_stats}) is applied first:
  * {@code service_meta} is merged into the Consul service meta. Values containing the mask {@value #MASK} are rejected
  * (the ansible_service replaced a secret). {@code service_secrets} is not supported (secrets never travel through
- * {@code artifactData}) and ignored; other keys are ignored as well.
+ * {@code artifactData}) and ignored; other keys are ignored as well. If {@code service_meta} contains
+ * {@value PrometheusTargetRegistrar#PORT_META_KEY}, the Prometheus target of the resource is registered afterwards; on
+ * uninstall it is deregistered (see {@link PrometheusTargetRegistrar}).
  */
 @Component
 public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
@@ -47,9 +49,13 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
 
     private final SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
 
+    private final PrometheusTargetRegistrar prometheusTargetRegistrar;
+
     public CapabilityJobEventHandler(CapabilityJobJpaRepository capabilityJobJpaRepository,
                                      CapabilityJobExecutorListener capabilityJobExecutorListener,
-                                     SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient) {
+                                     SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                                     PrometheusTargetRegistrar prometheusTargetRegistrar) {
+        this.prometheusTargetRegistrar = prometheusTargetRegistrar;
         this.capabilityJobJpaRepository = capabilityJobJpaRepository;
         this.capabilityJobExecutorListener = capabilityJobExecutorListener;
         this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
@@ -103,17 +109,19 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
         }
 
         if (state == CapabilityJobState.UNINSTALLING) {
+            this.deregisterPrometheusTarget(capabilityJob);
             this.capabilityJobExecutorListener.onCapabilityUninstalled(capabilityJob, null);
             return;
         }
 
         CapabilityService capabilityService = null;
+        Map<String, String> serviceMeta;
         try {
             if (event.getArtifactData() != null && event.getArtifactData().containsKey(ARTIFACT_SERVICE_SECRETS)) {
                 LOG.warn("Ignoring artifactData key '{}' of ansible job [id='{}']: secrets are not accepted from playbooks",
                         ARTIFACT_SERVICE_SECRETS, event.getJobId());
             }
-            var serviceMeta = stringMap(event.getArtifactData(), ARTIFACT_SERVICE_META);
+            serviceMeta = stringMap(event.getArtifactData(), ARTIFACT_SERVICE_META);
             for (var entry : serviceMeta.entrySet()) {
                 if (entry.getValue().contains(MASK)) {
                     throw new InvalidArtifactDataException("Invalid artifactData '" + ARTIFACT_SERVICE_META + "': value of '"
@@ -139,7 +147,34 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
             return;
         }
 
+        this.registerPrometheusTarget(capabilityJob, serviceMeta);
         this.capabilityJobExecutorListener.onCapabilityInstalled(capabilityJob, capabilityService);
+    }
+
+    /**
+     * Best effort: the capability is installed, a missing monitoring target must not fail the job. Declared by the
+     * playbook through {@code service_meta.node_exporter_port} (cc-base).
+     */
+    private void registerPrometheusTarget(CapabilityJob capabilityJob, Map<String, String> serviceMeta) {
+        var port = serviceMeta.get(PrometheusTargetRegistrar.PORT_META_KEY);
+        if (port == null) {
+            return;
+        }
+        try {
+            this.prometheusTargetRegistrar.register(capabilityJob.getResourceId(), capabilityJob.getCapabilityId(), port);
+        } catch (RuntimeException e) {
+            LOG.warn("Registering the Prometheus target of resource [id='{}'] failed ({})",
+                    capabilityJob.getResourceId(), e.getClass().getSimpleName());
+        }
+    }
+
+    private void deregisterPrometheusTarget(CapabilityJob capabilityJob) {
+        try {
+            this.prometheusTargetRegistrar.deregister(capabilityJob.getResourceId(), capabilityJob.getCapabilityId());
+        } catch (RuntimeException e) {
+            LOG.warn("Deregistering the Prometheus target of resource [id='{}'] failed ({})",
+                    capabilityJob.getResourceId(), e.getClass().getSimpleName());
+        }
     }
 
     /** The only state in which events of the correlation type are applied; {@code null} for foreign types. */
