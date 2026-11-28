@@ -51,7 +51,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$keycloak = {
             version: {
-                full: '26.4.0'
+                full: '26.8.2'
             },
             ports: {
                 https: '443'
