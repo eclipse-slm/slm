@@ -76,17 +76,34 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
         resources
     )
 
+    // Hibernate uses this to detect changes of the JSON column, so it has to cover every stored field.
+    // Null and empty parameter lists are stored the same way (NON_EMPTY) and therefore compare equal.
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AnsibleAction) return false
-        return repo == other.repo && ref == other.ref && playbook == other.playbook
+
+        return actionClass == other.actionClass &&
+                actionType == other.actionType &&
+                skipable == other.skipable &&
+                configParameters == other.configParameters &&
+                connectionTypes == other.connectionTypes &&
+                repo == other.repo &&
+                ref == other.ref &&
+                playbook == other.playbook &&
+                image == other.image &&
+                secretRefs == other.secretRefs &&
+                repoCredentialRef == other.repoCredentialRef &&
+                tokenAccess == other.tokenAccess &&
+                timeoutMinutes == other.timeoutMinutes &&
+                resources == other.resources &&
+                parameter.orEmpty() == other.parameter.orEmpty()
     }
 
     override fun hashCode(): Int {
-        var result = repo.hashCode()
-        result = 31 * result + ref.hashCode()
-        result = 31 * result + playbook.hashCode()
-        return result
+        return listOf(
+            actionClass, actionType, skipable, configParameters, connectionTypes, repo, ref, playbook, image,
+            secretRefs, repoCredentialRef, tokenAccess, timeoutMinutes, resources, parameter.orEmpty()
+        ).hashCode()
     }
 
     override fun toString(): String {
