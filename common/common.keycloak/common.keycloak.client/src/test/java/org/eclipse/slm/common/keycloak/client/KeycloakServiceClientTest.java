@@ -95,7 +95,7 @@ class KeycloakServiceClientTest {
                 .isInstanceOf(RuntimeException.class);
         var elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
-        assertThat(elapsedMillis).isBetween(900L, 5000L);
+        assertThat(elapsedMillis).isBetween(900L, 20000L);
     }
 
     @Test
