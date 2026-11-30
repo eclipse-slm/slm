@@ -248,6 +248,7 @@ environment variables.
 | `ansible-service.security.admin-role` | `slm-admin` | Role that sees all jobs of its issuer |
 | `ansible-service.security.audience` | `ansible-service` | Required audience of the service token |
 | `ansible-service.security.system-job-secret-engines` | empty | KV engines refs of system jobs may address (fail closed) |
+| `ansible-service.security.caller-secret-engines` | `service-repositories` | KV engines whose refs of user jobs are read with the admin client (users have no Vault policy for the registry credentials of service repositories); the Vault policy `ansible-service` must allow reading them |
 | `ansible-service.security.secret-output-prefixes` | `resources` | Allowed Vault locations for `secretOutputPath` (empty: channel disabled) |
 | `ansible-service.outbox.interval-ms` | `1000` | Publishing interval of the outbox |
 | `ansible-service.outbox.cleanup-cron` | `0 30 3 * * *` | Cleanup of published outbox entries (older than 7 days) |
