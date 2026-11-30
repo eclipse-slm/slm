@@ -276,6 +276,9 @@ jobs:
         with:
           name: ui-package
           path: ui
+      # npm publish runs the prepack script (tsc for the Vite plugin), which needs the dev dependencies
+      - name: Install dependencies
+        run: npm --prefix ui ci
       - name: Set npm version
         id: npm_version
         run: |
