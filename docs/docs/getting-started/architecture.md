@@ -48,7 +48,7 @@ How it works:
 
 ![Architecture of the Ansible Service](/img/figures/development/ansible-service-architecture.png)
 
-The diagram source is available as [draw.io file](/img/figures/development/ansible-service-architecture.drawio) and [SVG](/img/figures/development/ansible-service-architecture.svg). The module documentation with the job lifecycle, the sequence of a job, the security model, the workspace layout and the configuration reference is the [README of the ansible_service](https://github.com/eclipse-slm/slm/blob/main/ansible_service/README.md).
+The diagram source is available as [draw.io file](https://github.com/eclipse-slm/slm/blob/main/ansible_service/docs/diagrams/architecture.drawio) and [SVG](/img/figures/development/ansible-service-architecture.svg). The module documentation with the job lifecycle, the sequence of a job, the security model, the workspace layout and the configuration reference is the [README of the ansible_service](https://github.com/eclipse-slm/slm/blob/main/ansible_service/README.md).
 
 ### Identity and Access Management
 For `Identity and Access Management` [Keycloak](https://www.keycloak.org) is used. It provides the following functionalities:
