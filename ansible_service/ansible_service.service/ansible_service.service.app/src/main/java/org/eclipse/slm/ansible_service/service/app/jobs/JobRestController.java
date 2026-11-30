@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,11 +109,16 @@ public class JobRestController implements AnsibleJobsRestApi {
     }
 
     @Override
-    public List<AnsibleJobDTO> getJobs(UUID resourceId, AnsibleJobStatus status) {
+    public List<AnsibleJobDTO> getJobs(UUID resourceId, AnsibleJobStatus status, String user, Instant since) {
         var auth = auth().orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
         var jwt = auth.getToken();
-        return this.jobService.list(jwt.getSubject(), issuer(jwt), this.accessGuard.isAdmin(auth))
+        var admin = this.accessGuard.isAdmin(auth);
+        // non-admins only ever see their own jobs, the user filter is ignored for them
+        var owner = admin && user != null && !user.isBlank() ? user : null;
+        return this.jobService.list(jwt.getSubject(), issuer(jwt), admin)
                 .stream()
+                .filter(j -> owner == null || owner.equals(j.getOwner()))
+                .filter(j -> since == null || (j.getCreatedAt() != null && !j.getCreatedAt().isBefore(since)))
                 .filter(j -> resourceId == null || resourceId.equals(j.getResourceId()))
                 .filter(j -> status == null || status == j.getStatus())
                 .map(JobMapper::toDto)

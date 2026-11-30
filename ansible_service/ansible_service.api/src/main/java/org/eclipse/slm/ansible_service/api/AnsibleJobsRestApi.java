@@ -6,6 +6,7 @@ import org.eclipse.slm.ansible_service.api.model.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,7 +23,11 @@ public interface AnsibleJobsRestApi {
     @Operation(summary = "List jobs visible to the caller")
     List<AnsibleJobDTO> getJobs(
             @RequestParam(name = "resourceId", required = false) UUID resourceId,
-            @RequestParam(name = "status", required = false) AnsibleJobStatus status);
+            @RequestParam(name = "status", required = false) AnsibleJobStatus status,
+            @Parameter(description = "Owner (subject) of the jobs; only evaluated for admins, others always see their own jobs")
+            @RequestParam(name = "user", required = false) String user,
+            @Parameter(description = "Only jobs created at or after this instant (ISO-8601)")
+            @RequestParam(name = "since", required = false) Instant since);
 
     @RequestMapping(value = "/{jobId}", method = RequestMethod.GET)
     @Operation(summary = "Get job by id")
