@@ -5,7 +5,7 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
 import org.eclipse.slm.resource_management.features.capabilities.dto.DeploymentCapabilityDTOApi;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,7 +76,7 @@ public class CapabilityGitImporterTest {
         assertThat(capability.getName()).isEqualTo("Docker");
         assertThat(capability.getLogo()).isEqualTo("mdi-docker");
         assertThat(capability.getActions()).containsKey(ActionType.INSTALL);
-        assertThat(((AwxAction) capability.getActions().get(ActionType.INSTALL)).getAwxBranch()).isEqualTo("1.0.3");
+        assertThat(((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).getRef()).isEqualTo("1.0.3");
     }
 
     @Test

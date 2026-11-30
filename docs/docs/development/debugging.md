@@ -5,17 +5,35 @@ permalink: /docs/development/debugging/
 # Debugging
 
 ## Failing Jobs
-An overview of all jobs can be found in the `Jobs` section. The status column can determine whether a job failed or was successful. If a job has failed, more details can often be found in AWX. 
+An overview of all jobs can be found in the `Jobs` section. The status column can determine whether a job failed or was successful. A job can have the statuses `PENDING`, `PREPARING`, `RUNNING`, `SUCCESSFUL`, `FAILED`, `CANCELED` and `TIMED_OUT`. If a job has failed, more details can be found in the job detail view. 
 
 ![failing-jobs-slm-overview](/img/figures/development/failing-jobs-slm-overview.png)
 
-### AWX
+### Job detail view
 
-First of all, the job id of the failed job which can be found in the `Jobs` section is required. Clicking on the job id opens a new tab with the job detail view of the corresponding job in AWX.
-![failing-jobs-slm-overview-get-job-id](/img/figures/development/failing-jobs-slm-overview-get-job-id.png)
+Select a job in the `Jobs` section to open its detail view. It shows the job details (status, error code and message, resource, timestamps), the events of the playbook run, the recap per host and the log output. While a job is running, the log is streamed live; a running job can be canceled. When contacting the developers regarding a problem, attach the log of the job and a screenshot of the job view.
 
-Alternatively, log in to the AWX Web UI. It is accessible by default on port 80 on the host where Service Lifecycle Management is installed. The credentials are admin / password by default. Then select the `Jobs` section and search for the job you want to get more details about.
-![failing-jobs-awx-overview](/img/figures/development/failing-jobs-awx-overview.png)
+Jobs are executed by the [Ansible Service](/docs/getting-started/architecture#configuration-manager). A job fails with an error code and message already before the playbook starts, if for example the repository cannot be fetched, a Vault secret is not accessible or the requested image is not allowed.
 
-In the details view, the job details can be found on the left side and the log output on the right side. In the upper right corner, the full log file can be downloaded. When contacting the developers regarding a problem, attach the downloaded log file and a screenshot of the job view.
-![failing-jobs-awx-job-details](/img/figures/development/failing-jobs-awx-job-details.png)
+### Ansible Service API
+
+The same information is available via the REST API of the Ansible Service (`https://<<your-slm-host>>/ansible-service`, Swagger UI `/ansible-service/swagger-ui/index.html`, see [API](/docs/usage/common/api#ansible-service)):
+
+| Endpoint | Description |
+|---|---|
+| `GET /jobs/{jobId}` | Status, error code and message, artifact data (results of `set_stats`) |
+| `GET /jobs/{jobId}/events` | Events of the playbook run (tasks, hosts, recap) |
+| `GET /jobs/{jobId}/logs` | Complete log |
+| `GET /jobs/{jobId}/logs/stream` | Live log (Server-Sent Events) |
+| `POST /jobs/{jobId}/cancel` | Cancel a job |
+
+Secrets are masked (`********`) in logs, events and artifact data. Secret values shorter than 4 characters cannot be masked.
+
+### Job containers
+Every job runs in a container with the label `slm.job-id=<jobId>` in the Docker network `slm-jobs` on the Docker host. The container is removed after the job. The logs of the service itself can be inspected with `docker logs eclipse-slm-ansible-service-1`.
+
+Typical causes of failing jobs:
+* The image `ghcr.io/eclipse-slm/ansible-ee-<capability>:<release>` cannot be pulled (no internet access, tag does not exist). Jobs install nothing at start, see [Playbook authors](/docs/development/playbook-migration).
+* A playbook uses a collection or role that is not contained in the image of the capability (`couldn't resolve module/action`).
+* A play with `hosts: all` also targets `localhost`, see [Playbook authors](/docs/development/playbook-migration#hosts-all-includes-localhost).
+* `401`/`403` when creating jobs: audience or issuer of the token does not match, see [Installation](/docs/getting-started/installation#ansible-service).

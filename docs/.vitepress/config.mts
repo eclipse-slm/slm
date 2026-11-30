@@ -104,6 +104,7 @@ export default defineConfig({
           items: [
             { text: "Development Environment", link: "/docs/development/development-environment" },
             { text: "Debugging", link: "/docs/development/debugging" },
+            { text: "Playbook authors", link: "/docs/development/playbook-migration" },
            ],
         },
       ]

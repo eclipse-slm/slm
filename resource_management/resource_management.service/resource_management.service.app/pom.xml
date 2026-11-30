@@ -93,14 +93,17 @@
             <version>${aas.sdk.version}</version>
             <scope>compile</scope>
         </dependency>
+        <!-- ansible_service !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>awx.client</artifactId>
+            <artifactId>ansible_service.api</artifactId>
+            <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>awx.model</artifactId>
+            <artifactId>ansible_service.service.client</artifactId>
+            <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>

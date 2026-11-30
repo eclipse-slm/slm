@@ -40,6 +40,11 @@ public interface VaultApiClientPki {
     @Body("{request}")
     void importSignedIntermediateCert(@Param("pkiName") String pkiName, ImportSignedIntermediateCertRequest request);
 
+    @RequestLine("POST /{pkiName}/issue/{roleName}")
+    @Headers("Content-Type: application/json")
+    @Body("{request}")
+    VaultApiResponse<IssueCertificateResponse> issueCertificate(@Param("pkiName") String pkiName, @Param("roleName") String roleName, IssueCertificateRequest request);
+
     @RequestLine("POST /{pkiName}/root/generate/internal")
     @Headers("Content-Type: application/json")
     @Body("{request}")

@@ -5,8 +5,8 @@ export type FormCapabilityType = 'SETUP' | 'DEPLOY'
 export type FormActionType = 'INSTALL' | 'UNINSTALL' | 'DEPLOY' | 'UNDEPLOY'
 
 export interface ActionFormData {
-  awxRepo: string
-  awxBranch: string
+  repo: string
+  ref: string
   playbook: string
 }
 
@@ -41,7 +41,7 @@ export const ACTIONS_BY_TYPE: Record<FormCapabilityType, FormActionType[]> = {
 }
 
 export function newActionFormData(actionType?: FormActionType): ActionFormData {
-  return { awxRepo: '', awxBranch: DEFAULT_BRANCH, playbook: actionType ? DEFAULT_PLAYBOOKS[actionType] : '' }
+  return { repo: '', ref: DEFAULT_BRANCH, playbook: actionType ? DEFAULT_PLAYBOOKS[actionType] : '' }
 }
 
 export function newCapabilityFormData(): CapabilityFormData {
@@ -103,8 +103,8 @@ export function isNameTaken(name: string, existing: { name: string }[]): boolean
 }
 
 function isUntouched(action: ActionFormData, actionType: FormActionType): boolean {
-  return action.awxRepo === '' && action.playbook === DEFAULT_PLAYBOOKS[actionType]
-    && action.awxBranch === DEFAULT_BRANCH
+  return action.repo === '' && action.playbook === DEFAULT_PLAYBOOKS[actionType]
+    && action.ref === DEFAULT_BRANCH
 }
 
 // Plain-object copy; structuredClone throws on Vue reactive proxies
@@ -126,7 +126,7 @@ export function prefillUntouchedActions(
   const result: Partial<Record<FormActionType, ActionFormData>> = {}
   for (const [key, value] of Object.entries(actions) as [FormActionType, ActionFormData][]) {
     result[key] = src && key !== source && isUntouched(value, key)
-      ? { ...value, awxRepo: src.awxRepo, awxBranch: src.awxBranch }
+      ? { ...value, repo: src.repo, ref: src.ref }
       : { ...value }
   }
   return result
@@ -139,7 +139,7 @@ export interface ImportedCapability {
   logo?: string
   type?: string[]
   supportedDeploymentTypes?: string[]
-  actions?: Record<string, { awxRepo?: string; awxBranch?: string; playbook?: string } | undefined>
+  actions?: Record<string, { repo?: string; ref?: string; playbook?: string } | undefined>
 }
 
 const FORM_ACTION_TYPES: FormActionType[] = ['INSTALL', 'UNINSTALL', 'DEPLOY', 'UNDEPLOY']
@@ -152,7 +152,7 @@ export function capabilityToFormData(c: ImportedCapability): CapabilityFormData 
   for (const t of FORM_ACTION_TYPES) {
     const a = c.actions?.[t]
     if (a) {
-      actions[t] = { awxRepo: a.awxRepo ?? '', awxBranch: a.awxBranch ?? DEFAULT_BRANCH, playbook: a.playbook ?? '' }
+      actions[t] = { repo: a.repo ?? '', ref: a.ref ?? DEFAULT_BRANCH, playbook: a.playbook ?? '' }
     }
   }
   return {
@@ -176,10 +176,10 @@ export function buildCapabilityRequest(form: CapabilityFormData, id?: string): G
   for (const actionType of requiredActions(form)) {
     const a = form.actions[actionType] ?? newActionFormData()
     actions[actionType] = {
-      actionClass: 'AwxAction',
+      actionClass: 'AnsibleAction',
       actionType,
-      awxRepo: a.awxRepo.trim(),
-      awxBranch: a.awxBranch.trim(),
+      repo: a.repo.trim(),
+      ref: a.ref.trim(),
       playbook: a.playbook.trim(),
       connectionTypes: ['ssh'],
       skipable: false,

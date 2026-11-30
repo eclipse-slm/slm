@@ -10,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
-import javax.net.ssl.SSLException;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,30 +45,30 @@ public class ClusterHandler {
             MultiHostCapabilityService multiHostCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
-    ) throws SSLException {
+    ) {
         return this.clusterCreateFunctions.create(multiHostCapabilityService, jwtAuthenticationToken, clusterCreateRequest);
     }
 
     public void delete(
             JwtAuthenticationToken jwtAuthenticationToken,
             UUID clusterServiceId
-    ) throws SSLException {
+    ) {
         this.clusterDeleteFunctions.delete(jwtAuthenticationToken, clusterServiceId);
     }
 
-    public int scaleUp(
+    public UUID scaleUp(
             JwtAuthenticationToken jwtAuthenticationToken,
             UUID clusterServiceId,
             UUID resourceId
-    ) throws SSLException, ResourceNotFoundException {
+    ) throws ResourceNotFoundException {
         return this.clusterScaleFunctions.scaleUp(jwtAuthenticationToken, clusterServiceId, resourceId);
     }
 
-    public int scaleDown(
+    public UUID scaleDown(
             JwtAuthenticationToken jwtAuthenticationToken,
             UUID clusterServiceId,
             UUID resourceId
-    ) throws SSLException, ResourceNotFoundException {
+    ) throws ResourceNotFoundException {
         return this.clusterScaleFunctions.scaleDown(jwtAuthenticationToken, clusterServiceId, resourceId);
     }
 }

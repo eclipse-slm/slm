@@ -180,6 +180,26 @@ public class MinioClient {
         return getObject(BucketName.withName(bucketName), ObjectName.withName(objectName));
     }
 
+    /**
+     * Pre-signed URL that allows a plain HTTP GET of the object without credentials until it expires.
+     *
+     * @throws IllegalStateException if the URL cannot be created (the message never contains the URL or credentials)
+     */
+    public String getPresignedGetUrl(String bucketName, String objectName, java.time.Duration validity) {
+        try {
+            return minioClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+                    .method(io.minio.http.Method.GET)
+                    .bucket(bucketName)
+                    .object(objectName)
+                    .expiry((int) validity.toSeconds())
+                    .build());
+        } catch (Exception e) {
+            LOG.error("Pre-signed URL for object '" + objectName + "' of bucket '" + bucketName + "' could not be created: "
+                    + e.getClass().getSimpleName());
+            throw new IllegalStateException("Pre-signed URL for object '" + objectName + "' could not be created");
+        }
+    }
+
     public List<Item> getObjectsOfPath(String bucketName, String objectsPath) {
         var listObjectsArgs = ListObjectsArgs.builder()
                 .bucket(bucketName)

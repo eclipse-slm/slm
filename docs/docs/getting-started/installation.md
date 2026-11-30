@@ -121,7 +121,7 @@ docker run \
 
 ### Ports
 The different components of the stack can be reached under the following ports:
-* AWX: [http://myhost.local:80]()
+* Ansible Service: [https://myhost.local/ansible-service]() (internally port 9030)
 * Consul: [http://myhost.local:8500]()
 * Keycloak: [http://myhost.local:7080]()
 * Resource Registry: [http://myhost.local:9010]()
@@ -130,8 +130,40 @@ The different components of the stack can be reached under the following ports:
 * UI: [http://myhost.local:8080]()
 
 ::: warning ATTENTION
-**You need to replace `myhost.local` with the hostname of the host where you have installated the Service Lifecycle Management (see section [Start](#start)).**
+**You need to replace `myhost.local` with the hostname of the host where you have installated the Service Lifecycle Management (see section [Install](#install)).**
 :::
+
+### Ansible Service
+Playbooks of capabilities (formerly executed by AWX) are executed by the `Ansible Service`. The installer sets it up together with its database, a Docker socket proxy and the Docker network `slm-jobs` (job containers run in this network). Notes for operation:
+
+* **Single replica:** run exactly one instance. The service keeps the job queue and the running job containers, and reattaches to them after a restart.
+* **Docker access:** the service never mounts the Docker socket. It talks to a `docker-socket-proxy` (internal network, no published port) which allows only containers, images and POST requests. Log streams and container waits last as long as a job, therefore the proxy timeouts are set to 6 hours.
+* **Execution environment images:** every capability runs in `ghcr.io/eclipse-slm/ansible-ee-<capability>:<release>`. The images are pulled by the Docker host on the first job. The release tag follows `SLM_VERSION` (`ANSIBLE_EE_VERSION` in `stack/build/.env`; the Resource Management initializer replaces `${slm.version}` in the init files with it). Hosts without internet access must provide these images in a registry reachable by the Docker host and may only use image names that match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/` and `quay.io/ansible/awx-ee`).
+* **Callers and tokens:** jobs may only be created by Resource Management and Service Management (Keycloak clients `resource_management` and `service_management`) with a token of the Keycloak realm. Their access tokens must contain the audience `ansible-service` (audience mapper, set up by the installer). The token issuer must be `https://<SLM_HOSTNAME>/auth/realms/fabos` (no port when Traefik listens on 443): the Ansible Service compares the `iss` claim with `ansible-service.security.allowed-issuers`.
+* **Vault:** the service uses the AppRole `ansible-service`. User jobs read secrets (host credentials, `slm_secrets.refs`) with the Vault login of the calling user; secrets returned by a playbook are written to the path given as `secretOutputPath` (restricted to `ansible-service.security.secret-output-prefixes`, default `resources`).
+
+Important configuration properties (Consul KV `config/ansible-service/data`, or environment variables):
+
+| Property / variable | Default | Description |
+|---|---|---|
+| `server.port` | `9030` | Port (context path `/ansible-service`) |
+| `SLM_HOSTNAME` | - | Builds the default allowed issuer `https://<SLM_HOSTNAME>/auth/realms/fabos` and `slm.platform.hostname` |
+| `ansible-service.security.allowed-issuers` | `https://<SLM_HOSTNAME>/auth/realms/fabos` | Issuers (one per tenant realm) of accepted callers |
+| `ansible-service.security.allowed-client-ids` | `resource_management`, `service_management` | Client ids allowed for every issuer (explicit pairs: `allowed-callers`) |
+| `ansible-service.security.audience` | `ansible-service` | Required token audience |
+| `ansible-service.security.secret-output-prefixes` | `resources` | Vault locations a job may write its secret outputs to |
+| `ansible-service.jobs.parallelism` | `10` | Concurrently running job containers |
+| `ansible-service.jobs.default-timeout-minutes` / `max-timeout-minutes` | `20` / `240` | Job timeout |
+| `ansible-service.jobs.default-image` / `ANSIBLE_EE_VERSION` | `ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}` | Fallback image for actions without `image` (bare base image, no collections) |
+| `ansible-service.jobs.allowed-image-prefixes` | see above | Allowed job images |
+| `ansible-service.docker.host` / `job-network` | `tcp://docker-socket-proxy:2375` / `slm-jobs` | Docker access |
+| `ansible-service.platform.*` | from `SLM_HOSTNAME` and `ANSIBLE_SERVICE_PLATFORM_*` | Public platform information handed to playbooks as `slm.platform` |
+
+The API documentation is available via Swagger at `https://<<your-slm-host>>/ansible-service/swagger-ui/index.html`. #### Notes for a fresh installation
+* AWX is no longer part of the stack; there is nothing to configure for it and no migration path is provided. Installations start with an empty database and the capabilities are registered by the Resource Management initializer from `init/capabilities.json`.
+* Release process: for every SLM release the images `ghcr.io/eclipse-slm/ansible-ee-base` and `ghcr.io/eclipse-slm/ansible-ee-<capability>` must be published with the release tag (see `RELEASE.md`).
+* Vault: the path given by Resource Management as `secretOutputPath` (e.g. `resources/<id>`) must be writable for the identity of the job, and has to lie under `ansible-service.security.secret-output-prefixes`. Host credentials are read from `credentials/*` and capability secrets from `capabilities/*` by the identity of the job.
+* Profilers (Ansible Facts, Webcams) are **deferred**: they are not registered at startup, see [Profiler](/docs/usage/resource-management/profiler#deferred).
 
 ### Get configuration
 

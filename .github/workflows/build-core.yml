@@ -321,10 +321,6 @@ jobs:
       matrix:
         tests: [
           {
-            component: "AWX",
-            test-class: "AWXTests"
-          },
-          {
             component: "Consul",
             test-class: "ConsulTests"
           },

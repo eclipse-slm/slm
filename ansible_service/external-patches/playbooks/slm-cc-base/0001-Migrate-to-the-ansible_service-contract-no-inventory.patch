@@ -1,0 +1,1428 @@
+From 37da004b734fe8d3cd9296b593a308c8ec39530a Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:23:49 +0000
+Subject: [PATCH] Migrate to the ansible_service contract: no inventory_helper,
+ slm/slm_secrets extra vars, group based hosts, set_stats results,
+ dependencies baked into the capability image
+
+---
+ README.md                                     |  15 +-
+ collections/requirements.yml                  |   4 +
+ dev/dev.yml                                   |   8 -
+ dev/docker-compose.yml                        |  20 --
+ http/consul.http                              |  24 ---
+ http/http-client.env.json                     |   7 -
+ install.yml                                   |  64 +-----
+ molecule/install/converge.yml                 |  27 ---
+ molecule/install/defaults/main.yml            |  33 ---
+ molecule/install/files/prometheus.yml         |   6 -
+ .../install/helper/add_policy_to_approle.yml  |  38 ----
+ molecule/install/helper/create_approle.yml    |  61 ------
+ .../helper/create_approle_auth_method.yml     |  19 --
+ .../install/helper/create_vault_policy.yml    |  21 --
+ molecule/install/helper/init_approle.yml      |  20 --
+ molecule/install/molecule.yml                 |  22 --
+ molecule/install/prepare.yml                  | 193 ------------------
+ .../install/templates/docker-compose.yml.j2   |  46 -----
+ molecule/install/verify.yml                   |  14 --
+ molecule/uninstall/converge.yml               |  27 ---
+ molecule/uninstall/molecule.yml               |  22 --
+ molecule/uninstall/prepare.yml                |  27 ---
+ molecule/uninstall/verify.yml                 |  15 --
+ requirements.yml                              |  13 --
+ roles/prometheus/.yamllint                    |  33 ---
+ roles/prometheus/README.md                    |  38 ----
+ roles/prometheus/defaults/main.yml            |   4 -
+ roles/prometheus/meta/main.yml                |  52 -----
+ roles/prometheus/molecule/default/INSTALL.rst |  15 --
+ .../prometheus/molecule/default/converge.yml  |   8 -
+ roles/prometheus/molecule/default/create.yml  |  35 ----
+ roles/prometheus/molecule/default/destroy.yml |  24 ---
+ .../prometheus/molecule/default/molecule.yml  |  11 -
+ roles/prometheus/molecule/default/verify.yml  |  10 -
+ roles/prometheus/tasks/add_target.yml         |  36 ----
+ roles/prometheus/tasks/main.yml               |   2 -
+ roles/prometheus/tasks/remove_target.yml      |  17 --
+ roles/requirements.yml                        |   8 -
+ uninstall.yml                                 |  42 +---
+ 39 files changed, 32 insertions(+), 1049 deletions(-)
+ create mode 100644 collections/requirements.yml
+ delete mode 100644 dev/dev.yml
+ delete mode 100644 dev/docker-compose.yml
+ delete mode 100644 http/consul.http
+ delete mode 100644 http/http-client.env.json
+ delete mode 100644 molecule/install/converge.yml
+ delete mode 100644 molecule/install/defaults/main.yml
+ delete mode 100644 molecule/install/files/prometheus.yml
+ delete mode 100644 molecule/install/helper/add_policy_to_approle.yml
+ delete mode 100644 molecule/install/helper/create_approle.yml
+ delete mode 100644 molecule/install/helper/create_approle_auth_method.yml
+ delete mode 100644 molecule/install/helper/create_vault_policy.yml
+ delete mode 100644 molecule/install/helper/init_approle.yml
+ delete mode 100644 molecule/install/molecule.yml
+ delete mode 100644 molecule/install/prepare.yml
+ delete mode 100644 molecule/install/templates/docker-compose.yml.j2
+ delete mode 100644 molecule/install/verify.yml
+ delete mode 100644 molecule/uninstall/converge.yml
+ delete mode 100644 molecule/uninstall/molecule.yml
+ delete mode 100644 molecule/uninstall/prepare.yml
+ delete mode 100644 molecule/uninstall/verify.yml
+ delete mode 100644 requirements.yml
+ delete mode 100644 roles/prometheus/.yamllint
+ delete mode 100644 roles/prometheus/README.md
+ delete mode 100644 roles/prometheus/defaults/main.yml
+ delete mode 100644 roles/prometheus/meta/main.yml
+ delete mode 100644 roles/prometheus/molecule/default/INSTALL.rst
+ delete mode 100644 roles/prometheus/molecule/default/converge.yml
+ delete mode 100644 roles/prometheus/molecule/default/create.yml
+ delete mode 100644 roles/prometheus/molecule/default/destroy.yml
+ delete mode 100644 roles/prometheus/molecule/default/molecule.yml
+ delete mode 100644 roles/prometheus/molecule/default/verify.yml
+ delete mode 100644 roles/prometheus/tasks/add_target.yml
+ delete mode 100644 roles/prometheus/tasks/main.yml
+ delete mode 100644 roles/prometheus/tasks/remove_target.yml
+
+diff --git a/README.md b/README.md
+index a0ffd49..e3d2cd0 100644
+--- a/README.md
++++ b/README.md
+@@ -1,7 +1,12 @@
+-For converge phase of scenarios run
++# SLM Base-Config capability (slm-cc-base)
+ 
+-````shell
+-./converge.sh -s <scenario-name>
+-````
++Installs / uninstalls the Prometheus `node_exporter` on a resource (role `node_exporter`).
+ 
+-Converge requires .env file in molecule-scenario folder. The file will be created during prepare phase
+\ No newline at end of file
++The playbooks follow the contract of the SLM `ansible_service` (see `docs/development/playbook-migration.md` in the SLM
++repository):
++
++* they target the inventory group `ssh`;
++* the result is returned with `set_stats` as `service_meta: {node_exporter_port: "9100"}`; Resource Management
++  registers / deregisters the Prometheus target (Consul) itself, the playbooks do not access Consul or Vault;
++* nothing is installed at job start: the role of `roles/requirements.yml` is baked into the image
++  `ghcr.io/eclipse-slm/ansible-ee-cc-base`.
+diff --git a/collections/requirements.yml b/collections/requirements.yml
+new file mode 100644
+index 0000000..9397000
+--- /dev/null
++++ b/collections/requirements.yml
+@@ -0,0 +1,4 @@
++---
++# Source of truth for the image ghcr.io/eclipse-slm/ansible-ee-cc-base (SLM: ansible_service/ee/capabilities/cc-base).
++# The playbooks need no collections. Nothing is installed at job start.
++collections: []
+diff --git a/dev/dev.yml b/dev/dev.yml
+deleted file mode 100644
+index d6aa049..0000000
+--- a/dev/dev.yml
++++ /dev/null
+@@ -1,8 +0,0 @@
+-- hosts: localhost
+-  tasks:
+-  - set_fact:
+-      service_name: "{{ lookup('env', 'SERVICE_NAME') }}"
+-      supported_connection_types: "{{ lookup('env', 'SUPPORTED_CONNECTION_TYPES') }}"
+-      keycloak_token: "{{ lookup('env', 'KEYCLOAK_TOKEN') }}"
+-
+-- import_playbook: ../install.yml
+\ No newline at end of file
+diff --git a/dev/docker-compose.yml b/dev/docker-compose.yml
+deleted file mode 100644
+index c7af7a2..0000000
+--- a/dev/docker-compose.yml
++++ /dev/null
+@@ -1,20 +0,0 @@
+-# docker compose run --rm --entrypoint /bin/bash dev-container
+-# ansible-galaxy install -r /src/requirements.yml
+-# ansible-playbook -v /src/dev/dev.yml
+-
+-services:
+-  dev-container:
+-    build: ..
+-    image: ghcr.io/eclipse-slm/ansible:2.17.2
+-    environment:
+-      CONSUL_URL: http://slm.local:8500
+-      CONSUL_TOKEN: your-consol-token
+-      VAULT_URL: http://slm.local:8200
+-      SERVICE_NAME: base-config_1796cfb2-2641-42ca-884f-b890a396a892
+-      SUPPORTED_CONNECTION_TYPES: "[ 'WinSsh', 'ssh' ]"
+-      KEYCLOAK_TOKEN: your-keycloak-token
+-    volumes:
+-      - "../:/src"
+-    extra_hosts:
+-      - "slm.local:host-gateway"
+-
+diff --git a/http/consul.http b/http/consul.http
+deleted file mode 100644
+index 4cd9f68..0000000
+--- a/http/consul.http
++++ /dev/null
+@@ -1,24 +0,0 @@
+-### Get Catalog Nodes
+-GET http://{{host-server}}:{{port}}/v1/catalog/nodes
+-
+-### Get Catalog Node by ID
+-GET http://{{host-server}}:{{port}}/v1/catalog/nodes?filter=ID=="b0a21dfe-b111-4d52-8b31-6d0744490e8a"
+-
+-### PUT Catalog Service
+-PUT http://{{host-client}}:8500/v1/agent/service/register
+-Content-Type: application/json
+-
+-{
+-  "Address": "10.1.9.35",
+-  "ID": "5d32e5e2-0b08-4a21-9af8-f502cadccedf",
+-  "Meta": {},
+-  "Name": "ssh",
+-  "Tags": [
+-    "RemoteAccessService",
+-    "ssh"
+-  ],
+-  "Weights": {
+-    "Passing": 1,
+-    "Warning": 1
+-  }
+-}
+\ No newline at end of file
+diff --git a/http/http-client.env.json b/http/http-client.env.json
+deleted file mode 100644
+index 3da4db8..0000000
+--- a/http/http-client.env.json
++++ /dev/null
+@@ -1,7 +0,0 @@
+-{
+-  "dev": {
+-    "host-server": "10.1.9.29",
+-    "port": 8500,
+-    "host-client": "10.1.9.35"
+-  }
+-}
+\ No newline at end of file
+diff --git a/install.yml b/install.yml
+index f25dbee..b3985fc 100644
+--- a/install.yml
++++ b/install.yml
+@@ -1,58 +1,16 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+-    - name:
+-      set_fact:
+-        consul_url: "{{ lookup('env', 'CONSUL_URL') }}"
+-        consul_token: "{{ lookup('env', 'CONSUL_TOKEN') }}"
+-        slm_consul_node_name: "SLM"
+-
+-    - name: GET /catalog/service/consul
+-      ansible.builtin.uri:
+-        url: "{{ consul_url }}/v1/catalog/node/{{ slm_consul_node_name }}"
+-        method: GET
+-        headers:
+-          Authorization: "Bearer {{ consul_token }}"
+-      register: get_consul_slm_node
+-
+-    - name: Set public consul server url for localhost
+-      set_fact:
+-        consul_public_server_url: "{{ get_consul_slm_node.json.Node.Meta.consul_url }}"
+-
+-    - name: Set public consul server url for all hosts
+-      set_fact:
+-        consul_public_server_url: "{{ get_consul_slm_node.json.Node.Meta.consul_url }}"
+-      delegate_to: "{{ item }}"
+-      delegate_facts: true
+-      loop: "{{ groups['all'] }}"
+-
+ - name: "Install capability"
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh
++  gather_facts: true
++  become: true
+   tasks:
+-    - ansible.builtin.include_role:
++    - name: "Install node_exporter"
++      ansible.builtin.include_role:
+         name: "node_exporter"
+ 
+-- name: "Add host to Prometheus targets"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  become: no
+-  vars:
+-    ansible_connection: local
+-  tasks:
+-    - ansible.builtin.include_role:
+-        name: "prometheus"
+-        tasks_from: add_target.yml
+-      vars:
+-        _node_exporter_port: 9100
+-        _consul_url: "{{ consul_url }}"
+-        _consul_token: "{{ consul_token }}"
+\ No newline at end of file
++    # Resource Management registers the Prometheus target (Consul) from service_meta
++    - name: "Report the node_exporter port"
++      ansible.builtin.set_stats:
++        data:
++          service_meta:
++            node_exporter_port: "9100"
+diff --git a/molecule/install/converge.yml b/molecule/install/converge.yml
+deleted file mode 100644
+index 371af84..0000000
+--- a/molecule/install/converge.yml
++++ /dev/null
+@@ -1,27 +0,0 @@
+-- name: Lookup resource id
+-  hosts: localhost
+-  gather_facts: no
+-  tasks:
+-    - name: Save resource id from env var
+-      ansible.builtin.set_fact:
+-        resource_id: "{{ lookup('env', 'RESOURCE_ID') }}"
+-
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+-    - name: Delegate resource_id and hostname of prometheus-configurator
+-      ansible.builtin.set_fact:
+-        prometheus_configurator_host_name: "{{ lookup('env', 'PROMETHEUS_CONFIGURATOR_IP') }}"
+-        resource_id: "{{ resource_id }}"
+-      delegate_facts: true
+-      delegate_to: "{{ item }}"
+-      loop: "{{ groups['all'] }}"
+-
+-- name: Run install playbook
+-  ansible.builtin.import_playbook: ../../install.yml
+\ No newline at end of file
+diff --git a/molecule/install/defaults/main.yml b/molecule/install/defaults/main.yml
+deleted file mode 100644
+index d071a78..0000000
+--- a/molecule/install/defaults/main.yml
++++ /dev/null
+@@ -1,33 +0,0 @@
+----
+-resource_id: b0a21dfe-b111-4d52-8b31-6d0744490e8a
+-resource_name: test-host
+-resource_remote_access_service:
+-  id: 5d32e5e2-0b08-4a21-9af8-f502cadccedf
+-  name: ssh
+-  tags:
+-    - RemoteAccessService
+-    - ssh
+-
+-consul_port: 8500
+-consul_token: myroot
+-consul_datacenter: fabos
+-consul_domain: fabos
+-
+-vault_token: myroot
+-vault_port: 8200
+-vault_resources_secret_engine: resources
+-vault_approle_auth_method_name: approle
+-vault_approles:
+-  - name: awx
+-    policies:
+-      - name: "awx"
+-        policy: "path \"resources/*\" { capabilities = [\"read\", \"list\", \"create\", \"update\"] } \npath \"service-repositories/*\" { capabilities = [\"read\", \"list\"] }"
+-vault_secret_engines:
+-  resources:
+-    type: kv
+-    description: resources secret engine
+-    options:
+-      version: 2
+-
+-prometheus_port: 9090
+-prometheus_configurator_port: 5000
+diff --git a/molecule/install/files/prometheus.yml b/molecule/install/files/prometheus.yml
+deleted file mode 100644
+index 320eefc..0000000
+--- a/molecule/install/files/prometheus.yml
++++ /dev/null
+@@ -1,6 +0,0 @@
+-scrape_configs:
+-  - job_name: "resources"
+-    scrape_interval: 1s
+-    file_sd_configs:
+-      - files:
+-        - "targets/targets.json"
+diff --git a/molecule/install/helper/add_policy_to_approle.yml b/molecule/install/helper/add_policy_to_approle.yml
+deleted file mode 100644
+index 9267b93..0000000
+--- a/molecule/install/helper/add_policy_to_approle.yml
++++ /dev/null
+@@ -1,38 +0,0 @@
+-- assert:
+-    that:
+-      - (vault_url is defined) and (vault_url|length > 0)
+-      - (vault_token is defined) and (vault_token|length > 0)
+-      - (approle_name is defined) and (approle_name|length > 0)
+-      - (new_approle_token_policy is defined) and (new_approle_token_policy|length > 0)
+-    fail_msg: "Variable must be defined and not empty"
+-
+-- name: "Get token policies of '{{ approle_name }}'"
+-  uri:
+-    url: "{{ vault_url }}/v1/auth/approle/role/{{ approle_name }}/policies"
+-    validate_certs: no
+-    method: GET
+-    headers:
+-      Authorization: "Bearer {{ vault_token }}"
+-    status_code: 200
+-  register: output_approle_policies
+-  no_log: true
+-
+-- set_fact:
+-    token_policies: "{{ output_approle_policies.json.data.token_policies }}"
+-
+-- set_fact:
+-    token_policies: "{{ (token_policies + [ new_approle_token_policy ]) | unique }}"
+-
+-- name: "Write Token Policies of '{{ approle_name }}'"
+-  uri:
+-    url: "{{ vault_url }}/v1/auth/approle/role/{{ approle_name }}/policies"
+-    validate_certs: no
+-    method: POST
+-    headers:
+-      Authorization: "Bearer {{ vault_token }}"
+-    status_code: 200, 204
+-    body_format: json
+-    body:
+-      token_policies: "{{ token_policies | join(',') }}"
+-  register: output_approle_policies
+-  no_log: true
+diff --git a/molecule/install/helper/create_approle.yml b/molecule/install/helper/create_approle.yml
+deleted file mode 100644
+index ad702df..0000000
+--- a/molecule/install/helper/create_approle.yml
++++ /dev/null
+@@ -1,61 +0,0 @@
+-- assert:
+-    that:
+-      - (vault_url is defined) and (vault_url|length > 0)
+-      - (vault_token is defined) and (vault_token|length > 0)
+-      - (approle_name is defined) and (approle_name|length > 0)
+-    fail_msg: "Variable must be defined and not empty"
+-
+-- name: "Create app role '{{ approle_name }}'"
+-  uri:
+-    url: "{{ vault_url }}/v1/auth/approle/role/{{ approle_name }}"
+-    validate_certs: no
+-    method: POST
+-    headers:
+-      Authorization: "Bearer {{ vault_token }}"
+-    status_code: 200, 204
+-  no_log: false
+-
+-- name: "Set app role id to app role name '{{ approle_name }}'"
+-  uri:
+-    url: "{{ vault_url }}/v1/auth/approle/role/{{ approle_name }}/role-id"
+-    validate_certs: no
+-    method: POST
+-    headers:
+-      Authorization: "Bearer {{ vault_token }}"
+-    body_format: json
+-    body:
+-      role_id: "{{ approle_name }}"
+-    status_code: 200, 204
+-  no_log: false
+-
+-- name: "Create secret id for app role with id '{{ approle_name }}'"
+-  uri:
+-    url: "{{ vault_url }}/v1/auth/approle/role/{{ approle_name }}/secret-id"
+-    validate_certs: no
+-    method: POST
+-    headers:
+-      Authorization: "Bearer {{ vault_token }}"
+-    status_code: 200, 204
+-  register: request_secret_id
+-  no_log: false
+-
+-- set_fact:
+-    role_id: "{{ approle_name }}"
+-    secret_id: "{{ request_secret_id.json.data.secret_id }}"
+-
+-- name: "Store app role config into files"
+-  block:
+-    - name: "Ensures {{ config_store_directory }} dir exists"
+-      file:
+-        path: "{{ config_store_directory }}"
+-        state: directory
+-    - name: "Copy role id of app role '{{ approle_name }}' into file '{{ config_store_directory }}/role_id'"
+-      copy:
+-        content: "{{ role_id }}"
+-        dest: "{{ config_store_directory }}/role_id"
+-    - name: "Copy secret id of app role '{{ approle_name }}' into file '{{ config_store_directory }}/secret_id'"
+-      copy:
+-        content: "{{ secret_id }}"
+-        dest: "{{ config_store_directory }}/secret_id"
+-  when: (config_store_directory is defined) and (config_store_directory|length > 0)
+-
+diff --git a/molecule/install/helper/create_approle_auth_method.yml b/molecule/install/helper/create_approle_auth_method.yml
+deleted file mode 100644
+index 867d178..0000000
+--- a/molecule/install/helper/create_approle_auth_method.yml
++++ /dev/null
+@@ -1,19 +0,0 @@
+-- assert:
+-    that:
+-      - (vault_url is defined) and (vault_url|length > 0)
+-      - (vault_token is defined) and (vault_url|length > 0)
+-    fail_msg: "Variable must be defined and not empty"
+-
+-- name: "Create app role Auth Method '{{ vault_approle_auth_method_name }}'"
+-  uri:
+-    url: "{{ vault_url }}/v1/sys/auth/{{ vault_approle_auth_method_name }}"
+-    validate_certs: no
+-    method: POST
+-    headers:
+-      Authorization: "Bearer {{ vault_token }}"
+-    body_format: json
+-    body:
+-      type: approle
+-    status_code: 204, 400 # 400 means auth method at path exists already
+-  register: output_create_approle
+-  changed_when: output_create_approle.status == 204
+diff --git a/molecule/install/helper/create_vault_policy.yml b/molecule/install/helper/create_vault_policy.yml
+deleted file mode 100644
+index 520c718..0000000
+--- a/molecule/install/helper/create_vault_policy.yml
++++ /dev/null
+@@ -1,21 +0,0 @@
+-- assert:
+-    that:
+-      - (vault_url is defined) and (vault_url|length > 0)
+-      - (vault_token is defined) and (vault_token|length > 0)
+-      - (policy_name is defined) and (policy_name|length > 0)
+-      - (policy_content is defined) and (approle_name|length > 0)
+-    fail_msg: "Variable must be defined and not empty"
+-
+-- name: "Create policy '{{ policy_name }}'"
+-  uri:
+-    url: "{{ vault_url }}/v1/sys/policy/{{ policy_name }}"
+-    validate_certs: no
+-    method: POST
+-    headers:
+-      Authorization: "Bearer {{ vault_token }}"
+-    body_format: json
+-    body:
+-      policy: "{{ policy_content }}"
+-    status_code: 204, 400 # 400 means policy at path exists already
+-  register: output_create_policy
+-  changed_when: output_create_policy.status == 204
+diff --git a/molecule/install/helper/init_approle.yml b/molecule/install/helper/init_approle.yml
+deleted file mode 100644
+index 9c89002..0000000
+--- a/molecule/install/helper/init_approle.yml
++++ /dev/null
+@@ -1,20 +0,0 @@
+----
+-- name: Create Auth Method for Approle
+-  ansible.builtin.include_tasks: helper/create_approle_auth_method.yml
+-
+-- name: Create Approle
+-  ansible.builtin.include_tasks: helper/create_approle.yml
+-
+-- name: Create Policies
+-  ansible.builtin.include_tasks: helper/create_vault_policy.yml
+-  vars:
+-    policy_name: "{{ policy.name }}"
+-    policy_content: "{{ policy.policy }}"
+-  loop: "{{ approle_policies }}"
+-  loop_control:
+-    loop_var: policy
+-
+-- include_tasks: helper/add_policy_to_approle.yml
+-  vars:
+-    new_approle_token_policy: "{{ item.name }}"
+-  loop: "{{ approle_policies }}"
+\ No newline at end of file
+diff --git a/molecule/install/molecule.yml b/molecule/install/molecule.yml
+deleted file mode 100644
+index e8ddd39..0000000
+--- a/molecule/install/molecule.yml
++++ /dev/null
+@@ -1,22 +0,0 @@
+----
+-dependency:
+-  name: galaxy
+-driver:
+-  name: delegated
+-platforms:
+-  - name: target-host
+-    template_name: ubuntu-22-04
+-    groups: ['ssh', 'target_host']
+-  - name: consul-vault-prometheus-host
+-    template_name: ubuntu-22-04-docker
+-    groups: ['consul', 'vault', 'prometheus', 'prometheus-config']
+-provisioner:
+-  name: ansible
+-  playbooks:
+-    create: ../default/create.yml
+-    destroy: ../default/destroy.yml
+-    # use converge.sh in root directory for converge
+-    converge:
+-    cleanup: ../default/cleanup.yml
+-verifier:
+-  name: ansible
+diff --git a/molecule/install/prepare.yml b/molecule/install/prepare.yml
+deleted file mode 100644
+index f7a1109..0000000
+--- a/molecule/install/prepare.yml
++++ /dev/null
+@@ -1,193 +0,0 @@
+-- name: Start consul, vault and prometheus server
+-  hosts: consul-vault-prometheus-host
+-  become: yes
+-  gather_facts: yes
+-  vars:
+-    docker_compose_project_src: /tmp/docker-compose
+-  tasks:
+-    - name: Load default vars
+-      ansible.builtin.include_vars:
+-        file: defaults/main.yml
+-
+-    - name: Get Host Server IP
+-      ansible.builtin.set_fact:
+-        consul_server_address: "{{ hostvars[groups['consul'] | first].ansible_host }}"
+-
+-    - name: Create docker-compose folder on remote
+-      ansible.builtin.file:
+-        path: "{{ docker_compose_project_src }}/config"
+-        state: directory
+-
+-    - name: Upload docker-compose file
+-      ansible.builtin.template:
+-        src: docker-compose.yml.j2
+-        dest: "{{ docker_compose_project_src }}/docker-compose.yml"
+-
+-    - name: Upload additional files
+-      ansible.builtin.copy:
+-        src: "{{ item.src }}"
+-        dest: "{{ item.dest }}"
+-      loop:
+-        - src: prometheus.yml
+-          dest: "{{ docker_compose_project_src }}/config/prometheus.yml"
+-
+-    - name: "Start via Docker Compose"
+-      community.docker.docker_compose:
+-        state: "present"
+-        project_name: "consul-vault-prometheus"
+-        project_src: "{{ docker_compose_project_src }}"
+-#        definition: "{{ lookup('template', './docker-compose.yml.j2') | from_yaml }}"
+-      register: docker_compose
+-      retries: 5
+-      delay: 5
+-      until: docker_compose.failed == false
+-
+-    - name: Wait for ports
+-      ansible.builtin.wait_for:
+-        port: "{{ item }}"
+-        delay: 5
+-      loop:
+-        - "{{ consul_port }}"
+-        - "{{ vault_port }}"
+-        - "{{ prometheus_port }}"
+-
+-- name: Add resource data to Consul and Vault
+-  hosts: consul-vault-prometheus-host
+-  become: no
+-  gather_facts: no
+-  tasks:
+-    - name: Set target-host facts
+-      ansible.builtin.set_fact:
+-        target_host_ip: "{{ hostvars[groups['target_host'] | first].ansible_host }}"
+-        target_host_username: ansible
+-        target_host_password: password
+-
+-    ###
+-    # CONSUL:
+-    ###
+-    - name: Add target-host to consul
+-      ansible.builtin.uri:
+-        url: "http://{{ ansible_host }}:{{ consul_port }}/v1/catalog/register"
+-        method: PUT
+-        body_format: json
+-        body:
+-          ID: "{{ resource_id }}"
+-          Node: "{{ resource_name }}"
+-          Datacenter: "{{ consul_datacenter }}"
+-          Address: "{{ target_host_ip }}"
+-
+-    - name: Add RemoteAccessService to target-host's consul entry
+-      ansible.builtin.uri:
+-        url: "http://{{ ansible_host }}:{{ consul_port }}/v1/catalog/register"
+-        method: PUT
+-        body_format: json
+-        body:
+-          Node: "{{ resource_name }}"
+-          Address: "{{ target_host_ip }}"
+-          SkipNodeUpdate: true
+-          Service:
+-            ID: "{{ resource_remote_access_service.id }}"
+-            Service: "{{ resource_remote_access_service.name }}"
+-            Tags: "{{ resource_remote_access_service.tags }}"
+-
+-    ###
+-    # VAULT:
+-    ###
+-    - name: Set Vault Url as fact
+-      ansible.builtin.set_fact:
+-        vault_url: http://{{ ansible_host }}:{{ vault_port }}
+-
+-    - name: Init Vault AppRole
+-      ansible.builtin.include_tasks: helper/init_approle.yml
+-      vars:
+-        approle_name: "{{ approle.name }}"
+-        approle_policies: "{{ approle.policies }}"
+-        config_store_directory: "{{ approle.config_store_directory }}"
+-      loop: "{{ vault_approles }}"
+-      loop_control:
+-        loop_var: approle
+-
+-    - name: Add resource KV v2 Secret Engine
+-      ansible.builtin.uri:
+-        url: "{{ vault_url }}/v1/sys/mounts/{{ item.key }}"
+-        validate_certs: no
+-        method: POST
+-        headers:
+-          Authorization: "Bearer {{ vault_token }}"
+-        body_format: json
+-        body: "{{ item.value }}"
+-        status_code: 204, 400
+-      loop: "{{ vault_secret_engines | dict2items }}"
+-      register: output_create_kv_secret_engine
+-      changed_when: output_create_kv_secret_engine.status == 204
+-
+-    - name: Add secrets of resource
+-      ansible.builtin.uri:
+-        url: "{{ vault_url }}/v1/{{ vault_resources_secret_engine }}/data/{{ resource_remote_access_service.id }}/CredentialUsernamePassword"
+-        method: POST
+-        headers:
+-          Authorization: "Bearer {{ vault_token }}"
+-        body_format: json
+-        body:
+-          data:
+-            username: "{{ target_host_username }}"
+-            password: "{{ target_host_password }}"
+-
+-- name: Set environment variables
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  become: yes
+-  tasks:
+-    - name: Load default vars
+-      ansible.builtin.include_vars:
+-        file: defaults/main.yml
+-
+-    - name: Set name of Vault AppRole
+-      ansible.builtin.set_fact:
+-        approle_name: awx
+-
+-    - name: Get Host Server IP
+-      ansible.builtin.set_fact:
+-        consul_server_address: "{{ hostvars[groups['consul'] | first].ansible_host }}"
+-        vault_server_address: "{{ hostvars[groups['vault'] | first].ansible_host }}"
+-        prometheus_configurator_address: "{{ hostvars[groups['prometheus-config'] | first].ansible_host }}"
+-
+-    - name: "Create secret id for app role with id '{{ approle_name }}'"
+-      uri:
+-        url: "http://{{ vault_server_address }}:{{ vault_port }}/v1/auth/approle/role/{{ approle_name }}/secret-id"
+-        validate_certs: no
+-        method: POST
+-        headers:
+-          Authorization: "Bearer {{ vault_token }}"
+-        status_code: 200, 204
+-      register: request_secret_id
+-      no_log: false
+-
+-    - name: "Set Approle ID and Secret ID of '{{ approle_name }}' approle"
+-      ansible.builtin.set_fact:
+-        role_id: "{{ approle_name }}"
+-        secret_id: "{{ request_secret_id.json.data.secret_id }}"
+-
+-
+-    - name: Add env vars to molecule.yml file
+-      ansible.builtin.lineinfile:
+-        path: "{{ molecule_scenario_directory }}/.env"
+-        regexp: "{{ item.key }}="
+-        line: "{{ item.key }}={{ item.value }}"
+-        create: true
+-      loop:
+-        - key: "CONSUL_URL"
+-          value: "http://{{ consul_server_address }}:{{ consul_port }}"
+-        - key: "CONSUL_TOKEN"
+-          value: "{{ consul_token }}"
+-        - key: "VAULT_URL"
+-          value: "http://{{ vault_server_address }}:{{ vault_port }}"
+-        - key: VAULT_APPROLE_ROLE_ID
+-          value: "{{ role_id }}"
+-        - key: VAULT_APPROLE_SECRET_ID
+-          value: "{{ secret_id }}"
+-        - key: RESOURCE_ID
+-          value: "{{ resource_id }}"
+-        - key: PROMETHEUS_CONFIGURATOR_IP
+-          value: "{{ prometheus_configurator_address }}"
+diff --git a/molecule/install/templates/docker-compose.yml.j2 b/molecule/install/templates/docker-compose.yml.j2
+deleted file mode 100644
+index b721e86..0000000
+--- a/molecule/install/templates/docker-compose.yml.j2
++++ /dev/null
+@@ -1,46 +0,0 @@
+-version: '3'
+-
+-services:
+-  consul:
+-    image: "consul:1.14"
+-    ports:
+-     - "{{ consul_port }}:8500"
+-     - "8300:8300"
+-     - "8301:8301"
+-    environment:
+-      CONSUL_LOCAL_CONFIG: '{"datacenter": "{{ consul_datacenter }}", "domain": ".{{ consul_domain }}", "advertise_addr": "{{ consul_server_address }}", "bind_addr": "0.0.0.0", "retry_join": ["0.0.0.0"], "acl":{"enabled": true, "default_policy": "allow", "tokens":{"master": "{{ consul_token }}"}}}'
+-
+-  vault:
+-    image: "vault:1.11.3"
+-    ports:
+-      - "{{ vault_port }}:8200"
+-    environment:
+-      VAULT_DEV_ROOT_TOKEN_ID: "{{ vault_token }}"
+-
+-  prometheus:
+-    image: prom/prometheus:v2.43.0
+-    restart: unless-stopped
+-    networks:
+-      default:
+-        aliases:
+-          - prometheus
+-    ports:
+-      - "{{ prometheus_port }}:9090"
+-    volumes:
+-      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+-      - prometheus-targets:/etc/prometheus/targets/
+-
+-  monitoring-prometheus-configurator:
+-    image: fabos4ai/fabos-monitoring-prometheus-configurator:0.0.1-SNAPSHOT
+-    restart: unless-stopped
+-    networks:
+-      default:
+-        aliases:
+-          - monitoring-prometheus-configurator
+-    ports:
+-      - "{{ prometheus_configurator_port }}:5000"
+-    volumes:
+-      - prometheus-targets:/code/targets
+-
+-volumes:
+-  prometheus-targets:
+diff --git a/molecule/install/verify.yml b/molecule/install/verify.yml
+deleted file mode 100644
+index 7f1a436..0000000
+--- a/molecule/install/verify.yml
++++ /dev/null
+@@ -1,14 +0,0 @@
+----
+-- name: Verify install
+-  hosts: target_host
+-  gather_facts: no
+-  tasks:
+-    - name: Check ports available
+-      ansible.builtin.wait_for:
+-        host: "{{ ansible_host }}"
+-        port: "{{ item }}"
+-        timeout: 30
+-      loop:
+-        - "9100"
+-        - "4001"
+-        - "8500"
+\ No newline at end of file
+diff --git a/molecule/uninstall/converge.yml b/molecule/uninstall/converge.yml
+deleted file mode 100644
+index da2e433..0000000
+--- a/molecule/uninstall/converge.yml
++++ /dev/null
+@@ -1,27 +0,0 @@
+-- name: Lookup resource id
+-  hosts: localhost
+-  gather_facts: no
+-  tasks:
+-    - name: Save resource id from env var
+-      ansible.builtin.set_fact:
+-        resource_id: "{{ lookup('env', 'RESOURCE_ID') }}"
+-
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+-    - name: Delegate resource_id and hostname of prometheus-configurator
+-      ansible.builtin.set_fact:
+-        prometheus_configurator_host_name: "{{ lookup('env', 'PROMETHEUS_CONFIGURATOR_IP') }}"
+-        resource_id: "{{ resource_id }}"
+-      delegate_facts: true
+-      delegate_to: "{{ item }}"
+-      loop: "{{ groups['all'] }}"
+-
+-- name: Run uninstall playbook
+-  ansible.builtin.import_playbook: ../../uninstall.yml
+\ No newline at end of file
+diff --git a/molecule/uninstall/molecule.yml b/molecule/uninstall/molecule.yml
+deleted file mode 100644
+index e8ddd39..0000000
+--- a/molecule/uninstall/molecule.yml
++++ /dev/null
+@@ -1,22 +0,0 @@
+----
+-dependency:
+-  name: galaxy
+-driver:
+-  name: delegated
+-platforms:
+-  - name: target-host
+-    template_name: ubuntu-22-04
+-    groups: ['ssh', 'target_host']
+-  - name: consul-vault-prometheus-host
+-    template_name: ubuntu-22-04-docker
+-    groups: ['consul', 'vault', 'prometheus', 'prometheus-config']
+-provisioner:
+-  name: ansible
+-  playbooks:
+-    create: ../default/create.yml
+-    destroy: ../default/destroy.yml
+-    # use converge.sh in root directory for converge
+-    converge:
+-    cleanup: ../default/cleanup.yml
+-verifier:
+-  name: ansible
+diff --git a/molecule/uninstall/prepare.yml b/molecule/uninstall/prepare.yml
+deleted file mode 100644
+index 538a033..0000000
+--- a/molecule/uninstall/prepare.yml
++++ /dev/null
+@@ -1,27 +0,0 @@
+-- name: Do prepare of 'install' scenario
+-  ansible.builtin.import_playbook: ../install/prepare.yml
+-
+-- name: Load env vars file from 'install' prepare
+-  hosts: localhost
+-  gather_facts: no
+-  become: no
+-  tasks:
+-    - name: Load vars from .env file
+-      ansible.builtin.set_fact:
+-        dot_env_file: "{{ lookup('file', '.env').split('\n') }}"
+-
+-    - name: Save content of .env to facts
+-      ansible.builtin.set_fact:
+-        resource_id: "{{ dot_env_file | select('match', '^RESOURCE_ID.*$') | first | split('=') | last }}"
+-        prometheus_configurator_ip: "{{ dot_env_file | select('match', '^PROMETHEUS_CONFIGURATOR_IP.*$') | first | split('=') | last }}"
+-
+-- name: Do converge of 'install' scenario
+-  hosts: localhost
+-  gather_facts: no
+-  become: no
+-  tasks:
+-    - name: Run converge skript
+-      ansible.builtin.shell: export $(cat ./molecule/uninstall/.env | xargs) && ansible-playbook -e "resource_id={{ resource_id }}" -e "prometheus_configurator_host_name={{prometheus_configurator_ip}}" install.yml
+-      args:
+-        chdir: ../../
+-        executable: /bin/bash
+\ No newline at end of file
+diff --git a/molecule/uninstall/verify.yml b/molecule/uninstall/verify.yml
+deleted file mode 100644
+index 0c5d6b4..0000000
+--- a/molecule/uninstall/verify.yml
++++ /dev/null
+@@ -1,15 +0,0 @@
+----
+-- name: Verify uninstall
+-  hosts: target_host
+-  gather_facts: no
+-  tasks:
+-    - name: Check ports unavailable
+-      ansible.builtin.wait_for:
+-        host: "{{ ansible_host }}"
+-        port: "{{ item }}"
+-        timeout: 30
+-        state: absent
+-      loop:
+-        - "9100"
+-        - "4001"
+-        - "8500"
+\ No newline at end of file
+diff --git a/requirements.yml b/requirements.yml
+deleted file mode 100644
+index 6c5da9d..0000000
+--- a/requirements.yml
++++ /dev/null
+@@ -1,13 +0,0 @@
+----
+-collections:
+-- name: community.hashi_vault
+-
+-roles:
+-- src: "git+https://github.com/eclipse-slm/slm-ansible-role-inventory-helper"
+-  scm: git
+-  version: 1.0.1
+-  name: inventory_helper
+-- src: "git+https://github.com/eclipse-slm/slm-ansible-role-node-exporter"
+-  scm: git
+-  version: main
+-  name: node_exporter
+\ No newline at end of file
+diff --git a/roles/prometheus/.yamllint b/roles/prometheus/.yamllint
+deleted file mode 100644
+index 8827676..0000000
+--- a/roles/prometheus/.yamllint
++++ /dev/null
+@@ -1,33 +0,0 @@
+----
+-# Based on ansible-lint config
+-extends: default
+-
+-rules:
+-  braces:
+-    max-spaces-inside: 1
+-    level: error
+-  brackets:
+-    max-spaces-inside: 1
+-    level: error
+-  colons:
+-    max-spaces-after: -1
+-    level: error
+-  commas:
+-    max-spaces-after: -1
+-    level: error
+-  comments: disable
+-  comments-indentation: disable
+-  document-start: disable
+-  empty-lines:
+-    max: 3
+-    level: error
+-  hyphens:
+-    level: error
+-  indentation: disable
+-  key-duplicates: enable
+-  line-length: disable
+-  new-line-at-end-of-file: disable
+-  new-lines:
+-    type: unix
+-  trailing-spaces: disable
+-  truthy: disable
+diff --git a/roles/prometheus/README.md b/roles/prometheus/README.md
+deleted file mode 100644
+index 225dd44..0000000
+--- a/roles/prometheus/README.md
++++ /dev/null
+@@ -1,38 +0,0 @@
+-Role Name
+-=========
+-
+-A brief description of the role goes here.
+-
+-Requirements
+-------------
+-
+-Any pre-requisites that may not be covered by Ansible itself or the role should be mentioned here. For instance, if the role uses the EC2 module, it may be a good idea to mention in this section that the boto package is required.
+-
+-Role Variables
+---------------
+-
+-A description of the settable variables for this role should go here, including any variables that are in defaults/main.yml, vars/main.yml, and any variables that can/should be set via parameters to the role. Any variables that are read from other roles and/or the global scope (ie. hostvars, group vars, etc.) should be mentioned here as well.
+-
+-Dependencies
+-------------
+-
+-A list of other roles hosted on Galaxy should go here, plus any details in regards to parameters that may need to be set for other roles, or variables that are used from other roles.
+-
+-Example Playbook
+-----------------
+-
+-Including an example of how to use your role (for instance, with variables passed in as parameters) is always nice for users too:
+-
+-    - hosts: servers
+-      roles:
+-         - { role: username.rolename, x: 42 }
+-
+-License
+--------
+-
+-BSD
+-
+-Author Information
+-------------------
+-
+-An optional section for the role authors to include contact information, or a website (HTML is not allowed).
+diff --git a/roles/prometheus/defaults/main.yml b/roles/prometheus/defaults/main.yml
+deleted file mode 100644
+index 74cf413..0000000
+--- a/roles/prometheus/defaults/main.yml
++++ /dev/null
+@@ -1,4 +0,0 @@
+----
+-# defaults file for prometheus
+-prometheus_configurator_host_name: monitoring-prometheus-configurator
+-prometheus_configurator_port: 5000
+diff --git a/roles/prometheus/meta/main.yml b/roles/prometheus/meta/main.yml
+deleted file mode 100644
+index c572acc..0000000
+--- a/roles/prometheus/meta/main.yml
++++ /dev/null
+@@ -1,52 +0,0 @@
+-galaxy_info:
+-  author: your name
+-  description: your role description
+-  company: your company (optional)
+-
+-  # If the issue tracker for your role is not on github, uncomment the
+-  # next line and provide a value
+-  # issue_tracker_url: http://example.com/issue/tracker
+-
+-  # Choose a valid license ID from https://spdx.org - some suggested licenses:
+-  # - BSD-3-Clause (default)
+-  # - MIT
+-  # - GPL-2.0-or-later
+-  # - GPL-3.0-only
+-  # - Apache-2.0
+-  # - CC-BY-4.0
+-  license: license (GPL-2.0-or-later, MIT, etc)
+-
+-  min_ansible_version: 2.1
+-
+-  # If this a Container Enabled role, provide the minimum Ansible Container version.
+-  # min_ansible_container_version:
+-
+-  #
+-  # Provide a list of supported platforms, and for each platform a list of versions.
+-  # If you don't wish to enumerate all versions for a particular platform, use 'all'.
+-  # To view available platforms and versions (or releases), visit:
+-  # https://galaxy.ansible.com/api/v1/platforms/
+-  #
+-  # platforms:
+-  # - name: Fedora
+-  #   versions:
+-  #   - all
+-  #   - 25
+-  # - name: SomePlatform
+-  #   versions:
+-  #   - all
+-  #   - 1.0
+-  #   - 7
+-  #   - 99.99
+-
+-  galaxy_tags: []
+-    # List tags for your role here, one per line. A tag is a keyword that describes
+-    # and categorizes the role. Users find roles by searching for tags. Be sure to
+-    # remove the '[]' above, if you add tags to this list.
+-    #
+-    # NOTE: A tag is limited to a single word comprised of alphanumeric characters.
+-    #       Maximum 20 tags per role.
+-
+-dependencies: []
+-  # List your role dependencies here, one per line. Be sure to remove the '[]' above,
+-  # if you add dependencies to this list.
+diff --git a/roles/prometheus/molecule/default/INSTALL.rst b/roles/prometheus/molecule/default/INSTALL.rst
+deleted file mode 100644
+index 1b38d09..0000000
+--- a/roles/prometheus/molecule/default/INSTALL.rst
++++ /dev/null
+@@ -1,15 +0,0 @@
+-***********************************
+-Delegated driver installation guide
+-***********************************
+-
+-Requirements
+-============
+-
+-This driver is delegated to the developer.  Up to the developer to implement
+-requirements.
+-
+-Install
+-=======
+-
+-This driver is delegated to the developer.  Up to the developer to implement
+-requirements.
+diff --git a/roles/prometheus/molecule/default/converge.yml b/roles/prometheus/molecule/default/converge.yml
+deleted file mode 100644
+index 7d05cbc..0000000
+--- a/roles/prometheus/molecule/default/converge.yml
++++ /dev/null
+@@ -1,8 +0,0 @@
+----
+-- name: Converge
+-  hosts: all
+-  gather_facts: false
+-  tasks:
+-    - name: "Include prometheus"
+-      ansible.builtin.include_role:
+-        name: "prometheus"
+diff --git a/roles/prometheus/molecule/default/create.yml b/roles/prometheus/molecule/default/create.yml
+deleted file mode 100644
+index 09489e3..0000000
+--- a/roles/prometheus/molecule/default/create.yml
++++ /dev/null
+@@ -1,35 +0,0 @@
+----
+-- name: Create
+-  hosts: localhost
+-  connection: local
+-  gather_facts: false
+-  no_log: "{{ molecule_no_log }}"
+-  tasks:
+-
+-    # TODO: Developer must implement and populate 'server' variable
+-
+-    - when: server.changed | default(false) | bool
+-      block:
+-        - name: Populate instance config dict
+-          ansible.builtin.set_fact:
+-            instance_conf_dict: {
+-              'instance': "{{ }}",
+-              'address': "{{ }}",
+-              'user': "{{ }}",
+-              'port': "{{ }}",
+-              'identity_file': "{{ }}", }
+-          with_items: "{{ server.results }}"
+-          register: instance_config_dict
+-
+-        - name: Convert instance config dict to a list
+-          ansible.builtin.set_fact:
+-            instance_conf: "{{ instance_config_dict.results | map(attribute='ansible_facts.instance_conf_dict') | list }}"
+-
+-        - name: Dump instance config
+-          ansible.builtin.copy:
+-            content: |
+-              # Molecule managed
+-
+-              {{ instance_conf | to_json | from_json | to_yaml }}
+-            dest: "{{ molecule_instance_config }}"
+-            mode: 0600
+diff --git a/roles/prometheus/molecule/default/destroy.yml b/roles/prometheus/molecule/default/destroy.yml
+deleted file mode 100644
+index dd6e220..0000000
+--- a/roles/prometheus/molecule/default/destroy.yml
++++ /dev/null
+@@ -1,24 +0,0 @@
+----
+-- name: Destroy
+-  hosts: localhost
+-  connection: local
+-  gather_facts: false
+-  no_log: "{{ molecule_no_log }}"
+-  tasks:
+-    # Developer must implement.
+-
+-    # Mandatory configuration for Molecule to function.
+-
+-    - name: Populate instance config
+-      ansible.builtin.set_fact:
+-        instance_conf: {}
+-
+-    - name: Dump instance config
+-      ansible.builtin.copy:
+-        content: |
+-          # Molecule managed
+-
+-          {{ instance_conf | to_json | from_json | to_yaml }}
+-        dest: "{{ molecule_instance_config }}"
+-        mode: 0600
+-      when: server.changed | default(false) | bool
+diff --git a/roles/prometheus/molecule/default/molecule.yml b/roles/prometheus/molecule/default/molecule.yml
+deleted file mode 100644
+index 74c8557..0000000
+--- a/roles/prometheus/molecule/default/molecule.yml
++++ /dev/null
+@@ -1,11 +0,0 @@
+----
+-dependency:
+-  name: galaxy
+-driver:
+-  name: delegated
+-platforms:
+-  - name: instance
+-provisioner:
+-  name: ansible
+-verifier:
+-  name: ansible
+diff --git a/roles/prometheus/molecule/default/verify.yml b/roles/prometheus/molecule/default/verify.yml
+deleted file mode 100644
+index e707420..0000000
+--- a/roles/prometheus/molecule/default/verify.yml
++++ /dev/null
+@@ -1,10 +0,0 @@
+----
+-# This is an example playbook to execute Ansible tests.
+-
+-- name: Verify
+-  hosts: all
+-  gather_facts: false
+-  tasks:
+-  - name: Example assertion
+-    ansible.builtin.assert:
+-      that: true
+diff --git a/roles/prometheus/tasks/add_target.yml b/roles/prometheus/tasks/add_target.yml
+deleted file mode 100644
+index eec93c1..0000000
+--- a/roles/prometheus/tasks/add_target.yml
++++ /dev/null
+@@ -1,36 +0,0 @@
+----
+-- name: Assert Input params
+-  ansible.builtin.assert:
+-    that:
+-      - resource_id is defined and resource_id | length > 0
+-      - _node_exporter_port is defined
+-      - _consul_url is defined
+-      - _consul_token is defined
+-
+-- name: Get consul node
+-  ansible.builtin.uri:
+-    url: "{{ _consul_url }}/v1/catalog/nodes?filter=ID==\"{{ resource_id }}\""
+-    method: GET
+-    headers:
+-      Authorization: "Bearer {{ _consul_token }}"
+-  register: consul_node
+-
+-- name: Add service to consul node
+-  ansible.builtin.uri:
+-    url: "{{ _consul_url }}/v1/catalog/register"
+-    method: PUT
+-    headers:
+-      Authorization: "Bearer {{ _consul_token }}"
+-    body_format: json
+-    body:
+-      ID: "{{ resource_id }}"
+-      Node: "{{ consul_node['json'][0]['Node'] }}"
+-      Address: "{{ consul_node['json'][0]['Address'] }}"
+-      SkipNodeUpdate: true
+-      Service:
+-        Service: "node_exporter"
+-        Port: "{{ _node_exporter_port }}"
+-        Tags:
+-          - "prometheus"
+-        Meta:
+-          resource_id: "{{ resource_id }}"
+diff --git a/roles/prometheus/tasks/main.yml b/roles/prometheus/tasks/main.yml
+deleted file mode 100644
+index 037948b..0000000
+--- a/roles/prometheus/tasks/main.yml
++++ /dev/null
+@@ -1,2 +0,0 @@
+----
+-# tasks file for prometheus
+diff --git a/roles/prometheus/tasks/remove_target.yml b/roles/prometheus/tasks/remove_target.yml
+deleted file mode 100644
+index ef165f7..0000000
+--- a/roles/prometheus/tasks/remove_target.yml
++++ /dev/null
+@@ -1,17 +0,0 @@
+----
+-- name: Assert Input params
+-  ansible.builtin.assert:
+-    that:
+-      - resource_id is defined and resource_id | length > 0
+-
+-- name: Remove service from consul node
+-  ansible.builtin.uri:
+-    url: "{{ _consul_url }}/v1/catalog/deregister"
+-    method: PUT
+-    body_format: json
+-    body:
+-      NODE: "{{ resource_id }}"
+-      ServiceID: "node_exporter"
+-
+-    headers:
+-      Authorization: "Bearer {{ _consul_token }}"
+\ No newline at end of file
+diff --git a/roles/requirements.yml b/roles/requirements.yml
+index 45adbd1..ab4d32a 100644
+--- a/roles/requirements.yml
++++ b/roles/requirements.yml
+@@ -4,11 +4,3 @@ roles:
+     scm: git
+     version: 1.0.0
+     name: node_exporter
+-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-basyx-server"
+-    scm: git
+-    version: 1.0.0
+-    name: basyx_server
+-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-consul"
+-    scm: git
+-    version: 1.0.0
+-    name: consul
+\ No newline at end of file
+diff --git a/uninstall.yml b/uninstall.yml
+index 05b7269..7583f23 100644
+--- a/uninstall.yml
++++ b/uninstall.yml
+@@ -1,40 +1,12 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+-    - name:
+-      set_fact:
+-        consul_url: "{{ lookup('env', 'CONSUL_URL') }}"
+-        consul_token: "{{ lookup('env', 'CONSUL_TOKEN') }}"
+-        slm_consul_node_name: "SLM"
+-
+-- name: "Uninstall - FabOS Device"
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++# Resource Management removes the Prometheus target of the resource
++- name: "Uninstall node_exporter"
++  hosts: ssh
++  gather_facts: true
++  become: true
+   vars:
+     state: absent
+   tasks:
+-    - ansible.builtin.include_role:
++    - name: "Uninstall node_exporter"
++      ansible.builtin.include_role:
+         name: "node_exporter"
+-
+-- name: "Remove host from Prometheus targets"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  become: no
+-  vars:
+-    ansible_connection: local
+-  tasks:
+-    - ansible.builtin.include_role:
+-        name: "prometheus"
+-        tasks_from: remove_target.yml
+-      vars:
+-        _consul_url: "{{ consul_url }}"
+-        _consul_token: "{{ consul_token }}"
+\ No newline at end of file
+-- 
+2.43.0
+

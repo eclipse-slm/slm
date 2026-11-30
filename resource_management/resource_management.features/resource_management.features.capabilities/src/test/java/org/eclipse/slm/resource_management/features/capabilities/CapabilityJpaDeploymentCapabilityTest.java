@@ -1,12 +1,16 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
+import org.eclipse.slm.ansible_service.api.model.VaultSecretRef;
 import org.eclipse.slm.common.model.DeploymentType;
+import org.eclipse.slm.resource_management.common.actions.ActionParameter;
+import org.eclipse.slm.resource_management.common.actions.ActionParameterType;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityType;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.Action;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
 import org.junit.jupiter.api.*;
 import org.slf4j.Logger;
@@ -72,12 +76,12 @@ public class CapabilityJpaDeploymentCapabilityTest {
                     DeploymentType.DOCKER_COMPOSE
             ));
 
-            // Set AWX Capability Actions
+            // Set capability actions
 
             HashMap<ActionType, Action> capabilityActions = new HashMap();
             capabilityActions.put(
                     ActionType.INSTALL,
-                    new AwxAction("awxRepo", "awxBranch", "playbook")
+                    new AnsibleAction("repo", "ref", "playbook")
             );
 
             dc.setActions(capabilityActions);
@@ -169,27 +173,26 @@ public class CapabilityJpaDeploymentCapabilityTest {
 
     @Test
     @Order(80)
-    void testUsernamePasswordGetNotPersisted() {
-        //Add Username/Password to all actions of DC:
+    void ansibleActionFieldsArePersisted() {
         dockerDeploymentCapability.getActions().forEach((k,v) -> {
-            AwxAction awxCapabilityAction = (AwxAction) v;
-            awxCapabilityAction.setUsername("username");
-            awxCapabilityAction.setPassword("password");
+            AnsibleAction ansibleAction = (AnsibleAction) v;
+            ansibleAction.setImage("ghcr.io/eclipse-slm/ansible-runner:1.0.0");
+            ansibleAction.setSecretRefs(List.of(new NamedSecretRef("registry", "kv", "registries/docker")));
+            ansibleAction.setRepoCredentialRef(new VaultSecretRef("kv", "git/slm"));
+            ansibleAction.setTimeoutMinutes(30);
+            ansibleAction.setParameter(List.of(new ActionParameter(ActionParameterType.text, "Name", "Name of x", "name")));
         });
 
         capabilityJpaRepository.save(dockerDeploymentCapability);
 
-        //Get all capabilities from DB
-        List<Capability> persistedCapabilities = capabilityJpaRepository.findAll();
+        Capability persistedCapability = capabilityJpaRepository.findById(dockerDeploymentCapability.getId()).get();
 
-        //Check persisted DC has correct properties:
-        Capability persistedCapability = persistedCapabilities.stream().filter(c -> c.getName().equals(dockerDeploymentCapability.getName())).findFirst().get();
-
-        //Assert all actions have empty username/password:
+        assertEquals(dockerDeploymentCapability.getActions(), persistedCapability.getActions());
         persistedCapability.getActions().forEach((k,v) -> {
-            AwxAction awxCapabilityAction = (AwxAction) v;
-            assertEquals("", awxCapabilityAction.getUsername());
-            assertEquals("", awxCapabilityAction.getPassword());
+            AnsibleAction ansibleAction = (AnsibleAction) v;
+            AnsibleAction expected = (AnsibleAction) dockerDeploymentCapability.getActions().get(k);
+            assertEquals(expected.toDto(), ansibleAction.toDto());
+            assertEquals(expected.getParameter(), ansibleAction.getParameter());
         });
     }
 

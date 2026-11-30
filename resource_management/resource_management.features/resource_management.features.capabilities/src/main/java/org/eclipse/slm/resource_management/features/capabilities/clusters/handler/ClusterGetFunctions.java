@@ -1,8 +1,5 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.awx.client.observer.AwxJobExecutor;
-import org.eclipse.slm.awx.client.observer.AwxJobObserverInitializer;
-
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
 import org.eclipse.slm.common.vault.client.exceptions.VaultRuntimeException;
@@ -25,22 +22,18 @@ public class ClusterGetFunctions extends AbstractClusterFunctions {
 
     public ClusterGetFunctions(
             NotificationMessageSender notificationMessageSender,
-            AwxJobExecutor awxJobExecutor,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
             MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
             ResourceJpaRepository resourceJpaRepository,
             AccessControlService accessControlService,
-            AwxJobObserverInitializer awxJobObserverInitializer,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager) {
         super(
                 notificationMessageSender,
-                awxJobExecutor,
                 multiTenantKeycloakRegistration,
                 multiHostCapabilityServicePersistence,
                 resourceJpaRepository,
                 accessControlService,
-                awxJobObserverInitializer,
                 vaultClientFactory,
                 remoteAccessManager);
     }

@@ -27,11 +27,6 @@ aas:
     host: submodel-registry
     port: 8083
 
-### AWX
-awx:
-  host: awx
-  port: 8013
-
 ### Consul
 consul:
   service:

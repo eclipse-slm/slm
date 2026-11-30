@@ -20,10 +20,10 @@ const base = (over: Partial<CapabilityFormData> = {}): CapabilityFormData => ({
   ...newCapabilityFormData(), name: 'Docker', types: ['SETUP', 'DEPLOY'],
   supportedDeploymentTypes: ['DOCKER_CONTAINER'],
   actions: {
-    INSTALL:   { awxRepo: 'https://r', awxBranch: 'main', playbook: 'install.yml' },
-    UNINSTALL: { awxRepo: 'https://r', awxBranch: 'main', playbook: 'uninstall.yml' },
-    DEPLOY:    { awxRepo: 'https://r', awxBranch: 'main', playbook: 'deploy.yml' },
-    UNDEPLOY:  { awxRepo: 'https://r', awxBranch: 'main', playbook: 'undeploy.yml' },
+    INSTALL:   { repo: 'https://r', ref: 'main', playbook: 'install.yml' },
+    UNINSTALL: { repo: 'https://r', ref: 'main', playbook: 'uninstall.yml' },
+    DEPLOY:    { repo: 'https://r', ref: 'main', playbook: 'deploy.yml' },
+    UNDEPLOY:  { repo: 'https://r', ref: 'main', playbook: 'undeploy.yml' },
   }, ...over })
 
 describe('capabilityForm', () => {
@@ -71,8 +71,8 @@ describe('capabilityForm', () => {
     expect(body).toMatchObject({ id: 'id-1', capabilityClass: 'DeploymentCapability', name: 'Docker',
       logo: 'mdi-docker', type: ['SETUP', 'DEPLOY'], supportedDeploymentTypes: ['DOCKER_CONTAINER'] })
     expect(Object.keys(body.actions)).toEqual(['INSTALL', 'UNINSTALL', 'DEPLOY', 'UNDEPLOY'])
-    expect(body.actions.INSTALL).toEqual({ actionClass: 'AwxAction', actionType: 'INSTALL', awxRepo: 'https://r',
-      awxBranch: 'main', playbook: 'install.yml', connectionTypes: ['ssh'], skipable: false, configParameters: [] })
+    expect(body.actions.INSTALL).toEqual({ actionClass: 'AnsibleAction', actionType: 'INSTALL', repo: 'https://r',
+      ref: 'main', playbook: 'install.yml', connectionTypes: ['ssh'], skipable: false, configParameters: [] })
   })
   test('buildCapabilityRequest: omits id when undefined', () => {
     expect(buildCapabilityRequest(base(), undefined)).not.toHaveProperty('id')
@@ -93,19 +93,19 @@ describe('capabilityForm', () => {
     expect(body).not.toHaveProperty('supportedDeploymentTypes')
   })
   test('buildCapabilityRequest trims action fields', () => {
-    const f = base(); f.actions.INSTALL = { awxRepo: ' https://r ', awxBranch: ' dev ', playbook: ' i.yml ' }
+    const f = base(); f.actions.INSTALL = { repo: ' https://r ', ref: ' dev ', playbook: ' i.yml ' }
     expect((buildCapabilityRequest(f, 'x') as any).actions.INSTALL)
-      .toMatchObject({ awxRepo: 'https://r', awxBranch: 'dev', playbook: 'i.yml' })
+      .toMatchObject({ repo: 'https://r', ref: 'dev', playbook: 'i.yml' })
   })
   test('prefillUntouchedActions fills only untouched cards', () => {
     const out = prefillUntouchedActions({
-      INSTALL:   { awxRepo: 'https://r', awxBranch: 'v1', playbook: 'install.yml' },
+      INSTALL:   { repo: 'https://r', ref: 'v1', playbook: 'install.yml' },
       UNINSTALL: newActionFormData('UNINSTALL'),
-      DEPLOY:    { awxRepo: '', awxBranch: 'main', playbook: 'deploy.yml' },
+      DEPLOY:    { repo: '', ref: 'main', playbook: 'deploy.yml' },
     }, 'INSTALL')
-    expect(out.UNINSTALL).toEqual({ awxRepo: 'https://r', awxBranch: 'v1', playbook: 'uninstall.yml' })
-    expect(out.DEPLOY).toEqual({ awxRepo: 'https://r', awxBranch: 'v1', playbook: 'deploy.yml' })
-    expect(out.INSTALL!.awxBranch).toBe('v1')
+    expect(out.UNINSTALL).toEqual({ repo: 'https://r', ref: 'v1', playbook: 'uninstall.yml' })
+    expect(out.DEPLOY).toEqual({ repo: 'https://r', ref: 'v1', playbook: 'deploy.yml' })
+    expect(out.INSTALL!.ref).toBe('v1')
   })
 })
 
@@ -122,24 +122,24 @@ describe('cloneActions', () => {
 
 describe('capabilityToFormData', () => {
   const repo = 'https://github.com/eclipse-slm/slm-dc-docker'
-  const awx = (playbook: string) => ({ actionClass: 'AwxAction', awxRepo: repo, awxBranch: '1.0.3', playbook })
+  const action = (playbook: string) => ({ actionClass: 'AnsibleAction', repo: repo, ref: '1.0.3', playbook })
 
   test('maps a deployment capability and drops unsupported actions', () => {
     expect(capabilityToFormData({
       capabilityClass: 'DeploymentCapability', name: 'Docker', logo: 'mdi-docker', type: ['SETUP', 'DEPLOY'],
       supportedDeploymentTypes: ['DOCKER_CONTAINER', 'DOCKER_COMPOSE'],
       actions: {
-        INSTALL: awx('install.yml'), UNINSTALL: awx('uninstall.yml'),
-        DEPLOY: awx('deploy.yml'), UNDEPLOY: awx('undeploy.yml'), UPDATE: awx('deploy.yml'),
+        INSTALL: action('install.yml'), UNINSTALL: action('uninstall.yml'),
+        DEPLOY: action('deploy.yml'), UNDEPLOY: action('undeploy.yml'), UPDATE: action('deploy.yml'),
       },
     })).toEqual({
       name: 'Docker', logo: 'mdi-docker', capabilityClass: 'DeploymentCapability',
       supportedDeploymentTypes: ['DOCKER_CONTAINER', 'DOCKER_COMPOSE'], types: ['SETUP', 'DEPLOY'],
       actions: {
-        INSTALL:   { awxRepo: repo, awxBranch: '1.0.3', playbook: 'install.yml' },
-        UNINSTALL: { awxRepo: repo, awxBranch: '1.0.3', playbook: 'uninstall.yml' },
-        DEPLOY:    { awxRepo: repo, awxBranch: '1.0.3', playbook: 'deploy.yml' },
-        UNDEPLOY:  { awxRepo: repo, awxBranch: '1.0.3', playbook: 'undeploy.yml' },
+        INSTALL:   { repo: repo, ref: '1.0.3', playbook: 'install.yml' },
+        UNINSTALL: { repo: repo, ref: '1.0.3', playbook: 'uninstall.yml' },
+        DEPLOY:    { repo: repo, ref: '1.0.3', playbook: 'deploy.yml' },
+        UNDEPLOY:  { repo: repo, ref: '1.0.3', playbook: 'undeploy.yml' },
       },
     })
   })
@@ -157,7 +157,7 @@ describe('capabilityToFormData', () => {
     expect(f.types).toEqual(['DEPLOY'])
     expect(f.name).toBe('')
     expect(f.logo).toBe('')
-    expect(f.actions.DEPLOY).toEqual({ awxRepo: '', awxBranch: 'main', playbook: 'd.yml' })
+    expect(f.actions.DEPLOY).toEqual({ repo: '', ref: 'main', playbook: 'd.yml' })
   })
 
   test('defaults unknown class to DeploymentCapability', () => {
