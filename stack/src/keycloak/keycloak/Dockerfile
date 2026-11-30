@@ -1,4 +1,4 @@
-FROM quay.io/keycloak/keycloak:26.4.0
+FROM quay.io/keycloak/keycloak:26.8.2
 
 ENV KC_DB_HOST=keycloak-database \
     KC_DB_URL_HOST=keycloak-database \

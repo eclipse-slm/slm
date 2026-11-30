@@ -8,6 +8,7 @@ import org.eclipse.slm.resource_management.common.exceptions.ResourceRuntimeExce
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface ResourcesManager {
@@ -41,4 +42,10 @@ public interface ResourcesManager {
 
     void updateResource(UUID resourceId, ResourceUpdateRequest updateResourceRequest, UserContext userContext)
             throws ResourceNotFoundException, ResourceRuntimeException;
+
+    /**
+     * Unfiltered lookup for service-to-service callers (e.g. notification_service) that need to resolve a
+     * resource's owner groups without holding a user's own access rights to that resource.
+     */
+    Set<String> getOwnerGroupsOfResource(UUID resourceId);
 }
