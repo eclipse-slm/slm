@@ -19,6 +19,15 @@ public interface JobContainerLauncher {
 
     void ensureImage(String image);
 
+    /**
+     * @return whether the image is available locally; {@code false} only if it is definitely missing
+     * @throws RuntimeException if this cannot be determined (e.g. the engine is unreachable)
+     */
+    boolean isImagePresent(String image);
+
+    /** Pulls the image unconditionally (blocking, up to 15 minutes); a missing tag means {@code latest}. */
+    void pullImage(String image);
+
     JobHandle start(UUID jobId, WorkspaceBundle bundle, ContainerSpec spec, JobListener listener);
 
     /**

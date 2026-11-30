@@ -1,6 +1,7 @@
 package org.eclipse.slm.ansible_service.service.app.jobs;
 
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
+import org.eclipse.slm.ansible_service.service.app.admin.AdminRestController;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * this controller: the interface {@code AnsibleJobsRestApi} keeps its typed {@code ResponseEntity<AnsibleJobDTO>}
  * return types, so the Feign client is unaffected (it decodes error responses by status, not by body type).
  */
-@RestControllerAdvice(assignableTypes = JobRestController.class)
+@RestControllerAdvice(assignableTypes = {JobRestController.class, AdminRestController.class})
 public class JobRestExceptionHandler {
 
     /** Additional property of the problem detail of a rejected job and of every 400 response. */

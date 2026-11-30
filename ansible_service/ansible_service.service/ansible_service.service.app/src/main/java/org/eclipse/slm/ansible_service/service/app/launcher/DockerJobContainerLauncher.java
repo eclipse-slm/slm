@@ -90,19 +90,35 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         try {
             this.inspectImage(image);
         } catch (NotFoundException e) {
-            try {
-                var pull = this.docker.pullImageCmd(image);
-                if (!hasTagOrDigest(image)) {
-                    pull = pull.withTag("latest");
-                }
-                var pulled = pull.exec(new PullImageResultCallback()).awaitCompletion(15, TimeUnit.MINUTES);
-                if (!pulled) {
-                    throw new IllegalStateException("Timed out pulling " + image);
-                }
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Interrupted while pulling " + image, ie);
+            this.pullImage(image);
+        }
+    }
+
+    @Override
+    public boolean isImagePresent(String image) {
+        try {
+            this.inspectImage(image);
+            return true;
+        } catch (NotFoundException e) {
+            return false;
+        }
+    }
+
+    /** {@inheritDoc} A missing tag defaults to {@code :latest} (see {@link #ensureImage}). */
+    @Override
+    public void pullImage(String image) {
+        try {
+            var pull = this.docker.pullImageCmd(image);
+            if (!hasTagOrDigest(image)) {
+                pull = pull.withTag("latest");
             }
+            var pulled = pull.exec(new PullImageResultCallback()).awaitCompletion(15, TimeUnit.MINUTES);
+            if (!pulled) {
+                throw new IllegalStateException("Timed out pulling " + image);
+            }
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while pulling " + image, ie);
         }
     }
 
