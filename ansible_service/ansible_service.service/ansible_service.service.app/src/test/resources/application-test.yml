@@ -1,0 +1,21 @@
+spring:
+  config:
+    import: "optional:consul:"
+  cloud:
+    consul:
+      enabled: false
+      config:
+        enabled: false
+      discovery:
+        enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        type:
+          preferred_uuid_jdbc_type: CHAR
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false

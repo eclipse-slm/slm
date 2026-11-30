@@ -5,6 +5,10 @@ permalink: /docs/usage/resource-management/clusters
 # Clusters
 The Service Lifecycle Management enables the [installation of new clusters](#install-new-clusters) and the integration of [existing clusters (managed clusters)](#add-managed-clusters). To deploy a service offering into a cluster, the corresponding deployment capability must have the deployment type of the service offering defined in the property `supportedDeploymentTypes`(see section [Deployment Capabilites](/docs/usage/resource-management/capabilities#deployment-capabilities) for details).
 
+::: warning Status of the official cluster playbooks
+The cluster capabilities (Docker Swarm, K3s, K8s) are not part of the default import (`init/capabilities.json`), and their playbooks (`slm-dc-k3s`, `slm-dc-docker-swarm`, `slm-dc-k8s`) have **not** been migrated to the contract of the [Ansible Service](/docs/development/playbook-migration) yet. Cluster support itself is implemented: see [How clusters are executed](#how-clusters-are-executed). Examples below show the structure of a capability definition.
+:::
+
 ## Install new clusters
 A corresponding cluster deployment capability must be available to allow the installation of a new cluster. That deployment capability must have an `INSTALL` action and a definition for `clusterMemberTypes`.
 <br><br>
@@ -15,10 +19,11 @@ Example from the [official K8S deployment capability](https://github.com/eclipse
     "actions": {
         ...
         "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/eclipse-slm/slm-dc-k8s",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "INSTALL",
+        "repo": "https://github.com/eclipse-slm/slm-dc-k8s",
+        "ref": "main",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-<<capability>>:<<slm-version>>",
         "playbook": "install.yml",
         ...
     },
@@ -81,10 +86,11 @@ Example from the [official K8S deployment capability](https://github.com/eclipse
     "actions": {
         ...
         "INSTALL": {
-            "capabilityActionClass": "AwxCapabilityAction",
-            "capabilityActionType": "INSTALL",
-            "awxRepo": "https://github.com/eclipse-slm/slm-dc-k8s",
-            "awxBranch": "main",
+            "actionClass": "AnsibleAction",
+            "actionType": "INSTALL",
+            "repo": "https://github.com/eclipse-slm/slm-dc-k8s",
+            "ref": "main",
+            "image": "ghcr.io/eclipse-slm/ansible-ee-<<capability>>:<<slm-version>>",
             "playbook": "install.yml",
             "skipable": true,
             "configParameters": [
@@ -135,3 +141,11 @@ Example:
 
 * Your Kubernetes cluster will be shown in the `Resources` overview.
   ![cluster-add-existing-5](/img/figures/use/cluster-add-existing-5.png)
+
+
+## How clusters are executed
+Cluster actions (create, scale, delete) run as jobs of the [Ansible Service](/docs/getting-started/architecture#configuration-manager) with several target hosts:
+* The inventory contains the members of the cluster. Each host is in the groups of its connection type (`ssh`, ...) and of its member type (`k8s_master`, `k3s_agent`, ...).
+* For jobs with additional resources (scale up / scale down) the host of the primary resource is in the group `slm_primary` and the additional resources are in the group `slm_additional`.
+* The playbook returns the kubeconfig of a new Kubernetes cluster as secret output `kube_conf` via `slm_secret_outputs`. The Ansible Service writes it to Vault `resources/<clusterId>`; it never appears in the job data, events or logs. For Kubernetes deployments on a cluster the kubeconfig is passed as secret reference.
+* Remember that `hosts: all` contains `localhost`, see [Playbook authors](/docs/development/playbook-migration#hosts-all-includes-localhost).

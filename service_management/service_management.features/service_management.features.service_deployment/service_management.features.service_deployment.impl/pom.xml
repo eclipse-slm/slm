@@ -44,6 +44,22 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
+            <artifactId>resource_management.common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- ansible_service !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>ansible_service.api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>ansible_service.service.client</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
             <artifactId>notification_service.messaging</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -57,10 +73,6 @@
             <artifactId>common.access</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>awx.client</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

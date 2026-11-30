@@ -30,11 +30,7 @@ public class DockerStackTests {
         put("aas-environment", "healthy");
         put("aas-gui", "running");
         put("aas-registry", "healthy");
-        put("awx", "running");
-        put("awx-jwt-authenticator", "healthy");
-        put("awx-postgres", "healthy");
-        put("awx-redis", "healthy");
-        put("awx-redis-init", "exited");
+        put("ansible-service", "healthy");
         put("catalog", "healthy");
         put("catalog-database", "healthy");
         put("consul", "healthy");

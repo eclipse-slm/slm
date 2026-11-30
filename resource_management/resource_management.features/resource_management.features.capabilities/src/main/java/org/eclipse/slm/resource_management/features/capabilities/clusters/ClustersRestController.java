@@ -21,7 +21,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 
-import javax.net.ssl.SSLException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -71,8 +70,7 @@ public class ClustersRestController {
 
     @RequestMapping(value = "", method = RequestMethod.POST)
     @Operation(summary = "Create a cluster")
-    public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest)
-            throws SSLException {
+    public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
 
         Optional<Capability> clusterCapability = capabilityJpaRepository.findById(clusterCreateRequest.getClusterTypeId());
@@ -100,7 +98,7 @@ public class ClustersRestController {
     @Operation(summary = "Delete cluster resource")
     public void deleteClusterResource(
             @PathVariable(name = "clusterUuid") UUID clusterServiceId
-    ) throws SSLException {
+    ) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         clusterHandler.delete(
                 jwtAuthenticationToken,
@@ -123,7 +121,7 @@ public class ClustersRestController {
     public void addClusterMember(
             @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "resourceId") UUID resourceId
-    ) throws SSLException, ResourceNotFoundException {
+    ) throws ResourceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         clusterHandler.scaleUp(
                 jwtAuthenticationToken,
@@ -138,7 +136,7 @@ public class ClustersRestController {
     public void removeClusterMember(
             @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "resourceId") UUID resourceId
-    ) throws SSLException, ResourceNotFoundException {
+    ) throws ResourceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         clusterHandler.scaleDown(
                 jwtAuthenticationToken,

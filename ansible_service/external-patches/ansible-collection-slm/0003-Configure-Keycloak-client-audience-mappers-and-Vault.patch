@@ -1,0 +1,144 @@
+From 3f5eed5db39946f7b256fd0f1dbdf9fab8b1b111 Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:19:50 +0000
+Subject: [PATCH 3/4] Configure Keycloak client, audience mappers and Vault
+ approle/policy for the ansible-service
+
+---
+ roles/slm/defaults/main.yml                   | 22 +++++++++++
+ roles/slm/tasks/configure_keycloak.yml        |  8 ++++
+ roles/slm/tasks/create_and_store_config.yml   |  2 +-
+ .../tasks/create_keycloak_audience_mapper.yml | 38 +++++++++++++++++++
+ 4 files changed, 69 insertions(+), 1 deletion(-)
+ create mode 100644 roles/slm/tasks/create_keycloak_audience_mapper.yml
+
+diff --git a/roles/slm/defaults/main.yml b/roles/slm/defaults/main.yml
+index 418b798..cc0f412 100644
+--- a/roles/slm/defaults/main.yml
++++ b/roles/slm/defaults/main.yml
+@@ -71,6 +71,14 @@ keycloak_clients:
+       audience: true
+       groups: true
+     create_backend_service_group: true
++  # Resource server of the ansible-service: only validates tokens (no login, no service account). The clients
++  # resource_management and service_management get an audience mapper for it (see keycloak_audience_mappers).
++  - client_id: ansible-service
++    public_client: false
++    service_accounts_enabled: false
++    assign_client_role_to_service_account: false
++    protocol_mappers: {}
++    create_backend_service_group: false
+   - client_id: resource_self_description_services
+     public_client: false
+     service_accounts_enabled: false
+@@ -80,6 +88,15 @@ keycloak_clients:
+       groups: true
+     create_backend_service_group: false
+ 
++# Audience mappers adding the client ids of resource servers to the access tokens of the calling clients
++keycloak_audience_mappers:
++  - client_id: resource_management
++    name: ansible-service
++    included_client_audience: ansible-service
++  - client_id: service_management
++    name: ansible-service
++    included_client_audience: ansible-service
++
+ vault_config:
+   jwt_auth_method_name: "jwt"
+   policies:
+@@ -89,6 +106,8 @@ vault_config:
+       policy: "\npath \"sys/policy/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] } \npath \"sys/auth\" { capabilities = [\"read\"] }  \npath \"sys/mounts/*\" { capabilities = [ \"create\", \"read\", \"update\", \"delete\", \"list\", \"sudo\"] } \npath \"sys/mounts\" { capabilities = [ \"read\", \"list\"] } \npath \"/identity/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] } \npath \"resources/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] } \npath \"pki*\" {  capabilities = [ \"create\", \"read\", \"update\", \"delete\", \"list\", \"sudo\", \"patch\" ]} \npath \"credentials/*\" { capabilities = [\"read\", \"list\"] } \npath \"capabilities/*\" {  capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] }"
+     - name: "service_management"
+       policy: "\npath \"sys/policy/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] } \npath \"sys/auth\" { capabilities = [\"read\"] } \npath \"/identity/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] } \npath \"services/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] } \npath \"service-repositories/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] } \npath \"credentials/*\" { capabilities = [\"read\", \"list\"] }"
++    - name: "ansible-service"
++      policy: "\npath \"credentials/*\" { capabilities = [\"read\", \"list\"] } \npath \"capabilities/*\" { capabilities = [\"read\", \"list\"] } \npath \"resources/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] }"
+   groups:
+     - name: "platform_management"
+       policies:
+@@ -112,6 +131,9 @@ vault_config:
+     - name: "service_management"
+       policies:
+         - "service_management"
++    - name: "ansible-service"
++      policies:
++        - "ansible-service"
+   kv_secret_engines:
+     - "credentials"
+     - "capabilities"
+diff --git a/roles/slm/tasks/configure_keycloak.yml b/roles/slm/tasks/configure_keycloak.yml
+index 2cf95f3..082f839 100644
+--- a/roles/slm/tasks/configure_keycloak.yml
++++ b/roles/slm/tasks/configure_keycloak.yml
+@@ -22,3 +22,11 @@
+       description: "Group for service account of client '{{ item.client_id }}'"
+   loop: "{{ keycloak_clients }}"
+   when: item.create_backend_service_group | default(false)
++
++- name: "SLM | Create Keycloak audience mappers for resource servers"
++  ansible.builtin.include_tasks: "create_keycloak_audience_mapper.yml"
++  vars:
++    _audience_mapper: "{{ item }}"
++  loop: "{{ keycloak_audience_mappers }}"
++  loop_control:
++    label: "{{ item.client_id }} -> {{ item.included_client_audience }}"
+diff --git a/roles/slm/tasks/create_and_store_config.yml b/roles/slm/tasks/create_and_store_config.yml
+index 7e46b04..0c01e10 100644
+--- a/roles/slm/tasks/create_and_store_config.yml
++++ b/roles/slm/tasks/create_and_store_config.yml
+@@ -115,7 +115,7 @@
+       database:
+         host: "{{ database_host }}"
+         port: "{{ database_port }}"
+-        username: "{{ _app_name }}"
++        username: "{{ database_user_username | default(_app_name) }}"
+         password: "{{ database_user_password }}"
+         root_password: "{{ database_root_password }}"
+         schema: "{{ database_schema }}"
+diff --git a/roles/slm/tasks/create_keycloak_audience_mapper.yml b/roles/slm/tasks/create_keycloak_audience_mapper.yml
+new file mode 100644
+index 0000000..5be33be
+--- /dev/null
++++ b/roles/slm/tasks/create_keycloak_audience_mapper.yml
+@@ -0,0 +1,38 @@
++---
++### Inputs
++- name: "SLM | Assert inputs of 'create_keycloak_audience_mapper.yml'"
++  ansible.builtin.assert:
++    that:
++      - (keycloak_access_token is defined) and (keycloak_access_token|length > 0)
++      - (_audience_mapper.client_id is defined) and (_audience_mapper.client_id|length > 0)                           # Client whose access tokens get the audience
++      - (_audience_mapper.name is defined) and (_audience_mapper.name|length > 0)                                     # Name of the mapper
++      - (_audience_mapper.included_client_audience is defined) and (_audience_mapper.included_client_audience|length > 0)  # Client id (resource server) added as audience
++
++- name: "SLM | Get Keycloak client '{{ _audience_mapper.client_id }}'"
++  ansible.builtin.include_role:
++    name: eclipse-slm.keycloak_client
++    tasks_from: clients/get_client_by_client_id.yml
++  vars:
++    _keycloak_access_token: "{{ keycloak_access_token }}"
++    _keycloak_realm_name: "{{ ENV.KEYCLOAK.REALM }}"
++    _keycloak_client_id: "{{ _audience_mapper.client_id }}"
++
++- name: "SLM | Create audience mapper '{{ _audience_mapper.name }}' for Keycloak client '{{ _audience_mapper.client_id }}'"
++  ansible.builtin.uri:
++    url: "{{ keycloak.url.external }}/admin/realms/{{ ENV.KEYCLOAK.REALM }}/clients/{{ keycloak_client.id }}/protocol-mappers/models"
++    validate_certs: false
++    method: POST
++    headers:
++      authorization: "Bearer {{ keycloak_access_token }}"
++    body_format: json
++    body:
++      name: "{{ _audience_mapper.name }}"
++      protocol: "openid-connect"
++      protocolMapper: "oidc-audience-mapper"
++      config:
++        included.client.audience: "{{ _audience_mapper.included_client_audience }}"
++        id.token.claim: "false"
++        access.token.claim: "true"
++    status_code: 201, 409
++  register: output_create_audience_mapper
++  changed_when: output_create_audience_mapper.status == 201
+-- 
+2.43.0
+

@@ -1,0 +1,384 @@
+From 341aaf96e38f89b7a2cf1eba4ae4db6744c200d9 Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:23:49 +0000
+Subject: [PATCH] Migrate to the ansible_service contract: no inventory_helper,
+ slm/slm_secrets extra vars, group based hosts, set_stats results,
+ dependencies baked into the capability image
+
+---
+ README.md                                     |  5 +
+ capability.json                               | 44 +++++----
+ collections/requirements.yml                  |  5 +
+ deploy.yml                                    | 93 +++++++------------
+ install.yml                                   | 21 ++---
+ requirements.yml                              |  3 +-
+ roles/requirements.yml                        | 11 +--
+ .../get_docker_registry_credentials.yml       | 23 -----
+ undeploy.yml                                  | 21 ++---
+ uninstall.yml                                 | 19 +---
+ 10 files changed, 95 insertions(+), 150 deletions(-)
+ create mode 100644 collections/requirements.yml
+ delete mode 100644 roles/use/tasks/helper/get_docker_registry_credentials.yml
+
+diff --git a/README.md b/README.md
+index 05b28c7..68420f7 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,8 @@
+ # Ansible Collection - fabos.k3s_single
+ 
+ Documentation for the collection.
++
++The playbooks follow the contract of the SLM `ansible_service` (see `docs/development/playbook-migration.md` in the SLM
++repository): they target the inventory group `ssh`, receive the credentials of the image registries as
++`slm_secrets.refs.docker_registry_<i>` and install nothing at job start. The collections of
++`collections/requirements.yml` are baked into the image `ghcr.io/eclipse-slm/ansible-ee-k3s-single`.
+diff --git a/capability.json b/capability.json
+index d8adfc8..a7c2d12 100644
+--- a/capability.json
++++ b/capability.json
+@@ -9,36 +9,48 @@
+   "connection": "tcp",
+   "actions": {
+     "DEPLOY": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "DEPLOY",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
+-      "awxBranch": "main",
++      "repo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-k3s-single:${slm.version}",
+       "playbook": "deploy.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     },
+     "UNINSTALL": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "UNINSTALL",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
+-      "awxBranch": "main",
++      "repo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-k3s-single:${slm.version}",
+       "playbook": "uninstall.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     },
+     "INSTALL": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "INSTALL",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
+-      "awxBranch": "main",
++      "repo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-k3s-single:${slm.version}",
+       "playbook": "install.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     },
+     "UNDEPLOY": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "UNDEPLOY",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
+-      "awxBranch": "main",
++      "repo": "https://github.com/eclipse-slm/slm-dc-k3s-single",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-k3s-single:${slm.version}",
+       "playbook": "undeploy.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     }
+   },
+   "supportedDeploymentTypes": [
+diff --git a/collections/requirements.yml b/collections/requirements.yml
+new file mode 100644
+index 0000000..7dbccc0
+--- /dev/null
++++ b/collections/requirements.yml
+@@ -0,0 +1,5 @@
++---
++# Source of truth for the image ghcr.io/eclipse-slm/ansible-ee-k3s-single
++# (SLM: ansible_service/ee/capabilities/k3s-single). Nothing is installed at job start.
++collections:
++  - name: kubernetes.core
+diff --git a/deploy.yml b/deploy.yml
+index 492b195..36dbafa 100644
+--- a/deploy.yml
++++ b/deploy.yml
+@@ -1,68 +1,47 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+-    - name: "Get registry credentials from vault"
+-      include_role:
+-        name: "use"
+-        tasks_from: helper/get_docker_registry_credentials.yml
+-      loop: "{{ docker_registries_vault_paths|default([]) }}"
+-      loop_control:
+-        loop_var: docker_registry_vault_path
+-      # vars:
+-      #   no_log: true #uncomment and adapt to debug
+-
+-
++# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
++#   service_id, manifest_file             extra vars of the caller
++#   slm_secrets.refs.docker_registry_<i>  {address, username, password} of the docker registries of the service offering
+ - name: "Deploy"
+-  hosts: all
+-  run_once: yes
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh
++  run_once: true
++  gather_facts: true
++  become: true
+   vars:
+     ansible_python_interpreter: /usr/bin/python3
+   tasks:
+-    - set_fact:
+-        docker_registries: "{{ hostvars['localhost']['docker_registries'] }}"
+-      when: "(docker_registries_vault_paths is defined) and (docker_registries_vault_paths|length > 0)"
+-      # vars:
+-      #   no_log: true #uncomment and adapt to debug
++    - name: "Collect docker registry credentials"
++      ansible.builtin.set_fact:
++        docker_registries: >-
++          {{ (slm_secrets.refs | default({})) | dict2items
++             | selectattr('key', 'match', '^docker_registry')
++             | map(attribute='value') | list }}
++      no_log: true
+ 
+-    - name: "Login to required Image Registries"
+-      when: "(docker_registries is defined) and (docker_registries|length > 0)"
+-      # vars:
+-      #   no_log: true #uncomment and adapt to debug
+-      block:
+-        - name: "Create list of auth configs"
+-          set_fact:
+-            auth_configs: |-
+-              [
+-              {% for item in docker_registries %}
+-                {
+-                  "name": "{{ 'cred-' + item.address }}",
+-                  "address": "{{ item.address }}",
+-                  "config": {
+-                    "auths":{
+-                      "{{ item.address }}":{
+-                        "username":"{{ item.username }}",
+-                        "password":"{{ item.password }}",
+-                        "auth":"{{ (item.username +':'+ item.password) | b64encode}}" 
+-                      }
+-                    }
++    - name: "Create list of auth configs"
++      ansible.builtin.set_fact:
++        auth_configs: |-
++          [
++          {% for item in docker_registries %}
++            {
++              "name": "{{ 'cred-' + item.address }}",
++              "address": "{{ item.address }}",
++              "config": {
++                "auths":{
++                  "{{ item.address }}":{
++                    "username":"{{ item.username }}",
++                    "password":"{{ item.password }}",
++                    "auth":"{{ (item.username +':'+ item.password) | b64encode }}"
+                   }
+-                },
+-              {% endfor %}
+-              ]
+-          no_log: "{{ no_log | default(true) }}"
++                }
++              }
++            },
++          {% endfor %}
++          ]
++      when: docker_registries | length > 0
++      no_log: true
+ 
+     - name: Include K3s deploy.yml
+-      include_role:
++      ansible.builtin.include_role:
+         name: use
+         tasks_from: deploy.yml
+-      # vars:
+-      #   no_log: true #uncomment and adapt to debug
+\ No newline at end of file
+diff --git a/install.yml b/install.yml
+index 6e5d686..9ea3c6d 100644
+--- a/install.yml
++++ b/install.yml
+@@ -1,19 +1,10 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Setup K3s Server
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh
++  gather_facts: true
++  become: true
+   tasks:
+-    - name: Include K3s-single  install.yml
+-      include_role:
++    - name: Include K3s-single install.yml
++      ansible.builtin.include_role:
+         name: setup
+-        tasks_from: install.yml
+\ No newline at end of file
++        tasks_from: install.yml
+diff --git a/requirements.yml b/requirements.yml
+index 92b350f..2d42146 100644
+--- a/requirements.yml
++++ b/requirements.yml
+@@ -1,6 +1,7 @@
+ ---
++# Only for the molecule tests (vSphere); not used by the ansible_service
+ roles:
+   - src: "git+https://github.com/eclipse-slm/molecule_vsphere"
+     scm: git
+     version: main
+-    name: molecule_vsphere
+\ No newline at end of file
++    name: molecule_vsphere
+diff --git a/roles/requirements.yml b/roles/requirements.yml
+index 131317d..73bb240 100644
+--- a/roles/requirements.yml
++++ b/roles/requirements.yml
+@@ -1,10 +1,3 @@
+ ---
+-roles:
+-  - src: "git+https://github.com/eclipse-slm/molecule_vsphere"
+-    scm: git
+-    version: main
+-    name: molecule_vsphere
+-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-inventory-helper"
+-    scm: git
+-    version: 1.0.0
+-    name: inventory_helper
++# The playbooks need no roles
++roles: []
+diff --git a/roles/use/tasks/helper/get_docker_registry_credentials.yml b/roles/use/tasks/helper/get_docker_registry_credentials.yml
+deleted file mode 100644
+index 08aa360..0000000
+--- a/roles/use/tasks/helper/get_docker_registry_credentials.yml
++++ /dev/null
+@@ -1,23 +0,0 @@
+-- name: Get config from environment variables
+-  ansible.builtin.set_fact:
+-    vault_url: "{{ lookup('env', 'VAULT_URL') }}"
+-    vault_approle_role_id: "{{ lookup('env', 'VAULT_APPROLE_ROLE_ID') }}"
+-    vault_approle_secret_id: "{{ lookup('env', 'VAULT_APPROLE_SECRET_ID') }}"
+-  no_log: "{{ no_log | default(true) }}"
+-
+-- name: Set Vault lookup base info
+-  ansible.builtin.set_fact:
+-    vault_lookup_base_info: "url={{ vault_url }} auth_method=approle role_id={{ vault_approle_role_id }} secret_id={{ vault_approle_secret_id }}"
+-  no_log: "{{ no_log | default(true) }}"
+-
+-- name: Get docker registry credentials from Vault
+-  ansible.builtin.set_fact:
+-    address: "{{ lookup('hashi_vault', '{{ vault_lookup_base_info }} secret=service-repositories/data/{{ docker_registry_vault_path }}:address') }}"
+-    password: "{{ lookup('hashi_vault', '{{ vault_lookup_base_info }} secret=service-repositories/data/{{ docker_registry_vault_path }}:password') }}"
+-    username: "{{ lookup('hashi_vault', '{{ vault_lookup_base_info }} secret=service-repositories/data/{{ docker_registry_vault_path }}:username') }}"
+-  no_log: "{{ no_log | default(true) }}"
+-
+-- name: Add credentials to dictionary
+-  ansible.builtin.set_fact:
+-    docker_registries: "{{ docker_registries|default([]) + [ {'address': address, 'password': password, 'username': username } ] }}"
+-  no_log: "{{ no_log | default(true) }}"
+\ No newline at end of file
+diff --git a/undeploy.yml b/undeploy.yml
+index 2dd2499..6a73cc5 100644
+--- a/undeploy.yml
++++ b/undeploy.yml
+@@ -1,22 +1,13 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Undeploy
+-  hosts: all
+-  run_once: yes
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh
++  run_once: true
++  gather_facts: true
++  become: true
+   vars:
+     ansible_python_interpreter: /usr/bin/python3
+   tasks:
+     - name: Include K3s undeploy.yml
+-      include_role:
++      ansible.builtin.include_role:
+         name: use
+-        tasks_from: undeploy.yml
+\ No newline at end of file
++        tasks_from: undeploy.yml
+diff --git a/uninstall.yml b/uninstall.yml
+index c94bf4a..0d93ff0 100644
+--- a/uninstall.yml
++++ b/uninstall.yml
+@@ -1,19 +1,10 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Uninstall k3s server
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh
++  gather_facts: true
++  become: true
+   tasks:
+     - name: Include K3s uninstall.yml
+-      include_role:
++      ansible.builtin.include_role:
+         name: setup
+-        tasks_from: uninstall.yml
+\ No newline at end of file
++        tasks_from: uninstall.yml
+-- 
+2.43.0
+

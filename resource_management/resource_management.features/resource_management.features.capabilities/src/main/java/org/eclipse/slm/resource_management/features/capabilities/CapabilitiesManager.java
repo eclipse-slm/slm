@@ -1,10 +1,8 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import org.eclipse.slm.awx.client.AwxClient;
-import org.eclipse.slm.awx.client.AwxProjectUpdateFailedException;
-import org.eclipse.slm.awx.model.*;
-
+import org.eclipse.slm.resource_management.common.actions.AnsibleActionValidator;
+import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotCreatedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceRuntimeException;
@@ -14,7 +12,7 @@ import org.eclipse.slm.resource_management.features.capabilities.exceptions.Capa
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityFilter;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceDTO;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceMapper;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityServiceQueryService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
@@ -22,12 +20,9 @@ import org.eclipse.slm.resource_management.features.capabilities.persistence.Sin
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.ExecutionEnvironment;
 
-import javax.net.ssl.SSLException;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -38,27 +33,19 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
     private final CapabilityServiceQueryService capabilityServiceQueryService;
     private final SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
-    private final AwxClient awxClient;
     private final CapabilityJpaRepository capabilityJpaRepository;
     private final MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
-
-    private final List<String> jobTemplateCredentialNames = List.of("Consul", "HashiCorp Vault", "Minio");
-
-    @Value("${awx.default-execution-environment}")
-    private String defaultExecutionEnvironment;
 
     @Autowired
     public CapabilitiesManager(
         CapabilityServiceQueryService capabilityServiceQueryService,
         SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
         MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
-        AwxClient awxClient,
         CapabilityJpaRepository capabilityJpaRepository
     ) {
         this.singleHostCapabilityServicePersistence = singleHostCapabilityServicePersistence;
         this.multiHostCapabilityServicePersistence = multiHostCapabilityServicePersistence;
         this.capabilityServiceQueryService = capabilityServiceQueryService;
-        this.awxClient = awxClient;
         this.capabilityJpaRepository = capabilityJpaRepository;
     }
 
@@ -104,137 +91,29 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
     }
 
+    /**
+     * Validates the actions of the capability and stores it. Nothing is registered elsewhere: the ansible_service
+     * fetches the repository when a job runs.
+     *
+     * @throws InvalidActionDefinitionException if an action is missing or invalid (HTTP 400)
+     */
     public void addCapability(Capability capability)
             throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JsonProcessingException, ResourceRuntimeException {
-
-        var ee = createExecutionEnvironment(capability);
-
-        capability.getActions().forEach((capabilityActionType, capabilityAction) -> {
-                    if(capabilityAction.getActionClass().equals(AwxAction.class.getSimpleName())) {
-                        AwxAction awxCapabilityAction = (AwxAction) capabilityAction;
-                        try {
-                            var executionEnvironmentName = defaultExecutionEnvironment;
-                            if (ee.isPresent()){
-                                executionEnvironmentName = ee.get().getName();
-                            }
-                            var jobTemplateCredentialNames = this.jobTemplateCredentialNames;
-                            JobTemplate jobTemplate;
-                            if(!awxCapabilityAction.getUsername().equals("") && !awxCapabilityAction.getPassword().equals("")) {
-                                jobTemplate = awxClient.createJobTemplateAddExecuteRoleToDefaultTeamAddScmCredential(
-                                        awxCapabilityAction.getAwxRepo(),
-                                        awxCapabilityAction.getAwxBranch(),
-                                        awxCapabilityAction.getPlaybook(),
-                                        awxCapabilityAction.getUsername(),
-                                        awxCapabilityAction.getPassword(),
-                                        jobTemplateCredentialNames,
-                                        executionEnvironmentName
-                                );
-                            } else {
-                                jobTemplate = awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(
-                                        awxCapabilityAction.getAwxRepo(),
-                                        awxCapabilityAction.getAwxBranch(),
-                                        awxCapabilityAction.getPlaybook(),
-                                        jobTemplateCredentialNames,
-                                        executionEnvironmentName);
-                            }
-
-                            List<SurveyItem> params = awxCapabilityAction.getParameter();
-                            if(params != null) {
-                                awxClient.createSurvey(
-                                        jobTemplate.getId(),
-                                        new Survey(
-                                            "Survey",
-                                        "Survey for "+jobTemplate.getName(),
-                                                params
-                                        )
-                                );
-                                awxClient.enableSurvey(jobTemplate.getId());
-                            }
-                        } catch (AwxProjectUpdateFailedException | SSLException | JsonProcessingException e) {
-                            LOG.error("Failed to clone AWX Project from " + awxCapabilityAction.getAwxRepo() + " - " + awxCapabilityAction.getAwxBranch());
-                        }
-                    }
-                });
-
+        validateActions(capability);
         capabilityJpaRepository.save(capability);
     }
 
-    private Optional<org.eclipse.slm.awx.model.ExecutionEnvironment> createExecutionEnvironment(Capability capability)
-            throws ResourceNotCreatedException, JsonProcessingException, ResourceRuntimeException {
-        if (capability.getExecutionEnvironment() != null) {
-
-            var executionName = capability.getName() + "-EE";
-            LOG.info("Create or Update Execution Environment with name " + executionName);
-
-            var executionEnvironment = capability.getExecutionEnvironment();
-
-            var organisationName = "Service Lifecycle Management";
-            var resultOrganisations = this.awxClient.getOrganizationByName(organisationName);
-            Organization organization = null;
-
-            for (Organization org : resultOrganisations.getResults()) {
-                if (org.getName().equals(organisationName)) {
-                    organization = org;
-                    break;
-                }
+    private static void validateActions(Capability capability) {
+        capability.getActions().forEach((actionType, action) -> {
+            var actionName = actionType + " action";
+            if (action == null) {
+                throw new InvalidActionDefinitionException("Invalid " + actionName + ": action must not be null");
             }
-
-            if (organization == null) {
-                throw new ResourceRuntimeException("Organization \"" + organisationName + "\" not found");
+            if (action instanceof AnsibleAction ansibleAction) {
+                AnsibleActionValidator.validate(actionName, ansibleAction.getRepo(), ansibleAction.getRef(),
+                        ansibleAction.getPlaybook(), ansibleAction.getConnectionTypes(), ansibleAction.getTimeoutMinutes());
             }
-
-            Credential credential = createRegistryCredential(capability, executionEnvironment, organization);
-
-            var ee = this.awxClient.createOrUpdateExecutionEnvironment(new ExecutionEnvironmentCreate(
-                    executionName,
-                    executionEnvironment.getDescription(),
-                    organization.getId(),
-                    executionEnvironment.getImage(),
-                    "false",
-                    credential != null ? credential.getId() : null,
-                    executionEnvironment.getPull().getPrettyName()
-            ));
-
-            if (ee.isEmpty()) {
-                throw new ResourceNotCreatedException("Could not create Execution Environment for capability" + executionName);
-            }
-            return ee;
-        }
-        return Optional.empty();
-    }
-
-    private Credential createRegistryCredential(Capability capability, ExecutionEnvironment executionEnvironment, Organization organization)
-            throws ResourceNotCreatedException {
-        var newCredentials = executionEnvironment.getRegistryCredential();
-        Credential credential = null;
-        if (newCredentials != null) {
-
-            if (newCredentials.getId() != null){
-                credential = this.awxClient.getCredentialById(newCredentials.getId());
-
-                if (credential == null) {
-                    throw new ResourceNotCreatedException("Could not find Credential with Id "+newCredentials.getId()+" for Execution-Environment for capability: " + capability.getName());
-                }
-            }else{
-                credential = this.awxClient.createCredential(new CredentialDTOApiCreate(
-                        capability.getName() + "-Credential",
-                        Objects.requireNonNullElse(newCredentials.getDescription(), ""),
-                        organization.getId(),
-                        17,
-                        new HashMap<String, Object>() {{
-                            put("host", newCredentials.getAuthenticationURL());
-                            put("username", newCredentials.getUsername());
-                            put("password", newCredentials.getPassword());
-                            put("verify_ssl", newCredentials.getVerifySSL());
-                        }}
-                ));
-
-                if (credential == null) {
-                    throw new ResourceNotCreatedException("Could not create Credential for Execution-Environment for capability: " + capability.getName());
-                }
-            }
-        }
-        return credential;
+        });
     }
 
     public boolean deleteCapability(UUID capabilityId) {
@@ -253,22 +132,6 @@ public class CapabilitiesManager implements ICapabilitiesManager {
                 capability
         );
         this.capabilityJpaRepository.delete(capability);
-
-        capability.getActions().forEach((capabilityActionType, capabilityAction) -> {
-            if (capabilityAction.getActionClass().equals(AwxAction.class.getSimpleName())) {
-                AwxAction awxCapabilityAction = (AwxAction) capabilityAction;
-                awxClient.deleteJobTemplate(
-                        awxCapabilityAction.getAwxRepo(),
-                        awxCapabilityAction.getAwxBranch(),
-                        awxCapabilityAction.getPlaybook()
-                );
-
-                awxClient.deleteProject(
-                    awxCapabilityAction.getAwxRepo(),
-                    awxCapabilityAction.getAwxBranch()
-                );
-            }
-        });
         LOG.info("Capability with id '" + capability.getId()  + "' deleted");
     }
 

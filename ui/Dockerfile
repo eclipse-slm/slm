@@ -31,7 +31,7 @@ ENV APP_VERSION="1.5.0-SNAPSHOT" \
     KEYCLOAK_URL="http://keycloak:8080/auth" \
     KEYCLOAK_REALM="fabos" \
     KEYCLOAK_CLIENT_ID="ui" \
-    AWX_URL="http://awxweb:80"
+    ANSIBLE_SERVICE_URL="http://ansible-service:9030/"
 
 # Create a non-root user and group
 RUN addgroup -g 1000 -S mygroup && \

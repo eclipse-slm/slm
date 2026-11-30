@@ -8,6 +8,7 @@ export const API_SERVICES = [
   'platform-management',
   'service-management',
   'notification-service',
+  'ansible-service',
 ] as const
 
 function realIfExists(file: string): string {

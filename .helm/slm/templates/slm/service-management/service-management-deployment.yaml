@@ -46,13 +46,7 @@ spec:
               value: "notification-service"
             - name: NOTIFICATION_SERVICE_PORT
               value: "{{.Values.notification_service.port}}"
-            - name: AWX_HOST
-              value: "awx-web"
-            - name: AWX_PORT
-              value: "{{.Values.awx.port_http}}"
           volumeMounts:
-            - mountPath: /app/awx
-              name: awx-config-service-management-pv
             - mountPath: /app/consul
               name: consul-token
             - mountPath: /app/keycloak
@@ -85,9 +79,6 @@ spec:
                       path: user
                     - key: database-schema
                       path: schema
-        - name: awx-config-service-management-pv
-          persistentVolumeClaim:
-            claimName: awx-config-service-management-pvc
         - name: consul-token
           secret:
             secretName: consul-secret

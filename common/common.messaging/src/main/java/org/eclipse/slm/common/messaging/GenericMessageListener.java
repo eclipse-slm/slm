@@ -36,23 +36,75 @@ public abstract class GenericMessageListener<T extends AbstractEventMessage> imp
         this.routingKeyAllEvents = routingKeyAllEvents;
     }
 
+    private SimpleMessageListenerContainer messageListenerContainer;
+
     @PostConstruct
     public void init()  throws Exception  {
-        var queueName = this.exchangeName + "." + this.routingKeyAllEvents + "@" +this.nameOfReceivingService;
-        var queue = new Queue(queueName, false);
+        var queueName = this.getQueueName();
+        var queue = this.createQueue(queueName);
 
-        var amqpAdmin = new RabbitAdmin(rabbitTemplate.getConnectionFactory());
+        var amqpAdmin = this.createAmqpAdmin(rabbitTemplate.getConnectionFactory());
+        this.declareExchange(amqpAdmin);
         amqpAdmin.declareQueue(queue);
 
         var messageListenerContainer = new SimpleMessageListenerContainer();
         messageListenerContainer.setConnectionFactory(connectionFactory);
         messageListenerContainer.setQueues(queue);
         messageListenerContainer.setMessageListener(this);
+        this.configureContainer(messageListenerContainer, amqpAdmin);
+        this.messageListenerContainer = messageListenerContainer;
         messageListenerContainer.start();
 
         var resourcesExchange = new TopicExchange(this.exchangeName);
         var binding = BindingBuilder.bind(queue).to(resourcesExchange).with(this.routingKeyAllEvents);
         amqpAdmin.declareBinding(binding);
+    }
+
+    /**
+     * Name of the queue of this listener: {@code <exchange>.<routing key>@<spring.application.name>}.
+     */
+    protected String getQueueName() {
+        return this.exchangeName + "." + this.routingKeyAllEvents + "@" + this.nameOfReceivingService;
+    }
+
+    protected String getExchangeName() {
+        return this.exchangeName;
+    }
+
+    /**
+     * Creates the queue of this listener. Default: non-durable (and neither exclusive nor auto-delete). Existing
+     * queues keep their arguments, so overriding this for an already deployed queue name fails with
+     * {@code PRECONDITION_FAILED}.
+     */
+    protected Queue createQueue(String queueName) {
+        return new Queue(queueName, false);
+    }
+
+    /**
+     * Creates the admin used to declare the queue and binding (and, via {@link #declareExchange(RabbitAdmin)}, the
+     * exchange). Default: a plain {@link RabbitAdmin}.
+     */
+    protected RabbitAdmin createAmqpAdmin(ConnectionFactory connectionFactory) {
+        return new RabbitAdmin(connectionFactory);
+    }
+
+    /**
+     * Called before the queue is declared. Default: nothing is declared (the exchange is expected to exist).
+     */
+    protected void declareExchange(RabbitAdmin amqpAdmin) {
+    }
+
+    /**
+     * Called before the listener container is started. Default: no changes.
+     */
+    protected void configureContainer(SimpleMessageListenerContainer messageListenerContainer, RabbitAdmin amqpAdmin) {
+    }
+
+    /**
+     * The container created by {@link #init()}, {@code null} before.
+     */
+    protected SimpleMessageListenerContainer getMessageListenerContainer() {
+        return this.messageListenerContainer;
     }
 
     @Override

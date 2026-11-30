@@ -14,31 +14,31 @@ public class ResourceManagementTestsData {
                 ],
                 "actions": {
                   "INSTALL": {
-                    "actionClass": "AwxAction",
+                    "actionClass": "AnsibleAction",
                     "actionType": "INSTALL",
-                    "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-                    "awxBranch": "main",
+                    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+                    "ref": "main",
                     "playbook": "install.yml"
                   },
                   "UNINSTALL": {
-                    "actionClass": "AwxAction",
+                    "actionClass": "AnsibleAction",
                     "actionType": "UNINSTALL",
-                    "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-                    "awxBranch": "main",
+                    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+                    "ref": "main",
                     "playbook": "uninstall.yml"
                   },
                   "DEPLOY": {
-                    "actionClass": "AwxAction",
+                    "actionClass": "AnsibleAction",
                     "actionType": "DEPLOY",
-                    "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-                    "awxBranch": "main",
+                    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+                    "ref": "main",
                     "playbook": "deploy.yml"
                   },
                   "UNDEPLOY": {
-                    "actionClass": "AwxAction",
+                    "actionClass": "AnsibleAction",
                     "actionType": "UNDEPLOY",
-                    "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-                    "awxBranch": "main",
+                    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+                    "ref": "main",
                     "playbook": "undeploy.yml"
                   }
                 }

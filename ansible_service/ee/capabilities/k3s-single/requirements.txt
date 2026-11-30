@@ -1,0 +1,3 @@
+# kubernetes.core
+kubernetes>=26.1
+PyYAML>=6.0

@@ -24,8 +24,6 @@ spec:
           env:
             - name: KEYCLOAK_URL
               value: http://keycloak:{{.Values.keycloak.port}}/auth
-            - name: AWX_URL
-              value: http://awx-web:{{.Values.awx.port_http}}/
             - name: BASYX_AAS_GUI_URL
               value: http://{{.Values.hostname}}:3000
 

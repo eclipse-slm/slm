@@ -15,11 +15,6 @@ resource-management:
   host: resource-management
   port: 9010
 
-### AWX
-awx:
-  host: awx
-  port: 8013
-
 ### Vault
 vault:
   host: vault

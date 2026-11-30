@@ -50,6 +50,40 @@ components:
       - "FILE"
       - "KUBE_CONF"
       type: "string"
+    ActionParameter:
+      properties:
+        choices:
+          items:
+            type: "string"
+          type: "array"
+        default:
+          type: "string"
+        max:
+          format: "int32"
+          type: "integer"
+        min:
+          format: "int32"
+          type: "integer"
+        question_description:
+          type: "string"
+        question_name:
+          type: "string"
+        required:
+          type: "boolean"
+        type:
+          $ref: "#/components/schemas/ActionParameterType"
+        variable:
+          type: "string"
+      type: "object"
+    ActionParameterType:
+      enum:
+      - "text"
+      - "password"
+      - "integer"
+      - "float"
+      - "multiplechoice"
+      - "multiselect"
+      type: "string"
     ActionType:
       enum:
       - "RUN"
@@ -68,6 +102,37 @@ components:
           type: "string"
         version:
           type: "string"
+      type: "object"
+    AnsibleAction:
+      allOf:
+      - $ref: "#/components/schemas/Action"
+      - properties:
+          image:
+            type: "string"
+          parameter:
+            items:
+              $ref: "#/components/schemas/ActionParameter"
+            type: "array"
+          playbook:
+            type: "string"
+          ref:
+            type: "string"
+          repo:
+            type: "string"
+          repoCredentialRef:
+            $ref: "#/components/schemas/VaultSecretRef"
+          resources:
+            $ref: "#/components/schemas/ContainerResources"
+          secretRefs:
+            items:
+              $ref: "#/components/schemas/NamedSecretRef"
+            type: "array"
+          timeoutMinutes:
+            format: "int32"
+            type: "integer"
+          tokenAccess:
+            type: "boolean"
+        type: "object"
       type: "object"
     AssetAdministrationShell:
       properties:
@@ -164,28 +229,6 @@ components:
       - "NOT_APPLICABLE"
       - "TYPE"
       type: "string"
-    AwxAction:
-      allOf:
-      - $ref: "#/components/schemas/Action"
-      - properties:
-          awxBranch:
-            type: "string"
-          awxRepo:
-            type: "string"
-          parameter:
-            items:
-              $ref: "#/components/schemas/SurveyItem"
-            type: "array"
-          password:
-            type: "string"
-            writeOnly: true
-          playbook:
-            type: "string"
-          username:
-            type: "string"
-            writeOnly: true
-        type: "object"
-      type: "object"
     Base64UrlEncodedCursor:
       properties:
         decodedCursor:
@@ -215,7 +258,7 @@ components:
         actions:
           additionalProperties:
             oneOf:
-            - $ref: "#/components/schemas/AwxAction"
+            - $ref: "#/components/schemas/AnsibleAction"
           type: "object"
         capabilityClass:
           type: "string"
@@ -232,8 +275,6 @@ components:
             $ref: "#/components/schemas/ConnectionType"
           type: "array"
           uniqueItems: true
-        executionEnvironment:
-          $ref: "#/components/schemas/ExecutionEnvironment"
         id:
           format: "uuid"
           type: "string"
@@ -253,14 +294,12 @@ components:
         actions:
           additionalProperties:
             oneOf:
-            - $ref: "#/components/schemas/AwxAction"
+            - $ref: "#/components/schemas/AnsibleAction"
           type: "object"
         capabilityClass:
           type: "string"
         connection:
           $ref: "#/components/schemas/ConnectionType"
-        executionEnvironment:
-          $ref: "#/components/schemas/ExecutionEnvironment"
         id:
           format: "uuid"
           type: "string"
@@ -503,6 +542,15 @@ components:
           type: "string"
         remote:
           type: "boolean"
+      type: "object"
+    ContainerResources:
+      properties:
+        cpus:
+          format: "double"
+          type: "number"
+        memoryMb:
+          format: "int64"
+          type: "integer"
       type: "object"
     CreateResourceRequest:
       properties:
@@ -833,24 +881,67 @@ components:
         protocolInformation:
           $ref: "#/components/schemas/ProtocolInformation"
       type: "object"
-    ExecutionEnvironment:
+    ExecutionTargetHostDTO:
       properties:
-        description:
+        connectionType:
           type: "string"
-        image:
+        credentialId:
+          format: "uuid"
           type: "string"
-        pull:
-          $ref: "#/components/schemas/ExecutionEnvironmentPull"
-        registryCredential:
-          $ref: "#/components/schemas/RegistryCredentials"
+        groups:
+          items:
+            type: "string"
+          type: "array"
+        local:
+          type: "boolean"
+        name:
+          type: "string"
+        port:
+          format: "int32"
+          type: "integer"
+        resourceId:
+          format: "uuid"
+          type: "string"
+        username:
+          type: "string"
       type: "object"
-    ExecutionEnvironmentPull:
-      enum:
-      - ""
-      - "always"
-      - "missing"
-      - "never"
-      type: "string"
+    ExecutionTargetsDTO:
+      properties:
+        capabilitySecrets:
+          $ref: "#/components/schemas/VaultSecretRefDTO"
+        capabilityServiceId:
+          format: "uuid"
+          type: "string"
+        hosts:
+          items:
+            $ref: "#/components/schemas/ExecutionTargetHostDTO"
+          type: "array"
+        resourceId:
+          format: "uuid"
+          type: "string"
+        serviceMeta:
+          additionalProperties:
+            type: "string"
+          type: "object"
+      type: "object"
+    ExecutionTargetsRequestDTO:
+      properties:
+        additionalResourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        connectionTypes:
+          items:
+            type: "string"
+          type: "array"
+          uniqueItems: true
+        resourceId:
+          format: "uuid"
+          type: "string"
+        serviceName:
+          type: "string"
+      type: "object"
     Extension:
       properties:
         name:
@@ -1086,6 +1177,15 @@ components:
             type: "object"
         type: "object"
       type: "object"
+    NamedSecretRef:
+      properties:
+        engine:
+          type: "string"
+        name:
+          type: "string"
+        path:
+          type: "string"
+      type: "object"
     Node:
       properties:
         Address:
@@ -1145,7 +1245,7 @@ components:
       properties:
         action:
           oneOf:
-          - $ref: "#/components/schemas/AwxAction"
+          - $ref: "#/components/schemas/AnsibleAction"
         id:
           format: "uuid"
           type: "string"
@@ -1156,7 +1256,7 @@ components:
       properties:
         action:
           oneOf:
-          - $ref: "#/components/schemas/AwxAction"
+          - $ref: "#/components/schemas/AnsibleAction"
         id:
           format: "uuid"
           type: "string"
@@ -1225,22 +1325,6 @@ components:
       - "EXTERNAL_REFERENCE"
       - "MODEL_REFERENCE"
       type: "string"
-    RegistryCredentials:
-      properties:
-        authenticationURL:
-          type: "string"
-        description:
-          type: "string"
-        id:
-          format: "int32"
-          type: "integer"
-        password:
-          type: "string"
-        username:
-          type: "string"
-        verifySSL:
-          type: "boolean"
-      type: "object"
     RemoteAccessCreateDTO:
       description: "Definition of the remote access to create"
       properties:
@@ -1624,40 +1708,6 @@ components:
             $ref: "#/components/schemas/SubmodelElementValue"
           type: "object"
       type: "object"
-    SurveyItem:
-      properties:
-        choices:
-          items:
-            type: "string"
-          type: "array"
-        default:
-          type: "string"
-        max:
-          format: "int32"
-          type: "integer"
-        min:
-          format: "int32"
-          type: "integer"
-        question_description:
-          type: "string"
-        question_name:
-          type: "string"
-        required:
-          type: "boolean"
-        type:
-          $ref: "#/components/schemas/SurveyItemType"
-        variable:
-          type: "string"
-      type: "object"
-    SurveyItemType:
-      enum:
-      - "text"
-      - "password"
-      - "integer"
-      - "float"
-      - "multiplechoice"
-      - "multiselect"
-      type: "string"
     TaggedAddresses:
       properties:
         Lan:
@@ -1690,6 +1740,20 @@ components:
           items:
             $ref: "#/components/schemas/FirmwareVersionDetails"
           type: "array"
+      type: "object"
+    VaultSecretRef:
+      properties:
+        engine:
+          type: "string"
+        path:
+          type: "string"
+      type: "object"
+    VaultSecretRefDTO:
+      properties:
+        engine:
+          type: "string"
+        path:
+          type: "string"
       type: "object"
   securitySchemes:
     bearer_auth:
@@ -1798,18 +1862,6 @@ paths:
       summary: "Import resources from file"
       tags:
       - "Importer"
-  /jobs:
-    get:
-      operationId: "getJobs"
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                type: "object"
-          description: "OK"
-      tags:
-      - "Jobs"
   /metrics/{resourceId}:
     get:
       operationId: "getMetric"
@@ -2294,6 +2346,26 @@ paths:
           description: "OK"
       tags:
       - "Discovery"
+  /resources/execution-targets:
+    post:
+      operationId: "resolveExecutionTargets"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecutionTargetsRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ExecutionTargetsDTO"
+          description: "OK"
+      summary: "Resolve Ansible execution targets (hosts and secret references) of\
+        \ a resource or capability service"
+      tags:
+      - "Resources"
   /resources/locations:
     delete:
       operationId: "deleteLocation"
@@ -2449,6 +2521,31 @@ paths:
                 $ref: "#/components/schemas/Profiler"
           description: "OK"
       summary: "Get Profiler"
+      tags:
+      - "Profiler"
+    put:
+      operationId: "updateProfiler"
+      parameters:
+      - in: "path"
+        name: "profilerId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfilerDTOApi"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Profiler"
+          description: "OK"
+      summary: "Update Profiler"
       tags:
       - "Profiler"
   /resources/profiler/{profilerId}/execute:

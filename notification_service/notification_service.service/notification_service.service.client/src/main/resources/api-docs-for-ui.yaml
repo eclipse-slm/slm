@@ -274,25 +274,6 @@ components:
         toState:
           type: "string"
       type: "object"
-    JobGoal:
-      enum:
-      - "CREATE"
-      - "DELETE"
-      - "UPDATE"
-      - "UPGRADE"
-      - "MOVE"
-      - "MODIFY"
-      - "ADD"
-      type: "string"
-    JobTarget:
-      enum:
-      - "PROJECT"
-      - "RESOURCE"
-      - "SERVICE"
-      - "DEPLOYMENT_CAPABILITY"
-      - "BASE_CONFIGURATION_CAPABILITY"
-      - "DISCOVERY"
-      type: "string"
     Notification:
       properties:
         category:
@@ -543,37 +524,6 @@ paths:
       summary: "Set read property of notifications"
       tags:
       - "notification-rest-controller"
-  /observer/job:
-    post:
-      operationId: "createJobObserver"
-      parameters:
-      - in: "query"
-        name: "userUuid"
-        required: true
-        schema:
-          type: "string"
-      - in: "query"
-        name: "jobId"
-        required: true
-        schema:
-          format: "int32"
-          type: "integer"
-      - in: "query"
-        name: "jobTarget"
-        required: true
-        schema:
-          $ref: "#/components/schemas/JobTarget"
-      - in: "query"
-        name: "jobGoal"
-        required: true
-        schema:
-          $ref: "#/components/schemas/JobGoal"
-      responses:
-        "200":
-          description: "OK"
-      summary: "Create observer for running job"
-      tags:
-      - "observer-rest-controller"
 security:
 - bearer_auth: []
 - spring_oauth: []

@@ -1,0 +1,6 @@
+---
+# slm-pr-ansible-facts (slm.aas)
+collections:
+  - name: https://github.com/eclipse-slm/ansible-collection-aas.git
+    type: git
+    version: 1.0.0

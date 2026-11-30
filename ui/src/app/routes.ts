@@ -39,6 +39,11 @@ export const defaultRoutes: RouteRecordRaw[] = [
         path: '/jobs',
         component: () => import('@/pages/JobsPage.vue'),
       },
+      {
+        name: 'Job Details',
+        path: '/jobs/:id',
+        component: () => import('@/pages/JobDetailPage.vue'),
+      },
       // Discovery
       {
         name: 'Discovery Inbox',
@@ -191,6 +196,12 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'AdminProfilers',
         path: '/admin/profilers',
         component: () => import('@/pages/AdminProfilersPage.vue'),
+        meta: { adminPermissionRequired: true },
+      },
+      {
+        name: 'AdminAnsibleService',
+        path: '/admin/ansible-service',
+        component: () => import('@/pages/AdminAnsibleServicePage.vue'),
         meta: { adminPermissionRequired: true },
       },
       {

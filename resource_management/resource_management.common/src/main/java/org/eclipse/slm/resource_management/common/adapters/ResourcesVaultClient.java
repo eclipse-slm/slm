@@ -87,6 +87,36 @@ public class ResourcesVaultClient {
         }
     }
 
+    /**
+     * Issues a certificate for the resource from its intermediate CA (role {@code resource}, see
+     * {@link #createIntermediateCertificateAuthority}) with {@code commonName} and, if given, the IP as SAN.
+     * The result contains the private key and must only be passed on as secret.
+     */
+    public IssuedResourceCertificate issueResourceCertificate(UUID resourceId, String commonName, String ipSan) {
+        try {
+            var pkiName = ResourcesVaultClient.getIntermediatePkiNameOfResource(resourceId);
+            var issued = this.vaultAdminClient.pki().issueCertificate(pkiName, "resource", commonName, ipSan, null);
+            var chain = new StringBuilder(issued.getCertificate());
+            if (issued.getCaChain() != null) {
+                for (var ca : issued.getCaChain()) {
+                    chain.append('\n').append(ca);
+                }
+            }
+            return new IssuedResourceCertificate(chain.toString(), issued.getPrivateKey());
+        } catch (Exception e) {
+            // no cause: the Vault error may echo request data
+            throw new VaultRuntimeException("Could not issue certificate for resource '" + resourceId + "'");
+        }
+    }
+
+    /** Certificate (PEM, followed by the CA chain) and private key (PEM) of a resource; the key is never printed. */
+    public record IssuedResourceCertificate(String certificateWithChain, String privateKey) {
+        @Override
+        public String toString() {
+            return "IssuedResourceCertificate[certificateWithChain=" + certificateWithChain + ", privateKey=***]";
+        }
+    }
+
     public void removeIntermediateCertificateAuthority(UUID resourceId) {
         try {
             var pkiName = ResourcesVaultClient.getIntermediatePkiNameOfResource(resourceId);
