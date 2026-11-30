@@ -29,7 +29,12 @@ public class PrometheusTargetRegistrar {
     public static final String SERVICE_NAME = "node_exporter";
     public static final String TAG = "prometheus";
     static final String META_RESOURCE_ID = "resource_id";
-    static final String META_CAPABILITY_ID = "capabilityId";
+    /**
+     * Deliberately not {@code capabilityId}: the capability service lookups (see
+     * {@code SingleHostCapabilitiesConsulClient}) select the first service of the node with that meta key, which
+     * must stay the capability service itself.
+     */
+    static final String META_CAPABILITY_ID = "registeredByCapabilityId";
 
     private final ConsulClientFactory consulClientFactory;
 
