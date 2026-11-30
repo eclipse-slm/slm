@@ -11,7 +11,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAc
 import org.keycloak.representations.AccessToken;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.testcontainers.containers.DockerComposeContainer;
+import org.testcontainers.containers.ComposeContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 import java.io.File;
@@ -24,7 +24,7 @@ public class ResourcesManagerITDevConfig {
     public final static String CONSUL_SERVICE_NAME = "consul";
     public final static int VAULT_PORT = 8200;
     public final static String VAULT_SERVICE_NAME = "vault";
-    public final static DockerComposeContainer dockerCompose;
+    public final static ComposeContainer dockerCompose;
     public final static File dockerComposeFile = new File("src/test/resources/docker-compose-consul-vault.yml");
     public static DeploymentCapability dockerDeploymentCapability = new DeploymentCapability();
     public static AccessToken accessToken = new AccessToken();
@@ -33,7 +33,7 @@ public class ResourcesManagerITDevConfig {
 
     static {
         //region docker compose
-        dockerCompose = new DockerComposeContainer(dockerComposeFile)
+        dockerCompose = new ComposeContainer(dockerComposeFile)
                 .withExposedService(
                         CONSUL_SERVICE_NAME,
                         CONSUL_PORT,
@@ -42,8 +42,7 @@ public class ResourcesManagerITDevConfig {
                 .withExposedService(
                         VAULT_SERVICE_NAME,
                         VAULT_PORT,
-                        Wait.forListeningPort())
-                .withLocalCompose(true);
+                        Wait.forListeningPort());
         dockerCompose.start();
 
         Runtime.getRuntime().addShutdownHook(new Thread(()-> dockerCompose.stop()));

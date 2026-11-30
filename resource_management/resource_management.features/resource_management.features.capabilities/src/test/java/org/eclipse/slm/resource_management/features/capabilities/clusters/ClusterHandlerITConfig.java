@@ -10,7 +10,8 @@ import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.mockito.Mockito;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -45,8 +46,10 @@ public class ClusterHandlerITConfig {
     //endregion
 
     //region Mocks
-    @MockBean
-    LocationJpaRepository locationJpaRepository;
+    @Bean
+    LocationJpaRepository locationJpaRepository() {
+        return Mockito.mock(LocationJpaRepository.class);
+    }
     //endregion
 
 

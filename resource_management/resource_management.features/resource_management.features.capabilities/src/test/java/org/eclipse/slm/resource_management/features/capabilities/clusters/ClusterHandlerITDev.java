@@ -22,10 +22,10 @@
 //import org.keycloak.representations.AccessTokenResponse;
 //import org.springframework.beans.factory.annotation.Autowired;
 //import org.springframework.beans.factory.annotation.Value;
-//import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+//import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 //import org.springframework.boot.test.context.SpringBootTest;
-//import org.springframework.boot.test.mock.mockito.MockBean;
-//import org.springframework.boot.test.mock.mockito.SpyBean;
+//import org.springframework.test.context.bean.override.mockito.MockitoBean;
+//import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 //import org.springframework.context.annotation.Import;
 //import org.springframework.http.MediaType;
 //import org.springframework.test.context.ActiveProfiles;
@@ -63,7 +63,7 @@
 //    ClusterHandlerITConfig config;
 //    @Autowired
 //    ClusterHandler clusterHandler;
-//    @SpyBean
+//    @MockitoSpyBean
 //    ClusterCreateFunctions clusterCreateFunctions;
 //    @Autowired
 //    ClusterDeleteFunctions clusterDeleteFunctions;
@@ -86,15 +86,15 @@
 ////    @Autowired
 ////    MockMvc mockMvc;
 //
-//    @MockBean
+//    @MockitoBean
 //    AwxJobExecutor awxJobExecutor;
-//    @MockBean
+//    @MockitoBean
 //    NotificationMessageSender NotificationMessageSender;
-//    @MockBean
+//    @MockitoBean
 //    AwxJobObserverInitializer awxJobObserverInitializer;
-//    @MockBean
+//    @MockitoBean
 //    AwxJobObserver awxJobObserver;
-//    @MockBean
+//    @MockitoBean
 //    CapabilityJpaRepository capabilityJpaRepository;
 //    //endregion
 //

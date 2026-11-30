@@ -5,8 +5,8 @@ import org.eclipse.slm.common.restclient.feign.auth.AuthRequestInterceptor;
 import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesRestApiConfig;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ProvidersRestApiConfig;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerRestApiConfig;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 
 public class ResourceManagementClient extends AbstractApiClient {
 
@@ -15,7 +15,7 @@ public class ResourceManagementClient extends AbstractApiClient {
     private final ProvidersApiClient providersApiClient;
 
     public ResourceManagementClient(String resourceManagementBaseUrl,
-                                    ObjectFactory<HttpMessageConverters> messageConverters,
+                                    ObjectProvider<FeignHttpMessageConverters> messageConverters,
                                     AuthRequestInterceptor authRequestInterceptor) {
         super(resourceManagementBaseUrl, messageConverters, authRequestInterceptor);
 

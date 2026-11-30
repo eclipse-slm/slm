@@ -12,8 +12,8 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceRepositoriesRestApiConfig;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.ServiceVendorsRestApi;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.ServiceVendorsRestApiConfig;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 
 public class ServiceManagementClient extends AbstractApiClient {
 
@@ -24,7 +24,7 @@ public class ServiceManagementClient extends AbstractApiClient {
     private final ServiceRepositoriesRestApi serviceRepositoriesRestApi;
 
     public ServiceManagementClient(String serviceManagementBaseUrl,
-                                   ObjectFactory<HttpMessageConverters> messageConverters,
+                                   ObjectProvider<FeignHttpMessageConverters> messageConverters,
                                    AuthRequestInterceptor authRequestInterceptor) {
         super(serviceManagementBaseUrl, messageConverters, authRequestInterceptor);
 

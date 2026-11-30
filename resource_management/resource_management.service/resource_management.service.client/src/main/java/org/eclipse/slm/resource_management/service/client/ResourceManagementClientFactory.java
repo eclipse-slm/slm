@@ -4,8 +4,8 @@ import org.eclipse.slm.common.restclient.feign.auth.ApiKeyAuthRequestInterceptor
 import org.eclipse.slm.common.restclient.feign.auth.BearerTokenAuthRequestInterceptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -18,7 +18,7 @@ public class ResourceManagementClientFactory {
     private final static String RESOURCE_MANAGEMENT_API_HEADER_KEY = "X-API-KEY";
 
     private final LoadBalancerClient loadBalancerClient;
-    private final ObjectFactory<HttpMessageConverters> messageConverters;
+    private final ObjectProvider<FeignHttpMessageConverters> messageConverters;
 
     @Value("${resource-management.url:}")
     private String resourceManagementBaseUrl;
@@ -29,7 +29,7 @@ public class ResourceManagementClientFactory {
     @Value("${resource-management.consul-service-name:resource-management}")
     private String resourceManagementConsulServiceName;
 
-    public ResourceManagementClientFactory(LoadBalancerClient loadBalancerClient, ObjectFactory<HttpMessageConverters> messageConverters) {
+    public ResourceManagementClientFactory(LoadBalancerClient loadBalancerClient, ObjectProvider<FeignHttpMessageConverters> messageConverters) {
         this.loadBalancerClient = loadBalancerClient;
         this.messageConverters = messageConverters;
     }

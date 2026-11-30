@@ -2,6 +2,7 @@ package org.eclipse.slm.common.keycloak.config;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.module.kotlin.KotlinFeature;
 import com.fasterxml.jackson.module.kotlin.KotlinModule;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -126,7 +127,7 @@ public class MultiTenantKeycloakRegistration {
 
             var mapper = new ObjectMapper()
                     .registerModule(new KotlinModule.Builder()
-                            .nullIsSameAsDefault(true)
+                            .enable(KotlinFeature.NullIsSameAsDefault)
                             .build());
             mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
             var reader = mapper.readerFor(KeycloakOidcConfig.class);

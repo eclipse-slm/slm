@@ -15,10 +15,12 @@ import org.junit.jupiter.api.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.wiremock.spring.ConfigureWireMock;
+import org.wiremock.spring.EnableWireMock;
+import org.wiremock.spring.InjectWireMock;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
@@ -47,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-@AutoConfigureWireMock(port = 34567)
+@EnableWireMock(@ConfigureWireMock(port = 34567))
 public class ResourcesRestControllerIT {
 
     private final static Logger LOG = LoggerFactory.getLogger(ResourcesRestControllerIT.class);
@@ -58,7 +60,7 @@ public class ResourcesRestControllerIT {
     @Autowired
     private ResourcesRestController controller;
 
-    @Autowired
+    @InjectWireMock
     private WireMockServer wireMockServer;
 
     @Autowired
@@ -67,13 +69,13 @@ public class ResourcesRestControllerIT {
     @Autowired
     private ResourcesRestControllerITHelper resourcesRestControllerITHelper;
 
-    @MockBean
+    @MockitoBean
     private ResourcesManager resourcesManager;
-    @MockBean
+    @MockitoBean
     private ResourceTypesManager resourceTypesManager;
-    @MockBean
+    @MockitoBean
     private ConsulNodesClient consulNodesClient;
-    @MockBean
+    @MockitoBean
     private ConsulAclClient consulAclClient;
 
     @BeforeEach
