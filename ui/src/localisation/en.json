@@ -136,6 +136,7 @@
             "missing": "Not present",
             "usedByJobs": "{count} jobs",
             "pulling": "Pulling",
+            "pullFailed": "Failed",
             "pull": "Pull image",
             "empty": "No images known",
             "notice": {

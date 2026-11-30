@@ -71,8 +71,8 @@
         type="error"
         class="mb-4"
       >
-        <strong>{{ job.errorCode }}</strong>
-        <span v-if="job.errorMessage"> {{ job.errorMessage }}</span>
+        <strong>{{ job.errorCode }}</strong><span v-if="job.errorCode && job.errorMessage">: </span>
+        <span v-if="job.errorMessage">{{ job.errorMessage }}</span>
       </v-alert>
 
       <v-table

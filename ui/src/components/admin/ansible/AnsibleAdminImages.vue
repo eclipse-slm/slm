@@ -32,18 +32,43 @@
       {{ formatJobDate(item.lastUsedAt) }}
     </template>
     <template #item.pulling="{ item }">
-      <div
+      <v-chip
         v-if="item.pulling"
-        class="d-flex align-center"
+        size="small"
+        color="info"
+        variant="flat"
       >
         <v-progress-circular
-          size="18"
+          size="14"
           width="2"
           indeterminate
           class="mr-2"
         />
         {{ t(`${prefix}.pulling`) }}
-      </div>
+      </v-chip>
+      <v-chip
+        v-else-if="item.lastPullError"
+        size="small"
+        color="error"
+        variant="flat"
+      >
+        {{ t(`${prefix}.pullFailed`) }}
+        <v-tooltip
+          activator="parent"
+          location="top"
+        >
+          {{ item.lastPullError }}
+        </v-tooltip>
+      </v-chip>
+      <v-chip
+        v-else-if="item.present"
+        size="small"
+        color="success"
+        variant="tonal"
+      >
+        {{ t(`${prefix}.present`) }}
+      </v-chip>
+      <span v-else>-</span>
     </template>
     <template #item.lastPullError="{ item }">
       <span class="text-error">{{ item.lastPullError }}</span>
