@@ -331,6 +331,14 @@ the created container before it starts, so no filesystem is shared with the Dock
   when the job ends.
 * **Health.** `/ansible-service/actuator/health`, registered in Consul.
 
+## Admin UI
+
+Admins find the page **Ansible Service** in the admin menu of the SLM UI (`/admin/ansible-service`). It uses the admin endpoints above and the job list filters and has three tabs:
+
+- **Jobs**: all jobs of the issuer, filterable by status, resource id, user and creation time (last hour, 24 hours, 7 days, 30 days, all). A row opens the job detail page, non-final jobs can be canceled. The list refreshes every 5 seconds while the page is open.
+- **Operations**: job counts per status, running, queued and failed in the last 24 hours, the non-secret configuration and links to Swagger UI and the OpenAPI documentation.
+- **Execution environments**: known images with presence, usage and last pull error. "Pull image" starts an asynchronous pull and polls every 3 seconds until it is finished.
+
 ## Known limitations
 
 * **Late masking.** Secrets that exist only after the job started cannot be masked before they appear. Secret outputs
