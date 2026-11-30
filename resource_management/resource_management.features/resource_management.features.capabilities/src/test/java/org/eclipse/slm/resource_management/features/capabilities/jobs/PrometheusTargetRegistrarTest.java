@@ -49,7 +49,9 @@ class PrometheusTargetRegistrarTest {
         assertThat(service.getPort()).isEqualTo(9100);
         assertThat(service.getTags()).containsExactly("prometheus");
         assertThat(service.getMeta()).containsEntry("resource_id", resourceId.toString())
-                .containsEntry("capabilityId", capabilityId.toString());
+                .containsEntry("registeredByCapabilityId", capabilityId.toString())
+                // the capability service lookups match services by meta "capabilityId"; the target must not be found as one
+                .doesNotContainKey("capabilityId");
         assertThat(service.getId()).isEqualTo(PrometheusTargetRegistrar.serviceId(resourceId).toString());
     }
 
@@ -69,7 +71,7 @@ class PrometheusTargetRegistrarTest {
     @Test
     void deregistersNodeExporterOfTheCapability() {
         when(services.getNodeServicesByNodeId(resourceId)).thenReturn(List.of(
-                nodeService("node_exporter", Map.of("capabilityId", capabilityId.toString()))));
+                nodeService("node_exporter", Map.of("registeredByCapabilityId", capabilityId.toString()))));
 
         registrar.deregister(resourceId, capabilityId);
 
@@ -79,8 +81,8 @@ class PrometheusTargetRegistrarTest {
     @Test
     void deregisterDoesNothingWithoutMatchingService() {
         when(services.getNodeServicesByNodeId(resourceId)).thenReturn(List.of(
-                nodeService("node_exporter", Map.of("capabilityId", UUID.randomUUID().toString())),
-                nodeService("other", Map.of("capabilityId", capabilityId.toString()))));
+                nodeService("node_exporter", Map.of("registeredByCapabilityId", UUID.randomUUID().toString())),
+                nodeService("other", Map.of("registeredByCapabilityId", capabilityId.toString()))));
 
         registrar.deregister(resourceId, capabilityId);
 
