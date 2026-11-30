@@ -1,18 +1,18 @@
 package org.eclipse.slm.notification_service.service.app.messaging.resources;
 
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
-import org.eclipse.slm.common.consul.model.acl.roles.PolicyLink;
-import org.eclipse.slm.common.consul.model.acl.roles.Role;
 import org.eclipse.slm.notification_service.service.app.messaging.UserUtils;
-import org.eclipse.slm.resource_management.common.adapters.ResourcesConsulClient;
+import org.eclipse.slm.resource_management.service.client.ResourcesApiClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class ResourceUserResolverTest {
@@ -21,31 +21,46 @@ class ResourceUserResolverTest {
 
     private UserUtils userUtils;
 
-    private ConsulClientFactory consulClientFactory;
+    private ResourcesApiClient resourcesApiClient;
 
     private ResourceUserResolver resolver;
 
     @BeforeEach
     void setUp() {
         userUtils = mock(UserUtils.class);
-        consulClientFactory = mock(ConsulClientFactory.class, RETURNS_DEEP_STUBS);
-        when(consulClientFactory.createAdminClient().acl().getRoles()).thenReturn(List.of());
-        resolver = new ResourceUserResolver(userUtils, consulClientFactory);
+        resourcesApiClient = mock(ResourcesApiClient.class);
+        resolver = new ResourceUserResolver(userUtils, resourcesApiClient);
     }
 
     @Test
     void refreshLoadsAndCaches() {
-        when(userUtils.getUserIdsAssociatedToPolicy(ResourcesConsulClient.getResourcePolicyName(id))).thenReturn(List.of("u1"));
+        when(resourcesApiClient.getOwnerGroupsOfResource(id)).thenReturn(ResponseEntity.ok(Set.of("/Org/CustomerA")));
+        when(userUtils.getUserIdsFromGroups(Set.of("/Org/CustomerA"))).thenReturn(List.of("u1"));
 
         assertThat(resolver.refresh(id)).containsExactly("u1");
         assertThat(resolver.getUserIds(id)).containsExactly("u1");
-        verify(userUtils, times(1)).getUserIdsAssociatedToPolicy(any());
+        verify(resourcesApiClient, times(1)).getOwnerGroupsOfResource(id);
+    }
+
+    @Test
+    void refreshFallsBackToEmptyOnClientFailure() {
+        when(resourcesApiClient.getOwnerGroupsOfResource(id)).thenThrow(new RuntimeException("boom"));
+
+        assertThat(resolver.refresh(id)).isEmpty();
+        verifyNoInteractions(userUtils);
+    }
+
+    @Test
+    void putStoresAlreadyResolvedUserIdsWithoutCallingTheClient() {
+        resolver.put(id, List.of("u1"));
+
+        assertThat(resolver.getUserIds(id)).containsExactly("u1");
+        verifyNoInteractions(resourcesApiClient);
     }
 
     @Test
     void evictReturnsCachedAndRemoves() {
-        when(userUtils.getUserIdsAssociatedToPolicy(any())).thenReturn(List.of("u1"));
-        resolver.refresh(id);
+        resolver.put(id, List.of("u1"));
 
         assertThat(resolver.evict(id)).containsExactly("u1");
         assertThat(resolver.getKnownResourceIds()).doesNotContain(id);
@@ -58,24 +73,10 @@ class ResourceUserResolverTest {
 
     @Test
     void getUserIdsFallsBackToRefreshOnMiss() {
-        when(userUtils.getUserIdsAssociatedToPolicy(any())).thenReturn(List.of("u2"));
+        when(resourcesApiClient.getOwnerGroupsOfResource(id)).thenReturn(ResponseEntity.ok(Set.of("/Org/CustomerB")));
+        when(userUtils.getUserIdsFromGroups(Set.of("/Org/CustomerB"))).thenReturn(List.of("u2"));
 
         assertThat(resolver.getUserIds(id)).containsExactly("u2");
         assertThat(resolver.getKnownResourceIds()).contains(id);
-    }
-
-    @Test
-    void warmsCacheFromConsulRoles() {
-        var aliceRole = new Role(null, "users_alice", null,
-                List.of(new PolicyLink(null, ResourcesConsulClient.POLICY_RESOURCE_PREFIX + id)));
-        var managementRole = new Role(null, "users_bob", null,
-                List.of(new PolicyLink(null, ResourcesConsulClient.POLICY_RESOURCE_PREFIX + "management")));
-        when(consulClientFactory.createAdminClient().acl().getRoles()).thenReturn(List.of(aliceRole, managementRole));
-
-        var warmResolver = new ResourceUserResolver(userUtils, consulClientFactory);
-
-        assertThat(warmResolver.getUserIds(id)).containsExactly("alice");
-        assertThat(warmResolver.getKnownResourceIds()).containsExactly(id);
-        verifyNoInteractions(userUtils);
     }
 }
