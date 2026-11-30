@@ -22,7 +22,7 @@ Apply:
 ```shell
 git clone https://github.com/eclipse-slm/<repo> && cd <repo>
 git checkout -b feature/ansible-service <base ref>
-git am /path/to/ansible_service/external-patches/playbooks/<repo>/*.patch
+git -c core.autocrlf=false am --keep-cr /path/to/ansible_service/external-patches/playbooks/<repo>/*.patch
 ```
 
 Highlights: Docker/K3s deploy read the registry credentials from `slm_secrets.refs.docker_registry_<i>`; CODESYS
