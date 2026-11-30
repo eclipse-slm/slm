@@ -7,7 +7,7 @@
 # catches breakage from newer dependency versions.
 set -euo pipefail
 UI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SERVICES="resource-management platform-management service-management notification-service"
+SERVICES="resource-management platform-management service-management notification-service ansible-service"
 
 for s in $SERVICES; do
   if [ ! -f "$UI_DIR/src/api/$s/client/index.ts" ]; then
