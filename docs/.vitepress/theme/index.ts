@@ -59,7 +59,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$minio = {
             version: {
-                full: 'RELEASE.2023-12-20T01-00-02Z'
+                full: 'RELEASE.2026-11-12T00-00-00Z'
             },
             ports: {
                 console: '9091',

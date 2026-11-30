@@ -51,9 +51,9 @@ public class BasicMinioClientTests {
     }
 
     static {
-        minioDockerContainer = new GenericContainer<>(DockerImageName.parse("ghcr.io/eclipse-slm/minio:RELEASE.2023-12-20T01-00-02Z"))
-                .withEnv("MINIO_ACCESS_KEY", "admin")
-                .withEnv("MINIO_SECRET_KEY", "password")
+        minioDockerContainer = new GenericContainer<>(DockerImageName.parse("pgsty/silo:RELEASE.2026-11-12T00-00-00Z"))
+                .withEnv("MINIO_ROOT_USER", "admin")
+                .withEnv("MINIO_ROOT_PASSWORD", "password")
                 .withCommand("server /data")
                 .withExposedPorts(MINIO_PORT)
                 .waitingFor(new HttpWaitStrategy()

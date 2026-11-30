@@ -86,9 +86,10 @@ Version: {{ $keycloak.version.full }} \
 URL `https://<<your-slm-host>>:{{ $keycloak.ports.https }}/auth` \
 For configuration Keycloak has a Admin REST API, which is described <a :href="'https://www.keycloak.org/docs-api/' + $keycloak.version.api + '/rest-api/' " target="_blank">here</a>.
 
-### MinIO
+### SILO (S3 object storage)
 Version: {{ $minio.version.full }} \
 URL `https://<<your-slm-host>>:{{ $minio.ports.console }}` \
+<a href="https://github.com/pgsty/silo" target="_blank">SILO</a> is a community-maintained fork of MinIO that keeps the MinIO S3 and admin APIs.
 
 ### Prometheus
 Version: {{ $prometheus.version.full }} \
