@@ -14,6 +14,7 @@ security:
   - bearer_auth: []
 tags:
   - name: Jobs
+  - name: Admin
 paths:
   /jobs:
     get:
@@ -32,6 +33,19 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/AnsibleJobStatus'
+        - name: user
+          in: query
+          required: false
+          description: Owner (subject) of the jobs; only evaluated for admins, others always see their own jobs
+          schema:
+            type: string
+        - name: since
+          in: query
+          required: false
+          description: Only jobs created at or after this instant (ISO-8601)
+          schema:
+            type: string
+            format: date-time
       responses:
         '200':
           description: OK
@@ -130,6 +144,64 @@ paths:
                 type: string
         '404':
           description: Job not found or not accessible
+  /admin/status:
+    get:
+      tags: [Admin]
+      summary: Job counts and non-secret configuration of the service (admin only)
+      operationId: getStatus
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnsibleServiceStatusDTO'
+        '403':
+          description: Caller is not an admin
+  /admin/images:
+    get:
+      tags: [Admin]
+      summary: Default image and images used by jobs in the last 30 days, with their local presence (admin only)
+      operationId: getImages
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnsibleImageDTO'
+        '403':
+          description: Caller is not an admin
+        '503':
+          description: Docker engine cannot be queried
+  /admin/images/pull:
+    post:
+      tags: [Admin]
+      summary: Pull an allowed execution environment image asynchronously (admin only)
+      operationId: pullImage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnsibleImagePullRequest'
+      responses:
+        '202':
+          description: Pull started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnsibleImagePullResponse'
+        '400':
+          description: Image not allowed
+        '403':
+          description: Caller is not an admin
+        '409':
+          description: A pull of this image is already running
+        '503':
+          description: Docker engine unavailable
 components:
   parameters:
     jobId:
@@ -255,6 +327,83 @@ components:
         created:
           type: string
           format: date-time
+    AnsibleServiceConfigDTO:
+      type: object
+      properties:
+        defaultImage:
+          type: string
+        allowedImagePrefixes:
+          type: array
+          items:
+            type: string
+        parallelism:
+          type: integer
+          format: int32
+        maxQueued:
+          type: integer
+          format: int32
+        maxTimeoutMinutes:
+          type: integer
+          format: int32
+        maxCpus:
+          type: number
+          format: double
+        maxMemoryMb:
+          type: integer
+          format: int64
+        defaultTimeoutMinutes:
+          type: integer
+          format: int32
+    AnsibleServiceStatusDTO:
+      type: object
+      properties:
+        jobCounts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        failedLast24h:
+          type: integer
+          format: int64
+        runningJobs:
+          type: integer
+          format: int64
+        queuedJobs:
+          type: integer
+          format: int64
+        config:
+          $ref: '#/components/schemas/AnsibleServiceConfigDTO'
+    AnsibleImageDTO:
+      type: object
+      properties:
+        image:
+          type: string
+        present:
+          type: boolean
+        lastUsedAt:
+          type: string
+          format: date-time
+        usedByJobs:
+          type: integer
+          format: int64
+        isDefault:
+          type: boolean
+        pulling:
+          type: boolean
+        lastPullError:
+          type: string
+    AnsibleImagePullRequest:
+      type: object
+      properties:
+        image:
+          type: string
+    AnsibleImagePullResponse:
+      type: object
+      properties:
+        image:
+          type: string
+        state:
+          type: string
   securitySchemes:
     bearer_auth:
       type: http
