@@ -32,6 +32,8 @@ ansible:
     # ANSIBLE-SPECIFIC:
     ANSIBLE_FORCE_COLOR: "1"
     ANSIBLE_LOAD_CALLBACK_PLUGINS: "1"
+    # kubevirt by default; MOLECULE_DRIVER=openstack selects the fallback
+    MOLECULE_DRIVER: ${MOLECULE_DRIVER:-kubevirt}
 
     # ROLE-SPECIFIC:
     SLM_HOSTNAME: myhost.local
@@ -47,17 +49,13 @@ ansible:
         - --force-handlers
         - -e INSTALLER_API_COMMAND="install"
         - -e BUILD_INSTALLER_API_IMAGE="false"
-      ansible_navigator:
-        - --mode stdout
-        - --pull-policy missing
-        - --execution-environment-image ghcr.io/ansible/community-ansible-dev-tools:latest
 
   playbooks:
-    create: ../default/create-kv.yml
-    converge: ../default-docker-build/converge.yml
-    destroy: ../default/destroy-kv.yml
-    cleanup: cleanup.yml
+    create: ../default/create.yml
     prepare: ../default/prepare.yml
+    cleanup: cleanup.yml
+    destroy: ../default/destroy.yml
+    converge: converge.yml
     verify: ../default/verify.yml
 
 scenario:

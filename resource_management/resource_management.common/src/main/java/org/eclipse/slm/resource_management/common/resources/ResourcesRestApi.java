@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public interface ResourcesRestApi {
@@ -63,5 +64,16 @@ public interface ResourcesRestApi {
     ResponseEntity<Void> updateResource(
             @PathVariable(name = "resourceId") UUID resourceId,
             @RequestBody ResourceUpdateRequest resourceUpdateRequest
+    );
+
+    /**
+     * Unfiltered: returns the resource's owner groups regardless of the caller's own access rights. Intended
+     * for service-to-service callers (e.g. notification_service) authenticated via their own Keycloak service
+     * account, not for end users.
+     */
+    @RequestMapping(value = "/{resourceId}/owner-groups", method = RequestMethod.GET)
+    @Operation(summary = "Get owner groups of resource")
+    ResponseEntity<Set<String>> getOwnerGroupsOfResource(
+            @PathVariable(name = "resourceId") UUID resourceId
     );
 }

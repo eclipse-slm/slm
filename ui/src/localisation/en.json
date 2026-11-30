@@ -57,6 +57,12 @@
         },
         "service-vendors":{
           "title": "Service Vendors"
+        },
+        "capabilities":{
+          "title": "Capabilities"
+        },
+        "profilers":{
+          "title": "Profilers"
         }
       }
     }

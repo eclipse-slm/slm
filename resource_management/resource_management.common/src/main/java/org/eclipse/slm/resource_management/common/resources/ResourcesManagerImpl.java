@@ -305,4 +305,9 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
         this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.UPDATED, ownerGroups);
     }
     //endregion ResourceUpdatedListener
+
+    @Override
+    public Set<String> getOwnerGroupsOfResource(UUID resourceId) {
+        return accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, resourceId);
+    }
 }

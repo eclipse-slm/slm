@@ -111,4 +111,10 @@ public class ResourcesRestController implements ResourcesRestApi {
         this.resourcesManager.updateResource(resourceId, updateResourceRequest, currentUserContext());
         return ResponseEntity.ok().build();
     }
+
+    @Override
+    public ResponseEntity<Set<String>> getOwnerGroupsOfResource(UUID resourceId) {
+        var ownerGroups = this.resourcesManager.getOwnerGroupsOfResource(resourceId);
+        return ResponseEntity.ok(ownerGroups);
+    }
 }
