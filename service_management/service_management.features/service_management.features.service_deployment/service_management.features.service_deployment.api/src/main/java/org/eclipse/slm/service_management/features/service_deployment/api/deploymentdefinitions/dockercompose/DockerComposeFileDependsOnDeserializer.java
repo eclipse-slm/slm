@@ -1,20 +1,19 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
-import java.io.IOException;
 import java.util.Iterator;
 import java.util.Map;
 
 public class DockerComposeFileDependsOnDeserializer extends StdDeserializer<DockerComposeFileDependsOn> {
 
     public DockerComposeFileDependsOnDeserializer() {
-        this(null);
+        this(DockerComposeFileDependsOn.class);
     }
 
     public DockerComposeFileDependsOnDeserializer(Class<?> vc) {
@@ -23,23 +22,23 @@ public class DockerComposeFileDependsOnDeserializer extends StdDeserializer<Dock
 
     @Override
     public DockerComposeFileDependsOn deserialize(JsonParser jp, DeserializationContext ctxt)
-            throws IOException {
-        JsonNode node = jp.getCodec().readTree(jp);
+            {
+        JsonNode node = ctxt.readTree(jp);
         var dockerComposeFileDependsOn = new DockerComposeFileDependsOn();
 
         if (node instanceof ObjectNode) {
-            Iterator<Map.Entry<String, JsonNode>> iter = node.fields();
+            Iterator<Map.Entry<String, JsonNode>> iter = node.properties().iterator();
             while (iter.hasNext()) {
                 Map.Entry<String, JsonNode> entry = iter.next();
                 var serviceName = entry.getKey();
-                var conditionValue = entry.getValue().get("condition").textValue();
+                var conditionValue = entry.getValue().get("condition").stringValue();
                 var condition = DockerComposeFileDependsOnConditionType.valueOf(conditionValue.toUpperCase());
                 dockerComposeFileDependsOn.put(serviceName, new DockerComposeFileDependsOnDefinition(serviceName, condition));
             }
         }
         else if (node instanceof ArrayNode){
             for (JsonNode arrayNode : node) {
-                var serviceName = arrayNode.asText();
+                var serviceName = arrayNode.asString();
                 dockerComposeFileDependsOn.put(serviceName, new DockerComposeFileDependsOnDefinition(serviceName));
             }
         }

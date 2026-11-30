@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.servicecategories;
 
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithMockJwtAuth;
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import org.eclipse.slm.service_management.common.impl.AbstractRestControllerIT;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceCategoryNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceOfferingCategory;

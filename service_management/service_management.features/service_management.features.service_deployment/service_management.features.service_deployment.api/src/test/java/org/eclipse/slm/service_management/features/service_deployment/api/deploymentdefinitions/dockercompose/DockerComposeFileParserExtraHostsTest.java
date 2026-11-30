@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -17,7 +17,7 @@ public class DockerComposeFileParserExtraHostsTest {
 
         @Test
         @DisplayName("Parse compose with extra_hosts definition")
-        public void parseLabelsDefinedAsArray() throws JsonProcessingException {
+        public void parseLabelsDefinedAsArray() throws JacksonException {
             var composeFile = """
                     version: "3"
 

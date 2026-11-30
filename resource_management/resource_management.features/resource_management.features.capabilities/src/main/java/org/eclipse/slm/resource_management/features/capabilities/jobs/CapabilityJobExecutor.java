@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.capabilities.jobs;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.awx.client.AwxCredential;
 import org.eclipse.slm.awx.client.observer.*;
 import org.eclipse.slm.awx.model.*;
@@ -59,7 +60,7 @@ public class CapabilityJobExecutor implements IAwxJobObserverListener {
         this.capabilityJob = capabilityJob;
         this.capabilityService = capabilityService;
         this.awxJobTimeoutInMin = awxJobTimeoutInMin;
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = JsonMapper.builder().build();
     }
 
     public void addCapabilityJobExecutorListener(CapabilityJobExecutorListener listener) {

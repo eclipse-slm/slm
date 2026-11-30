@@ -1,8 +1,9 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.apache.http.client.utils.URIBuilder;
 import org.eclipse.slm.resource_management.common.location.LocationJpaRepository;
 import org.keycloak.representations.AccessTokenResponse;
@@ -166,7 +167,7 @@ public class ClusterHandlerITConfig {
     public static void updateKeycloakClientConfigFile(
             String keycloakAuthServerUrl
     ) throws IOException {
-        ObjectMapper objectMapper = new ObjectMapper();
+        ObjectMapper objectMapper = JsonMapper.builder().build();
         File keycloakClientConfigFile = new File("src/test/resources/keycloak/fabos-test-keycloak.json");
 
         JsonNode keycloakClientConfig = objectMapper.readTree(keycloakClientConfigFile);

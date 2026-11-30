@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.service.initializer;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerDTOApi;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.slf4j.Logger;

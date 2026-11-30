@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.json.JSONException;
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +40,7 @@ public class DockerComposeFileParserLabelsTest {
 
         @Test
         @DisplayName("Parse labels defined as map")
-        public void parseLabelsDefinedAsMap() throws JsonProcessingException {
+        public void parseLabelsDefinedAsMap() throws JacksonException {
             var composeFile = """
                     version: "3"
 
@@ -63,7 +63,7 @@ public class DockerComposeFileParserLabelsTest {
 
         @Test
         @DisplayName("Parse labels defined as array")
-        public void parseLabelsDefinedAsArray() throws JsonProcessingException {
+        public void parseLabelsDefinedAsArray() throws JacksonException {
             var composeFile = """
                     version: "3"
 
@@ -90,7 +90,7 @@ public class DockerComposeFileParserLabelsTest {
     public class ServiceOptions {
         @Test
         @DisplayName("Replace service option values for labels")
-        public void replaceServiceOptionValuesForLabels() throws JSONException, JsonProcessingException {
+        public void replaceServiceOptionValuesForLabels() throws JSONException, JacksonException {
             //region Expected Results
             var expectedComposeFile = """
                         services:

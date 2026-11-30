@@ -1,8 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.KotlinFeature
+import tools.jackson.module.kotlin.KotlinModule
 import java.util.UUID
 
 class ServiceInstance(
@@ -44,7 +46,7 @@ class ServiceInstance(
     private var customMetaData: Map<String, String> = metaData
     var metaData: Map<String, String>
         get () {
-            var objectMapper = ObjectMapper()
+            var objectMapper = JsonMapper.builder().build()
             var allMetaData = this.customMetaData.toMutableMap()
             allMetaData[META_DATA_KEY_RESOURCE_ID] = this.resourceId.toString()
             allMetaData[META_DATA_KEY_SERVICE_INSTANCE_ID] = this.id.toString()
@@ -84,7 +86,7 @@ class ServiceInstance(
         fun ofMetaDataAndTags(metaData: MutableMap<String, String>, tags: MutableList<String>): ServiceInstance {
             var mutableTags = tags.toMutableList()
 
-            val JSON = jacksonObjectMapper()
+            val JSON = JsonMapper.builder().addModule(KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build()).build()
             var resourceId = UUID.fromString(metaData[META_DATA_KEY_RESOURCE_ID])
             metaData.remove(META_DATA_KEY_RESOURCE_ID)
             var id = UUID.fromString(metaData[META_DATA_KEY_SERVICE_INSTANCE_ID])

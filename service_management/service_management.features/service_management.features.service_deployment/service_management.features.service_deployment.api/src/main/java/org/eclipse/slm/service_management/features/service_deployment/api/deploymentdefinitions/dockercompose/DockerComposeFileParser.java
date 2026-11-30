@@ -1,9 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+import tools.jackson.module.kotlin.KotlinFeature;
+import tools.jackson.module.kotlin.KotlinModule;
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.ArrayMapNodeDeserializer;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
@@ -21,26 +22,28 @@ public final class DockerComposeFileParser {
 
     private final static Logger LOG = LoggerFactory.getLogger(DockerComposeFileParser.class);
 
-    public static DockerComposeFile parseComposeFile(String composeFileContentYaml) throws JsonProcessingException {
-        var objectMapper = new ObjectMapper(new YAMLFactory());
-        objectMapper.findAndRegisterModules();
+    public static DockerComposeFile parseComposeFile(String composeFileContentYaml) throws JacksonException {
         SimpleModule module = new SimpleModule();
         module.addDeserializer(DockerComposeFileVolume.class, new DockerComposeFileVolumeDeserializer());
         module.addDeserializer(DockerComposeFileEnvironment.class, new ArrayMapNodeDeserializer(DockerComposeFileEnvironment.class));
         module.addDeserializer(DockerComposeFileLabels.class, new ArrayMapNodeDeserializer(DockerComposeFileLabels.class));
         module.addDeserializer(DockerComposeFileDependsOn.class, new DockerComposeFileDependsOnDeserializer());
-        objectMapper.registerModule(module);
+        var objectMapper = YAMLMapper.builder()
+                .addModule(new KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build())
+                .addModule(module)
+                .build();
         var dockerComposeFile = objectMapper.readValue(composeFileContentYaml, DockerComposeFile.class);
 
         return dockerComposeFile;
     }
 
-    public static Map<String, Object> composeFileToYAML (DockerComposeFile dockerComposeFile) throws JsonProcessingException {
-        var objectMapper = new ObjectMapper(new YAMLFactory());
-        objectMapper.findAndRegisterModules();
+    public static Map<String, Object> composeFileToYAML (DockerComposeFile dockerComposeFile) throws JacksonException {
         SimpleModule module = new SimpleModule();
         module.addSerializer(DockerComposeFileDependsOn.class, new DockerComposeFileDependsOnSerializer());
-        objectMapper.registerModule(module);
+        var objectMapper = YAMLMapper.builder()
+                .addModule(new KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build())
+                .addModule(module)
+                .build();
 
         var dockerComposeFileAsString = objectMapper.writeValueAsString(dockerComposeFile);
 
@@ -53,7 +56,7 @@ public final class DockerComposeFileParser {
     public static DockerComposeFile generateDeployableComposeFileForServiceOffering(
             ServiceOfferingVersion serviceOfferingVersion,
             Collection<ServiceOptionValue> serviceOptionValues)
-            throws JsonProcessingException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
         if (!(serviceOfferingVersion.getDeploymentDefinition() instanceof DockerComposeDeploymentDefinition)) {
             throw new InvalidServiceOfferingDefinitionException("Compose file can only be generated for DockerComposeDeploymentDefinition and not for '"
                     + serviceOfferingVersion.getDeploymentDefinition().getClass() + "'");
@@ -123,7 +126,7 @@ public final class DockerComposeFileParser {
         return newEnvFile;
     }
 
-    public static DockerComposeFile mergeComposeFileWithEnvFiles(String composeFileYaml, String dotEnvFile, Map<String, String> envFiles) throws JsonProcessingException {
+    public static DockerComposeFile mergeComposeFileWithEnvFiles(String composeFileYaml, String dotEnvFile, Map<String, String> envFiles) throws JacksonException {
         // Replace variables from .env file in docker compose file content string
         var dotEnvVariables = DockerComposeFileParser.getKeyValuePairs(dotEnvFile);
         for (var dotEnvVariable : dotEnvVariables.entrySet())
@@ -132,8 +135,6 @@ public final class DockerComposeFileParser {
         }
 
         // Parse docker compose file content
-        var objectMapper = new ObjectMapper(new YAMLFactory());
-        objectMapper.findAndRegisterModules();
         var dockerComposeFile = parseComposeFile(composeFileYaml);
 
         // Parse key value pairs from env files

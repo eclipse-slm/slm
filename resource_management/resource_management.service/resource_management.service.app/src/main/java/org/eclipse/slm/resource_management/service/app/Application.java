@@ -2,8 +2,6 @@ package org.eclipse.slm.resource_management.service.app;
 
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.fasterxml.jackson.module.kotlin.KotlinFeature;
-import com.fasterxml.jackson.module.kotlin.KotlinModule;
 import org.eclipse.digitaltwin.basyx.http.SerializationExtension;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
@@ -11,6 +9,7 @@ import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -122,10 +121,25 @@ public class Application {
         return webClientBuilder;
     }
 
+    /**
+     * Jackson 3 (used by Spring Boot): register the Kotlin module with the settings the services rely on.
+     */
+    @Bean
+    @org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
+    public JsonMapperBuilderCustomizer kotlinJsonMapperBuilderCustomizer() {
+        return builder -> builder.addModule(new tools.jackson.module.kotlin.KotlinModule.Builder()
+                .enable(tools.jackson.module.kotlin.KotlinFeature.NullIsSameAsDefault)
+                .disable(tools.jackson.module.kotlin.KotlinFeature.StrictNullChecks)
+                .build());
+    }
+
+    /**
+     * Jackson 2 builder for BaSyx (BaSyx still uses Jackson 2).
+     */
     @Bean
     public Jackson2ObjectMapperBuilder jackson2ObjectMapperBuilder(List<SerializationExtension> serializationExtensions) {
-        KotlinModule kotlinModule = new KotlinModule.Builder()
-                .configure(KotlinFeature.NullIsSameAsDefault, true)
+        var kotlinModule = new com.fasterxml.jackson.module.kotlin.KotlinModule.Builder()
+                .configure(com.fasterxml.jackson.module.kotlin.KotlinFeature.NullIsSameAsDefault, true)
                 .build();
 
         Jackson2ObjectMapperBuilder builder = new Jackson2ObjectMapperBuilder()

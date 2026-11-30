@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.json.JSONException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -21,7 +21,7 @@ public class DockerComposeFileParserDependsOnTest {
 
         @Test
         @DisplayName("Deserialize depends_on defined as map")
-        public void deserializeDependsOnDefinedAsMap() throws JsonProcessingException {
+        public void deserializeDependsOnDefinedAsMap() throws JacksonException {
             var composeFile = """
                     version: "3"
 
@@ -48,7 +48,7 @@ public class DockerComposeFileParserDependsOnTest {
 
         @Test
         @DisplayName("Deserialize depends_on defined as list")
-        public void deserializeDependsOnDefinedAsArray() throws JsonProcessingException {
+        public void deserializeDependsOnDefinedAsArray() throws JacksonException {
             var composeFile = """
                     version: "3"
 
@@ -76,7 +76,7 @@ public class DockerComposeFileParserDependsOnTest {
 
         @Test
         @DisplayName("Serialize depends_on with condition")
-        public void serializeDependsOnWithCondition() throws JsonProcessingException, JSONException {
+        public void serializeDependsOnWithCondition() throws JacksonException, JSONException {
             var expectedCompose = """
                     services:
                       test-service:
@@ -103,7 +103,7 @@ public class DockerComposeFileParserDependsOnTest {
 
         @Test
         @DisplayName("Serialize depends_on without condition")
-        public void serializeDependsOnWithoutCondition() throws JsonProcessingException, JSONException {
+        public void serializeDependsOnWithoutCondition() throws JacksonException, JSONException {
             var expectedCompose = """
                     services:
                       test-service:

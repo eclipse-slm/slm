@@ -54,6 +54,9 @@ public class Application {
         return executor;
     }
 
+    /**
+     * Jackson 2 builder for BaSyx (BaSyx still uses Jackson 2). The application itself uses Jackson 3.
+     */
     @Bean
     public Jackson2ObjectMapperBuilder jackson2ObjectMapperBuilder(List<SerializationExtension> serializationExtensions) {
         Jackson2ObjectMapperBuilder builder = new Jackson2ObjectMapperBuilder()

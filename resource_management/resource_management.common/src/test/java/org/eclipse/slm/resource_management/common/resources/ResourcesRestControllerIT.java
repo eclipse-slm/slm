@@ -1,7 +1,8 @@
 package org.eclipse.slm.resource_management.common.resources;
 
+import tools.jackson.databind.json.JsonMapper;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithJwt;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import org.assertj.core.api.Assertions;
 import org.eclipse.slm.common.consul.client.ConsulAclClient;
@@ -226,7 +227,7 @@ public class ResourcesRestControllerIT {
                     null,
                     "/test/group"
             );
-            var objectMapper = new ObjectMapper();
+            var objectMapper = JsonMapper.builder().build();
             var jsonBody = objectMapper.writeValueAsString(resourceCreateRequest);
 
             mockMvc.perform(
@@ -268,7 +269,7 @@ public class ResourcesRestControllerIT {
                     null,
                     "/test/group"
             );
-            var objectMapper = new ObjectMapper();
+            var objectMapper = JsonMapper.builder().build();
             var jsonBody = objectMapper.writeValueAsString(resourceCreateRequest);
 
             mockMvc.perform(

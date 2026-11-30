@@ -1,9 +1,10 @@
 package org.eclipse.slm.common.restclient.feign;
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule;
+import tools.jackson.module.kotlin.KotlinFeature;
+import tools.jackson.module.kotlin.KotlinModule;
 import feign.codec.ErrorDecoder;
-import feign.jackson.JacksonDecoder;
-import feign.jackson.JacksonEncoder;
+import feign.jackson3.Jackson3Decoder;
+import feign.jackson3.Jackson3Encoder;
 import org.eclipse.slm.common.restclient.feign.auth.AuthRequestInterceptor;
 
 import java.util.List;
@@ -24,12 +25,13 @@ public class FeignClientFactory {
         }
 
         var jacksonKotlinModule = new KotlinModule.Builder()
+                .disable(KotlinFeature.StrictNullChecks)
                 .build();
-        var decoder = new JacksonDecoder(List.of(jacksonKotlinModule));
+        var decoder = new Jackson3Decoder(List.of(jacksonKotlinModule));
 
         var apiClientBuilder = feign.Feign.builder()
                 .decoder(decoder)
-                .encoder(new JacksonEncoder());
+                .encoder(new Jackson3Encoder());
         if (customErrorDecoder != null) {
             apiClientBuilder.errorDecoder(customErrorDecoder);
         }

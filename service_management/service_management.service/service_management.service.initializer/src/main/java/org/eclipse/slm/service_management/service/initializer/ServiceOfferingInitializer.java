@@ -1,7 +1,8 @@
 package org.eclipse.slm.service_management.service.initializer;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.aas.clients.base.FeignResponseException;
 import org.eclipse.slm.common.utils.files.FilesUtil;
 import org.eclipse.slm.common.utils.objectmapper.ObjectMapperUtils;
@@ -33,7 +34,7 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
         super(serviceManagementClientFactory);
     }
 
-    public void init(String initDirectory) throws FileNotFoundException, JsonProcessingException {
+    public void init(String initDirectory) throws FileNotFoundException, JacksonException {
         this.serviceCategories = this.serviceManagementClient.serviceCategories().getServiceCategories();
         this.initDockerContainerServiceOfferings(initDirectory);
         this.initDockerComposeServiceOfferings(initDirectory);
@@ -42,7 +43,7 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
         LOG.info("Service offerings initialization finished");
     }
 
-    private void initDockerComposeServiceOfferings(String initDirectory) throws JsonProcessingException {
+    private void initDockerComposeServiceOfferings(String initDirectory) throws JacksonException {
         var dockerComposeServiceOfferingsInitBaseDirectory = initDirectory + "service-offerings/docker-compose/";
         var dockerComposeServiceOfferingInitDirectories = FilesUtil.findFiles(
                 dockerComposeServiceOfferingsInitBaseDirectory, "", "");
@@ -79,7 +80,7 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
                     LOG.error("File referenced in service offering definition of Docker Compose Service Offering '"
                             + dockerComposeServiceOfferingInitDirectory.getName() + "' not found --> Skipping import of service offering: " + e.getMessage());
                 } catch (FeignResponseException e) {
-                    var objectMapper = new ObjectMapper();
+                    var objectMapper = JsonMapper.builder().build();
                     LOG.error("API call for service offering '" + objectMapper.writeValueAsString(serviceOfferingDTOFileImport) + "' failed: " +
                             "HTTP Code: " + e.getStatusCode() + " | Message: " + e.getMessage() + " | Body: " + e.getBody());
                 } catch (ServiceVendorNotFoundException | ServiceCategoryNotFoundException | ServiceOfferingVersionCreateException e) {

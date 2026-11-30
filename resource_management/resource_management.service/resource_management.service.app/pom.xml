@@ -22,9 +22,13 @@
     <dependencies>
         <!-- Jackson !-->
         <dependency>
+            <groupId>tools.jackson.module</groupId>
+            <artifactId>jackson-module-kotlin</artifactId>
+        </dependency>
+        <!-- Jackson 2 (still required by BaSyx) !-->
+        <dependency>
             <groupId>com.fasterxml.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
-            <version>${jackson.version}</version>
         </dependency>
         <!-- Features !-->
         <dependency>

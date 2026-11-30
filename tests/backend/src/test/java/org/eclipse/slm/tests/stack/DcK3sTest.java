@@ -1,7 +1,8 @@
 package org.eclipse.slm.tests.stack;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.eclipse.slm.tests.utils.KeycloakUtil;
 import io.restassured.RestAssured;
 import io.restassured.common.mapper.TypeRef;
@@ -271,7 +272,7 @@ public class DcK3sTest {
 
         ClassLoader classLoader = getClass().getClassLoader();
         URL resource = classLoader.getResource("service-offering.json");
-        ObjectNode serviceOfferingJson = (ObjectNode) new ObjectMapper().readTree(new File(resource.toURI()));
+        ObjectNode serviceOfferingJson = (ObjectNode) JsonMapper.builder().build().readTree(new File(resource.toURI()));
 
         // Get Service Vendor count
         var serviceVendorCount = Integer.parseInt(
@@ -342,7 +343,7 @@ public class DcK3sTest {
 //
 //        ClassLoader classLoader = getClass().getClassLoader();
 //        URL resource = classLoader.getResource("service-order.json");
-//        ObjectNode serviceOrderJson = (ObjectNode) new ObjectMapper().readTree(new File(resource.toURI()));
+//        ObjectNode serviceOrderJson = (ObjectNode) JsonMapper.builder().build().readTree(new File(resource.toURI()));
 //
 //        // Get Resource ID
 //        String resourceId = given()

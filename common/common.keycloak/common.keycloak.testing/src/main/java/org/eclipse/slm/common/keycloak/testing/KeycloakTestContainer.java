@@ -2,8 +2,8 @@ package org.eclipse.slm.common.keycloak.testing;
 
 import dasniko.testcontainers.keycloak.KeycloakContainer;
 import feign.Feign;
-import feign.jackson.JacksonDecoder;
-import feign.jackson.JacksonEncoder;
+import feign.jackson3.Jackson3Decoder;
+import feign.jackson3.Jackson3Encoder;
 import org.eclipse.slm.common.restclient.feign.ResponseErrorDecoder;
 
 ///
@@ -35,8 +35,8 @@ public class KeycloakTestContainer extends KeycloakContainer {
 
     public String getTestRealmAccessTokenForUser(String username, String password) {
         var keycloakTokenClient = Feign.builder()
-                .encoder(new JacksonEncoder())
-                .decoder(new JacksonDecoder())
+                .encoder(new Jackson3Encoder())
+                .decoder(new Jackson3Decoder())
                 .errorDecoder(new ResponseErrorDecoder())
                 .target(KeycloakTokenClient.class, this.getAuthServerUrl());
         var tokenResponse = keycloakTokenClient.passwordGrant(KeycloakTestContainer.TEST_REALM, KeycloakTestContainer.TEST_CLIENT_ID, username, password);

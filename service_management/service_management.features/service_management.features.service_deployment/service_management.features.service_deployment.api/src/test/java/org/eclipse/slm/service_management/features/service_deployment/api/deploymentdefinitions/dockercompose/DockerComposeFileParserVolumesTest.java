@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.assertj.core.api.recursive.comparison.RecursiveComparisonConfiguration;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.json.JSONException;
@@ -22,7 +22,7 @@ public class DockerComposeFileParserVolumesTest {
 
         @Test
         @DisplayName("Parse volumes with short syntax")
-        public void parseVolumesWithShortSyntax() throws JsonProcessingException {
+        public void parseVolumesWithShortSyntax() throws JacksonException {
             var composeFile = """
                     version: "3"
 
@@ -61,7 +61,7 @@ public class DockerComposeFileParserVolumesTest {
 
         @Test
         @DisplayName("Parse volumes with long syntax")
-        public void parseVolumesWithLongSyntax() throws JsonProcessingException {
+        public void parseVolumesWithLongSyntax() throws JacksonException {
             var composeFile = """
                     version: "3"
 
@@ -119,7 +119,7 @@ public class DockerComposeFileParserVolumesTest {
     public class ServiceOptions {
         @Test
         @DisplayName("Replace service option values for volumes")
-        public void replaceServiceOptionValuesForVolumes() throws JSONException, JsonProcessingException {
+        public void replaceServiceOptionValuesForVolumes() throws JSONException, JacksonException {
             //region Expected Results
             var expectedComposeFile = """
                         services:

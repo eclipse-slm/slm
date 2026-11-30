@@ -1,6 +1,5 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import org.eclipse.slm.awx.client.AwxClient;
 import org.eclipse.slm.awx.client.AwxCredential;
 import org.eclipse.slm.awx.client.AwxProjectUpdateFailedException;
@@ -78,7 +77,7 @@ public class ProfilerService implements IAwxJobObserverListener {
                     );
                     awxClient.enableSurvey(jobTemplate.getId());
                 }
-            } catch (AwxProjectUpdateFailedException | SSLException | JsonProcessingException e) {
+            } catch (AwxProjectUpdateFailedException | SSLException | com.fasterxml.jackson.core.JsonProcessingException e) {
                 LOG.error("Failed to clone AWX Project from " + awxProfilerAction.getAwxRepo() + " - " + awxProfilerAction.getAwxBranch());
             }
         }

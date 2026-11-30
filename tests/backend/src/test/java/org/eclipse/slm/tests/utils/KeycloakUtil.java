@@ -1,8 +1,9 @@
 package org.eclipse.slm.tests.utils;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.tests.stack.TestConfig;
 
 import java.util.Base64;
@@ -37,10 +38,10 @@ public class KeycloakUtil {
             String[] chunks = accessToken.split("\\.");
             Base64.Decoder decoder = Base64.getUrlDecoder();
             String payload = new String(decoder.decode(chunks[1]));
-            JsonNode jsonNode = new ObjectMapper().readTree(payload);
+            JsonNode jsonNode = JsonMapper.builder().build().readTree(payload);
 
-            return jsonNode.get("sub").asText();
-        } catch (JsonProcessingException e) {
+            return jsonNode.get("sub").asString();
+        } catch (JacksonException e) {
             throw new KeycloakAuthException("Failed to parse access token", e);
         }
     }

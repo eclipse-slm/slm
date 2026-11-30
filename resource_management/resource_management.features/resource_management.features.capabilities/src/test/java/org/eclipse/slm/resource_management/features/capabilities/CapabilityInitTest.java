@@ -1,7 +1,8 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.model.DeploymentType;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityType;
@@ -16,10 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class CapabilityInitTest {
-    ObjectMapper mapper = new ObjectMapper();
+    ObjectMapper mapper = JsonMapper.builder().build();
 
     @Test
-    public void initDockerCapability() throws JsonProcessingException {
+    public void initDockerCapability() throws JacksonException {
         DeploymentCapability capability = new DeploymentCapability(UUID.randomUUID());
 
         capability.setName("Docker");
@@ -55,7 +56,7 @@ public class CapabilityInitTest {
     }
 
     @Test
-    public void initDockerSwarmCapability() throws JsonProcessingException {
+    public void initDockerSwarmCapability() throws JacksonException {
         DeploymentCapability capability = new DeploymentCapability(UUID.randomUUID());
 
         capability.setName("Docker Swarm");

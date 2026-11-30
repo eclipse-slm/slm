@@ -1,6 +1,6 @@
 //package org.eclipse.slm.resource_management.features.capabilities.clusters;
 //
-//import com.fasterxml.jackson.databind.ObjectMapper;
+//import tools.jackson.databind.ObjectMapper;
 //import dasniko.testcontainers.keycloak.KeycloakContainer;
 //import org.eclipse.slm.awx.client.observer.AwxJobExecutor;
 //import org.eclipse.slm.awx.client.observer.AwxJobObserver;

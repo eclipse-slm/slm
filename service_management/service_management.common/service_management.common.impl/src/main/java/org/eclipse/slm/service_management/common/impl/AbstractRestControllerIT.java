@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.common.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 
 public abstract class AbstractRestControllerIT {
@@ -10,7 +11,7 @@ public abstract class AbstractRestControllerIT {
 
     protected static String asJsonString(final Object obj) {
         try {
-            return new ObjectMapper().writeValueAsString(obj);
+            return JsonMapper.builder().build().writeValueAsString(obj);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

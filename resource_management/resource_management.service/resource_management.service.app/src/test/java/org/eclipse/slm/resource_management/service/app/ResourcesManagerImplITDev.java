@@ -1,6 +1,6 @@
 //package org.eclipse.slm.resource_management.service.app;
 //
-//import com.fasterxml.jackson.databind.ObjectMapper;
+//import tools.jackson.databind.ObjectMapper;
 //
 //import org.eclipse.slm.common.consul.client.ConsulAclClient;
 //import org.eclipse.slm.common.consul.client.ConsulHealthClient;
