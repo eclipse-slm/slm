@@ -265,7 +265,7 @@ class JobRestControllerTest {
         assertThat(controller.getJobEvents(job.getId()).getStatusCode().value()).isEqualTo(403);
         assertThat(controller.cancelJob(job.getId()).getStatusCode().value()).isEqualTo(403);
         assertThat(controller.streamJobLogs(job.getId()).getStatusCode().value()).isEqualTo(403);
-        assertThatThrownBy(() -> controller.getJobs(null, null))
+        assertThatThrownBy(() -> controller.getJobs(null, null, null, null))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
         verifyNoInteractions(callerVerifier, jobService);
@@ -343,7 +343,7 @@ class JobRestControllerTest {
         otherStatus.setResourceId(resourceId);
         when(jobService.list("root", ISSUER, true)).thenReturn(List.of(match, otherResource, otherStatus));
 
-        var result = controller.getJobs(resourceId, AnsibleJobStatus.RUNNING);
+        var result = controller.getJobs(resourceId, AnsibleJobStatus.RUNNING, null, null);
 
         assertThat(result).extracting(AnsibleJobDTO::id).containsExactly(match.getId());
     }
@@ -353,7 +353,7 @@ class JobRestControllerTest {
         authenticateWithIssuer(ISSUER + "/", "alice");
         when(jobService.list("alice", ISSUER, false)).thenReturn(List.of(job("alice")));
 
-        assertThat(controller.getJobs(null, null)).hasSize(1);
+        assertThat(controller.getJobs(null, null, null, null)).hasSize(1);
         verify(jobService).list("alice", ISSUER, false);
     }
 
@@ -368,11 +368,55 @@ class JobRestControllerTest {
     }
 
     @Test
+    void adminFiltersByUserAndSince() {
+        authenticate("root", "ROLE_slm-admin");
+        var since = Instant.parse("2026-01-02T00:00:00Z");
+        var old = job("bob");
+        old.setCreatedAt(since.minusSeconds(1));
+        var fresh = job("bob");
+        fresh.setCreatedAt(since);
+        var other = job("carol");
+        other.setCreatedAt(since.plusSeconds(5));
+        when(jobService.list("root", ISSUER, true)).thenReturn(List.of(old, fresh, other));
+
+        assertThat(controller.getJobs(null, null, "bob", since)).extracting(AnsibleJobDTO::id)
+                .containsExactly(fresh.getId());
+        assertThat(controller.getJobs(null, null, "bob", null)).hasSize(2);
+        assertThat(controller.getJobs(null, null, null, since)).hasSize(2);
+    }
+
+    @Test
+    void nonAdminIgnoresUserFilter() {
+        authenticate("alice");
+        var own = job("alice");
+        when(jobService.list("alice", ISSUER, false)).thenReturn(List.of(own));
+
+        assertThat(controller.getJobs(null, null, "bob", null)).extracting(AnsibleJobDTO::id)
+                .containsExactly(own.getId());
+    }
+
+    @Test
+    void listParsesUserAndSinceQueryParameters() throws Exception {
+        authenticate("root", "ROLE_slm-admin");
+        var fresh = job("bob");
+        fresh.setCreatedAt(Instant.parse("2026-01-02T00:00:00Z"));
+        var old = job("bob");
+        old.setCreatedAt(Instant.parse("2025-01-02T00:00:00Z"));
+        when(jobService.list("root", ISSUER, true)).thenReturn(List.of(fresh, old));
+
+        mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/jobs").accept(MediaType.APPLICATION_JSON)
+                        .param("user", "bob").param("since", "2026-01-01T00:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(fresh.getId().toString()));
+    }
+
+    @Test
     void listForNonAdmin() {
         authenticate("alice");
         when(jobService.list("alice", ISSUER, false)).thenReturn(List.of(job("alice")));
 
-        assertThat(controller.getJobs(null, null)).hasSize(1);
+        assertThat(controller.getJobs(null, null, null, null)).hasSize(1);
         verify(jobService).list("alice", ISSUER, false);
     }
 
