@@ -153,6 +153,18 @@
             <artifactId>wiremock</artifactId>
             <version>2.27.2</version>
             <scope>test</scope>
+            <exclusions>
+                <!-- Transitively pulls antlr4-runtime 4.7.1 (via handlebars) at compile scope, which wins
+                     Maven's nearest-wins mediation over the 4.13.0 that hibernate-core/spring-data-jpa need
+                     for HQL parsing, and - since it's also requested here at test scope - gets its scope
+                     widened to compile, so it ends up on the packaged app's runtime classpath and breaks
+                     JPA repository bean creation with "Could not deserialize ATN with version 4 (expected 3)".
+                     Excluding it lets resolution fall through to the 4.13.0 that hibernate-core already needs. -->
+                <exclusion>
+                    <groupId>org.antlr</groupId>
+                    <artifactId>antlr4-runtime</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.springframework.cloud</groupId>
