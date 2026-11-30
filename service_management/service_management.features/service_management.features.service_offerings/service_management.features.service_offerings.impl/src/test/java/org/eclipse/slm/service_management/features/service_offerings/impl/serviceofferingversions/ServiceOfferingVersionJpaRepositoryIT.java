@@ -45,6 +45,12 @@ public class ServiceOfferingVersionJpaRepositoryIT {
 
     @BeforeEach
     public void init() {
+        // Fresh entities per test: nested PER_CLASS tests reuse this instance, and merging a detached
+        // entity whose row was rolled back fails with an OptimisticLockException (Hibernate 6.6+)
+        sampleServiceCategory = new ServiceOfferingCategory(UUID.randomUUID().toString());
+        sampleServiceVendor = new ServiceVendor(UUID.randomUUID());
+        sampleServiceOffering1 = new ServiceOffering(UUID.randomUUID());
+        sampleServiceOffering2 = new ServiceOffering(UUID.randomUUID());
         sampleServiceCategory = entityManager.merge(sampleServiceCategory);
         sampleServiceVendor = entityManager.merge(sampleServiceVendor);
 
