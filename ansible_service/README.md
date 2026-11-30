@@ -253,6 +253,10 @@ environment variables.
 | `ansible-service.outbox.interval-ms` | `1000` | Publishing interval of the outbox |
 | `ansible-service.outbox.cleanup-cron` | `0 30 3 * * *` | Cleanup of published outbox entries (older than 7 days) |
 
+Connecting to unreachable target hosts fails fast because the EE base image sets `ANSIBLE_TIMEOUT=10` and
+`ANSIBLE_SSH_RETRIES=1` (see `ee/README.md`); this is not a task timeout. Images that are not built from `ee/base` keep
+Ansible's own defaults.
+
 ## Events
 
 Every status change of a job is published to the topic exchange **`ansible`** (durable) with the routing key

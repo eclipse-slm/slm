@@ -36,6 +36,10 @@ capability's playbooks need (see the `collections/requirements.yml` and `roles/r
 `ANSIBLE_COLLECTIONS_PATH` and `ANSIBLE_ROLES_PATH` point to the baked-in locations; the job's own `roles/` directory
 (from the playbook repository) still takes precedence.
 
+Unreachable hosts fail fast: the base image sets `ANSIBLE_TIMEOUT=10` (SSH connect timeout in seconds) and
+`ANSIBLE_SSH_RETRIES=1`. They only affect connecting, not the duration of tasks. Environment variables win over an
+`ansible.cfg`; change them in `base/Dockerfile` (or `ENV` of a capability image) if a slow network needs more.
+
 ## Build and publish
 
 ```bash
