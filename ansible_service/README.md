@@ -89,12 +89,15 @@ All endpoints need a user JWT (`Authorization: Bearer ...`).
 | Method and path | Purpose |
 |---|---|
 | `POST /jobs` | Create and start a job. Additionally needs the header `X-Slm-Service-Authorization` (only Resource Management and Service Management may create jobs). Answers `202` with the job (status `PENDING`) |
-| `GET /jobs?resourceId=&status=` | Jobs visible to the caller: own jobs, all jobs of the issuer for `slm-admin` |
+| `GET /jobs?resourceId=&status=&user=&since=` | Jobs visible to the caller: own jobs, all jobs of the issuer for `slm-admin`. `user` (owner subject, admins only, ignored for others) and `since` (ISO-8601 instant, `createdAt >= since`) filter further |
 | `GET /jobs/{jobId}` | One job (status, `errorCode`, `errorMessage`, timestamps, `artifactData`, `recap`) |
 | `GET /jobs/{jobId}/logs` | Complete masked log as `text/plain` |
 | `GET /jobs/{jobId}/logs/stream` | Live log as Server-Sent Events (`log` events and a final `status` event); maximum duration `jobs.log-stream-timeout` |
 | `GET /jobs/{jobId}/events` | Structured runner events (counter, event, host, task, failed, stdout) |
 | `POST /jobs/{jobId}/cancel` | Cancel a non-final job. `202`; `409` if the job is already final or not run by this instance |
+| `GET /admin/status` | Admin only (`403` otherwise), scoped to the caller's issuer: `jobCounts` per status, `failedLast24h`, `runningJobs`, `queuedJobs` (PENDING + PREPARING) and the non-secret `config` (default image, allowed image prefixes, parallelism, queue and resource limits) |
+| `GET /admin/images` | Admin only: the default image and every image used by jobs of the issuer in the last 30 days (`image`, `present` on the Docker engine, `lastUsedAt`, `usedByJobs`, `isDefault`, `pulling`, `lastPullError`). `503` if the Docker engine cannot be queried |
+| `POST /admin/images/pull` | Admin only. Body `{"image": "..."}`; the image must be allowed (`400` otherwise). Pulls in the background and answers `202` `{image, state: "PULLING"}`; `409` if this image is already being pulled. `pulling` and `lastPullError` (in memory, lost on restart) are shown by `GET /admin/images` |
 
 Request (`AnsibleJobCreateRequest`):
 
