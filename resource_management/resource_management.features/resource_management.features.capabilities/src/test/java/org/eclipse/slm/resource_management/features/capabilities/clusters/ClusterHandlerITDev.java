@@ -100,7 +100,7 @@
 //
 //    //region TestContainer
 //    @Container
-//    static KeycloakContainer keycloak = new KeycloakContainer("quay.io/keycloak/keycloak:26.4.0")
+//    static KeycloakContainer keycloak = new KeycloakContainer("quay.io/keycloak/keycloak:26.8.2")
 //            .withExposedPorts(8080)
 //            .withAdminUsername("admin")
 //            .withAdminPassword("password")

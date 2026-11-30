@@ -10,7 +10,7 @@ import org.eclipse.slm.common.restclient.feign.ResponseErrorDecoder;
 /// docker exec -it elated_chaum sh -c "cp -rp /opt/keycloak/data/h2 /tmp ; /opt/keycloak/bin/kc.sh export --file /tmp/testrealm-keycloak.json --realm testrealm --db dev-file --db-url 'jdbc:h2:file:/tmp/h2/keycloakdb;NON_KEYWORDS=VALUE'"
 public class KeycloakTestContainer extends KeycloakContainer {
 
-    public final static String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.4.0";
+    public final static String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8.2";
 
     public final static String TEST_REALM = "testrealm";
     public final static String TEST_CLIENT_ID = "testclient";

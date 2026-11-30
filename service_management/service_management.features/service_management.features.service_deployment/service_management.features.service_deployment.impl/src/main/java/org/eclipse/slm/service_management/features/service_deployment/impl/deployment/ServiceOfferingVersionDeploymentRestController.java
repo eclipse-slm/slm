@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
@@ -50,7 +50,7 @@ public class ServiceOfferingVersionDeploymentRestController {
             @PathVariable(name = "serviceOfferingId") UUID serviceOfferingId,
             @PathVariable(name = "serviceOfferingVersionId") UUID serviceOfferingVersionId,
             @RequestBody ServiceOrder serviceOrder
-    ) throws SSLException, JsonProcessingException, ServiceOptionNotFoundException, ServiceOfferingNotFoundException,
+    ) throws SSLException, JacksonException, ServiceOptionNotFoundException, ServiceOfferingNotFoundException,
             ServiceOfferingVersionNotFoundException, InvalidServiceOfferingDefinitionException, ConsulLoginFailedException {
 
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();

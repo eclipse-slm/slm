@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import org.eclipse.slm.awx.client.observer.JobFinalState;
@@ -165,7 +165,7 @@ public class ServiceDeploymentHandlerTest {
     @DisplayName("Deploy Docker Container service offering")
     @Disabled
     public void deployDockerContainerServiceOffering()
-            throws SSLException, JsonProcessingException, ServiceOptionNotFoundException, ConsulLoginFailedException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+            throws SSLException, JacksonException, ServiceOptionNotFoundException, ConsulLoginFailedException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var resourceId = UUID.randomUUID();
 
         var deploymentDefinition = new DockerContainerDeploymentDefinition();

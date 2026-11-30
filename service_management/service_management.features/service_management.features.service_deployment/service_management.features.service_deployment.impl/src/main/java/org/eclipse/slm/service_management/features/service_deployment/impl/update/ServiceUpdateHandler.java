@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.update;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.awx.client.observer.*;
 import org.eclipse.slm.awx.model.ExtraVars;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
@@ -63,7 +63,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler imple
             JwtAuthenticationToken jwtAuthenticationToken,
             ServiceInstance serviceInstance,
             ServiceOfferingVersion serviceOfferingVersion)
-            throws SSLException, JsonProcessingException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+            throws SSLException, JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
 
         var serviceOrders = serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId());
         var successfulServiceOrdersSortedDescendingCreated = serviceOrders.stream()
@@ -124,7 +124,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler imple
     }
 
     private DockerComposeFile getDeployableComposeFile(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)
-            throws JsonProcessingException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
         DockerComposeFile deployableComposeFile = null;
         switch (serviceOfferingVersion.getDeploymentType())
         {

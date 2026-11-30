@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.Operation;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
@@ -45,7 +45,7 @@ public interface ServiceInstancesRestApi {
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
             @RequestParam(name = "targetServiceOfferingVersionId") UUID targetServiceOfferingVersionId
     ) throws ServiceInstanceNotFoundException, ConsulLoginFailedException, ServiceOfferingNotFoundException,
-            ServiceInstanceUpdateException, SSLException, JsonProcessingException, ServiceOptionNotFoundException,
+            ServiceInstanceUpdateException, SSLException, JacksonException, ServiceOptionNotFoundException,
             InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException;
 
     @RequestMapping(value = "/{serviceInstanceId}/orders", method = RequestMethod.GET)

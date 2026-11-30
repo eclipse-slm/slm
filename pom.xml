@@ -160,7 +160,7 @@
         <apache.httpcomponents-client5.version>5.6</apache.httpcomponents-client5.version>
         <apache.httpcomponents-client5.core.version>5.4.1</apache.httpcomponents-client5.core.version>
         <jgit.version>7.3.0.202506031305-r</jgit.version>
-        <basyx.version>2.0.0-milestone-07</basyx.version>
+        <basyx.version>2.0.0-milestone-15</basyx.version>
         <aas.aas4j.version>1.0.2</aas.aas4j.version>
         <aas.sdk.version>1.0.0-SNAPSHOT</aas.sdk.version>
         <minio.version>8.5.7</minio.version>
@@ -223,6 +223,58 @@
                 <artifactId>awx.model</artifactId>
                 <version>${common.awx.client.version}</version>
                 <scope>compile</scope>
+            </dependency>
+            <!-- AAS SDK !-->
+            <!-- BaSyx (pulled in transitively) targets Spring Boot 4 and depends on the Boot 4 only
+                 module spring-boot-health, which is not managed by spring-boot-dependencies 3.x.
+                 Its auto configurations are picked up by Boot 3 and break the application context
+                 ("EndpointCondition must be used on @Bean methods when the endpoint is not specified"). !-->
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.clients</artifactId>
+                <version>${aas.sdk.version}</version>
+                <exclusions>
+                    <exclusion>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-health</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.repositories</artifactId>
+                <version>${aas.sdk.version}</version>
+                <exclusions>
+                    <exclusion>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-health</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+            <!-- BaSyx -->
+            <!-- The published aas.sdk 1.0.0-SNAPSHOT resolves most BaSyx modules via its own
+                 basyx.version (2.0.0-milestone-15), but aas.repositories pins
+                 basyx.submodelrepository-client to 2.0.0-milestone-07. Maven's nearest-wins then
+                 puts the milestone-07 basyx.client on the classpath, while the milestone-15
+                 basyx.aasservice-client needs ApiClientPool, which only exists since milestone-15
+                 (NoClassDefFoundError org/eclipse/digitaltwin/basyx/client/internal/ApiClientPool
+                 on startup). Force a single, consistent BaSyx version.
+                 Fixed upstream on aas-sdk main, but only in 1.1.0-SNAPSHOT (Spring Boot 4), so it
+                 has to be managed here until SLM moves to that version. !-->
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.basyx</groupId>
+                <artifactId>basyx.submodelrepository-client</artifactId>
+                <version>${basyx.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.basyx</groupId>
+                <artifactId>basyx.client</artifactId>
+                <version>${basyx.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.digitaltwin.basyx</groupId>
+                <artifactId>basyx.authorization</artifactId>
+                <version>${basyx.version}</version>
             </dependency>
             <!-- Kotlin !-->
             <dependency>
@@ -467,6 +519,8 @@
                             </goals>
                             <configuration>
                                 <classifier>exec</classifier>
+                                <!-- Fat jar is only needed locally for Docker images, don't publish it !-->
+                                <attach>false</attach>
                             </configuration>
                         </execution>
                     </executions>
@@ -598,6 +652,19 @@
                     <skip>true</skip>
                 </configuration>
             </plugin>
+            <!-- Sign and publish this root POM only (not inherited). The central-publishing plugin cleans its shared
+                 work directory in the first reactor project declaring it; making that the root ensures the cleanup
+                 is done before any module starts, instead of racing with parallel modules (-T) !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+                <inherited>false</inherited>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+                <inherited>false</inherited>
+            </plugin>
             <!-- Testing !-->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -608,6 +675,8 @@
                     <systemPropertyVariables>
                         <api.version>1.44</api.version> <!-- Fix for https://github.com/testcontainers/testcontainers-java/issues/11212 !-->
                     </systemPropertyVariables>
+                    <!-- Kill forked JVMs that hang on shutdown sooner (default 30s) !-->
+                    <forkedProcessExitTimeoutInSeconds>5</forkedProcessExitTimeoutInSeconds>
                 </configuration>
             </plugin>
             <plugin>
@@ -618,6 +687,8 @@
                     <systemPropertyVariables>
                         <api.version>1.44</api.version> <!-- Fix for https://github.com/testcontainers/testcontainers-java/issues/11212 !-->
                     </systemPropertyVariables>
+                    <!-- Kill forked JVMs that hang on shutdown sooner (default 30s) !-->
+                    <forkedProcessExitTimeoutInSeconds>5</forkedProcessExitTimeoutInSeconds>
                 </configuration>
                 <executions>
                     <execution>

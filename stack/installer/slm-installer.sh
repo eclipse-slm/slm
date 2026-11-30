@@ -23,6 +23,8 @@ INSTALLER_MODE="${MODE_ARG:-${INSTALLER_MODE:-}}"
 INSTALLER_DOWNLOAD_REF="${INSTALLER_DOWNLOAD_REF:-develop}"
 INSTALLER_COMPOSE_PROJECT_NAME="eclipse-slm-installer"
 SLM_VERSION="1.5.0-SNAPSHOT"
+SLM_HOSTNAME="${SLM_HOSTNAME:-}"
+SLM_IP="${SLM_IP:-}"
 INSTALL_DIRECTORY="${INSTALL_DIRECTORY:-/opt/eclipse-slm}"
 DEPLOYMENT_HOST_HOSTNAME="${DEPLOYMENT_HOST_HOSTNAME:-localhost}"
 DEPLOYMENT_HOST_USER="${DEPLOYMENT_HOST_USER:-}"
@@ -75,12 +77,36 @@ fi
 # Disable rsyslog AppArmor profile only on Ubuntu 24+ hosts.
 if [[ -r /etc/os-release ]]; then
   . /etc/os-release
-  os_major="${VERSION_ID%%.*}"
-  if [[ "${ID:-}" == "ubuntu" && "${os_major}" =~ ^[0-9]+$ && "${os_major}" -ge 24 ]]; then
-    sudo ln -sf /etc/apparmor.d/usr.sbin.rsyslogd /etc/apparmor.d/disable/
-    sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.rsyslogd
+  os_major="${VERSION_ID:-}"
+  os_major="${os_major%%.*}"
+
+  if [[ "${ID:-}" == "ubuntu" &&
+        "${os_major}" =~ ^[0-9]+$ &&
+        "${os_major}" -ge 24 ]]; then
+
+    profile="/etc/apparmor.d/usr.sbin.rsyslogd"
+    loaded_profiles="/sys/kernel/security/apparmor/profiles"
+
+    if [[ ! -f "$profile" ]]; then
+      printf 'Skipping AppArmor change: profile not found: %s\n' \
+        "$profile" >&2
+    else
+      mkdir -p /etc/apparmor.d/disable/ &&
+        ln -sfn "$profile" /etc/apparmor.d/disable/usr.sbin.rsyslogd
+
+      if [[ -r "$loaded_profiles" ]]; then
+        if grep -qE '^rsyslogd \(' "$loaded_profiles"; then
+          apparmor_parser -R "$profile"
+        else
+          printf 'AppArmor profile rsyslogd is already unloaded; skipping removal.\n'
+        fi
+      else
+        printf 'Cannot inspect loaded AppArmor profiles; skipping runtime removal.\n' >&2
+      fi
+    fi
   fi
 fi
+
 
 prompt_required_with_default() {
   local var_name="$1"
@@ -105,6 +131,15 @@ prompt_required_with_default() {
 
     echo "Error: ${prompt_label} must not be empty." >&2
   done
+}
+
+# Reads a top-level scalar from the env.yml that the install writes (ENV | to_nice_yaml).
+read_env_yml_value() {
+  local file="$1"
+  local key="$2"
+
+  # Print the first top-level "<key>: <value>" entry, trimmed and unquoted.
+  sed -n -e "s/^${key}:[[:space:]]*//" -e 'T' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 'p' -e 'q' "${file}"
 }
 
 if [[ -z "${INSTALL_DIRECTORY}" ]]; then
@@ -133,8 +168,8 @@ if [[ "${INSTALLER_MODE}" == "ui" ]]; then
   fi
 
   cat > "${ENV_FILE}" <<EOF
-SLM_HOSTNAME=${SLM_HOSTNAME:-}
-SLM_IP=${SLM_IP:-}
+SLM_HOSTNAME=${SLM_HOSTNAME}
+SLM_IP=${SLM_IP}
 SLM_VERSION=${SLM_VERSION}
 INSTALL_DIRECTORY=${INSTALL_DIRECTORY}
 DEPLOYMENT_HOST_HOSTNAME=${DEPLOYMENT_HOST_HOSTNAME}
@@ -166,14 +201,41 @@ fi
 if [[ "${INSTALLER_MODE}" == "install" ]]; then
   prompt_required_with_default "SLM_HOSTNAME" "SLM_HOSTNAME"
   prompt_required_with_default "SLM_IP" "SLM_IP"
+elif [[ "${INSTALLER_MODE}" == "uninstall" ]]; then
+  # uninstall.yml includes the eclipse.slm.env role, which asserts SLM_HOSTNAME and SLM_IP although
+  # the uninstall itself only reads COMPOSE_PROJECT_NAME and SLM_VERSION from ENV. Recover the
+  # values recorded at install time and fall back to this host's identity, so that uninstall stays
+  # non-interactive.
+  ENV_YML="${INSTALL_DIRECTORY}/env.yml"
+  if [[ -r "${ENV_YML}" ]]; then
+    if [[ -z "${SLM_HOSTNAME}" ]]; then
+      SLM_HOSTNAME="$(read_env_yml_value "${ENV_YML}" "SLM_HOSTNAME")"
+    fi
+    if [[ -z "${SLM_IP}" ]]; then
+      SLM_IP="$(read_env_yml_value "${ENV_YML}" "SLM_IP")"
+    fi
+  fi
+
+  if [[ -z "${SLM_HOSTNAME}" ]]; then
+    SLM_HOSTNAME="$(hostname -f 2>/dev/null || hostname)"
+  fi
+  if [[ -z "${SLM_IP}" ]]; then
+    SLM_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  fi
+
+  if [[ -z "${SLM_HOSTNAME}" || -z "${SLM_IP}" ]]; then
+    echo "Error: could not determine SLM_HOSTNAME and SLM_IP for uninstall." >&2
+    echo "Set them as environment variables and run the installer again." >&2
+    exit 1
+  fi
 fi
 
 echo "Starting non-interactive installer with:"
 echo "MODE=${INSTALLER_MODE}"
 echo "INSTALL_DIRECTORY=${INSTALL_DIRECTORY}"
+echo "SLM_HOSTNAME=${SLM_HOSTNAME}"
+echo "SLM_IP=${SLM_IP}"
 if [[ "${INSTALLER_MODE}" == "install" ]]; then
-  echo "SLM_HOSTNAME=${SLM_HOSTNAME}"
-  echo "SLM_IP=${SLM_IP}"
   echo "DEPLOYMENT_HOST_HOSTNAME=${DEPLOYMENT_HOST_HOSTNAME}"
   echo "DEPLOYMENT_HOST_USER=${DEPLOYMENT_HOST_USER}"
 fi
@@ -185,6 +247,8 @@ if [[ "${INSTALLER_MODE}" == "install" ]]; then
     --pull=always \
     --env "SLM_HOSTNAME=${SLM_HOSTNAME}" \
     --env "SLM_IP=${SLM_IP}" \
+    --env "SLM_VERSION=${SLM_VERSION}" \
+    --env "INSTALLER_FIXED_SLM_VERSION=${SLM_VERSION}" \
     --env "INSTALL_DIRECTORY=${INSTALL_DIRECTORY}" \
     --env "DEPLOYMENT_HOST_HOSTNAME=${DEPLOYMENT_HOST_HOSTNAME}" \
     --env "DEPLOYMENT_HOST_USER=${DEPLOYMENT_HOST_USER}" \
@@ -195,10 +259,19 @@ if [[ "${INSTALLER_MODE}" == "install" ]]; then
     ghcr.io/eclipse-slm/slm/installer-api:${SLM_VERSION} \
     install
 else
+  # SLM_HOSTNAME and SLM_IP are required by the eclipse.slm.env role included by uninstall.yml.
+  uninstall_env_args=(
+    --env "INSTALL_DIRECTORY=${INSTALL_DIRECTORY}"
+    --env "SLM_VERSION=${SLM_VERSION}"
+    --env "INSTALLER_FIXED_SLM_VERSION=${SLM_VERSION}"
+    --env "SLM_HOSTNAME=${SLM_HOSTNAME}"
+    --env "SLM_IP=${SLM_IP}"
+  )
+
   sudo docker run \
     --rm \
     --pull=always \
-    --env "INSTALL_DIRECTORY=${INSTALL_DIRECTORY}" \
+    "${uninstall_env_args[@]}" \
     --volume /var/run/docker.sock:/var/run/docker.sock \
     --volume "${INSTALL_DIRECTORY}:/install" \
     ghcr.io/eclipse-slm/slm/installer-api:${SLM_VERSION} \
