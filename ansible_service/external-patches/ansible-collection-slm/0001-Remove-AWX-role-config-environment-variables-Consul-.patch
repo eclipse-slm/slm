@@ -1,0 +1,1785 @@
+From 7e58bd85089439af52585b2e00e12a92555d2c73 Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:16:21 +0000
+Subject: [PATCH 1/4] Remove AWX (role, config, environment variables, Consul
+ node meta, Vault secret engine, molecule and installer references)
+
+---
+ .../default-docker-build/converge.yml         |  18 --
+ extensions/molecule/default/verify.yml        |   1 -
+ playbooks/install.yml                         |   2 -
+ roles/awx/defaults/main.yml                   | 134 -----------
+ roles/awx/meta/requirements.yml               |  16 --
+ roles/awx/molecule/default/converge.yml       |  35 ---
+ roles/awx/molecule/default/create.yml         |  11 -
+ roles/awx/molecule/default/destroy.yml        |  31 ---
+ roles/awx/molecule/default/molecule.yml       |  74 ------
+ roles/awx/molecule/default/prepare.yml        |   9 -
+ roles/awx/molecule/default/verify.yml         |  82 -------
+ roles/awx/molecule/download/converge.yml      |  28 ---
+ roles/awx/molecule/download/molecule.yml      |  72 ------
+ roles/awx/molecule/download/prepare.yml       |   9 -
+ roles/awx/molecule/download/requirements.yml  |  24 --
+ roles/awx/molecule/download/verify.yml        |  44 ----
+ roles/awx/tasks/awx_init.yml                  | 161 -------------
+ .../awx_jwt_authenticator_create_config.yml   |  99 --------
+ .../awx/tasks/awx_jwt_authenticator_init.yml  |  56 -----
+ .../tasks/awx_minio_create_credentials.yml    |  47 ----
+ roles/awx/tasks/awx_remove_demo_data.yml      |  25 --
+ roles/awx/tasks/download_images.yml           |  36 ---
+ roles/awx/tasks/main.yml                      | 216 ------------------
+ .../templates/auth_mapping_settings.json.j2   |   4 -
+ roles/awx/templates/awx.yml                   | 138 -----------
+ roles/awx/templates/oidc_settings.json.j2     |   6 -
+ roles/consul/tasks/main.yml                   |   1 -
+ roles/env/defaults/main.yml                   |  21 --
+ roles/env/tasks/main.yml                      |   6 -
+ roles/slm/defaults/main.yml                   |   1 -
+ roles/slm/molecule/default/converge.yml       |   2 -
+ roles/slm/molecule/default/requirements.yml   |   6 -
+ roles/slm/tasks/configure_vault.yml           |   2 +-
+ roles/slm/tasks/create_and_store_config.yml   |   6 -
+ roles/slm/templates/slm.yml                   |   1 -
+ 35 files changed, 1 insertion(+), 1423 deletions(-)
+ delete mode 100644 roles/awx/defaults/main.yml
+ delete mode 100644 roles/awx/meta/requirements.yml
+ delete mode 100644 roles/awx/molecule/default/converge.yml
+ delete mode 100644 roles/awx/molecule/default/create.yml
+ delete mode 100644 roles/awx/molecule/default/destroy.yml
+ delete mode 100644 roles/awx/molecule/default/molecule.yml
+ delete mode 100644 roles/awx/molecule/default/prepare.yml
+ delete mode 100644 roles/awx/molecule/default/verify.yml
+ delete mode 100644 roles/awx/molecule/download/converge.yml
+ delete mode 100644 roles/awx/molecule/download/molecule.yml
+ delete mode 100644 roles/awx/molecule/download/prepare.yml
+ delete mode 100644 roles/awx/molecule/download/requirements.yml
+ delete mode 100644 roles/awx/molecule/download/verify.yml
+ delete mode 100644 roles/awx/tasks/awx_init.yml
+ delete mode 100644 roles/awx/tasks/awx_jwt_authenticator_create_config.yml
+ delete mode 100644 roles/awx/tasks/awx_jwt_authenticator_init.yml
+ delete mode 100644 roles/awx/tasks/awx_minio_create_credentials.yml
+ delete mode 100644 roles/awx/tasks/awx_remove_demo_data.yml
+ delete mode 100644 roles/awx/tasks/download_images.yml
+ delete mode 100644 roles/awx/tasks/main.yml
+ delete mode 100644 roles/awx/templates/auth_mapping_settings.json.j2
+ delete mode 100644 roles/awx/templates/awx.yml
+ delete mode 100644 roles/awx/templates/oidc_settings.json.j2
+
+diff --git a/extensions/molecule/default-docker-build/converge.yml b/extensions/molecule/default-docker-build/converge.yml
+index 10b04f2..638f425 100644
+--- a/extensions/molecule/default-docker-build/converge.yml
++++ b/extensions/molecule/default-docker-build/converge.yml
+@@ -14,24 +14,6 @@
+           - (INSTALLER_API_COMMAND is defined) and (INSTALLER_API_COMMAND|length > 0)
+           - (BUILD_INSTALLER_API_IMAGE is defined) and (BUILD_INSTALLER_API_IMAGE|length > 0)
+ 
+-    - name: "Disable Apparmor for rsyslogd on target host (AWX Bug)"
+-      when:
+-        - (ansible_facts['distribution'] is defined) and (ansible_facts['distribution'] == "Ubuntu")
+-        - (ansible_facts['distribution_version'] is defined) and (ansible_facts['distribution_version'] is version('24.04', '>='))
+-        - (ansible_facts['virtualization_type'] is defined) and (ansible_facts['virtualization_type'] != "docker")
+-      block:
+-        - name: "Disable AppArmor for rsyslogd"
+-          ansible.builtin.file:
+-            src: /etc/apparmor.d/usr.sbin.rsyslogd
+-            dest: /etc/apparmor.d/disable/usr.sbin.rsyslogd
+-            state: link
+-            force: true
+-
+-        - name: "Remove AppArmor profile for rsyslogd"
+-          ansible.builtin.command: "apparmor_parser -R /etc/apparmor.d/usr.sbin.rsyslogd"
+-          changed_when: false
+-          failed_when: false
+-
+     - name: Make sure target host src dir exists
+       ansible.builtin.file:
+         path: "{{ target_host_src_dir }}"
+diff --git a/extensions/molecule/default/verify.yml b/extensions/molecule/default/verify.yml
+index 04719ee..f2de6cf 100644
+--- a/extensions/molecule/default/verify.yml
++++ b/extensions/molecule/default/verify.yml
+@@ -11,7 +11,6 @@
+       - vault
+       - consul
+       - keycloak
+-      - awx
+       - traefik
+       - minio
+       - aas-gui
+diff --git a/playbooks/install.yml b/playbooks/install.yml
+index b00e780..ebd7536 100644
+--- a/playbooks/install.yml
++++ b/playbooks/install.yml
+@@ -72,7 +72,6 @@
+         - eclipse.slm.keycloak
+         - eclipse.slm.rabbitmq
+         - eclipse.slm.minio
+-        - eclipse.slm.awx
+         - eclipse.slm.aas
+         - eclipse.slm.monitoring
+         - eclipse.slm.discovery
+@@ -96,7 +95,6 @@
+         - { name: "eclipse.slm.consul" }
+         - { name: "eclipse.slm.rabbitmq" }
+         - { name: "eclipse.slm.minio" }
+-        - { name: "eclipse.slm.awx" }
+         - { name: "eclipse.slm.aas" }
+         - { name: "eclipse.slm.monitoring" }
+         - { name: "eclipse.slm.grafana", when: "{{ (ENV.GRAFANA.ENABLED | bool) | default(false) }}" }
+diff --git a/roles/awx/defaults/main.yml b/roles/awx/defaults/main.yml
+deleted file mode 100644
+index a7a7963..0000000
+--- a/roles/awx/defaults/main.yml
++++ /dev/null
+@@ -1,134 +0,0 @@
+-awx_config:
+-  users:
+-    admin:
+-      username: admin
+-      password: 'password'
+-    jwt_authenticator:
+-      username: awx_jwt_authenticator
+-      password: ''
+-  consul:
+-    token:
+-
+-awx_keycloak_client:
+-    client_id: awx
+-    public_client: false
+-    service_accounts_enabled: false
+-    assign_client_role_to_service_account: false
+-    protocol_mappers: {}
+-
+-awx_slm_organization_name: "Service Lifecycle Management"
+-
+-awx_credential_types:
+-  - name: Consul
+-    inputs:
+-      fields:
+-        - id: consul_url
+-          type: string
+-          label: Consul URL
+-          multiline: false
+-        - id: consul_token
+-          type: string
+-          label: Consul Token
+-          secret: true
+-          multiline: false
+-      required:
+-        - consul_url
+-        - consul_token
+-    injectors:
+-      env:
+-        CONSUL_TOKEN: "{% raw %}{{ consul_token }}{% endraw %}"
+-        CONSUL_URL: "{% raw %}{{ consul_url }}{% endraw %}"
+-  - name: HashiCorp Vault
+-    inputs:
+-      fields:
+-        - id: vault_url
+-          type: string
+-          label: Vault URL
+-          secret: false
+-          multiline: false
+-        - id: vault_approle_role_id
+-          type: string
+-          label: Vault App Role - Role ID
+-          secret: false
+-          multiline: false
+-        - id: vault_approle_secret_id
+-          type: string
+-          label: Vault App Role - Secret ID
+-          secret: true
+-          multiline: false
+-      required:
+-        - vault_url
+-        - vault_approle_role_id
+-        - vault_approle_secret_id
+-    injectors:
+-      env:
+-        VAULT_URL: "{% raw %}{{ vault_url }}{% endraw %}"
+-        VAULT_APPROLE_ROLE_ID: "{% raw %}{{ vault_approle_role_id }}{% endraw %}"
+-        VAULT_APPROLE_SECRET_ID: "{% raw %}{{ vault_approle_secret_id }}{% endraw %}"
+-  - name: Minio
+-    inputs:
+-      fields:
+-        - id: minio_url
+-          type: string
+-          label: Minio URL
+-          multiline: false
+-        - id: minio_access_key
+-          type: string
+-          label: Minio Access Key
+-          secret: false
+-          multiline: false
+-        - id: minio_secret_key
+-          type: string
+-          label: Minio Secret Key
+-          secret: true
+-          multiline: false
+-      required:
+-        - minio_url
+-        - minio_access_key
+-        - minio_secret_key
+-    injectors:
+-      env:
+-        MINIO_URL: "{% raw %}{{ minio_url }}{% endraw %}"
+-        MINIO_ACCESS_KEY: "{% raw %}{{ minio_access_key }}{% endraw %}"
+-        MINIO_SECRET_KEY: "{% raw %}{{ minio_secret_key }}{% endraw %}"
+-
+-awx_credentials:
+-  - name: Consul
+-    credential_type: Consul
+-    inputs:
+-      consul_url: "http://consul:8500"
+-      consul_token: "{{ _awx_consul_token }}"
+-  - name: HashiCorp Vault
+-    credential_type: HashiCorp Vault
+-    inputs:
+-      vault_url: "{{ vault.url.external }}"
+-      vault_approle_role_id: "{{ app_configs.awx.vault['app-role']['role-id']}}"
+-      vault_approle_secret_id: "{{ app_configs.awx.vault['app-role']['secret-id'] }}"
+-  - name: Minio
+-    credential_type: Minio
+-    inputs:
+-      minio_url: "{{ minio.url.api.internal }}"
+-      minio_access_key: "{{ app_configs.awx.minio['access-key'] }}"
+-      minio_secret_key: "{{ app_configs.awx.minio['secret-key'] }}"
+-
+-vault_approles:
+-  - name: awx
+-    policies:
+-      - name: "awx"
+-        policy: "path \"resources/*\" { capabilities = [\"read\", \"list\", \"create\", \"update\"] } \npath \"service-repositories/*\" { capabilities = [\"read\", \"list\"] } \npath \"pki_int_resource*\" {  capabilities = [ \"create\", \"read\", \"update\", \"delete\", \"list\", \"sudo\", \"patch\" ]}"
+-
+-awx_jwt_authenticator:
+-  keycloak_client:
+-    client_id: awx_jwt_authenticator
+-    public_client: false
+-    service_accounts_enabled: false
+-    assign_client_role_to_service_account: false
+-    protocol_mappers: {}
+-  vault:
+-    approle:
+-      name: awx_jwt_authenticator
+-      policies:
+-        - name: "awx_jwt_authenticator"
+-          policy: "path \"awx_jwt_authenticator/*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\"] }"
+-    kv_secret_engines:
+-    - "awx_jwt_authenticator"
+diff --git a/roles/awx/meta/requirements.yml b/roles/awx/meta/requirements.yml
+deleted file mode 100644
+index 158aab4..0000000
+--- a/roles/awx/meta/requirements.yml
++++ /dev/null
+@@ -1,16 +0,0 @@
+----
+-roles:
+-  - name: eclipse-slm.awx_client
+-    src: "git+https://github.com/eclipse-slm/slm-ansible-role-awx-client"
+-    scm: git
+-    version: main
+-
+-  - name: eclipse-slm.consul_client
+-    src: "git+https://github.com/eclipse-slm/slm-ansible-role-consul-client"
+-    scm: git
+-    version: main
+-
+-  - name: eclipse-slm.vault_client
+-    src: "git+https://github.com/eclipse-slm/slm-ansible-role-vault-client"
+-    scm: git
+-    version: main
+diff --git a/roles/awx/molecule/default/converge.yml b/roles/awx/molecule/default/converge.yml
+deleted file mode 100644
+index 9d2c56f..0000000
+--- a/roles/awx/molecule/default/converge.yml
++++ /dev/null
+@@ -1,35 +0,0 @@
+----
+-# Purpose: bring the instance to the desired state by running the role under test.
+-# Molecule calls this playbook with `molecule converge`.
+-- name: Converge
+-  hosts: all
+-  gather_facts: true # Disable if your role does not rely on facts
+-  become: true
+-  pre_tasks:
+-    - name: Apply roles
+-      ansible.builtin.include_role:
+-        name: "{{ item.role }}"
+-        tasks_from: "{{ item.tasks_from | default('main') }}"
+-      vars:
+-        _consul_token: "{{ ENV.CONSUL.MASTER_TOKEN }}"
+-        _store_compose_dir: "/install/deployment"
+-        _vault_root_token: "{{ vault_root_token | default('') }}"
+-      loop:
+-        - role: eclipse.slm.env
+-          tasks_from: main
+-        - role: eclipse.slm.env
+-          tasks_from: write_hosts
+-        - role: ../../../vault
+-        - role: ../../../consul
+-          tasks_from: start
+-        - role: ../../../traefik
+-        - role: ../../../keycloak
+-        - role: ../../../minio
+-  tasks:
+-    - name: Apply role under test
+-      ansible.builtin.include_role:
+-        name: ../../../awx
+-      vars:
+-        _consul_token: "{{ ENV.CONSUL.MASTER_TOKEN }}"
+-        _vault_root_token: "{{ vault_root_token }}"
+-        _store_compose_dir: "/install/deployment"
+diff --git a/roles/awx/molecule/default/create.yml b/roles/awx/molecule/default/create.yml
+deleted file mode 100644
+index 4e27399..0000000
+--- a/roles/awx/molecule/default/create.yml
++++ /dev/null
+@@ -1,11 +0,0 @@
+----
+-- name: Create
+-  hosts: localhost
+-  connection: local
+-  gather_facts: false
+-  no_log: "{{ molecule_no_log }}"
+-  tasks:
+-    - name: Create via molecule_generic
+-      ansible.builtin.include_role:
+-        name: molecule_generic
+-        tasks_from: create.yml
+diff --git a/roles/awx/molecule/default/destroy.yml b/roles/awx/molecule/default/destroy.yml
+deleted file mode 100644
+index 2644f0f..0000000
+--- a/roles/awx/molecule/default/destroy.yml
++++ /dev/null
+@@ -1,31 +0,0 @@
+----
+-- name: Destroy
+-  hosts: localhost
+-  connection: local
+-  gather_facts: false
+-  no_log: "{{ molecule_no_log }}"
+-  vars:
+-    molecule_generic_driver: "{{ lookup('env', 'MOLECULE_DRIVER') }}"
+-  tasks:
+-    - name: Destroy via molecule_generic
+-      ansible.builtin.include_role:
+-        name: molecule_generic
+-        tasks_from: destroy.yml
+-
+-    # molecule_kubevirt deletes without waiting; a create right after would
+-    # update the terminating VM instead of creating a new one
+-    - name: Wait until KubeVirt VMs and VMIs are deleted
+-      when: molecule_generic_driver == 'kubevirt'
+-      kubernetes.core.k8s_info:
+-        kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default(lookup('env', 'HOME') + '/.kube/config', true) }}"
+-        api_version: kubevirt.io/v1
+-        kind: "{{ item[0] }}"
+-        name: "{{ item[1].name }}"
+-        namespace: "{{ molecule_namespace | default('molecule') }}"
+-      register: __destroy_kv_remaining
+-      until: __destroy_kv_remaining.resources | length == 0
+-      retries: 60
+-      delay: 5
+-      loop: "{{ ['VirtualMachine', 'VirtualMachineInstance'] | product(molecule_yml.platforms | default([])) | list }}"
+-      loop_control:
+-        label: "{{ item[0] }}/{{ item[1].name }}"
+diff --git a/roles/awx/molecule/default/molecule.yml b/roles/awx/molecule/default/molecule.yml
+deleted file mode 100644
+index 2cb5b71..0000000
+--- a/roles/awx/molecule/default/molecule.yml
++++ /dev/null
+@@ -1,74 +0,0 @@
+----
+-# Dependency management (download roles/collections)
+-dependency:
+-  name: galaxy
+-  options:
+-    ignore-certs: false
+-    ignore-errors: false
+-    role-file: requirements.yml
+-    requirements-file: requirements.yml
+-
+-platforms:
+-  - name: slm-awx
+-    groups:
+-      - slm
+-      - awx
+-    # Kubevirt
+-    image: quay.io/containerdisks/ubuntu:24.04
+-    volume_size: 60Gi
+-    instancetype: u1.xlarge
+-    # Openstack
+-    image_name: Ubuntu 24.04 64-bit
+-    flavor: m1.xlarge
+-
+-
+-ansible:
+-  cfg:
+-    defaults:
+-      host_key_checking: false
+-      verbosity: 1
+-    ssh_connection:
+-      pipelining: true
+-  env:
+-    # ANSIBLE-SPECIFIC:
+-    ANSIBLE_FORCE_COLOR: "1"
+-    ANSIBLE_LOAD_CALLBACK_PLUGINS: "1"
+-    # kubevirt by default; MOLECULE_DRIVER=openstack selects the fallback
+-    MOLECULE_DRIVER: ${MOLECULE_DRIVER:-kubevirt}
+-
+-    # ROLE-SPECIFIC:
+-    SLM_HOSTNAME: myhost.local
+-    SLM_IP: 172.17.0.1
+-    SLM_VERSION: 1.5.0-SNAPSHOT
+-    INSTALL_DIRECTORY: /opt/eclipse-slm
+-
+-  executor:
+-    backend: ansible-playbook
+-    args:
+-      ansible_playbook:
+-        - --diff
+-        - --force-handlers
+-
+-  playbooks:
+-    create: create.yml
+-    destroy: destroy.yml
+-    prepare: prepare.yml
+-    converge: converge.yml
+-    cleanup: cleanup.yml
+-    verify: verify.yml
+-
+-scenario:
+-  name: init
+-  test_sequence:
+-    - dependency
+-    - cleanup
+-    - destroy
+-    - syntax
+-    - create
+-    - prepare
+-    - converge
+-    - idempotence
+-    - side_effect
+-    - verify
+-    - cleanup
+-    - destroy
+diff --git a/roles/awx/molecule/default/prepare.yml b/roles/awx/molecule/default/prepare.yml
+deleted file mode 100644
+index 2f44de5..0000000
+--- a/roles/awx/molecule/default/prepare.yml
++++ /dev/null
+@@ -1,9 +0,0 @@
+----
+-- name: Prepare
+-  hosts: all
+-  gather_facts: true
+-  become: true
+-  tasks:
+-    - name: Apply Docker role
+-      ansible.builtin.include_role:
+-        name: fabos.slm-ansible-role-docker
+diff --git a/roles/awx/molecule/default/verify.yml b/roles/awx/molecule/default/verify.yml
+deleted file mode 100644
+index 74fa2d8..0000000
+--- a/roles/awx/molecule/default/verify.yml
++++ /dev/null
+@@ -1,82 +0,0 @@
+----
+-# Purpose: assert that the instance really ended up in the expected state.
+-# Molecule calls this playbook with `molecule verify`.
+-- name: Verify
+-  hosts: slm
+-  gather_facts: false
+-  become: true
+-  pre_tasks:
+-    - name: Include env role from eclipse.slm collection
+-      ansible.builtin.include_role:
+-        name: eclipse.slm.env
+-
+-    - name: "Load AWX docker compose template"
+-      ansible.builtin.include_vars:
+-        file: "../../templates/awx.yml"
+-        name: awx_compose
+-
+-  tasks:
+-    - name: "Extract service names and external ports from docker compose"
+-      ansible.builtin.set_fact:
+-        service_names: "{{ awx_compose.services | list }}"
+-        exposed_ports: "{{ awx_compose.services.awx.ports | default([]) | map('regex_replace', '^([^:]+):(.+)$', '\\1') | list }}"
+-
+-    - name: "Print extracted service names and exposed ports for debugging"
+-      ansible.builtin.debug:
+-        var: item.list
+-      loop:
+-        - label: "Service Names"
+-          list: "{{ service_names }}"
+-        - label: "Exposed Ports"
+-          list: "{{ exposed_ports }}"
+-      loop_control:
+-        label: "{{ item.label }}"
+-
+-    - name: "Check all AWX services are running and healthy"
+-      block:
+-        - name: "Get container information"
+-          community.docker.docker_container_info:
+-            name: "{{ ENV.COMPOSE_PROJECT_NAME }}-{{ item }}-1"
+-          register: container_info
+-          loop: "{{ service_names }}"
+-          loop_control:
+-            label: "{{ item }}"
+-          changed_when: false
+-          failed_when: false
+-          no_log: true
+-
+-        - name: "Assert services are running"
+-          ansible.builtin.assert:
+-            that:
+-              - item.container is defined
+-              - item.container.State.Status == "running"
+-            fail_msg: "Container {{ item.item }} is not running. Status: {{ item.container.State.Status | default('not found') }}"
+-            success_msg: "Container {{ item.item }} is running."
+-          loop: "{{ container_info.results }}"
+-          loop_control:
+-            label: "{{ item.item }}"
+-          when: item.failed is not defined or item.failed == false
+-
+-        - name: "Assert services' health checks (if defined)"
+-          ansible.builtin.assert:
+-            that:
+-              - item.container.State.Health.Status == "healthy"
+-            fail_msg: "Container {{ item.item }} health check failed. Status: {{ item.container.State.Health.Status | default('no health check') }}"
+-            success_msg: "Container {{ item.item }} health check passed."
+-          loop: "{{ container_info.results }}"
+-          loop_control:
+-            label: "{{ item.item }}"
+-          when:
+-            - item.failed is not defined or item.failed == false
+-            - item.container.State.Health is defined
+-            - item.container.State.Health.Status is defined
+-          ignore_errors: true
+-
+-    - name: "Check all exposed ports are available"
+-      ansible.builtin.wait_for:
+-        port: "{{ item }}"
+-        state: started
+-        timeout: 5
+-      loop: "{{ exposed_ports }}"
+-      loop_control:
+-        label: "Port {{ item }}"
+diff --git a/roles/awx/molecule/download/converge.yml b/roles/awx/molecule/download/converge.yml
+deleted file mode 100644
+index e28a473..0000000
+--- a/roles/awx/molecule/download/converge.yml
++++ /dev/null
+@@ -1,28 +0,0 @@
+----
+-# Purpose: bring the instance to the desired state by running the role under test.
+-# Molecule calls this playbook with `molecule converge`.
+-- name: Converge
+-  hosts: all
+-  gather_facts: true # Disable if your role does not rely on facts
+-  become: true
+-  pre_tasks:
+-    - name: Apply roles
+-      ansible.builtin.include_role:
+-        name: "{{ item.role }}"
+-        tasks_from: "{{ item.tasks_from | default('main') }}"
+-      loop:
+-        - role: eclipse.slm.env
+-          tasks_from: main
+-  tasks:
+-    - name: Apply role under test
+-      ansible.builtin.include_role:
+-        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+-        tasks_from: download_images.yml
+-
+-    - name: Wait for asynchronous image download to complete
+-      ansible.builtin.async_status:
+-        jid: "{{ eclipse_slm_awx_download_images_job.ansible_job_id }}"
+-      register: eclipse_slm_awx_download_images_result
+-      until: eclipse_slm_awx_download_images_result.finished
+-      retries: 60
+-      delay: 10
+diff --git a/roles/awx/molecule/download/molecule.yml b/roles/awx/molecule/download/molecule.yml
+deleted file mode 100644
+index a67c3a7..0000000
+--- a/roles/awx/molecule/download/molecule.yml
++++ /dev/null
+@@ -1,72 +0,0 @@
+----
+-# Dependency management (download roles/collections)
+-dependency:
+-  name: galaxy
+-  options:
+-    ignore-certs: false
+-    ignore-errors: false
+-    role-file: requirements.yml
+-    requirements-file: requirements.yml
+-
+-platforms:
+-  - name: slm-awx
+-    groups:
+-      - slm
+-      - awx
+-    # Kubevirt
+-    image: quay.io/containerdisks/ubuntu:24.04
+-    volume_size: 60Gi
+-    instancetype: u1.xlarge
+-    # Openstack
+-    image_name: Ubuntu 24.04 64-bit
+-    flavor: m1.xlarge
+-
+-
+-ansible:
+-  cfg:
+-    defaults:
+-      host_key_checking: false
+-      verbosity: 1
+-    ssh_connection:
+-      pipelining: true
+-  env:
+-    ANSIBLE_FORCE_COLOR: "1"
+-    ANSIBLE_LOAD_CALLBACK_PLUGINS: "1"
+-    # kubevirt by default; MOLECULE_DRIVER=openstack selects the fallback
+-    MOLECULE_DRIVER: ${MOLECULE_DRIVER:-kubevirt}
+-
+-    # ROLE-SPECIFIC:
+-    SLM_HOSTNAME: myhost.local
+-    SLM_IP: 172.17.0.1
+-    SLM_VERSION: 1.5.0-SNAPSHOT
+-    INSTALL_DIRECTORY: /opt/eclipse-slm
+-
+-  executor:
+-    backend: ansible-playbook
+-    args:
+-      ansible_playbook:
+-        - --diff
+-        - --force-handlers
+-
+-  playbooks:
+-    create: ../default/create.yml
+-    destroy: ../default/destroy.yml
+-    prepare: prepare.yml
+-    converge: converge.yml
+-    verify: verify.yml
+-
+-scenario:
+-  name: download
+-  test_sequence:
+-    - dependency
+-    - cleanup
+-    - destroy
+-    - syntax
+-    - create
+-    - prepare
+-    - converge
+-    - idempotence
+-    - side_effect
+-    - verify
+-    - cleanup
+-    - destroy
+diff --git a/roles/awx/molecule/download/prepare.yml b/roles/awx/molecule/download/prepare.yml
+deleted file mode 100644
+index 2f44de5..0000000
+--- a/roles/awx/molecule/download/prepare.yml
++++ /dev/null
+@@ -1,9 +0,0 @@
+----
+-- name: Prepare
+-  hosts: all
+-  gather_facts: true
+-  become: true
+-  tasks:
+-    - name: Apply Docker role
+-      ansible.builtin.include_role:
+-        name: fabos.slm-ansible-role-docker
+diff --git a/roles/awx/molecule/download/requirements.yml b/roles/awx/molecule/download/requirements.yml
+deleted file mode 100644
+index d71437e..0000000
+--- a/roles/awx/molecule/download/requirements.yml
++++ /dev/null
+@@ -1,24 +0,0 @@
+----
+-collections:
+-  - name: https://github.com/eclipse-slm/ansible-collection-slm
+-    type: git
+-    version: main
+-
+-roles:
+-  - name: molecule_generic
+-    src: https://github.com/eclipse-slm/molecule_generic.git
+-    scm: git
+-    version: main
+-
+-  - src: "git+https://github.com/eclipse-slm/molecule_kubevirt"
+-    scm: git
+-    version: main
+-    name: fabos.molecule_kubevirt
+-
+-  - name: ipa-big.molecule_openstack
+-    version: 1.0.11
+-
+-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-docker"
+-    scm: git
+-    version: 1.0.8
+-    name: fabos.slm-ansible-role-docker
+diff --git a/roles/awx/molecule/download/verify.yml b/roles/awx/molecule/download/verify.yml
+deleted file mode 100644
+index dd41d97..0000000
+--- a/roles/awx/molecule/download/verify.yml
++++ /dev/null
+@@ -1,44 +0,0 @@
+----
+-# Purpose: assert that the instance really ended up in the expected state.
+-# Molecule calls this playbook with `molecule verify`.
+-- name: Verify
+-  hosts: all
+-  gather_facts: true
+-  become: true
+-  pre_tasks:
+-    - name: Include env role from eclipse.slm collection
+-      ansible.builtin.include_role:
+-        name: eclipse.slm.env
+-
+-    - name: "Render AWX docker compose template"
+-      ansible.builtin.set_fact:
+-        awx_compose: "{{ lookup('template', lookup('env', 'MOLECULE_PROJECT_DIRECTORY') ~ '/templates/awx.yml', template_vars={'app_configs': _awx_placeholder_app_configs}) | from_yaml }}"
+-      vars:
+-        _awx_placeholder_app_configs:
+-          awx_jwt_authenticator:
+-            consul:
+-              scheme: ""
+-              host: ""
+-              port: ""
+-              acl-token: ""
+-
+-  tasks:
+-    # Images without a tag (e.g. busybox) are stored by docker as '<image>:latest'
+-    - name: "Extract images from docker compose"
+-      ansible.builtin.set_fact:
+-        awx_images: "{{ awx_compose.services | dict2items | map(attribute='value.image') | map('regex_replace', '^([^:]+)$', '\\1:latest') | unique | list }}"
+-
+-    - name: "Get image information"
+-      community.docker.docker_image_info:
+-        name: "{{ awx_images }}"
+-      register: awx_image_info
+-
+-    - name: "Assert all images are downloaded"
+-      ansible.builtin.assert:
+-        that:
+-          - awx_missing_images | length == 0
+-        fail_msg: "Missing docker images: {{ awx_missing_images | join(', ') }}"
+-        success_msg: "All {{ awx_images | length }} docker images are downloaded."
+-      vars:
+-        awx_present_images: "{{ awx_image_info.images | map(attribute='RepoTags') | flatten }}"
+-        awx_missing_images: "{{ awx_images | reject('in', awx_present_images) | list }}"
+diff --git a/roles/awx/tasks/awx_init.yml b/roles/awx/tasks/awx_init.yml
+deleted file mode 100644
+index 5559599..0000000
+--- a/roles/awx/tasks/awx_init.yml
++++ /dev/null
+@@ -1,161 +0,0 @@
+-### Inputs
+-- name: "SLM | AWX | Assert inputs of 'awx/init | awx_init.yml'"
+-  ansible.builtin.assert:
+-    that:
+-      - (awx.url.internal is defined) and (awx.url.internal|length > 0)
+-      - (_awx_admin_username is defined) and (_awx_admin_username|length > 0)
+-      - (_awx_admin_password is defined) and (_awx_admin_password|length > 0)
+-      - (_consul_token is defined) and (_consul_token|length > 0)
+-      - (_awx_consul_token is defined) and (_awx_consul_token|length > 0)
+-
+-- name: "SLM | AWX | Set app name"
+-  ansible.builtin.set_fact:
+-    _app_name: "awx"
+-
+-- name: "SLM | AWX | Create Vault App Roles"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.vault_client
+-    tasks_from: create_approle_with_policies.yml
+-  vars:
+-    _vault_token: "{{_vault_root_token }}"
+-    _approle_name: "{{ approle.name }}"
+-    _approle_policies: "{{ approle.policies }}"
+-  loop: "{{ vault_approles }}"
+-  loop_control:
+-    loop_var: approle
+-
+-- name: "SLM | AWX | Remove organization"
+-  awx.awx.organization:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ _awx_admin_username }}"
+-    controller_password: "{{ _awx_admin_password }}"
+-    name: "Self Service Portal"
+-    description: ""
+-    state: absent
+-
+-- name: "SLM | AWX | Add organization"
+-  awx.awx.organization:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ _awx_admin_username }}"
+-    controller_password: "{{ _awx_admin_password }}"
+-    name: "{{ awx_slm_organization_name }}"
+-    description: ""
+-    state: present
+-
+-- name: "SLM | AWX | Create default inventory"
+-  awx.awx.inventory:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ _awx_admin_username }}"
+-    controller_password: "{{ _awx_admin_password }}"
+-    name: "Default"
+-    description: "Default Inventory"
+-    organization: "{{ awx_slm_organization_name }}"
+-    state: present
+-
+-- name: "SLM | AWX | Remove demo data"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.awx_client
+-    tasks_from: demo_data_remove
+-  vars:
+-    awx_username: "{{ _awx_admin_username }}"
+-    awx_password: "{{ _awx_admin_password }}"
+-
+-- name: "SLM | AWX | Add credential types"
+-  awx.awx.credential_type:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ _awx_admin_username }}"
+-    controller_password: "{{ _awx_admin_password }}"
+-    name: "{{ item.name }}"
+-    kind: cloud
+-    inputs: "{{ item.inputs }}"
+-    injectors: "{{ item.injectors }}"
+-    state: present
+-    validate_certs: false
+-  loop: "{{ awx_credential_types }}"
+-  vars:
+-    consul_token: "{{ _awx_consul_token }}"
+-    consul_url: "{{ consul.url.internal }}"
+-    vault_url: "{{ vault.url.internal }}"
+-    vault_approle_role_id: "{{ app_configs.awx.vault['app-role']['role-id'] }}"
+-    vault_approle_secret_id: "{{ app_configs.awx.vault['app-role']['secret-id'] }}"
+-    minio_url: "{{ minio.url.api.internal }}"
+-    minio_access_key: "{{ app_configs.awx.minio['access-key'] }}"
+-    minio_secret_key: "{{ app_configs.awx.minio['secret-key'] }}"
+-
+-- name: "SLM | AWX | Add credentials"
+-  awx.awx.credential:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ _awx_admin_username }}"
+-    controller_password: "{{ _awx_admin_password }}"
+-    name: "{{ item.name }}"
+-    credential_type: "{{ item.credential_type }}"
+-    organization: "{{ awx_slm_organization_name }}"
+-    inputs: "{{ item.inputs }}"
+-  loop: "{{ awx_credentials }}"
+-
+-- name: "SLM | AWX | Add Execution Environment"
+-  awx.awx.execution_environment:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ _awx_admin_username }}"
+-    controller_password: "{{ _awx_admin_password }}"
+-    name: "AWX-EE-SLM-1.5.0-SNAPSHOT"
+-    image: ghcr.io/eclipse-slm/awx-ee-slm-default:1.5.0-SNAPSHOT
+-    organization: "{{ awx_slm_organization_name }}"
+-
+-- block:
+-  - name: "SLM | AWX | Create Keycloak client for AWX"
+-    ansible.builtin.include_role:
+-      name: eclipse-slm.keycloak_client
+-      tasks_from: clients/create_client.yml
+-    vars:
+-      _keycloak_client: "{{ awx_keycloak_client }}"
+-      _keycloak_access_token: "{{ keycloak_access_token }}"
+-      _keycloak_realm_name: "{{ ENV.KEYCLOAK.REALM }}"
+-
+-  - name: "SLM | AWX | Get OIDC JSON for Keycloak client '{{ client_id }}'"
+-    ansible.builtin.include_role:
+-      name: eclipse-slm.keycloak_client
+-      tasks_from: clients/get_oidc-keycloak-json
+-    vars:
+-      _keycloak_access_token: "{{ keycloak_access_token }}"
+-      _keycloak_realm_name: "{{ ENV.KEYCLOAK.REALM }}"
+-      client_id: "{{ awx_keycloak_client.client_id }}"
+-
+-  - name: "SLM | AWX | Create OIDC JSON Object (no-string)"
+-    when: keycloak_oidc_json is not string
+-    ansible.builtin.set_fact:
+-      keycloak_oidc_settings: "{{ keycloak_oidc_json }}"
+-
+-  - name: "SLM | AWX | Create OIDC JSON Object (string)"
+-    when: keycloak_oidc_json is string
+-    ansible.builtin.set_fact:
+-      keycloak_oidc_settings: "{{ keycloak_oidc_json | from_json }}"
+-
+-  - name: "SLM | AWX | Create OIDC Settings"
+-    ansible.builtin.set_fact:
+-      new_oidc: "{{ lookup('template', 'oidc_settings.json.j2') }}"
+-
+-  - ansible.builtin.assert:
+-      that:
+-        - (keycloak_oidc_settings is defined) and (keycloak_oidc_settings|length > 0)
+-      fail_msg: "Get of Keycloak OIDC settings failed"
+-
+-  - name: "SLM | AWX | Configure AWX OIDC adapter "
+-    awx.awx.settings:
+-      controller_host: "{{ awx.url.internal }}"
+-      controller_username: "{{ _awx_admin_username }}"
+-      controller_password: "{{ _awx_admin_password }}"
+-      settings: "{{ new_oidc }}"
+-      validate_certs: false
+-
+-  - name: "SLM | AWX | Create Auth Mapping Settings"
+-    ansible.builtin.set_fact:
+-      auth_mapping: "{{ lookup('template', 'auth_mapping_settings.json.j2') }}"
+-
+-  - name: "SLM | AWX | Configure Auth Organization and Team Map "
+-    awx.awx.settings:
+-      controller_host: "{{ awx.url.internal }}"
+-      controller_username: "{{ _awx_admin_username }}"
+-      controller_password: "{{ _awx_admin_password }}"
+-      settings: "{{ auth_mapping }}"
+-      validate_certs: false
+diff --git a/roles/awx/tasks/awx_jwt_authenticator_create_config.yml b/roles/awx/tasks/awx_jwt_authenticator_create_config.yml
+deleted file mode 100644
+index eafc15d..0000000
+--- a/roles/awx/tasks/awx_jwt_authenticator_create_config.yml
++++ /dev/null
+@@ -1,99 +0,0 @@
+-### Inputs
+-- name: "SLM | AWX | Assert inputs of 'awx/init | awx_jwt_authenticator_create_config.yml'"
+-  ansible.builtin.assert:
+-    that:
+-      - (awx.url.internal is defined) and (awx.url.internal|length > 0)
+-      - (_awx_jwt_authenticator_username is defined) and (_awx_jwt_authenticator_username|length > 0)
+-      - (_awx_jwt_authenticator_password is defined) and (_awx_jwt_authenticator_password|length > 0)
+-      - (_consul_token is defined) and (_consul_token|length > 0)
+-      - (_vault_root_token is defined) and (_vault_root_token|length > 0)
+-
+-- name: "SLM | AWX | Set fact for app_name"
+-  ansible.builtin.set_fact:
+-    _app_name: "awx_jwt_authenticator"
+-
+-- name: "SLM | AWX | Add AWX config in Consul"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.awx_client
+-    tasks_from: add_awx_config_in_consul
+-
+-- name: "SLM | AWX | Add common Vault config in Consul"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.vault_client
+-    tasks_from: add_vault_config_in_consul
+-
+-- name: "SLM | AWX | Create Vault app role for AWX JWT Authenticator"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.vault_client
+-    tasks_from: create_approle_with_policies
+-  vars:
+-    _vault_token: "{{ _vault_root_token }}"
+-    _approle_name: "{{ awx_jwt_authenticator.vault.approle.name }}"
+-    _approle_policies: "{{ awx_jwt_authenticator.vault.approle.policies }}"
+-
+-- name: "SLM | AWX | Create Vault secret engine for AWX JWT Authenticator"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.vault_client
+-    tasks_from: create_kv_secret_engine
+-  vars:
+-    _vault_token: "{{_vault_root_token }}"
+-    _kv_secret_engine_name: "{{ item }}"
+-  loop: "{{ awx_jwt_authenticator.vault.kv_secret_engines }}"
+-
+-- name: "SLM | AWX | Add Consul config in Consul"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.consul_client
+-    tasks_from: add_consul_config_in_consul
+-
+-- name: "SLM | AWX | Add AWX credentials for AWX JWT Authenticator in Consul"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.consul_client
+-    tasks_from: create_or_add_config
+-  vars:
+-    _config:
+-      awx:
+-        username: "{{ _awx_jwt_authenticator_username }}"
+-        password: "{{ _awx_jwt_authenticator_password }}"
+-
+-- name: "SLM | AWX | Add Consul token to app_configs['{{ _app_name }}']"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.consul_client
+-    tasks_from: add_to_app_config
+-  vars:
+-    _config:
+-      consul:
+-        acl-token: "{{ _consul_token }}"
+-
+-- name: "SLM | AWX | Get Keycloak admin access token"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.keycloak_client
+-    tasks_from: authentication/get_admin_access_token.yml
+-
+-- name: "SLM | AWX | Create Keycloak client for AWX JWT Authenticator"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.keycloak_client
+-    tasks_from: clients/create_client.yml
+-  vars:
+-    _keycloak_client: "{{ awx_jwt_authenticator.keycloak_client }}"
+-    _keycloak_access_token: "{{ keycloak_access_token }}"
+-    _keycloak_realm_name: "{{ ENV.KEYCLOAK.REALM }}"
+-
+-- name: "SLM | AWX | Get client secret of awx-jwt-authenticator"
+-  block:
+-    - name: "SLM | AWX | Get client secret of awx-jwt-authenticator"
+-      ansible.builtin.include_role:
+-        name: eclipse-slm.keycloak_client
+-        tasks_from: clients/get_client_secret.yml
+-      vars:
+-        _client_id: "{{ awx_jwt_authenticator.keycloak_client.client_id }}"
+-        _keycloak_access_token: "{{ keycloak_access_token }}"
+-        _keycloak_realm_name: "{{ ENV.KEYCLOAK.REALM }}"
+-
+-    - name: "SLM | AWX | Set fact for AWX JWT Authenticator Keycloak secret ID"
+-      ansible.builtin.set_fact:
+-        awx_jwt_authenticator_keycloak_secret_id: "{{ client_secret }}"
+-
+-- name: "SLM | AWX | Get config from Consul"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.consul_client
+-    tasks_from: get_app_config
+diff --git a/roles/awx/tasks/awx_jwt_authenticator_init.yml b/roles/awx/tasks/awx_jwt_authenticator_init.yml
+deleted file mode 100644
+index 64c3866..0000000
+--- a/roles/awx/tasks/awx_jwt_authenticator_init.yml
++++ /dev/null
+@@ -1,56 +0,0 @@
+-### Inputs
+-- name: "SLM | AWX | Assert inputs of 'awx/init | awx_jwt_authenticator_init.yml'"
+-  ansible.builtin.assert:
+-    that:
+-      - (awx.url.internal is defined) and (awx.url.internal|length > 0)
+-      - (_awx_admin_username is defined) and (_awx_admin_username|length > 0)
+-      - (_awx_admin_password is defined) and (_awx_admin_password|length > 0)
+-      - (_awx_jwt_authenticator_username is defined) and (_awx_jwt_authenticator_username|length > 0)
+-      - (_awx_jwt_authenticator_password is defined) and (_awx_jwt_authenticator_password|length > 0)
+-      - (_consul_token is defined) and (_consul_token|length > 0)
+-
+-- name: "SLM | AWX | Add user '{{ _awx_jwt_authenticator_username }}'"
+-  block:
+-    - name: "SLM | AWX | Add user in AWX"
+-      awx.awx.user:
+-        controller_host: "{{ awx.url.internal }}"
+-        controller_username: "{{ _awx_admin_username }}"
+-        controller_password: "{{ _awx_admin_password }}"
+-        username: "{{ _awx_jwt_authenticator_username }}"
+-        password: "{{ _awx_jwt_authenticator_password }}"
+-        email: "{{ _awx_jwt_authenticator_username }}@fab-os.org"
+-        first_name: AWX
+-        last_name: JWT Authenticator
+-        superuser: true
+-        state: present
+-
+-    - name: "SLM | AWX | Add AWX JWT authenticator username and password in Consul"
+-      ansible.builtin.include_role:
+-        name: eclipse-slm.consul_client
+-        tasks_from: create_or_add_config
+-      vars:
+-        _config:
+-          awx:
+-            username: '{{ _awx_jwt_authenticator_username }}'
+-            password: '{{ _awx_jwt_authenticator_password}}'
+-
+-- name: "SLM | AWX | Create application 'awx_jwt_authenticator'"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.awx_client
+-    tasks_from: application_create.yml
+-  vars:
+-    awx_username: "{{ _awx_admin_username }}"
+-    awx_password: "{{ _awx_admin_password }}"
+-    awx_application_name: "awx_jwt_authenticator"
+-    awx_application_description: "AWX JWT Authenticator"
+-    awx_organization_name: "{{ awx_slm_organization_name }}"
+-
+-- name: "SLM | AWX | Create team in which AWX JWT Authenticator can add new users"
+-  awx.awx.team:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ _awx_admin_username }}"
+-    controller_password: "{{ _awx_admin_password }}"
+-    name: "user"
+-    description: "Team for users added by AWX JWT Authenticator"
+-    organization: "{{ awx_slm_organization_name }}"
+-    state: present
+diff --git a/roles/awx/tasks/awx_minio_create_credentials.yml b/roles/awx/tasks/awx_minio_create_credentials.yml
+deleted file mode 100644
+index 91d8ce0..0000000
+--- a/roles/awx/tasks/awx_minio_create_credentials.yml
++++ /dev/null
+@@ -1,47 +0,0 @@
+-### Inputs
+-- name: "SLM | AWX | MINIO | Assert inputs of 'slm/init | create_and_store_config.yml'"
+-  ansible.builtin.assert:
+-    that:
+-      - (_app_name is defined) and (_app_name|length > 0)   # Name of the app a config should be created and stored
+-
+-- name: "SLM | AWX | MINIO | Get config from Consul"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.consul_client
+-    tasks_from: get_app_config
+-
+-- name: "SLM | AWX | MINIO | Create password when not defined"
+-  when: app_configs[_app_name]['minio'] is not defined
+-  block:
+-    - name: "SLM | AWX | MINIO | Create passwords"
+-      ansible.builtin.set_fact:
+-        minio_password: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=24) }}"
+-        minio_access_key: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=20) }}"
+-        minio_secret_key: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=40) }}"
+-
+-    - name: "SLM | AWX | MINIO | Create Minio user "
+-      ansible.builtin.include_role:
+-        name: eclipse-slm.minio_client
+-        tasks_from: add_user.yml
+-      vars:
+-        _minio_root_user: "{{ ENV.MINIO.ADMIN_USERNAME }}"
+-        _minio_root_password: "{{ ENV.MINIO.ADMIN_PASSWORD }}"
+-        _alias: "slm"
+-        _user: "{{ _app_name }}"
+-        _password: "{{ minio_password }}"
+-        _access_key: "{{ minio_access_key }}"
+-        _secret_key: "{{ minio_secret_key }}"
+-
+-    - name: "SLM | AWX | MINIO | Store config in Consul"
+-      ansible.builtin.include_role:
+-        name: eclipse-slm.consul_client
+-        tasks_from: create_or_add_config
+-      vars:
+-        _config:
+-          minio:
+-            scheme: "{{ ENV.MINIO.SCHEME.INTERNAL }}"
+-            host: "{{ ENV.MINIO.HOST.INTERNAL }}"
+-            port: "{{ ENV.MINIO.API_PORT.INTERNAL }}"
+-            user: "{{ _app_name }}"
+-            password: "{{ minio_password }}"
+-            access-key: "{{ minio_access_key }}"
+-            secret-key: "{{ minio_secret_key }}"
+diff --git a/roles/awx/tasks/awx_remove_demo_data.yml b/roles/awx/tasks/awx_remove_demo_data.yml
+deleted file mode 100644
+index a506f8b..0000000
+--- a/roles/awx/tasks/awx_remove_demo_data.yml
++++ /dev/null
+@@ -1,25 +0,0 @@
+-- name: "Remove Demo Inventory"
+-  awx.awx.inventory:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ app_configs.awx.users.admin.username }}"
+-    controller_password: "{{ app_configs.awx.users.admin.password }}"
+-    name: "Demo Inventory"
+-    description: "Demo Inventory"
+-    organization: "{{ awx_slm_organization_name }}"
+-    state: absent
+-
+-- name: "Remove Demo Project"
+-  awx.awx.project:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ app_configs.awx.users.admin.username }}"
+-    controller_password: "{{ app_configs.awx.users.admin.password }}"
+-    name: "Demo Project"
+-    state: absent
+-
+-- name: "Remove Demo Template Project"
+-  awx.awx.project:
+-    controller_host: "{{ awx.url.internal }}"
+-    controller_username: "{{ app_configs.awx.users.admin.username }}"
+-    controller_password: "{{ app_configs.awx.users.admin.password }}"
+-    name: "Demo Job Template"
+-    state: absent
+diff --git a/roles/awx/tasks/download_images.yml b/roles/awx/tasks/download_images.yml
+deleted file mode 100644
+index db2fbb7..0000000
+--- a/roles/awx/tasks/download_images.yml
++++ /dev/null
+@@ -1,36 +0,0 @@
+----
+-### Optional Inputs:
+-# - eclipse_slm_awx_download_images_async (default: true)
+-# - eclipse_slm_awx_download_images_async_timeout (default: 3600)
+-
+-# The compose template references runtime configs (e.g. the Consul token of the
+-# JWT authenticator) which are not needed to pull images; fill them with
+-# placeholders if they are not defined yet.
+-- name: SLM | AWX | Generate AWX compose file
+-  ansible.builtin.set_fact:
+-    awx_compose: "{{ lookup('template', 'awx.yml', template_vars={'app_configs': _awx_placeholder_app_configs | combine(app_configs | default({}), recursive=true)}) }}"
+-  vars:
+-    _awx_placeholder_app_configs:
+-      awx_jwt_authenticator:
+-        consul:
+-          scheme: ""
+-          host: ""
+-          port: ""
+-          acl-token: ""
+-
+-- name: SLM | AWX | Download docker images asynchronously
+-  when: eclipse_slm_awx_download_images_async | default(true) | bool
+-  community.docker.docker_compose_v2_pull:
+-    project_name: "{{ ENV.COMPOSE_PROJECT_NAME }}"
+-    policy: "{{ ENV.PULL_DOCKER_IMAGES }}"
+-    definition: "{{ awx_compose | from_yaml }}"
+-  async: "{{ eclipse_slm_awx_download_images_async_timeout | default(3600) }}"
+-  poll: 0
+-  register: eclipse_slm_awx_download_images_job
+-
+-- name: SLM | AWX | Download docker images synchronously
+-  when: not (eclipse_slm_awx_download_images_async | default(true) | bool)
+-  community.docker.docker_compose_v2_pull:
+-    project_name: "{{ ENV.COMPOSE_PROJECT_NAME }}"
+-    policy: "{{ ENV.PULL_DOCKER_IMAGES }}"
+-    definition: "{{ awx_compose | from_yaml }}"
+diff --git a/roles/awx/tasks/main.yml b/roles/awx/tasks/main.yml
+deleted file mode 100644
+index 74fb54f..0000000
+--- a/roles/awx/tasks/main.yml
++++ /dev/null
+@@ -1,216 +0,0 @@
+-### Inputs
+-- name: "SLM | AWX | Assert inputs of 'awx/init | main.yml'"
+-  ansible.builtin.assert:
+-    that:
+-      - (vault.url.internal is defined) and (vault.url.internal|length > 0)
+-      - (_vault_root_token is defined) and (_vault_root_token|length > 0)
+-      - (ENV.CONSUL.SCHEME.INTERNAL is defined) and (ENV.CONSUL.SCHEME.INTERNAL|length > 0)
+-      - (ENV.CONSUL.HOST.INTERNAL is defined) and (ENV.CONSUL.HOST.INTERNAL|length > 0)
+-      - (ENV.CONSUL.PORT.INTERNAL is defined)
+-      - (_consul_token is defined) and (_consul_token|length > 0)
+-
+-### ToDo: Generate separate Consul token for AWX
+-- name: "SLM | AWX | Set AWX Consul token"
+-  ansible.builtin.set_fact:
+-    _awx_consul_token: "{{ _consul_token }}"
+-
+-- name: "SLM | AWX | Disable Apparmor for rsyslogd"
+-  when:
+-    - (ansible_facts['distribution'] is defined) and (ansible_facts['distribution'] == "Ubuntu")
+-    - (ansible_facts['distribution_version'] is defined) and (ansible_facts['distribution_version'] is version('24.04', '>='))
+-    - (ansible_facts['virtualization_type'] is defined) and (ansible_facts['virtualization_type'] != "docker")
+-  block:
+-    - name: "SLM | AWX | Disable AppArmor for rsyslogd"
+-      ansible.builtin.file:
+-        src: /etc/apparmor.d/usr.sbin.rsyslogd
+-        dest: /etc/apparmor.d/disable/usr.sbin.rsyslogd
+-        state: link
+-        force: true
+-
+-    - name: "SLM | AWX | Remove AppArmor profile for rsyslogd"
+-      ansible.builtin.command: "apparmor_parser -R /etc/apparmor.d/usr.sbin.rsyslogd"
+-      changed_when: false
+-      failed_when: false
+-
+-
+-- name: "SLM | AWX | Store AWX config in Consul"
+-  block:
+-    - name: "SLM | AWX | Check if config exists in Consul"
+-      community.general.consul_kv:
+-        scheme: "{{ ENV.CONSUL.SCHEME.INTERNAL }}"
+-        host: "{{ ENV.CONSUL.HOST.INTERNAL }}"
+-        port: "{{ ENV.CONSUL.PORT.INTERNAL }}"
+-        token: "{{ _consul_token }}"
+-        key: "config/awx/data"
+-      register: awx_config_consul_response
+-
+-    - name: "SLM | AWX | Set app configs fact"
+-      ansible.builtin.set_fact:
+-        app_configs: "{{ app_configs | default({}) | combine(
+-        { 
+-          'awx': awx_config_consul_response.data.Value | from_yaml
+-        }, recursive=true) }}"
+-      when: awx_config_consul_response.data.Value is defined
+-
+-    - name: "SLM | AWX | Update config dictionary and override default values"
+-      ansible.builtin.set_fact:
+-        app_configs: "{{ app_configs | default({}) | combine(
+-          { 
+-            'awx': {
+-              'scheme': ENV.AWX.SCHEME.INTERNAL,
+-              'host': ENV.AWX.HOST.INTERNAL,
+-              'port': ENV.AWX.PORT.INTERNAL,
+-              'consul': {
+-                'token': _awx_consul_token | b64encode
+-              }
+-            }
+-          }, recursive=true) }}"
+-
+-    - name: "SLM | AWX | Create passwords"
+-      block:
+-      - name: "SLM | AWX | Create AWX admin password"
+-        ansible.builtin.set_fact:
+-          ENV: "{{ ENV | combine({
+-                  'AWX': {
+-                    'ENV.ADMIN_PASSWORD': lookup('ansible.builtin.password', '/dev/null', chars=['ascii_lowercase', 'ascii_uppercase', 'digits'], length=24) 
+-                    }
+-                  }, recursive=true) }}"
+-        when: (ENV.AWX.ADMIN_PASSWORD is not defined) or (ENV.AWX.ADMIN_PASSWORD | length == 0)
+-
+-      - name: "SLM | AWX | Update config dictionary and override default values"
+-        when: (app_configs.awx.users.admin.password is not defined) or (app_configs.awx.users.admin.password | length == 0)
+-        ansible.builtin.set_fact:
+-          app_configs: "{{ app_configs | default({}) | combine(
+-            { 
+-              'awx': {
+-                'users': { 
+-                  'admin': {
+-                    'username': 'admin',
+-                    'password': ENV.AWX.ADMIN_PASSWORD
+-                  }
+-                }
+-              }
+-            }, recursive=true) }}"
+-
+-      - name: "SLM | AWX | Create AWX JWT Authenticator password"
+-        when: (app_configs.awx.users.jwt_authenticator.password is not defined) or (app_configs.awx.users.jwt_authenticator.password | length == 0)
+-        ansible.builtin.set_fact:
+-          awx_jwt_authenticator_password: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_lowercase', 'ascii_uppercase', 'digits'], length=24) }}"
+-
+-      - name: "SLM | AWX | Update config dictionary and override default values"
+-        when: (app_configs.awx.users.jwt_authenticator.password is not defined) or (app_configs.awx.users.jwt_authenticator.password | length == 0)
+-        ansible.builtin.set_fact:
+-          app_configs: "{{ app_configs | default({}) | combine(
+-            { 
+-              'awx': {
+-                'users': {
+-                  'jwt_authenticator': {
+-                    'username': 'awx_jwt_authenticator',
+-                    'password': awx_jwt_authenticator_password
+-                  }
+-                }
+-              }
+-            }, recursive=true) }}"
+-
+-    - name: "SLM | AWX | Store AWX config in Consul"
+-      community.general.consul_kv:
+-        scheme: "{{ ENV.CONSUL.SCHEME.INTERNAL }}"
+-        host: "{{ ENV.CONSUL.HOST.INTERNAL }}"
+-        port: "{{ ENV.CONSUL.PORT.INTERNAL }}"
+-        token: "{{ _consul_token }}"
+-        key: "{{ item.key }}"
+-        value: "{{ item.value }}"
+-      loop:
+-        - { key: "config/awx/data", value: "{{ app_configs.awx | to_yaml }}" }
+-
+-    - name: "SLM | AWX | Create MINIO password"
+-      when: (app_configs.awx.minio is not defined)
+-      ansible.builtin.include_tasks: awx_minio_create_credentials.yml
+-      vars:
+-        _app_name: "awx"
+-
+-    - name: "SLM | AWX | Decode Consul token"
+-      ansible.builtin.set_fact:
+-        app_configs: "{{ app_configs | combine(
+-          {
+-            'awx': {
+-              'consul': {
+-                'token': app_configs.awx.consul.token
+-              }
+-            }
+-          }, recursive=true) }}"
+-
+-- name: "SLM | AWX | Create AWX JWT Authenticator config"
+-  ansible.builtin.include_tasks: awx_jwt_authenticator_create_config.yml
+-  vars:
+-    _awx_jwt_authenticator_username: "{{ app_configs.awx.users.jwt_authenticator.username }}"
+-    _awx_jwt_authenticator_password: "{{ app_configs.awx.users.jwt_authenticator.password }}"
+-
+-- name: "SLM | AWX | Start AWX"
+-  block:
+-    - name: "Create compose definition from template"
+-      ansible.builtin.set_fact:
+-        awx_compose: "{{ lookup('template', 'awx.yml') }}"
+-
+-    - name: "SLM | AWX | Start AWX containers"
+-      # delegate_to: '{{ ENV.DEPLOYMENT_HOST_HOSTNAME }}'
+-      community.docker.docker_compose_v2:
+-        project_name: "{{ ENV.COMPOSE_PROJECT_NAME }}"
+-        definition: "{{ awx_compose | from_yaml}}"
+-        state: present
+-
+-    - name: "SLM | AWX | Wait for AWX ('{{ awx.url.internal }}') being up"
+-      ansible.builtin.uri:
+-        url: "{{ awx.url.internal }}"
+-        status_code: 200
+-      register: result
+-      until: result.status == 200
+-      retries: 120
+-      delay: 3
+-
+-- name: "SLM | AWX | Init AWX"
+-  ansible.builtin.include_tasks: awx_init.yml
+-  vars:
+-    _awx_admin_username: "{{ app_configs.awx.users.admin.username }}"
+-    _awx_admin_password: "{{ app_configs.awx.users.admin.password }}"
+-
+-- name: "SLM | AWX | Init AWX JWT Authenticator"
+-  ansible.builtin.include_tasks: awx_jwt_authenticator_init.yml
+-  vars:
+-    _awx_admin_username: "{{ app_configs.awx.users.admin.username }}"
+-    _awx_admin_password: "{{ app_configs.awx.users.admin.password }}"
+-    _awx_jwt_authenticator_username: "{{ app_configs.awx.users.jwt_authenticator.username }}"
+-    _awx_jwt_authenticator_password: "{{ app_configs.awx.users.jwt_authenticator.password }}"
+-
+-- name: "SLM | AWX | Store resulting compose file"
+-  when: (_store_compose_dir is defined) and (_store_compose_dir|length > 0)
+-  ansible.builtin.template:
+-    src: "awx.yml"
+-    dest: "{{ _store_compose_dir | regex_replace('/+$', '') }}/awx.yml"
+-
+-- name: "SLM | AWX | Register AWX instance at Consul (discovery server)"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.consul_client
+-    tasks_from: register_service
+-  vars:
+-    _service_name: awx
+-    _service_port: "{{ ENV.AWX.PORT.INTERNAL }}"
+-    _service_address: "{{ ENV.AWX.HOST.INTERNAL }}"
+-    _http: "{{ awx.url.internal }}"
+-    _additional_tags:
+-      - "awx"
+-      - "exposed"
+-
+-- name: "SLM | AWX | Register AWX database at Consul (discovery server)"
+-  ansible.builtin.include_role:
+-    name: eclipse-slm.consul_client
+-    tasks_from: register_service
+-  vars:
+-    _service_name: awx-postgres
+-    _service_port: "5432"
+-    _service_address: "awx-postgres"
+-    _tcp: "awx-postgres:5432"
+-    _additional_tags:
+-      - "awx"
+-      - "database"
+-      - "docker-internal"
+diff --git a/roles/awx/templates/auth_mapping_settings.json.j2 b/roles/awx/templates/auth_mapping_settings.json.j2
+deleted file mode 100644
+index 31bda29..0000000
+--- a/roles/awx/templates/auth_mapping_settings.json.j2
++++ /dev/null
+@@ -1,4 +0,0 @@
+-{
+-    "SOCIAL_AUTH_ORGANIZATION_MAP": {"Service Lifecycle Management": {"users": true}},
+-    "SOCIAL_AUTH_TEAM_MAP": {"user": {"organization": "Service Lifecycle Management","users": true}}
+-}
+\ No newline at end of file
+diff --git a/roles/awx/templates/awx.yml b/roles/awx/templates/awx.yml
+deleted file mode 100644
+index 1f36ee3..0000000
+--- a/roles/awx/templates/awx.yml
++++ /dev/null
+@@ -1,138 +0,0 @@
+-services:
+-
+-  awx:
+-    image: "{{ ENV.AWX.TASK_IMAGE }}"
+-    user: "0"
+-    environment:
+-      OS: " Operating System: Docker Desktop"
+-      SDB_HOST: 0.0.0.0
+-      SDB_PORT: 7899
+-      AWX_GROUP_QUEUES: tower
+-      MAIN_NODE_TYPE: "${MAIN_NODE_TYPE:-hybrid}"
+-      RECEPTORCTL_SOCKET: /var/run/awx-receptor/receptor.sock
+-      CONTROL_PLANE_NODE_COUNT: 1
+-      EXECUTION_NODE_COUNT: 0
+-      AWX_LOGGING_MODE: stdout
+-      DJANGO_SUPERUSER_PASSWORD: password
+-      UWSGI_MOUNT_PATH: /
+-      RUN_MIGRATIONS: 1
+-      NGINX_INTERNAL_DNS_RESOLVER: "{{ ENV.AWX.NGINX.INTERNAL_DNS_RESOLVER }}"
+-    restart: unless-stopped
+-    logging:
+-      driver: "json-file"
+-      options:
+-        max-file: "{{ ENV.LOGGING_MAX_FILE }}"
+-        max-size: "{{ ENV.LOGGING_MAX_SIZE }}"
+-    depends_on:
+-      - awx-redis
+-      - awx-redis-init
+-      - awx-postgres
+-    networks:
+-      default:
+-        aliases:
+-          - awxweb
+-    volumes:
+-      - awx_supervisor_socket:/var/run/supervisor
+-      - awx_rsyslog_socket:/var/run/awx-rsyslog/
+-      - awx_rsyslog_config:/var/lib/awx/rsyslog/
+-      - awx-redis:/var/run/redis
+-    privileged: true
+-    tty: true
+-    ports:
+-      - "8013:8013"  # http
+-      - "8053:8043"  # https
+-    extra_hosts:
+-      - "{{ ENV.SLM_HOSTNAME }}:host-gateway"
+-
+-  awx-jwt-authenticator:
+-    image: "{{ ENV.AWX.JWT_AUTHENTICATOR_IMAGE }}"
+-    restart: unless-stopped
+-    logging:
+-      driver: "json-file"
+-      options:
+-        max-file: "{{ ENV.LOGGING_MAX_FILE }}"
+-        max-size: "{{ ENV.LOGGING_MAX_SIZE }}"
+-    healthcheck:
+-      test: [ "CMD", "curl", "http://localhost:8051/swagger-ui.html" ]
+-    ports:
+-      - "8051:8051"
+-    environment:
+-      DEPLOYMENT_HOSTNAME: "awx-jwt-authenticator"
+-      CONSUL_SCHEME: "{{ app_configs['awx_jwt_authenticator']['consul']['scheme'] }}"
+-      CONSUL_HOST: "{{ app_configs['awx_jwt_authenticator']['consul']['host'] }}"
+-      CONSUL_PORT: "{{ app_configs['awx_jwt_authenticator']['consul']['port'] }}"
+-      CONSUL_ACLTOKEN: "{{ app_configs['awx_jwt_authenticator']['consul']['acl-token'] }}"
+-    networks:
+-      default:
+-        aliases:
+-          - awx-jwt-authenticator
+-    extra_hosts:
+-      - "{{ ENV.SLM_HOSTNAME }}:host-gateway"
+-
+-  awx-redis:
+-    image: "{{ ENV.AWX.REDIS_IMAGE }}"
+-    entrypoint: [ "redis-server" ]
+-    restart: unless-stopped
+-    logging:
+-      driver: "json-file"
+-      options:
+-        max-file: "{{ ENV.LOGGING_MAX_FILE }}"
+-        max-size: "{{ ENV.LOGGING_MAX_SIZE }}"
+-    depends_on:
+-      - awx-redis-init
+-    environment:
+-      http_proxy:
+-      https_proxy:
+-      no_proxy:
+-    command: [ "/usr/local/etc/redis/redis.conf" ]
+-    networks:
+-      default:
+-        aliases:
+-          - awx-redis
+-    volumes:
+-      - awx-redis:/var/run/redis/
+-    healthcheck:
+-      test: [ "CMD", "redis-cli", "-s", "/var/run/redis/redis.sock", "ping" ]
+-
+-  awx-redis-init:
+-    image: busybox
+-    restart: "no"
+-    logging:
+-      driver: "json-file"
+-      options:
+-        max-file: "{{ ENV.LOGGING_MAX_FILE }}"
+-        max-size: "{{ ENV.LOGGING_MAX_SIZE }}"
+-    command: sh -c "cd /var/run/redis/ && chmod -R 777 ."
+-    volumes:
+-      - awx-redis:/var/run/redis/
+-
+-  awx-postgres:
+-    image: "{{ ENV.AWX.POSTGRES_IMAGE }}"
+-    command: postgres -c log_destination=stderr -c log_min_messages=info -c log_min_duration_statement=1000 -c max_connections=1024
+-    restart: unless-stopped
+-    networks:
+-      default:
+-        aliases:
+-          - postgres
+-          - awx-postgres
+-    logging:
+-      driver: "json-file"
+-      options:
+-        max-file: "{{ ENV.LOGGING_MAX_FILE }}"
+-        max-size: "{{ ENV.LOGGING_MAX_SIZE }}"
+-    environment:
+-      POSTGRES_HOST_AUTH_METHOD: trust
+-      POSTGRES_USER: awx
+-      POSTGRES_DB: awx
+-      POSTGRES_PASSWORD: awxpass
+-    volumes:
+-      - "awx_database_data:/var/lib/postgresql/data:Z"
+-    healthcheck:
+-      test: [ "CMD-SHELL", "pg_isready" ]
+-
+-volumes:
+-  awx_database_data:
+-  awx_supervisor_socket:
+-  awx_rsyslog_socket:
+-  awx_rsyslog_config:
+-  awx-redis:
+diff --git a/roles/awx/templates/oidc_settings.json.j2 b/roles/awx/templates/oidc_settings.json.j2
+deleted file mode 100644
+index 0fe9163..0000000
+--- a/roles/awx/templates/oidc_settings.json.j2
++++ /dev/null
+@@ -1,6 +0,0 @@
+-{
+-    "SOCIAL_AUTH_OIDC_KEY": "{{ keycloak_oidc_settings.resource }}",
+-    "SOCIAL_AUTH_OIDC_SECRET": "{{ keycloak_oidc_settings.credentials.secret }}",
+-    "SOCIAL_AUTH_OIDC_OIDC_ENDPOINT": "{{ keycloak_oidc_settings['auth-server-url'] }}realms/{{ keycloak_oidc_settings.realm }}",
+-    "SOCIAL_AUTH_OIDC_VERIFY_SSL": "False"
+-}
+\ No newline at end of file
+diff --git a/roles/consul/tasks/main.yml b/roles/consul/tasks/main.yml
+index 3ec7891..deba52d 100644
+--- a/roles/consul/tasks/main.yml
++++ b/roles/consul/tasks/main.yml
+@@ -72,7 +72,6 @@
+             resource_management_url: "{{ resource_management.url.proxy }}"
+             service_management_url: "{{ service_management.url.proxy }}"
+             monitoring_service_url: "{{ monitoring_service.url.proxy }}"
+-            awx_url: "{{ awx.url.external }}"
+             consul_url: "{{ consul.url.external }}"
+             vault_url: "{{ vault.url.external }}"
+             keycloak_url: "{{ keycloak.url.external_without_port }}"
+diff --git a/roles/env/defaults/main.yml b/roles/env/defaults/main.yml
+index 5c2c7c2..badf930 100644
+--- a/roles/env/defaults/main.yml
++++ b/roles/env/defaults/main.yml
+@@ -243,27 +243,6 @@ ENV:
+ 
+   ADDITIONAL_SERVICES: {}
+ 
+-  AWX:
+-    TASK_IMAGE: "ghcr.io/eclipse-slm/awx/awx-task:22.7.0"
+-    JWT_AUTHENTICATOR_IMAGE: "ghcr.io/eclipse-slm/awx-jwt-authenticator:1.1.0-SNAPSHOT"
+-    REDIS_IMAGE: "ghcr.io/eclipse-slm/awx/redis:6"
+-    POSTGRES_IMAGE: "ghcr.io/eclipse-slm/awx/awx-postgres:12-AWX-22.7.0"
+-    SCHEME:
+-      INTERNAL: http
+-      EXTERNAL: http
+-    HOST:
+-      INTERNAL: "awx"
+-      EXTERNAL: "{{ SLM_HOSTNAME }}"
+-    PORT:
+-      INTERNAL: 8013
+-      EXTERNAL: 8013
+-    PATH:
+-      INTERNAL: ""
+-      EXTERNAL: ""
+-    ADMIN_PASSWORD: 'password'
+-    NGINX:
+-      INTERNAL_DNS_RESOLVER: 127.0.0.11
+-
+   CONSUL:
+     IMAGE: "ghcr.io/eclipse-slm/consul:1.22.3"
+     SCHEME:
+diff --git a/roles/env/tasks/main.yml b/roles/env/tasks/main.yml
+index 6cf8abc..90df01e 100644
+--- a/roles/env/tasks/main.yml
++++ b/roles/env/tasks/main.yml
+@@ -139,10 +139,6 @@
+         internal: "{{ ENV.MONITORING.PROMETHEUS_AAS.SCHEME.INTERNAL }}://{{ ENV.MONITORING.PROMETHEUS_AAS.HOST.INTERNAL }}:{{ ENV.MONITORING.PROMETHEUS_AAS.PORT.INTERNAL }}{{ ENV.MONITORING.PROMETHEUS_AAS.PATH.INTERNAL }}"
+         external: "{{ ENV.MONITORING.PROMETHEUS_AAS.SCHEME.EXTERNAL }}://{{ ENV.MONITORING.PROMETHEUS_AAS.HOST.EXTERNAL }}:{{ ENV.MONITORING.PROMETHEUS_AAS.PORT.EXTERNAL }}{{ ENV.MONITORING.PROMETHEUS_AAS.PATH.EXTERNAL }}"
+         proxy: "{{ ENV.TRAEFIK.SCHEME.EXTERNAL }}://{{ ENV.TRAEFIK.HOST.EXTERNAL }}:{{ ENV.TRAEFIK.HTTPS_PORT }}{{ ENV.MONITORING.PROMETHEUS_AAS.PATH.EXTERNAL }}"
+-    awx:
+-      url:
+-        internal: "{{ ENV.AWX.SCHEME.INTERNAL }}://{{ ENV.AWX.HOST.INTERNAL }}:{{ ENV.AWX.PORT.INTERNAL }}{{ ENV.AWX.PATH.INTERNAL }}"
+-        external: "{{ ENV.AWX.SCHEME.EXTERNAL }}://{{ ENV.AWX.HOST.EXTERNAL }}:{{ ENV.AWX.PORT.EXTERNAL }}{{ ENV.AWX.PATH.EXTERNAL }}"
+     consul:
+       url:
+         internal: "{{ ENV.CONSUL.SCHEME.INTERNAL }}://{{ ENV.CONSUL.HOST.INTERNAL }}:{{ ENV.CONSUL.PORT.INTERNAL }}{{ ENV.CONSUL.PATH.INTERNAL }}"
+@@ -214,8 +210,6 @@
+       resource_management_external: "{{ resource_management.url.external }}"
+       service_management_internal: "{{ service_management.url.internal }}"
+       service_management_external: "{{ service_management.url.external }}"
+-      awx_internal: "{{ awx.url.internal }}"
+-      awx_external: "{{ awx.url.external }}"
+       consul_internal: "{{ consul.url.internal }}"
+       consul_external: "{{ consul.url.external }}"
+       vault_internal: "{{ vault.url.internal }}"
+diff --git a/roles/slm/defaults/main.yml b/roles/slm/defaults/main.yml
+index 3509c9d..418b798 100644
+--- a/roles/slm/defaults/main.yml
++++ b/roles/slm/defaults/main.yml
+@@ -113,7 +113,6 @@ vault_config:
+       policies:
+         - "service_management"
+   kv_secret_engines:
+-    - "awx_jwt_authenticator"
+     - "credentials"
+     - "capabilities"
+     - "resources"
+diff --git a/roles/slm/molecule/default/converge.yml b/roles/slm/molecule/default/converge.yml
+index a3ec4dc..0d87b26 100644
+--- a/roles/slm/molecule/default/converge.yml
++++ b/roles/slm/molecule/default/converge.yml
+@@ -5,8 +5,6 @@
+   hosts: all
+   gather_facts: true # Disable if your role does not rely on facts
+   become: true
+-  vars_files:
+-    - "../../../awx/defaults/main.yml"
+   pre_tasks:
+     - name: Apply roles
+       ansible.builtin.include_role:
+diff --git a/roles/slm/molecule/default/requirements.yml b/roles/slm/molecule/default/requirements.yml
+index 09c0c67..167ca80 100644
+--- a/roles/slm/molecule/default/requirements.yml
++++ b/roles/slm/molecule/default/requirements.yml
+@@ -3,17 +3,11 @@ collections:
+   - community.docker
+   - community.rabbitmq
+   - community.crypto
+-  - awx.awx
+   - name: https://github.com/eclipse-slm/ansible-collection-slm
+     type: git
+     version: main
+ 
+ roles:
+-  - name: eclipse-slm.awx_client
+-    src: "git+https://github.com/eclipse-slm/slm-ansible-role-awx-client"
+-    scm: git
+-    version: main
+-
+   - name: eclipse-slm.consul_client
+     src: "git+https://github.com/eclipse-slm/slm-ansible-role-consul-client"
+     scm: git
+diff --git a/roles/slm/tasks/configure_vault.yml b/roles/slm/tasks/configure_vault.yml
+index 0b48e8a..96797df 100644
+--- a/roles/slm/tasks/configure_vault.yml
++++ b/roles/slm/tasks/configure_vault.yml
+@@ -55,7 +55,7 @@
+   loop_control:
+     loop_var: item_approle
+ 
+-- name: "SLM | Create Vault secret engine for AWX JWT Authenticator"
++- name: "SLM | Create Vault secret engine engines"
+   ansible.builtin.include_role:
+     name: eclipse-slm.vault_client
+     tasks_from: create_kv_secret_engine
+diff --git a/roles/slm/tasks/create_and_store_config.yml b/roles/slm/tasks/create_and_store_config.yml
+index 14a5549..7e46b04 100644
+--- a/roles/slm/tasks/create_and_store_config.yml
++++ b/roles/slm/tasks/create_and_store_config.yml
+@@ -93,12 +93,6 @@
+           host: "{{ ENV.AAS.AAS_REPOSITORY.HOST.INTERNAL }}"
+           port: "{{ ENV.AAS.AAS_REPOSITORY.PORT.INTERNAL }}"
+           path: "{{ ENV.AAS.AAS_REPOSITORY.PATH.INTERNAL }}"
+-      awx:
+-        scheme: "{{ ENV.AWX.SCHEME.INTERNAL }}"
+-        host: "{{ ENV.AWX.HOST.INTERNAL }}"
+-        port: "{{ ENV.AWX.PORT.INTERNAL }}"
+-        username: "{{ awx_config.users.admin.username }}"
+-        password: "{{ awx_config.users.admin.password }}"
+       consul:
+         acl-token: "{{ consul_app_token }}"
+       spring:
+diff --git a/roles/slm/templates/slm.yml b/roles/slm/templates/slm.yml
+index 03a5348..6728d18 100644
+--- a/roles/slm/templates/slm.yml
++++ b/roles/slm/templates/slm.yml
+@@ -19,7 +19,6 @@ services:
+       - "{{ ENV.SLM_HOSTNAME }}:host-gateway"
+     environment:
+       KEYCLOAK_URL: "{{ keycloak.url.external_without_port }}"
+-      AWX_URL: "{{ awx.url.external }}"
+       BASYX_AAS_GUI_URL: "{{ aas.aas_gui.url.proxy }}"
+       CONSUL_TOKEN: "{{ app_configs['resource_management']['consul']['acl-token'] }}"
+       NOTIFICATION_SERVICE_URL: "{{ notification_service.url.proxy }}"
+-- 
+2.43.0
+
