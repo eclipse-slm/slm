@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
         "org.eclipse.slm.common.parent.client",
         "org.eclipse.slm.resource_management.service.client",
         "org.eclipse.slm.awx.client",
+        "org.eclipse.slm.common.consul",
         "org.eclipse.slm.common.keycloak",
     }
 )
