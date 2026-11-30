@@ -88,7 +88,7 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
     @Override
     public void ensureImage(String image) {
         try {
-            this.docker.inspectImageCmd(image).exec();
+            this.inspectImage(image);
         } catch (NotFoundException e) {
             try {
                 var pull = this.docker.pullImageCmd(image);
@@ -102,6 +102,30 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
             } catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted while pulling " + image, ie);
+            }
+        }
+    }
+
+    /** Attempts of the image inspection (see {@link #inspectImage}). */
+    static final int INSPECT_ATTEMPTS = 5;
+
+    /**
+     * The Docker socket proxy closes idle keep-alive connections (HAProxy {@code timeout http-keep-alive 10s}) while
+     * the client pool still holds them, so the first request on such a connection fails with an I/O error. Every
+     * failed attempt discards the broken connection; retry (a missing image is not an error here).
+     */
+    private void inspectImage(String image) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                this.docker.inspectImageCmd(image).exec();
+                return;
+            } catch (NotFoundException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                if (attempt >= INSPECT_ATTEMPTS) {
+                    throw e;
+                }
+                LOG.debug("Inspecting image failed (attempt {}, {}), retrying", attempt, e.getClass().getSimpleName());
             }
         }
     }
