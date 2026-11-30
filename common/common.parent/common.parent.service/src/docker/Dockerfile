@@ -9,8 +9,8 @@ ENV CONSUL_SCHEME="http" \
     CONSUL_ACLTOKEN="password" \
     AAS_BROKER="aas-broker"
 
-RUN apt update && \
-    apt install -y curl jq
+# curl is part of the base image; jq is copied from its official static image so that no apt mirror is needed
+COPY --from=ghcr.io/jqlang/jq:1.7.1 /jq /usr/local/bin/jq
 
 COPY target/*-exec.jar /app/app.jar
 # common.sh and startup.sh are copied to target/copied-sources via maven resources plugin (see module pom.xml of using module)
