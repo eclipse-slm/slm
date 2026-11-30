@@ -1,7 +1,7 @@
 package org.eclipse.slm.ansible_service.service.app.admin;
 
-import com.github.dockerjava.api.exception.NotFoundException;
 import org.eclipse.slm.ansible_service.service.app.launcher.JobContainerLauncher;
+import org.eclipse.slm.ansible_service.service.app.launcher.PullErrors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.TaskExecutor;
@@ -63,14 +63,8 @@ public class ImagePuller {
 
     /** Short message without details of the failure (they can contain registry responses). */
     static String describe(RuntimeException e) {
-        if (e instanceof NotFoundException) {
-            return "Image not found in the registry";
-        }
-        if (e instanceof IllegalStateException && e.getMessage() != null) {
-            var message = e.getMessage();
-            return message.length() > MAX_ERROR_LENGTH ? message.substring(0, MAX_ERROR_LENGTH) : message;
-        }
-        return "Pull failed (" + e.getClass().getSimpleName() + ")";
+        var message = PullErrors.describe(e);
+        return message.length() > MAX_ERROR_LENGTH ? message.substring(0, MAX_ERROR_LENGTH) : message;
     }
 
     public boolean isPulling(String image) {
