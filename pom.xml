@@ -526,6 +526,8 @@
                             </goals>
                             <configuration>
                                 <classifier>exec</classifier>
+                                <!-- Fat jar is only needed locally for Docker images, don't publish it !-->
+                                <attach>false</attach>
                             </configuration>
                         </execution>
                     </executions>
@@ -657,6 +659,19 @@
                     <skip>true</skip>
                 </configuration>
             </plugin>
+            <!-- Sign and publish this root POM only (not inherited). The central-publishing plugin cleans its shared
+                 work directory in the first reactor project declaring it; making that the root ensures the cleanup
+                 is done before any module starts, instead of racing with parallel modules (-T) !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+                <inherited>false</inherited>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+                <inherited>false</inherited>
+            </plugin>
             <!-- Testing !-->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -667,6 +682,8 @@
                     <systemPropertyVariables>
                         <api.version>1.44</api.version> <!-- Fix for https://github.com/testcontainers/testcontainers-java/issues/11212 !-->
                     </systemPropertyVariables>
+                    <!-- Kill forked JVMs that hang on shutdown sooner (default 30s) !-->
+                    <forkedProcessExitTimeoutInSeconds>5</forkedProcessExitTimeoutInSeconds>
                 </configuration>
             </plugin>
             <plugin>
@@ -677,6 +694,8 @@
                     <systemPropertyVariables>
                         <api.version>1.44</api.version> <!-- Fix for https://github.com/testcontainers/testcontainers-java/issues/11212 !-->
                     </systemPropertyVariables>
+                    <!-- Kill forked JVMs that hang on shutdown sooner (default 30s) !-->
+                    <forkedProcessExitTimeoutInSeconds>5</forkedProcessExitTimeoutInSeconds>
                 </configuration>
                 <executions>
                     <execution>

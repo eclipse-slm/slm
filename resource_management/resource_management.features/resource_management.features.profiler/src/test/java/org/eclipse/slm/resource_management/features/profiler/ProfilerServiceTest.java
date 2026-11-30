@@ -211,4 +211,58 @@ class ProfilerServiceTest {
         verify(profilerJpaRepository).deleteById(profiler.getId());
         verifyNoInteractions(ansibleJobSubmitter);
     }
+
+    @Test
+    void updateProfilerSavesWithPathIdAfterValidation() {
+        var stored = storedProfiler();
+        var update = new Profiler();
+        update.setName("renamed");
+        update.setAction(action());
+        when(profilerJpaRepository.save(update)).thenReturn(update);
+
+        var result = profilerService.updateProfiler(stored.getId(), update);
+
+        assertThat(result.getId()).isEqualTo(stored.getId());
+        verify(profilerJpaRepository).save(update);
+        verifyNoInteractions(ansibleJobSubmitter);
+    }
+
+    @Test
+    void updateUnknownProfilerThrowsNotFound() {
+        var id = UUID.randomUUID();
+        when(profilerJpaRepository.findById(id)).thenReturn(Optional.empty());
+        var update = new Profiler();
+        update.setAction(action());
+
+        assertThatThrownBy(() -> profilerService.updateProfiler(id, update))
+                .isInstanceOf(ProfilerNotFoundException.class);
+
+        verify(profilerJpaRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProfilerRejectsMissingAction() {
+        var stored = storedProfiler();
+        var update = new Profiler();
+
+        assertThatThrownBy(() -> profilerService.updateProfiler(stored.getId(), update))
+                .isInstanceOf(ProfilerBadRequestException.class);
+
+        verify(profilerJpaRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProfilerRejectsInvalidAction() {
+        var stored = storedProfiler();
+        var update = new Profiler();
+        var invalid = action();
+        invalid.setPlaybook("../profile.yml");
+        update.setAction(invalid);
+
+        assertThatThrownBy(() -> profilerService.updateProfiler(stored.getId(), update))
+                .isInstanceOf(InvalidActionDefinitionException.class)
+                .hasMessageContaining("playbook");
+
+        verify(profilerJpaRepository, never()).save(any());
+    }
 }

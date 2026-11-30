@@ -48,6 +48,29 @@ public class ProfilerService {
         return profilerJpaRepository.save(profiler);
     }
 
+    /**
+     * Replaces the profiler with the given id by the given profiler. The action must be an {@link AnsibleAction} and is
+     * validated like on creation; there are no external resources to synchronise.
+     *
+     * @throws ProfilerNotFoundException    if the profiler does not exist (HTTP 404)
+     * @throws ProfilerBadRequestException  if the action is not an AnsibleAction (HTTP 400)
+     * @throws org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException if the action is
+     *                                                                                               invalid (HTTP 400)
+     */
+    public Profiler updateProfiler(UUID profilerId, Profiler profiler) {
+        profilerJpaRepository.findById(profilerId)
+                .orElseThrow(() -> new ProfilerNotFoundException(profilerId));
+
+        if (!(profiler.getAction() instanceof AnsibleAction action)) {
+            throw new ProfilerBadRequestException("Action of profiler must be of type " + AnsibleAction.class.getSimpleName());
+        }
+        AnsibleActionValidator.validate("profiler action", action.getRepo(), action.getRef(),
+                action.getPlaybook(), action.getConnectionTypes(), action.getTimeoutMinutes());
+
+        profiler.setId(profilerId);
+        return profilerJpaRepository.save(profiler);
+    }
+
     public List<Profiler> getProfiler() {
         return profilerJpaRepository.findAll();
     }
