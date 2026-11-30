@@ -84,8 +84,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions implements I
         JobTarget jobTarget = JobTarget.RESOURCE;
         JobGoal jobGoal = JobGoal.MODIFY;
 
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, accessToken);
+        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, jwtAuthenticationToken);
         if (remoteAccessesOfResource.isEmpty()){
             LOG.error("Could not find RemoteAccessService for resource (id='" + resourceId + "') in order to add it to cluster ('" + service.getServiceName() + "'). Aborting!");
             throw new ResourceNotFoundException(resourceId);
@@ -136,8 +135,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions implements I
         MultiHostCapabilityService service = serviceOptional.get();
         AwxAction scaleDownAction = (AwxAction) service.getCapability().getActions().get(ActionType.SCALE_DOWN);
 
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, accessToken);
+        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, jwtAuthenticationToken);
         if (remoteAccessesOfResource.isEmpty()){
             LOG.error("Could not find RemoteAccessService for resource (id='" + resourceId + "') in order to remove it from cluster ('" + service.getServiceName() + "'). Aborting!");
             throw new ResourceNotFoundException(resourceId);

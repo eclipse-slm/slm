@@ -13,7 +13,6 @@ import org.eclipse.slm.resource_management.common.credentials.ResourceCredential
 import org.eclipse.slm.resource_management.common.resources.ResourceUpdatedListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 
@@ -33,23 +32,20 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
     private final RemoteAccessJpaRepository remoteAccessJpaRepository;
     private final AccessControlService accessControlService;
     private final ResourceCredentialsManager resourceCredentialsManager;
-    private final JwtDecoder jwtDecoder;
     private final List<ResourceUpdatedListener> resourceUpdatedListeners = new ArrayList<>();
 
     public RemoteAccessManagerImpl(
             RemoteAccessJpaRepository remoteAccessJpaRepository,
             AccessControlService accessControlService,
-            ResourceCredentialsManager resourceCredentialsManager,
-            JwtDecoder jwtDecoder) {
+            ResourceCredentialsManager resourceCredentialsManager) {
         this.remoteAccessJpaRepository = remoteAccessJpaRepository;
         this.accessControlService = accessControlService;
         this.resourceCredentialsManager = resourceCredentialsManager;
-        this.jwtDecoder = jwtDecoder;
     }
 
     @Override
-    public List<RemoteAccessDTOReadMinimal> getRemoteAccessesOfResource(UUID resourceId, String jwtAccessToken) {
-        var userContext = UserContext.fromJwt(new JwtAuthenticationToken(jwtDecoder.decode(jwtAccessToken)));
+    public List<RemoteAccessDTOReadMinimal> getRemoteAccessesOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        var userContext = UserContext.fromJwt(jwtAuthenticationToken);
         var accessibleIds = accessControlService.getAccessibleObjectIds(userContext, AccessControlObjectType.REMOTE_ACCESS);
         var entities = remoteAccessJpaRepository.findByResourceId(resourceId);
         return entities.stream()
@@ -66,8 +62,8 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
     }
 
     @Override
-    public List<UUID> getRemoteAccessIdsOfResource(UUID resourceId, String jwtAccessToken) {
-        return getRemoteAccessesOfResource(resourceId, jwtAccessToken).stream()
+    public List<UUID> getRemoteAccessIdsOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        return getRemoteAccessesOfResource(resourceId, jwtAuthenticationToken).stream()
                 .map(RemoteAccessDTOReadMinimal::getId)
                 .collect(Collectors.toList());
     }
