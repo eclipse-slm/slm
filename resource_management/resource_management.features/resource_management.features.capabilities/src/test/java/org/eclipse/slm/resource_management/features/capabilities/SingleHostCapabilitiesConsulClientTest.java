@@ -230,6 +230,39 @@ public class SingleHostCapabilitiesConsulClientTest {
 
     @Nested
     @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @Order(55)
+    class NodeExporterOfTheNode {
+        @Test
+        @Order(10)
+        void shouldNotMistakeTheNodeExporterForTheCapabilityService() throws ResourceNotFoundException {
+            // Arrange | node_exporter registered by an earlier version, carrying the meta key capabilityId
+            var nodeId = SingleHostCapabilitiesConsulClientTestData.testResource2.getId();
+            var capability = SingleHostCapabilitiesConsulClientTestData.testSingleHostDeploymentCapability;
+            var added = singleHostCapabilitiesConsulClient.addSingleHostCapabilityToNode(capability, nodeId,
+                    CapabilityServiceStatus.INSTALL, false, new HashMap<>(), TEST_GROUP_ID);
+            adminConsulClient.services().registerService(nodeId,
+                    org.eclipse.slm.common.consul.model.catalog.CatalogRegistration.Service.builder("node_exporter")
+                            .id(UUID.randomUUID().toString())
+                            .port(9100)
+                            .meta(Map.of("capabilityId", capability.getId().toString()))
+                            .build());
+            try {
+                // Act / Assert | lookup
+                var found = singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), nodeId);
+                assertThat(found.getServiceId()).isEqualTo(added.getServiceId());
+                // Act / Assert | removal leaves the node_exporter alone
+                singleHostCapabilitiesConsulClient.removeSingleHostCapabilityFromNode(capability, nodeId);
+                assertThat(adminConsulClient.services().getNodeServicesByNodeId(nodeId))
+                        .extracting(ns -> ns.getServiceName())
+                        .containsExactly("node_exporter");
+            } finally {
+                adminConsulClient.services().removeServiceByName(nodeId, "node_exporter");
+            }
+        }
+    }
+
+    @Nested
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
     @Order(60)
     class BatchRemoveFromAllResources {
         @Test

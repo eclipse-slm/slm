@@ -125,7 +125,8 @@ public class SingleHostCapabilitiesConsulClient {
         // Get capability service on Consul node of resource
         var nodeServices = this.adminConsulClient.services().getNodeServicesByNodeId(resourceId);
         Optional<NodeService> capabilityNodeService = nodeServices.stream()
-                .filter(ns -> ns.getMeta().containsKey("capabilityId"))
+                .filter(SingleHostCapabilitiesConsulClient::isNoMonitoringTarget)
+                .filter(ns -> ns.getMeta() != null && ns.getMeta().containsKey("capabilityId"))
                 .filter(ns -> ns.getMeta().get("capabilityId").equals(capability.getId().toString() ))
                 .findFirst();
 
@@ -194,7 +195,8 @@ public class SingleHostCapabilitiesConsulClient {
         var servicesOfNode = this.adminConsulClient.services().getNodeServices(node.getNodeName());
         Optional<NodeService> optionalNodeService = servicesOfNode
                 .stream()
-                .filter(service -> service.getMeta().containsKey(CapabilityService.META_KEY_CAPABILITY_ID))
+                .filter(SingleHostCapabilitiesConsulClient::isNoMonitoringTarget)
+                .filter(service -> service.getMeta() != null && service.getMeta().containsKey(CapabilityService.META_KEY_CAPABILITY_ID))
                 .filter(nodeService ->
                         nodeService
                                 .getMeta().get(CapabilityService.META_KEY_CAPABILITY_ID)
@@ -205,5 +207,13 @@ public class SingleHostCapabilitiesConsulClient {
             throw new CapabilityServiceNotFoundException("Resource[id='" + resourceId + "'] has no capability service [id='" + capabilityId + "']");
         }
         return SingleHostCapabilityService.createFromNodeService(optionalNodeService.get(), resourceId, capability);
+    }
+
+    /**
+     * The Prometheus target of the node (see {@code PrometheusTargetRegistrar}) is no capability service, even if an
+     * earlier version registered it with the meta key {@code capabilityId}.
+     */
+    private static boolean isNoMonitoringTarget(NodeService nodeService) {
+        return !"node_exporter".equals(nodeService.getServiceName());
     }
 }
