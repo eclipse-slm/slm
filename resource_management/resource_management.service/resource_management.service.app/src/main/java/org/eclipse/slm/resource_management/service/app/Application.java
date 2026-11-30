@@ -46,6 +46,7 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.aas",
         "org.eclipse.slm.awx",
         "org.eclipse.slm.common.access",
+        "org.eclipse.slm.common.consul",
         "org.eclipse.slm.common.credentials",
         "org.eclipse.slm.common.keycloak",
         "org.eclipse.slm.common.minio",
