@@ -181,7 +181,13 @@ jobs:
             | while IFS= read -r image; do
                 REPO="${image%:*}"
                 docker tag "$image" "${REPO}:${BRANCH_TAG}"
-                docker push "${REPO}:${BRANCH_TAG}"
+                # ghcr.io sporadically answers "unknown blob" for layers that were just pushed; retry
+                for attempt in 1 2 3; do
+                  docker push "${REPO}:${BRANCH_TAG}" && break
+                  [ "$attempt" -lt 3 ] || { echo "Push of ${REPO}:${BRANCH_TAG} failed" >&2; exit 1; }
+                  echo "Push failed (attempt ${attempt}), retrying"
+                  sleep $((attempt * 10))
+                done
                 echo "Pushed ${REPO}:${BRANCH_TAG}"
               done
       - name: Build Coveralls Report
