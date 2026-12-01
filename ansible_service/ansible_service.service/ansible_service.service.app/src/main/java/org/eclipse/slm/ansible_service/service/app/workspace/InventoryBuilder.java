@@ -244,7 +244,6 @@ public class InventoryBuilder {
                 vars.put("ansible_become_user", unsafe(host.username()));
                 putSshAuth(host, inventoryName, vars, bundle);
                 vars.put("ansible_ssh_common_args", SSH_COMMON_ARGS);
-                vars.put("ansible_ssh_retries", 10);
             }
             default -> {
                 vars.put("ansible_connection", "ssh");
@@ -255,7 +254,6 @@ public class InventoryBuilder {
                 vars.put("ansible_become_method", "sudo");
                 putSshAuth(host, inventoryName, vars, bundle);
                 vars.put("ansible_ssh_common_args", SSH_COMMON_ARGS);
-                vars.put("ansible_ssh_retries", 10);
             }
         }
         return vars;
