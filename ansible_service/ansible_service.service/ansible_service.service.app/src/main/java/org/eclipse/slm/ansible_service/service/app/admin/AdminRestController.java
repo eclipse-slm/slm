@@ -117,6 +117,9 @@ public class AdminRestController implements AnsibleAdminRestApi {
         var images = new ArrayList<String>();
         images.add(defaultImage);
         usage.keySet().stream().filter(i -> !i.equals(defaultImage)).forEach(images::add);
+        // images pulled via the admin API stay listed although no job used them (in memory, lost on restart)
+        this.puller.pulledImages().stream().filter(i -> !i.equals(defaultImage) && !usage.containsKey(i))
+                .forEach(images::add);
 
         var result = new ArrayList<AnsibleImageDTO>();
         for (var image : images) {
