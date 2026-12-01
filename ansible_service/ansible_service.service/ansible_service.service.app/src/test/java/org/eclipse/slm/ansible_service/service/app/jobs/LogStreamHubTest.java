@@ -308,7 +308,8 @@ class LogStreamHubTest {
         // the dropped subscriber gets the 'dropped' status once its blocked send returns
         release.countDown();
         await(() -> blocked.completed);
-        assertThat(blocked.last()).contains("event:status").contains(LogStreamHub.DROPPED_STATUS);
+        // not last(): the send that was blocked may still append its log line after the status
+        assertThat(blocked.sent).anyMatch(s -> s.contains("event:status") && s.contains(LogStreamHub.DROPPED_STATUS));
         assertThat(blocked.logLines()).hasSizeLessThan(expected.size());
 
         hub.complete(id, "FAILED");
