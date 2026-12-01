@@ -8,6 +8,8 @@ import org.springframework.core.task.TaskExecutor;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -23,6 +25,7 @@ public class ImagePuller {
     private final JobContainerLauncher launcher;
     private final TaskExecutor executor;
     private final Set<String> pulling = ConcurrentHashMap.newKeySet();
+    private final Set<String> started = ConcurrentHashMap.newKeySet();
     private final Map<String, String> lastErrors = new ConcurrentHashMap<>();
 
     public ImagePuller(JobContainerLauncher launcher, TaskExecutor executor) {
@@ -40,6 +43,7 @@ public class ImagePuller {
         if (!this.pulling.add(image)) {
             return false;
         }
+        this.started.add(image);
         try {
             this.executor.execute(() -> run(image));
         } catch (RuntimeException e) {
@@ -54,8 +58,10 @@ public class ImagePuller {
             this.launcher.pullImage(image);
             this.lastErrors.remove(image);
         } catch (RuntimeException e) {
-            LOG.warn("Pulling image '{}' failed: {}", image, e.getClass().getSimpleName());
-            this.lastErrors.put(image, describe(e));
+            var description = describe(e);
+            LOG.warn("Pulling image '{}' failed: {}", image, description);
+            LOG.debug("Pulling image '{}' failed with {}", image, e.getClass().getName());
+            this.lastErrors.put(image, description);
         } finally {
             this.pulling.remove(image);
         }
@@ -65,6 +71,11 @@ public class ImagePuller {
     static String describe(RuntimeException e) {
         var message = PullErrors.describe(e);
         return message.length() > MAX_ERROR_LENGTH ? message.substring(0, MAX_ERROR_LENGTH) : message;
+    }
+
+    /** @return all images a pull was started for since the start of the service (running, failed or finished), sorted */
+    public SortedSet<String> pulledImages() {
+        return new TreeSet<>(this.started);
     }
 
     public boolean isPulling(String image) {
