@@ -3,6 +3,8 @@ import DefaultTheme from 'vitepress/theme';
 import { enhanceAppWithTabs } from 'vitepress-plugin-tabs/client';
 import versions from '../components/versions.vue';
 import Layout from "./Layout.vue";
+import SlmLanding from './components/SlmLanding.vue';
+import './custom.css';
 
 export default <Theme>{
     extends: DefaultTheme,
@@ -10,6 +12,7 @@ export default <Theme>{
     enhanceApp({ app }) {
         enhanceAppWithTabs(app);
         app.component('versions', versions);
+        app.component('SlmLanding', SlmLanding);
         // https://vuejs.org/api/application.html#app-config-globalproperties
         app.config.globalProperties.$slm = {
             version: {

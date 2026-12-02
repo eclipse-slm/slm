@@ -1,0 +1,527 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { withBase } from 'vitepress'
+
+const repo = 'https://github.com/eclipse-slm/slm'
+
+const installCmd = [
+  'curl -fsSL -o slm-installer.sh \\',
+  '  https://raw.githubusercontent.com/eclipse-slm/slm/develop/stack/installer/slm-installer.sh',
+  'chmod +x slm-installer.sh',
+  './slm-installer.sh --mode ui'
+]
+
+const copied = ref(false)
+async function copyInstall() {
+  try {
+    await navigator.clipboard.writeText(installCmd.join('\n'))
+    copied.value = true
+    setTimeout(() => (copied.value = false), 1800)
+  } catch {
+    /* clipboard not available – ignore */
+  }
+}
+
+const phases = [
+  {
+    key: 'release',
+    title: 'Release',
+    text: 'Publish services as versioned offerings – via wizard or straight from tagged Git repositories.'
+  },
+  {
+    key: 'deploy',
+    title: 'Deploy',
+    text: 'Match service requirements against resource capabilities and roll out with one click.'
+  },
+  {
+    key: 'operate',
+    title: 'Operate',
+    text: 'Track instances, jobs and resource state – described as Asset Administration Shells.'
+  },
+  {
+    key: 'retire',
+    title: 'Decommission',
+    text: 'Undeploy cleanly and release resources for the next workload.'
+  }
+]
+
+const features = [
+  {
+    icon: 'devices',
+    title: 'Resource Management',
+    text: 'Onboard edge devices, servers and clusters. Discover devices on the network, profile them and keep firmware up to date.',
+    link: '/docs/usage/resource-management/capabilities',
+    wide: true
+  },
+  {
+    icon: 'catalog',
+    title: 'Service Catalog',
+    text: 'Self-service portal with vendors, categories, versions and configurable service options.',
+    link: '/docs/usage/service-management/service-offerings'
+  },
+  {
+    icon: 'plug',
+    title: 'Pluggable Deployment',
+    text: 'Deployment capabilities are Ansible-based plug-ins: Docker, Docker Compose, K3s, Kubernetes, CODESYS – or your own.',
+    link: '/docs/usage/resource-management/capabilities'
+  },
+  {
+    icon: 'aas',
+    title: 'Asset Administration Shell',
+    text: 'Resources and services are described with the AAS open standard, powered by Eclipse BaSyx.',
+    link: '/docs/getting-started/concepts'
+  },
+  {
+    icon: 'shield',
+    title: 'Secure by Design',
+    text: 'Keycloak SSO, Vault-backed credential management and an internal PKI with automatic TLS.',
+    link: '/docs/usage/common/credential-management',
+    wide: true
+  }
+]
+
+const stack = [
+  'Spring Boot', 'Vue', 'Keycloak', 'HashiCorp Vault', 'Consul', 'RabbitMQ',
+  'Traefik', 'Eclipse BaSyx', 'Ansible', 'Docker', 'Kubernetes', 'MariaDB', 'MongoDB', 'Prometheus'
+]
+
+const resources = [
+  { title: 'Documentation', text: 'Concepts, installation, user and developer guides.', href: '/docs/getting-started/', internal: true },
+  { title: 'Source Code', text: 'Browse the code, star the project and follow development.', href: repo },
+  { title: 'Releases', text: 'Release notes and container images on ghcr.io.', href: `${repo}/releases` },
+  { title: 'Issues & Ideas', text: 'Report bugs or request features on GitHub.', href: `${repo}/issues` },
+  { title: 'Contributing', text: 'Set up a dev environment and send your first pull request.', href: '/docs/development/contributing', internal: true },
+  { title: 'Eclipse Project', text: 'Governance, committers and project metadata.', href: 'https://projects.eclipse.org/projects/dt.slm' }
+]
+
+const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase(r.href) : r.href)
+</script>
+
+<template>
+  <div class="slm-landing">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-bg" aria-hidden="true">
+        <div class="grid" />
+        <div class="glow glow-a" />
+        <div class="glow glow-b" />
+      </div>
+
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <a class="pill" href="https://projects.eclipse.org/projects/dt.slm" target="_blank" rel="noopener">
+            <span class="dot" /> Eclipse Digital Twin project · Open Source
+          </a>
+          <h1>
+            Software services for the shop floor,
+            <span class="grad">from release to retirement.</span>
+          </h1>
+          <p class="lead">
+            Eclipse Service Lifecycle Management (SLM) turns the computers you already have in production into a managed
+            platform: onboard heterogeneous resources, publish services to a self-service catalog and deploy them
+            automatically, where they fit.
+          </p>
+          <div class="actions">
+            <a class="btn primary" :href="withBase('/docs/getting-started/')">Get started <span aria-hidden="true">→</span></a>
+            <a class="btn ghost" :href="repo" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg>
+              GitHub
+            </a>
+            <a class="btn ghost" :href="withBase('/docs/getting-started/architecture')">Architecture</a>
+          </div>
+        </div>
+
+        <!-- Lifecycle orbit -->
+        <div class="orbit-wrap" aria-hidden="true">
+          <svg class="orbit" viewBox="0 0 400 400">
+            <defs>
+              <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#00A0E3" />
+                <stop offset="1" stop-color="#7c5cff" />
+              </linearGradient>
+              <radialGradient id="core" cx="50%" cy="50%" r="50%">
+                <stop offset="0" stop-color="#00A0E3" stop-opacity=".55" />
+                <stop offset="1" stop-color="#00A0E3" stop-opacity="0" />
+              </radialGradient>
+              <path id="loop" d="M200,60 a140,140 0 1,1 -0.1,0" />
+            </defs>
+            <circle cx="200" cy="200" r="120" fill="url(#core)" />
+            <circle cx="200" cy="200" r="140" fill="none" stroke="url(#ring)" stroke-width="2" stroke-dasharray="4 8" class="spin" />
+            <circle cx="200" cy="200" r="178" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1" />
+            <circle cx="200" cy="200" r="98" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1" />
+            <circle r="6" fill="#fff" class="runner">
+              <animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#loop" /></animateMotion>
+            </circle>
+            <text x="200" y="196" text-anchor="middle" class="core-t">SLM</text>
+            <text x="200" y="220" text-anchor="middle" class="core-s">service lifecycle</text>
+          </svg>
+          <div class="node n-top"><span>01</span>Release</div>
+          <div class="node n-right"><span>02</span>Deploy</div>
+          <div class="node n-bottom"><span>03</span>Operate</div>
+          <div class="node n-left"><span>04</span>Decommission</div>
+          <div class="chip c1">edge device</div>
+          <div class="chip c2">k8s cluster</div>
+          <div class="chip c3">server</div>
+        </div>
+      </div>
+
+      <!-- install terminal -->
+      <div class="container">
+        <div class="terminal">
+          <div class="term-bar">
+            <span class="b r" /><span class="b y" /><span class="b g" />
+            <span class="term-title">Install on any Docker host</span>
+            <button class="copy" type="button" @click="copyInstall">{{ copied ? 'Copied ✓' : 'Copy' }}</button>
+          </div>
+          <pre><code><span v-for="(l, i) in installCmd" :key="i" class="line"><span class="ps">{{ i === 0 || i > 1 ? '$' : ' ' }}</span>{{ l }}
+</span></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIFECYCLE -->
+    <section class="section">
+      <div class="container">
+        <p class="eyebrow">The lifecycle</p>
+        <h2>One platform for every phase of a service.</h2>
+        <ol class="phases">
+          <li v-for="(p, i) in phases" :key="p.key" class="phase">
+            <div class="ph-num">0{{ i + 1 }}</div>
+            <h3>{{ p.title }}</h3>
+            <p>{{ p.text }}</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- FEATURES (bento) -->
+    <section class="section alt">
+      <div class="container">
+        <p class="eyebrow">Capabilities</p>
+        <h2>Built for heterogeneous production environments.</h2>
+        <div class="bento">
+          <a v-for="f in features" :key="f.title" class="card" :class="{ wide: f.wide }" :href="withBase(f.link)">
+            <div class="icon" :class="'i-' + f.icon">
+              <svg v-if="f.icon === 'devices'" viewBox="0 0 24 24"><path d="M4 5h11v8H4zM2 15h15M19 8h3v11h-3z" /></svg>
+              <svg v-else-if="f.icon === 'catalog'" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+              <svg v-else-if="f.icon === 'plug'" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4" /></svg>
+              <svg v-else-if="f.icon === 'aas'" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10" /></svg>
+              <svg v-else viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zM9 12l2 2 4-4" /></svg>
+            </div>
+            <h3>{{ f.title }}</h3>
+            <p>{{ f.text }}</p>
+            <span class="more">Learn more →</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- STACK -->
+    <section class="section">
+      <div class="container stack-wrap">
+        <div>
+          <p class="eyebrow">Open standards, proven components</p>
+          <h2>No lock-in. Just open source.</h2>
+          <p class="muted">
+            SLM composes battle-tested open-source building blocks behind a single reverse proxy and identity
+            provider, and extends them with its own Spring Boot microservices and a Vue-based web UI.
+          </p>
+          <a class="btn ghost-dark" :href="withBase('/docs/getting-started/architecture')">Explore the architecture →</a>
+        </div>
+        <div class="marquee" aria-label="Technology stack">
+          <div class="track">
+            <span v-for="(s, i) in [...stack, ...stack]" :key="i" class="tech" :aria-hidden="i >= stack.length">{{ s }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESOURCES -->
+    <section class="section alt">
+      <div class="container">
+        <p class="eyebrow">Get involved</p>
+        <h2>Everything you need, one click away.</h2>
+        <div class="res-grid">
+          <a v-for="r in resources" :key="r.title" class="res" :href="link(r)"
+             :target="r.internal ? undefined : '_blank'" :rel="r.internal ? undefined : 'noopener'">
+            <h3>{{ r.title }} <span class="arrow">{{ r.internal ? '→' : '↗' }}</span></h3>
+            <p>{{ r.text }}</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="cta">
+      <div class="container cta-inner">
+        <h2>Deploy your first service in minutes.</h2>
+        <p>Follow the five-step tutorial: add a device, install Docker, publish Node-RED and order it.</p>
+        <a class="btn primary" :href="withBase('/docs/getting-started/first-steps/')">Start the tutorial →</a>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <div class="container foot-inner">
+        <div>
+          <img :src="withBase('/img/logo_white.svg')" alt="Eclipse SLM" class="foot-logo" />
+          <p>Initially developed in the <a href="https://www.fab-os.org" target="_blank" rel="noopener">FabOS</a> research project.
+            Licensed under the <a :href="repo + '/blob/main/LICENSE'" target="_blank" rel="noopener">Apache License 2.0</a>.</p>
+        </div>
+        <nav class="legal" aria-label="Eclipse Foundation legal">
+          <a href="https://www.eclipse.org" target="_blank" rel="noopener">Eclipse Foundation</a>
+          <a href="https://www.eclipse.org/legal/privacy/" target="_blank" rel="noopener">Privacy Policy</a>
+          <a href="https://www.eclipse.org/legal/terms-of-use/" target="_blank" rel="noopener">Terms of Use</a>
+          <a href="https://www.eclipse.org/legal/copyright/" target="_blank" rel="noopener">Copyright Agent</a>
+          <a href="https://www.eclipse.org/legal/" target="_blank" rel="noopener">Legal</a>
+        </nav>
+      </div>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.slm-landing {
+  --brand: #00a0e3;
+  --brand-deep: #004263;
+  --violet: #7c5cff;
+  --ink: #06121c;
+  overflow-x: hidden;
+}
+.container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+/* ---------- HERO ---------- */
+.hero {
+  position: relative;
+  color: #e8f4fb;
+  background: var(--ink);
+  padding: 72px 0 56px;
+  isolation: isolate;
+}
+.hero-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 60% 40%, #000 30%, transparent 75%);
+}
+.glow { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; }
+.glow-a { width: 520px; height: 520px; background: var(--brand); top: -160px; right: -60px; }
+.glow-b { width: 420px; height: 420px; background: var(--violet); bottom: -200px; left: -120px; opacity: .35; }
+
+.hero-inner { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 500; color: #bfe6f7;
+  padding: 6px 14px; border-radius: 999px;
+  background: rgba(0,160,227,.12); border: 1px solid rgba(0,160,227,.35);
+  text-decoration: none;
+}
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #3ee6a0; box-shadow: 0 0 10px #3ee6a0; }
+h1 {
+  margin: 22px 0 18px;
+  font-size: clamp(2.2rem, 4.6vw, 3.6rem);
+  line-height: 1.08; font-weight: 800; letter-spacing: -.03em; color: #fff;
+}
+.grad {
+  background: linear-gradient(90deg, #4cc9ff, var(--brand) 40%, var(--violet));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.lead { font-size: 1.13rem; line-height: 1.65; color: #a9c3d3; max-width: 600px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 11px 22px; border-radius: 10px; font-weight: 600; font-size: 15px;
+  text-decoration: none; transition: transform .15s ease, box-shadow .2s ease, background .2s ease;
+}
+.btn:hover { transform: translateY(-2px); }
+.btn.primary {
+  color: #fff; background: linear-gradient(135deg, var(--brand), #0072b5);
+  box-shadow: 0 8px 30px -8px rgba(0,160,227,.7);
+}
+.btn.primary:hover { box-shadow: 0 12px 36px -8px rgba(0,160,227,.9); }
+.btn.ghost { color: #e8f4fb; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16); }
+.btn.ghost:hover { background: rgba(255,255,255,.12); }
+.btn.ghost-dark {
+  margin-top: 18px; color: var(--vp-c-brand-1); border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+}
+
+/* orbit */
+.orbit-wrap { position: relative; aspect-ratio: 1; max-width: 440px; width: 100%; justify-self: center; }
+.orbit { width: 100%; height: 100%; overflow: visible; }
+.spin { transform-origin: 200px 200px; animation: spin 40s linear infinite; }
+.runner { filter: drop-shadow(0 0 8px #4cc9ff); }
+.core-t { fill: #fff; font-size: 40px; font-weight: 800; letter-spacing: .04em; }
+.core-s { fill: #8fb3c7; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; }
+.node {
+  position: absolute; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px; border-radius: 12px; white-space: nowrap;
+  font-weight: 600; font-size: 14px; color: #fff;
+  background: rgba(10, 30, 45, .75); backdrop-filter: blur(8px);
+  border: 1px solid rgba(76,201,255,.35);
+  box-shadow: 0 8px 24px -10px rgba(0,0,0,.6);
+}
+.node span { font-size: 11px; color: #4cc9ff; font-family: var(--vp-font-family-mono); }
+.n-top { left: 50%; top: 15%; }
+.n-right { left: 85%; top: 50%; }
+.n-bottom { left: 50%; top: 85%; }
+.n-left { left: 15%; top: 50%; }
+.chip {
+  position: absolute; font-size: 11px; font-family: var(--vp-font-family-mono);
+  color: #9fd8f0; padding: 3px 9px; border-radius: 6px;
+  background: rgba(0,160,227,.1); border: 1px dashed rgba(0,160,227,.4);
+  animation: float 6s ease-in-out infinite;
+}
+.c1 { left: 2%; top: 8%; }
+.c2 { right: -2%; top: 24%; animation-delay: -2s; }
+.c3 { right: 6%; bottom: 4%; animation-delay: -4s; }
+
+/* terminal */
+.terminal {
+  margin: 56px auto 0; max-width: 820px;
+  border-radius: 14px; overflow: hidden;
+  background: rgba(4, 14, 22, .85); border: 1px solid rgba(255,255,255,.1);
+  box-shadow: 0 30px 80px -30px rgba(0,160,227,.45);
+}
+.term-bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: rgba(255,255,255,.04); border-bottom: 1px solid rgba(255,255,255,.07); }
+.b { width: 11px; height: 11px; border-radius: 50%; }
+.b.r { background: #ff5f57; } .b.y { background: #febc2e; } .b.g { background: #28c840; }
+.term-title { margin-left: 10px; font-size: 12.5px; color: #8fb3c7; flex: 1; }
+.copy {
+  font-size: 12px; color: #cfe9f5; padding: 3px 10px; border-radius: 6px;
+  border: 1px solid rgba(255,255,255,.18); background: transparent; cursor: pointer;
+}
+.copy:hover { background: rgba(255,255,255,.08); }
+.terminal pre { margin: 0; padding: 18px 20px; overflow-x: auto; }
+.terminal code { font-family: var(--vp-font-family-mono); font-size: 13.5px; line-height: 1.75; color: #d9f1fb; background: none; padding: 0; }
+.line { display: block; }
+.ps { color: #3ee6a0; margin-right: 10px; user-select: none; display: inline-block; width: 8px; }
+
+/* ---------- SECTIONS ---------- */
+.section { padding: 96px 0; }
+.section.alt { background: var(--vp-c-bg-soft); }
+.eyebrow {
+  font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--vp-c-brand-1); margin: 0 0 10px;
+}
+h2 {
+  margin: 0 0 40px; border: 0; padding: 0;
+  font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.15; font-weight: 800; letter-spacing: -.02em;
+  color: var(--vp-c-text-1);
+}
+.muted { color: var(--vp-c-text-2); line-height: 1.7; max-width: 520px; }
+
+/* phases */
+.phases {
+  list-style: none; padding: 0; margin: 0;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
+  border-top: 1px solid var(--vp-c-divider);
+}
+.phase { position: relative; padding: 28px 24px 8px 0; margin: 0; }
+.phase::before {
+  content: ''; position: absolute; top: -5px; left: 0; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--brand); box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 20%, transparent);
+}
+.ph-num { font-family: var(--vp-font-family-mono); font-size: 13px; color: var(--vp-c-text-3); }
+.phase h3 { margin: 6px 0 8px; font-size: 1.25rem; font-weight: 700; color: var(--vp-c-text-1); }
+.phase p { margin: 0; color: var(--vp-c-text-2); line-height: 1.6; font-size: 15px; }
+
+/* bento */
+.bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.card {
+  position: relative; display: flex; flex-direction: column;
+  padding: 26px; border-radius: 18px; text-decoration: none;
+  background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+  overflow: hidden;
+}
+.card::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
+  background: radial-gradient(600px circle at 0% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 40%);
+}
+.card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand) 55%, transparent); box-shadow: 0 18px 40px -24px rgba(0,160,227,.6); }
+.card:hover::after { opacity: 1; }
+.card.wide { grid-column: span 2; }
+.icon {
+  width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 22%, transparent), color-mix(in srgb, var(--violet) 18%, transparent));
+}
+.icon svg { width: 22px; height: 22px; fill: none; stroke: var(--vp-c-brand-1); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.card h3 { margin: 0 0 8px; font-size: 1.15rem; font-weight: 700; color: var(--vp-c-text-1); }
+.card p { margin: 0 0 18px; color: var(--vp-c-text-2); line-height: 1.6; font-size: 15px; flex: 1; }
+.more { font-size: 14px; font-weight: 600; color: var(--vp-c-brand-1); }
+
+/* stack */
+.stack-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+.marquee {
+  overflow: hidden; padding: 10px 0;
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.track { display: flex; flex-wrap: nowrap; gap: 12px; width: max-content; animation: scroll 38s linear infinite; }
+.marquee:hover .track { animation-play-state: paused; }
+.tech {
+  padding: 12px 20px; border-radius: 12px; white-space: nowrap; font-weight: 600; font-size: 15px;
+  color: var(--vp-c-text-1); background: var(--vp-c-bg-soft); border: 1px solid var(--vp-c-divider);
+}
+
+/* resources */
+.res-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.res {
+  padding: 22px 24px; border-radius: 14px; text-decoration: none;
+  background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider);
+  transition: border-color .2s, transform .2s;
+}
+.res:hover { border-color: var(--vp-c-brand-1); transform: translateY(-2px); }
+.res h3 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; color: var(--vp-c-text-1); display: flex; justify-content: space-between; }
+.res .arrow { color: var(--vp-c-brand-1); }
+.res p { margin: 0; color: var(--vp-c-text-2); font-size: 14.5px; line-height: 1.55; }
+
+/* cta */
+.cta {
+  padding: 88px 0; text-align: center; color: #fff;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(124,92,255,.45), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(0,160,227,.55), transparent 50%),
+    var(--brand-deep);
+}
+.cta h2 { color: #fff; margin-bottom: 12px; }
+.cta p { color: #cfe6f2; margin: 0 0 28px; font-size: 1.08rem; }
+
+/* footer */
+.foot { background: var(--ink); color: #8fb3c7; padding: 40px 0; font-size: 14px; }
+.foot-inner { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; flex-wrap: wrap; }
+.foot-logo { height: 26px; margin-bottom: 12px; }
+.foot p { margin: 0; max-width: 520px; line-height: 1.6; }
+.foot a { color: #cfe9f5; text-decoration: none; }
+.foot a:hover { color: #fff; text-decoration: underline; }
+.legal { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+
+/* ---------- motion & responsive ---------- */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes float { 50% { transform: translateY(-8px); } }
+@keyframes scroll { to { transform: translateX(calc(-50% - 6px)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin, .chip, .track { animation: none; }
+  .runner { display: none; }
+  .track { flex-wrap: wrap; width: auto; }
+}
+
+@media (max-width: 960px) {
+  .hero-inner, .stack-wrap { grid-template-columns: 1fr; }
+  .orbit-wrap { max-width: 360px; }
+  .phases { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
+  .bento, .res-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 640px) {
+  .hero { padding-top: 48px; }
+  .phases, .bento, .res-grid { grid-template-columns: 1fr; }
+  .card.wide { grid-column: auto; }
+  .chip { display: none; }
+  .node { font-size: 12px; padding: 6px 10px; }
+}
+</style>

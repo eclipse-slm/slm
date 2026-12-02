@@ -1,0 +1,23 @@
+/* Eclipse SLM brand colours (taken from the logo: #00A0E3 / #004263) */
+:root {
+  --vp-c-brand-1: #0079b0;
+  --vp-c-brand-2: #0090cf;
+  --vp-c-brand-3: #00a0e3;
+  --vp-c-brand-soft: rgba(0, 160, 227, 0.14);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #00a0e3 30%, #7c5cff);
+}
+
+.dark {
+  --vp-c-brand-1: #4cc9ff;
+  --vp-c-brand-2: #26b6f2;
+  --vp-c-brand-3: #00a0e3;
+  --vp-c-brand-soft: rgba(0, 160, 227, 0.18);
+}
+
+/* Landing page: full-bleed, no default page padding */
+.VPPage:has(.slm-landing) { padding: 0 !important; }
+.VPContent:has(.slm-landing) { padding-top: var(--vp-nav-height) !important; }
+.VPContent:has(.slm-landing) .container:not(.slm-landing .container) { max-width: none; }
+.vp-doc .slm-landing a { text-decoration: none; }
