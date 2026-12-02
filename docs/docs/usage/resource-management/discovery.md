@@ -1,7 +1,3 @@
----
-permalink: /docs/usage/resource-management/discovery
----
-
 # Discovery
 
 Discovery is a feature of the SLM that allows you to discover resources in your environment and provide information about them to the SLM.
@@ -9,6 +5,13 @@ Discovery is a feature of the SLM that allows you to discover resources in your 
 ## Drivers
 In order to use the discovery features of the SLM, you need to have a discovery driver installed first.
 The driver is responsible for discovering resources in your environment and providing information about them to the SLM.
+
+Drivers are separate containers that implement the gRPC interfaces of the
+[Industrial Asset Hub](https://github.com/industrial-asset-hub) (device discovery) and register themselves in the
+**driver registry** that is part of the SLM stack. The Resource Management queries this registry to find the available
+drivers. Drivers are not deployed by default; enable them with `RESOURCE_MANAGEMENT.DRIVERS.ENABLED` in the installer
+[configuration](/docs/operations/configuration#optional-components). The same drivers are used for
+[firmware updates](./firmware-update).
 
 To check if you have a discovery driver installed
 

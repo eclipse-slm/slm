@@ -1,8 +1,12 @@
----
-permalink: /docs/usage/resource-management/clusters
----
-
 # Clusters
+
+::: warning Requires a cluster capability
+None of the [default capabilities](./capabilities#default-capabilities) defines cluster member types, and the
+**Clusters** entry is currently hidden in the navigation of the UI. The cluster features described here require a cluster
+capability such as [slm-dc-k8s](https://github.com/eclipse-slm/slm-dc-k8s) to be added first, see
+[Add a capability via API](./capabilities#add-a-capability-via-api).
+:::
+
 The Service Lifecycle Management enables the [installation of new clusters](#install-new-clusters) and the integration of [existing clusters (managed clusters)](#add-managed-clusters). To deploy a service offering into a cluster, the corresponding deployment capability must have the deployment type of the service offering defined in the property `supportedDeploymentTypes`(see section [Deployment Capabilites](/docs/usage/resource-management/capabilities#deployment-capabilities) for details).
 
 ::: tip Status of the official cluster playbooks
@@ -13,7 +17,7 @@ The playbooks of the cluster capabilities (`slm-dc-k3s`, `slm-dc-docker-swarm`, 
 A corresponding cluster deployment capability must be available to allow the installation of a new cluster. That deployment capability must have an `INSTALL` action and a definition for `clusterMemberTypes`.
 <br><br>
 Example from the [official K8S deployment capability](https://github.com/eclipse-slm/slm-dc-k8s):
-```yaml
+```json
 {
     ...
     "actions": {
@@ -66,7 +70,7 @@ Example:
   ![cluster-create-new-3](/img/figures/use/cluster-create-new-3.png)
 
 * Configure cluster
-  * Select `Create Methode` `Use existing resources`.
+  * Select `Create Method` `Use existing resources`.
   * Select `Cluster Type` `Kubernetes`.
   *  Assign the hosts to the member types.
   * Press `CREATE`, and the automation to set up your Kubernetes cluster will be triggered. It will take a few minutes.
@@ -77,10 +81,10 @@ Example:
   ![cluster-create-new-5](/img/figures/use/cluster-create-new-5.png)
 
 ## Add managed clusters
-Already existing clusters be added as managed clusters. To allow the addition of a managed cluster, a corresponding cluster deployment capability must be available. That deployment capability must have an `INSTALL` action with the property `skipable: true`. Configuration parameters in the action, can be used to query information required for accessing the cluster.
+Already existing clusters can be added as managed clusters. To allow the addition of a managed cluster, a corresponding cluster deployment capability must be available. That deployment capability must have an `INSTALL` action with the property `skipable: true`. Configuration parameters in the action, can be used to query information required for accessing the cluster.
 <br><br>
 Example from the [official K8S deployment capability](https://github.com/eclipse-slm/slm-dc-k8s):
-```yaml
+```json
 {
     ...
     "actions": {

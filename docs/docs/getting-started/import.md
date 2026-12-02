@@ -1,110 +1,97 @@
----
-permalink: /docs/getting-started/import/
----
+<script setup>
+import { withBase } from 'vitepress'
+</script>
 
 # Import
-After initial setup, publicly available content (e.g., service offerings) can be imported into your instance of the Service Lifecycle Management or
-resources can be imported into the Resource Management.
+
+Content can be imported into an SLM instance instead of creating it manually: service offerings into the Service
+Management, devices and capability assignments into the Resource Management.
 
 ## Service Management
-To import content into the Service Registry of the Service Lifecycle Management local directories or git repositories can be used. See the two sections below for more information how to configure import from local directories or git repositories. The import can be started using this command:
-``` sh
-docker-compose up --force-recreate service-registry-init
+
+Service offerings are imported by the init container `service-management-init` during the start-up of the stack. It reads
+offerings (folders containing a [`fabos.yaml`](/docs/usage/service-management/service-offerings#git-based-service-offerings))
+from Git repositories and local directories.
+
+The sources are configured in the installer [configuration](/docs/operations/configuration):
+
+```yaml
+# env.override.yml
+SERVICE_MANAGEMENT:
+  INITIALIZATION_GIT_REPOS: >-
+    https://github.com/FabOS-AI/fabos-slm-service-registry-content.git,myGitUser:myAccessToken@https://git.example.org/my/offerings.git
+  INITIALIZATION_LOCAL_DIRECTORIES: /my/local/dir1,/my/local/dir2
 ```
 
-### Local Directories
-Update in the `.env` file in the `compose` directory the variable `SERVICE_REGISTRY_INITIALIZATION_LOCAL_DIRECTORIES` with your directories. Multiple directories must be seperated by comma. The defined directories must be added as volumes to the `service-registry-init` service in the `docker-compose.yml`.
+| Key | Description |
+|---|---|
+| `INITIALIZATION_GIT_REPOS` | Comma separated list of Git repositories. Default is the public [service offering content repository](https://github.com/FabOS-AI/fabos-slm-service-registry-content). Credentials for private repositories are given as `{username}:{passwordOrAccessToken}@{repositoryUrl}`. |
+| `INITIALIZATION_LOCAL_DIRECTORIES` | Comma separated list of directories. The paths refer to the file system of the `service-management-init` container, so the directories must be mounted into it. |
 
-Example of `.env`:
-``` sh
-SERVICE_REGISTRY_INITIALIZATION_LOCAL_DIRECTORIES=/my/local/dir1,/my/local/dir2
-``` 
+To run the import again on a running instance, restart the init container:
 
-Example of `docker-compose.yml`:
-``` yaml
-...
-  service-registry-init:
-    ...
-    volumes:
-    ...
-    - "/my/local/dir1:/my/local/dir1"
-    - "/my/local/dir2:/my/local/dir2"
-...
+```sh
+docker start -a eclipse-slm-service-management-init-1
 ```
 
-### Git Repositories
-Update in the `.env` file in the `compose` directory the variable `SERVICE_REGISTRY_INITIALIZATION_GIT_REPOS` with your git repositories. Default value is the public [service registry content repository](https://github.com/FabOS-AI/fabos-slm-service-registry-content). Multiple git repositories must be seperated by comma. Authentication for a git repository can be defined in the form `{Username}:{PasswordOrAccessToken}@{RepoUrl}`.
-
-Example:
-``` sh
-SERVICE_REGISTRY_INITIALIZATION_GIT_REPOS=https://github.com/FabOS-AI/fabos-slm-service-registry-content.git,myGitUser:myGitUserPassword@https://my-private-git-repo.git
-```
+::: tip
+Imported offerings are regular offerings. For offerings that should stay synchronized with a Git repository (new tags
+become new versions automatically), use [Git-based service offerings](/docs/usage/service-management/service-offerings#git-based-service-offerings)
+instead.
+:::
 
 ## Resource Management
-Resources and capabilities can be imported directly via the Resource Management importer API.
+
+Devices and their capabilities can be imported from an Excel file via the importer API of the Resource Management:
 
 ```text
-https://<<your-slm-host>>/resource-management/importer
+https://<host>/resource-management/importer
 ```
 
-Use <a href="/files/importer/devices.xlsx" download="devices.xlsx">devices.xlsx</a> as example input file for the import. The importer reads the `Devices`
-sheet and expects the following columns:
+Use <a :href="withBase('/files/importer/devices.xlsx')" download="devices.xlsx">devices.xlsx</a> as template. The importer
+reads the sheet `Devices` (and `Locations`, `Capabilities` for the referenced entries) and expects the following columns:
 
-| **column** | **type** | **optional** | **description** |
-|------------|----------|-------------------|-----------------|
-| Name | string | no                | Device display name in the Excel file |
-| Hostname | string | no                | Hostname of the resource. |
-| IP Address | string | no                | IP address of the resource. |
-| Is Resource | string | no                | Import flag. Use `yes` to import the row as resource. |
-| Resource ID | UUID (string) | no                | Unique resource identifier. |
-| Connection Type | string | yes               | Remote access connection type (e.g., `ssh`). |
-| Connection Port | number | yes               | Remote access port (e.g., `22`). |
-| Username | string | yes               | Remote access username. |
-| Password | string | yes               | Remote access password. |
-| Location ID | UUID (string) | yes               | ID of the location from the `Locations` sheet. |
-| Asset ID | string | yes               | Asset identifier of the resource. |
-| Firmware Version | string | yes               | Firmware version value for the resource. |
-| Capabilities | JSON array of strings | yes               | Capability names from the `Capabilities` sheet, e.g. `["BaseConfig", "Docker:skip"]`. The suffix `:skip` marks a capability as linked but not installed. |
+| Column | Type | Optional | Description |
+|---|---|---|---|
+| Name | string | no | Device display name in the Excel file |
+| Hostname | string | no | Hostname of the device |
+| IP Address | string | no | IP address of the device |
+| Is Resource | string | no | Import flag. Use `yes` to import the row as device |
+| Resource ID | UUID | no | Unique ID of the device |
+| Connection Type | string | yes | Remote access connection type (e.g. `ssh`) |
+| Connection Port | number | yes | Remote access port (e.g. `22`) |
+| Username | string | yes | Remote access username |
+| Password | string | yes | Remote access password |
+| Location ID | UUID | yes | ID of the location from the `Locations` sheet |
+| Asset ID | string | yes | Asset identifier of the device |
+| Firmware Version | string | yes | Firmware version of the device |
+| Capabilities | JSON array of strings | yes | Capability names from the `Capabilities` sheet, e.g. `["BaseConfig", "Docker:skip"]`. The suffix `:skip` links the capability without installing it. |
 
-### Import resources from Excel Sheet
+Both endpoints need the full path of the owner group, which is `/users/<keycloak-user-id>` for a user's personal group,
+and an access token (see [API](/docs/usage/common/api#authentication)).
 
-Endpoint:
-```text
-POST /importer/resources
-```
+### Import devices
 
-Request parts:
-- `file`: Multipart file (e.g., `devices.xlsx`)
-- `fullPathOwnerGroupId`: Full path group ID of the owner of the imported resources (e.g., `/users/266a635c-cbeb-426d-b833-dfab1f8364ba`)
-
-Example:
 ```sh
 curl --request POST \
-  --url https://<<your-slm-host>>/resource-management/importer/resources \
-  --header 'Authorization: Bearer <<access_token>>' \
+  --url https://<host>/resource-management/importer/resources \
+  --header 'Authorization: Bearer <access_token>' \
   --form 'file=@devices.xlsx' \
   --form 'fullPathOwnerGroupId=/users/266a635c-cbeb-426d-b833-dfab1f8364ba'
 ```
 
-### Import capabilities from Excel Sheet
+### Import capabilities
 
-Endpoint:
-```text
-POST /importer/capabilities
-```
+Installs or links the capabilities listed in the `Capabilities` column on the imported devices.
 
-Request parts:
-- `file`: Multipart file (e.g., `devices.xlsx`)
-- `fullPathOwnerGroupId`: Full path group ID of the owner of the imported resources (e.g., `/users/266a635c-cbeb-426d-b833-dfab1f8364ba`)
-- `forceInstall`: If true the installation will be forced for all capabilities, even if they are already linked to the resource. This can be used to update 
-   the capabilities of a resource. Default value is false.
-
-Example:
 ```sh
 curl --request POST \
-  --url https://<<your-slm-host>>/resource-management/importer/capabilities \
-  --header 'Authorization: Bearer <<access_token>>' \
+  --url https://<host>/resource-management/importer/capabilities \
+  --header 'Authorization: Bearer <access_token>' \
   --form 'file=@devices.xlsx' \
   --form 'fullPathOwnerGroupId=/users/266a635c-cbeb-426d-b833-dfab1f8364ba' \
   --form 'forceInstall=true'
 ```
+
+`forceInstall=true` installs all capabilities again, even if they are already linked to the device. This can be used to
+update the capabilities of devices. Default is `false`.

@@ -1,23 +1,50 @@
----
-permalink: /docs/getting-started/
----
-
 # Welcome
 
-This site aims to be a comprehensive guide to the Eclipse Service Lifecycle Managements. It provides an overview of the architecture of the Service Lifecycle Management as well as information how to install and use it.
+The **Eclipse Service Lifecycle Management (SLM)** manages software services in production environments over their
+whole lifecycle: release, deployment, operation and decommissioning. It turns the heterogeneous computing resources of
+a factory – edge devices, industrial PCs, servers and clusters – into a managed platform on which services can be
+ordered from a self-service catalog and deployed automatically.
 
-## Helpful Hints
+## Where to start
 
-Throughout this documentation there are a number of small-but-handy pieces of information that can make using the Service Lifecycle Management easier, more interesting, and less hazardous:
+<div class="doc-map">
 
-::: tip General information
-These are tips and tricks that will help you.
+| I want to … | Read |
+|---|---|
+| understand what SLM is and why it exists | [Overview](./overview) |
+| learn the core terms (device, capability, offering, …) | [Concepts](./concepts) |
+| see how SLM is built | [Architecture](./architecture) |
+| install SLM | [Installation](./installation) |
+| deploy my first service | [First Steps](./first-steps/) |
+| use a specific feature | [User Guide](/docs/usage/) |
+| run and configure an instance | [Operations](/docs/operations/) |
+| contribute code or documentation | [Development](/docs/development/contributing) |
+
+</div>
+
+## Conventions in this documentation
+
+- `<host>` stands for the hostname of your SLM installation (the `SLM_HOSTNAME` used during installation).
+- Navigation paths in the UI are shown as boxes like this:
+
+::: info GO TO
+Devices > Instances
 :::
 
-::: warning Important information
-These are tidbits you might want to keep in mind.
+::: tip
+Tips and tricks that will help you.
 :::
 
-::: danger Warnings
-Be aware of these messages if you wish to avoid disaster.
+::: warning
+Things you should keep in mind.
 :::
+
+::: danger
+Actions that can cause data loss or security problems.
+:::
+
+## Getting help
+
+- Questions, bugs and feature requests: [GitHub issues](https://github.com/eclipse-slm/slm/issues)
+- Source code: [github.com/eclipse-slm/slm](https://github.com/eclipse-slm/slm)
+- Project information: [projects.eclipse.org/projects/dt.slm](https://projects.eclipse.org/projects/dt.slm)

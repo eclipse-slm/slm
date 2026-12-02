@@ -1,0 +1,88 @@
+# Configuration
+
+The installer is driven by a single configuration object called `ENV`. Its defaults are defined in the
+[`env` role](https://github.com/eclipse-slm/ansible-collection-slm/blob/main/roles/env/defaults/main.yml) of the SLM
+Ansible collection. During installation the defaults are merged with the following optional files from the
+directory `/env` inside the installer container:
+
+1. `env.custom.yml`
+2. `env.override.yml`
+
+The merged result is written to `<INSTALL_DIRECTORY>/env.yml`. That file is the best reference for what your instance is
+actually running with.
+
+## Providing an override file
+
+Create a file `env.override.yml` that contains only the values you want to change, e.g.:
+
+```yaml
+---
+SERVICE_MANAGEMENT:
+  GIT_CHECK_INTERVAL_MINUTES: 60
+GRAFANA:
+  ENABLED: false
+```
+
+and mount it into the installer container (Docker installation method):
+
+```sh
+docker run ... \
+  --volume $PWD/env.override.yml:/env/env.override.yml \
+  ghcr.io/eclipse-slm/slm/installer-api:$SLM_VERSION install
+```
+
+## Frequently used settings
+
+### General
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `PULL_DOCKER_IMAGES` | `always` | Pull policy for all images. |
+| `LOGGING_MAX_FILE` / `LOGGING_MAX_SIZE` | `5` / `10m` | Docker log rotation for all containers. |
+| `USERS` | user `fabos` | Users created during installation (`USERNAME`, `PASSWORD`, `IS_PASSWORD_TEMPORARY`, `FIRSTNAME`, `LASTNAME`, `EMAIL`, `IS_ADMIN`). |
+| `TRAEFIK.HTTP_PORT` / `TRAEFIK.HTTPS_PORT` | `80` / `443` | Ports of the reverse proxy. |
+| `TRAEFIK.API_PORT` | `7071` | Port of the Traefik dashboard. |
+| `ADDITIONAL_SERVICES` | `{}` | Additional Compose services that are deployed together with SLM. |
+
+### Per component
+
+Every SLM component (e.g. `PLATFORM_MANAGEMENT`, `RESOURCE_MANAGEMENT`, `SERVICE_MANAGEMENT`, `NOTIFICATION_SERVICE`,
+`INFORMATION_SERVICE`, `SLM_CATALOG_SERVICE`, `UI`) supports the following keys:
+
+| Key | Description |
+|-----|-------------|
+| `<COMPONENT>.ENABLED` | Deploy the component (`true`/`false`). |
+| `<COMPONENT>.IMAGE` | Container image, e.g. to test a feature branch image (`ghcr.io/eclipse-slm/slm/ui:feature-xyz`). |
+| `<COMPONENT>.ADDITIONAL_ENVIRONMENT` | Additional environment variables (map), e.g. Spring Boot properties. |
+| `<COMPONENT>.INIT.ENABLED` | Run the init container (Resource and Service Management only). |
+
+Example: run a feature branch build of the UI:
+
+```yaml
+UI:
+  IMAGE: "ghcr.io/eclipse-slm/slm/ui:feature-73-ui-add-profiler-admin-section"
+```
+
+### Service Management
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `SERVICE_MANAGEMENT.INITIALIZATION_GIT_REPOS` | public [content repository](https://github.com/FabOS-AI/fabos-slm-service-registry-content) | Comma separated Git repositories whose service offerings are imported at startup, see [Import](/docs/getting-started/import). |
+| `SERVICE_MANAGEMENT.INITIALIZATION_LOCAL_DIRECTORIES` | – | Comma separated local directories to import service offerings from. |
+| `SERVICE_MANAGEMENT.GIT_CHECK_INTERVAL_MINUTES` | `15` | Interval in which [Git-based service offerings](/docs/usage/service-management/service-offerings#git-based-service-offerings) are checked for new tags. |
+
+### Optional components
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `RESOURCE_MANAGEMENT.DRIVERS.ENABLED` | `false` | Deploy device drivers used for [discovery](/docs/usage/resource-management/discovery) and [firmware updates](/docs/usage/resource-management/firmware-update). |
+| `GRAFANA.ENABLED` | `true` | Grafana dashboards under `https://<host>/grafana`. |
+| `IRS.ENABLED` | `true` | Information Receiving Service under `https://<host>/irs`. |
+
+## Runtime configuration of the backend services
+
+At runtime the Spring Boot services read their configuration from the Consul key/value store (`config/<service>/data`).
+Values written there by the installer (database passwords, API keys, Keycloak client secrets, …) are generated and
+must not be changed manually. To override Spring properties, prefer `<COMPONENT>.ADDITIONAL_ENVIRONMENT` in the override
+file, e.g. the Service Management property `git.service-offering-importer.updater-interval-minutes` becomes the
+environment variable `GIT_SERVICEOFFERINGIMPORTER_UPDATERINTERVALMINUTES`.

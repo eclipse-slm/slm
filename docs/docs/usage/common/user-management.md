@@ -1,84 +1,80 @@
----
-permalink: /docs/usage/common/user-management
----
-
 # User Management
 
-Eclipse Service Lifecycle Management uses [Keycloak](https://www.keycloak.org/) as the underlying user management system.
-Users can be managed via the REST API of the Platform Management component.
+SLM uses [Keycloak](https://www.keycloak.org/) (realm `fabos`) as identity provider. A user, however, is more than a
+Keycloak account: SLM also creates a personal group `/users/<user-id>` for each user and mirrors it as a Consul ACL role
+and a Vault group, so that the user can own devices and credentials.
 
-## Create and delete users via Platform Management
+![User management overview](/img/model/User-Management_Overview.svg)
 
-The Platform Management API provides endpoints for creating and deleting users:
+::: warning Always create users via SLM
+Users that are only created in Keycloak lack the Consul and Vault configuration and cannot work with SLM. Always use the
+**Admin → User Management** page of the UI or the Platform Management API.
+:::
 
-- `POST /users` - create a new user
-- `DELETE /users/{username}` - delete an existing user by username
+## Roles
 
-Base URL:
+| Realm role | Grants |
+|---|---|
+| `slm-user` | Use SLM (devices, catalog, orders, own credentials). |
+| `slm-admin` | Additionally the **Admin** section: components, service categories and vendors, capabilities, profilers, user management. |
 
-```text
-https://<<your-slm-host>>/platform-management
-```
+Users who are assigned as **developer** of a service vendor additionally see the **Service Vendor** section and can manage
+that vendor's offerings.
 
-For authentication, use API key or bearer token as described in the [API documentation](/docs/usage/common/api).
+## Manage users in the UI
 
-## Create a user
+::: info GO TO
+Admin > User Management
+:::
 
-Endpoint:
+Administrators can list users with their role, create users (optionally as admin) and delete users.
 
-```text
-POST /users
-```
+## Manage users via API
 
-The request body must contain the following fields:
+The Platform Management API offers the following endpoints. All of them require the `slm-admin` role or an
+[API key](/docs/usage/common/api#api-key).
 
-- `username`
-- `firstName`
-- `lastName`
-- `password`
-- `isPasswordTemporary`
-- `email`
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/users` | List users |
+| `POST` | `/users` | Create a user |
+| `POST` | `/users/{username}/admin` | Grant admin rights |
+| `DELETE` | `/users/{username}` | Delete a user (the last admin cannot be deleted) |
 
-Example request:
+Base URL: `https://<host>/platform-management`
+
+### Create a user
 
 ```sh
 curl --request POST \
-  --url http://<<your-slm-host>>/platform-management/users \
-  --header 'Authorization: Bearer <<access_token>>' \
+  --url https://<host>/platform-management/users \
+  --header 'Authorization: Bearer <access_token>' \
   --header 'Content-Type: application/json' \
   --data '{
-	"username": "max.mustermann",
-	"firstName": "Max",
-	"lastName": "Mustermann",
-	"password": "ChangeMe123!",
-	"isPasswordTemporary": true,
-	"email": "max.mustermann@example.org"
+    "username": "max.mustermann",
+    "firstName": "Max",
+    "lastName": "Mustermann",
+    "password": "ChangeMe123!",
+    "isPasswordTemporary": true,
+    "email": "max.mustermann@example.org",
+    "isAdmin": false
   }'
 ```
 
-If `isPasswordTemporary` is set to `true`, the user is required to change the password on the next login.
+If `isPasswordTemporary` is `true`, the user has to change the password on the next login.
 
-## Delete a user
-
-Endpoint:
-
-```text
-DELETE /users/{username}
-```
-
-Example request:
+### Delete a user
 
 ```sh
 curl --request DELETE \
-  --url https://<<your-slm-host>>/platform-management/users/max.mustermann \
-  --header 'Authorization: Bearer <<access_token>>'
+  --url https://<host>/platform-management/users/max.mustermann \
+  --header 'Authorization: Bearer <access_token>'
 ```
 
-## Notes
+### Users created during installation
 
-- The API calls manage users in the SLM user management backed by Keycloak and configure other componentes which allow Keycloak authentication 
-  (e.g., Vault, Consul). Simply adding a user in Keycloak is not enough to create a new user.
-- The Swagger UI of Platform Management can be used to explore and test the endpoints:
-```sh
- https://<<your-slm-host>>/platform-management/swagger-ui.html
-```
+The installer creates the users listed in the `USERS` key of the [configuration](/docs/operations/configuration)
+(default: `fabos` / `password`, admin). Add your own users there to have them available right after installation.
+
+The Swagger UI of the Platform Management (`https://<host>/platform-management/swagger-ui/index.html`) can be used to
+explore and test the endpoints.

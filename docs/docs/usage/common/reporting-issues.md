@@ -1,7 +1,17 @@
----
-permalink: /docs/usage/common/reporting-issues
----
-
 # Reporting Issues
 
-If you have any issues using the Eclipse Service Lifecycle Management or feature requests, please use our issue tracker on [GitHub](https://github.com/eclipse-slm/slm/issues).
+Bugs, questions and feature requests are tracked in the [GitHub issue tracker](https://github.com/eclipse-slm/slm/issues).
+Please use the templates offered when you [open a new issue](https://github.com/eclipse-slm/slm/issues/new/choose).
+
+A good bug report contains:
+
+- the SLM version (image tag of the SLM containers, e.g. `docker ps`),
+- what you did, what you expected and what happened instead,
+- relevant logs, e.g. `docker logs eclipse-slm-<component>-1`, and for failing jobs the AWX job log
+  (see [Troubleshooting](/docs/operations/troubleshooting#failing-jobs)),
+- screenshots if the problem is visible in the UI.
+
+::: danger Security vulnerabilities
+Do **not** report security vulnerabilities in public issues. Follow the
+[security policy](https://github.com/eclipse-slm/slm/blob/develop/SECURITY.md) instead.
+:::
