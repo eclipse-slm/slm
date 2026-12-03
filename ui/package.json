@@ -36,12 +36,12 @@
     "prepack": "npm run build:plugin"
   },
   "peerDependencies": {
-    "vue": "^3.4.27",
-    "vuetify": "^3.6.9",
     "pinia": "^2.1.4",
-    "vue-router": "^4.3.2",
+    "vite": "^7.3.1",
+    "vue": "^3.4.27",
     "vue-i18n": "^11.2.8",
-    "vite": "^7.3.1"
+    "vue-router": "^4.3.2",
+    "vuetify": "^3.6.9"
   },
   "dependencies": {
     "@dsb-norge/vue-keycloak-js": "3.0.3",
@@ -58,7 +58,7 @@
     "cors": "^2.8.6",
     "dot-properties": "^1.0.1",
     "js-base64": "^3.7.7",
-    "jsonpath": "^1.1.1",
+    "jsonpath-plus": "^11.3.0",
     "localforage": "^1.10.0",
     "lodash": "^4.17.23",
     "material-design-icons-iconfont": "^6.7.0",
@@ -78,7 +78,6 @@
     "vue-enums": "^1.0.0",
     "vue-json-pretty": "1.7.1",
     "vue-toast-notification": "^3.1.2",
-    "vue-uuid": "^3.0.0",
     "websocket": "^1.0.34",
     "yaml": "^2.7.0",
     "yup": "^1.4.0"

@@ -338,6 +338,9 @@ jobs:
         with:
           name: ui-package
           path: ui
+      # npm publish runs the prepack script (tsc for the Vite plugin), which needs the dev dependencies
+      - name: Install dependencies
+        run: npm --prefix ui ci
       - name: Set npm version
         id: npm_version
         run: |
@@ -387,9 +390,14 @@ jobs:
               --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
               --volume /var/run/docker.sock:/var/run/docker.sock \
               --volume $INSTALL_DIRECTORY:/install \
+              --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
               ghcr.io/eclipse-slm/slm/installer-api:$CORE_VERSION \
               uninstall
             docker system prune -f
+
+            # The uninstall playbook does not touch INSTALL_DIRECTORY. Remove leftovers of earlier runs
+            # (e.g. empty directories Docker created for missing bind mount sources), they are owned by root.
+            docker run --rm --volume $INSTALL_DIRECTORY:/install alpine find /install -mindepth 1 -delete
 
             docker stop eclipse-slm-installer || true
             docker run \
@@ -402,6 +410,7 @@ jobs:
               --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
               --volume /var/run/docker.sock:/var/run/docker.sock \
               --volume $INSTALL_DIRECTORY:/install \
+              --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
               --add-host $STAGING_VM_HOSTNAME:host-gateway \
               ghcr.io/eclipse-slm/slm/installer-api:$CORE_VERSION \
               install
