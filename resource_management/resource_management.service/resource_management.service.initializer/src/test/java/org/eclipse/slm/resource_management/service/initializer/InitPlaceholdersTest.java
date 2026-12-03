@@ -24,23 +24,35 @@ class InitPlaceholdersTest {
     }
 
     @Test
-    void shippedCapabilitiesUseTheImageOfTheirCapabilityTagOrTheDefault() throws IOException {
+    void shippedInitFilesReferenceTheCapabilityRepositoriesOrDefineValidInlineEntries() throws IOException {
         for (var file : new String[] {"/init/capabilities.json", "/init-dev/capabilities.json"}) {
             try (var in = getClass().getResourceAsStream(file)) {
                 var resolved = InitPlaceholders.resolve(new String(in.readAllBytes()),
                         Map.of(InitPlaceholders.SLM_VERSION, "9.9.9"));
                 var tree = new ObjectMapper().readTree(resolved);
-                for (var capability : tree) {
-                    for (var action : capability.get("actions")) {
-                        if ("AnsibleAction".equals(action.path("actionClass").asText()) && action.has("image")) {
-                            // the image of a capability is built by its repository and tagged like the playbooks
-                            var image = action.path("image").asText();
-                            var ref = action.path("ref").asText();
-                            assertTrue(image.startsWith("ghcr.io/eclipse-slm/ansible-ee-") && image.endsWith(":" + ref),
-                                    "unexpected image '" + image + "' in " + capability.path("name").asText() + " of " + file);
-                        }
+                for (var entry : tree) {
+                    if (entry.has("repositoryUrl")) {
+                        assertTrue(entry.path("repositoryUrl").asText().startsWith("https://github.com/eclipse-slm/"),
+                                "unexpected repository in " + file + ": " + entry);
+                        assertEquals("1.1.0", entry.path("ref").asText(), "unexpected ref in " + file + ": " + entry);
+                        continue;
                     }
+                    // inline entries (development only) need an id and a playbook contract
+                    assertTrue(entry.hasNonNull("id"), "inline entry without id in " + file);
+                    assertEquals("1.0", entry.path("playbookContract").asText(),
+                            "inline entry without playbook contract in " + file);
                 }
+            }
+        }
+    }
+
+    @Test
+    void productionInitFileOnlyContainsReferences() throws IOException {
+        try (var in = getClass().getResourceAsStream("/init/capabilities.json")) {
+            var tree = new ObjectMapper().readTree(in);
+            assertEquals(6, tree.size());
+            for (var entry : tree) {
+                assertTrue(entry.has("repositoryUrl"), "inline entry in init/capabilities.json: " + entry);
             }
         }
     }

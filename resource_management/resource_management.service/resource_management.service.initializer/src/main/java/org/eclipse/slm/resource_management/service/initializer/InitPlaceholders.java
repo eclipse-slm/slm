@@ -4,7 +4,9 @@ import java.util.Map;
 
 /**
  * Replaces placeholders of the form {@code ${name}} in init files (e.g. {@code ${slm.version}} in the image of an
- * AnsibleAction, so that capability images follow the release version). Unknown placeholders are left untouched.
+ * AnsibleAction of an inline entry, so that its image follows the release version). Unknown placeholders are left
+ * untouched; {@code ${capability.version}} in capability definitions of repositories is resolved by the git import of
+ * Resource Management with the imported ref.
  */
 public final class InitPlaceholders {
 
