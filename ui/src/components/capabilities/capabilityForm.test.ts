@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import {
   buildCapabilityRequest,
   capabilityToFormData,
+  DEFAULT_PLAYBOOK_CONTRACT,
   cloneActions,
   fallbackLogo,
   getActionTabColorProps,
@@ -53,6 +54,15 @@ describe('capabilityForm', () => {
     expect(isNameTaken(' docker ', existing)).toBe(true)
     expect(isNameTaken('DOCKER', existing)).toBe(true)
     expect(isNameTaken('Dockers', existing)).toBe(false)
+  })
+  test('isNameTaken ignores the capability with the own id (re-import updates it)', () => {
+    const existing = [{ name: 'Docker', id: 'a' }]
+    expect(isNameTaken('Docker', existing, 'a')).toBe(false)
+    expect(isNameTaken('Docker', existing, 'b')).toBe(true)
+  })
+  test('buildCapabilityRequest sends the playbook contract, default for new capabilities', () => {
+    expect((buildCapabilityRequest(base(), 'x') as any).playbookContract).toBe(DEFAULT_PLAYBOOK_CONTRACT)
+    expect((buildCapabilityRequest(base({ playbookContract: ' 1.0 ' }), 'x') as any).playbookContract).toBe('1.0')
   })
   test('requiredActions follows types and class', () => {
     expect(requiredActions(base())).toEqual(['INSTALL', 'UNINSTALL', 'DEPLOY', 'UNDEPLOY'])
@@ -124,7 +134,7 @@ describe('capabilityToFormData', () => {
   const repo = 'https://github.com/eclipse-slm/slm-dc-docker'
   const action = (playbook: string) => ({ actionClass: 'AnsibleAction', repo: repo, ref: '1.0.3', playbook })
 
-  test('maps a deployment capability and drops unsupported actions', () => {
+  test('maps a deployment capability and keeps actions the form cannot edit', () => {
     expect(capabilityToFormData({
       capabilityClass: 'DeploymentCapability', name: 'Docker', logo: 'mdi-docker', type: ['SETUP', 'DEPLOY'],
       supportedDeploymentTypes: ['DOCKER_CONTAINER', 'DOCKER_COMPOSE'],
@@ -141,7 +151,28 @@ describe('capabilityToFormData', () => {
         DEPLOY:    { repo: repo, ref: '1.0.3', playbook: 'deploy.yml' },
         UNDEPLOY:  { repo: repo, ref: '1.0.3', playbook: 'undeploy.yml' },
       },
+      playbookContract: '',
+      extraActions: { UPDATE: action('deploy.yml') },
     })
+  })
+
+  test('keeps id, playbook contract and fields the form does not edit', () => {
+    const f = capabilityToFormData({
+      id: 'cap-1', capabilityClass: 'DeploymentCapability', name: 'K3s', playbookContract: '1.0',
+      type: ['SETUP'], clusterMemberTypes: [{ name: 'server' }],
+      actions: { INSTALL: { ...action('install.yml'), image: 'ghcr.io/eclipse-slm/ansible-ee-k3s:1.1.0', connectionTypes: ['ssh', 'WinSsh'] } },
+    })
+    expect(f.id).toBe('cap-1')
+    expect(f.playbookContract).toBe('1.0')
+    expect(f.extra).toEqual({ clusterMemberTypes: [{ name: 'server' }] })
+    expect(f.actions.INSTALL!.extra).toEqual({ image: 'ghcr.io/eclipse-slm/ansible-ee-k3s:1.1.0', connectionTypes: ['ssh', 'WinSsh'] })
+
+    const body: any = buildCapabilityRequest(f, 'random-id')
+    expect(body.id).toBe('cap-1')
+    expect(body.playbookContract).toBe('1.0')
+    expect(body.clusterMemberTypes).toEqual([{ name: 'server' }])
+    expect(body.actions.INSTALL).toMatchObject({ actionClass: 'AnsibleAction', actionType: 'INSTALL', repo,
+      ref: '1.0.3', image: 'ghcr.io/eclipse-slm/ansible-ee-k3s:1.1.0', connectionTypes: ['ssh', 'WinSsh'] })
   })
 
   test('maps base configuration and ignores deployment types', () => {
