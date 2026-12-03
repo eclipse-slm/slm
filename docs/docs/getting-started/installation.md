@@ -55,6 +55,13 @@ export INSTALL_DIRECTORY=/opt/eclipse-slm
 **Use lowercase for the hostname to avoid case problems (e.g. with token authentication)**
 :::
 
+| Environment Variable | Description |
+|----------------------|-------------|
+| SLM_HOSTNAME         | Hostname under which the SLM is reachable, passed to the installer with `--env` |
+| SLM_IP               | IP address of the host, passed to the installer with `--env` |
+| SLM_VERSION          | Version of the SLM, selects the tag of the installer image (the installer installs the version of its image tag) |
+| INSTALL_DIRECTORY    | Absolute path on the host for the configuration and deployment files of the SLM, passed to the installer with `--env` |
+
 By default, the installer sets up the SLM on the host on which it is running. To install the SLM on a remote host, the
 following environment variables must be set and added via the `--env` flag to the `docker run` command below:
 
@@ -81,6 +88,13 @@ docker run \
   ghcr.io/eclipse-slm/slm/installer-api:$SLM_VERSION \
   install
 ```
+
+* `--volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY`: the install directory must be mounted under **the same path** as on the
+  host. The installer writes the configuration files to `INSTALL_DIRECTORY` and starts the SLM containers via the Docker
+  socket of the host, so the bind mounts of these containers refer to paths on the host.
+* `--add-host $SLM_HOSTNAME:host-gateway` (optional): the installer calls the services of the SLM via `SLM_HOSTNAME`. The
+  option is only needed if `SLM_HOSTNAME` cannot be resolved via DNS from inside a container (e.g. a name that is only
+  defined in `/etc/hosts` of the host, like `myhost.local`).
 ==
 ::::
 
@@ -100,7 +114,8 @@ chmod +x slm-installer.sh
 ```
 ==
 == Docker
-Set in your current shell the environment variables `SLM_VERSION` and `INSTALL_DIRECTORY`, e.g.:
+Set in your current shell the environment variables `SLM_VERSION` (tag of the installer image) and `INSTALL_DIRECTORY`
+(the install directory used for the installation), e.g.:
 ```sh
 export SLM_VERSION=1.5.0-SNAPSHOT
 export INSTALL_DIRECTORY=/opt/eclipse-slm
@@ -110,14 +125,35 @@ Run the following docker command to start the uninstallation of the SLM:
 ```sh
 docker run \
   --rm \
+  --name eclipse-slm-uninstaller \
+  --pull=always \
+  --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
   --volume /var/run/docker.sock:/var/run/docker.sock \
   --volume $INSTALL_DIRECTORY:/install \
   --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
   ghcr.io/eclipse-slm/slm/installer-api:$SLM_VERSION \
   uninstall
 ```
+`SLM_HOSTNAME` and `SLM_IP` are not needed for the uninstallation. As for the installation, the install directory must be
+mounted under the same path as on the host.
 ==
 ::::
+
+The uninstallation removes only the Docker objects of the SLM:
+* the containers of the Docker Compose project `eclipse-slm` (`COMPOSE_PROJECT_NAME`) and leftover job containers of the
+  Ansible Service (label `slm.job-id`)
+* the volumes and networks of the Compose project and the network `slm-jobs` of the job containers. **All data of the SLM
+  (databases, Vault, Consul, MinIO, ...) is deleted.**
+* the images used by the removed containers and the execution environment images of the Ansible Service
+  (`ghcr.io/eclipse-slm/ansible-ee-*`), unless an image is still used by another container
+* the directories `deployment` and `config` in `INSTALL_DIRECTORY` (the script mode removes the whole `INSTALL_DIRECTORY`)
+
+Other containers, images, volumes and networks of the host as well as the Docker build cache are not touched. The images
+of the installer (`ghcr.io/eclipse-slm/slm/installer-*`) are kept and can be removed manually.
+
+To keep the images (e.g. for a fast reinstallation), set `SLM_UNINSTALL_REMOVE_IMAGES=false`: add
+`--env SLM_UNINSTALL_REMOVE_IMAGES=false` to the `docker run` command above, or export the variable before running
+`./slm-installer.sh --mode uninstall`.
 
 ## Components
 

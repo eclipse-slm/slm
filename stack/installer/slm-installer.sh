@@ -29,6 +29,7 @@ INSTALL_DIRECTORY="${INSTALL_DIRECTORY:-/opt/eclipse-slm}"
 DEPLOYMENT_HOST_HOSTNAME="${DEPLOYMENT_HOST_HOSTNAME:-localhost}"
 DEPLOYMENT_HOST_USER="${DEPLOYMENT_HOST_USER:-}"
 DEPLOYMENT_HOST_PASSWORD="${DEPLOYMENT_HOST_PASSWORD:-}"
+SLM_UNINSTALL_REMOVE_IMAGES="${SLM_UNINSTALL_REMOVE_IMAGES:-true}"
 
 echo "Eclipse Service Lifecycle Management | Installer | Version: ${SLM_VERSION}"
 
@@ -175,6 +176,7 @@ INSTALL_DIRECTORY=${INSTALL_DIRECTORY}
 DEPLOYMENT_HOST_HOSTNAME=${DEPLOYMENT_HOST_HOSTNAME}
 DEPLOYMENT_HOST_USER=${DEPLOYMENT_HOST_USER}
 DEPLOYMENT_HOST_PASSWORD=${DEPLOYMENT_HOST_PASSWORD}
+SLM_UNINSTALL_REMOVE_IMAGES=${SLM_UNINSTALL_REMOVE_IMAGES}
 EOF
 
   sudo docker compose \
@@ -202,10 +204,10 @@ if [[ "${INSTALLER_MODE}" == "install" ]]; then
   prompt_required_with_default "SLM_HOSTNAME" "SLM_HOSTNAME"
   prompt_required_with_default "SLM_IP" "SLM_IP"
 elif [[ "${INSTALLER_MODE}" == "uninstall" ]]; then
-  # uninstall.yml includes the eclipse.slm.env role, which asserts SLM_HOSTNAME and SLM_IP although
-  # the uninstall itself only reads COMPOSE_PROJECT_NAME and SLM_VERSION from ENV. Recover the
-  # values recorded at install time and fall back to this host's identity, so that uninstall stays
-  # non-interactive.
+  # The eclipse.slm.env role of collection versions <= 1.1.0 (included by uninstall.yml) asserts
+  # SLM_HOSTNAME and SLM_IP although the uninstall does not use them. Recover the values recorded at
+  # install time and fall back to this host's identity, so that uninstall stays non-interactive with
+  # such installer images. Newer collection versions only need INSTALL_DIRECTORY.
   ENV_YML="${INSTALL_DIRECTORY}/env.yml"
   if [[ -r "${ENV_YML}" ]]; then
     if [[ -z "${SLM_HOSTNAME}" ]]; then
@@ -239,6 +241,9 @@ if [[ "${INSTALLER_MODE}" == "install" ]]; then
   echo "DEPLOYMENT_HOST_HOSTNAME=${DEPLOYMENT_HOST_HOSTNAME}"
   echo "DEPLOYMENT_HOST_USER=${DEPLOYMENT_HOST_USER}"
 fi
+if [[ "${INSTALLER_MODE}" == "uninstall" ]]; then
+  echo "SLM_UNINSTALL_REMOVE_IMAGES=${SLM_UNINSTALL_REMOVE_IMAGES}"
+fi
 echo "SLM_VERSION=${SLM_VERSION}"
 
 if [[ "${INSTALLER_MODE}" == "install" ]]; then
@@ -260,9 +265,11 @@ if [[ "${INSTALLER_MODE}" == "install" ]]; then
     ghcr.io/eclipse-slm/slm/installer-api:${SLM_VERSION} \
     install
 else
-  # SLM_HOSTNAME and SLM_IP are required by the eclipse.slm.env role included by uninstall.yml.
+  # The uninstall playbook needs only INSTALL_DIRECTORY. SLM_HOSTNAME and SLM_IP are still passed for installer
+  # images whose eclipse.slm collection (<= 1.1.0) asserts them in the env role.
   uninstall_env_args=(
     --env "INSTALL_DIRECTORY=${INSTALL_DIRECTORY}"
+    --env "SLM_UNINSTALL_REMOVE_IMAGES=${SLM_UNINSTALL_REMOVE_IMAGES}"
     --env "SLM_VERSION=${SLM_VERSION}"
     --env "INSTALLER_FIXED_SLM_VERSION=${SLM_VERSION}"
     --env "SLM_HOSTNAME=${SLM_HOSTNAME}"
