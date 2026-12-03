@@ -1,0 +1,7 @@
+---
+# slm-dc-docker-swarm + role docker (windows/firewall modules)
+collections:
+  - name: community.docker
+  - name: ansible.windows
+  - name: ansible.posix
+  - name: community.windows

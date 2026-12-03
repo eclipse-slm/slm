@@ -1,0 +1,9 @@
+---
+# slm-dc-k8s + role docker (windows/firewall modules)
+collections:
+  - name: kubernetes.core
+  - name: community.general
+  - name: ansible.posix
+  - name: community.docker
+  - name: ansible.windows
+  - name: community.windows

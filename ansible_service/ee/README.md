@@ -17,6 +17,9 @@ ghcr.io/eclipse-slm/ansible-ee-<capability>:<version>         FROM base + the ca
 | `docker-portainer` | `ansible-ee-docker-portainer` | capability Portainer |
 | `cc-base` | `ansible-ee-cc-base` | capability Base-Config |
 | `k3s-single` | `ansible-ee-k3s-single` | capability K3s-single |
+| `k3s` | `ansible-ee-k3s` | cluster capability K3s (`slm-dc-k3s`) |
+| `docker-swarm` | `ansible-ee-docker-swarm` | cluster capability Docker-Swarm (`slm-dc-docker-swarm`) |
+| `k8s` | `ansible-ee-k8s` | cluster capability Kubernetes (`slm-dc-k8s`) |
 | `codesys` | `ansible-ee-codesys` | capability CODESYS |
 | `resource-self-description-service` | `ansible-ee-resource-self-description-service` | capability Self Description Service |
 | `pr-ansible-facts`, `pr-webcams` | `ansible-ee-pr-ansible-facts`, `ansible-ee-pr-webcams` | profilers |

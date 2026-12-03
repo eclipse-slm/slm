@@ -1,0 +1,2 @@
+# community.docker modules (same as the docker capability)
+docker>=7.0
