@@ -15,6 +15,7 @@ import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHand
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventListener;
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
 import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
@@ -136,6 +137,8 @@ class AnsibleWiringTest {
 
     @MockBean
     KeycloakServiceClient keycloakServiceClient;
+    @MockBean
+    KeycloakAdminClient keycloakAdminClient;
     @MockBean
     LoadBalancerClient loadBalancerClient;
     @MockBean
