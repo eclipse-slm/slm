@@ -17,6 +17,7 @@ services:
     volumes:
       - "//var/run/docker.sock:/var/run/docker.sock"
       - "${INSTALL_DIRECTORY}:/install"
+      - "${INSTALL_DIRECTORY}:${INSTALL_DIRECTORY}"
       - "./ansible/files/env.yml:/env/env.yml"
       - "./ansible/files/env.override.yml:/env/env.override.yml"
       - "./ansible:/ansible/installer/src"
