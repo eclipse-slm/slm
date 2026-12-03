@@ -12,6 +12,9 @@
 #
 # Tags: push to a branch -> :<branch>, tag X.Y.Z -> :X.Y.Z (referenced by the capability definition),
 # pull request -> build only. A capability may use its own workflow instead.
+# The Dockerfile of the capability pins the base image version, independent of the SLM version, e.g.
+#   ARG BASE_IMAGE=ghcr.io/eclipse-slm/ansible-ee-base:1.0.0
+#   FROM ${BASE_IMAGE}
 name: Build execution environment
 
 on:

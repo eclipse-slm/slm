@@ -231,7 +231,7 @@ environment variables.
 | `ansible-service.jobs.default-timeout-minutes` / `max-timeout-minutes` | `20` / `240` | Timeout of a job |
 | `ansible-service.jobs.default-cpus` / `max-cpus` | `1.0` / `4.0` | CPU limit of a container |
 | `ansible-service.jobs.default-memory-mb` / `max-memory-mb` | `1024` / `8192` | Memory limit of a container |
-| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}` | Fallback if an action names no image |
+| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0` | Fallback if an action names no image; the base image has its own version (`ee/base/VERSION`), independent of the SLM version |
 | `ansible-service.jobs.allowed-image-prefixes` | `ghcr.io/eclipse-slm/` | Entry ending in `/`: namespace prefix; otherwise exact repository with optional `:tag` or `@digest` |
 | `ansible-service.jobs.container-uid` / `container-gid` | `1000` / `0` | User of the job container |
 | `ansible-service.jobs.repo-cache-dir` | `/var/lib/ansible-service/repos` | Bare repository cache (volume) |
@@ -307,7 +307,8 @@ nothing at start. A capability that needs more than `ansible.builtin` builds its
 `ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>` from an `execution-environment/` directory in its repository
 (reusable workflow `.github/workflows/build-execution-environment.yml` of this repository) and references it with
 `"image"` next to `"ref"` in its definition. Actions without image run in the default image, the base image
-`ansible-ee-base:<SLM version>`. See [ee/README.md](ee/README.md) for the base and profiler images, the build
+`ansible-ee-base:1.0.0` (own version in `ee/base/VERSION`, independent of the SLM version; capability images build
+`FROM` a fixed base version as well). See [ee/README.md](ee/README.md) for the base and profiler images, the build
 (`ee/build.sh`), how an action selects its image and how to add a capability image.
 
 ## Container and workspace layout
