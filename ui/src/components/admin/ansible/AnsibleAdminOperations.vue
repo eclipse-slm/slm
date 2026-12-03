@@ -110,6 +110,7 @@ const configEntries = computed(() => {
         value: Array.isArray(value) ? value.join(', ') : String(value ?? ''),
     });
     return [
+        row('playbookContract', store.status?.playbookContract),
         row('defaultImage', c.defaultImage),
         row('allowedImagePrefixes', c.allowedImagePrefixes),
         row('parallelism', c.parallelism),

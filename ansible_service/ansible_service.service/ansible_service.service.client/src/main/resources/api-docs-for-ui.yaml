@@ -376,6 +376,9 @@ components:
           format: int64
         config:
           $ref: '#/components/schemas/AnsibleServiceConfigDTO'
+        playbookContract:
+          type: string
+          description: Playbook contract version (MAJOR.MINOR) the service supports
     AnsibleImageDTO:
       type: object
       properties:

@@ -1,5 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.admin;
 
+import org.eclipse.slm.ansible_service.api.PlaybookContract;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.jobs.JobRestExceptionHandler;
@@ -129,6 +130,7 @@ class AdminRestControllerTest {
                 .andExpect(jsonPath("$.runningJobs").value(3))
                 .andExpect(jsonPath("$.queuedJobs").value(3))
                 .andExpect(jsonPath("$.failedLast24h").value(4))
+                .andExpect(jsonPath("$.playbookContract").value(PlaybookContract.VERSION))
                 .andExpect(jsonPath("$.config.defaultImage").value(DEFAULT_IMAGE))
                 .andExpect(jsonPath("$.config.allowedImagePrefixes[0]").value("ghcr.io/eclipse-slm/"))
                 .andExpect(jsonPath("$.config.parallelism").value(2))

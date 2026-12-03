@@ -3,6 +3,7 @@ package org.eclipse.slm.ansible_service.service.app.admin;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.ansible_service.api.AnsibleAdminRestApi;
 import org.eclipse.slm.ansible_service.api.AnsibleAdminRestApiConfig;
+import org.eclipse.slm.ansible_service.api.PlaybookContract;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImageDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImagePullRequest;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImagePullResponse;
@@ -100,7 +101,7 @@ public class AdminRestController implements AnsibleAdminRestApi {
                 jobsConfig.maxMemoryMb(), jobsConfig.defaultTimeoutMinutes());
         var queued = counts.get(AnsibleJobStatus.PENDING) + counts.get(AnsibleJobStatus.PREPARING);
         return ResponseEntity.ok(new AnsibleServiceStatusDTO(new LinkedHashMap<>(counts), failed,
-                counts.get(AnsibleJobStatus.RUNNING), queued, config));
+                counts.get(AnsibleJobStatus.RUNNING), queued, config, PlaybookContract.VERSION));
     }
 
     @Override
