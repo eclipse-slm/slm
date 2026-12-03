@@ -13,6 +13,7 @@ services:
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock"
       - "${INSTALL_DIRECTORY:-/opt/eclipse-slm}:/install"
+      - "${INSTALL_DIRECTORY:-/opt/eclipse-slm}:${INSTALL_DIRECTORY:-/opt/eclipse-slm}"
 
   installer-ui:
     image: ghcr.io/eclipse-slm/slm/installer-ui:${SLM_VERSION}
