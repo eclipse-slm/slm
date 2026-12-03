@@ -1,0 +1,107 @@
+From 280856ddb731a2593077bba9f16d194f5e97ba73 Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:19:50 +0000
+Subject: [PATCH 2/4] Add ansible-service environment defaults (image, ports,
+ database, docker socket proxy, EE version) and Consul node meta
+ ansible_service_url
+
+---
+ roles/consul/tasks/main.yml |  1 +
+ roles/env/defaults/main.yml | 43 +++++++++++++++++++++++++++++++++++++
+ roles/env/tasks/main.yml    |  7 ++++++
+ 3 files changed, 51 insertions(+)
+
+diff --git a/roles/consul/tasks/main.yml b/roles/consul/tasks/main.yml
+index deba52d..4478fc7 100644
+--- a/roles/consul/tasks/main.yml
++++ b/roles/consul/tasks/main.yml
+@@ -71,6 +71,7 @@
+             platform_management_url: "{{ platform_management.url.proxy }}"
+             resource_management_url: "{{ resource_management.url.proxy }}"
+             service_management_url: "{{ service_management.url.proxy }}"
++            ansible_service_url: "{{ ansible_service.url.proxy }}"
+             monitoring_service_url: "{{ monitoring_service.url.proxy }}"
+             consul_url: "{{ consul.url.external }}"
+             vault_url: "{{ vault.url.external }}"
+diff --git a/roles/env/defaults/main.yml b/roles/env/defaults/main.yml
+index badf930..dfe464f 100644
+--- a/roles/env/defaults/main.yml
++++ b/roles/env/defaults/main.yml
+@@ -209,6 +209,49 @@ ENV:
+         INTERNAL: 3306
+         EXTERNAL: 3310
+ 
++  ANSIBLE_SERVICE:
++    ENABLED: true
++    IMAGE: "ghcr.io/eclipse-slm/slm/ansible-service:{{ SLM_VERSION }}"
++    ADDITIONAL_ENVIRONMENT: {}
++    # Release tag of the execution environment images (ghcr.io/eclipse-slm/ansible-ee-<capability>:<tag>) used by the
++    # capabilities. Handed to the ansible-service and to the initializer of the resource management.
++    EE_VERSION: "{{ SLM_VERSION }}"
++    # Keycloak realm URLs (https://<host>/auth/realms/<realm>) of further tenants whose callers may create jobs. The
++    # issuer of the realm of this installation is always allowed.
++    ADDITIONAL_ISSUERS: []
++    # Vault locations (<engine> or <engine>/<prefix>) a job may write its secret outputs to
++    SECRET_OUTPUT_PREFIXES:
++      - resources
++    SCHEME:
++      INTERNAL: http
++      EXTERNAL: https
++    HOST:
++      INTERNAL: "ansible-service"
++      EXTERNAL: "{{ SLM_HOSTNAME }}"
++    PORT:
++      INTERNAL: 9030
++      EXTERNAL: 9030
++    PATH:
++      INTERNAL: "/ansible-service"
++      EXTERNAL: "/ansible-service"
++    DATABASE:
++      VERSION: 10.5
++      HOST:
++        INTERNAL: "ansible-service-database"
++        EXTERNAL: "{{ SLM_HOSTNAME }}"
++      PORT:
++        INTERNAL: 3306
++        EXTERNAL: 3330
++    DOCKER:
++      # The ansible-service never mounts the Docker socket, it talks to this proxy (internal network, no published port)
++      SOCKET_PROXY_IMAGE: "tecnativa/docker-socket-proxy:v0.5.0"
++      SOCKET_PROXY_HOST: "docker-socket-proxy"
++      SOCKET_PROXY_PORT: 2375
++      # Log streams and container waits stay open as long as a job runs
++      SOCKET_PROXY_TIMEOUT: 6h
++      # Network of the job containers (created by the installer, not part of the compose project)
++      JOB_NETWORK: "slm-jobs"
++
+   SERVICE_MANAGEMENT:
+     ENABLED: true
+     IMAGE: "ghcr.io/eclipse-slm/slm/service-management:{{ SLM_VERSION }}"
+diff --git a/roles/env/tasks/main.yml b/roles/env/tasks/main.yml
+index 90df01e..d96f55c 100644
+--- a/roles/env/tasks/main.yml
++++ b/roles/env/tasks/main.yml
+@@ -129,6 +129,11 @@
+         internal: "{{ ENV.RESOURCE_MANAGEMENT.SCHEME.INTERNAL }}://{{ ENV.RESOURCE_MANAGEMENT.HOST.INTERNAL }}:{{ ENV.RESOURCE_MANAGEMENT.PORT.INTERNAL }}{{ ENV.RESOURCE_MANAGEMENT.PATH.INTERNAL }}"
+         external: "{{ ENV.RESOURCE_MANAGEMENT.SCHEME.EXTERNAL }}://{{ ENV.RESOURCE_MANAGEMENT.HOST.EXTERNAL }}:{{ ENV.RESOURCE_MANAGEMENT.PORT.EXTERNAL }}{{ ENV.RESOURCE_MANAGEMENT.PATH.EXTERNAL }}"
+         proxy: "{{ ENV.TRAEFIK.SCHEME.EXTERNAL }}://{{ ENV.TRAEFIK.HOST.EXTERNAL }}:{{ ENV.TRAEFIK.HTTPS_PORT }}{{ ENV.RESOURCE_MANAGEMENT.PATH.EXTERNAL }}"
++    ansible_service:
++      url:
++        internal: "{{ ENV.ANSIBLE_SERVICE.SCHEME.INTERNAL }}://{{ ENV.ANSIBLE_SERVICE.HOST.INTERNAL }}:{{ ENV.ANSIBLE_SERVICE.PORT.INTERNAL }}{{ ENV.ANSIBLE_SERVICE.PATH.INTERNAL }}"
++        external: "{{ ENV.ANSIBLE_SERVICE.SCHEME.EXTERNAL }}://{{ ENV.ANSIBLE_SERVICE.HOST.EXTERNAL }}:{{ ENV.ANSIBLE_SERVICE.PORT.EXTERNAL }}{{ ENV.ANSIBLE_SERVICE.PATH.EXTERNAL }}"
++        proxy: "{{ ENV.TRAEFIK.SCHEME.EXTERNAL }}://{{ ENV.TRAEFIK.HOST.EXTERNAL }}:{{ ENV.TRAEFIK.HTTPS_PORT }}{{ ENV.ANSIBLE_SERVICE.PATH.EXTERNAL }}"
+     service_management:
+       url:
+         internal: "{{ ENV.SERVICE_MANAGEMENT.SCHEME.INTERNAL }}://{{ ENV.SERVICE_MANAGEMENT.HOST.INTERNAL }}:{{ ENV.SERVICE_MANAGEMENT.PORT.INTERNAL }}{{ ENV.SERVICE_MANAGEMENT.PATH.INTERNAL }}"
+@@ -208,6 +213,8 @@
+       information_service_external: "{{ information_service.url.external }}"
+       resource_management_internal: "{{ resource_management.url.internal }}"
+       resource_management_external: "{{ resource_management.url.external }}"
++      ansible_service_internal: "{{ ansible_service.url.internal }}"
++      ansible_service_external: "{{ ansible_service.url.external }}"
+       service_management_internal: "{{ service_management.url.internal }}"
+       service_management_external: "{{ service_management.url.external }}"
+       consul_internal: "{{ consul.url.internal }}"
+-- 
+2.43.0
+

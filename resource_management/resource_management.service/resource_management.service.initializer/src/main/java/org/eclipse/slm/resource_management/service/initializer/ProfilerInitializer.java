@@ -11,6 +11,11 @@ import jakarta.annotation.PostConstruct;
 import java.io.FileNotFoundException;
 import java.util.List;
 
+/**
+ * Creates the profilers of {@code init/profiler.json}. The file is intentionally empty: the profilers (ansible-facts,
+ * webcams) are deferred, they have not been migrated to the ansible_service yet (see docs). The code stays so that
+ * profilers can be registered again once their playbooks are migrated.
+ */
 @Component
 public class ProfilerInitializer extends AbstractInitializer {
     private static final Logger LOG = LoggerFactory.getLogger(ProfilerInitializer.class);

@@ -1,13 +1,11 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
 import tools.jackson.core.JacksonException;
-import org.eclipse.slm.awx.client.observer.*;
-import org.eclipse.slm.awx.model.ExtraVars;
-import org.eclipse.slm.common.consul.client.ConsulClient;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
+import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
+import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
-import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
@@ -18,9 +16,10 @@ import org.eclipse.slm.service_management.features.service_deployment.api.deploy
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.DockerComposeFileParser;
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.kubernetes.KubernetesManifestFileParser;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.dockercontainer.DockerContainerServiceOfferingOrderUtil;
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.codesys.CodesysDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
@@ -35,37 +34,35 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
-import javax.net.ssl.SSLException;
+import java.time.Duration;
 import java.util.*;
 
 @Component
-public class ServiceDeploymentHandler  extends AbstractServiceDeploymentHandler implements IAwxJobObserverListener {
+public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
     private final static Logger LOG = LoggerFactory.getLogger(ServiceDeploymentHandler.class);
 
-    private final ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
+    /** Minio bucket of the CODESYS applications (see ServiceOfferingVersionHandler). */
+    private static final String CODESYS_BUCKET = "slm";
+    private static final Duration CODESYS_URL_VALIDITY = Duration.ofMinutes(60);
 
-    private final ConsulClientFactory consulClientFactory;
-    private final ConsulClient consulAdminClient;
+    private final MinioClient minioClient;
+
+    private final ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
 
     private final KeycloakAdminClient keycloakAdminClient;
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
 
-    private Map<AwxJobObserver, DeploymentJobRun> observedAwxJobsToDeploymentJobDetails = new HashMap<>();
-
-
-    public ServiceDeploymentHandler(AwxJobObserverInitializer awxJobObserverInitializer,
-                                    AwxJobExecutor awxJobExecutor,
-                                    ConsulClientFactory consulClientFactory,
+    public ServiceDeploymentHandler(ServiceJobRegistry serviceJobRegistry,
                                     KeycloakAdminClient keycloakAdminClient,
                                     ResourceManagementClientFactory resourceManagementClientFactory,
                                     ServiceOrderJpaRepository serviceOrderJpaRepository,
-                                    ServiceInstancesConsulClient serviceInstancesConsulClient,
-                                    ServiceInstanceEventMessageSender serviceInstanceEventMessageSender) {
-        super(resourceManagementClientFactory, serviceInstancesConsulClient, awxJobObserverInitializer, awxJobExecutor);
-        this.consulClientFactory = consulClientFactory;
-        this.consulAdminClient = consulClientFactory.createAdminClient();
+                                    ServiceInstancePersistence serviceInstancePersistence,
+                                    ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
+                                    MinioClient minioClient) {
+        super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
+        this.minioClient = minioClient;
         this.keycloakAdminClient = keycloakAdminClient;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
@@ -75,18 +72,23 @@ public class ServiceDeploymentHandler  extends AbstractServiceDeploymentHandler 
             JwtAuthenticationToken jwtAuthenticationToken,
             ServiceOfferingVersion serviceOfferingVersion,
             ServiceOrder serviceOrder)
-            throws SSLException, JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
 
         var serviceId = UUID.randomUUID();
         serviceOrder.setServiceInstanceId(serviceId);
         var serviceOfferingDeploymentType = serviceOfferingVersion.getDeploymentType();
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceOrder.getDeploymentCapabilityServiceId());
         serviceOrder.setDeploymentCapabilityServiceId(serviceOrder.getDeploymentCapabilityServiceId());
-        var awxCapabilityAction = this.getAwxDeployCapabilityAction(ActionType.DEPLOY, serviceHoster.getCapabilityService().getCapability());
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.DEPLOY, serviceHoster.getCapabilityService().getCapability());
+        var resourceId = getResourceIdOfServiceHoster(serviceHoster);
+        var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
-        AwxJobObserver awxJobObserver;
         Map<String, String> serviceMetaData = new HashMap<>();
         List<Integer> servicePorts = new ArrayList<>();
+        // Docker registry credentials stay in Vault and reach the playbook as slm_secrets.refs.docker_registry_<i>
+        var secretRefs = ServiceRepositorySecretRefs.of(serviceOfferingVersion);
+        var secretVars = new HashMap<String, String>();
+        HashMap<String, Object> vars = new HashMap<>();
         switch (serviceOfferingDeploymentType) {
             case DOCKER_CONTAINER:
             case DOCKER_COMPOSE: {
@@ -94,14 +96,11 @@ public class ServiceDeploymentHandler  extends AbstractServiceDeploymentHandler 
                 serviceMetaData = this.getServiceMetaData(serviceOfferingVersion, serviceOrder, deployableComposeFile);
                 servicePorts = this.getServicePorts(serviceOfferingVersion, serviceOrder, deployableComposeFile);
 
-                HashMap<String, Object> extraVarsMap = new HashMap<>() {{
-                    put("service_id", serviceId);
-                    put("keycloak_token", jwtAuthenticationToken.getToken().getTokenValue());
-                    put("service_name", serviceHoster.getCapabilityService().getServiceName());
-                    put("supported_connection_types", awxCapabilityAction.getConnectionTypes());
-                    put("docker_compose_file", deployableComposeFile);
-                }};
-                extraVarsMap = this.addExtraVarsForServiceRepositories(extraVarsMap, serviceOfferingVersion);
+                vars.put("service_id", serviceId.toString());
+                vars.put("service_name", serviceName);
+                // Service option values may contain secrets; they are part of the compose file (normal vars, visible
+                // in the job request of the ansible_service).
+                vars.put("docker_compose_file", deployableComposeFile);
 
                 if (serviceHoster.getCapabilityService().getCapability().getName().toLowerCase().contains("transferapp")) {
                     Map<String, String> configYaml = new HashMap<>() {{
@@ -109,57 +108,38 @@ public class ServiceDeploymentHandler  extends AbstractServiceDeploymentHandler 
                         put("Description", serviceOfferingVersion.getServiceOffering().getShortDescription());
                         put("Version", serviceOfferingVersion.getVersion());
                     }};
-                    extraVarsMap.put("config_yml", configYaml);
+                    vars.put("config_yml", configYaml);
                 }
-                var extraVars = new ExtraVars(extraVarsMap);
-
-                awxJobObserver = this.runAwxCapabilityAction(awxCapabilityAction, jwtAuthenticationToken, extraVars, JobGoal.CREATE, this);
                 break;
             }
             case KUBERNETES: {
                 KubernetesManifestFile deployableManifestFile = this.getDeployableManifestFile(serviceOfferingVersion, serviceOrder);
 
-                HashMap<String, Object> extraVarsMap = new HashMap<>() {{
-                    put("resource_id", serviceOrder.getDeploymentCapabilityServiceId());
-                    put("service_id", serviceId);
-                    put("keycloak_token", jwtAuthenticationToken.getToken().getTokenValue());
-                    put("service_name", serviceHoster.getCapabilityService().getServiceName());
-                    put("supported_connection_types", awxCapabilityAction.getConnectionTypes());
-                    put("manifest_file", KubernetesManifestFileParser.manifestFinalizer(deployableManifestFile));
-                }};
-
-                extraVarsMap = this.addExtraVarsForServiceRepositories(extraVarsMap, serviceOfferingVersion);
-
-                awxJobObserver = this.runAwxCapabilityAction(awxCapabilityAction, jwtAuthenticationToken, new ExtraVars(extraVarsMap), JobGoal.CREATE, this);
+                // resource_id is the capability service id here (unchanged playbook variable contract)
+                vars.put("resource_id", serviceOrder.getDeploymentCapabilityServiceId().toString());
+                vars.put("service_id", serviceId.toString());
+                vars.put("service_name", serviceName);
+                vars.put("manifest_file", KubernetesManifestFileParser.manifestFinalizer(deployableManifestFile));
+                // The kubeconfig of the cluster stays in Vault resources/<cluster id> (written by the INSTALL job of
+                // Resource Management); the playbook reads it as slm_secrets.refs.kubernetes_cluster. The cluster id is
+                // the id of the deployment capability service.
+                secretRefs.add(kubernetesClusterSecretRef(serviceOrder.getDeploymentCapabilityServiceId()));
                 break;
             }
 
             case CODESYS:{
                 var codesysDeploymentDefinition = (CodesysDeploymentDefinition)serviceOfferingVersion.getDeploymentDefinition();
-                HashMap<String, Object> extraVarsMap = new HashMap<>() {{
-                    put("service_id", serviceId);
-                    put("keycloak_token", jwtAuthenticationToken.getToken().getTokenValue());
-                    put("service_name", serviceHoster.getCapabilityService().getServiceName());
-                    put("supported_connection_types", awxCapabilityAction.getConnectionTypes());
-                    put("application_path", codesysDeploymentDefinition.getApplicationPath());
-                }};
-
-                extraVarsMap = this.addExtraVarsForServiceRepositories(extraVarsMap, serviceOfferingVersion);
-
-                awxJobObserver = this.runAwxCapabilityAction(awxCapabilityAction, jwtAuthenticationToken, new ExtraVars(extraVarsMap), JobGoal.CREATE, this);
+                vars.put("service_id", serviceId.toString());
+                vars.put("service_name", serviceName);
+                // The application is fetched by the playbook via a short-lived pre-signed URL; the URL is a secret
+                secretVars.put("application_url", this.minioClient.getPresignedGetUrl(CODESYS_BUCKET,
+                        codesysDeploymentDefinition.getApplicationPath(), CODESYS_URL_VALIDITY));
             }
             break;
             default:
                 throw new NotImplementedException("Deployment Type '" + serviceOfferingDeploymentType + "' not supported");
         }
 
-        UUID resourceId;
-        if (serviceHoster.getCapabilityService() instanceof SingleHostCapabilityService) {
-            resourceId = ((SingleHostCapabilityService)serviceHoster.getCapabilityService()).getResourceId();
-        }
-        else {
-            resourceId = serviceHoster.getCapabilityService().getResourceId();
-        }
         var serviceInstance = new ServiceInstance(
                 serviceId,
                 new ArrayList<>(),
@@ -172,8 +152,10 @@ public class ServiceDeploymentHandler  extends AbstractServiceDeploymentHandler 
                 new ArrayList<>()
         );
 
-        var deploymentJobRun = new DeploymentJobRun(awxJobObserver, jwtAuthenticationToken, serviceInstance, serviceOrder);
-        this.observedAwxJobsToDeploymentJobDetails.put(awxJobObserver, deploymentJobRun);
+        var deploymentJobRun = new DeploymentJobRun(
+                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance, serviceOrder);
+        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction, resourceId,
+                serviceName, vars, secretRefs, secretVars, deploymentJobRun);
 
         return deploymentJobRun;
     }
@@ -224,18 +206,6 @@ public class ServiceDeploymentHandler  extends AbstractServiceDeploymentHandler 
         return servicePorts;
     }
 
-    private HashMap<String, Object> addExtraVarsForServiceRepositories(HashMap<String, Object> extraVarsMap, ServiceOfferingVersion serviceOfferingVersion) {
-        if (serviceOfferingVersion.getServiceRepositories().size() > 0) {
-            var dockerRegistriesVaultPaths = new ArrayList<String>();
-            for (var serviceRepositoryId : serviceOfferingVersion.getServiceRepositories()) {
-                dockerRegistriesVaultPaths.add("vendor_" + serviceOfferingVersion.getServiceOffering().getServiceVendor().getId() + "/" + serviceRepositoryId);
-            }
-            extraVarsMap.put("docker_registries_vault_paths", dockerRegistriesVaultPaths);
-        }
-
-        return extraVarsMap;
-    }
-
     private DockerComposeFile getDeployableComposeFile(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)
             throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
         DockerComposeFile deployableComposeFile = null;
@@ -284,47 +254,38 @@ public class ServiceDeploymentHandler  extends AbstractServiceDeploymentHandler 
     }
 
 
-    @Override
-    public void onJobStateChanged(AwxJobObserver sender, JobState newState) {
-    }
+    /**
+     * Completes the deployment after the final job event of its ansible job (see
+     * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}): on
+     * success the Keycloak role and the DB representation of the new service instance are created; any other final
+     * status fails the order. The order is saved in both cases.
+     */
+    public void onDeploymentJobFinished(DeploymentJobRun jobDetails, AnsibleJobEventMessage event) {
+        var userUuid = jobDetails.getUserUuid();
+        var serviceInstance = jobDetails.getServiceInstance();
+        var serviceOrder = jobDetails.getServiceOrder();
+        // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
+        var fullPathOwnerGroupId = "/users/" + userUuid;
 
-    @Override
-    public void onJobStateFinished(AwxJobObserver sender, JobFinalState finalState) {
-        if (this.observedAwxJobsToDeploymentJobDetails.containsKey(sender))
-        {
-            var jobDetails = this.observedAwxJobsToDeploymentJobDetails.get(sender);
-            var jwtAuthenticationToken = jobDetails.getJwtAuthenticationToken();
-            var userUuid = KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken);
-            var serviceInstance = jobDetails.getServiceInstance();
-            var serviceOrder = jobDetails.getServiceOrder();
-            // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
-            var fullPathOwnerGroupId = "/users/" + userUuid;
+        if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
+            LOG.info("Service '" + serviceInstance.getId() + "' deployed for user '" + userUuid + "'");
 
-            switch (finalState) {
-                case SUCCESSFUL -> {
-                    LOG.info("Service '" + serviceInstance.getId() + "' deployed for user '" + userUuid + "'");
+            // Add role for new service instance in Keycloak
+            var serviceKeycloakRoleName = "service_" + serviceInstance.getId();
+            this.keycloakAdminClient.createRealmRoleAndAssignToUser(userUuid, serviceKeycloakRoleName);
 
-                    // Add role for new service instance in Keycloak
-                    var serviceKeycloakRoleName = "service_" + serviceInstance.getId();
-                    var userId = jwtAuthenticationToken.getToken().getSubject();
-                    this.keycloakAdminClient.createRealmRoleAndAssignToUser(userId, serviceKeycloakRoleName);
+            this.serviceInstancePersistence.create(serviceInstance, fullPathOwnerGroupId);
 
-                    // Add consul service for new service instance
-                    this.serviceInstancesConsulClient.registerConsulServiceForServiceInstance(serviceInstance, fullPathOwnerGroupId);
-
-                    serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
-                    this.serviceInstanceEventMessageSender.sendMessage(serviceInstance, ServiceInstanceEventType.CREATED);
-                }
-
-                default -> {
-                    serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);
-                    LOG.info("Service not deployed for user '" + userUuid + "', because job '" + sender.jobId +"' " + finalState);
-                }
-            }
-
-            this.serviceOrderJpaRepository.save(serviceOrder);
-            this.observedAwxJobsToDeploymentJobDetails.remove(sender);
+            serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
+            this.serviceInstanceEventMessageSender.sendMessage(
+                    serviceInstance, ServiceInstanceEventType.CREATED, Set.of(fullPathOwnerGroupId));
         }
+        else {
+            serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);
+            LOG.info("Service not deployed for user '" + userUuid + "', because job '" + event.getJobId() + "' "
+                    + event.getStatus());
+        }
+
+        this.serviceOrderJpaRepository.save(serviceOrder);
     }
 }
-

@@ -18,7 +18,6 @@ class OpenApiSpecGenerationTest {
         OpenApiSpecGenerator.generate(Application.class, generated);
         var paths = new ObjectMapper(new YAMLFactory()).readTree(generated.toFile()).path("paths");
         assertTrue(paths.has("/notifications"));
-        assertTrue(paths.has("/observer/job"));
         OpenApiSpecGenerator.writeYaml(Path.of("../notification_service.service.client/src/main/resources/api-docs-for-ui.yaml"), Files.readString(generated));
     }
 }

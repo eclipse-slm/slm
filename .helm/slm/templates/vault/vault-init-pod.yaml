@@ -18,10 +18,6 @@ spec:
       volumeMounts:
         - mountPath: /vault/config/root
           name: vault-config-root-pv
-        - mountPath: /vault/config/awx
-          name: vault-config-awx-pv
-        - mountPath: /vault/config/awx-jwt-authenticator
-          name: vault-config-awx-jwt-authenticator-pv
         - mountPath: /vault/config/resource-management
           name: vault-config-resource-management-pv
         - mountPath: /vault/config/service-management
@@ -31,12 +27,6 @@ spec:
     - name: vault-config-root-pv
       persistentVolumeClaim:
         claimName: vault-config-root-pvc
-    - name: vault-config-awx-pv
-      persistentVolumeClaim:
-        claimName: vault-config-awx-pvc
-    - name: vault-config-awx-jwt-authenticator-pv
-      persistentVolumeClaim:
-        claimName: vault-config-awx-jwt-authenticator-pvc
     - name: vault-config-resource-management-pv
       persistentVolumeClaim:
         claimName: vault-config-resource-management-pvc

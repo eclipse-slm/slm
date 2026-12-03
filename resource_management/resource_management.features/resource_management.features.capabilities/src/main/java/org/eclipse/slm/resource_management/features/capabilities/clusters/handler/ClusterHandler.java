@@ -1,8 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
 
-import org.eclipse.slm.common.consul.model.catalog.Service;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.Cluster;
@@ -12,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
-import javax.net.ssl.SSLException;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,38 +37,38 @@ public class ClusterHandler {
         return this.clusterGetFunctions.getClusters();
     }
 
-    public List<Service> getClusterMembers(String clusterName) {
-        return this.clusterGetFunctions.getClusterMembers(clusterName);
+    public List<UUID> getClusterMembers(UUID clusterServiceId) {
+        return this.clusterGetFunctions.getClusterMembers(clusterServiceId);
     }
 
     public ClusterJob create(
             MultiHostCapabilityService multiHostCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
-    ) throws SSLException, ConsulLoginFailedException {
+    ) {
         return this.clusterCreateFunctions.create(multiHostCapabilityService, jwtAuthenticationToken, clusterCreateRequest);
     }
 
     public void delete(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid
-    ) throws SSLException, ConsulLoginFailedException {
-        this.clusterDeleteFunctions.delete(jwtAuthenticationToken, consulServiceUuid);
+            UUID clusterServiceId
+    ) {
+        this.clusterDeleteFunctions.delete(jwtAuthenticationToken, clusterServiceId);
     }
 
-    public int scaleUp(
+    public UUID scaleUp(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid,
+            UUID clusterServiceId,
             UUID resourceId
-    ) throws ConsulLoginFailedException, SSLException, ResourceNotFoundException {
-        return this.clusterScaleFunctions.scaleUp(jwtAuthenticationToken, consulServiceUuid, resourceId);
+    ) throws ResourceNotFoundException {
+        return this.clusterScaleFunctions.scaleUp(jwtAuthenticationToken, clusterServiceId, resourceId);
     }
 
-    public int scaleDown(
+    public UUID scaleDown(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid,
+            UUID clusterServiceId,
             UUID resourceId
-    ) throws SSLException, ConsulLoginFailedException, ResourceNotFoundException {
-        return this.clusterScaleFunctions.scaleDown(jwtAuthenticationToken, consulServiceUuid, resourceId);
+    ) throws ResourceNotFoundException {
+        return this.clusterScaleFunctions.scaleDown(jwtAuthenticationToken, clusterServiceId, resourceId);
     }
 }

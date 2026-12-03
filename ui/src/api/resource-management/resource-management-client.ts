@@ -3,7 +3,6 @@ import {
     CapabilityProvidersApi,
     ClustersApi, CredentialsApi,
     DiscoveryApi,
-    JobsApi,
     LocationApi,
     MetricsApi,
     ProfilerApi,
@@ -23,7 +22,6 @@ class ResourceManagementClient{
     submodelTemplatesRestControllerApi = new SubmodelTemplatesApi(undefined, this.apiUrl);
     clusterApi = new ClustersApi(undefined, this.apiUrl)
     credentialsApi = new CredentialsApi(undefined, this.apiUrl)
-    jobApi = new JobsApi(undefined, this.apiUrl);
     locationApi = new LocationApi(undefined, this.apiUrl);
     metricsApi = new MetricsApi(undefined, this.apiUrl);
     profilerApi = new ProfilerApi(undefined, this.apiUrl);

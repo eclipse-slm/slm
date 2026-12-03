@@ -12,21 +12,18 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
+import java.util.Date;
+import java.util.List;
+import java.util.Set;
 
 @Component
 public class ServiceInstanceEventMessageListener extends GenericMessageListener<ServiceInstanceEventMessage> {
 
     private final static Logger LOG = LoggerFactory.getLogger(ServiceInstanceEventMessageListener.class);
-    private static final String POLICY_SERVICE_INSTANCE_PREFIX = "service-instance_";
 
     private final UserUtils userUtils;
-
     private final NotificationRepository notificationRepository;
-
     private final NotificationWsService notificationWsService;
-
-    private final Map<UUID, List<String>> serviceInstanceIdToUserIdsCache = new HashMap<>();
 
     protected ServiceInstanceEventMessageListener(ConnectionFactory connectionFactory,
                                                   RabbitTemplate rabbitTemplate,
@@ -43,33 +40,17 @@ public class ServiceInstanceEventMessageListener extends GenericMessageListener<
     @Override
     public void onMessageReceived(ServiceInstanceEventMessage eventMessage) {
         try {
-            List<String> userIds = new ArrayList<>();
-            var serviceInstanceId = eventMessage.getServiceInstance().getId();
-            var serviceInstancePolicyName = POLICY_SERVICE_INSTANCE_PREFIX + serviceInstanceId;
+            Set<String> ownerGroups = eventMessage.getOwnerGroups() != null ? eventMessage.getOwnerGroups() : Set.of();
+            List<String> userIdsToNotify = userUtils.getUserIdsFromGroups(ownerGroups);
 
-            switch (eventMessage.getEventType()) {
-                case CREATED, UPDATED -> {
-                    userIds = this.userUtils.getUserIdsAssociatedToPolicy(serviceInstancePolicyName);
-                    this.serviceInstanceIdToUserIdsCache.put(serviceInstanceId, userIds);
-                }
-                case DELETED -> {
-                    userIds = this.serviceInstanceIdToUserIdsCache.getOrDefault(serviceInstanceId, new ArrayList<>());
-                    this.serviceInstanceIdToUserIdsCache.remove(serviceInstanceId);
-                }
-            }
-
-            for (var userId : userIds) {
+            for (var userId : userIdsToNotify) {
                 var timestamp = new Date();
                 var eventNotification = ServiceInstanceEventMessageToNotificationMapper.INSTANCE.toNotification(eventMessage, userId, timestamp);
-
-//                notificationRepository.save(notification);
                 notificationWsService.notifyFrontend(eventNotification);
                 LOG.info("Created new notification: " + eventNotification);
             }
-
         } catch (Exception e) {
-            LOG.error("Error processing ResourceEventMessage: {}", e.getMessage(), e);
+            LOG.error("Error processing ServiceInstanceEventMessage: {}", e.getMessage(), e);
         }
     }
-
 }

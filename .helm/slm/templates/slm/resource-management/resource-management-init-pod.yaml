@@ -13,17 +13,6 @@ spec:
       env:
         - name: KEYCLOAK_AUTHSERVERURL
           value: http://keycloak:{{.Values.keycloak.port}}/auth
-        - name: AWX_HOST
-          value: "awx-web"
-        - name: AWX_PORT
-          value: "{{.Values.awx.port_http}}"
-        - name: AWX_ADMIN_USERNAME
-          value: {{ .Values.awx.admin_username  }}
-        - name: AWX_ADMIN_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: awx-secret
-              key: admin-password
 
       volumeMounts:
         - mountPath: /app/consul

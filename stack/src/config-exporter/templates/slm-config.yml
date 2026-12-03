@@ -1,12 +1,8 @@
 keycloak:
   auth-server-url: "{{ keycloak_config['scheme'] }}://{{ keycloak_config['host'] }}:{{ keycloak_config['port'] }}{{ keycloak_config['http']['relative_path'] }}"
 
-awx:
-  url: "{{ awx_config['scheme'] }}://{{ awx_config['host'] }}:{{ awx_config['port'] }}"
-  users:
-    admin:
-      username: {{ awx_config['users']['admin']['username'] }}
-      password: {{ awx_config['users']['admin']['password'] }}
+ansible-service:
+  url: "{{ ansible_service_config['scheme'] }}://{{ ansible_service_config['host'] }}:{{ ansible_service_config['port'] }}"
 
 consul:
   url: "{{ consul_config['scheme'] }}://{{ consul_config['host'] }}:{{ consul_config['port'] }}"
@@ -29,9 +25,6 @@ notification-service:
     schema: {{ notification_service_config['database']['schema'] }}
     username: {{ notification_service_config['database']['username'] }}
     password: {{ notification_service_config['database']['password'] }}
-  awx:
-    username: {{ notification_service_config['awx']['username'] }}
-    password: {{ notification_service_config['awx']['password'] }}
   consul:
     scheme: {{ notification_service_config['consul']['scheme'] }}
     host: {{ notification_service_config['consul']['host'] }}
@@ -45,9 +38,6 @@ resource-management:
     schema: {{ resource_management_config['database']['schema'] }}
     username: {{ resource_management_config['database']['username'] }}
     password: {{ resource_management_config['database']['password'] }}
-  awx:
-    username: {{ resource_management_config['awx']['username'] }}
-    password: {{ resource_management_config['awx']['password'] }}
   consul:
     scheme: {{ resource_management_config['consul']['scheme'] }}
     host: {{ resource_management_config['consul']['host'] }}
@@ -65,9 +55,6 @@ service-management:
     schema: {{ service_management_config['database']['schema'] }}
     username: {{ service_management_config['database']['username'] }}
     password: {{ service_management_config['database']['password'] }}
-  awx:
-    username: {{ service_management_config[ 'awx' ][ 'username' ] }}
-    password: {{ service_management_config[ 'awx' ][ 'password' ] }}
   consul:
     scheme: {{ service_management_config['consul']['scheme'] }}
     host: {{ service_management_config['consul']['host'] }}

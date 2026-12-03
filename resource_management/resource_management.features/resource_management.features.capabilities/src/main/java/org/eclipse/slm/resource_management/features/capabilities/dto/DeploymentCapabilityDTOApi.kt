@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonTypeName
 import org.eclipse.slm.common.model.DeploymentType
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.Action
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction
 import java.util.*
 import java.util.function.Consumer
 
@@ -15,16 +15,16 @@ open class DeploymentCapabilityDTOApi(id: UUID? = null) : CapabilityDTOApi(id, "
 
     fun setActions(
         repo: String,
-        branch: String,
+        ref: String,
         actionTypes: List<ActionType>
     ) {
         val actions = HashMap<ActionType, Action>()
 
         actionTypes.forEach(
             Consumer { t: ActionType ->
-                actions[t] = AwxAction(
+                actions[t] = AnsibleAction(
                     repo,
-                    branch,
+                    ref,
                     t.name + ".yml"
                 )
             }

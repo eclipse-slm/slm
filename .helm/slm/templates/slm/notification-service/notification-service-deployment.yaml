@@ -30,13 +30,7 @@ spec:
               value: "8200"
             - name: NOTIFICATION_SERVICE_PORT
               value: "9002"
-            - name: AWX_HOST
-              value: "awx-web"
-            - name: AWX_PORT
-              value: "{{.Values.awx.port_http}}"
           volumeMounts:
-            - mountPath: /app/awx
-              name: awx-config-notification-service-pv
             - mountPath: /app/keycloak
               name: keycloak-config-notification-service-pv
             - mountPath: /app/consul
@@ -68,9 +62,6 @@ spec:
                       path: user
                     - key: database-schema
                       path: schema
-        - name: awx-config-notification-service-pv
-          persistentVolumeClaim:
-            claimName: awx-config-notification-service-pvc
         - name: keycloak-config-notification-service-pv
           persistentVolumeClaim:
             claimName: keycloak-config-notification-service-pvc

@@ -7,7 +7,6 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo
 import jakarta.persistence.*
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.ExecutionEnvironment
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.Action
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType
 import org.hibernate.annotations.JdbcTypeCode
@@ -56,9 +55,12 @@ abstract class Capability(id: UUID? = null) {
     @Column(name = "connection")
     open var connection: ConnectionType? = null
 
-    @Column(name = "execution_environment", columnDefinition = "LONGTEXT")
-    @JdbcTypeCode(SqlTypes.JSON)
-    open var executionEnvironment: ExecutionEnvironment? = null
+    /**
+     * Playbook contract (MAJOR.MINOR) the Ansible actions of this capability were written for, see
+     * [org.eclipse.slm.ansible_service.api.PlaybookContract]. Required if the capability has an AnsibleAction.
+     */
+    @Column(name = "playbook_contract")
+    open var playbookContract: String? = null
 
     fun isCluster(): Boolean {
         return clusterMemberTypes.isNotEmpty()

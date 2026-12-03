@@ -1,8 +1,8 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
 import jakarta.persistence.EntityManager;
-import org.eclipse.slm.awx.model.SurveyItem;
-import org.eclipse.slm.awx.model.SurveyItemType;
+import org.eclipse.slm.resource_management.common.actions.ActionParameter;
+import org.eclipse.slm.resource_management.common.actions.ActionParameterType;
 import org.junit.jupiter.api.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,7 +57,7 @@ public class ProfilerJpaRepositoryTest {
     public class CrudTests {
         UUID testProfilerId = null;
         Profiler testProfiler = null;
-        AwxAction testAction = new AwxAction(
+        AnsibleAction testAction = new AnsibleAction(
                 "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
                 "main",
                 "install.yml"
@@ -106,15 +106,15 @@ public class ProfilerJpaRepositoryTest {
         @Test
         @Order(32)
         public void updateParameterOnly() {
-            var surveyItem = new SurveyItem(SurveyItemType.text, "name", "description", "variable");
+            var surveyItem = new ActionParameter(ActionParameterType.text, "name", "description", "variable");
 
             assertEquals(List.of(surveyItem), saveAndReload(actionWith(List.of(surveyItem), false)).getParameter());
         }
 
         @Test
         @Order(34)
-        public void updateSurveyItemFieldOnly() {
-            var surveyItem = new SurveyItem(SurveyItemType.text, "name", "description", "variable");
+        public void updateActionParameterFieldOnly() {
+            var surveyItem = new ActionParameter(ActionParameterType.text, "name", "description", "variable");
             surveyItem.setRequired(true);
 
             var storedItem = saveAndReload(actionWith(List.of(surveyItem), false)).getParameter().get(0);
@@ -131,14 +131,14 @@ public class ProfilerJpaRepositoryTest {
             assertTrue(saveAndReload(actionWith(null, true)).getSkipable());
         }
 
-        private AwxAction actionWith(List<SurveyItem> parameter, boolean skipable) {
-            var action = new AwxAction(testAction.getAwxRepo(), testAction.getAwxBranch(), testAction.getPlaybook());
+        private AnsibleAction actionWith(List<ActionParameter> parameter, boolean skipable) {
+            var action = new AnsibleAction(testAction.getRepo(), testAction.getRef(), testAction.getPlaybook());
             action.setParameter(parameter);
             action.setSkipable(skipable);
             return action;
         }
 
-        private AwxAction saveAndReload(AwxAction action) {
+        private AnsibleAction saveAndReload(AnsibleAction action) {
             var update = new Profiler(testProfilerId);
             update.setName(testProfiler.getName());
             update.setAction(action);
@@ -146,7 +146,7 @@ public class ProfilerJpaRepositoryTest {
             profilerJpaRepository.saveAndFlush(update);
             entityManager.clear();
 
-            return (AwxAction) profilerJpaRepository.findById(testProfilerId).orElseThrow().getAction();
+            return (AnsibleAction) profilerJpaRepository.findById(testProfilerId).orElseThrow().getAction();
         }
 
         @Test

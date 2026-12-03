@@ -103,6 +103,10 @@ spring:
     init:
       mode: always
       platform: mysql
+  # Overridden by the Consul config (config/service_management/data) of the installation
+  rabbitmq:
+    host: "localhost"
+    port: 5672
 
 management:
   endpoints:
@@ -146,15 +150,6 @@ security:
 keycloak:
   tenants:
     config-path: consul:keycloak
-
-### AWX
-awx:
-  scheme: http
-  host: localhost
-  port: 8013
-  username: admin
-  password: password
-  polling-interval-in-s: 4
 
 ### Vault
 vault:
@@ -230,4 +225,23 @@ consul:
 
 service-management:
   url: http://localhost:9020
+  # Operation via the ansible_service:
+  # - Single replica only: running deployments, updates and undeployments are kept in memory (ServiceJobRegistry) and
+  #   the job events arrive on one shared RabbitMQ queue, so a second replica would consume events of operations it
+  #   does not know.
+  # - RabbitMQ is required at startup: the job event listener connects when the application starts.
+  deployment:
+    # Default timeout of the ansible jobs of service deployments, updates and undeployments (if the capability action
+    # defines none).
+    job-timeout-in-minutes: 15
+    # Running operations without result after their job timeout (action timeout or the default above) plus this grace
+    # period are dropped. The grace covers queue wait, repository fetch and image pull.
+    stale-grace-minutes: 90
+
+### Logging
+logging:
+  level:
+    # Feign clients of the ansible_service log with level FULL (AbstractApiClient), which includes request headers
+    # (Authorization, X-Slm-Service-Authorization). Never set this to DEBUG: it would leak user and service tokens.
+    org.eclipse.slm.ansible_service.service.client: INFO
 

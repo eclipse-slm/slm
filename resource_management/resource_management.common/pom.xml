@@ -34,6 +34,12 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.access</artifactId>
+            <version>${project.version}</version>
+            <scope>compile</scope>
+        </dependency>
         <!-- Persistence !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -55,24 +61,11 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
-        <!-- Consul !-->
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.client</artifactId>
-            <version>${project.version}</version>
-            <scope>compile</scope>
-        </dependency>
         <!-- AAS !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>aas.clients</artifactId>
             <version>${aas.sdk.version}</version>
-            <scope>compile</scope>
-        </dependency>
-        <!-- AWX !-->
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>awx.client</artifactId>
             <scope>compile</scope>
         </dependency>
         <!-- Keycloak !-->
@@ -140,18 +133,6 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-mariadb</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.testing.containers</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.testing.utils</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>

@@ -4,101 +4,61 @@
     "capabilityClass": "DeploymentCapability",
     "name": "Dummy",
     "logo": "mdi-test-tube",
+    "playbookContract": "1.0",
     "type": [
       "SETUP",
       "DEPLOY"
     ],
     "actions": {
       "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "install.yml"
+        "actionClass": "AnsibleAction",
+        "actionType": "INSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "install.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       },
       "UNINSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNINSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "uninstall.yml"
+        "actionClass": "AnsibleAction",
+        "actionType": "UNINSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "uninstall.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       },
       "DEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "DEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "deploy.yml"
+        "actionClass": "AnsibleAction",
+        "actionType": "DEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "deploy.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       },
       "UNDEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "undeploy.yml"
+        "actionClass": "AnsibleAction",
+        "actionType": "UNDEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "undeploy.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       },
       "UPDATE": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "deploy.yml"
-      }
-    },
-    "supportedDeploymentTypes": [
-      "DOCKER_CONTAINER",
-      "DOCKER_COMPOSE"
-    ],
-    "clusterMemberTypes": [],
-    "executionEnvironment": {
-      "image": "ghcr.io/eclipse-slm/awx-ee-slm-default:1.5.0-SNAPSHOT",
-      "pull": "",
-      "description": "TEST TEST TEST",
-      "registryCredential": {
-        "description": "TEST TEST TEST",
-        "authenticationURL": "quary.io",
-        "username": "username-test",
-        "password": "password-test"
-      }
-    }
-  },
-  {
-    "id": "b5cc76b3-c3cf-4df2-94ec-622245de34d1",
-    "capabilityClass": "DeploymentCapability",
-    "name": "Podman",
-    "logo": "mdi-alpha-p-circle-outline",
-    "type": [
-      "SETUP",
-      "DEPLOY"
-    ],
-    "actions": {
-      "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "install.yml"
-      },
-      "UNINSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNINSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "uninstall.yml"
-      },
-      "DEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "DEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "deploy.yml"
-      },
-      "UNDEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "undeploy.yml"
+        "actionClass": "AnsibleAction",
+        "actionType": "UPDATE",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "deploy.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       }
     },
     "supportedDeploymentTypes": [
@@ -108,147 +68,73 @@
     "clusterMemberTypes": []
   },
   {
-    "id": "5dcb8fc8-556b-4735-9c80-fce546e7bd7a",
+    "id": "b5cc76b3-c3cf-4df2-94ec-622245de34d1",
     "capabilityClass": "DeploymentCapability",
-    "name": "Docker-Swarm",
-    "logo": "mdi-docker-swarm",
+    "name": "Podman",
+    "logo": "mdi-alpha-p-circle-outline",
+    "playbookContract": "1.0",
     "type": [
       "SETUP",
-      "DEPLOY",
-      "SCALE"
+      "DEPLOY"
     ],
     "actions": {
-      "DEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "DEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "deploy.yml"
+      "INSTALL": {
+        "actionClass": "AnsibleAction",
+        "actionType": "INSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "install.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       },
       "UNINSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNINSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "uninstall.yml"
+        "actionClass": "AnsibleAction",
+        "actionType": "UNINSTALL",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "uninstall.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       },
-      "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "install.yml"
+      "DEPLOY": {
+        "actionClass": "AnsibleAction",
+        "actionType": "DEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "deploy.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       },
       "UNDEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "undeploy.yml"
-      },
-      "SCALE_UP": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "SCALE_UP",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "scaleup.yml"
-      },
-      "SCALE_DOWN": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "SCALE_DOWN",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "scaledown.yml"
+        "actionClass": "AnsibleAction",
+        "actionType": "UNDEPLOY",
+        "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+        "ref": "main",
+        "playbook": "undeploy.yml",
+        "connectionTypes": [
+          "ssh"
+        ]
       }
     },
     "supportedDeploymentTypes": [
       "DOCKER_CONTAINER",
       "DOCKER_COMPOSE"
     ],
-    "clusterMemberTypes": [
-      {
-        "prettyName": "Manager",
-        "name": "docker_manager",
-        "minNumber": 3,
-        "scalable": false
-      }, {
-        "prettyName": "Worker",
-        "name": "docker_worker",
-        "minNumber": 1,
-        "scalable": true
-      }
-    ]
+    "clusterMemberTypes": []
   },
   {
-    "id": "21afb100-01f9-4915-9c8c-bf9afc032c01",
-    "capabilityClass": "DeploymentCapability",
-    "name": "K3s",
-    "logo": "mdi-alpha-k-box-outline",
-    "type": [
-      "SETUP",
-      "DEPLOY",
-      "SCALE"
-    ],
-    "actions": {
-      "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "install.yml"
-      },
-      "UNINSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNINSTALL",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "uninstall.yml"
-      },
-      "DEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "DEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "deploy.yml"
-      },
-      "UNDEPLOY": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "UNDEPLOY",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "undeploy.yml"
-      },
-      "SCALE_UP": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "SCALE_UP",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "scaleup.yml"
-      },
-      "SCALE_DOWN": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "SCALE_DOWN",
-        "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-        "awxBranch": "main",
-        "playbook": "scaledown.yml"
-      }
-    },
-    "supportedDeploymentTypes": [
-      "DOCKER_CONTAINER",
-      "DOCKER_COMPOSE"
-    ],
-    "clusterMemberTypes": [
-      {
-        "prettyName": "Server",
-        "name": "k3s_server",
-        "minNumber": 3,
-        "scalable": false
-      }, {
-        "prettyName": "Agent",
-        "name": "k3s_agent",
-        "minNumber": 1,
-        "scalable": true
-      }
-    ]
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker-swarm",
+    "ref": "1.1.0"
+  },
+  {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k3s",
+    "ref": "1.1.0"
+  },
+  {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k8s",
+    "ref": "1.1.0"
   }
 ]

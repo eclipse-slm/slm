@@ -214,3 +214,11 @@ npm run dev
 - `backend/pyproject.toml` is the single source of truth for backend runtime dependencies and supported Python versions.
 
 
+
+## ansible-service
+
+The deployment of `ansible-service` (container, Consul/Keycloak/Vault/RabbitMQ setup, port 9030) is defined in the external
+`eclipse-slm/ansible-collection-slm` (role `slm`), which replaces the former AWX deployment. The image versions are
+controlled by `ANSIBLE_SERVICE_VERSION` and `ANSIBLE_EE_VERSION` (tag of the profiler images, follows `SLM_VERSION`) in
+`stack/build/.env`. The default job image `ghcr.io/eclipse-slm/ansible-ee-base` has its own version
+(`ansible_service/ee/base/VERSION`), independent of `ANSIBLE_EE_VERSION`.

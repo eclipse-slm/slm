@@ -193,8 +193,9 @@ jobs:
                 echo "${REPO}:${BRANCH_TAG}"
               done > /tmp/branch-images.txt
 
-          # push in parallel (layers shared between images are uploaded once per image anyway)
-          xargs -a /tmp/branch-images.txt -P 6 -I{} sh -c 'docker push "{}" && echo "Pushed {}"'
+          # push in parallel (layers shared between images are uploaded once per image anyway); ghcr.io
+          # sporadically answers "unknown blob" for layers that were just pushed, so every push is retried
+          xargs -a /tmp/branch-images.txt -P 6 -I{} sh -c 'for attempt in 1 2 3; do docker push "{}" && break; [ "$attempt" -lt 3 ] || { echo "Push of {} failed" >&2; exit 1; }; echo "Push of {} failed (attempt $attempt), retrying"; sleep $((attempt * 10)); done; echo "Pushed {}"'
       - name: Build Coveralls Report
         if: ${{ env.COVERALLS_REPO_TOKEN != '' && matrix.build.type == 'backend' && needs.prepare.outputs.should_verify == 'true' && (github.event_name == 'pull_request' || startsWith(github.ref_name, 'feature/') || startsWith(github.ref_name, 'fix/')) }}
         run: mvn -Psnapshot --batch-mode --errors --no-transfer-progress jacoco-aggregator:report-aggregate-all coveralls:report -DrepoToken=$COVERALLS_REPO_TOKEN
@@ -204,6 +205,67 @@ jobs:
       - name: Log test output on failure
         if: failure() || cancelled()
         run: find . -type f -path "*test-reports/*-output.txt" -exec tail -n +1 {} +
+
+  execution-environments:
+    # Base image (default image of Ansible Service jobs) and the profiler images of ansible_service/ee.
+    # Capability images are built by the capability repositories (build-execution-environment.yml).
+    # The base image has its own version (ansible_service/ee/base/VERSION); a published base version is never
+    # overwritten (build.sh skips the push of an existing version tag). Profiler images use the SLM version.
+    needs: prepare
+    if: needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true' || needs.prepare.outputs.should_branch_deploy == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check base image version bump
+        # Warns if base/ changed in the pushed commits without a bump of base/VERSION while that version is published.
+        # Best effort: skipped if the diff range cannot be determined.
+        continue-on-error: true
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          BASE_VERSION=$(tr -d '[:space:]' < ansible_service/ee/base/VERSION)
+          if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || ! git fetch --no-tags --depth=1 origin "$BEFORE" >/dev/null 2>&1; then
+            echo "Diff range unknown, skipping the check"; exit 0
+          fi
+          CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- ansible_service/ee/base/) || { echo "Diff failed, skipping the check"; exit 0; }
+          if [[ -n "$CHANGED" ]] && ! grep -qx 'ansible_service/ee/base/VERSION' <<<"$CHANGED" \
+              && docker manifest inspect "ghcr.io/eclipse-slm/ansible-ee-base:${BASE_VERSION}" >/dev/null 2>&1; then
+            echo "::warning file=ansible_service/ee/base/VERSION::ansible_service/ee/base/ changed but base/VERSION (${BASE_VERSION}) was not bumped; ghcr.io/eclipse-slm/ansible-ee-base:${BASE_VERSION} already exists and is not overwritten."
+          fi
+      - name: Build and push execution environment images
+        run: |
+          VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          EXTRA_TAGS=""
+          BASE_EXTRA_TAGS=""
+          PUSH_BASE_VERSION=true
+          if [[ "${{ needs.prepare.outputs.should_snapshot_deploy }}" == "true" ]]; then
+            EXTRA_TAGS="develop"
+          elif [[ "${{ needs.prepare.outputs.should_release_deploy }}" == "true" ]]; then
+            EXTRA_TAGS="latest"
+          elif [[ "${{ needs.prepare.outputs.should_branch_deploy }}" == "true" ]]; then
+            # like the other images of a branch deploy: only the branch tag, the version tags stay with develop/releases
+            VERSION="${{ needs.prepare.outputs.branch_tag }}"
+            BASE_EXTRA_TAGS="$VERSION"
+            PUSH_BASE_VERSION=false
+          fi
+          echo "Building execution environments: profilers :${VERSION} ${EXTRA_TAGS}, base :$(cat ansible_service/ee/base/VERSION) ${EXTRA_TAGS} ${BASE_EXTRA_TAGS}"
+          ANSIBLE_EE_VERSION="$VERSION" EXTRA_TAGS="$EXTRA_TAGS" BASE_EXTRA_TAGS="$BASE_EXTRA_TAGS" \
+            PUSH_BASE_VERSION="$PUSH_BASE_VERSION" PUSH=true ansible_service/ee/build.sh
 
   ui-package:
     # Runs in parallel to the Maven build; only publishing (ui-publish) waits for it.
@@ -371,4 +433,4 @@ jobs:
       - name: Run external and internal component tests with Maven
         run: |
           cd tests/backend
-          mvn test -Dtest='AWXTests,ConsulTests,KeycloakTests,VaultTests,NotificationServiceTests,ResourceManagementTests,ServiceManagementTests'
+          mvn test -Dtest='ConsulTests,KeycloakTests,VaultTests,NotificationServiceTests,ResourceManagementTests,ServiceManagementTests'

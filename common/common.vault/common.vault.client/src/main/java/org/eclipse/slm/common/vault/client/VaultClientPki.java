@@ -94,6 +94,23 @@ public class VaultClientPki extends AbstractVaultClient {
         }
     }
 
+    /**
+     * Issues a certificate with the role {@code roleName} of the intermediate CA {@code pkiName} (see
+     * {@link #createIntermediateCA}). The response contains the private key; callers must not log it.
+     *
+     * @param ipSans comma separated IP subject alternative names, may be {@code null}
+     */
+    public IssueCertificateResponse issueCertificate(String pkiName, String roleName, String commonName, String ipSans, String ttl) {
+        try {
+            var pkiNameFull = "pki_int_%s".formatted(pkiName);
+            var response = this.vaultApiClientPki.issueCertificate(pkiNameFull, roleName,
+                    new IssueCertificateRequest(commonName, ipSans, ttl));
+            return response.getData();
+        } catch (FeignResponseException e) {
+            throw new VaultRuntimeException("Error issuing certificate with role '" + roleName + "' of pki '" + pkiName + "'. Status code: " + e.getStatusCode(), e);
+        }
+    }
+
     public void deleteIntermediateRole(String pkiName, String roleName){
         try {
             var pkiNameFull = "pki_int_%s".formatted(pkiName);

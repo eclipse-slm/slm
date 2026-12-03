@@ -1,10 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
 import tools.jackson.core.JacksonException;
-import org.eclipse.slm.common.consul.client.ConsulClient;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
-import org.eclipse.slm.common.consul.model.catalog.Node;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.parent.service.controller.SystemVariableHandler;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.common.model.MatchingResourceDTO;
@@ -35,7 +31,6 @@ import org.springframework.web.server.ResponseStatusException;
 import javax.net.ssl.SSLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -56,30 +51,24 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
 
     private final SystemVariableHandler systemVariableHandler;
 
-    private final ConsulClientFactory consulClientFactory;
-    private final ConsulClient consulAdminClient;
-
     public ServiceOfferingOrderHandler(ServiceOfferingHandler serviceOfferingHandler,
                                        ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                        ServiceDeploymentHandler serviceDeploymentHandler,
                                        ResourceManagementClientFactory resourceManagementClientFactory,
                                        ServiceOfferingVersionRequirementsHandler serviceOfferingVersionRequirementsHandler,
-                                       SystemVariableHandler systemVariableHandler,
-                                       ConsulClientFactory consulClientFactory) {
+                                       SystemVariableHandler systemVariableHandler) {
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceDeploymentHandler = serviceDeploymentHandler;
         this.resourceManagementClientFactory = resourceManagementClientFactory;
         this.serviceOfferingVersionRequirementsHandler = serviceOfferingVersionRequirementsHandler;
         this.systemVariableHandler = systemVariableHandler;
-        this.consulClientFactory = consulClientFactory;
-        this.consulAdminClient = consulClientFactory.createAdminClient();
     }
 
     public void orderServiceOfferingById(UUID serviceOfferingId, UUID serviceOfferingVersionId,
                                          ServiceOrder serviceOrder,
                                          JwtAuthenticationToken jwtAuthenticationToken)
-            throws SSLException, JacksonException, ServiceOptionNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException, ConsulLoginFailedException {
+            throws SSLException, JacksonException, ServiceOptionNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceOfferingId);
         var serviceOfferingVersion = this.serviceOfferingVersionHandler
                 .getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
@@ -134,7 +123,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                                                 .capabilityServiceId(serviceOrder.getDeploymentCapabilityServiceId())
                                                 .build();
                                         var serviceHosters = resourceManagementClient.providers().getServiceHosters(serviceHosterFilter);
-                                        var resourceIp = this.getResourceIpOfServiceHoster(serviceHosters.get(0).getCapabilityService());
+                                        var resourceIp = this.getResourceIpOfServiceHoster(serviceHosters.get(0).getCapabilityService(), accessToken);
                                         optionalServiceOptionValue.get().setValue(resourceIp);
                                     }
                                 }
@@ -213,17 +202,11 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         return resourceId;
     }
 
-    private String getResourceIpOfServiceHoster(CapabilityService capabilityService) throws ConsulLoginFailedException {
+    private String getResourceIpOfServiceHoster(CapabilityService capabilityService, String accessToken) {
         var resourceId = this.getResourceIdOfServiceHoster(capabilityService);
-        Optional<Node> optionalNode = consulAdminClient.nodes().getNodeById( resourceId);
-
-        String resourceIp = "N/A";
-        if (optionalNode.isPresent()) {
-            resourceIp = optionalNode.get().getAddress();
-
-        }
-
-        return resourceIp;
+        var client = resourceManagementClientFactory.createWithBearerTokenAuth(accessToken);
+        var resource = client.resources().getResource(resourceId).getBody();
+        return (resource != null && resource.getIp() != null) ? resource.getIp() : "N/A";
     }
 }
 

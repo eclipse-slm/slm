@@ -12,8 +12,8 @@ ENV RESOURCEMANAGEMENT_URL="http://resource-management:9010" \
     KEYCLOAK_USERNAME="fabos" \
     KEYCLOAK_PASSWORD="password"
 
-RUN apt update && \
-    apt install -y curl jq
+# curl is part of the base image; jq is copied from its official static image so that no apt mirror is needed
+COPY --from=ghcr.io/jqlang/jq:1.7.1 /jq /usr/local/bin/jq
 
 COPY target/*-exec.jar /app/app.jar
 # common.sh is copied from common/common.parent/common.parent.service/src/docker/common.sh to target/copied-sources via maven resources plugin

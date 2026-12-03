@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.Operation;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotCreatedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
@@ -30,7 +30,7 @@ public interface CapabilitiesRestApi {
     @Operation(summary = "Add capability")
     ResponseEntity<Void> createCapability(
             @RequestBody CapabilityDTOApi capabilityDTOApi
-    ) throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JsonProcessingException;
+    ) throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JacksonException;
 
     @RequestMapping(value = "/capabilities/import-from-git", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Import capability definition from git repository")

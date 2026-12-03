@@ -1,0 +1,7 @@
+---
+# slm-dc-docker-portainer + role docker
+collections:
+  - name: community.docker
+  - name: community.windows
+  - name: ansible.windows
+  - name: ansible.posix

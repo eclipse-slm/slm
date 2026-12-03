@@ -9,9 +9,10 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
         "org.eclipse.slm.notification_service",
         "org.eclipse.slm.notification_service.communication.websocket",
         "org.eclipse.slm.common.parent.service",
-        "org.eclipse.slm.awx.client",
+        "org.eclipse.slm.common.parent.client",
+        "org.eclipse.slm.resource_management.service.client",
+        "org.eclipse.slm.common.consul",
         "org.eclipse.slm.common.keycloak",
-        "org.eclipse.slm.common.consul.client",
     }
 )
 @EntityScan(basePackages = { "org.eclipse.slm.notification_service.model" })

@@ -2,8 +2,6 @@ package org.eclipse.slm.resource_management.features.capabilities.clusters;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-import org.eclipse.slm.common.consul.model.catalog.Service;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
@@ -23,7 +21,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 
-import javax.net.ssl.SSLException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -73,8 +70,7 @@ public class ClustersRestController {
 
     @RequestMapping(value = "", method = RequestMethod.POST)
     @Operation(summary = "Create a cluster")
-    public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest)
-            throws SSLException, ConsulLoginFailedException {
+    public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
 
         Optional<Capability> clusterCapability = capabilityJpaRepository.findById(clusterCreateRequest.getClusterTypeId());
@@ -101,37 +97,35 @@ public class ClustersRestController {
     @RequestMapping(value = "/{clusterUuid}", method = RequestMethod.DELETE)
     @Operation(summary = "Delete cluster resource")
     public void deleteClusterResource(
-            @PathVariable(name = "clusterUuid") UUID consulServiceUuid
-    ) throws SSLException, ConsulLoginFailedException {
+            @PathVariable(name = "clusterUuid") UUID clusterServiceId
+    ) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         clusterHandler.delete(
                 jwtAuthenticationToken,
-                consulServiceUuid
+                clusterServiceId
         );
     }
 
-    //TODO: Use ClusterUUID instead
-    @RequestMapping(value = "/{clusterName}/members", method = RequestMethod.GET)
+    @RequestMapping(value = "/{clusterServiceId}/members", method = RequestMethod.GET)
     @Operation(summary = "Get members of cluster")
-    public List<Service> getClusterMembers(
-            @PathVariable(name = "clusterName") String clusterName
-    ) throws ConsulLoginFailedException {
+    public List<UUID> getClusterMembers(
+            @PathVariable(name = "clusterServiceId") UUID clusterServiceId
+    ) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        var clusterNodes = this.clusterHandler.getClusterMembers( clusterName);
 
-        return clusterNodes;
+        return this.clusterHandler.getClusterMembers(clusterServiceId);
     }
 
     @RequestMapping(value = "/{clusterUuid}/members", method = RequestMethod.POST)
     @Operation(summary = "Add new Member to cluster")
     public void addClusterMember(
-            @PathVariable(name = "clusterUuid") UUID consulServiceUuid,
+            @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "resourceId") UUID resourceId
-    ) throws SSLException, ConsulLoginFailedException, ResourceNotFoundException {
+    ) throws ResourceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         clusterHandler.scaleUp(
                 jwtAuthenticationToken,
-                consulServiceUuid,
+                clusterServiceId,
                 resourceId
         );
     }
@@ -140,13 +134,13 @@ public class ClustersRestController {
     @RequestMapping(value = "/{clusterUuid}/members", method = RequestMethod.DELETE)
     @Operation(summary = "Remove member of cluster")
     public void removeClusterMember(
-            @PathVariable(name = "clusterUuid") UUID consulServiceUuid,
+            @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "resourceId") UUID resourceId
-    ) throws SSLException, ConsulLoginFailedException, ResourceNotFoundException {
+    ) throws ResourceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         clusterHandler.scaleDown(
                 jwtAuthenticationToken,
-                consulServiceUuid,
+                clusterServiceId,
                 resourceId
         );
     }

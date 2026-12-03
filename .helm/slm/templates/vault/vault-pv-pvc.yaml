@@ -11,7 +11,6 @@ spec:
     path: /data/slm/vault-data
 
 ---
-
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -25,36 +24,6 @@ spec:
     path: /data/slm/vault-config-root
 
 ---
-
-
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: vault-config-awx-pv
-spec:
-  accessModes:
-    - ReadWriteOnce
-  capacity:
-    storage: 6Gi
-  hostPath:
-    path: /data/slm/vault-config-awx
-
----
-
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: vault-config-awx-jwt-authenticator-pv
-spec:
-  accessModes:
-    - ReadWriteOnce
-  capacity:
-    storage: 6Gi
-  hostPath:
-    path: /data/slm/vault-config-awx-jwt-authenticator
-
----
-
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -68,8 +37,6 @@ spec:
     path: /data/slm/vault-config-resource-management
 
 ---
-
-
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -83,7 +50,6 @@ spec:
     path: /data/slm/vault-config-service-management
 
 ---
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -99,8 +65,6 @@ spec:
   storageClassName: ""
 
 ---
-
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -116,40 +80,6 @@ spec:
   storageClassName: ""
 
 ---
-
-
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: vault-config-awx-pvc
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 6Gi
-  volumeName: vault-config-awx-pv
-
-  storageClassName: ""
-
----
-
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: vault-config-awx-jwt-authenticator-pvc
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 6Gi
-  volumeName: vault-config-awx-jwt-authenticator-pv
-
-  storageClassName: ""
-
----
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -165,7 +95,6 @@ spec:
   storageClassName: ""
 
 ---
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

@@ -1,0 +1,10 @@
+resource_id: 11111111-1111-1111-1111-111111111111
+ansible_connection: ssh
+ansible_host: 10.0.0.5
+ansible_port: 2222
+ansible_user: !unsafe ubuntu
+ansible_shell_type: sh
+ansible_python_interpreter: /usr/bin/python3
+ansible_become_method: sudo
+ansible_ssh_private_key_file: /runner/ssh/10.0.0.5.key
+ansible_ssh_common_args: -o StrictHostKeyChecking=no -o ServerAliveInterval=10
