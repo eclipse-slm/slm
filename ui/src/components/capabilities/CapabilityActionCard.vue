@@ -10,34 +10,35 @@ const emit = defineEmits<{
 }>();
 
 const repoRule = (v: string) => {
-  if (!v) return 'AWX repository is required';
+  if (!v) return 'Repository is required';
   return /^(https?:\/\/|git@)/.test(v) || 'Must start with http://, https:// or git@';
 };
 const requiredRule = (label: string) => (v: string) => !!v || `${label} is required`;
 
 const prefix = props.actionType;
-const { value: awxRepo, errorMessage: repoError } = useField<string>(`${prefix}.awxRepo`, repoRule, {
-  initialValue: props.modelValue.awxRepo,
+const { value: repo, errorMessage: repoError } = useField<string>(`${prefix}.repo`, repoRule, {
+  initialValue: props.modelValue.repo,
 });
-const { value: awxBranch, errorMessage: branchError } = useField<string>(
-  `${prefix}.awxBranch`, requiredRule('Branch'), { initialValue: props.modelValue.awxBranch });
+const { value: gitRef, errorMessage: branchError } = useField<string>(
+  `${prefix}.ref`, requiredRule('Branch'), { initialValue: props.modelValue.ref });
 const { value: playbook, errorMessage: playbookError } = useField<string>(
   `${prefix}.playbook`, requiredRule('Playbook'), { initialValue: props.modelValue.playbook });
 
 watch(() => props.modelValue, (val) => {
-  awxRepo.value = val.awxRepo;
-  awxBranch.value = val.awxBranch;
+  repo.value = val.repo;
+  gitRef.value = val.ref;
   playbook.value = val.playbook;
 });
 
-watch([awxRepo, awxBranch, playbook], () => {
+watch([repo, gitRef, playbook], () => {
   const m = props.modelValue;
-  if (m.awxRepo === awxRepo.value && m.awxBranch === awxBranch.value && m.playbook === playbook.value) {
+  if (m.repo === repo.value && m.ref === gitRef.value && m.playbook === playbook.value) {
     return;
   }
   emit('update:modelValue', {
-    awxRepo: awxRepo.value ?? '',
-    awxBranch: awxBranch.value ?? '',
+    ...m, // keep imported fields the card does not edit (image, connection types, ...)
+    repo: repo.value ?? '',
+    ref: gitRef.value ?? '',
     playbook: playbook.value ?? '',
   });
 });
@@ -47,8 +48,8 @@ watch([awxRepo, awxBranch, playbook], () => {
   <v-card variant="outlined" class="mt-4 mb-4">
     <v-card-text>
       <v-text-field
-        v-model="awxRepo"
-        label="AWX repository"
+        v-model="repo"
+        label="Repository"
         required
         class="mb-2"
         hide-details="auto"
@@ -56,7 +57,7 @@ watch([awxRepo, awxBranch, playbook], () => {
         @blur="emit('source-changed')"
       />
       <v-text-field
-        v-model="awxBranch"
+        v-model="gitRef"
         label="Branch"
         required
         class="mb-2"

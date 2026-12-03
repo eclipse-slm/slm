@@ -93,16 +93,6 @@ keycloak:
   tenants:
     config-path: keycloak/
 
-### AWX
-awx:
-  scheme: http
-  host: localhost
-  port: 8013
-  username: admin
-  password: password
-  polling-interval-in-s: 4
-  default-execution-environment: AWX-EE-SLM-1.5.0-SNAPSHOT
-
 ### Vault
 vault:
   scheme: http

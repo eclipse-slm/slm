@@ -16,11 +16,6 @@ notification-service:
   host: notification-service
   port: 9002
 
-### AWX
-awx:
-  host: awx
-  port: 8013
-
 ### Vault
 vault:
   host: vault

@@ -16,7 +16,7 @@
 //import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
 //import org.eclipse.slm.resource_management.features.capabilities.model.*;
 //import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-//import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+//import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 //import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
 //import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
 //import org.junit.jupiter.api.*;
@@ -125,21 +125,21 @@
 //                    DeploymentType.DOCKER_COMPOSE
 //            ));
 //
-//            // Set AWX Capability Actions
+//            // Set capability actions
 //            var repo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
 //            var branch = "1.0.0";
 //            multiHostCapabilityWithoutHealthCheck.getActions().put(ActionType.INSTALL,
-//                    new AwxAction(repo, branch, "install.yml"));
+//                    new AnsibleAction(repo, branch, "install.yml"));
 //            multiHostCapabilityWithoutHealthCheck.getActions().put(ActionType.UNINSTALL,
-//                    new AwxAction(repo, branch, "uninstall.yml"));
+//                    new AnsibleAction(repo, branch, "uninstall.yml"));
 //            multiHostCapabilityWithoutHealthCheck.getActions().put(ActionType.DEPLOY,
-//                    new AwxAction(repo, branch, "deploy.yml"));
+//                    new AnsibleAction(repo, branch, "deploy.yml"));
 //            multiHostCapabilityWithoutHealthCheck.getActions().put(ActionType.UNDEPLOY,
-//                    new AwxAction(repo, branch, "undeploy.yml"));
+//                    new AnsibleAction(repo, branch, "undeploy.yml"));
 //            multiHostCapabilityWithoutHealthCheck.getActions().put(ActionType.SCALE_UP,
-//                    new AwxAction(repo, branch, "scaleup.yml"));
+//                    new AnsibleAction(repo, branch, "scaleup.yml"));
 //            multiHostCapabilityWithoutHealthCheck.getActions().put(ActionType.SCALE_DOWN,
-//                    new AwxAction(repo, branch, "scaledown.yml"));
+//                    new AnsibleAction(repo, branch, "scaledown.yml"));
 //
 //            multiHostCapabilityWithoutHealthCheck.setClusterMemberTypes(Arrays.asList(
 //                    new ClusterMemberType("Manager", "docker_manager", 3, false),

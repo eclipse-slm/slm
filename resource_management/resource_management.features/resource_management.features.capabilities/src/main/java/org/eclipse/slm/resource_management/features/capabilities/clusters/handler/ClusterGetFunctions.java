@@ -1,8 +1,5 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.awx.client.observer.AwxJobExecutor;
-import org.eclipse.slm.awx.client.observer.AwxJobObserverInitializer;
-
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.consul.model.catalog.Service;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
@@ -27,22 +24,18 @@ public class ClusterGetFunctions extends AbstractClusterFunctions {
 
     public ClusterGetFunctions(
             NotificationMessageSender notificationMessageSender,
-            AwxJobExecutor awxJobExecutor,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
             ConsulClientFactory consulClientFactory,
             CapabilitiesConsulClient capabilitiesConsulClient,
             MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
-            AwxJobObserverInitializer awxJobObserverInitializer,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager) {
         super(
                 notificationMessageSender,
-                awxJobExecutor,
                 multiTenantKeycloakRegistration,
                 consulClientFactory,
                 capabilitiesConsulClient,
                 multiHostCapabilitiesConsulClient,
-                awxJobObserverInitializer,
                 vaultClientFactory,
                 remoteAccessManager);
     }

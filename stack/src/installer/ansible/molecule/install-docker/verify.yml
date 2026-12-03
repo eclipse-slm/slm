@@ -11,7 +11,7 @@
       - vault
       - consul
       - keycloak
-      - awx
+      - ansible-service
       - traefik
       - minio
       - aas-gui

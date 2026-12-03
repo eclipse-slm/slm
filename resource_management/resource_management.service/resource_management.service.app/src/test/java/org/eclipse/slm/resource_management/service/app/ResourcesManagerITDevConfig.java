@@ -7,7 +7,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.Action;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.keycloak.representations.AccessToken;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -63,40 +63,40 @@ public class ResourcesManagerITDevConfig {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         HashMap<ActionType, Action> capabilityActions = new HashMap();
         capabilityActions.put(
                 ActionType.INSTALL,
-                new AwxAction(
-                        "awxRepo",
-                        "awxBranch",
+                new AnsibleAction(
+                        "repo",
+                        "ref",
                         "playbook",
                         new HashSet<>(Arrays.asList(ConnectionType.ssh, ConnectionType.WinRM))
                 )
         );
         capabilityActions.put(
                 ActionType.UNINSTALL,
-                new AwxAction(
-                        "awxRepo",
-                        "awxBranch",
+                new AnsibleAction(
+                        "repo",
+                        "ref",
                         "playbook",
                         new HashSet<>(Arrays.asList(ConnectionType.ssh, ConnectionType.WinRM))
                 )
         );
         capabilityActions.put(
                 ActionType.DEPLOY,
-                new AwxAction(
-                        "awxRepo",
-                        "awxBranch",
+                new AnsibleAction(
+                        "repo",
+                        "ref",
                         "playbook",
                         new HashSet<>(Arrays.asList(ConnectionType.ssh, ConnectionType.WinRM, ConnectionType.tcp))
                 )
         );
         capabilityActions.put(
                 ActionType.UNDEPLOY,
-                new AwxAction(
-                        "awxRepo",
-                        "awxBranch",
+                new AnsibleAction(
+                        "repo",
+                        "ref",
                         "playbook",
                         new HashSet<>(Arrays.asList(ConnectionType.ssh, ConnectionType.WinRM, ConnectionType.tcp))
                 )

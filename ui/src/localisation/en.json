@@ -63,6 +63,93 @@
         },
         "profilers":{
           "title": "Profilers"
+        },
+        "ansible-service":{
+          "title": "Ansible Service",
+          "tabs": {
+            "jobs": "Jobs",
+            "operations": "Operations",
+            "images": "Execution environments"
+          },
+          "jobs": {
+            "filter": {
+              "status": "Status",
+              "resourceId": "Resource ID",
+              "resourceIdInvalid": "Not a valid UUID",
+              "user": "User",
+              "since": "Created",
+              "since1h": "Last hour",
+              "since24h": "Last 24 hours",
+              "since7d": "Last 7 days",
+              "since30d": "Last 30 days",
+              "sinceAll": "All time"
+            },
+            "column": {
+              "status": "Status",
+              "owner": "Owner",
+              "service": "Service / capability",
+              "playbook": "Repository / playbook",
+              "image": "Image",
+              "createdAt": "Created",
+              "duration": "Duration",
+              "errorCode": "Error",
+              "actions": "Actions"
+            },
+            "cancel": "Cancel",
+            "cancelFailed": "Job {id} could not be canceled",
+            "empty": "No jobs match the filter"
+          },
+          "operations": {
+            "counters": "Jobs by status",
+            "running": "Running",
+            "queued": "Queued",
+            "failed24h": "Failed in the last 24 hours",
+            "config": {
+              "title": "Configuration",
+              "playbookContract": "Playbook contract",
+              "defaultImage": "Default image",
+              "allowedImagePrefixes": "Allowed image prefixes",
+              "parallelism": "Parallel jobs",
+              "maxQueued": "Max. queued jobs",
+              "defaultTimeoutMinutes": "Default timeout (minutes)",
+              "maxTimeoutMinutes": "Max. timeout (minutes)",
+              "maxCpus": "Max. CPUs per job",
+              "maxMemoryMb": "Max. memory per job (MB)"
+            },
+            "links": {
+              "title": "API documentation",
+              "swagger": "Swagger UI",
+              "openapi": "OpenAPI documentation"
+            }
+          },
+          "images": {
+            "column": {
+              "image": "Image",
+              "present": "Available",
+              "usedByJobs": "Used by",
+              "lastUsedAt": "Last used",
+              "pulling": "Pull state",
+              "lastPullError": "Last pull error",
+              "actions": "Actions"
+            },
+            "default": "Default",
+            "present": "Present",
+            "missing": "Not present",
+            "usedByJobs": "{count} jobs",
+            "pulling": "Pulling",
+            "pullFailed": "Failed",
+            "pull": "Pull image",
+            "empty": "No images known",
+            "notice": {
+              "pull-started": "Pull of {image} started",
+              "pull-success": "Image {image} pulled successfully",
+              "pull-failed": "Pull of {image} failed: {detail}",
+              "pull-conflict": "A pull of {image} is already running",
+              "pull-not-allowed": "Image {image} is not allowed by the service configuration",
+              "pull-unavailable": "The Docker engine is not available",
+              "pull-error": "Pull of {image} could not be started"
+            }
+          }
         }
       }
     }

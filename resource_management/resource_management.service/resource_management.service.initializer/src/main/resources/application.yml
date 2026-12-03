@@ -32,6 +32,16 @@ resource-management:
   init-directories: init/
   api-key: your-resource-management-api-key
 
+### Capabilities init
+slm:
+  capabilities:
+    init:
+      # Failed entries of capabilities.json are retried with this interval until all succeeded
+      retry-interval: 10m
+      # Rewrites repository URLs of references, e.g. for a git mirror in air-gapped installations:
+      # <prefix>=<replacement>, comma separated, e.g. https://github.com/eclipse-slm/=https://git.internal/mirror/
+      repository-url-rewrites: ""
+
 ### Consul
 consul:
   scheme: http

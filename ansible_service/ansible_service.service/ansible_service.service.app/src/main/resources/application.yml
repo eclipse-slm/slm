@@ -1,0 +1,223 @@
+### Application
+application:
+  name: "^project.artifactId^"
+  version: "^project.version^"
+  timestamp: "^timestamp^"
+
+### Deployment
+deployment:
+  scheme: "https"
+  hostname: "localhost"
+  port: 443
+  path: "/ansible-service"
+  url: ${deployment.scheme}://${deployment.hostname}:${deployment.port}${deployment.path}
+
+### Server / API
+server:
+  port: 9030
+  error:
+    # Unhandled errors must not expose exception messages (may contain tokens). ProblemDetail responses of the
+    # controllers set their own "detail" and are unaffected.
+    include-message: never
+  servlet:
+    context-path: ${deployment.path}
+  forward-headers-strategy: framework
+
+open-api:
+  title: Ansible Service
+  description: REST API of the Ansible Service
+  version: "^project.version^"
+  contact:
+    name: Fraunhofer IPA
+    url: https://www.ipa.fraunhofer.de
+    email: matthias.schneider@ipa.fraunhofer.de
+
+springdoc:
+  swagger-ui:
+    disable-swagger-default-url: true
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+### Database
+database:
+  host: localhost
+  port: 3306
+  schema: ansible_service
+  username: ansible_service
+  password: password
+
+### Spring
+spring:
+  application:
+    name: ansible-service
+  # Disable spring.config by comment when using "dev" profile, otherwise the application will fail to start because of missing consul configuration
+  config:
+    import: "consul:"
+  cloud:
+    consul:
+      host: ${consul.host}
+      port: ${consul.port}
+      discovery:
+        enabled: true
+        hostname: ${consul.service.address}
+        port: ${consul.service.port}
+        acl-token: ${consul.acl-token}
+        register-health-check: true
+        healthCheckPath: ${deployment.path}/actuator/health
+        tags:
+          - slm
+          - backend
+          - ${spring.application.name}
+          - exposed
+        service-name: ${spring.application.name}
+        instance-id: ${consul.service.name}
+        metadata:
+          version: ${application.version}
+          contextPath: ${deployment.path}
+      config:
+        enabled: true
+        fail-fast: true
+        profileSeparator: '::'
+        format: YAML
+        acl-token: ${consul.acl-token}
+  jpa:
+    # No open-in-view: SSE log streams (GET /jobs/{id}/logs/stream) stay open for hours and would each hold a pooled
+    # database connection for their whole lifetime. The entities have no lazy associations.
+    open-in-view: false
+    properties:
+      hibernate:
+        type:
+          preferred_uuid_jdbc_type: CHAR
+    hibernate:
+      ddl-auto: update
+  datasource:
+    url: jdbc:mariadb://${database.host}:${database.port}/${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC
+    username: ${database.username}
+    password: ${database.password}
+  rabbitmq:
+    host: "localhost"
+    port: 5672
+    username: "myuser"
+    password: "secret"
+
+management:
+  endpoints:
+    web.exposure.include: health,info
+  info:
+    git.enabled: false
+
+### Logging
+# AbstractApiClient builds its Feign clients with Logger.Level.FULL: on DEBUG these loggers would write the
+# Authorization / X-Slm-Service-Authorization headers (user and service-account tokens) and the request/response
+# bodies (execution targets, job requests) to the log. Never set them to DEBUG (token leak).
+logging:
+  level:
+    org.eclipse.slm.ansible_service.service.app.targets: INFO
+    org.eclipse.slm.ansible_service.service.client: INFO
+
+### Security (common WebSecurityConfig)
+security:
+  auth-white-list: ""
+  origins: "*"
+
+### Consul (config and discovery only)
+consul:
+  service:
+    name: ansible-service
+    address: host.docker.internal
+    port: ${server.port}
+  scheme: http
+  host: consul
+  port: 8500
+  url: ${consul.scheme}://${consul.host}:${consul.port}
+  datacenter: fabos
+  acl-token: your-consul-acl-token
+
+### Keycloak
+keycloak:
+  tenants:
+    config-path: consul:keycloak
+
+### Vault
+vault:
+  scheme: http
+  host: localhost
+  port: 8200
+  url: ${vault.scheme}://${vault.host}:${vault.port}
+  authentication: APPROLE
+  app-role:
+    role-id: ansible-service
+    secret-id: your-secret-id
+
+### Ansible Service
+ansible-service:
+  jobs:
+    parallelism: 10
+    default-timeout-minutes: 20
+    # Used when an action names no image: the bare base EE (ansible-core + runner, no collections or roles).
+    # Capabilities that need more select their own image ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>,
+    # built in their repositories (ansible_service/ee/README.md); jobs install nothing at start.
+    default-image: "ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}"
+    default-cpus: 1.0
+    default-memory-mb: 1024
+    container-uid: 1000
+    container-gid: 0
+    repo-cache-dir: "/var/lib/ansible-service/repos"
+    max-timeout-minutes: 240
+    max-cpus: 4.0
+    max-memory-mb: 8192
+    max-queued: 100
+    # Maximum number of target resources of a job (e.g. cluster members for create/scale/delete)
+    max-resources: 50
+    # Job contexts (resource management, Vault) resolved concurrently at job creation; more submissions get 503
+    max-concurrent-resolutions: 16
+    # Deadline of resolving a job's context at job creation (503 afterwards); callers' read timeouts must exceed it
+    resolve-timeout-seconds: 30
+    # Maximum duration of an SSE log stream (GET /jobs/{id}/logs/stream)
+    log-stream-timeout: PT6H
+    # Exact repositories or namespace prefixes ending with "/". Empty = only default-image allowed.
+    allowed-image-prefixes:
+      - "ghcr.io/eclipse-slm/"
+  docker:
+    # Docker access goes through a socket proxy (e.g. tecnativa/docker-socket-proxy) with
+    # CONTAINERS=1, IMAGES=1, POST=1 (needed for create/start/stop/wait/archive/delete/pull) and
+    # long or disabled client/server timeouts: log streams and container waits stay open for the
+    # whole job duration (see DockerJobContainerLauncher). Configured in the stack (plan 3).
+    host: "tcp://docker-socket-proxy:2375"
+    job-network: "slm-jobs"
+  # Public, non-secret platform description handed to playbooks as slm.platform (self-description). All optional,
+  # blank entries are omitted.
+  platform:
+    hostname: "${SLM_HOSTNAME:}"
+    keycloak-url: "${ANSIBLE_SERVICE_PLATFORM_KEYCLOAK_URL:}"
+    resource-management-url: "${ANSIBLE_SERVICE_PLATFORM_RESOURCE_MANAGEMENT_URL:}"
+    service-management-url: "${ANSIBLE_SERVICE_PLATFORM_SERVICE_MANAGEMENT_URL:}"
+  security:
+    # Only these (issuer, client) pairs may create jobs (header X-Slm-Service-Authorization). Per tenant: list its
+    # issuer (realm URL) in allowed-issuers; every issuer allows every client id of allowed-client-ids (default:
+    # resource_management, service_management). Explicit pairs can be added with allowed-callers[].issuer/client-id.
+    allowed-issuers:
+      - "https://${SLM_HOSTNAME:localhost}/auth/realms/fabos"
+    allowed-client-ids:
+      - resource_management
+      - service_management
+    # Service accounts allowed to run system jobs (Vault admin access!). Keep minimal: empty by default. Add the
+    # resource_management client (issuer + client-id) only when a real system-job use exists.
+    system-callers: []
+    admin-role: slm-admin
+    # Keycloak clients resource_management/service_management need an audience mapper adding this value.
+    audience: ansible-service
+    # Vault KV engines that secretRefs/repoCredentialRef of system jobs may address. System jobs read Vault with
+    # the admin client: empty = no caller-supplied refs allowed for system jobs (fail closed). Never list "credentials".
+    system-job-secret-engines: []
+    # Vault KV engines whose refs (secretRefs/repoCredentialRef, only sent by allowed callers) of user jobs are read with
+    # the admin client, because users have no Vault policy for them: the registry credentials of service repositories.
+    # The ansible-service Vault policy must allow reading them. Never list "credentials".
+    caller-secret-engines:
+      - service-repositories
+    # Vault locations (<engine> or <engine>/<prefix>) a job's secretOutputPath must lie under. The playbook's
+    # slm_secret_outputs are written there. Empty = secret output channel disabled. Never list "credentials".
+    secret-output-prefixes:
+      - resources
+  outbox:
+    interval-ms: 1000

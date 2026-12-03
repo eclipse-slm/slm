@@ -5,7 +5,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.*;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 
 import java.util.*;
@@ -22,12 +22,12 @@ public class SingleHostCapabilitiesVaultClientTestData {
             CapabilityType.SETUP,
             CapabilityType.DEPLOY
     );
-    public static final AwxAction awxCapabilityAction = new AwxAction("repo", "branch", "playbook");
+    public static final AnsibleAction capabilityAction = new AnsibleAction("repo", "branch", "playbook");
     public static final Map<ActionType, Action> actions = Map.of(
-            ActionType.INSTALL, awxCapabilityAction,
-            ActionType.UNINSTALL, awxCapabilityAction,
-            ActionType.DEPLOY, awxCapabilityAction,
-            ActionType.UNDEPLOY, awxCapabilityAction
+            ActionType.INSTALL, capabilityAction,
+            ActionType.UNINSTALL, capabilityAction,
+            ActionType.DEPLOY, capabilityAction,
+            ActionType.UNDEPLOY, capabilityAction
     );
 
     public static final List<ActionConfigParameter> capabilityConfigParameters = Arrays.asList(

@@ -238,6 +238,7 @@ The package does **not** ship the generated API clients. The consumer must gener
 <apiClientsDir>/platform-management/client/index.ts
 <apiClientsDir>/service-management/client/index.ts
 <apiClientsDir>/notification-service/client/index.ts
+<apiClientsDir>/ansible-service/client/index.ts
 ```
 
 `ui/pom.xml` in this repository is the reference configuration (generator, input specs and output directories). If a

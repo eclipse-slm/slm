@@ -177,7 +177,7 @@ public class MultiHostCapabilitiesConsulClient {
         List<MultiHostCapabilityService> services = getMultiHostCapabilitiesServicesOfUser();
 
         return services.stream()
-                .filter(service -> service.getId().equals(consulServiceUuid))
+                .filter(service -> service.getServiceId().equals(consulServiceUuid))
                 .findFirst();
     }
 

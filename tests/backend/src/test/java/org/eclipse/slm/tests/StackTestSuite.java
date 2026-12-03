@@ -10,7 +10,6 @@ import org.junit.platform.suite.api.SuiteDisplayName;
 @SelectClasses({
         DockerStackTests.class,
         KeycloakTests.class,
-        AWXTests.class,
         ConsulTests.class,
         VaultTests.class,
         NotificationServiceTests.class,

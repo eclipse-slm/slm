@@ -1,0 +1,30 @@
+{
+  "capabilityServiceId": null,
+  "serviceMeta": {
+    "port": "8080"
+  },
+  "capabilitySecrets": null,
+  "hosts": [
+    {
+      "name": "10.0.0.5",
+      "resourceId": "6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a01",
+      "groups": ["ssh", "docker"],
+      "connectionType": "ssh",
+      "port": 22,
+      "username": "ubuntu",
+      "credentialId": "0b8e2f54-3a21-4c55-8a1e-5d7d1b2c9f10",
+      "local": false
+    },
+    {
+      "name": "localhost",
+      "resourceId": null,
+      "groups": [],
+      "connectionType": "local",
+      "port": null,
+      "username": null,
+      "credentialId": null,
+      "local": true,
+      "futureField": "ignored"
+    }
+  ]
+}

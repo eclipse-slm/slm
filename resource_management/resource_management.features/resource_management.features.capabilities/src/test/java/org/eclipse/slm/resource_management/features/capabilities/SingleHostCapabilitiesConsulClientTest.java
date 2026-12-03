@@ -143,6 +143,33 @@ public class SingleHostCapabilitiesConsulClientTest {
 
     @Nested
     @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @Order(25)
+    class MergeCapabilityServiceMeta {
+        @Test
+        @Order(10)
+        void shouldMergeMetaAndKeepReservedKeys() {
+            // Arrange
+            var nodeId = SingleHostCapabilitiesConsulClientTestData.testResource1.getId();
+            var capabilityId = SingleHostCapabilitiesConsulClientTestData.testSingleHostDeploymentCapability.getId();
+            var before = singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capabilityId, nodeId);
+            // Act
+            singleHostCapabilitiesConsulClient.mergeCapabilityServiceMeta(nodeId, capabilityId,
+                    Map.of("url", "http://host:9000", CapabilityService.META_KEY_STATUS, "UNKNOWN"));
+            singleHostCapabilitiesConsulClient.mergeCapabilityServiceMeta(nodeId, capabilityId,
+                    Map.of("version", "1.2"));
+            // Assert
+            var after = singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capabilityId, nodeId);
+            assertThat(after.getCustomMeta())
+                    .containsEntry("url", "http://host:9000")
+                    .containsEntry("version", "1.2");
+            assertThat(after.getStatus()).isEqualTo(before.getStatus());
+            assertThat(after.getServiceId()).isEqualTo(before.getServiceId());
+            assertThat(after.getMeta()).containsEntry(CapabilityService.META_KEY_CAPABILITY_ID, capabilityId.toString());
+        }
+    }
+
+    @Nested
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
     @Order(30)
     class GetSingleHostCapabilityServicesOfResource {
         @Test
@@ -198,6 +225,39 @@ public class SingleHostCapabilitiesConsulClientTest {
             assertThat(userRole.getPolicies())
                     .extracting(PolicyLink::getName)
                     .doesNotContain(capabilityServicePolicyName);
+        }
+    }
+
+    @Nested
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    @Order(55)
+    class NodeExporterOfTheNode {
+        @Test
+        @Order(10)
+        void shouldNotMistakeTheNodeExporterForTheCapabilityService() throws ResourceNotFoundException {
+            // Arrange | node_exporter registered by an earlier version, carrying the meta key capabilityId
+            var nodeId = SingleHostCapabilitiesConsulClientTestData.testResource2.getId();
+            var capability = SingleHostCapabilitiesConsulClientTestData.testSingleHostDeploymentCapability;
+            var added = singleHostCapabilitiesConsulClient.addSingleHostCapabilityToNode(capability, nodeId,
+                    CapabilityServiceStatus.INSTALL, false, new HashMap<>(), TEST_GROUP_ID);
+            adminConsulClient.services().registerService(nodeId,
+                    org.eclipse.slm.common.consul.model.catalog.CatalogRegistration.Service.builder("node_exporter")
+                            .id(UUID.randomUUID().toString())
+                            .port(9100)
+                            .meta(Map.of("capabilityId", capability.getId().toString()))
+                            .build());
+            try {
+                // Act / Assert | lookup
+                var found = singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), nodeId);
+                assertThat(found.getServiceId()).isEqualTo(added.getServiceId());
+                // Act / Assert | removal leaves the node_exporter alone
+                singleHostCapabilitiesConsulClient.removeSingleHostCapabilityFromNode(capability, nodeId);
+                assertThat(adminConsulClient.services().getNodeServicesByNodeId(nodeId))
+                        .extracting(ns -> ns.getServiceName())
+                        .containsExactly("node_exporter");
+            } finally {
+                adminConsulClient.services().removeServiceByName(nodeId, "node_exporter");
+            }
         }
     }
 

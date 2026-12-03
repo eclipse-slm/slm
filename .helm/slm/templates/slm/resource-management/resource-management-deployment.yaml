@@ -42,16 +42,8 @@ spec:
               value: "notification-service"
             - name: NOTIFICATION_SERVICE_PORT
               value: "{{.Values.notification_service.port}}"
-            - name: AWX_HOST
-              value: "awx-web"
-            - name: AWX_PORT
-              value: "{{.Values.awx.port_http}}"
-            - name: AWX_POLLING_INTERVAL_IN_S
-              value: "80"
 
           volumeMounts:
-            - mountPath: /app/awx
-              name: awx-config-resource-management-pv
             - mountPath: /app/consul
               name: consul-token
             - mountPath: /app/keycloak
@@ -70,9 +62,6 @@ spec:
             timeoutSeconds: 10
 
       volumes:
-        - name: awx-config-resource-management-pv
-          persistentVolumeClaim:
-            claimName: awx-config-resource-management-pvc
         - name: consul-token
           secret:
             secretName: consul-secret

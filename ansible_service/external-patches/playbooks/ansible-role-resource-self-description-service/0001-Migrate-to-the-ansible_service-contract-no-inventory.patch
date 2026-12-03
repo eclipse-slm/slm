@@ -1,0 +1,539 @@
+From 8aeacf760bbb510d91f10295899147f365156d10 Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:23:49 +0000
+Subject: [PATCH] Migrate to the ansible_service contract: no inventory_helper,
+ slm/slm_secrets extra vars, group based hosts, set_stats results,
+ dependencies baked into the capability image
+
+---
+ README.md                                     | 13 +++
+ capability.json                               | 88 ++++---------------
+ collections/requirements.yml                  |  5 ++
+ install.yml                                   | 51 ++++++-----
+ requirements.yml                              | 10 ---
+ roles/requirements.yml                        |  7 +-
+ roles/setup/defaults/main.yml                 |  1 +
+ .../tasks/certificate/install_certificate.yml | 53 +++++++++++
+ roles/setup/tasks/helper/get_slm_services.yml | 36 --------
+ roles/setup/tasks/install.yml                 | 17 +---
+ roles/setup/tasks/vault/add_certificate.yml   | 42 ---------
+ roles/setup/tasks/vault/get_and_trust_ca.yml  | 38 --------
+ uninstall.yml                                 | 16 +---
+ 13 files changed, 126 insertions(+), 251 deletions(-)
+ create mode 100644 collections/requirements.yml
+ delete mode 100644 requirements.yml
+ create mode 100644 roles/setup/tasks/certificate/install_certificate.yml
+ delete mode 100644 roles/setup/tasks/helper/get_slm_services.yml
+ delete mode 100644 roles/setup/tasks/vault/add_certificate.yml
+ delete mode 100644 roles/setup/tasks/vault/get_and_trust_ca.yml
+
+diff --git a/README.md b/README.md
+index 4574143..133aa40 100644
+--- a/README.md
++++ b/README.md
+@@ -1,2 +1,15 @@
+ # slm-role-resource-self-description-service
+ Ansible role for setting up resource-self-description-service on target host
++
++
++## SLM ansible_service contract
++
++The playbooks follow the contract of the SLM `ansible_service` (see `docs/development/playbook-migration.md` in the SLM
++repository): they target the inventory group `ssh`, take the platform information from `slm.platform`, the resource
++certificate and private key from `slm_secrets.params.resource_certificate` / `resource_private_key` (issued by Resource
++Management, `issueResourceCertificate`) and install nothing at job start (image
++`ghcr.io/eclipse-slm/ansible-ee-resource-self-description-service`). The root of the certificate chain (last certificate)
++is trusted in the system and Java store. No access to Consul or Vault.
++
++Optional variables: `aas_registry_url`, `submodel_registry_url` (default `https://<slm.platform.hostname>/aas/shell-registry`
++and `/aas/submodel-registry`), `keycloak_url` (default `slm.platform.keycloakUrl`), `slm_ip` (adds `slm_ip slm_hostname` to `/etc/hosts`).
+diff --git a/capability.json b/capability.json
+index 681fb39..41f8d2e 100644
+--- a/capability.json
++++ b/capability.json
+@@ -1,5 +1,4 @@
+ {
+-  "id": "a19bb5e8-90e7-4570-9e60-69fc02abc810",
+   "capabilityClass": "BaseConfigurationCapability",
+   "name": "Self Description Service",
+   "logo": "mdi-deployed-cube",
+@@ -9,81 +8,30 @@
+   "connection": "tcp",
+   "actions": {
+     "UNINSTALL": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "UNINSTALL",
+-      "awxRepo": "https://github.com/Ilgmi/ansible-role-resource-self-description-service",
+-      "awxBranch": "0.0.1-SNAPSHOT",
++      "repo": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-resource-self-description-service:${slm.version}",
+       "playbook": "uninstall.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     },
+     "INSTALL": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "INSTALL",
+-      "awxRepo": "https://github.com/Ilgmi/ansible-role-resource-self-description-service",
+-      "awxBranch": "0.0.1-SNAPSHOT",
++      "repo": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-resource-self-description-service:${slm.version}",
+       "playbook": "install.yml",
+-      "connectionTypes": ["ssh"],
+-      "configParameters": [
+-        {
+-          "name": "slm_host_name",
+-          "prettyName": "SLM Host",
+-          "description": "",
+-          "valueType": "STRING",
+-          "requiredType": "SKIP",
+-          "secret": false
+-        },
+-        {
+-          "name": "slm_host_ip",
+-          "prettyName": "SLM Host IP",
+-          "description": "",
+-          "valueType": "STRING",
+-          "requiredType": "SKIP",
+-          "secret": false
+-        },
+-        {
+-          "name": "consul",
+-          "prettyName": "Consul IP",
+-          "description": "",
+-          "valueType": "STRING",
+-          "requiredType": "SKIP",
+-          "secret": false
+-        },
+-        {
+-          "name": "aas_registry",
+-          "prettyName": "AAS Registry IP",
+-          "description": "",
+-          "valueType": "STRING",
+-          "requiredType": "SKIP",
+-          "secret": false
+-        },
+-        {
+-          "name": "aas_repository",
+-          "prettyName": "AAS Repository IP",
+-          "description": "",
+-          "valueType": "STRING",
+-          "requiredType": "SKIP",
+-          "secret": false
+-        },
+-        {
+-          "name": "submodel_registry",
+-          "prettyName": "AAS Submodel Registry IP",
+-          "description": "",
+-          "valueType": "STRING",
+-          "requiredType": "SKIP",
+-          "secret": false
+-        },
+-        {
+-          "name": "submodel_repository",
+-          "prettyName": "Own Submodel Repository IP",
+-          "description": "",
+-          "valueType": "STRING",
+-          "requiredType": "SKIP",
+-          "secret": false
+-        }
+-      ]
++      "connectionTypes": [
++        "ssh"
++      ],
++      "issueResourceCertificate": true,
++      "configParameters": []
+     }
+   },
+-  "supportedDeploymentTypes": [
+-  ],
++  "supportedDeploymentTypes": [],
+   "clusterMemberTypes": []
+-}
+\ No newline at end of file
++}
+diff --git a/collections/requirements.yml b/collections/requirements.yml
+new file mode 100644
+index 0000000..46d85a6
+--- /dev/null
++++ b/collections/requirements.yml
+@@ -0,0 +1,5 @@
++---
++# Source of truth for the image ghcr.io/eclipse-slm/ansible-ee-resource-self-description-service
++# (SLM: ansible_service/ee/capabilities/resource-self-description-service). Nothing is installed at job start.
++collections:
++  - name: community.general
+diff --git a/install.yml b/install.yml
+index 302fac6..850e079 100644
+--- a/install.yml
++++ b/install.yml
+@@ -1,30 +1,35 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
++# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
++#   slm.resource_ids                       resources of the job (this job: exactly one)
++#   slm.platform.{hostname,keycloakUrl}    public platform information
++#   slm_secrets.params.resource_certificate / resource_private_key   PEM, issued by Resource Management
++#                                          (action option issueResourceCertificate)
++#   optional vars: aas_registry_url, submodel_registry_url, keycloak_url, slm_hostname, slm_ip
++- name: Install Resource Self-Description Service
++  hosts: ssh
++  gather_facts: true
++  become: true
+   tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
++    - name: "Check required variables"
++      ansible.builtin.assert:
++        that:
++          - slm.resource_ids is defined and slm.resource_ids | length == 1
++          - slm.platform.hostname is defined or (aas_registry_url is defined and submodel_registry_url is defined and slm_hostname is defined)
++          - slm.platform.keycloakUrl is defined or keycloak_url is defined
++          - slm_secrets.params.resource_certificate is defined
++          - slm_secrets.params.resource_private_key is defined
++        fail_msg: "Missing platform information (slm.platform) or the resource certificate (slm_secrets.params)"
++      no_log: true
+ 
+-    - name: Get SLM config
+-      ansible.builtin.include_role:
+-        name: setup
+-        tasks_from: helper/get_slm_services.yml
++    - name: "Set platform facts"
++      ansible.builtin.set_fact:
++        RESOURCE_ID: "{{ slm.resource_ids[0] }}"
++        slm_hostname: "{{ slm_hostname | default(slm.platform.hostname) }}"
++        keycloak_url: "{{ keycloak_url | default(slm.platform.keycloakUrl) }}"
++        aas_registry_url: "{{ aas_registry_url | default('https://' ~ (slm.platform.hostname | default('')) ~ '/aas/shell-registry') }}"
++        submodel_registry_url: "{{ submodel_registry_url | default('https://' ~ (slm.platform.hostname | default('')) ~ '/aas/submodel-registry') }}"
+ 
+-- name: Install Resource Self-Description Service
+-  hosts: all:!localhost
+-  gather_facts: yes
+-  become: yes
+-  tasks:
+-    - name: "Get config from environment"
+-      set_fact:
+-        RESOURCE_ID: "{{ resource_id }}"  # from extra vars
+-        VAULT_URL: "{{ lookup('env', 'VAULT_URL') }}"
+-        VAULT_APPROLE_ROLE_ID: "{{ lookup('env', 'VAULT_APPROLE_ROLE_ID') }}"
+-        VAULT_APPROLE_SECRET_ID: "{{ lookup('env', 'VAULT_APPROLE_SECRET_ID') }}"
+     - name: "Include self-description service - install"
+       ansible.builtin.include_role:
+         name: "setup"
+-        tasks_from: install.yml
+\ No newline at end of file
++        tasks_from: install.yml
+diff --git a/requirements.yml b/requirements.yml
+deleted file mode 100644
+index a1f4cf9..0000000
+--- a/requirements.yml
++++ /dev/null
+@@ -1,10 +0,0 @@
+----
+-collections:
+-  - name: community.hashi_vault
+-  - name: community.general
+-
+-roles:
+-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-inventory-helper"
+-    scm: git
+-    version: 1.0.1
+-    name: inventory_helper
+\ No newline at end of file
+diff --git a/roles/requirements.yml b/roles/requirements.yml
+index 27a1e95..73bb240 100644
+--- a/roles/requirements.yml
++++ b/roles/requirements.yml
+@@ -1,6 +1,3 @@
+ ---
+-roles:
+-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-inventory-helper"
+-    scm: git
+-    version: 1.0.0
+-    name: inventory_helper
+\ No newline at end of file
++# The playbooks need no roles
++roles: []
+diff --git a/roles/setup/defaults/main.yml b/roles/setup/defaults/main.yml
+index cca386a..3f473d0 100644
+--- a/roles/setup/defaults/main.yml
++++ b/roles/setup/defaults/main.yml
+@@ -3,6 +3,7 @@
+ resource_self_description_service_version: "0.0.1-SNAPSHOT"
+ username: "slm"
+ port: 48048
++ca_name: "pki_root_slm"
+ 
+ download_github_user: "eclipse-slm"
+ install_path: "/opt/slm/resource-self-description-service"
+diff --git a/roles/setup/tasks/certificate/install_certificate.yml b/roles/setup/tasks/certificate/install_certificate.yml
+new file mode 100644
+index 0000000..5f39ca6
+--- /dev/null
++++ b/roles/setup/tasks/certificate/install_certificate.yml
+@@ -0,0 +1,53 @@
++---
++# Installs the certificate and private key issued by Resource Management (slm_secrets.params) and trusts the root of
++# the certificate chain in the system and the Java store. Input: _folder, java_keystore_path
++- name: "Assert inputs of 'certificate | install_certificate.yml'"
++  ansible.builtin.assert:
++    that:
++      - (_folder is defined) and (_folder | length > 0)
++      - (java_keystore_path is defined) and (java_keystore_path | length > 0)
++      - slm_secrets.params.resource_certificate is defined
++      - slm_secrets.params.resource_private_key is defined
++    fail_msg: "Variable must be defined and not empty"
++  no_log: true
++
++- name: "Create directory '{{ _folder }}'"
++  ansible.builtin.file:
++    path: "{{ _folder }}"
++    state: directory
++    mode: '0755'
++
++- name: "Store key"
++  ansible.builtin.copy:
++    content: "{{ slm_secrets.params.resource_private_key }}\n"
++    dest: "{{ _folder }}/resource_cert.key"
++    owner: "{{ username }}"
++    mode: '0600'
++  no_log: true
++
++- name: "Store certificate (with chain)"
++  ansible.builtin.copy:
++    content: "{{ slm_secrets.params.resource_certificate }}\n"
++    dest: "{{ _folder }}/resource_cert.crt"
++    mode: '0644'
++  no_log: true
++
++# The last certificate of the chain is the root CA of the platform
++- name: "Copy root CA certificate to system store"
++  ansible.builtin.copy:
++    content: "{{ (slm_secrets.params.resource_certificate | regex_findall('-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----') | last) }}\n"
++    dest: "/usr/local/share/ca-certificates/{{ ca_name }}.crt"
++    mode: '0644'
++  no_log: true
++
++- name: "Update systems CA certificates"
++  ansible.builtin.command: update-ca-certificates
++  changed_when: true
++
++- name: "Import CA certificate to Java cacerts keystore"
++  community.general.java_cert:
++    state: present
++    cert_alias: "{{ ca_name }}"
++    cert_path: "/usr/local/share/ca-certificates/{{ ca_name }}.crt"
++    keystore_path: "{{ java_keystore_path }}"
++    keystore_pass: changeit
+diff --git a/roles/setup/tasks/helper/get_slm_services.yml b/roles/setup/tasks/helper/get_slm_services.yml
+deleted file mode 100644
+index 43f0dc8..0000000
+--- a/roles/setup/tasks/helper/get_slm_services.yml
++++ /dev/null
+@@ -1,36 +0,0 @@
+-- name:
+-  set_fact:
+-    consul_url: "{{ lookup('env', 'CONSUL_URL') }}"
+-    consul_token: "{{ lookup('env', 'CONSUL_TOKEN') }}"
+-    vault_url: "{{ lookup('env', 'VAULT_URL') }}"
+-    vault_token: "{{ lookup('env', 'VAULT_TOKEN') }}"
+-    slm_consul_node_name: "SLM"
+-
+-- name: GET /catalog/service/consul
+-  ansible.builtin.uri:
+-    url: "{{ consul_url }}/v1/catalog/node/{{ slm_consul_node_name }}"
+-    method: GET
+-    headers:
+-      Authorization: "Bearer {{ consul_token }}"
+-  register: get_consul_slm_node
+-
+-- name: Set public consul server url for localhost
+-  set_fact:
+-    slm_hostname: "{{ get_consul_slm_node.json.Node.Meta.slm_hostname }}"
+-    slm_ip: "{{ get_consul_slm_node.json.Node.Meta.slm_ip }}"
+-    keycloak_url: "{{ get_consul_slm_node.json.Node.Meta.keycloak_url }}"
+-    aas_registry_url: "{{ get_consul_slm_node.json.Node.Meta.aas_aas_registry_url }}"
+-    aas_repository_url: "{{ get_consul_slm_node.json.Node.Meta.aas_aas_repository_url }}"
+-    submodel_registry_url: "{{ get_consul_slm_node.json.Node.Meta.aas_submodel_registry_url }}"
+-
+-- name: Set public consul server url for all hosts
+-  set_fact:
+-    slm_hostname: "{{ get_consul_slm_node.json.Node.Meta.slm_hostname }}"
+-    slm_ip: "{{ get_consul_slm_node.json.Node.Meta.slm_ip }}"
+-    keycloak_url: "{{ get_consul_slm_node.json.Node.Meta.keycloak_url }}"
+-    aas_registry_url: "{{ get_consul_slm_node.json.Node.Meta.aas_aas_registry_url }}"
+-    aas_repository_url: "{{ get_consul_slm_node.json.Node.Meta.aas_aas_repository_url }}"
+-    submodel_registry_url: "{{ get_consul_slm_node.json.Node.Meta.aas_submodel_registry_url }}"
+-  delegate_to: "{{ item }}"
+-  delegate_facts: true
+-  loop: "{{ groups['all'] }}"
+\ No newline at end of file
+diff --git a/roles/setup/tasks/install.yml b/roles/setup/tasks/install.yml
+index 9e190bb..8cbe502 100644
+--- a/roles/setup/tasks/install.yml
++++ b/roles/setup/tasks/install.yml
+@@ -110,6 +110,7 @@
+   changed_when: false
+ 
+ - name: "customize /etc/hosts"
++  when: slm_ip is defined and slm_ip | length > 0
+   become: yes
+   ansible.builtin.lineinfile:
+     path: /etc/hosts
+@@ -138,21 +139,9 @@
+         msg: "Java keystore not found at {{ java_keystore_path }}"
+       when: not java_keystore.stat.exists
+ 
+-    - ansible.builtin.include_tasks: vault/get_and_trust_ca.yml
++    - name: "Install the resource certificate and trust the CA"
++      ansible.builtin.include_tasks: certificate/install_certificate.yml
+       vars:
+-        vault_url: "{{ lookup('env', 'VAULT_URL') }}"
+-        vault_token: "{{ lookup('env', 'VAULT_TOKEN') }}"
+-        pki_name: "pki_root_slm"
+-
+-    - ansible.builtin.include_tasks: vault/add_certificate.yml
+-      vars:
+-        _vault_url: "{{ VAULT_URL }}"
+-        _vault_approle_role_id: "{{ VAULT_APPROLE_ROLE_ID }}"
+-        _vault_approle_secret_id: "{{ VAULT_APPROLE_SECRET_ID }}"
+-        _resource_id: "{{ RESOURCE_ID }}"
+-        _pki_name: "pki_int_resource-{{ RESOURCE_ID }}"
+-        _common_name: "{{ inventory_hostname }}"
+-        _ip_sans: "{{ inventory_hostname }}"
+         _folder: "{{ install_path }}/certs"
+ 
+ - name: "Start resource-self-description-service service"
+diff --git a/roles/setup/tasks/vault/add_certificate.yml b/roles/setup/tasks/vault/add_certificate.yml
+deleted file mode 100644
+index 1e199a7..0000000
+--- a/roles/setup/tasks/vault/add_certificate.yml
++++ /dev/null
+@@ -1,42 +0,0 @@
+-- name: "Assert inputs of 'vault | add_certificate.yml'"
+-  assert:
+-    that:
+-      - (_vault_url is defined) and (_vault_url|length > 0)
+-      - (_vault_approle_role_id is defined) and (_vault_approle_role_id|length > 0)
+-      - (_vault_approle_secret_id is defined) and (_vault_approle_secret_id|length > 0)
+-      - (_resource_id is defined) and (_resource_id|length > 0)
+-      - (_common_name is defined) and (_common_name|length > 0)
+-      - (_ip_sans is defined) and (_ip_sans|length > 0)
+-      - (_folder is defined) and (_folder | length > 0)
+-    fail_msg: "Variable must be defined and not empty"
+-
+-- name: "Generate a certificate"
+-  delegate_to: localhost
+-  community.hashi_vault.vault_pki_generate_certificate:
+-    auth_method: approle
+-    role_id: "{{ _vault_approle_role_id }}"
+-    secret_id: "{{ _vault_approle_secret_id }}"
+-    url: "{{ _vault_url }}"
+-    engine_mount_point: "{{ _pki_name }}"
+-    role_name: resource
+-    common_name: "{{ _common_name }}"
+-    ip_sans: "{{ _ip_sans }}"
+-    ttl: 90d
+-  register: cert_data
+-
+-- block:
+-  - name: "Create directory '{{ _folder }}' if it does not exist"
+-    ansible.builtin.file:
+-      path: "{{ _folder }}"
+-      state: directory
+-      mode: '0755'
+-  - name: "Store key"
+-    copy:
+-      content: "{{ cert_data.data.data.private_key }}"
+-      dest: "{{ _folder }}/resource_cert.key"
+-      mode: '0644'
+-  - name: "Store certificate"
+-    copy:
+-      content: "{{ cert_data.data.data.certificate }}\n{{ cert_data.data.data.ca_chain | join('\n') }}"
+-      dest: "{{ _folder }}/resource_cert.crt"
+-      mode: '0644'
+diff --git a/roles/setup/tasks/vault/get_and_trust_ca.yml b/roles/setup/tasks/vault/get_and_trust_ca.yml
+deleted file mode 100644
+index ac9401b..0000000
+--- a/roles/setup/tasks/vault/get_and_trust_ca.yml
++++ /dev/null
+@@ -1,38 +0,0 @@
+-- name: "Assert inputs of 'vault | get_and_trust_ca.yml'"
+-  assert:
+-    that:
+-      - (vault_url is defined) and (vault_url|length > 0)
+-      - (pki_name is defined) and (pki_name|length > 0)
+-      - (java_keystore_path is defined) and (java_keystore_path|length > 0)
+-    fail_msg: "Variable must be defined and not empty"
+-
+-- name: "Get CA from vault"
+-  uri:
+-    url: "{{ vault_url }}/v1/{{ pki_name }}/cert/ca"
+-    method: GET
+-    headers:
+-      X-Vault-Token: "{{ vault_token }}"
+-    return_content: yes
+-    validate_certs: no
+-  register: ca_response
+-
+-- set_fact:
+-    ca_json: "{{ ca_response.content | from_json }}"
+-
+-- name: "Copy CA certificate to system store"
+-  copy:
+-    content: "{{ ca_json.data.certificate }}"
+-    dest: "/usr/local/share/ca-certificates/{{ pki_name }}.crt"
+-    mode: '0644'
+-
+-- name: "Update systems CA certificates"
+-  ansible.builtin.command: update-ca-certificates
+-  become: yes
+-
+-- name: "Import CA certificate to Java cacerts keystore"
+-  community.general.java_cert:
+-    state: present
+-    cert_alias: "{{ pki_name }}"
+-    cert_path: "/usr/local/share/ca-certificates/{{ pki_name }}.crt"
+-    keystore_path: "{{ java_keystore_path }}"
+-    keystore_pass: changeit
+diff --git a/uninstall.yml b/uninstall.yml
+index 1c5bb1e..27ad07e 100644
+--- a/uninstall.yml
++++ b/uninstall.yml
+@@ -1,20 +1,10 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Uninstall slm self-description service
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh
++  gather_facts: true
++  become: true
+   tasks:
+     - name: "Include self-description service - setup"
+       ansible.builtin.include_role:
+         name: "setup"
+         tasks_from: uninstall.yml
+-
+-- 
+2.43.0
+

@@ -1,0 +1,15 @@
+resource_id: 22222222-2222-2222-2222-222222222222
+ansible_connection: psrp
+ansible_host: 10.0.0.6
+ansible_port: 5985
+ansible_user: !unsafe admin
+ansible_password: !unsafe winpw
+ansible_become_method: runas
+ansible_become_user: !unsafe admin
+ansible_become_pass: !unsafe winpw
+ansible_psrp_port: 5985
+ansible_psrp_connection_timeout: 30
+ansible_psrp_operation_timeout: 120
+ansible_psrp_read_timeout: 360
+ansible_psrp_reconnection_retries: 10
+ansible_psrp_cert_validation: ignore

@@ -5,11 +5,15 @@ Ensure that all capabilities and profilers initialized via the [Resource Managem
 use tagged versions rather than branch names. This ensures that  the correct versions are used when creating releases and that changes made to the capabilities 
 and profilers after the release do not affect the released version.
 
-## AWX Execution Environment
-* Create a release for the [AWX Execution Environment](https://github.com/eclipse-slm/awx-execution-environment) by updating the version in the Github Actions
-  Workflow and creating a tag.
-* Update the version of the AWX Execution Environment in the core repository to the new release version (e.g., X.X.X-RELEASE) of the AWX Execution Environment.
-* Set the version of the AWX Execution Environment to the next SNAPSHOT version (e.g., X.X.X-SNAPSHOT)
+## Ansible Execution Environment
+* The base image `ghcr.io/eclipse-slm/ansible-ee-base:<version>` (default image of jobs) and the profiler images of
+  [ansible_service/ee](/ansible_service/ee) are built and pushed by the CI (`build-core.yml`) with the SLM version
+  (release: also `latest`). Manually: `ANSIBLE_EE_VERSION=X.X.X-RELEASE PUSH=true ansible_service/ee/build.sh`.
+* Capability images `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` are built by the capability repositories
+  (`execution-environment/`, reusable workflow `.github/workflows/build-execution-environment.yml`) for every tag. The
+  `image` of an AnsibleAction in the [init files](/init) uses the same tag as its `ref`, so the tag must exist for every
+  image referenced there.
+* `ANSIBLE_EE_VERSION` in `stack/build/.env` follows `SLM_VERSION` (`ANSIBLE_EE_VERSION=${SLM_VERSION}`); no separate bump is needed.
 
 ## Release Version
 + Create a new release branch from the `develop` branch with the name `release/X.X.X-RELEASE`, where X.X.X is the version number of the release.

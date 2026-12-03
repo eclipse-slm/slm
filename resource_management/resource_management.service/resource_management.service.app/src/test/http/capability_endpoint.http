@@ -28,34 +28,34 @@ Authorization: Bearer {{auth_token}}
   ],
   "actions": {
     "DEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "DEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "develop",
+      "actionClass": "AnsibleAction",
+      "actionType": "DEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "develop",
       "playbook": "deploy.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "UNINSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNINSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "develop",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNINSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "develop",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "INSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "INSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "develop",
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "develop",
       "playbook": "install.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "UNDEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNDEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "develop",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNDEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "develop",
       "playbook": "undeploy.yml",
       "connectionTypes": ["ssh", "WinRM"]
     }
@@ -83,34 +83,34 @@ Authorization: Bearer {{auth_token}}
   ],
   "actions": {
     "DEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "DEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "DEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+      "ref": "main",
       "playbook": "deploy.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "UNINSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNINSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNINSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+      "ref": "main",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "INSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "INSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+      "ref": "main",
       "playbook": "install.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "UNDEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNDEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNDEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+      "ref": "main",
       "playbook": "undeploy.yml",
       "connectionTypes": ["ssh", "WinRM"]
     }
@@ -145,34 +145,34 @@ Authorization: Bearer {{auth_token}}
   "connection": "tcp",
   "actions": {
     "DEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "DEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "DEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+      "ref": "main",
       "playbook": "deploy.yml",
       "connectionTypes": ["ssh", "WinRM", "tcp"]
     },
     "UNINSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNINSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNINSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+      "ref": "main",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinRM", "tcp"]
     },
     "INSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "INSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+      "ref": "main",
       "playbook": "install.yml",
       "connectionTypes": ["ssh", "WinRM", "tcp"]
     },
     "UNDEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNDEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNDEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+      "ref": "main",
       "playbook": "undeploy.yml",
       "connectionTypes": ["ssh", "WinRM", "tcp"]
     }
@@ -207,34 +207,34 @@ Authorization: Bearer {{auth_token}}
   "connection": "tcp",
   "actions": {
     "DEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "DEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "DEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
+      "ref": "main",
       "playbook": "deploy.yml",
       "connectionTypes": ["tcp"]
     },
     "UNINSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNINSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNINSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
+      "ref": "main",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "INSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "INSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
+      "ref": "main",
       "playbook": "install.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "UNDEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNDEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNDEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
+      "ref": "main",
       "playbook": "undeploy.yml",
       "connectionTypes": ["tcp"]
     }
@@ -269,34 +269,34 @@ Authorization: Bearer {{auth_token}}
   "connection": "tcp",
   "actions": {
     "DEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "DEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "feat-expose-tcp",
+      "actionClass": "AnsibleAction",
+      "actionType": "DEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "feat-expose-tcp",
       "playbook": "deploy.yml",
       "connectionTypes": ["tcp"]
     },
     "UNINSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNINSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNINSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+      "ref": "main",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "INSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "INSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+      "ref": "main",
       "playbook": "install.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "UNDEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNDEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "feat-expose-tcp",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNDEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "feat-expose-tcp",
       "playbook": "undeploy.yml",
       "connectionTypes": ["tcp"]
     }
@@ -360,37 +360,37 @@ Authorization: Bearer {{auth_token}}
   ],
   "actions": {
     "deploy": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "deploy",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "deploy",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "1.0.0",
       "username": "user",
       "password": "pass",
       "playbook": "deploy.yml"
     },
     "uninstall": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "uninstall",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "uninstall",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "1.0.0",
       "username": "user",
       "password": "pass",
       "playbook": "uninstall.yml"
     },
     "install": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "install",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "install",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "1.0.0",
       "username": "user",
       "password": "pass",
       "playbook": "install.yml"
     },
     "undeploy": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "undeploy",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "undeploy",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "1.0.0",
       "username": "user",
       "password": "pass",
       "playbook": "undeploy.yml"
@@ -426,45 +426,45 @@ Authorization: Bearer {{auth_token}}
   ],
   "actions": {
     "deploy": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "deploy",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "deploy",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "ref": "1.0.0",
       "playbook": "deploy.yml"
     },
     "uninstall": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "uninstall",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "uninstall",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "ref": "1.0.0",
       "playbook": "uninstall.yml"
     },
     "install": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "install",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "install",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "ref": "1.0.0",
       "playbook": "install.yml"
     },
     "undeploy": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "undeploy",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "undeploy",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "ref": "1.0.0",
       "playbook": "undeploy.yml"
     },
     "scaleup": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "scaleup",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "scaleup",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "ref": "1.0.0",
       "playbook": "scaleup.yml"
     },
     "scaledown": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "scaledown",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "scaledown",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "ref": "1.0.0",
       "playbook": "scaledown.yml"
     }
   },
@@ -509,50 +509,50 @@ Authorization: Bearer {{auth_token}}
   ],
   "actions": {
     "DEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "DEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "DEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+      "ref": "main",
       "playbook": "deploy.yml",
       "connectionTypes": ["ssh", "WinRM", "tcp"]
     },
     "UNINSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNINSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNINSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+      "ref": "main",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "INSTALL": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "INSTALL",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+      "ref": "main",
       "playbook": "install.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "UNDEPLOY": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "UNDEPLOY",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "UNDEPLOY",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+      "ref": "main",
       "playbook": "undeploy.yml",
       "connectionTypes": ["ssh", "WinRM", "tcp"]
     },
     "SCALE_UP": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "SCALE_UP",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "SCALE_UP",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+      "ref": "main",
       "playbook": "scaleup.yml",
       "connectionTypes": ["ssh", "WinRM"]
     },
     "SCALE_DOWN": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "SCALE_DOWN",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
-      "awxBranch": "main",
+      "actionClass": "AnsibleAction",
+      "actionType": "SCALE_DOWN",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+      "ref": "main",
       "playbook": "scaledown.yml",
       "connectionTypes": ["ssh", "WinRM"]
     }
@@ -595,31 +595,31 @@ Authorization: Bearer {{auth_token}}
   ],
   "actions": {
     "deploy": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "deploy",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "deploy",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "1.0.0",
       "playbook": "deploy.yml"
     },
     "uninstall": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "uninstall",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "uninstall",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "1.0.0",
       "playbook": "uninstall.yml"
     },
     "install": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "install",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "install",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "1.0.0",
       "playbook": "install.yml"
     },
     "undeploy": {
-      "capabilityActionClass": "AwxCapabilityAction",
-      "capabilityActionType": "undeploy",
-      "awxRepo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
-      "awxBranch": "1.0.0",
+      "actionClass": "AnsibleAction",
+      "actionType": "undeploy",
+      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "ref": "1.0.0",
       "playbook": "undeploy.yml"
     }
   },

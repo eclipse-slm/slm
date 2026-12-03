@@ -1,0 +1,309 @@
+From 3bd3d4e6a1af4ed2d171677d80b0c0647c2f36aa Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:23:49 +0000
+Subject: [PATCH] Migrate to the ansible_service contract: no inventory_helper,
+ slm/slm_secrets extra vars, group based hosts, set_stats results,
+ dependencies baked into the capability image
+
+---
+ README.md                    |  6 +++
+ capability.json              | 47 +++++++++++--------
+ collections/requirements.yml |  4 ++
+ deploy.yml                   | 90 ++++++++++++++++--------------------
+ install.yml                  |  9 ----
+ undeploy.yml                 | 18 +-------
+ uninstall.yml                |  9 ----
+ 7 files changed, 81 insertions(+), 102 deletions(-)
+ create mode 100644 collections/requirements.yml
+
+diff --git a/README.md b/README.md
+index 9abb914..cc97759 100644
+--- a/README.md
++++ b/README.md
+@@ -1 +1,7 @@
+ # slm-dc-codesys
++
++
++The playbooks follow the contract of the SLM `ansible_service` (see `docs/development/playbook-migration.md` in the SLM
++repository): they target the inventory group `ssh`, deploy receives the application as short-lived pre-signed URL in
++the secret variable `slm_secrets.params.application_url` (no access to MinIO from the playbook) and nothing is installed
++at job start (image `ghcr.io/eclipse-slm/ansible-ee-codesys`, builtin modules only).
+diff --git a/capability.json b/capability.json
+index 1b6dba5..4737429 100644
+--- a/capability.json
++++ b/capability.json
+@@ -1,8 +1,7 @@
+ {
+-  "id": "0ebcf9b3-d17c-484e-a4ef-4ca5df48a28c",
+   "capabilityClass": "DeploymentCapability",
+   "name": "CODESYS",
+-  "logo": "mdi-cube",
++  "logo": "mdi-deployed-cube",
+   "type": [
+     "SETUP",
+     "DEPLOY"
+@@ -10,36 +9,48 @@
+   "connection": "tcp",
+   "actions": {
+     "DEPLOY": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "DEPLOY",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-codesys",
+-      "awxBranch": "main",
++      "repo": "https://github.com/eclipse-slm/slm-dc-codesys",
++      "ref": "main",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-codesys:${slm.version}",
+       "playbook": "deploy.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     },
+     "UNINSTALL": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "UNINSTALL",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-codesys",
+-      "awxBranch": "main",
++      "repo": "https://github.com/eclipse-slm/slm-dc-codesys",
++      "ref": "main",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-codesys:${slm.version}",
+       "playbook": "uninstall.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     },
+     "INSTALL": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "INSTALL",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-codesys",
+-      "awxBranch": "main",
++      "repo": "https://github.com/eclipse-slm/slm-dc-codesys",
++      "ref": "main",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-codesys:${slm.version}",
+       "playbook": "install.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     },
+     "UNDEPLOY": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "UNDEPLOY",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-codesys",
+-      "awxBranch": "main",
++      "repo": "https://github.com/eclipse-slm/slm-dc-codesys",
++      "ref": "main",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-codesys:${slm.version}",
+       "playbook": "undeploy.yml",
+-      "connectionTypes": ["ssh"]
++      "connectionTypes": [
++        "ssh"
++      ]
+     }
+   },
+   "supportedDeploymentTypes": [
+diff --git a/collections/requirements.yml b/collections/requirements.yml
+new file mode 100644
+index 0000000..e13193d
+--- /dev/null
++++ b/collections/requirements.yml
+@@ -0,0 +1,4 @@
++---
++# Source of truth for the image ghcr.io/eclipse-slm/ansible-ee-codesys (SLM: ansible_service/ee/capabilities/codesys).
++# The playbooks use builtin modules only. Nothing is installed at job start.
++collections: []
+diff --git a/deploy.yml b/deploy.yml
+index 83f5a1f..e1c2b01 100644
+--- a/deploy.yml
++++ b/deploy.yml
+@@ -1,72 +1,64 @@
+ ---
+-- name: "Create inventory with target host(s)"
++# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
++#   slm_secrets.params.application_url   short-lived pre-signed URL of the application (secretVar of the caller)
++- name: "Check required variables"
+   hosts: localhost
+   connection: local
+-  gather_facts: no
++  gather_facts: false
+   tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
++    - name: "Check required variables"
++      ansible.builtin.assert:
++        that: slm_secrets.params.application_url is defined
++        fail_msg: "Missing secret variable 'application_url': pre-signed URL of the application"
++      no_log: true
+ 
+ - name: "Deploy Boot-Application for CODESYS for Linux"
+   hosts: ssh
+-  gather_facts: yes
+-  become: yes
++  gather_facts: true
++  become: true
+   tasks:
+-    - name: Set Minio Facts
+-      set_fact:
+-          minio_url: "{{ lookup('env', 'MINIO_URL') }}"
+-          minio_access_key: "{{ lookup('env', 'MINIO_ACCESS_KEY') }}"
+-          minio_secret_key: "{{ lookup('env', 'MINIO_SECRET_KEY') }}"
+-    - name: Add the required config file
+-      ini_file:
++    - name: Add the section of the application config
++      ansible.builtin.lineinfile:
+         path: /etc/CODESYSControl_User.cfg
+-        section: CmpApp
+-        option: Application.1
+-        value: Name
++        regexp: '^\[CmpApp\]'
++        line: '[CmpApp]'
++        create: true
++        mode: '0644'
+         backup: true
+-    - name: Install required packages
+-      ansible.builtin.apt:
+-        name: "{{ item }}"
+-        state: present
+-      loop:
+-        - "python3-pip"
+-    - name: Install botocore, boto3 python package
+-      ansible.builtin.pip:
+-        name:
+-          - botocore
+-          - boto3
+ 
+-    - name: Simple GET operation
+-      amazon.aws.s3_object:
+-        endpoint_url: "{{ minio_url }}"
+-        aws_access_key_id: "{{ minio_access_key }}"
+-        aws_secret_access_key: "{{ minio_secret_key }}"
+-        bucket: slm
+-        object: "{{ application_path }}"
+-        dest: /tmp/application.zip
+-        mode: get
+-      delegate_to: localhost
++    - name: Add the required config entry
++      ansible.builtin.lineinfile:
++        path: /etc/CODESYSControl_User.cfg
++        regexp: '^Application\.1\s*='
++        insertafter: '^\[CmpApp\]'
++        line: 'Application.1 = Name'
++        mode: '0644'
+ 
+-    - name: Copy
+-      copy:
+-        src: /tmp/application.zip
++    - name: Download the application
++      ansible.builtin.get_url:
++        url: "{{ slm_secrets.params.application_url }}"
+         dest: /tmp/application.zip
++        mode: '0600'
++        force: true
++      no_log: true
+ 
+-    - name: Create a directory if it does not exist
+-      ansible.builtin.file:
+-        path: /var/opt/codesys/PlcLogic
+-        state: directory
+-        mode: '0755'
+-    - name: Create a directory if it does not exist
++    - name: Create the application directory
+       ansible.builtin.file:
+         path: /var/opt/codesys/PlcLogic/MyApplication
+         state: directory
+         mode: '0755'
++
+     - name: Unarchive Application
+       ansible.builtin.unarchive:
+         src: /tmp/application.zip
+         dest: /var/opt/codesys/PlcLogic/MyApplication
+-        remote_src: yes
++        remote_src: true
++
++    - name: Remove the downloaded archive
++      ansible.builtin.file:
++        path: /tmp/application.zip
++        state: absent
++
+     - name: Restart Laufzeitsystem
+-      command: /etc/init.d/codesyscontrol restart
++      ansible.builtin.command: /etc/init.d/codesyscontrol restart
++      changed_when: true
+diff --git a/install.yml b/install.yml
+index 7c8e5a6..134a255 100644
+--- a/install.yml
++++ b/install.yml
+@@ -1,13 +1,4 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: "Setup CODESYS for Linux"
+   hosts: ssh
+   gather_facts: yes
+diff --git a/undeploy.yml b/undeploy.yml
+index e4300e2..becdf96 100644
+--- a/undeploy.yml
++++ b/undeploy.yml
+@@ -1,27 +1,11 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: "Check required variables"
+-      assert:
+-        that: "{{ item.name }} is defined"
+-        fail_msg: "Missing variable '{{ item.name }}': {{ item.description }}"
+-      with_items:
+-        - { name: "service_id",             description: "Id of the service instance that should be removed." }
+-
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: "Remove Boot-Application for CODESYS for Linux"
+   hosts: ssh
+   gather_facts: yes
+   become: yes
+   tasks:
+     - name: Stop Laufzeitsystem
+-      command: /etc/init.d/codesyscontrol stop
++      ansible.builtin.command: /etc/init.d/codesyscontrol stop
+ 
+     - name: Delete Application
+       ansible.builtin.file:
+diff --git a/uninstall.yml b/uninstall.yml
+index a7ef755..1f8f2c1 100644
+--- a/uninstall.yml
++++ b/uninstall.yml
+@@ -1,13 +1,4 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: "Uninstall Codesys"
+   hosts: ssh
+   gather_facts: yes
+-- 
+2.43.0
+

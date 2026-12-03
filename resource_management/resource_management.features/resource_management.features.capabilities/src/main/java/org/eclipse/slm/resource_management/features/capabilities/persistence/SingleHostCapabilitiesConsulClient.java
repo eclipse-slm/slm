@@ -94,11 +94,39 @@ public class SingleHostCapabilitiesConsulClient {
         this.adminConsulClient.services().registerService(nodeId, serviceRegistration);
     }
 
+    /**
+     * Merges {@code meta} into the custom service meta of the capability service of the capability on the resource
+     * (existing keys are overwritten). Keys reserved for the capability service itself (status, capabilityId, ...)
+     * are ignored.
+     *
+     * @return the updated capability service
+     */
+    public CapabilityService mergeCapabilityServiceMeta(UUID resourceId, UUID capabilityId, Map<String, String> meta) {
+        var capabilityService = this.getCapabilityServiceOfResourceByCapabilityId(capabilityId, resourceId);
+        var reservedKeys = capabilityService.getMeta().keySet().stream()
+                .filter(key -> !capabilityService.getCustomMeta().containsKey(key))
+                .collect(java.util.stream.Collectors.toSet());
+
+        var mergedCustomMeta = new HashMap<>(capabilityService.getCustomMeta());
+        for (var entry : meta.entrySet()) {
+            if (reservedKeys.contains(entry.getKey())) {
+                LOG.warn("Ignoring reserved meta key '{}' for capability service [id='{}']", entry.getKey(),
+                        capabilityService.getServiceId());
+                continue;
+            }
+            mergedCustomMeta.put(entry.getKey(), entry.getValue());
+        }
+        capabilityService.setCustomMeta(mergedCustomMeta);
+        this.updateCapabilityService(resourceId, capabilityService);
+        return capabilityService;
+    }
+
     public void removeSingleHostCapabilityFromNode(Capability capability, UUID resourceId) throws ResourceNotFoundException {
         // Get capability service on Consul node of resource
         var nodeServices = this.adminConsulClient.services().getNodeServicesByNodeId(resourceId);
         Optional<NodeService> capabilityNodeService = nodeServices.stream()
-                .filter(ns -> ns.getMeta().containsKey("capabilityId"))
+                .filter(SingleHostCapabilitiesConsulClient::isNoMonitoringTarget)
+                .filter(ns -> ns.getMeta() != null && ns.getMeta().containsKey("capabilityId"))
                 .filter(ns -> ns.getMeta().get("capabilityId").equals(capability.getId().toString() ))
                 .findFirst();
 
@@ -167,7 +195,8 @@ public class SingleHostCapabilitiesConsulClient {
         var servicesOfNode = this.adminConsulClient.services().getNodeServices(node.getNodeName());
         Optional<NodeService> optionalNodeService = servicesOfNode
                 .stream()
-                .filter(service -> service.getMeta().containsKey(CapabilityService.META_KEY_CAPABILITY_ID))
+                .filter(SingleHostCapabilitiesConsulClient::isNoMonitoringTarget)
+                .filter(service -> service.getMeta() != null && service.getMeta().containsKey(CapabilityService.META_KEY_CAPABILITY_ID))
                 .filter(nodeService ->
                         nodeService
                                 .getMeta().get(CapabilityService.META_KEY_CAPABILITY_ID)
@@ -178,5 +207,13 @@ public class SingleHostCapabilitiesConsulClient {
             throw new CapabilityServiceNotFoundException("Resource[id='" + resourceId + "'] has no capability service [id='" + capabilityId + "']");
         }
         return SingleHostCapabilityService.createFromNodeService(optionalNodeService.get(), resourceId, capability);
+    }
+
+    /**
+     * The Prometheus target of the node (see {@code PrometheusTargetRegistrar}) is no capability service, even if an
+     * earlier version registered it with the meta key {@code capabilityId}.
+     */
+    private static boolean isNoMonitoringTarget(NodeService nodeService) {
+        return !"node_exporter".equals(nodeService.getServiceName());
     }
 }

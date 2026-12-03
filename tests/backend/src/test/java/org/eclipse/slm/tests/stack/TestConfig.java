@@ -41,10 +41,6 @@ public class TestConfig {
             new TestResource("192.168.0.154", "192.168.0.154", "root", "password")
     ));
 
-    // AWX
-    public static final int AWX_PORT = Integer.parseInt(System.getenv().getOrDefault("AWX_PORT", "8013"));
-    public static final String AWX_BASE_URL =  "http://" + TestConfig.HOST;
-
     // Consul
     public static final int CONSUL_PORT = Integer.parseInt(System.getenv().getOrDefault("CONSUL_PORT", "8500"));
     public static final String CONSUL_BASE_URL =  "http://" + TestConfig.HOST;

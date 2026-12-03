@@ -13,6 +13,7 @@ import {
   getActionTabColorProps,
   isNameTaken,
   newActionFormData,
+  PLAYBOOK_CONTRACT_PATTERN,
   prefillUntouchedActions,
   requiredActions,
 } from './capabilityForm';
@@ -39,10 +40,25 @@ const deploymentTypeItems = [
 
 const { errors, validate } = useForm();
 
+// Fields of an imported capability the form passes through unchanged (id, other actions, cluster member types, ...)
+const passThrough = ref<Pick<CapabilityFormData, 'id' | 'extraActions' | 'extra'>>(pickPassThrough(props.modelValue.formData));
+
+function pickPassThrough(f: CapabilityFormData): Pick<CapabilityFormData, 'id' | 'extraActions' | 'extra'> {
+  return {
+    ...(f.id ? { id: f.id } : {}),
+    ...(f.extraActions ? { extraActions: f.extraActions } : {}),
+    ...(f.extra ? { extra: f.extra } : {}),
+  };
+}
+
 const { value: name, errorMessage: nameError } = useField<string>('name', (v: string) => {
   if (!v || !v.trim()) return 'Name is required';
-  return !isNameTaken(v, capabilitiesStore.capabilities) || 'A capability with this name already exists';
+  return !isNameTaken(v, capabilitiesStore.capabilities, passThrough.value.id)
+    || 'A capability with this name already exists';
 }, { initialValue: props.modelValue.formData.name });
+const { value: playbookContract, errorMessage: playbookContractError } = useField<string>('playbookContract',
+  (v: string) => PLAYBOOK_CONTRACT_PATTERN.test((v ?? '').trim()) || 'Playbook contract must have the form MAJOR.MINOR, e.g. 1.0',
+  { initialValue: props.modelValue.formData.playbookContract });
 const { value: logo } = useField<string>('logo', undefined, { initialValue: props.modelValue.formData.logo });
 const { value: capabilityClass } = useField<CapabilityClass>('capabilityClass', undefined,
   { initialValue: props.modelValue.formData.capabilityClass });
@@ -77,6 +93,8 @@ function currentFormData(): CapabilityFormData {
     supportedDeploymentTypes: [...(deploymentTypes.value ?? [])],
     types: [...(types.value ?? [])],
     actions: actions.value,
+    playbookContract: playbookContract.value ?? '',
+    ...passThrough.value,
   };
 }
 
@@ -90,6 +108,8 @@ watch(() => props.modelValue, (val) => {
   deploymentTypes.value = [...f.supportedDeploymentTypes];
   types.value = [...f.types];
   actions.value = cloneActions(f.actions);
+  playbookContract.value = f.playbookContract;
+  passThrough.value = pickPassThrough(f);
 });
 
 // Create missing action entries when their type appears
@@ -133,6 +153,8 @@ async function onImported(f: CapabilityFormData) {
   deploymentTypes.value = [...f.supportedDeploymentTypes];
   types.value = [...f.types];
   actions.value = cloneActions(f.actions);
+  playbookContract.value = f.playbookContract;
+  passThrough.value = pickPassThrough(f);
   // Show errors of the imported values right away; wait until new action cards registered their fields
   await nextTick();
   await nextTick();
@@ -152,7 +174,7 @@ function onIconSelected(icon: string) {
 
 // Emit changes to parent
 let validationRun = 0;
-watch([name, logo, capabilityClass, deploymentTypes, types, actions], async () => {
+watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookContract, passThrough], async () => {
   const run = ++validationRun;
   await nextTick(); // let newly mounted action cards register their fields
   const result = await validate({ mode: 'silent' }); // silent: do not flag untouched fields as errors
@@ -260,6 +282,15 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions], async () =
         </v-window-item>
       </v-window>
     </div>
+
+    <v-text-field
+      v-model="playbookContract"
+      label="Playbook contract"
+      hint="Version (MAJOR.MINOR) of the playbook contract the playbooks were written for"
+      persistent-hint
+      class="mb-4"
+      :error-messages="playbookContractError"
+    />
 
     <div v-if="isDeployTypeSelected" class="mb-2">
       <div class="text-subtitle-2 mb-2">Supported deployment types</div>

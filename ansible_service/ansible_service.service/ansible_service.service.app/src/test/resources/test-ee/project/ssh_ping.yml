@@ -1,0 +1,11 @@
+---
+- name: ping over ssh
+  hosts: ssh
+  gather_facts: false
+  tasks:
+    - name: ping
+      ansible.builtin.ping:
+    - name: echo secret length
+      ansible.builtin.set_stats:
+        data:
+          secret_len: "{{ slm_secrets.refs.demo.token | length }}"
