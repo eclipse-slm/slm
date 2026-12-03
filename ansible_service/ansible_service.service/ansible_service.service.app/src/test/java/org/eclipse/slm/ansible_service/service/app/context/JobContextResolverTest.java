@@ -550,7 +550,7 @@ class JobContextResolverTest {
         assertNoSecretsAnywhere(e);
     }
 
-    private ExecutionTargets multiTargets() {
+    private ExecutionTargets twoHostTargets() {
         var second = UUID.randomUUID();
         return new ExecutionTargets(null, Map.of(), null, List.of(
                 new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", pwCred, false),
@@ -568,7 +568,7 @@ class JobContextResolverTest {
 
         var ctx = new JobContextResolver().resolve(request, req -> {
             captured.set(req);
-            return multiTargets();
+            return twoHostTargets();
         }, vault);
 
         assertThat(captured.get().targets()).containsExactly(AnsibleJobTargetDTO.of(a, "k3s_agent", "scale_target"),
