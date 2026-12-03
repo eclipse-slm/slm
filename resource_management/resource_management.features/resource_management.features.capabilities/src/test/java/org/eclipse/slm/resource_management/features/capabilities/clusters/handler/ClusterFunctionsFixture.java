@@ -6,6 +6,7 @@ import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.common.consul.client.ConsulClient;
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.vault.client.VaultClient;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -33,6 +34,7 @@ class ClusterFunctionsFixture {
 
     final NotificationMessageSender notificationMessageSender = mock(NotificationMessageSender.class);
     final MultiTenantKeycloakRegistration keycloakRegistration = mock(MultiTenantKeycloakRegistration.class);
+    final KeycloakAdminClient keycloakAdminClient = mock(KeycloakAdminClient.class);
     final ConsulClientFactory consulClientFactory = mock(ConsulClientFactory.class);
     final ConsulClient consulAdminClient = mock(ConsulClient.class, RETURNS_DEEP_STUBS);
     final CapabilitiesConsulClient capabilitiesConsulClient = mock(CapabilitiesConsulClient.class);
@@ -57,7 +59,7 @@ class ClusterFunctionsFixture {
 
     ClusterCreateFunctions createFunctions() {
         return new ClusterCreateFunctions(notificationMessageSender, keycloakRegistration, consulClientFactory,
-                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry);
+                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry, keycloakAdminClient);
     }
 
     ClusterScaleFunctions scaleFunctions() {
@@ -67,7 +69,7 @@ class ClusterFunctionsFixture {
 
     ClusterDeleteFunctions deleteFunctions() {
         return new ClusterDeleteFunctions(notificationMessageSender, keycloakRegistration, consulClientFactory,
-                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry);
+                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry, keycloakAdminClient);
     }
 
     record Submitted(String token, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets, String serviceName,

@@ -81,6 +81,7 @@ class ClusterDeleteFunctionsTest {
         order.verify(fixture.resourcesKv).deleteSecretFromKvEngine(id);
         order.verify(acl).deletePolicy("policy_resource_" + id);
         order.verify(acl).deleteGroupByName("group_resource_" + id);
+        verify(fixture.keycloakAdminClient).deleteRealmRole("resource_" + id);
         order.verify(fixture.multiHostConsulClient).removeMultiHostCapabilityService(service.getServiceId());
         var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
         order.verify(fixture.notificationMessageSender).sendMessage(notification.capture());

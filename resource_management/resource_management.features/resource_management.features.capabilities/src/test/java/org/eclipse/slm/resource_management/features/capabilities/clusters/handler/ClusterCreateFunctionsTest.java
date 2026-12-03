@@ -30,6 +30,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -102,6 +104,35 @@ class ClusterCreateFunctionsTest {
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
         verify(fixture.consulAdminClient.nodes()).registerEntity(any());
         verify(fixture.notificationMessageSender).sendMessage(any(NotificationEventMessage.class));
+    }
+
+    @Test
+    void createCreatesKeycloakRoleOfTheClusterAndAssignsItToTheCreatingUser() {
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
+
+        verify(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(
+                ClusterTestData.USER_UUID, "resource_" + service.getId());
+    }
+
+    @Test
+    void createWithSkipInstallAlsoAssignsTheKeycloakRole() {
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
+
+        verify(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(
+                ClusterTestData.USER_UUID, "resource_" + service.getId());
+    }
+
+    @Test
+    void createIsRepeatableAndSurvivesAKeycloakFailure() {
+        doThrow(new RuntimeException("keycloak down")).doNothing()
+                .when(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(anyString(), anyString());
+
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
+
+        verify(fixture.keycloakAdminClient, times(2)).createRealmRoleAndAssignToUser(
+                ClusterTestData.USER_UUID, "resource_" + service.getId());
     }
 
     @Test

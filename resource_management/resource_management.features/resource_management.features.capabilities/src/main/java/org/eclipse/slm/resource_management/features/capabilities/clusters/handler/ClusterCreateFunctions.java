@@ -4,6 +4,7 @@ import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.consul.model.acl.policies.Policy;
 import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -57,6 +58,8 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
     private final ClusterJobRegistry clusterJobRegistry;
 
+    private final KeycloakAdminClient keycloakAdminClient;
+
     public ClusterCreateFunctions(
             NotificationMessageSender notificationMessageSender,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
@@ -65,7 +68,8 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
-            ClusterJobRegistry clusterJobRegistry) {
+            ClusterJobRegistry clusterJobRegistry,
+            KeycloakAdminClient keycloakAdminClient) {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
@@ -75,6 +79,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
+        this.keycloakAdminClient = keycloakAdminClient;
     }
 
     /**
@@ -170,6 +175,15 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             LOG.warn("Keycloak mount accessor not available!");
 
         LOG.info("Vault policy creation done");
+
+        // The Keycloak realm role of the group alias: the creating user gets it, so that the user's own Vault login
+        // can read the secrets of the cluster (e.g. the kubeconfig). Takes effect with the next token of the user.
+        try {
+            this.keycloakAdminClient.createRealmRoleAndAssignToUser(
+                    KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), keycloakRole);
+        } catch (RuntimeException e) {
+            LOG.error("Failed to create Keycloak role '" + keycloakRole + "' and assign it to the creating user", e);
+        }
         //endregion
 
         var clusterJob = this.startInstallAction(
