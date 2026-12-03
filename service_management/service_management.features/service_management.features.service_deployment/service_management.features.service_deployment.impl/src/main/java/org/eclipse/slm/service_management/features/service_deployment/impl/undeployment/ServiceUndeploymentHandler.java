@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.undeployment;
 
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.consul.model.catalog.Service;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
@@ -72,6 +73,7 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
         var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UNDEPLOY, serviceHoster.getCapabilityService().getCapability());
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
+        var secretRefs = new ArrayList<NamedSecretRef>();
         Map<String, Object> vars = new HashMap<>();
         vars.put("service_id", serviceInstance.getId().toString());
         vars.put("service_name", serviceName);
@@ -80,13 +82,15 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
             case KUBERNETES: {
                 var kubernetesServiceOffering = (KubernetesDeploymentDefinition) serviceOfferingVersion.getDeploymentDefinition();
                 vars.put("manifest_file", kubernetesServiceOffering.getManifestFile());
+                // kubeconfig of the cluster: Vault resources/<cluster id>, the cluster is the service hoster
+                secretRefs.add(kubernetesClusterSecretRef(serviceInstance.getCapabilityServiceId()));
             }
         }
 
         var undeploymentJobRun = new UndeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(), serviceInstance.getResourceId());
         this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
-                serviceInstance.getResourceId(), serviceName, vars, undeploymentJobRun);
+                serviceInstance.getResourceId(), serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
     }
 
     /**

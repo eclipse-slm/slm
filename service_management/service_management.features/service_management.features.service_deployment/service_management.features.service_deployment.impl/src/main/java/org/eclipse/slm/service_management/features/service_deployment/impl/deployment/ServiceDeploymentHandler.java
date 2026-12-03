@@ -128,6 +128,10 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
                 vars.put("manifest_file", KubernetesManifestFileParser.manifestFinalizer(deployableManifestFile));
+                // The kubeconfig of the cluster stays in Vault resources/<cluster id> (written by the INSTALL job of
+                // Resource Management); the playbook reads it as slm_secrets.refs.kubernetes_cluster. The cluster id is
+                // the id of the deployment capability service.
+                secretRefs.add(kubernetesClusterSecretRef(serviceOrder.getDeploymentCapabilityServiceId()));
                 break;
             }
 

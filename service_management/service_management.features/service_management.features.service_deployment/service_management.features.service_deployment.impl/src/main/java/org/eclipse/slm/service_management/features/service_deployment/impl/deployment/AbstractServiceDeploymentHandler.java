@@ -19,6 +19,16 @@ import java.util.UUID;
 
 public class AbstractServiceDeploymentHandler {
 
+    /** Vault KV engine of the cluster secrets of Resource Management (kubeconfig at {@code resources/<cluster id>}). */
+    protected static final String KUBERNETES_CLUSTER_SECRET_ENGINE = "resources";
+    /** Name of the secret ref the Kubernetes playbooks read as {@code slm_secrets.refs.kubernetes_cluster}. */
+    protected static final String KUBERNETES_CLUSTER_SECRET_REF = "kubernetes_cluster";
+
+    /** Secret ref of the kubeconfig of the Kubernetes cluster (= deployment capability service) {@code clusterId}. */
+    protected static NamedSecretRef kubernetesClusterSecretRef(UUID clusterId) {
+        return new NamedSecretRef(KUBERNETES_CLUSTER_SECRET_REF, KUBERNETES_CLUSTER_SECRET_ENGINE, clusterId.toString());
+    }
+
     protected final ResourceManagementClientFactory resourceManagementClientFactory;
 
     protected final ServiceInstancesConsulClient serviceInstancesConsulClient;
