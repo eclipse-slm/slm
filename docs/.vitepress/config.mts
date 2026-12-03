@@ -7,6 +7,9 @@ export default defineConfig({
   title: "Eclipse SLM",
   description: "The Eclipse Service Lifecycle Management (SLM) provides a set of applications to manage the lifecycle of AI (artificial intelligence) services in production environments. The service lifecycle consists of the release, deploy, and operate phase and exits with the decommissioning of the service. It has a connection to the software development lifecycle (idea, design, code, build, test) and the AI model development lifecycle (idea, data acquisition, data analysis, data preparation, model training, model evaluation).",
   base: `/slm${process.env.VERSION_PATH || '/'}`,
+  // Internal design specs and implementation plans: kept in the repository, not part of the published docs
+  // (their prose contains generic types like Map<UUID, String>, which Vue would parse as HTML tags)
+  srcExclude: ['superpowers/**'],
   markdown: {
     config(md) {
       md.use(tabsMarkdownPlugin);
