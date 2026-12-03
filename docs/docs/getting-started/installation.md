@@ -76,6 +76,7 @@ docker run \
   --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
   --volume /var/run/docker.sock:/var/run/docker.sock \
   --volume $INSTALL_DIRECTORY:/install \
+  --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
   --add-host $SLM_HOSTNAME:host-gateway \
   ghcr.io/eclipse-slm/slm/installer-api:$SLM_VERSION \
   install
@@ -111,6 +112,7 @@ docker run \
   --rm \
   --volume /var/run/docker.sock:/var/run/docker.sock \
   --volume $INSTALL_DIRECTORY:/install \
+  --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
   ghcr.io/eclipse-slm/slm/installer-api:$SLM_VERSION \
   uninstall
 ```
