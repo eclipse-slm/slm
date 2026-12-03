@@ -133,4 +133,10 @@ Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.i
 7. Fix modules removed in newer collections: `community.docker.docker_compose` is gone since community.docker 4, use `docker_compose_v2`.
 
 ## Migration status of the official playbooks
-The playbooks of the capabilities Docker, Portainer, Base-Config, K3s-single, CODESYS and Self Description Service are migrated (repositories at the tags referenced in `init/capabilities.json`). **Not migrated**: the cluster playbooks (`slm-dc-k3s`, `slm-dc-docker-swarm`, `slm-dc-k8s`) and the [profilers](/docs/usage/resource-management/profiler#deferred).
+The playbooks of the capabilities Docker, Portainer, Base-Config, K3s-single, CODESYS and Self Description Service are migrated (repositories at the tags referenced in `init/capabilities.json`). The cluster playbooks `slm-dc-k3s`, `slm-dc-docker-swarm` and `slm-dc-k8s` are migrated as well (branch `feature/ansible-service`, images `ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). **Not migrated**: the [profilers](/docs/usage/resource-management/profiler#deferred).
+
+Conventions of the cluster playbooks (see also [How clusters are executed](/docs/usage/resource-management/clusters#how-clusters-are-executed)):
+* A cluster job targets all member resources (`slm.resource_ids`). Each host is in the group of its member type (`k3s_server`, `k3s_agent`, `docker_manager`, `docker_worker`, `k8s_master`, `k8s_node`, `haproxy`) and in `ssh`; scale jobs additionally put the resource to add or remove in `scale_target`.
+* `install.yml` of a cluster with a kubeconfig (K3s, Kubernetes) returns it as secret output `kube_conf` (`slm_secret_outputs`); it is written to Vault `resources/<clusterId>`.
+* Kubernetes deploy and undeploy (`slm-dc-k8s`) read the cluster access from `slm_secrets.refs.kubernetes_cluster` (Vault key `kubeconfig` or `kube_conf`, optionally `namespace`); Service Management sends this reference for the deployment capability service (the cluster) as `resources/<clusterId>`.
+* The old variables `resource_service_id`, `resource_to_add_service_id` and `service_name` are ignored by the migrated cluster playbooks.

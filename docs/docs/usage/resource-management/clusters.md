@@ -5,8 +5,8 @@ permalink: /docs/usage/resource-management/clusters
 # Clusters
 The Service Lifecycle Management enables the [installation of new clusters](#install-new-clusters) and the integration of [existing clusters (managed clusters)](#add-managed-clusters). To deploy a service offering into a cluster, the corresponding deployment capability must have the deployment type of the service offering defined in the property `supportedDeploymentTypes`(see section [Deployment Capabilites](/docs/usage/resource-management/capabilities#deployment-capabilities) for details).
 
-::: warning Status of the official cluster playbooks
-The cluster capabilities (Docker Swarm, K3s, K8s) are not part of the default import (`init/capabilities.json`), and their playbooks (`slm-dc-k3s`, `slm-dc-docker-swarm`, `slm-dc-k8s`) have **not** been migrated to the contract of the [Ansible Service](/docs/development/playbook-migration) yet. Cluster support itself is implemented: see [How clusters are executed](#how-clusters-are-executed). Examples below show the structure of a capability definition.
+::: tip Status of the official cluster playbooks
+The playbooks of the cluster capabilities (`slm-dc-k3s`, `slm-dc-docker-swarm`, `slm-dc-k8s`) are migrated to the contract of the [Ansible Service](/docs/development/playbook-migration#migration-status-of-the-official-playbooks) and run in the images `ansible-ee-k3s`, `ansible-ee-docker-swarm` and `ansible-ee-k8s`. They are not part of the default import (`init/capabilities.json`), see [How clusters are executed](#how-clusters-are-executed). Examples below show the structure of a capability definition.
 :::
 
 ## Install new clusters
@@ -147,5 +147,5 @@ Example:
 Cluster actions (create, scale, delete) run as jobs of the [Ansible Service](/docs/getting-started/architecture#configuration-manager) with several target hosts:
 * The inventory contains the members of the cluster. Each host is in the groups of its connection type (`ssh`, ...) and of its member type (`k8s_master`, `k3s_agent`, ...).
 * All members are equal targets of the job; the job is linked to every member resource. In scale up / scale down jobs the resource that is added or removed is additionally in the group `scale_target`, the existing members are only in their member type groups. `slm.resource_ids` lists all member resources.
-* The playbook returns the kubeconfig of a new Kubernetes cluster as secret output `kube_conf` via `slm_secret_outputs`. The Ansible Service writes it to Vault `resources/<clusterId>`; it never appears in the job data, events or logs. For Kubernetes deployments on a cluster the kubeconfig is passed as secret reference.
+* The playbook returns the kubeconfig of a new Kubernetes cluster as secret output `kube_conf` via `slm_secret_outputs`. The Ansible Service writes it to Vault `resources/<clusterId>`; it never appears in the job data, events or logs. For Kubernetes deployments on a cluster the kubeconfig is passed as secret reference `kubernetes_cluster` (Vault `resources/<clusterId>`, key `kubeconfig` or `kube_conf`, optionally `namespace`), which the playbook reads as `slm_secrets.refs.kubernetes_cluster`.
 * Remember that `hosts: all` contains `localhost`, see [Playbook authors](/docs/development/playbook-migration#hosts-all-includes-localhost).

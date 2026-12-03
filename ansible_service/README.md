@@ -301,7 +301,7 @@ Resource Management and Service Management use the `ansible_service.service.clie
 ## Execution environment images
 
 Playbooks run in per-capability images `ghcr.io/eclipse-slm/ansible-ee-<capability>:<SLM version>` that contain all
-collections, roles and Python packages; jobs install nothing at start. See [ee/README.md](ee/README.md) for the images,
+collections, roles and Python packages; jobs install nothing at start. The cluster capabilities have images too (`ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). See [ee/README.md](ee/README.md) for the images,
 the build (`ee/build.sh`), how an action selects its image and how to add a capability.
 
 ## Container and workspace layout
