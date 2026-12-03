@@ -3,6 +3,8 @@ package org.eclipse.slm.resource_management.features.capabilities.jobs;
 import org.eclipse.slm.common.consul.client.ConsulClient;
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
+import org.eclipse.slm.resource_management.common.execution_targets.ResourceAddress;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -17,6 +19,10 @@ import java.util.UUID;
  * the cc-base playbook wrote this registration itself; now the playbook only returns
  * {@code service_meta.node_exporter_port} and the resource management registers the target. This is the only place
  * where the capability job flow writes such a Consul service.
+ *
+ * <p>Resources are no Consul nodes anymore (they are stored in the RM database), so the target gets a node of its own
+ * ({@link #nodeName(UUID)}, node id = resource id, address = IP or hostname of the resource): consul_sd scrapes
+ * {@code <node address>:<service port>}. The node exists only for monitoring and is removed again on deregistration.
  */
 @Component
 public class PrometheusTargetRegistrar {
@@ -36,10 +42,20 @@ public class PrometheusTargetRegistrar {
      */
     static final String META_CAPABILITY_ID = "registeredByCapabilityId";
 
-    private final ConsulClientFactory consulClientFactory;
+    private static final String NODE_NAME_PREFIX = "slm-resource-";
 
-    public PrometheusTargetRegistrar(ConsulClientFactory consulClientFactory) {
+    private final ConsulClientFactory consulClientFactory;
+    private final ResourceJpaRepository resourceJpaRepository;
+
+    public PrometheusTargetRegistrar(ConsulClientFactory consulClientFactory,
+                                     ResourceJpaRepository resourceJpaRepository) {
         this.consulClientFactory = consulClientFactory;
+        this.resourceJpaRepository = resourceJpaRepository;
+    }
+
+    /** Name of the Consul node that carries the Prometheus target of the resource. */
+    static String nodeName(UUID resourceId) {
+        return NODE_NAME_PREFIX + resourceId;
     }
 
     /** Deterministic, so that a repeated install overwrites the registration. */
@@ -51,6 +67,7 @@ public class PrometheusTargetRegistrar {
      * Registers the node exporter of the resource.
      *
      * @throws IllegalArgumentException if the port is not a valid port number
+     * @throws IllegalStateException    if the resource does not exist or has neither IP nor hostname
      */
     public void register(UUID resourceId, UUID capabilityId, String port) {
         int portNumber;
@@ -62,27 +79,45 @@ public class PrometheusTargetRegistrar {
         if (portNumber < 1 || portNumber > 65535) {
             throw new IllegalArgumentException("Invalid " + PORT_META_KEY + " '" + port + "'");
         }
+        var address = this.resourceJpaRepository.findById(resourceId)
+                .map(resource -> new ResourceAddress(resource.getIp(), resource.getHostname()))
+                .flatMap(ResourceAddress::preferred)
+                .orElseThrow(() -> new IllegalStateException("Resource '" + resourceId + "' not found or without address"));
         var service = CatalogRegistration.Service.builder(SERVICE_NAME)
                 .id(serviceId(resourceId).toString())
                 .tags(java.util.List.of(TAG))
                 .meta(Map.of(META_RESOURCE_ID, resourceId.toString(), META_CAPABILITY_ID, capabilityId.toString()))
                 .port(portNumber)
                 .build();
-        this.admin().services().registerService(resourceId, service);
-        LOG.info("Registered Prometheus target [service='{}', port={}] for resource [id='{}']", SERVICE_NAME, portNumber, resourceId);
+        var registration = CatalogRegistration.builder()
+                .id(resourceId.toString())
+                .nodeName(nodeName(resourceId))
+                .address(address)
+                .nodeMeta(Map.of(META_RESOURCE_ID, resourceId.toString()))
+                .service(service)
+                .build();
+        this.admin().nodes().registerEntity(registration);
+        LOG.info("Registered Prometheus target [service='{}', address={}, port={}] for resource [id='{}']",
+                SERVICE_NAME, address, portNumber, resourceId);
     }
 
-    /** Deregisters the node exporter registered for the capability on the resource; nothing happens if there is none. */
+    /**
+     * Deregisters the node exporter registered for the capability on the resource, together with its node; nothing
+     * happens if there is none.
+     */
     public void deregister(UUID resourceId, UUID capabilityId) {
-        var services = this.admin().services();
-        var registered = services.getNodeServicesByNodeId(resourceId).stream()
+        var admin = this.admin();
+        if (admin.nodes().getNodeById(resourceId).isEmpty()) {
+            return;
+        }
+        var registered = admin.services().getNodeServicesByNodeId(resourceId).stream()
                 .filter(ns -> SERVICE_NAME.equals(ns.getServiceName()))
                 .filter(ns -> ns.getMeta() != null && capabilityId.toString().equals(ns.getMeta().get(META_CAPABILITY_ID)))
                 .findAny();
         if (registered.isEmpty()) {
             return;
         }
-        services.removeServiceByName(resourceId, SERVICE_NAME);
+        admin.nodes().deleteNodeByName(nodeName(resourceId));
         LOG.info("Deregistered Prometheus target [service='{}'] of resource [id='{}']", SERVICE_NAME, resourceId);
     }
 
