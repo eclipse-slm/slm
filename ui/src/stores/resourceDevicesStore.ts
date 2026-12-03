@@ -2,7 +2,7 @@ import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import jp from "jsonpath";
+import {JSONPath} from "jsonpath-plus";
 import { Base64 } from "js-base64";
 
 interface ResourceDevicesStoreState{
@@ -163,7 +163,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
 
         getSubmodelElementValueOfResourceSubmodel (resourceId, submodelIdShort, submodelElementJsonPath) {
             try {
-                var value = jp.value(this.resourceAASValues[resourceId][submodelIdShort]["valuesOnlyMap"], submodelElementJsonPath);
+                var value = JSONPath({path: submodelElementJsonPath, json: this.resourceAASValues[resourceId][submodelIdShort]["valuesOnlyMap"], wrap: true})[0];
                 if (value == undefined) {
                     value = "N/A";
                 }

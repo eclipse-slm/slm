@@ -1,5 +1,4 @@
 import ApiState from '@/api/apiState.js'
-import {UUID} from "vue-uuid";
 import {defineStore} from "pinia";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
