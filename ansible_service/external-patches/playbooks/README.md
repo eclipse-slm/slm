@@ -6,8 +6,8 @@ group (`ssh`, `winssh`, `http`) instead of `all`, results via `set_stats`, no Co
 dependencies of `collections/requirements.yml` and `roles/requirements.yml` are baked into the capability image
 (at the time of the patches `ansible_service/ee/capabilities/<slug>`; the image definitions have since moved to
 `execution-environment/` of the repositories, see `ansible_service/ee/README.md`). The patches are meant to be applied to the upstream repositories at the
-base ref below, which is what `init/capabilities.json` references; afterwards the repositories have to be tagged and
-the `ref` in `init/capabilities.json` adjusted.
+base ref below; afterwards the repositories have to be tagged and the `ref` of the references in
+`init/capabilities.json` adjusted.
 
 | Directory | Upstream repository | Base ref | Image slug |
 |---|---|---|---|

@@ -47,10 +47,11 @@ The build needs network access (PyPI, Ansible Galaxy, GitHub). CI publishes them
 
 ## How the service picks the image
 
-* Each `AnsibleAction` in the Resource Management init files (`init/capabilities.json`) may set `image`, e.g.
-  `"image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0"` next to `"ref": "1.1.0"`: the tag of the image is the tag
-  of the capability's playbooks. The initializer still replaces `${slm.version}` in init files (with
-  `ansible-ee.version` / `ANSIBLE_EE_VERSION`, else its own version), e.g. for images of this directory.
+* Each `AnsibleAction` of a capability may set `image`. In `capability.json` of a capability repository it is
+  `"image": "ghcr.io/eclipse-slm/ansible-ee-docker:${capability.version}"`: the git import of Resource Management
+  replaces the placeholder with the imported tag, so the image tag is the tag of the capability's playbooks. The
+  initializer still replaces `${slm.version}` in inline entries of its init files (with `ansible-ee.version` /
+  `ANSIBLE_EE_VERSION`, else its own version), e.g. for images of this directory.
 * The image must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`).
 * Actions without `image` run in `ansible-service.jobs.default-image`
   (`ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}`), the bare base image without collections or
