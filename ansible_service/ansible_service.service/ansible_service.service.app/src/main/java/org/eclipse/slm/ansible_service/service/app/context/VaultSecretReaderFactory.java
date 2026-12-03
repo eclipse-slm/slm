@@ -16,6 +16,7 @@ import org.eclipse.slm.common.vault.client.apiclients.VaultApiClientAuth;
 import org.eclipse.slm.common.vault.client.auth.VaultAuthentication;
 import org.eclipse.slm.common.vault.client.auth.VaultTokenAuthentication;
 import org.eclipse.slm.common.vault.model.auth.JwtLoginRequest;
+import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +27,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -46,18 +51,33 @@ public class VaultSecretReaderFactory {
     private final VaultClientFactory vaultClientFactory;
     private final Function<String, String> jwtLogin;
     private final Function<VaultAuthentication, VaultClient> clientCreator;
+    private final Set<String> callerSecretEngines;
 
     @Autowired
-    public VaultSecretReaderFactory(VaultClientFactory vaultClientFactory) {
-        this(vaultClientFactory, jwt -> loginWithJwt(vaultClientFactory.getVaultUrl(), jwt), vaultClientFactory::createClient);
+    public VaultSecretReaderFactory(VaultClientFactory vaultClientFactory, AnsibleServiceProperties properties) {
+        this(vaultClientFactory, jwt -> loginWithJwt(vaultClientFactory.getVaultUrl(), jwt), vaultClientFactory::createClient,
+                properties.requireSecurity().callerSecretEngines());
     }
 
-    /** @param jwtLogin exchanges a JWT for a Vault client token */
+    /**
+     * @param jwtLogin            exchanges a JWT for a Vault client token
+     * @param callerSecretEngines engines whose KV reads of user jobs use the admin client
+     */
     VaultSecretReaderFactory(VaultClientFactory vaultClientFactory, Function<String, String> jwtLogin,
-                             Function<VaultAuthentication, VaultClient> clientCreator) {
+                             Function<VaultAuthentication, VaultClient> clientCreator,
+                             Collection<String> callerSecretEngines) {
         this.vaultClientFactory = vaultClientFactory;
         this.jwtLogin = jwtLogin;
         this.clientCreator = clientCreator;
+        var engines = new HashSet<String>();
+        for (var engine : callerSecretEngines) {
+            engines.add(normalizeEngine(engine));
+        }
+        this.callerSecretEngines = Set.copyOf(engines);
+    }
+
+    private static String normalizeEngine(String engine) {
+        return engine.strip().replaceAll("^/+", "").split("/", 2)[0].strip().toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -95,7 +115,45 @@ public class VaultSecretReaderFactory {
         Supplier<VaultClient> client = identity.system()
                 ? lazy(this.vaultClientFactory::createAdminClient)
                 : lazy(() -> this.clientCreator.apply(new VaultTokenAuthentication(this.jwtLogin.apply(identity.bearerToken()))));
-        return new ClientSecretReader(client);
+        var reader = new ClientSecretReader(client);
+        if (identity.system() || this.callerSecretEngines.isEmpty()) {
+            return reader;
+        }
+        var admin = new ClientSecretReader(lazy(this.vaultClientFactory::createAdminClient));
+        return new RoutingSecretReader(reader, admin, this.callerSecretEngines);
+    }
+
+    /**
+     * Reads the KV engines of {@code callerSecretEngines} with the admin client (data of the platform that users have no
+     * Vault policy for) and everything else with the identity of the user.
+     */
+    private record RoutingSecretReader(VaultSecretReader user, VaultSecretReader admin,
+                                       Set<String> callerSecretEngines) implements VaultSecretReader {
+
+        @Override
+        public Credential credential(UUID credentialId) {
+            return this.user.credential(credentialId);
+        }
+
+        @Override
+        public Optional<Map<String, String>> kv(String engine, String path) {
+            return (this.callerSecretEngines.contains(normalizeEngine(engine)) ? this.admin : this.user).kv(engine, path);
+        }
+
+        @Override
+        public void ensureAuthenticated() {
+            this.user.ensureAuthenticated();
+        }
+
+        @Override
+        public void putKv(String engine, String path, Map<String, String> data) {
+            this.user.putKv(engine, path, data);
+        }
+
+        @Override
+        public String toString() {
+            return "VaultSecretReader";
+        }
     }
 
     /** Memoizes successful results; a failure is not cached so the next read retries. */

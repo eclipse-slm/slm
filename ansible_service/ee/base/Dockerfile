@@ -3,9 +3,13 @@
 # Build with ../build.sh (see ../README.md).
 FROM python:3.12-slim
 
+# Fail fast on unreachable hosts: SSH connect timeout 10 s and one retry (Ansible defaults: 10 s and 3 retries with
+# backoff, minutes in total). Both only affect connecting, not the duration of tasks.
 ENV ANSIBLE_COLLECTIONS_PATH=/usr/share/ansible/collections \
     ANSIBLE_ROLES_PATH=/usr/share/ansible/roles \
     ANSIBLE_HOST_KEY_CHECKING=False \
+    ANSIBLE_TIMEOUT=10 \
+    ANSIBLE_SSH_RETRIES=1 \
     PIP_NO_CACHE_DIR=1 \
     PYTHONUNBUFFERED=1
 

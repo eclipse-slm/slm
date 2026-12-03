@@ -5,7 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.io.ClassPathResource;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -225,6 +228,19 @@ class AnsibleServicePropertiesTest {
     }
 
     @Test
+    void defaultImageIsTheVersionedBaseImageIndependentOfTheSlmVersion() throws IOException {
+        // The base image has its own version (ansible_service/ee/base/VERSION), not the SLM version
+        var sources = new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yml"));
+        var defaultImage = sources.stream()
+                .map(source -> source.getProperty("ansible-service.jobs.default-image"))
+                .filter(value -> value != null)
+                .map(Object::toString)
+                .findFirst();
+
+        assertThat(defaultImage).hasValue("ghcr.io/eclipse-slm/ansible-ee-base:1.0.0");
+    }
+
+    @Test
     void clientRefMatchesIssuerIgnoringTrailingSlash() {
         var ref = new ClientRef(ISSUER + "/", "resource-management");
 
@@ -348,16 +364,16 @@ class AnsibleServicePropertiesTest {
     }
 
     @Test
-    void maxAdditionalResourcesDefaultsAndBinds() {
-        assertThat(validJobs().maxAdditionalResources()).isEqualTo(50);
+    void maxResourcesDefaultsAndBinds() {
+        assertThat(validJobs().maxResources()).isEqualTo(50);
 
         var map = completeMap();
-        map.put("ansible-service.jobs.max-additional-resources", "7");
+        map.put("ansible-service.jobs.max-resources", "7");
         var jobs = new Binder(new MapConfigurationPropertySource(map))
                 .bind("ansible-service", AnsibleServiceProperties.class).get().jobs();
-        assertThat(jobs.maxAdditionalResources()).isEqualTo(7);
+        assertThat(jobs.maxResources()).isEqualTo(7);
 
-        map.put("ansible-service.jobs.max-additional-resources", "0");
+        map.put("ansible-service.jobs.max-resources", "0");
         assertThatThrownBy(() -> new Binder(new MapConfigurationPropertySource(map))
                 .bind("ansible-service", AnsibleServiceProperties.class)).isInstanceOf(BindException.class);
     }

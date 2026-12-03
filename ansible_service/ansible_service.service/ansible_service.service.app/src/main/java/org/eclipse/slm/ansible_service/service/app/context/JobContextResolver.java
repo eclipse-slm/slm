@@ -2,6 +2,7 @@ package org.eclipse.slm.ansible_service.service.app.context;
 
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobCreateRequest;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.VaultSecretRef;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
@@ -90,20 +91,19 @@ public class JobContextResolver {
                     action.repoCredentialRef().path(), systemJob);
         }
 
-        var additionalIds = request.additionalResourceIds() == null ? List.<UUID>of()
-                : request.additionalResourceIds().stream().filter(Objects::nonNull).distinct()
-                        .filter(id -> !id.equals(request.resourceId())).toList();
+        var requestTargets = request.targets() == null ? List.<AnsibleJobTargetDTO>of()
+                : request.targets().stream().filter(t -> t != null && t.resourceId() != null).toList();
+        var resourceIds = requestTargets.stream().map(AnsibleJobTargetDTO::resourceId).distinct().toList();
         ExecutionTargets targets = null;
-        if (request.resourceId() != null) {
+        if (!requestTargets.isEmpty()) {
             try {
                 var connectionTypes = action.connectionTypes() == null ? Set.<String>of() : action.connectionTypes();
-                targets = targetsLookup.apply(new ExecutionTargetsRequest(request.resourceId(), serviceName, connectionTypes,
-                        additionalIds.isEmpty() ? null : additionalIds));
+                targets = targetsLookup.apply(new ExecutionTargetsRequest(requestTargets, serviceName, connectionTypes));
             } catch (RuntimeException e) {
                 var errorCode = PreparationErrors.classifyTargetsLookup(e);
                 var message = errorCode == AnsibleJobErrorCode.AUTHORIZATION_FAILED
                         ? PreparationErrors.AUTHORIZATION_FAILED_MESSAGE
-                        : "Execution targets of resource '" + request.resourceId() + "' could not be resolved";
+                        : "Execution targets of resources " + resourceIds + " could not be resolved";
                 throw new JobPreparationException(errorCode, message + " (" + PreparationErrors.describe(e) + ")");
             }
         }
@@ -137,8 +137,9 @@ public class JobContextResolver {
         }
 
         Map<String, String> capabilitySecrets = Map.of();
-        // multi-target jobs never get capability secrets, even if a (misbehaving) resource management returns a ref
-        if (targets != null && targets.capabilitySecrets() != null && additionalIds.isEmpty()) {
+        // jobs with several resources never get capability secrets, even if a (misbehaving) resource management
+        // returns a ref
+        if (targets != null && targets.capabilitySecrets() != null && resourceIds.size() == 1) {
             var ref = targets.capabilitySecrets();
             capabilitySecrets = withSecretAccess("capability secrets", () -> vault.kv(ref.engine(), ref.path())).orElse(Map.of());
         }
@@ -165,11 +166,11 @@ public class JobContextResolver {
         }
 
         return new ResolvedJobContext(
-                request.resourceId(),
+                resourceIds,
                 serviceName,
                 targets == null ? null : targets.capabilityServiceId(),
                 targets == null || targets.serviceMeta() == null ? Map.of() : targets.serviceMeta(),
-                hosts, capabilitySecrets, secretRefs, secretVars, vars, repoUsername, repoPassword, additionalIds);
+                hosts, capabilitySecrets, secretRefs, secretVars, vars, repoUsername, repoPassword);
     }
 
     /**

@@ -37,7 +37,7 @@ class ResolvedJobContextTest {
 
     @Test
     void contextToStringRedactsSecretsAndPrintsKeysOnly() {
-        var ctx = new ResolvedJobContext(ID, "svc", ID, Map.of("metaKey", "metaValue"), List.of(host()),
+        var ctx = new ResolvedJobContext(List.of(ID), "svc", ID, Map.of("metaKey", "metaValue"), List.of(host()),
                 Map.of("capKey", "capSecretValue"), Map.of("ref", Map.of("refKey", "refSecretValue")),
                 Map.of("varKey", "secretVarValue"), Map.of("plainVar", "plainValue"), "repoUser", "repoSecretPw");
 
@@ -51,7 +51,7 @@ class ResolvedJobContextTest {
 
     @Test
     void nullCollectionsAreNormalisedToEmpty() {
-        var ctx = new ResolvedJobContext(ID, "svc", null, null, null, null, null, null, null, null, null);
+        var ctx = new ResolvedJobContext(List.of(ID), "svc", null, null, null, null, null, null, null, null, null);
 
         assertThat(ctx.hosts()).isEmpty();
         assertThat(ctx.capabilitySecrets()).isEmpty();
@@ -68,7 +68,7 @@ class ResolvedJobContextTest {
         var vars = new HashMap<String, Object>();
         vars.put("a", null);
         var hosts = new ArrayList<>(List.of(host()));
-        var ctx = new ResolvedJobContext(ID, "svc", null, Map.of(), hosts, Map.of(), Map.of(), Map.of(), vars, null, null);
+        var ctx = new ResolvedJobContext(List.of(ID), "svc", null, Map.of(), hosts, Map.of(), Map.of(), Map.of(), vars, null, null);
         hosts.clear();
         vars.put("b", 1);
 
@@ -85,7 +85,7 @@ class ResolvedJobContextTest {
         secretVars.put("y", "secretY");
         var refInner = new HashMap<String, String>();
         refInner.put("k", null);
-        var ctx = new ResolvedJobContext(ID, "svc", null, null,
+        var ctx = new ResolvedJobContext(List.of(ID), "svc", null, null,
                 List.of(new ResolvedHost("h", null, List.of(), "ssh", 22, "u", null, null, false)),
                 null, Map.of("r", refInner), secretVars, null, null, null);
 

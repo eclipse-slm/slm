@@ -45,8 +45,7 @@ class ClusterDeleteFunctionsTest {
         assertThat(submitted.token()).isEqualTo(ClusterTestData.USER_TOKEN);
         assertThat(submitted.action().playbook()).isEqualTo("uninstall.yml");
         assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
-        assertThat(submitted.resourceId()).isNull();
-        assertThat(submitted.additionalResourceIds()).isEmpty();
+        assertThat(submitted.targets()).isEmpty();
         assertThat(submitted.secretOutputPath()).isNull();
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
@@ -82,6 +81,7 @@ class ClusterDeleteFunctionsTest {
         order.verify(fixture.resourcesKv).deleteSecretFromKvEngine(id);
         order.verify(acl).deletePolicy("policy_resource_" + id);
         order.verify(acl).deleteGroupByName("group_resource_" + id);
+        verify(fixture.keycloakAdminClient).deleteRealmRole("resource_" + id);
         order.verify(fixture.multiHostCapabilityServicePersistence).delete(service.getServiceId());
         var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
         order.verify(fixture.notificationMessageSender).sendMessage(notification.capture());

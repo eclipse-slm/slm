@@ -5,16 +5,20 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * @param resourceId            primary resource
- * @param additionalResourceIds optional further resources (e.g. cluster members); their hosts are returned after the
- *                              hosts of the primary resource. Each must be accessible for the caller and must yield
- *                              a host for the requested connection types. Capability secrets are never resolved for
- *                              such multi-host requests.
+ * @param targets         the resources whose hosts are returned, in request order (at least one; no null entries or
+ *                        duplicates). Each must be accessible for the caller and must yield a host for the requested
+ *                        connection types.
+ * @param serviceName     optional capability service: its (non-cluster) instances are hosts as well, and capability
+ *                        secrets are only returned if exactly one resource is requested
+ * @param connectionTypes requested connection types
  */
-public record ExecutionTargetsRequestDTO(UUID resourceId, String serviceName, Set<String> connectionTypes,
-                                         List<UUID> additionalResourceIds) {
+public record ExecutionTargetsRequestDTO(List<ExecutionTargetResourceDTO> targets, String serviceName,
+                                         Set<String> connectionTypes) {
 
-    public ExecutionTargetsRequestDTO(UUID resourceId, String serviceName, Set<String> connectionTypes) {
-        this(resourceId, serviceName, connectionTypes, null);
+    /** Request for a single resource without extra groups. */
+    public static ExecutionTargetsRequestDTO ofResource(UUID resourceId, String serviceName,
+                                                        Set<String> connectionTypes) {
+        return new ExecutionTargetsRequestDTO(List.of(new ExecutionTargetResourceDTO(resourceId)), serviceName,
+                connectionTypes);
     }
 }

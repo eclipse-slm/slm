@@ -55,7 +55,7 @@ class ExtraVarsBuilderTest {
     }
 
     private ResolvedJobContext context(Map<String, Object> vars) {
-        return new ResolvedJobContext(resourceId, "docker-1", csId, Map.of("version", "27"), List.of(),
+        return new ResolvedJobContext(List.of(resourceId), "docker-1", csId, Map.of("version", "27"), List.of(),
                 Map.of("api_key", "k-123"), Map.of("registry", Map.of("username", "u", "password", "p-456")),
                 Map.of("admin_password", "pw-789"), vars, null, null);
     }
@@ -69,7 +69,8 @@ class ExtraVarsBuilderTest {
         var extravars = parse(bundle.text("env/extravars"));
         var slm = (Map<String, Object>) extravars.get("slm");
         assertThat(slm).containsEntry("job_id", jobId.toString())
-                .containsEntry("resource_id", resourceId.toString())
+                .containsEntry("resource_ids", List.of(resourceId.toString()))
+                .doesNotContainKey("resource_id")
                 .containsEntry("service_name", "docker-1")
                 .containsEntry("capability_service_id", csId.toString())
                 .containsEntry("service_meta", Map.of("version", "27"));
@@ -84,6 +85,26 @@ class ExtraVarsBuilderTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void writesAllResourceIdsInRequestOrderAndAnEmptyListWithoutResources() throws Exception {
+        var other = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        var several = new ResolvedJobContext(List.of(other, resourceId), null, null, Map.of(), List.of(), Map.of(),
+                Map.of(), Map.of(), Map.of(), null, null);
+        var none = new ResolvedJobContext(null, null, null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(),
+                Map.of(), null, null);
+
+        var bundle = new WorkspaceBundle();
+        new ExtraVarsBuilder().write(jobId, several, bundle);
+        assertThat((Map<String, Object>) parse(bundle.text("env/extravars")).get("slm"))
+                .containsEntry("resource_ids", List.of(other.toString(), resourceId.toString()));
+
+        var bundle2 = new WorkspaceBundle();
+        new ExtraVarsBuilder().write(jobId, none, bundle2);
+        assertThat((Map<String, Object>) parse(bundle2.text("env/extravars")).get("slm"))
+                .containsEntry("resource_ids", List.of());
+    }
+
+    @Test
     void rejectsReservedVariableNames() {
         assertThatThrownBy(() -> new ExtraVarsBuilder().write(jobId, context(Map.of("slm", "x")), new WorkspaceBundle()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("slm");
@@ -94,7 +115,7 @@ class ExtraVarsBuilderTest {
     @Test
     @SuppressWarnings("unchecked")
     void nullIdsAreOmitted() throws Exception {
-        var ctx = new ResolvedJobContext(resourceId, null, null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(),
+        var ctx = new ResolvedJobContext(List.of(resourceId), null, null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(),
                 Map.of(), null, null);
         var bundle = new WorkspaceBundle();
         new ExtraVarsBuilder().write(jobId, ctx, bundle);
@@ -169,7 +190,7 @@ class ExtraVarsBuilderTest {
         vars.put("plain", evil);
         vars.put("quote\"s", "a \"quoted\" \\ value\nline2 {% if x %}");
         vars.put("nested", Map.of("list", List.of(evil, 1, true)));
-        var ctx = new ResolvedJobContext(resourceId, evil, csId, Map.of("meta", evil), List.of(),
+        var ctx = new ResolvedJobContext(List.of(resourceId), evil, csId, Map.of("meta", evil), List.of(),
                 Map.of("cap", evil), Map.of("ref", Map.of("password", evil)), Map.of("secret", evil), vars, null, null);
         var bundle = new WorkspaceBundle();
         new ExtraVarsBuilder(new AnsibleServiceProperties.Platform("h", "https://kc", null, " ")).write(jobId, ctx, bundle);

@@ -68,7 +68,7 @@ class ExecutionTargetsRestControllerTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("api-key-user", "secret", List.of()));
 
-        var response = controller.resolveExecutionTargets(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh")));
+        var response = controller.resolveExecutionTargets(ExecutionTargetsRequestDTO.ofResource(resourceId, null, Set.of("ssh")));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(usedJwts).isEmpty();
@@ -76,7 +76,7 @@ class ExecutionTargetsRestControllerTest {
 
     @Test
     void missingAuthenticationIsForbidden() {
-        var response = controller.resolveExecutionTargets(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh")));
+        var response = controller.resolveExecutionTargets(ExecutionTargetsRequestDTO.ofResource(resourceId, null, Set.of("ssh")));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
@@ -86,10 +86,10 @@ class ExecutionTargetsRestControllerTest {
         var jwt = Jwt.withTokenValue("token-123").header("alg", "none").subject("user").build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
 
-        var response = controller.resolveExecutionTargets(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh")));
+        var response = controller.resolveExecutionTargets(ExecutionTargetsRequestDTO.ofResource(resourceId, null, Set.of("ssh")));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody().resourceId()).isEqualTo(resourceId);
+        assertThat(response.getBody()).isNotNull();
         assertThat(usedJwts).containsExactly("token-123");
     }
 
@@ -120,7 +120,8 @@ class ExecutionTargetsRestControllerTest {
         };
 
         var response = new ExecutionTargetsRestController(factory, new ExecutionTargetsResolver()).resolveExecutionTargets(
-                new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), List.of(other)));
+                new ExecutionTargetsRequestDTO(
+                        List.of(new ExecutionTargetResourceDTO(resourceId), new ExecutionTargetResourceDTO(other)), null, Set.of("ssh")));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().hosts()).extracting(ExecutionTargetHostDTO::name).containsExactly("10.0.0.5", "10.0.0.6");
@@ -155,7 +156,8 @@ class ExecutionTargetsRestControllerTest {
         };
 
         assertThatThrownBy(() -> new ExecutionTargetsRestController(factory, new ExecutionTargetsResolver())
-                .resolveExecutionTargets(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), List.of(other))))
+                .resolveExecutionTargets(new ExecutionTargetsRequestDTO(
+                        List.of(new ExecutionTargetResourceDTO(resourceId), new ExecutionTargetResourceDTO(other)), null, Set.of("ssh"))))
                 .isSameAs(denied);
     }
 
@@ -201,7 +203,7 @@ class ExecutionTargetsRestControllerTest {
         var appender = captureLogs();
         try {
             assertThatThrownBy(() -> failingController(error)
-                    .resolveExecutionTargets(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"))))
+                    .resolveExecutionTargets(ExecutionTargetsRequestDTO.ofResource(resourceId, null, Set.of("ssh"))))
                     .isSameAs(error);
 
             assertThat(appender.list).singleElement().satisfies(event -> {
@@ -222,7 +224,7 @@ class ExecutionTargetsRestControllerTest {
         var appender = captureLogs();
         try {
             assertThatThrownBy(() -> failingController(error)
-                    .resolveExecutionTargets(new ExecutionTargetsRequestDTO(resourceId, "svc", Set.of("ssh"))))
+                    .resolveExecutionTargets(ExecutionTargetsRequestDTO.ofResource(resourceId, "svc", Set.of("ssh"))))
                     .isSameAs(error);
 
             assertThat(appender.list).singleElement().satisfies(event -> {
@@ -242,7 +244,7 @@ class ExecutionTargetsRestControllerTest {
         var appender = captureLogs();
         try {
             assertThatThrownBy(() -> failingController(error)
-                    .resolveExecutionTargets(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"))))
+                    .resolveExecutionTargets(ExecutionTargetsRequestDTO.ofResource(resourceId, null, Set.of("ssh"))))
                     .isSameAs(error);
             assertThat(appender.list).isEmpty();
         } finally {

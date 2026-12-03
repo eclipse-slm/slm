@@ -336,16 +336,19 @@ class JobRestControllerTest {
         authenticate("root", "ROLE_slm-admin");
         var resourceId = UUID.randomUUID();
         var match = job("bob");
-        match.setResourceId(resourceId);
+        // the resource is not the first one of the job: a job matches if it has the resource among its resources
+        match.setResourceIds(List.of(UUID.randomUUID(), resourceId));
         var otherResource = job("bob");
-        otherResource.setResourceId(UUID.randomUUID());
+        otherResource.setResourceIds(List.of(UUID.randomUUID()));
+        var noResources = job("bob");
         var otherStatus = job("bob", ISSUER, AnsibleJobStatus.FAILED);
-        otherStatus.setResourceId(resourceId);
-        when(jobService.list("root", ISSUER, true)).thenReturn(List.of(match, otherResource, otherStatus));
+        otherStatus.setResourceIds(List.of(resourceId));
+        when(jobService.list("root", ISSUER, true)).thenReturn(List.of(match, otherResource, noResources, otherStatus));
 
         var result = controller.getJobs(resourceId, AnsibleJobStatus.RUNNING, null, null);
 
         assertThat(result).extracting(AnsibleJobDTO::id).containsExactly(match.getId());
+        assertThat(result.get(0).resourceIds()).hasSize(2).contains(resourceId);
     }
 
     @Test

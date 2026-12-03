@@ -1,5 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.admin;
 
+import org.eclipse.slm.ansible_service.api.PlaybookContract;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.jobs.JobRestExceptionHandler;
@@ -129,6 +130,7 @@ class AdminRestControllerTest {
                 .andExpect(jsonPath("$.runningJobs").value(3))
                 .andExpect(jsonPath("$.queuedJobs").value(3))
                 .andExpect(jsonPath("$.failedLast24h").value(4))
+                .andExpect(jsonPath("$.playbookContract").value(PlaybookContract.VERSION))
                 .andExpect(jsonPath("$.config.defaultImage").value(DEFAULT_IMAGE))
                 .andExpect(jsonPath("$.config.allowedImagePrefixes[0]").value("ghcr.io/eclipse-slm/"))
                 .andExpect(jsonPath("$.config.parallelism").value(2))
@@ -204,7 +206,7 @@ class AdminRestControllerTest {
 
         verify(launcher, never()).pullImage(any());
         assertThat(tasks).hasSize(1);
-        assertThat(controller.getImages().getBody()).hasSize(1); // default only, the new one is not in the history
+        assertThat(controller.getImages().getBody()).extracting("image").containsExactly(DEFAULT_IMAGE, image);
         tasks.get(0).run();
         verify(launcher).pullImage(image);
     }
@@ -232,6 +234,58 @@ class AdminRestControllerTest {
         org.mockito.Mockito.reset(launcher);
         tasks.get(0).run();
         mvc().perform(get("/admin/images").accept(MediaType.APPLICATION_JSON)).andExpect(jsonPath("$[0].lastPullError").doesNotExist());
+    }
+
+    @Test
+    void pulledImagesUnknownToJobHistoryAreListedAfterUsedImages() throws Exception {
+        authenticate("ROLE_slm-admin");
+        var used = Instant.parse("2026-05-30T10:00:00Z");
+        when(jobs.findImageUsage(eq(ISSUER), any())).thenReturn(List.of(
+                new ImageUsage("ghcr.io/eclipse-slm/used:1", used, 2)));
+        when(launcher.isImagePresent(DEFAULT_IMAGE)).thenReturn(true);
+        doThrow(new RuntimeException("x")).when(launcher).pullImage("ghcr.io/eclipse-slm/zzz:1");
+
+        for (var image : List.of("ghcr.io/eclipse-slm/zzz:1", "ghcr.io/eclipse-slm/aaa:1", "ghcr.io/eclipse-slm/used:1")) {
+            mvc().perform(post("/admin/images/pull").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON).content(pullBody(image)))
+                    .andExpect(status().isAccepted());
+        }
+        tasks.get(0).run(); // zzz fails, aaa and used stay running
+
+        mvc().perform(get("/admin/images").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].image").value(DEFAULT_IMAGE))
+                .andExpect(jsonPath("$[1].image").value("ghcr.io/eclipse-slm/used:1"))
+                .andExpect(jsonPath("$[1].usedByJobs").value(2))
+                .andExpect(jsonPath("$[1].pulling").value(true))
+                .andExpect(jsonPath("$[2].image").value("ghcr.io/eclipse-slm/aaa:1"))
+                .andExpect(jsonPath("$[2].pulling").value(true))
+                .andExpect(jsonPath("$[2].present").value(false))
+                .andExpect(jsonPath("$[2].usedByJobs").value(0))
+                .andExpect(jsonPath("$[2].lastUsedAt").doesNotExist())
+                .andExpect(jsonPath("$[3].image").value("ghcr.io/eclipse-slm/zzz:1"))
+                .andExpect(jsonPath("$[3].present").value(false))
+                .andExpect(jsonPath("$[3].pulling").value(false))
+                .andExpect(jsonPath("$[3].lastPullError").value("Pull failed (RuntimeException)"));
+    }
+
+    @Test
+    void successfullyPulledUnusedImageStaysListedWithoutError() throws Exception {
+        authenticate("ROLE_slm-admin");
+        var image = "ghcr.io/eclipse-slm/new:1";
+        when(jobs.findImageUsage(eq(ISSUER), any())).thenReturn(List.of());
+        when(launcher.isImagePresent(image)).thenReturn(true);
+
+        mvc().perform(post("/admin/images/pull").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON).content(pullBody(image)))
+                .andExpect(status().isAccepted());
+        tasks.get(0).run();
+
+        mvc().perform(get("/admin/images").accept(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].image").value(image))
+                .andExpect(jsonPath("$[1].present").value(true))
+                .andExpect(jsonPath("$[1].pulling").value(false))
+                .andExpect(jsonPath("$[1].lastPullError").doesNotExist());
     }
 
     @Test

@@ -225,6 +225,9 @@ public class ServiceDeploymentHandlerTest {
         assertThat(captured.vars()).containsEntry("resource_id", capabilityServiceId.toString())
                 .containsEntry("service_id", serviceId.toString());
         assertThat(captured.vars().get("manifest_file")).asString().contains("ConfigMap");
+        // the kubeconfig of the cluster is handed over as secret reference (Vault resources/<cluster id>)
+        assertThat(captured.action().secretRefs()).containsExactly(
+                new NamedSecretRef("kubernetes_cluster", "resources", capabilityServiceId.toString()));
     }
 
     @Test

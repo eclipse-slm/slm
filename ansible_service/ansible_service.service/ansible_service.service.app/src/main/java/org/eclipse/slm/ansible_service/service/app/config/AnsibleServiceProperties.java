@@ -100,7 +100,7 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             @DefaultValue("100") int maxQueued,
             @DefaultValue("16") int maxConcurrentResolutions,
             @DefaultValue("30") int resolveTimeoutSeconds,
-            @DefaultValue("50") int maxAdditionalResources
+            @DefaultValue("50") int maxResources
     ) {
         // keep in sync with the @DefaultValue annotations above
         public static final int DEFAULT_MAX_TIMEOUT_MINUTES = 240;
@@ -109,7 +109,7 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
         public static final int DEFAULT_MAX_QUEUED = 100;
         public static final int DEFAULT_MAX_CONCURRENT_RESOLUTIONS = 16;
         public static final int DEFAULT_RESOLVE_TIMEOUT_SECONDS = 30;
-        public static final int DEFAULT_MAX_ADDITIONAL_RESOURCES = 50;
+        public static final int DEFAULT_MAX_RESOURCES = 50;
 
         @ConstructorBinding
         public Jobs {
@@ -131,7 +131,7 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             positive(maxQueued, "jobs.max-queued");
             positive(maxConcurrentResolutions, "jobs.max-concurrent-resolutions");
             positive(resolveTimeoutSeconds, "jobs.resolve-timeout-seconds");
-            positive(maxAdditionalResources, "jobs.max-additional-resources");
+            positive(maxResources, "jobs.max-resources");
             if (defaultTimeoutMinutes > maxTimeoutMinutes) {
                 throw new IllegalArgumentException(PREFIX + "jobs.default-timeout-minutes must be <= jobs.max-timeout-minutes");
             }
@@ -164,14 +164,14 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
                     DEFAULT_MAX_CONCURRENT_RESOLUTIONS, DEFAULT_RESOLVE_TIMEOUT_SECONDS);
         }
 
-        /** Uses the default {@code max-additional-resources}. */
+        /** Uses the default {@code max-resources}. */
         public Jobs(int parallelism, int defaultTimeoutMinutes, String defaultImage, List<String> allowedImagePrefixes,
                     double defaultCpus, long defaultMemoryMb, int containerUid, int containerGid, String repoCacheDir,
                     int maxTimeoutMinutes, double maxCpus, long maxMemoryMb, int maxQueued,
                     int maxConcurrentResolutions, int resolveTimeoutSeconds) {
             this(parallelism, defaultTimeoutMinutes, defaultImage, allowedImagePrefixes, defaultCpus, defaultMemoryMb,
                     containerUid, containerGid, repoCacheDir, maxTimeoutMinutes, maxCpus, maxMemoryMb, maxQueued,
-                    maxConcurrentResolutions, resolveTimeoutSeconds, DEFAULT_MAX_ADDITIONAL_RESOURCES);
+                    maxConcurrentResolutions, resolveTimeoutSeconds, DEFAULT_MAX_RESOURCES);
         }
 
         /**
@@ -220,6 +220,12 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
      *                       {@code repoCredentialRef}) of system jobs may address. System jobs read Vault with the
      *                       service's admin client, so this list fails closed: empty (default) means system jobs must
      *                       not carry any such ref. The {@code credentials} engine stays blocked even if listed.
+     * @param callerSecretEngines Vault KV engines whose refs ({@code secretRefs}, {@code repoCredentialRef}) of user
+     *                       jobs are read with the service's admin client instead of the user's own Vault identity.
+     *                       Needed for data the platform keeps for all users, e.g. the registry credentials of the
+     *                       service repositories ({@code service-repositories}): users have no Vault policy for them.
+     *                       Refs can only be sent by the allowed callers (service token). Default
+     *                       {@code service-repositories}; the {@code credentials} engine stays blocked even if listed.
      * @param allowedIssuers issuers (realm URLs) of all tenants whose {@code allowedClientIds} may create jobs
      * @param allowedClientIds client ids allowed for every issuer of {@code allowedIssuers}; defaults to
      *                       {@link #DEFAULT_CALLER_CLIENT_IDS} if issuers are given but no client ids
@@ -229,7 +235,11 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
      */
     public record Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
                            String audience, List<String> systemJobSecretEngines, List<String> secretOutputPrefixes,
-                           List<String> allowedIssuers, List<String> allowedClientIds) {
+                           List<String> allowedIssuers, List<String> allowedClientIds,
+                           List<String> callerSecretEngines) {
+        /** Engines read with the admin client for user jobs if not configured. */
+        public static final List<String> DEFAULT_CALLER_SECRET_ENGINES = List.of("service-repositories");
+
         /** Client ids of the SLM services that create jobs. */
         public static final List<String> DEFAULT_CALLER_CLIENT_IDS = List.of("resource_management", "service_management");
 
@@ -243,7 +253,15 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
         public Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
                         String audience, List<String> systemJobSecretEngines, List<String> secretOutputPrefixes) {
             this(allowedCallers, systemCallers, adminRole, audience, systemJobSecretEngines, secretOutputPrefixes,
-                    null, null);
+                    null, null, null);
+        }
+
+        /** Without caller secret engines (default {@link #DEFAULT_CALLER_SECRET_ENGINES}). */
+        public Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
+                        String audience, List<String> systemJobSecretEngines, List<String> secretOutputPrefixes,
+                        List<String> allowedIssuers, List<String> allowedClientIds) {
+            this(allowedCallers, systemCallers, adminRole, audience, systemJobSecretEngines, secretOutputPrefixes,
+                    allowedIssuers, allowedClientIds, null);
         }
 
         @org.springframework.boot.context.properties.bind.ConstructorBinding
@@ -275,6 +293,10 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             systemJobSecretEngines = systemJobSecretEngines == null ? List.of() : List.copyOf(systemJobSecretEngines);
             for (var engine : systemJobSecretEngines) {
                 notBlank(engine, "security.system-job-secret-engines[]");
+            }
+            callerSecretEngines = callerSecretEngines == null ? DEFAULT_CALLER_SECRET_ENGINES : List.copyOf(callerSecretEngines);
+            for (var engine : callerSecretEngines) {
+                notBlank(engine, "security.caller-secret-engines[]");
             }
         }
     }

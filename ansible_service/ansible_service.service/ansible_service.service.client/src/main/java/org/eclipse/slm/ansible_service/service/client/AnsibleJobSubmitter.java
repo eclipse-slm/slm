@@ -8,6 +8,7 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobCreateRequest;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
 import org.slf4j.Logger;
@@ -20,6 +21,7 @@ import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -94,29 +96,30 @@ public class AnsibleJobSubmitter {
      * to the Vault location {@code secretOutputPath} ({@code <engine>/<path>}) by the ansible_service and never
      * appear in the job's {@code artifactData}.
      *
+     * @param resourceId       the single target resource; {@code null} for a job on localhost only
      * @param secretOutputPath Vault location for the playbook's secret outputs; {@code null} for none
      */
     public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, UUID resourceId, String serviceName,
                                 Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation,
                                 String secretOutputPath) {
-        return submit(userBearerToken, action, resourceId, serviceName, vars, secretVars, correlation, secretOutputPath, null);
+        return submitToTargets(userBearerToken, action, resourceId == null ? null : List.of(new AnsibleJobTargetDTO(resourceId, null)),
+                serviceName, vars, secretVars, correlation, secretOutputPath);
     }
 
     /**
      * Like {@link #submit(String, AnsibleActionDTO, UUID, String, Map, Map, JobCorrelation, String)} for a job that
-     * targets further resources besides {@code resourceId} (e.g. cluster members): the inventory contains the hosts of
-     * all of them, grouped as {@code slm_primary} / {@code slm_additional}, see {@link AnsibleJobCreateRequest}.
+     * targets several resources (e.g. cluster members): the job is linked to all of them and the inventory contains
+     * their hosts, each in the extra groups given with its target, see {@link AnsibleJobCreateRequest}.
      *
-     * @param additionalResourceIds further target resources; {@code null} or empty for none
+     * @param targets target resources with optional extra inventory groups; {@code null} or empty for none
      */
-    public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, UUID resourceId, String serviceName,
-                                Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation,
-                                String secretOutputPath, java.util.List<UUID> additionalResourceIds) {
+    public AnsibleJobDTO submitToTargets(String userBearerToken, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets,
+                                String serviceName, Map<String, Object> vars, Map<String, String> secretVars,
+                                JobCorrelation correlation, String secretOutputPath) {
         var token = rawToken(userBearerToken);
-        var request = new AnsibleJobCreateRequest(action, resourceId, serviceName,
+        var request = new AnsibleJobCreateRequest(action, targets == null || targets.isEmpty() ? null : targets, serviceName,
                 vars == null ? Map.of() : vars, secretVars == null ? Map.of() : secretVars, correlation,
-                secretOutputPath == null || secretOutputPath.isBlank() ? null : secretOutputPath,
-                additionalResourceIds == null || additionalResourceIds.isEmpty() ? null : additionalResourceIds);
+                secretOutputPath == null || secretOutputPath.isBlank() ? null : secretOutputPath);
         try {
             var serviceTokenSupplier = this.serviceAccountTokenSupplierForIssuer.apply(issuerOf(token));
             var client = this.clientFactory.create(token, serviceTokenSupplier);

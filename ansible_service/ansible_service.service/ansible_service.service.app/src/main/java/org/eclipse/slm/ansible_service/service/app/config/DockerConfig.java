@@ -27,7 +27,9 @@ public class DockerConfig {
                 .maxConnections(maxConnections(properties))
                 .connectionTimeout(Duration.ofSeconds(30))
                 .build();
-        return DockerClientImpl.getInstance(config, httpClient);
+        // the Docker socket proxy closes idle connections that the pool still holds (see the class)
+        return DockerClientImpl.getInstance(config,
+                new StaleConnectionRetryingHttpClient(httpClient, maxConnections(properties) + 1));
     }
 
     /**

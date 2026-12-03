@@ -160,7 +160,7 @@ class JobRestControllerHttpIT extends AbstractApplicationIT {
     void createIsRejectedWith503AndRetryAfterIfResourceManagementIsUnavailable() throws Exception {
         verifiedCaller("carol");
         var body = "{\"action\":{\"repo\":\"https://git.example/r.git\",\"ref\":\"main\",\"playbook\":\"site.yml\","
-                + "\"connectionTypes\":[\"ssh\"]},\"resourceId\":\"" + UUID.randomUUID() + "\"}";
+                + "\"connectionTypes\":[\"ssh\"]},\"targets\":[{\"resourceId\":\"" + UUID.randomUUID() + "\"}]}";
 
         mockMvc.perform(post("/jobs").with(user(ISSUER, "carol")).header("X-Slm-Service-Authorization", "Bearer svc")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
@@ -196,7 +196,7 @@ class JobRestControllerHttpIT extends AbstractApplicationIT {
     void createIsRejectedWith400IfTokenAccessIsRequested() throws Exception {
         verifiedCaller("erin");
         var body = "{\"action\":{\"repo\":\"https://git.example/r.git\",\"ref\":\"main\",\"playbook\":\"site.yml\","
-                + "\"connectionTypes\":[\"ssh\"],\"tokenAccess\":true},\"resourceId\":\"" + UUID.randomUUID() + "\"}";
+                + "\"connectionTypes\":[\"ssh\"],\"tokenAccess\":true},\"targets\":[{\"resourceId\":\"" + UUID.randomUUID() + "\"}]}";
 
         mockMvc.perform(post("/jobs").with(user(ISSUER, "erin")).header("X-Slm-Service-Authorization", "Bearer svc")
                         .contentType(MediaType.APPLICATION_JSON).content(body))

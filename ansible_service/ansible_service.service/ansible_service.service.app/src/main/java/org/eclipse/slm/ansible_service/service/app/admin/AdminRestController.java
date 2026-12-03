@@ -3,6 +3,7 @@ package org.eclipse.slm.ansible_service.service.app.admin;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.ansible_service.api.AnsibleAdminRestApi;
 import org.eclipse.slm.ansible_service.api.AnsibleAdminRestApiConfig;
+import org.eclipse.slm.ansible_service.api.PlaybookContract;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImageDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImagePullRequest;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImagePullResponse;
@@ -100,7 +101,7 @@ public class AdminRestController implements AnsibleAdminRestApi {
                 jobsConfig.maxMemoryMb(), jobsConfig.defaultTimeoutMinutes());
         var queued = counts.get(AnsibleJobStatus.PENDING) + counts.get(AnsibleJobStatus.PREPARING);
         return ResponseEntity.ok(new AnsibleServiceStatusDTO(new LinkedHashMap<>(counts), failed,
-                counts.get(AnsibleJobStatus.RUNNING), queued, config));
+                counts.get(AnsibleJobStatus.RUNNING), queued, config, PlaybookContract.VERSION));
     }
 
     @Override
@@ -117,6 +118,9 @@ public class AdminRestController implements AnsibleAdminRestApi {
         var images = new ArrayList<String>();
         images.add(defaultImage);
         usage.keySet().stream().filter(i -> !i.equals(defaultImage)).forEach(images::add);
+        // images pulled via the admin API stay listed although no job used them (in memory, lost on restart)
+        this.puller.pulledImages().stream().filter(i -> !i.equals(defaultImage) && !usage.containsKey(i))
+                .forEach(images::add);
 
         var result = new ArrayList<AnsibleImageDTO>();
         for (var image : images) {

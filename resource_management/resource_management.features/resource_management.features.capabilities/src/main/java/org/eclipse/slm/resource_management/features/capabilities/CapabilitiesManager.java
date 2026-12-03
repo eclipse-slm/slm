@@ -96,10 +96,14 @@ public class CapabilitiesManager implements ICapabilitiesManager {
      * fetches the repository when a job runs.
      *
      * @throws InvalidActionDefinitionException if an action is missing or invalid (HTTP 400)
+     * @throws org.eclipse.slm.resource_management.features.capabilities.exceptions.InvalidPlaybookContractException
+     *         if the capability has Ansible actions but declares no or an unsupported playbook contract (HTTP 422)
      */
     public void addCapability(Capability capability)
             throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JsonProcessingException, ResourceRuntimeException {
         validateActions(capability);
+        PlaybookContractValidator.validate(capability.getName(), capability.getPlaybookContract(),
+                capability.getActions().values());
         capabilityJpaRepository.save(capability);
     }
 

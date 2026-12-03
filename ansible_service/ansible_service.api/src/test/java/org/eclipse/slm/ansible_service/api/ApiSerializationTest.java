@@ -23,7 +23,7 @@ class ApiSerializationTest {
     void createRequestRoundTrip() throws Exception {
         var action = new AnsibleActionDTO("https://git.example/repo.git", "main", "install.yml", null,
                 Set.of("ssh"), List.of(new NamedSecretRef("demo", "registries", "xyz")), null, false, 15, null);
-        var request = new AnsibleJobCreateRequest(action, UUID.randomUUID(), "docker-1",
+        var request = new AnsibleJobCreateRequest(action, List.of(AnsibleJobTargetDTO.of(UUID.randomUUID(), "g1")), "docker-1",
                 Map.of("docker_compose_file", "services: {}"), Map.of("admin_password", "s3cret"),
                 new JobCorrelation("CAPABILITY_JOB", "42"));
 
@@ -110,7 +110,7 @@ class ApiSerializationTest {
         var now = Instant.parse("2026-01-02T03:04:05.123Z");
         var dto = new AnsibleJobDTO(UUID.randomUUID(), "owner", AnsibleJobStatus.FAILED,
                 AnsibleJobErrorCode.PLAYBOOK_FAILED, "boom", new JobCorrelation("CAPABILITY_JOB", "42"),
-                UUID.randomUUID(), "docker-1", "https://git.example/repo.git", "main", "install.yml", "img:1",
+                List.of(UUID.randomUUID(), UUID.randomUUID()), "docker-1", "https://git.example/repo.git", "main", "install.yml", "img:1",
                 now, now.plusSeconds(1), now.plusSeconds(2), Map.of("vm_ip", "10.0.0.42"),
                 Map.of("host1", new HostRecap(5, 2, 1, 0, 3, 1, 2)));
 
@@ -123,7 +123,7 @@ class ApiSerializationTest {
 
     @Test
     void createRequestToStringMasksSecrets() {
-        var request = new AnsibleJobCreateRequest(null, UUID.randomUUID(), "docker-1",
+        var request = new AnsibleJobCreateRequest(null, List.of(AnsibleJobTargetDTO.of(UUID.randomUUID())), "docker-1",
                 Map.of("a", "b"), Map.of("admin_password", "s3cret"), null);
 
         assertThat(request.toString()).doesNotContain("s3cret").contains("admin_password");

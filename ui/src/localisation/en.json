@@ -106,6 +106,7 @@
             "failed24h": "Failed in the last 24 hours",
             "config": {
               "title": "Configuration",
+              "playbookContract": "Playbook contract",
               "defaultImage": "Default image",
               "allowedImagePrefixes": "Allowed image prefixes",
               "parallelism": "Parallel jobs",
@@ -136,6 +137,7 @@
             "missing": "Not present",
             "usedByJobs": "{count} jobs",
             "pulling": "Pulling",
+            "pullFailed": "Failed",
             "pull": "Pull image",
             "empty": "No images known",
             "notice": {

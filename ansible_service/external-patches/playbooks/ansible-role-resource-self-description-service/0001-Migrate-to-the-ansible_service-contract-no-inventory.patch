@@ -180,7 +180,7 @@ index 302fac6..850e079 100644
 -  connection: local
 -  gather_facts: no
 +# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
-+#   slm.resource_id                        resource of the job
++#   slm.resource_ids                       resources of the job (this job: exactly one)
 +#   slm.platform.{hostname,keycloakUrl}    public platform information
 +#   slm_secrets.params.resource_certificate / resource_private_key   PEM, issued by Resource Management
 +#                                          (action option issueResourceCertificate)
@@ -196,7 +196,7 @@ index 302fac6..850e079 100644
 +    - name: "Check required variables"
 +      ansible.builtin.assert:
 +        that:
-+          - slm.resource_id is defined
++          - slm.resource_ids is defined and slm.resource_ids | length == 1
 +          - slm.platform.hostname is defined or (aas_registry_url is defined and submodel_registry_url is defined and slm_hostname is defined)
 +          - slm.platform.keycloakUrl is defined or keycloak_url is defined
 +          - slm_secrets.params.resource_certificate is defined
@@ -210,7 +210,7 @@ index 302fac6..850e079 100644
 -        tasks_from: helper/get_slm_services.yml
 +    - name: "Set platform facts"
 +      ansible.builtin.set_fact:
-+        RESOURCE_ID: "{{ slm.resource_id }}"
++        RESOURCE_ID: "{{ slm.resource_ids[0] }}"
 +        slm_hostname: "{{ slm_hostname | default(slm.platform.hostname) }}"
 +        keycloak_url: "{{ keycloak_url | default(slm.platform.keycloakUrl) }}"
 +        aas_registry_url: "{{ aas_registry_url | default('https://' ~ (slm.platform.hostname | default('')) ~ '/aas/shell-registry') }}"

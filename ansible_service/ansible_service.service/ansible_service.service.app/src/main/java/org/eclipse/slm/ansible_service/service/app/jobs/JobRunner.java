@@ -210,9 +210,9 @@ public class JobRunner {
             try {
                 this.launcher.ensureImage(job.getImage());
             } catch (RuntimeException e) {
-                // Docker messages may contain registry details, only the exception type is reported
+                // Docker messages may contain registry details, only a fixed reason or the exception type is reported
                 throw new JobPreparationException(AnsibleJobErrorCode.IMAGE_PULL_FAILED,
-                        "Image pull failed (" + e.getClass().getSimpleName() + ")");
+                        "Image pull failed (" + imagePullReason(e) + ")");
             }
 
             if (this.cancelRequested.contains(jobId)) {
@@ -253,6 +253,11 @@ public class JobRunner {
      * ({@link AnsibleJobErrorCode#INVALID_REQUEST}). Other {@link IllegalArgumentException}s are unexpected and become
      * {@link AnsibleJobErrorCode#INTERNAL_ERROR}.
      */
+    private static String imagePullReason(RuntimeException e) {
+        var reason = PullErrors.reason(e);
+        return reason != null ? reason : e.getClass().getSimpleName();
+    }
+
     private static <T> T invalidRequestOnIae(SecretMasker masker, Supplier<T> step) {
         try {
             return step.get();

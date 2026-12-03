@@ -154,10 +154,11 @@ ansible-service:
   jobs:
     parallelism: 10
     default-timeout-minutes: 20
-    # FALLBACK ONLY, used when an action names no image: the bare base EE (ansible-core + runner, no collections or
-    # roles). Every shipped capability selects its own image ghcr.io/eclipse-slm/ansible-ee-<capability>:<SLM version>
-    # (ansible_service/ee); jobs install nothing at start.
-    default-image: "ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}"
+    # Used when an action names no image: the bare base EE (ansible-core + runner, no collections or roles).
+    # Capabilities that need more select their own image ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>,
+    # built in their repositories (ansible_service/ee/README.md); jobs install nothing at start.
+    # The base image has its own version (ansible_service/ee/base/VERSION), independent of the SLM version.
+    default-image: "ghcr.io/eclipse-slm/ansible-ee-base:1.0.0"
     default-cpus: 1.0
     default-memory-mb: 1024
     container-uid: 1000
@@ -167,8 +168,8 @@ ansible-service:
     max-cpus: 4.0
     max-memory-mb: 8192
     max-queued: 100
-    # Maximum number of additionalResourceIds of a job (cluster members for create/scale/delete)
-    max-additional-resources: 50
+    # Maximum number of target resources of a job (e.g. cluster members for create/scale/delete)
+    max-resources: 50
     # Job contexts (resource management, Vault) resolved concurrently at job creation; more submissions get 503
     max-concurrent-resolutions: 16
     # Deadline of resolving a job's context at job creation (503 afterwards); callers' read timeouts must exceed it
@@ -210,6 +211,11 @@ ansible-service:
     # Vault KV engines that secretRefs/repoCredentialRef of system jobs may address. System jobs read Vault with
     # the admin client: empty = no caller-supplied refs allowed for system jobs (fail closed). Never list "credentials".
     system-job-secret-engines: []
+    # Vault KV engines whose refs (secretRefs/repoCredentialRef, only sent by allowed callers) of user jobs are read with
+    # the admin client, because users have no Vault policy for them: the registry credentials of service repositories.
+    # The ansible-service Vault policy must allow reading them. Never list "credentials".
+    caller-secret-engines:
+      - service-repositories
     # Vault locations (<engine> or <engine>/<prefix>) a job's secretOutputPath must lie under. The playbook's
     # slm_secret_outputs are written there. Empty = secret output channel disabled. Never list "credentials".
     secret-output-prefixes:

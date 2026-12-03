@@ -45,7 +45,7 @@ class ClusterJobEventHandlerTest {
     void setUp() {
         var submitter = mock(AnsibleJobSubmitter.class);
         ansibleJobId = UUID.randomUUID();
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
+        when(submitter.submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
         registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES,
                 ClusterTestData.STALE_GRACE_MINUTES);
@@ -60,7 +60,7 @@ class ClusterJobEventHandlerTest {
 
     private ClusterJob submit(String correlationType) {
         var job = new ClusterJob(correlationType, service, ClusterTestData.USER_UUID);
-        registry.submit(job, ClusterTestData.USER_TOKEN, action, null, new HashMap<>(), null, null);
+        registry.submit(job, ClusterTestData.USER_TOKEN, action, null, new HashMap<>(), null);
         return job;
     }
 
