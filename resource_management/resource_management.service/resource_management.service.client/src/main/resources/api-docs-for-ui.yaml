@@ -282,6 +282,8 @@ components:
           type: "string"
         name:
           type: "string"
+        playbookContract:
+          type: "string"
         type:
           items:
             $ref: "#/components/schemas/CapabilityType"
@@ -306,6 +308,8 @@ components:
         logo:
           type: "string"
         name:
+          type: "string"
+        playbookContract:
           type: "string"
         type:
           items:

@@ -55,6 +55,13 @@ abstract class Capability(id: UUID? = null) {
     @Column(name = "connection")
     open var connection: ConnectionType? = null
 
+    /**
+     * Playbook contract (MAJOR.MINOR) the Ansible actions of this capability were written for, see
+     * [org.eclipse.slm.ansible_service.api.PlaybookContract]. Required if the capability has an AnsibleAction.
+     */
+    @Column(name = "playbook_contract")
+    open var playbookContract: String? = null
+
     fun isCluster(): Boolean {
         return clusterMemberTypes.isNotEmpty()
     }

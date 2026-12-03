@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
+import org.eclipse.slm.ansible_service.api.PlaybookContract;
+import org.eclipse.slm.resource_management.features.capabilities.exceptions.InvalidPlaybookContractException;
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilitiesConsulClient;
@@ -61,6 +63,7 @@ class CapabilitiesManagerTest {
     private static DeploymentCapability capabilityWith(AnsibleAction action) {
         var capability = new DeploymentCapability();
         capability.setName("Docker");
+        capability.setPlaybookContract(PlaybookContract.VERSION);
         capability.getActions().put(ActionType.INSTALL, validAction());
         capability.getActions().put(ActionType.UNINSTALL, action);
         return capability;
@@ -160,6 +163,40 @@ class CapabilitiesManagerTest {
                 .isInstanceOf(InvalidActionDefinitionException.class)
                 .hasMessageContaining("INSTALL");
         verify(capabilityJpaRepository, never()).save(any());
+    }
+
+    @Test
+    void addCapabilityRejectsMissingPlaybookContract() {
+        var capability = capabilityWith(validAction());
+        capability.setPlaybookContract(null);
+
+        assertThatThrownBy(() -> capabilitiesManager.addCapability(capability))
+                .isInstanceOf(InvalidPlaybookContractException.class)
+                .hasMessageContaining("declares no playbookContract")
+                .satisfies(e -> assertThat(((InvalidPlaybookContractException) e).getStatusCode().value()).isEqualTo(422));
+        verify(capabilityJpaRepository, never()).save(any());
+    }
+
+    @Test
+    void addCapabilityRejectsIncompatiblePlaybookContract() {
+        var capability = capabilityWith(validAction());
+        capability.setPlaybookContract("2.0");
+
+        assertThatThrownBy(() -> capabilitiesManager.addCapability(capability))
+                .isInstanceOf(InvalidPlaybookContractException.class)
+                .hasMessageContaining("2.0")
+                .hasMessageContaining("up to " + PlaybookContract.VERSION);
+        verify(capabilityJpaRepository, never()).save(any());
+    }
+
+    @Test
+    void addCapabilityWithoutAnsibleActionsNeedsNoPlaybookContract() throws Exception {
+        var capability = new DeploymentCapability();
+        capability.setName("Plain");
+
+        capabilitiesManager.addCapability(capability);
+
+        verify(capabilityJpaRepository).save(capability);
     }
 
     @Test
