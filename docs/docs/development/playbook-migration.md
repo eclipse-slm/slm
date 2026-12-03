@@ -16,6 +16,47 @@ Playbooks of capabilities (and of service deployments) are executed by the [Ansi
 | Access to Consul / Vault / MinIO from the playbook (AppRole, tokens, environment variables) | No platform credentials in the job; secrets are passed as `slm_secrets.*` |
 | Results as `set_stats` and `kube_conf` in the artifact data | Results only via `set_stats` (`artifactData`); secret results via `slm_secret_outputs` |
 
+## Contract version
+The contract described on this page (extra vars `slm.*`, `slm_secrets.*`, `slm.resource_ids`, inventory groups, results via `set_stats` and `slm_secret_outputs`, the image model) has a version `MAJOR.MINOR`. A **major** change breaks existing playbooks, a **minor** change only adds to the contract. The current version is **1.0**.
+
+A capability declares the version its playbooks were written for in its `capability.json` (top-level field `"playbookContract": "1.0"`). Resource Management accepts a capability with at least one `AnsibleAction` only if it declares a compatible contract: same major as the SLM and a minor that is not greater than the minor of the SLM. A capability without `playbookContract` or with an incompatible one is rejected (HTTP 422) when it is added, imported or initialized. The Ansible Service shows the contract it supports in `GET /admin/status` (`playbookContract`) and on its admin page.
+
+| SLM version | Playbook execution | Playbook contract |
+|---|---|---|
+| ≤ 1.4 | AWX | none (AWX contract, `inventory_helper`) |
+| 1.5.0 | Ansible Service | 1.0 |
+
+## Capability definition (`capability.json`)
+A capability repository contains its definition as `capability.json` in the repository root. It is imported by repository URL and tag (UI import, `POST /resources/capabilities/import-from-git`, references in the [initializer](/docs/usage/resource-management/capabilities#import-officially-supported-deployment-capabilities)), so the file does not name its own repository and version:
+
+* **`id`** (required): fixed UUID of the capability. A new tag keeps the id, so importing it updates the existing capability instead of creating a second one. An import without `id` is rejected.
+* **`playbookContract`** (required if the capability has Ansible actions): see [Contract version](#contract-version).
+* **no `repo` / `ref`** in the actions: the import sets them to the imported repository URL and tag. Explicit values are kept (e.g. an action that runs a playbook of another repository).
+* **`${capability.version}`** in `image` is replaced with the imported tag, e.g. `"image": "ghcr.io/eclipse-slm/ansible-ee-docker:${capability.version}"` becomes `...:1.1.0` for tag `1.1.0`.
+
+```json
+{
+  "id": "08c5b8de-5d4a-4116-a73f-1d1f616c7c70",
+  "capabilityClass": "DeploymentCapability",
+  "name": "Docker",
+  "logo": "mdi-docker",
+  "playbookContract": "1.0",
+  "type": ["SETUP", "DEPLOY"],
+  "actions": {
+    "INSTALL": {
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${capability.version}",
+      "playbook": "install.yml",
+      "connectionTypes": ["ssh", "WinSsh"],
+      "skipable": true
+    },
+    ...
+  },
+  "supportedDeploymentTypes": ["DOCKER_CONTAINER", "DOCKER_COMPOSE"]
+}
+```
+
 ## Extra vars
 
 All platform data is passed in two extra vars (`env/extravars`). All string values are `!unsafe`, i.e. never templated by Ansible, even if they contain Jinja delimiters such as <code v-pre>{{ ... }}</code>.
@@ -128,7 +169,7 @@ Actions without `image` run in the default image (`ansible-service.jobs.default-
          packages: write
    ```
    A tag `X.Y.Z` pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z`, a branch push `:<branch>`, pull requests only build. A capability may use its own workflow instead.
-3. Reference it in the capability definition next to the playbook tag: `"ref": "<tag>"`, `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>"`.
+3. Reference it in `capability.json` as `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:${capability.version}"`; the import replaces the placeholder with the tag of the capability.
 
 Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`). More details: `ansible_service/ee/README.md`.
 
@@ -140,9 +181,10 @@ Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.i
 5. Use `no_log: true` for all tasks that handle secrets (registry login, certificates).
 6. Add `collections/requirements.yml`, add the image in `execution-environment/` of the repository (if the playbooks need more than `ansible.builtin`), reference it in the action.
 7. Fix modules removed in newer collections: `community.docker.docker_compose` is gone since community.docker 4, use `docker_compose_v2`.
+8. Update `capability.json`: fixed `id`, `"playbookContract": "1.0"`, no `repo` / `ref` in the actions, image tag `${capability.version}` (see [Capability definition](#capability-definition-capability-json)).
 
 ## Migration status of the official playbooks
-The playbooks of the capabilities Docker, Portainer, Base-Config, K3s-single, CODESYS and Self Description Service are migrated (repositories at the tags referenced in `init/capabilities.json`; CODESYS runs in the default image). The cluster playbooks `slm-dc-k3s`, `slm-dc-docker-swarm` and `slm-dc-k8s` are migrated as well (tag `1.1.0`, referenced in `init-dev/capabilities.json`, images `ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). **Not migrated**: the [profilers](/docs/usage/resource-management/profiler#deferred).
+The playbooks of the capabilities Docker, Portainer, Base-Config, K3s-single, CODESYS and Self Description Service are migrated (repositories at the tags referenced in `init/capabilities.json`, playbook contract 1.0; CODESYS runs in the default image). The cluster playbooks `slm-dc-k3s`, `slm-dc-docker-swarm` and `slm-dc-k8s` are migrated as well (tag `1.1.0`, referenced in `init-dev/capabilities.json`, images `ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). **Not migrated**: the [profilers](/docs/usage/resource-management/profiler#deferred).
 
 Conventions of the cluster playbooks (see also [How clusters are executed](/docs/usage/resource-management/clusters#how-clusters-are-executed)):
 * A cluster job targets all member resources (`slm.resource_ids`). Each host is in the group of its member type (`k3s_server`, `k3s_agent`, `docker_manager`, `docker_worker`, `k8s_master`, `k8s_node`, `haproxy`) and in `ssh`; scale jobs additionally put the resource to add or remove in `scale_target`.

@@ -95,7 +95,7 @@ All endpoints need a user JWT (`Authorization: Bearer ...`).
 | `GET /jobs/{jobId}/logs/stream` | Live log as Server-Sent Events (`log` events and a final `status` event); maximum duration `jobs.log-stream-timeout` |
 | `GET /jobs/{jobId}/events` | Structured runner events (counter, event, host, task, failed, stdout) |
 | `POST /jobs/{jobId}/cancel` | Cancel a non-final job. `202`; `409` if the job is already final or not run by this instance |
-| `GET /admin/status` | Admin only (`403` otherwise), scoped to the caller's issuer: `jobCounts` per status, `failedLast24h`, `runningJobs`, `queuedJobs` (PENDING + PREPARING) and the non-secret `config` (default image, allowed image prefixes, parallelism, queue and resource limits) |
+| `GET /admin/status` | Admin only (`403` otherwise), scoped to the caller's issuer: `jobCounts` per status, `failedLast24h`, `runningJobs`, `queuedJobs` (PENDING + PREPARING), the supported `playbookContract` and the non-secret `config` (default image, allowed image prefixes, parallelism, queue and resource limits) |
 | `GET /admin/images` | Admin only: the default image, every image used by jobs of the issuer in the last 30 days (newest first) and every image a pull was started for via the admin API since the last restart (alphabetically, without job usage; in memory, lost on restart) (`image`, `present` on the Docker engine, `lastUsedAt`, `usedByJobs`, `isDefault`, `pulling`, `lastPullError`). `503` if the Docker engine cannot be queried |
 | `POST /admin/images/pull` | Admin only. Body `{"image": "..."}`; the image must be allowed (`400` otherwise). Pulls in the background and answers `202` `{image, state: "PULLING"}`; `409` if this image is already being pulled. `pulling` and `lastPullError` (in memory, lost on restart) are shown by `GET /admin/images` |
 
@@ -120,6 +120,8 @@ Request (`AnsibleJobCreateRequest`):
 ## Contract for playbooks
 
 Full description: [Playbook author guide](../docs/docs/development/playbook-migration.md). Summary:
+
+**Version.** The contract has a version `MAJOR.MINOR` (major: breaking, minor: additive), currently **1.0** (`PlaybookContract` in `ansible_service.api`, reported by `GET /admin/status` as `playbookContract`). Capabilities declare the version they were written for (`"playbookContract"` in `capability.json`); Resource Management accepts a capability with Ansible actions only if the major is equal and the minor not greater. Changing anything below requires a new contract version.
 
 **Extra vars** (`env/extravars`). Every string value is tagged `!unsafe` (never templated).
 
