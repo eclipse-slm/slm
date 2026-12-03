@@ -1,6 +1,0 @@
-# kubernetes.core (k8s, k8s_info, k8s_cluster_info)
-kubernetes>=26.1
-PyYAML>=6.0
-jsonpatch
-# json_query filter (community.general)
-jmespath

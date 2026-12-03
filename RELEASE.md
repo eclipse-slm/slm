@@ -6,13 +6,13 @@ use tagged versions rather than branch names. This ensures that  the correct ver
 and profilers after the release do not affect the released version.
 
 ## Ansible Execution Environment
-* Every capability (and profiler) has its own job image `ghcr.io/eclipse-slm/ansible-ee-<capability>:<version>`, built on
-  `ghcr.io/eclipse-slm/ansible-ee-base:<version>` from [ansible_service/ee](/ansible_service/ee). The version is the SLM release version.
-* Build and publish base and all capability images for the release version:
-  `ANSIBLE_EE_VERSION=X.X.X-RELEASE PUSH=true ansible_service/ee/build.sh` (log in to ghcr.io first).
-* The `image` of each AnsibleAction in the [init files](/init) uses `${slm.version}`, which the initializer replaces with the
-  release version, so the tag must exist for every image referenced there. A new capability needs a directory in
-  `ansible_service/ee/capabilities/` containing exactly the collections, roles and Python packages of its playbooks at the released tags.
+* The base image `ghcr.io/eclipse-slm/ansible-ee-base:<version>` (default image of jobs) and the profiler images of
+  [ansible_service/ee](/ansible_service/ee) are built and pushed by the CI (`build-core.yml`) with the SLM version
+  (release: also `latest`). Manually: `ANSIBLE_EE_VERSION=X.X.X-RELEASE PUSH=true ansible_service/ee/build.sh`.
+* Capability images `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` are built by the capability repositories
+  (`execution-environment/`, reusable workflow `.github/workflows/build-execution-environment.yml`) for every tag. The
+  `image` of an AnsibleAction in the [init files](/init) uses the same tag as its `ref`, so the tag must exist for every
+  image referenced there.
 * `ANSIBLE_EE_VERSION` in `stack/build/.env` follows `SLM_VERSION` (`ANSIBLE_EE_VERSION=${SLM_VERSION}`); no separate bump is needed.
 
 ## Release Version

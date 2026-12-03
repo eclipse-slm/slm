@@ -2,30 +2,19 @@
 
 Container images the `ansible_service` runs its jobs in (`ansible-runner run /runner -p <playbook>`).
 **Jobs install nothing at start**: the service does not run `ansible-galaxy`, so everything a playbook uses must be in
-its image. Therefore every capability has **its own minimal image**:
+its image.
 
 ```
-ghcr.io/eclipse-slm/ansible-ee-base:<version>                 python 3.12, ansible-core 2.17, ansible-runner 2.4, ssh/git, user 1000:0
-ghcr.io/eclipse-slm/ansible-ee-<capability>:<version>         FROM base + the capability's collections, roles, Python packages
+ghcr.io/eclipse-slm/ansible-ee-base:<version>          python 3.12, ansible-core 2.17, ansible-runner 2.4, ssh/git, user 1000:0
+ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>            FROM base + the collections, roles, Python packages of one capability
 ```
 
-`<version>` is the SLM release version (`SLM_VERSION`, e.g. `1.5.0-SNAPSHOT`).
-
-| Directory in `capabilities/` | Image | Used by |
-|---|---|---|
-| `docker` | `ansible-ee-docker` | capability Docker (`slm-dc-docker`) |
-| `docker-portainer` | `ansible-ee-docker-portainer` | capability Portainer |
-| `cc-base` | `ansible-ee-cc-base` | capability Base-Config |
-| `k3s-single` | `ansible-ee-k3s-single` | capability K3s-single |
-| `k3s` | `ansible-ee-k3s` | cluster capability K3s (`slm-dc-k3s`) |
-| `docker-swarm` | `ansible-ee-docker-swarm` | cluster capability Docker-Swarm (`slm-dc-docker-swarm`) |
-| `k8s` | `ansible-ee-k8s` | cluster capability Kubernetes (`slm-dc-k8s`) |
-| `codesys` | `ansible-ee-codesys` | capability CODESYS |
-| `resource-self-description-service` | `ansible-ee-resource-self-description-service` | capability Self Description Service |
-| `pr-ansible-facts`, `pr-webcams` | `ansible-ee-pr-ansible-facts`, `ansible-ee-pr-webcams` | profilers |
-
-Each directory holds `requirements.yml` (collections), `roles.yml` and `requirements.txt` with **only** what that
-capability's playbooks need (see the `collections/requirements.yml` and `roles/requirements.yml` of its repository).
+This directory holds only the base image (`<version>` = SLM version, e.g. `1.5.0-SNAPSHOT`; it is also the default image
+of jobs) and the profiler images `ansible-ee-pr-ansible-facts` and `ansible-ee-pr-webcams` (`capabilities/pr-*`). The
+images of the capabilities are defined and built **in the capability repositories** (see
+[Capability images](#capability-images)). CI (`build-core.yml`, job `execution-environments`) builds and pushes the
+images of this directory with `build.sh` for develop (`:<version>`, `:develop`), releases (`:<version>`, `:latest`) and
+branch deploys (`:<branch tag>`).
 
 ## Files
 
@@ -33,8 +22,8 @@ capability's playbooks need (see the `collections/requirements.yml` and `roles/r
 |---|---|
 | `base/Dockerfile`, `base/requirements.txt` | Base image, no capability specific content |
 | `Dockerfile.capability` | Generic capability image, build args `BASE_IMAGE` and `CAPABILITY` |
-| `capabilities/<slug>/` | Package lists of one capability |
-| `build.sh` | Builds base and all (or selected) capability images, optional push |
+| `capabilities/<slug>/` | Package lists of one profiler image (`pr-ansible-facts`, `pr-webcams`) |
+| `build.sh` | Builds the base image and all (or selected) images of `capabilities/`, optional push (retried) |
 
 `ANSIBLE_COLLECTIONS_PATH` and `ANSIBLE_ROLES_PATH` point to the baked-in locations; the job's own `roles/` directory
 (from the playbook repository) still takes precedence.
@@ -46,32 +35,56 @@ Unreachable hosts fail fast: the base image sets `ANSIBLE_TIMEOUT=10` (SSH conne
 ## Build and publish
 
 ```bash
-./build.sh                                        # base + all capabilities, tag $SLM_VERSION or latest
+./build.sh                                        # base + profiler images, tag $SLM_VERSION or latest
 ANSIBLE_EE_VERSION=1.5.0-RELEASE ./build.sh       # all images with a release tag
-./build.sh docker cc-base                         # base + selected capabilities
+./build.sh pr-webcams                             # base + selected images
 echo "$TOKEN" | docker login ghcr.io -u <user> --password-stdin
 ANSIBLE_EE_VERSION=1.5.0-RELEASE PUSH=true ./build.sh
 ```
 
 Variables: `ANSIBLE_EE_VERSION`, `ANSIBLE_EE_REGISTRY` (default `ghcr.io/eclipse-slm`), `PUSH`, `EXTRA_TAGS`, `SKIP_BASE`.
-The build needs network access (PyPI, Ansible Galaxy, GitHub). Publish all images for every SLM release (see `RELEASE.md`).
+The build needs network access (PyPI, Ansible Galaxy, GitHub). CI publishes them (see above and `RELEASE.md`).
 
 ## How the service picks the image
 
-* Each `AnsibleAction` in the Resource Management init files (`init/capabilities.json`, `init/profiler.json`) sets
-  `image: ghcr.io/eclipse-slm/ansible-ee-<capability>:${slm.version}`. The initializer replaces `${slm.version}`
-  with `ansible-ee.version` / `ANSIBLE_EE_VERSION` if set, otherwise with its own application version.
-* The image must match `ansible-service.jobs.allowed-image-prefixes` (contains `ghcr.io/eclipse-slm/`).
-* `ansible-service.jobs.default-image` (`ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}`) is a
-  **fallback only** for actions without an image. It is the bare base image and contains no collections or roles,
-  so shipped capabilities must not rely on it.
+* Each `AnsibleAction` in the Resource Management init files (`init/capabilities.json`) may set `image`, e.g.
+  `"image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0"` next to `"ref": "1.1.0"`: the tag of the image is the tag
+  of the capability's playbooks. The initializer still replaces `${slm.version}` in init files (with
+  `ansible-ee.version` / `ANSIBLE_EE_VERSION`, else its own version), e.g. for images of this directory.
+* The image must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`).
+* Actions without `image` run in `ansible-service.jobs.default-image`
+  (`ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}`), the bare base image without collections or
+  roles. A capability whose playbooks only need `ansible.builtin` needs no own image.
 * `ANSIBLE_EE_VERSION` in `stack/build/.env` equals `SLM_VERSION`.
 
-## Adding a capability
+## Capability images
 
-1. Create `capabilities/<slug>/` with `requirements.yml`, `roles.yml`, `requirements.txt` (empty lists are fine).
-2. Set `image` of its actions to `ghcr.io/eclipse-slm/ansible-ee-<slug>:${slm.version}`.
-3. `./build.sh <slug>` to verify.
+A capability that needs collections, roles or Python packages has a directory `execution-environment/` in its
+repository:
 
-Custom images are possible via an action's `image` as long as they match the allowed prefixes and follow the same
-conventions (user `1000:0`, working directory `/runner`, `ansible-runner` on the path).
+```
+execution-environment/
+  Dockerfile          FROM ghcr.io/eclipse-slm/ansible-ee-base:<version>, installs the files below
+  requirements.yml    collections (ansible-galaxy format)
+  roles.yml           roles
+  requirements.txt    Python packages
+```
+
+It calls the reusable workflow of this repository
+([`.github/workflows/build-execution-environment.yml`](../../.github/workflows/build-execution-environment.yml)):
+
+```yaml
+jobs:
+  execution-environment:
+    uses: eclipse-slm/slm/.github/workflows/build-execution-environment.yml@develop
+    with:
+      image: ansible-ee-<name>
+    permissions:
+      contents: read
+      packages: write
+```
+
+A tag `X.Y.Z` of the capability pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z`, a branch push `:<branch>`, a
+pull request only builds. The capability definition references it with `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>"`
+next to `"ref": "<tag>"`. A capability may use its own workflow instead, as long as the image follows the same
+conventions (user `1000:0`, working directory `/runner`, `ansible-runner` on the path) and matches the allowed prefixes.

@@ -33,7 +33,7 @@ Secrets are masked (`********`) in logs, events and artifact data. Secret values
 Every job runs in a container with the label `slm.job-id=<jobId>` in the Docker network `slm-jobs` on the Docker host. The container is removed after the job. The logs of the service itself can be inspected with `docker logs eclipse-slm-ansible-service-1`.
 
 Typical causes of failing jobs:
-* The image `ghcr.io/eclipse-slm/ansible-ee-<capability>:<release>` cannot be pulled (no internet access, tag does not exist). Jobs install nothing at start, see [Playbook authors](/docs/development/playbook-migration).
+* The image `ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>` cannot be pulled (no internet access, tag does not exist). Jobs install nothing at start, see [Playbook authors](/docs/development/playbook-migration).
 * A playbook uses a collection or role that is not contained in the image of the capability (`couldn't resolve module/action`).
 * A play with `hosts: all` also targets `localhost`, see [Playbook authors](/docs/development/playbook-migration#hosts-all-includes-localhost).
 * `401`/`403` when creating jobs: audience or issuer of the token does not match, see [Installation](/docs/getting-started/installation#ansible-service).

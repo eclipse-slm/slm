@@ -39,7 +39,7 @@ How playbooks must be written: [Playbook authors](/docs/development/playbook-mig
 ### Add a new Deployment Capability
 Additional deployment capabilites can be imported using the endpoint `POST /resources/capabilites` of the Resource Registry. A request at the example of the [Docker Deployment Capability](https://github.com/eclipse-slm/slm-dc-docker) looks like this:
 ::: warning ATTENTION
-`<<your-slm-host>>` and [`<<your-keycloak-token>>`](/docs/usage/common/api#authentication) must be replaced! Replace `<<slm-version>>` with the SLM release (e.g. `1.5.0-RELEASE`): the placeholder `${slm.version}` used in the `init` files is resolved by the initializer only.
+`<<your-slm-host>>` and [`<<your-keycloak-token>>`](/docs/usage/common/api#authentication) must be replaced! The tag of `image` is the tag of the capability (`ref`): the capability repository builds its execution environment for every tag.
 :::
 ```sh
 curl -X 'POST' \
@@ -59,8 +59,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.0.6",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:<<slm-version>>",
+        "ref": "1.1.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
         "playbook": "install.yml",
         "connectionTypes": ["ssh", "WinSsh"],
         "skipable": true
@@ -69,8 +69,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.0.6",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:<<slm-version>>",
+        "ref": "1.1.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
         "playbook": "uninstall.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -78,8 +78,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "DEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.0.6",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:<<slm-version>>",
+        "ref": "1.1.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
         "playbook": "deploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -87,8 +87,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.0.6",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:<<slm-version>>",
+        "ref": "1.1.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
         "playbook": "undeploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -96,8 +96,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "UPDATE",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.0.6",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:<<slm-version>>",
+        "ref": "1.1.0",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
         "playbook": "deploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       }
@@ -120,7 +120,6 @@ If a Deployment Capability is located in a private git repository, the credentia
         "actionType": "INSTALL",
         "repo": "https://my-private-git-repo/slm-dc-private",
         "ref": "main",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-base:<<slm-version>>",
         "playbook": "install.yml",
         "repoCredentialRef": { "engine": "<<vault-engine>>", "path": "<<path-of-the-secret>>" }
       },
@@ -130,7 +129,7 @@ If a Deployment Capability is located in a private git repository, the credentia
 ```
 
 ### Add a capability with its own execution environment
-Jobs install nothing at start. If a playbook needs collections, roles or Python packages that are not contained in the image of an existing capability, create an image for it as described in [Playbook authors](/docs/development/playbook-migration#add-a-capability-image) and set it as `image` of the actions.
+Jobs install nothing at start. Actions without `image` run in the default image (the bare base image `ghcr.io/eclipse-slm/ansible-ee-base`). If a playbook needs collections, roles or Python packages, the capability repository builds its own image as described in [Playbook authors](/docs/development/playbook-migration#add-a-capability-image) and the actions reference it as `image` (tag = capability tag).
 
 ### Use deployment capability to deploy service offerings
 To allow a deployment capability to deploy a service offering with a particular deployment type, that deployment type must be defined in the `supportedDeploymentTypes` property of the deployment capability. Currently, service offerings can have the following deployment types:

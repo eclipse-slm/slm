@@ -4,7 +4,8 @@ One patch per repository (`git format-patch`) that migrates the playbook to the 
 `docs/docs/development/playbook-migration.md`): no `inventory_helper`, `slm.*` / `slm_secrets.*` extra vars, hosts by
 group (`ssh`, `winssh`, `http`) instead of `all`, results via `set_stats`, no Consul / Vault / MinIO access, the
 dependencies of `collections/requirements.yml` and `roles/requirements.yml` are baked into the capability image
-(`ansible_service/ee/capabilities/<slug>`). The patches are meant to be applied to the upstream repositories at the
+(at the time of the patches `ansible_service/ee/capabilities/<slug>`; the image definitions have since moved to
+`execution-environment/` of the repositories, see `ansible_service/ee/README.md`). The patches are meant to be applied to the upstream repositories at the
 base ref below, which is what `init/capabilities.json` references; afterwards the repositories have to be tagged and
 the `ref` in `init/capabilities.json` adjusted.
 

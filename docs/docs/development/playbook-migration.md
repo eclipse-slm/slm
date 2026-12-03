@@ -98,28 +98,37 @@ Secrets that the platform has to keep (e.g. the `kube_conf` of a new Kubernetes 
 * Secrets are removed from events, logs, artifact data and the database. Values shorter than 4 characters cannot be masked.
 
 ## Dependencies: the image of the capability
-The service runs `ansible-runner run /runner -p <playbook>` and **installs nothing**: no `ansible-galaxy`, no `pip`, no `roles/requirements.yml` or `collections/requirements.yml`. A capability therefore has its own image:
+The service runs `ansible-runner run /runner -p <playbook>` and **installs nothing**: no `ansible-galaxy`, no `pip`, no `roles/requirements.yml` or `collections/requirements.yml`. A capability that needs collections, roles or Python packages therefore has its own image, built by its repository and tagged like its playbooks:
 
 ```
-ghcr.io/eclipse-slm/ansible-ee-<slug>:<release>
+ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>
 ```
 
-It is built on `ghcr.io/eclipse-slm/ansible-ee-base` (Python 3.12, ansible-core 2.17, ansible-runner, ssh, git, user `1000:0`) and contains exactly the collections, roles and Python packages of the playbooks. The `<release>` is the SLM release version. The init files of Resource Management use `${slm.version}` as tag. The roles directory of the playbook repository still takes precedence over the baked-in roles. The previous AWX image `awx-execution-environment` is not used anymore; it contained the role `inventory_helper` that is not needed anymore.
+It is built on `ghcr.io/eclipse-slm/ansible-ee-base` (Python 3.12, ansible-core 2.17, ansible-runner, ssh, git, user `1000:0`) and contains exactly the collections, roles and Python packages of the playbooks. The roles directory of the playbook repository still takes precedence over the baked-in roles. The previous AWX image `awx-execution-environment` is not used anymore; it contained the role `inventory_helper` that is not needed anymore.
 
-Keep `collections/requirements.yml` and `roles/requirements.yml` in the playbook repository: they are the source of truth for the image definition below. The default image (without `image` in the action) is the bare base image and contains no collections or roles.
+Actions without `image` run in the default image (`ansible-service.jobs.default-image`), the bare base image without collections or roles; that is enough for playbooks that only use `ansible.builtin`.
 
 ### Add a capability image
-Images are defined in the SLM repository in `ansible_service/ee`:
-
-1. Create `ansible_service/ee/capabilities/<slug>/` with
+1. Create `execution-environment/` in the capability repository with
+   * `Dockerfile` - `FROM ghcr.io/eclipse-slm/ansible-ee-base:<version>`, installs the files below,
    * `requirements.yml` - collections (ansible-galaxy format),
    * `roles.yml` - roles,
    * `requirements.txt` - Python packages.
 
-   Empty lists are fine. Take only what the playbooks of the capability need.
-2. Set `"image": "ghcr.io/eclipse-slm/ansible-ee-<slug>:${slm.version}"` for each action in `init/capabilities.json` (or the concrete tag when posting via the REST API).
-3. Build and test: `ansible_service/ee/build.sh <slug>` (needs network access: PyPI, Galaxy, GitHub).
-4. Release: the image must be published together with each SLM release (`ANSIBLE_EE_VERSION=<release> PUSH=true ansible_service/ee/build.sh`, see `RELEASE.md`).
+   Take only what the playbooks need (`collections/requirements.yml`, `roles/requirements.yml` of the repository).
+2. Add a workflow that calls the reusable workflow of the SLM repository:
+   ```yaml
+   jobs:
+     execution-environment:
+       uses: eclipse-slm/slm/.github/workflows/build-execution-environment.yml@develop
+       with:
+         image: ansible-ee-<name>
+       permissions:
+         contents: read
+         packages: write
+   ```
+   A tag `X.Y.Z` pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z`, a branch push `:<branch>`, pull requests only build. A capability may use its own workflow instead.
+3. Reference it in the capability definition next to the playbook tag: `"ref": "<tag>"`, `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>"`.
 
 Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`). More details: `ansible_service/ee/README.md`.
 
@@ -129,11 +138,11 @@ Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.i
 3. Replace `consul_service_meta` / `vault_service_secrets` / Consul / Vault / MinIO access with `slm.*` / `slm_secrets.*` (see table above).
 4. Return results only with `set_stats`; use `slm_secret_outputs` with `no_log: true` for secrets. Do not write to Consul or Vault.
 5. Use `no_log: true` for all tasks that handle secrets (registry login, certificates).
-6. Add `collections/requirements.yml`, create the image under `ansible_service/ee/capabilities/<slug>/`, reference it in the action.
+6. Add `collections/requirements.yml`, add the image in `execution-environment/` of the repository (if the playbooks need more than `ansible.builtin`), reference it in the action.
 7. Fix modules removed in newer collections: `community.docker.docker_compose` is gone since community.docker 4, use `docker_compose_v2`.
 
 ## Migration status of the official playbooks
-The playbooks of the capabilities Docker, Portainer, Base-Config, K3s-single, CODESYS and Self Description Service are migrated (repositories at the tags referenced in `init/capabilities.json`). The cluster playbooks `slm-dc-k3s`, `slm-dc-docker-swarm` and `slm-dc-k8s` are migrated as well (branch `feature/ansible-service`, images `ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). **Not migrated**: the [profilers](/docs/usage/resource-management/profiler#deferred).
+The playbooks of the capabilities Docker, Portainer, Base-Config, K3s-single, CODESYS and Self Description Service are migrated (repositories at the tags referenced in `init/capabilities.json`; CODESYS runs in the default image). The cluster playbooks `slm-dc-k3s`, `slm-dc-docker-swarm` and `slm-dc-k8s` are migrated as well (tag `1.1.0`, referenced in `init-dev/capabilities.json`, images `ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). **Not migrated**: the [profilers](/docs/usage/resource-management/profiler#deferred).
 
 Conventions of the cluster playbooks (see also [How clusters are executed](/docs/usage/resource-management/clusters#how-clusters-are-executed)):
 * A cluster job targets all member resources (`slm.resource_ids`). Each host is in the group of its member type (`k3s_server`, `k3s_agent`, `docker_manager`, `docker_worker`, `k8s_master`, `k8s_node`, `haproxy`) and in `ssh`; scale jobs additionally put the resource to add or remove in `scale_target`.

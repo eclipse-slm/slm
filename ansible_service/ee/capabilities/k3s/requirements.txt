@@ -1,1 +1,0 @@
-# no python libraries: the kubernetes modules run on the k3s server

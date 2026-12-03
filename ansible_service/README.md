@@ -49,7 +49,7 @@ ansible_service/
       messaging/   OutboxPublisher, AnsibleJobEventSender
       persistence/ JPA entities (jobs, events, log chunks, outbox)
       config/      AnsibleServiceProperties, JobBeans, SecurityBeans, DockerConfig, AsyncConfig
-  ee/                                       Dockerfiles and package lists of the execution environment images
+  ee/                                       Base and profiler execution environment images (capability images: their repositories)
   docs/diagrams/                            draw.io diagrams and their exports
 ```
 
@@ -230,7 +230,7 @@ environment variables.
 | `ansible-service.jobs.default-cpus` / `max-cpus` | `1.0` / `4.0` | CPU limit of a container |
 | `ansible-service.jobs.default-memory-mb` / `max-memory-mb` | `1024` / `8192` | Memory limit of a container |
 | `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}` | Fallback if an action names no image |
-| `ansible-service.jobs.allowed-image-prefixes` | `quay.io/ansible/awx-ee`, `ghcr.io/eclipse-slm/` | Entry ending in `/`: namespace prefix; otherwise exact repository with optional `:tag` or `@digest` |
+| `ansible-service.jobs.allowed-image-prefixes` | `ghcr.io/eclipse-slm/` | Entry ending in `/`: namespace prefix; otherwise exact repository with optional `:tag` or `@digest` |
 | `ansible-service.jobs.container-uid` / `container-gid` | `1000` / `0` | User of the job container |
 | `ansible-service.jobs.repo-cache-dir` | `/var/lib/ansible-service/repos` | Bare repository cache (volume) |
 | `ansible-service.jobs.max-resources` | `50` | Limit of `targets` |
@@ -300,9 +300,13 @@ Resource Management and Service Management use the `ansible_service.service.clie
 
 ## Execution environment images
 
-Playbooks run in per-capability images `ghcr.io/eclipse-slm/ansible-ee-<capability>:<SLM version>` that contain all
-collections, roles and Python packages; jobs install nothing at start. The cluster capabilities have images too (`ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). See [ee/README.md](ee/README.md) for the images,
-the build (`ee/build.sh`), how an action selects its image and how to add a capability.
+Playbooks run in execution environment images that contain all collections, roles and Python packages; jobs install
+nothing at start. A capability that needs more than `ansible.builtin` builds its own image
+`ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>` from an `execution-environment/` directory in its repository
+(reusable workflow `.github/workflows/build-execution-environment.yml` of this repository) and references it with
+`"image"` next to `"ref"` in its definition. Actions without image run in the default image, the base image
+`ansible-ee-base:<SLM version>`. See [ee/README.md](ee/README.md) for the base and profiler images, the build
+(`ee/build.sh`), how an action selects its image and how to add a capability image.
 
 ## Container and workspace layout
 
