@@ -22,8 +22,10 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         "org.eclipse.slm.service_management.features.service_offerings",
         "org.eclipse.slm.notification_service.messaging",
         "org.eclipse.slm.resource_management.service.client",
+        // AnsibleJobSubmitter and the shared job event listener/dispatcher (RabbitMQ connection factory and template
+        // come from Spring Boot's RabbitAutoConfiguration, spring.rabbitmq from the Consul config)
+        "org.eclipse.slm.ansible_service.service.client",
         "org.eclipse.slm.aas",
-        "org.eclipse.slm.awx",
         "org.eclipse.slm.common.consul",
         "org.eclipse.slm.common.keycloak",
         "org.eclipse.slm.common.minio",

@@ -3,7 +3,6 @@ collections:
   - community.docker
   - community.rabbitmq
   - community.crypto
-  - awx.awx
   - name: https://github.com/eclipse-slm/ansible-collection-slm
     type: git
     version: main
@@ -11,11 +10,6 @@ collections:
 roles:
   - name: molecule_generic
     src: https://github.com/eclipse-slm/molecule_generic.git
-    scm: git
-    version: main
-
-  - name: eclipse-slm.awx_client
-    src: "git+https://github.com/eclipse-slm/slm-ansible-role-awx-client"
     scm: git
     version: main
 
@@ -41,5 +35,10 @@ roles:
 
   - name: eclipse-slm.vault_client
     src: "git+https://github.com/eclipse-slm/slm-ansible-role-vault-client"
+    scm: git
+    version: main
+
+  - name: eclipse-slm.grafana
+    src: "git+https://github.com/eclipse-slm/slm-ansible-role-grafana"
     scm: git
     version: main

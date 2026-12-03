@@ -31,10 +31,24 @@ Provided functionalities:
 * Service credentials
 
 ### Configuration Manager
-As `Configuration manager` [AWX](https://github.com/ansible/awx) from ReaHat is used. It provides the following functionalities:
+As `Configuration Manager` the `Ansible Service` is used, a custom implementation which replaces AWX. It runs Ansible playbooks as short-lived jobs and provides the following functionalities:
 Provided functionalities:
 * Setup of Deployment Capabilites
 * Deployment of services
+* Execution of every playbook run as a container job (`ansible-runner`) in a per-capability execution environment image
+* Resolving of the job context (target hosts and credentials, capability secrets, secret variables) for the calling user or service
+* Job API with status, events, recap and live logs (Server-Sent Events), cancel, and job events via RabbitMQ
+
+How it works:
+* Resource Management and Service Management create jobs via the REST API of the Ansible Service (`/ansible-service`, port `9030`). The Ansible Service accepts job requests only from Resource Management and Service Management (allowed `issuer` / `client_id` pairs, see [Installation](/docs/getting-started/installation#ansible-service)) and validates the audience `ansible-service` in the token.
+* For each job the playbook repository is fetched at the requested `ref`, a private data directory (inventory, extravars, SSH keys) is generated and `ansible-runner run` is started in a Docker container. The containers are started through a Docker socket proxy in the dedicated network `slm-jobs`.
+* Jobs install nothing at start: a capability that needs collections, roles or Python packages has its own image `ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>` (built in its repository); others run in the base image. See [Playbook authors](/docs/development/playbook-migration).
+* Results of a playbook are returned only via `set_stats` (artifact data) and are published as job events. Secrets returned by a playbook are written to Vault by the service and never stored in job data, events or logs.
+* The service is stateful (running containers are reattached after a restart) and must run as **exactly one replica**.
+
+![Architecture of the Ansible Service](/img/figures/development/ansible-service-architecture.png)
+
+The diagram source is available as [draw.io file](https://github.com/eclipse-slm/slm/blob/main/ansible_service/docs/diagrams/architecture.drawio) and [SVG](/img/figures/development/ansible-service-architecture.svg). The module documentation with the job lifecycle, the sequence of a job, the security model, the workspace layout and the configuration reference is the [README of the ansible_service](https://github.com/eclipse-slm/slm/blob/main/ansible_service/README.md).
 
 ### Identity and Access Management
 For `Identity and Access Management` [Keycloak](https://www.keycloak.org) is used. It provides the following functionalities:

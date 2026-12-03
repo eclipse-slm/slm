@@ -1,13 +1,10 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.awx.client.AwxCredential;
-import org.eclipse.slm.awx.client.observer.*;
-import org.eclipse.slm.awx.model.ExtraVars;
-
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.consul.model.acl.policies.Policy;
 import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
 import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -27,92 +24,107 @@ import org.eclipse.slm.resource_management.features.capabilities.clusters.model.
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameter;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterRequiredType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterValueType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
-import javax.net.ssl.SSLException;
 import java.io.StringReader;
 import java.util.*;
 
+/**
+ * Creates clusters. The INSTALL action runs as job of the ansible_service (correlation
+ * {@link ClusterJob#CORRELATION_TYPE_CREATE}); {@link ClusterJobEventHandler} calls {@link #completeInstall} with the
+ * secret outputs of a successful job (kubeconfig).
+ */
 @Component
-public class ClusterCreateFunctions extends AbstractClusterFunctions implements IAwxJobObserverListener {
+public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
     private final static Logger LOG = LoggerFactory.getLogger(ClusterCreateFunctions.class);
 
+    /** Vault secrets engine of the cluster secrets, also the engine of the secretOutputPath of the INSTALL job. */
+    static final String VAULT_ENGINE = "resources";
+
+    /**
+     * Name of the kubeconfig in the {@code slm_secret_outputs} the INSTALL playbook returns (written by the
+     * ansible_service to Vault {@code resources/<clusterId>}).
+     */
+    static final String SECRET_OUTPUT_KUBE_CONF = "kube_conf";
+
+    private final ClusterJobRegistry clusterJobRegistry;
+
+    private final KeycloakAdminClient keycloakAdminClient;
+
     public ClusterCreateFunctions(
             NotificationMessageSender notificationMessageSender,
-            AwxJobExecutor awxJobExecutor,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
             ConsulClientFactory consulClientFactory,
             CapabilitiesConsulClient capabilitiesConsulClient,
             MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
-            AwxJobObserverInitializer awxJobObserverInitializer,
             VaultClientFactory vaultClientFactory,
-            RemoteAccessManager remoteAccessManager) {
+            RemoteAccessManager remoteAccessManager,
+            ClusterJobRegistry clusterJobRegistry,
+            KeycloakAdminClient keycloakAdminClient) {
         super(
                 notificationMessageSender,
-                awxJobExecutor,
                 multiTenantKeycloakRegistration,
                 consulClientFactory,
                 capabilitiesConsulClient,
                 multiHostCapabilitiesConsulClient,
-                awxJobObserverInitializer,
                 vaultClientFactory,
                 remoteAccessManager);
+        this.clusterJobRegistry = clusterJobRegistry;
+        this.keycloakAdminClient = keycloakAdminClient;
     }
 
+    /**
+     * Submits the INSTALL action of the cluster capability, unless the install is skipped.
+     *
+     * @throws ResponseStatusException if the ansible_service rejected the job (see {@link ClusterJobRegistry#submit})
+     */
     public ClusterJob startInstallAction(
             MultiHostCapabilityService multiHostCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
     ) {
-        var clusterJob = new ClusterJob(multiHostCapabilityService);
+        var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_CREATE, multiHostCapabilityService,
+                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+        clusterJob.setClusterCreateRequest(clusterCreateRequest);
 
         if(clusterCreateRequest.getSkipInstall()) {
             return clusterJob;
         }
 
         var capability = multiHostCapabilityService.getCapability();
-        var capabilityAction = (AwxAction) capability.getActions().get(ActionType.INSTALL);
+        var capabilityAction = (AnsibleAction) capability.getActions().get(ActionType.INSTALL);
 
-        var extraVarsMap = new HashMap<String, Object>();
-        String resourceId = multiHostCapabilityService.getId().toString();
-        extraVarsMap.put("resource_id", resourceId);
-        extraVarsMap.put("keycloak_token", jwtAuthenticationToken.getToken().getTokenValue());
-        extraVarsMap.put("service_name", multiHostCapabilityService.getServiceName());
-        extraVarsMap.put("supported_connection_types", capabilityAction.getConnectionTypes());
-        ExtraVars extraVars = new ExtraVars(extraVarsMap);
+        var vars = new HashMap<String, Object>();
+        vars.put("resource_id", multiHostCapabilityService.getId());
+        vars.put("service_name", multiHostCapabilityService.getServiceName());
 
-        var awxJobId = awxJobExecutor.executeJob(
-                new AwxCredential(jwtAuthenticationToken),
-                capabilityAction.getAwxRepo(),
-                capabilityAction.getAwxBranch(),
-                capabilityAction.getPlaybook(),
-                extraVars
-        );
-
-        var awxJobObserver = awxJobObserverInitializer.initNewObserver(
-                awxJobId,
-                JobTarget.RESOURCE,
-                JobGoal.CREATE,
-                this
-        );
-
-        clusterJob.setAwxJobObserver(awxJobObserver);
+        // The cluster members are the hosts of the job; the kubeconfig the playbook returns as slm_secret_outputs
+        // (key kube_conf) is written to Vault resources/<clusterId> by the ansible_service
+        this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), capabilityAction,
+                ClusterTargets.ofMembers(multiHostCapabilityService), vars, secretOutputPath(multiHostCapabilityService));
 
         return clusterJob;
+    }
+
+    /** Vault location the INSTALL job writes its secret outputs to: {@code resources/<clusterId>}. */
+    static String secretOutputPath(MultiHostCapabilityService multiHostCapabilityService) {
+        return VAULT_ENGINE + "/" + multiHostCapabilityService.getId();
     }
 
     public ClusterJob create(
             MultiHostCapabilityService multiHostCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
-    ) throws SSLException, ConsulLoginFailedException {
+    ) throws ConsulLoginFailedException {
         multiHostCapabilityService.setStatus(CapabilityServiceStatus.INSTALL);
         this.multiHostCapabilitiesConsulClient.addMultiHostCapabilityService(
                 
@@ -163,6 +175,15 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
             LOG.warn("Keycloak mount accessor not available!");
 
         LOG.info("Vault policy creation done");
+
+        // The Keycloak realm role of the group alias: the creating user gets it, so that the user's own Vault login
+        // can read the secrets of the cluster (e.g. the kubeconfig). Takes effect with the next token of the user.
+        try {
+            this.keycloakAdminClient.createRealmRoleAndAssignToUser(
+                    KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), keycloakRole);
+        } catch (RuntimeException e) {
+            LOG.error("Failed to create Keycloak role '" + keycloakRole + "' and assign it to the creating user", e);
+        }
         //endregion
 
         var clusterJob = this.startInstallAction(
@@ -171,20 +192,56 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
                 clusterCreateRequest
         );
 
-        clusterJob.setJwtAuthenticationToken(jwtAuthenticationToken);
-        clusterJob.setClusterCreateRequest(clusterCreateRequest);
-
-        if (!clusterCreateRequest.getSkipInstall()) {
-            this.clusterJobMap.put(clusterJob.getAwxJobObserver(), clusterJob);
-        }
-        else {
-            this.processSuccessfulClusterInstall(jwtAuthenticationToken, multiHostCapabilityService, clusterCreateRequest);
+        if (clusterCreateRequest.getSkipInstall()) {
+            this.processSuccessfulClusterInstall(clusterJob.getUserUuid(), multiHostCapabilityService, clusterCreateRequest);
         }
 
         return clusterJob;
     }
 
-    private void processSuccessfulClusterInstall(JwtAuthenticationToken jwtAuthenticationToken,
+    /**
+     * Completes the create operation after its INSTALL job succeeded. The kubeconfig is no job result any more: the
+     * playbook returns it as {@code slm_secret_outputs: {kube_conf: ...}} and the ansible_service has written it to
+     * Vault {@code resources/<id>} (see {@link #secretOutputPath}) before the job event. It is stored there under the
+     * name {@value #SECRET_OUTPUT_KUBE_CONF}; if the INSTALL config parameter of type KUBE_CONF has another name, the
+     * secret is copied to that name (other secrets are kept), as the consumers read it by the parameter name. A
+     * missing kubeconfig is only logged: not every cluster type has one.
+     */
+    public void completeInstall(ClusterJob clusterJob) {
+        var multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
+        this.provideKubeConfFromSecretOutput(multiHostCapabilityService);
+
+        this.processSuccessfulClusterInstall(clusterJob.getUserUuid(), multiHostCapabilityService,
+                clusterJob.getClusterCreateRequest());
+    }
+
+    private void provideKubeConfFromSecretOutput(MultiHostCapabilityService multiHostCapabilityService) {
+        var kvPath = multiHostCapabilityService.getId();
+        var parameterName = multiHostCapabilityService.getCapability().getActions().get(ActionType.INSTALL)
+                .getConfigParameters().stream()
+                .filter(p -> p.getValueType() == ActionConfigParameterValueType.KUBE_CONF)
+                .map(ActionConfigParameter::getName)
+                .findFirst();
+        var resourcesKv = this.vaultAdminClient.kv(VAULT_ENGINE);
+        var secrets = new HashMap<String, String>();
+        resourcesKv.getSecretsOfPath(kvPath).ifPresent(existing -> secrets.putAll(existing.getData()));
+        var kubeConf = secrets.get(SECRET_OUTPUT_KUBE_CONF);
+        if (kubeConf == null || kubeConf.isBlank()) {
+            if (parameterName.isPresent() && !secrets.containsKey(parameterName.get())) {
+                LOG.warn("Create of cluster [id='{}']: the job returned no secret output '{}', Vault has no kubeconfig",
+                        kvPath, SECRET_OUTPUT_KUBE_CONF);
+            }
+            return;
+        }
+        if (parameterName.isPresent() && !parameterName.get().equals(SECRET_OUTPUT_KUBE_CONF)) {
+            secrets.remove(SECRET_OUTPUT_KUBE_CONF);
+            secrets.put(parameterName.get(), kubeConf);
+            resourcesKv.addSecretsToKvEngine(kvPath, secrets);
+            LOG.info("Kubeconfig of cluster [id='{}'] stored in Vault as config parameter '{}'", kvPath, parameterName.get());
+        }
+    }
+
+    private void processSuccessfulClusterInstall(String userUuid,
                                                  MultiHostCapabilityService multiHostCapabilityService,
                                                  ClusterCreateRequest clusterCreateRequest) {
         // Update capability status
@@ -271,7 +328,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
         this.consulAdminClient.acl().addPolicyToRole(roleName, createdPolicy.getId());
         // Send notification
         this.notificationMessageSender.sendMessage(new NotificationEventMessage(
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken),
+                userUuid,
                 NotificationCategory.RESOURCES, NotificationSubCategory.CLUSTER, NotificationEventType.CREATED,
                 null
         ));
@@ -311,46 +368,15 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions implements 
         // add cluster config parameters to vault, if present
         if (configParametersForVault.size() > 0) {
 
-            // add secrets as kv pairs
-            this.vaultAdminClient.kv("resources").addSecretsToKvEngine(
-                    multiHostCapabilityService.getId().toString(),
-                    configParametersForVault
-            );
+            // addSecretsToKvEngine writes a new version of the secret and replaces all keys: merge with the existing
+            // secret, which already holds e.g. the kubeconfig written through the secret channel of the job
+            var resourcesKv = this.vaultAdminClient.kv("resources");
+            var kvPath = multiHostCapabilityService.getId().toString();
+            var mergedSecrets = new HashMap<String, String>();
+            resourcesKv.getSecretsOfPath(kvPath).ifPresent(existing -> mergedSecrets.putAll(existing.getData()));
+            mergedSecrets.putAll(configParametersForVault);
+            resourcesKv.addSecretsToKvEngine(kvPath, mergedSecrets);
             LOG.info("Config parameters have been saved to vault");
         }
     }
-
-    //region IAwxJobObserverListener
-    @Override
-    public void onJobStateChanged(AwxJobObserver sender, JobState newState) {}
-
-    @Override
-    public void onJobStateFinished(AwxJobObserver sender, JobFinalState finalState) {
-        LOG.info("Job on cluster finished.");
-        var jobGoal = sender.jobGoal;
-        var clusterJob = this.clusterJobMap.get(sender);
-        var jwtAuthenticationToken = clusterJob.getJwtAuthenticationToken();
-        var multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
-        var clusterCreateRequest = clusterJob.getClusterCreateRequest();
-
-        if (finalState.equals(JobFinalState.SUCCESSFUL)) {
-            if (jobGoal.equals(JobGoal.CREATE)) {
-                try {
-                    this.processSuccessfulClusterInstall(
-                            jwtAuthenticationToken,
-                            multiHostCapabilityService,
-                            clusterCreateRequest
-                    );
-                } catch (ConsulLoginFailedException e) {
-                    throw new RuntimeException(e);
-                }
-                this.clusterJobMap.remove(sender);
-            }
-        }
-        else {
-            LOG.warn("Job [id=" + sender.jobId + "] finished not successful ('" + finalState.name() + "')");
-            this.clusterJobMap.remove(sender);
-        }
-    }
-    //endregion IAwxJobObserverListener
 }

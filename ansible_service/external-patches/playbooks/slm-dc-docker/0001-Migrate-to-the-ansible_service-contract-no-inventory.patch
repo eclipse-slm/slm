@@ -1,0 +1,484 @@
+From 5ddad0ebec5a957e2f5affa069c3f6b5bf5cd341 Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:23:49 +0000
+Subject: [PATCH] Migrate to the ansible_service contract: no inventory_helper,
+ slm/slm_secrets extra vars, group based hosts, set_stats results,
+ dependencies baked into the capability image
+
+---
+ README.md                                     |  9 +-
+ capability.json                               | 62 ++++++++----
+ collections/requirements.yml                  |  8 ++
+ deploy.yml                                    | 95 +++++++------------
+ galaxy.yml                                    |  2 +-
+ install.yml                                   | 26 +----
+ requirements.yml                              | 25 ++---
+ roles/requirements.yml                        |  4 -
+ .../get_docker_registry_credentials.yml       | 23 -----
+ undeploy.yml                                  | 22 ++---
+ uninstall.yml                                 | 29 +-----
+ 11 files changed, 118 insertions(+), 187 deletions(-)
+ create mode 100644 collections/requirements.yml
+ delete mode 100644 roles/use/tasks/helper/get_docker_registry_credentials.yml
+
+diff --git a/README.md b/README.md
+index eb26a1a..b9c2390 100644
+--- a/README.md
++++ b/README.md
+@@ -1,8 +1,13 @@
+ # Ansible Collection - fabos.docker
+ 
+ The collection provides playbooks for installing and uninstalling of docker on a target host (see "setup" role) and 
+-deploying and undeploying of container based on docker-compose files (see "use" role). The additional "inventory_helper"
+-role helps to create an inventory in the context of the FabOS Service Lifecycle Management (SLM).
++deploying and undeploying of container based on docker-compose files (see "use" role).
++
++The playbooks follow the contract of the SLM `ansible_service` (see `docs/development/playbook-migration.md` in the SLM
++repository): they target the inventory groups `ssh` / `winssh` (not `all`, which includes `localhost`), receive the
++credentials of the docker registries as `slm_secrets.refs.docker_registry_<i>` (`address`, `username`, `password`) and
++install nothing at runtime. Collections and roles are listed in `collections/requirements.yml` and
++`roles/requirements.yml`; they are baked into the image `ghcr.io/eclipse-slm/ansible-ee-docker`.
+ 
+ # Issue
+ 
+diff --git a/capability.json b/capability.json
+index 6f5a496..d813696 100644
+--- a/capability.json
++++ b/capability.json
+@@ -8,45 +8,65 @@
+   ],
+   "actions": {
+     "INSTALL": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "INSTALL",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker",
+-      "awxBranch": "1.0.3",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
++      "ref": "1.0.6",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
+       "playbook": "install.yml",
+       "skipable": true,
+-      "connectionTypes": ["ssh", "WinSsh"]
++      "connectionTypes": [
++        "ssh",
++        "WinSsh"
++      ]
+     },
+     "UNINSTALL": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "UNINSTALL",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker",
+-      "awxBranch": "1.0.3",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
++      "ref": "1.0.6",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
+       "playbook": "uninstall.yml",
+-      "connectionTypes": ["ssh", "WinSsh"]
++      "connectionTypes": [
++        "ssh",
++        "WinSsh"
++      ]
+     },
+     "DEPLOY": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "DEPLOY",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker",
+-      "awxBranch": "1.0.3",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
++      "ref": "1.0.6",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
+       "playbook": "deploy.yml",
+-      "connectionTypes": ["ssh", "WinSsh"]
++      "connectionTypes": [
++        "ssh",
++        "WinSsh"
++      ]
+     },
+     "UNDEPLOY": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "UNDEPLOY",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker",
+-      "awxBranch": "1.0.3",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
++      "ref": "1.0.6",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
+       "playbook": "undeploy.yml",
+-      "connectionTypes": ["ssh", "WinSsh"]
++      "connectionTypes": [
++        "ssh",
++        "WinSsh"
++      ]
+     },
+     "UPDATE": {
+-      "actionClass": "AwxAction",
++      "actionClass": "AnsibleAction",
+       "actionType": "UPDATE",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker",
+-      "awxBranch": "1.0.3",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
++      "ref": "1.0.6",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${slm.version}",
+       "playbook": "deploy.yml",
+-      "connectionTypes": ["ssh", "WinSsh"]
++      "connectionTypes": [
++        "ssh",
++        "WinSsh"
++      ]
+     }
+   },
+   "supportedDeploymentTypes": [
+@@ -54,4 +74,4 @@
+     "DOCKER_COMPOSE"
+   ],
+   "clusterMemberTypes": []
+-}
+\ No newline at end of file
++}
+diff --git a/collections/requirements.yml b/collections/requirements.yml
+new file mode 100644
+index 0000000..6c3be6d
+--- /dev/null
++++ b/collections/requirements.yml
+@@ -0,0 +1,8 @@
++---
++# Source of truth for the image ghcr.io/eclipse-slm/ansible-ee-docker (SLM: ansible_service/ee/capabilities/docker).
++# Nothing is installed at job start.
++collections:
++  - name: community.docker
++  - name: ansible.windows
++  - name: ansible.posix
++  - name: community.windows
+diff --git a/deploy.yml b/deploy.yml
+index e0d1120..9d70a09 100644
+--- a/deploy.yml
++++ b/deploy.yml
+@@ -1,77 +1,52 @@
+ ---
+-- name: "Create inventory with target host(s)"
++# Contract: ansible_service (see docs/development/playbook-migration.md of the SLM)
++#   docker_compose_file, service_id   extra vars of the caller
++#   slm_secrets.refs.docker_registry_<i>  {address, username, password} of the docker registries of the service offering
++- name: "Check required variables"
+   hosts: localhost
+   connection: local
+-  gather_facts: no
++  gather_facts: false
+   tasks:
+     - name: "Check required variables"
+       ansible.builtin.assert:
+         that: item.name is defined
+         fail_msg: "Missing variable '{{ item.name }}': {{ item.description }}"
+       loop:
+-        - { name: "docker_compose_file",    description: "Content of Docker Compose file." }
+-
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+-    - include_role:
+-        name: "use"
+-        tasks_from: helper/get_docker_registry_credentials.yml
+-      loop: "{{ docker_registries_vault_paths|default([]) }}"
+-      loop_control:
+-        loop_var: docker_registry_vault_path
++        - { name: "service_id",          description: "Id of the service instance that will be deployed." }
++        - { name: "docker_compose_file", description: "Content of Docker Compose file." }
+ 
+ - name: Deploy container on docker host
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh:winssh
++  gather_facts: true
++  become: true
+   tasks:
+-    - set_fact:
+-        docker_registries: "{{ hostvars['localhost']['docker_registries'] }}"
+-      when: "(docker_registries_vault_paths is defined) and (docker_registries_vault_paths|length > 0)"
+-
+-    - name: "Login to required Docker Registries"
+-      when: "(docker_registries is defined) and (docker_registries|length > 0)"
+-      block:
+-        - name: Docker Login (Linux)
+-          when: ansible_os_family != "Windows"
+-          community.docker.docker_login:
+-            registry: "{{ item.address }}"
+-            username: "{{ item.username }}"
+-            password: "{{ item.password }}"
+-            reauthorize: yes
+-          loop: "{{ docker_registries }}"
+-          no_log: false
+-
+-# Does not work with Windows 10 Build 18363.2274
+-#        - name: Docker Login (Windows)
+-#          when: ansible_os_family == "Windows"
+-#          block:
+-#            - name: Do login
+-#              ansible.windows.win_command: "docker login {{ item.address }} -u {{ item.username }} -p {{ item.password }}"
+-#              loop: "{{ docker_registries }}"
+-#              no_log: false
+-#              become: no
++    - name: "Collect docker registry credentials"
++      ansible.builtin.set_fact:
++        docker_registries: >-
++          {{ (slm_secrets.refs | default({})) | dict2items
++             | selectattr('key', 'match', '^docker_registry')
++             | map(attribute='value') | list }}
++      no_log: true
++
++    - name: "Login to required Docker Registries (Linux)"
++      community.docker.docker_login:
++        registry: "{{ item.address }}"
++        username: "{{ item.username }}"
++        password: "{{ item.password }}"
++        reauthorize: true
++      loop: "{{ docker_registries }}"
++      when: ansible_os_family != "Windows"
++      no_log: true
+ 
+     - name: "Include use - deploy"
+-      include_role:
++      ansible.builtin.include_role:
+         name: "use"
+         tasks_from: deploy.yml
+ 
+-    - name: "Logout from required Docker Registries"
+-      when: "(docker_registries is defined) and (docker_registries|length > 0)"
+-      block:
+-        - name: Docker Logout (Linux)
+-          when: ansible_os_family != "Windows"
+-          community.docker.docker_login:
+-            registry: "{{ item.address }}"
+-            state: absent
+-          loop: "{{ docker_registries }}"
+-          no_log: true
+-
+-#        - name: Do Logout (Windows)
+-#          when: ansible_os_family == "Windows"
+-#          ansible.windows.win_command: "docker logout {{ item.address }}"
+-#          loop: "{{ docker_registries }}"
+-#          no_log: false
++    - name: "Logout from required Docker Registries (Linux)"
++      community.docker.docker_login:
++        registry: "{{ item.address }}"
++        state: absent
++      loop: "{{ docker_registries }}"
++      when: ansible_os_family != "Windows"
++      no_log: true
+diff --git a/galaxy.yml b/galaxy.yml
+index c1ed7b3..19d6f6f 100644
+--- a/galaxy.yml
++++ b/galaxy.yml
+@@ -10,7 +10,7 @@ readme: README.md
+ authors:
+ - Benjamin Goetz - Fraunhofer IPA
+ 
+-description: The collection provides playbooks for installing and uninstalling of docker on a target host (see "setup" role) and deploying and undeploying of container based on docker-compose files (see "use" role). The additional "inventory_helper" role helps to create an inventory in the context of the FabOS Service Lifecycle Management (SLM).
++description: The collection provides playbooks for installing and uninstalling of docker on a target host (see "setup" role) and deploying and undeploying of container based on docker-compose files (see "use" role).
+ 
+ license:
+ - MIT
+diff --git a/install.yml b/install.yml
+index d7645c9..82f7673 100644
+--- a/install.yml
++++ b/install.yml
+@@ -1,27 +1,9 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+-- name: Install docker (ssh)
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++- name: Install docker
++  hosts: ssh:winssh
++  gather_facts: true
++  become: true
+   tasks:
+     - name: "Include docker - install"
+       ansible.builtin.include_role:
+         name: "docker"
+-
+-#- name: Install docker (winrm)
+-#  hosts: WinRM
+-#  gather_facts: yes
+-#  become: yes
+-#  tasks:
+-#    - name: "Include docker - install"
+-#      ansible.builtin.include_role:
+-#        name: "docker"
+\ No newline at end of file
+diff --git a/requirements.yml b/requirements.yml
+index cfa7aba..dc39381 100644
+--- a/requirements.yml
++++ b/requirements.yml
+@@ -1,19 +1,12 @@
+ ---
+-collections:
+-  - name: community.hashi_vault
+-
++# Only for the molecule tests (vSphere / OpenStack); not used by the ansible_service
+ roles:
+-- src: "git+https://github.com/eclipse-slm/slm-ansible-role-inventory-helper"
+-  scm: git
+-  version: 1.0.3
+-  name: inventory_helper
+-
+-- src: "git+https://github.com/eclipse-slm/molecule_vsphere"
+-  scm: git
+-  version: main
+-  name: molecule_vsphere
++  - src: "git+https://github.com/eclipse-slm/molecule_vsphere"
++    scm: git
++    version: main
++    name: molecule_vsphere
+ 
+-- src: "git+https://github.com/FabOS-AI/molecule_openstack"
+-  scm: git
+-  version: main
+-  name: molecule_openstack
+\ No newline at end of file
++  - src: "git+https://github.com/FabOS-AI/molecule_openstack"
++    scm: git
++    version: main
++    name: molecule_openstack
+diff --git a/roles/requirements.yml b/roles/requirements.yml
+index c7a7030..79f31b1 100644
+--- a/roles/requirements.yml
++++ b/roles/requirements.yml
+@@ -1,9 +1,5 @@
+ ---
+ roles:
+-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-inventory-helper"
+-    scm: git
+-    version: 1.0.3
+-    name: inventory_helper
+   - src: "git+https://github.com/eclipse-slm/slm-ansible-role-docker"
+     scm: git
+     version: 1.0.7
+diff --git a/roles/use/tasks/helper/get_docker_registry_credentials.yml b/roles/use/tasks/helper/get_docker_registry_credentials.yml
+deleted file mode 100644
+index e4ae1db..0000000
+--- a/roles/use/tasks/helper/get_docker_registry_credentials.yml
++++ /dev/null
+@@ -1,23 +0,0 @@
+-- name: Get config from environment variables
+-  ansible.builtin.set_fact:
+-    vault_url: "{{ lookup('env', 'VAULT_URL') }}"
+-    vault_approle_role_id: "{{ lookup('env', 'VAULT_APPROLE_ROLE_ID') }}"
+-    vault_approle_secret_id: "{{ lookup('env', 'VAULT_APPROLE_SECRET_ID') }}"
+-  no_log: "{{ no_log | default(true) }}"
+-
+-- name: Set Vault lookup base info
+-  ansible.builtin.set_fact:
+-    vault_lookup_base_info: "url={{ vault_url }} auth_method=approle role_id={{ vault_approle_role_id }} secret_id={{ vault_approle_secret_id }}"
+-  no_log: "{{ no_log | default(true) }}"
+-
+-- name: Get docker registry credentials from Vault
+-  ansible.builtin.set_fact:
+-    address: "{{ lookup('hashi_vault', '{{ vault_lookup_base_info }} secret=service-repositories/data/{{ docker_registry_vault_path }}:address') }}"
+-    password: "{{ lookup('hashi_vault', '{{ vault_lookup_base_info }} secret=service-repositories/data/{{ docker_registry_vault_path }}:password') }}"
+-    username: "{{ lookup('hashi_vault', '{{ vault_lookup_base_info }} secret=service-repositories/data/{{ docker_registry_vault_path }}:username') }}"
+-  no_log: "{{ no_log | default(true) }}"
+-
+-- name: Add credentials to dictionary
+-  ansible.builtin.set_fact:
+-    docker_registries: "{{ docker_registries|default([]) + [ {'address': address, 'password': password, 'username': username } ] }}"
+-  no_log: "{{ no_log | default(true) }}"
+diff --git a/undeploy.yml b/undeploy.yml
+index e311827..85bc5d5 100644
+--- a/undeploy.yml
++++ b/undeploy.yml
+@@ -1,26 +1,22 @@
+ ---
+-- name: "Create inventory with target host(s)"
++- name: "Check required variables"
+   hosts: localhost
+   connection: local
+-  gather_facts: no
++  gather_facts: false
+   tasks:
+     - name: "Check required variables"
+-      assert:
++      ansible.builtin.assert:
+         that: item.name is defined
+         fail_msg: "Missing variable '{{ item.name }}': {{ item.description }}"
+       loop:
+-        - { name: "service_id",             description: "Id of the service instance that should be removed." }
+-
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
++        - { name: "service_id", description: "Id of the service instance that should be removed." }
+ 
+ - name: Undeploy container on docker host
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh:winssh
++  gather_facts: true
++  become: true
+   tasks:
+     - name: "Include use - undeploy"
+-      include_role:
++      ansible.builtin.include_role:
+         name: "use"
+-        tasks_from: undeploy.yml
+\ No newline at end of file
++        tasks_from: undeploy.yml
+diff --git a/uninstall.yml b/uninstall.yml
+index 0fa6b2c..0f058c5 100644
+--- a/uninstall.yml
++++ b/uninstall.yml
+@@ -1,32 +1,11 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Uninstall docker
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh:winssh
++  gather_facts: true
++  become: true
+   tasks:
+     - name: "Include docker - uninstall"
+-      include_role:
++      ansible.builtin.include_role:
+         name: "docker"
+       vars:
+         state: absent
+-
+-#- name: Uninstall docker (winrm)
+-#  hosts: WinRM
+-#  gather_facts: yes
+-#  become: yes
+-#  tasks:
+-#    - name: "Include docker - uninstall"
+-#      include_role:
+-#        name: "docker"
+-#        tasks_from: uninstall.yml
+-#      vars:
+-#        state: absent
+\ No newline at end of file
+-- 
+2.43.0
+

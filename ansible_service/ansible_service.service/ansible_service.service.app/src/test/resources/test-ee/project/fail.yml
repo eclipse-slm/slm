@@ -1,0 +1,9 @@
+---
+- name: fail
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: boom
+      ansible.builtin.fail:
+        msg: "intentional failure"

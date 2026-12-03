@@ -1,0 +1,166 @@
+package org.eclipse.slm.service_management.features.service_deployment.impl.update;
+
+import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
+import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
+import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
+import org.eclipse.slm.resource_management.service.client.ProvidersApiClient;
+import org.eclipse.slm.resource_management.service.client.ResourceManagementClient;
+import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
+import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.DockerComposeFile;
+import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.eclipse.slm.service_management.features.service_deployment.impl.ServiceJobTestData.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ServiceUpdateHandlerTest {
+
+    private AnsibleJobSubmitter ansibleJobSubmitter;
+    private ServiceJobRegistry serviceJobRegistry;
+    private ServiceOrderJpaRepository serviceOrderJpaRepository;
+    private ServiceInstancesConsulClient serviceInstancesConsulClient;
+    private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
+    private ServiceUpdateHandler serviceUpdateHandler;
+
+    private UUID ansibleJobId;
+    private UUID hosterResourceId;
+    private UUID capabilityServiceId;
+    private ServiceHoster serviceHoster;
+    private ServiceInstance serviceInstance;
+    private ServiceOfferingVersion targetVersion;
+
+    @BeforeEach
+    void setUp() {
+        ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
+        serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
+        serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
+        serviceInstancesConsulClient = mock(ServiceInstancesConsulClient.class);
+        serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
+
+        var resourceManagementClientFactory = mock(ResourceManagementClientFactory.class);
+        var resourceManagementClient = mock(ResourceManagementClient.class);
+        var providersApiClient = mock(ProvidersApiClient.class);
+        when(resourceManagementClientFactory.createWithBearerTokenAuth(USER_TOKEN)).thenReturn(resourceManagementClient);
+        when(resourceManagementClient.providers()).thenReturn(providersApiClient);
+        hosterResourceId = UUID.randomUUID();
+        capabilityServiceId = UUID.randomUUID();
+        serviceHoster = serviceHoster(capability("Docker"), hosterResourceId, capabilityServiceId);
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+
+        var serviceOffering = new ServiceOffering(UUID.randomUUID());
+        var definition = new DockerContainerDeploymentDefinition();
+        definition.setImageRepository("nginx");
+        definition.setImageTag("2");
+        targetVersion = new ServiceOfferingVersion(UUID.randomUUID(), serviceOffering, "2.0.0", definition);
+        // resource id of the instance deliberately differs from the hoster's: update uses the instance's
+        serviceInstance = new ServiceInstance(UUID.randomUUID(), new ArrayList<>(), new HashMap<>(), UUID.randomUUID(),
+                capabilityServiceId, serviceOffering.getId(), UUID.randomUUID(), new ArrayList<>(), new ArrayList<>());
+
+        var latestOrder = new ServiceOrder();
+        latestOrder.setServiceInstanceId(serviceInstance.getId());
+        latestOrder.setDeploymentCapabilityServiceId(capabilityServiceId);
+        latestOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
+        when(serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId())).thenReturn(List.of(latestOrder));
+
+        ansibleJobId = UUID.randomUUID();
+        when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+                .thenReturn(job(ansibleJobId));
+
+        serviceUpdateHandler = new ServiceUpdateHandler(serviceJobRegistry,
+                resourceManagementClientFactory, serviceOrderJpaRepository, serviceInstancesConsulClient,
+                serviceInstanceEventMessageSender);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void updateSubmitsJobForResourceOfServiceInstance() throws Exception {
+        var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+
+        var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
+        ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+        var correlation = ArgumentCaptor.forClass(JobCorrelation.class);
+        verify(ansibleJobSubmitter).submit(eq(USER_TOKEN), action.capture(), eq(serviceInstance.getResourceId()),
+                eq(serviceHoster.getCapabilityService().getServiceName()), vars.capture(), eq(Map.of()),
+                correlation.capture());
+        assertThat(action.getValue().playbook()).isEqualTo("update.yml");
+        assertThat(correlation.getValue())
+                .isEqualTo(new JobCorrelation("SERVICE_UPDATE", serviceInstance.getId().toString()));
+        assertThat(vars.getValue()).containsOnlyKeys("resource_id", "service_id", "service_name",
+                "supported_connection_types", "docker_compose_file");
+        assertThat(vars.getValue()).containsEntry("resource_id", serviceInstance.getResourceId().toString())
+                .containsEntry("service_id", serviceInstance.getId().toString())
+                .containsEntry("supported_connection_types", List.of("ssh", "winssh"));
+        assertThat(vars.getValue().get("docker_compose_file")).isInstanceOf(DockerComposeFile.class);
+        assertThat(updateJobRun.getUserUuid()).isEqualTo(USER_UUID);
+        assertThat(updateJobRun.getAnsibleJobId()).isEqualTo(ansibleJobId);
+        assertThat(serviceJobRegistry.find("SERVICE_UPDATE:" + serviceInstance.getId())).containsSame(updateJobRun);
+    }
+
+    @Test
+    void secondUpdateOfSameInstanceIsRejectedWith409() throws Exception {
+        serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+
+        assertThatThrownBy(() -> serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test
+    void successfulJobUpdatesVersionOfConsulService() throws Exception {
+        var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+        when(serviceInstancesConsulClient.getServiceInstance(serviceInstance.getId())).thenReturn(serviceInstance);
+
+        serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
+
+        assertThat(serviceInstance.getServiceOfferingVersionId()).isEqualTo(targetVersion.getId());
+        verify(serviceInstancesConsulClient).updateConsulServiceForServiceInstance(serviceInstance);
+        verify(serviceInstanceEventMessageSender).sendMessage(serviceInstance, ServiceInstanceEventType.UPDATED);
+        assertThat(updateJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.SUCCESSFULL);
+        verify(serviceOrderJpaRepository).save(updateJobRun.getServiceOrder());
+    }
+
+    @Test
+    void failedJobFailsTheOrder() throws Exception {
+        var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+
+        serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.TIMED_OUT,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
+
+        assertThat(updateJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.FAILED);
+        verify(serviceOrderJpaRepository).save(updateJobRun.getServiceOrder());
+        verify(serviceInstancesConsulClient, never()).updateConsulServiceForServiceInstance(any());
+    }
+}

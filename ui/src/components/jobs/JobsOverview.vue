@@ -21,42 +21,54 @@
           <overview-heading text="Jobs" />
         </template>
 
+        <v-select
+          v-model="statusFilter"
+          :items="statuses"
+          label="Status"
+          multiple
+          chips
+          clearable
+          density="compact"
+          class="mb-2"
+        />
+
         <v-data-table
-          v-if="jobs && jobs.length > 0"
+          v-if="filteredJobs.length > 0"
           id="jobsTable"
           v-model:sort-by="sortBy"
-          :footer-props="{
-            'items-per-page-options': [5, 10, 20, -1],
-          }"
           :headers="DataTableHeaders"
           item-key="id"
-          :items="jobs"
+          :items="filteredJobs"
+          hover
+          @click:row="(_event, row) => openJob(row.item.id)"
         >
           <template #item.id="{ item }">
-            <a
-              :href="`${awxURL}/#/jobs/playbook/${item.id}`"
-              target="_blank"
-            >{{ item.id }}</a>
+            <router-link
+              :to="`/jobs/${item.id}`"
+              @click.stop
+            >
+              {{ item.id.substring(0, 8) }}
+            </router-link>
           </template>
 
           <template #item.name="{ item }">
-            {{ item.name }}
+            {{ item.serviceName || item.playbook }}
           </template>
 
-          <template #item.started="{ item }">
-            {{ getFormattedDate(item.started) }}
+          <template #item.createdAt="{ item }">
+            {{ formatJobDate(item.createdAt) }}
           </template>
 
-          <template #item.finished="{ item }">
-            {{ getFormattedDate(item.finished) }}
+          <template #item.finishedAt="{ item }">
+            {{ formatJobDate(item.finishedAt) }}
           </template>
 
-          <template #item.elapsed="{ item }">
-            {{ getFormattedTime(item.elapsed) }}
+          <template #item.duration="{ item }">
+            {{ formatDuration(jobDurationMs(item, now)) }}
           </template>
 
           <template #item.status="{ item }">
-            {{ item.status }}
+            <job-status-chip :status="item.status" />
           </template>
         </v-data-table>
 
@@ -73,26 +85,29 @@
 
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
+import JobStatusChip from "@/components/jobs/JobStatusChip.vue";
 import {useJobsStore} from "@/stores/jobsStore";
 import ApiState from "@/api/apiState";
-import {useEnvStore} from "@/stores/environmentStore";
+import {JOB_STATUSES, formatDuration, formatJobDate, jobDurationMs} from "@/utils/jobStatus";
 
 export default {
     name: 'JobsOverview',
     components: {
       OverviewHeading,
-      NoItemAvailableNote
+      NoItemAvailableNote,
+      JobStatusChip,
     },
     setup(){
-      const envStore = useEnvStore();
       const jobsStore = useJobsStore();
-      return {envStore, jobsStore}
+      return {jobsStore, formatJobDate, formatDuration, jobDurationMs}
     },
     data: function () {
       return {
-        observer: null,
-        sortBy: [{key: 'id', order: 'desc'}],
-        sortDesc: true,
+        sortBy: [{key: 'createdAt', order: 'desc'}],
+        statuses: JOB_STATUSES,
+        statusFilter: [],
+        now: Date.now(),
+        ticker: null,
       }
     },
     computed: {
@@ -100,7 +115,7 @@ export default {
         return this.jobsStore.apiState
       },
       apiStateLoaded () {
-        return this.apiStateJobs === ApiState.LOADED
+        return this.apiStateJobs === ApiState.LOADED || this.apiStateJobs === ApiState.UPDATING
       },
       apiStateLoading () {
         if (this.apiStateJobs === ApiState.INIT) {
@@ -114,60 +129,32 @@ export default {
       jobs () {
         return this.jobsStore.jobs
       },
-      jobs_running () {
-        return this.jobsStore.jobs_running
+      filteredJobs () {
+        return this.statusFilter.length > 0
+          ? this.jobs.filter(job => this.statusFilter.includes(job.status))
+          : this.jobs
       },
       DataTableHeaders () {
         return [
-          { title: 'ID', value: 'id', sortable: true },
-          { title: 'Name', value: 'name', sortable: true },
-          { title: 'Started at', value: 'started', sortable: true },
-          { title: 'Finished at', value: 'finished', sortable: true },
-          { title: 'Duration', value: 'elapsed', sortable: true },
-          { title: 'Status', value: 'status', sortable: false },
+          { title: 'ID', key: 'id', sortable: true },
+          { title: 'Name', key: 'name', value: item => item.serviceName || item.playbook, sortable: true },
+          { title: 'Created at', key: 'createdAt', sortable: true },
+          { title: 'Finished at', key: 'finishedAt', sortable: true },
+          { title: 'Duration', key: 'duration', sortable: false },
+          { title: 'Status', key: 'status', sortable: true },
         ]
       },
-      awxURL () {
-        return this.envStore.awxUrl
-      }
+    },
+    mounted () {
+      this.ticker = setInterval(() => { this.now = Date.now() }, 1000)
+    },
+    beforeUnmount () {
+      clearInterval(this.ticker)
     },
     methods: {
-      getFormattedDate (time) {
-        const options = { weekday: 'short', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }
-        const location = 'de-DE'
-
-        if (time !== null) {
-          const date = new Date(time).toLocaleDateString(location, options)
-          return (date == 'Invalid Date') ? '' : date
-        } else {
-          return ''
-        }
+      openJob (id) {
+        this.$router.push({ path: `/jobs/${id}` })
       },
-      getFormattedTime (duration) {
-        // Hours, minutes and seconds
-        const hrs = ~~(duration / 3600);
-        const mins = ~~((duration % 3600) / 60);
-        const secs = ~~duration % 60;
-
-        // Output like "1:01" or "4:03:59" or "123:03:59"
-        let ret = "";
-
-        if (hrs > 0) {
-          ret += "" + hrs + ":" + (mins < 10 ? "0" : "");
-        }
-
-        ret += "" + mins + ":" + (secs < 10 ? "0" : "");
-        ret += "" + secs;
-
-        return ret;
-
-        // // const milliseconds = parseInt((time % 1000))
-        // const seconds = parseInt((time / 1000) % 60)
-        // const minutes = parseInt((time / (1000 * 60)) % 60)
-        // // const hours = parseInt((time / (1000 * 60 * 60)) % 24)
-        //
-        // return (minutes > 0) ? `${minutes}m ${seconds}s` : `${seconds}s`
-      },
-    },
+    }
   }
 </script>

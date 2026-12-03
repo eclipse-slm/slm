@@ -49,10 +49,17 @@
             <groupId>org.modelmapper</groupId>
             <artifactId>modelmapper</artifactId>
         </dependency>
-        <!-- AWX !-->
+        <!-- ansible_service !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>awx.client</artifactId>
+            <artifactId>ansible_service.api</artifactId>
+            <version>${project.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>ansible_service.service.client</artifactId>
+            <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Model Mapping !-->

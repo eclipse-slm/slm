@@ -11,7 +11,6 @@ spec:
     path: /data/slm/keycloak-database-data
 
 ---
-
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -25,21 +24,6 @@ spec:
     path: /data/slm/keycloak-database-config
 
 ---
-
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: keycloak-config-awx-jwt-authenticator-pv
-spec:
-  accessModes:
-    - ReadWriteOnce
-  capacity:
-    storage: 6Gi
-  hostPath:
-    path: /data/slm/keycloak-config-awx-jwt-authenticator
-
----
-
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -53,7 +37,6 @@ spec:
     path: /data/slm/keycloak-config-notification-service
 
 ---
-
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -93,7 +76,6 @@ spec:
     path: /data/slm/keycloak-config-service-management-init
 
 ---
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -109,7 +91,6 @@ spec:
   storageClassName: ""
 
 ---
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -125,23 +106,6 @@ spec:
   storageClassName: ""
 
 ---
-
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: keycloak-config-awx-jwt-authenticator-pvc
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 6Gi
-  volumeName: keycloak-config-awx-jwt-authenticator-pv
-
-  storageClassName: ""
-
----
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -157,7 +121,6 @@ spec:
   storageClassName: ""
 
 ---
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -173,7 +136,6 @@ spec:
   storageClassName: ""
 
 ---
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -189,7 +151,6 @@ spec:
   storageClassName: ""
 
 ---
-
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

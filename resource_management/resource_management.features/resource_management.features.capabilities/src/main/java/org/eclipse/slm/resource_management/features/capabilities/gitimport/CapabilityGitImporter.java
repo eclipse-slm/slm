@@ -1,12 +1,15 @@
 package org.eclipse.slm.resource_management.features.capabilities.gitimport;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.util.FileUtils;
+import org.eclipse.slm.resource_management.features.capabilities.PlaybookContractValidator;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -22,9 +25,16 @@ import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Reads a capability definition file from a git repository via a shallow clone into a temporary directory.
+ *
+ * <p>The definition must contain a fixed top-level {@code id} (UUID), so that importing a new ref updates the existing
+ * capability. A capability definition in its own repository does not name the repository: every {@link AnsibleAction} without
+ * {@code repo} or {@code ref} gets the imported repository URL and ref, and {@value #CAPABILITY_VERSION_PLACEHOLDER} in
+ * an action {@code image} is replaced by the ref (capability images are tagged like the capability). The declared
+ * playbook contract is checked with {@link PlaybookContractValidator} (HTTP 422 if rejected).
  */
 @Service
 public class CapabilityGitImporter {
@@ -33,6 +43,7 @@ public class CapabilityGitImporter {
 
     static final String DEFAULT_REF = "main";
     static final String DEFAULT_FILE_PATH = "capability.json";
+    public static final String CAPABILITY_VERSION_PLACEHOLDER = "${capability.version}";
     private static final int TIMEOUT_SECONDS = 30;
     private static final long MAX_FILE_SIZE_BYTES = 1024 * 1024;
     private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https");
@@ -78,9 +89,40 @@ public class CapabilityGitImporter {
                 throw new CapabilityImportException(HttpStatus.BAD_GATEWAY,
                         "Failed to clone repository '" + repositoryUrl + "': " + e.getMessage(), e);
             }
-            return readCapability(cloneDir, relativePath, filePath);
+            var capability = readCapability(cloneDir, relativePath, filePath);
+            applyRepositoryDefaults(capability, repositoryUrl, ref);
+            PlaybookContractValidator.check(capability.getName(), capability.getPlaybookContract(),
+                    capability.getActions().values()).ifPresent(reason -> {
+                throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY, reason);
+            });
+            return capability;
         } finally {
             deleteRecursively(cloneDir);
+        }
+    }
+
+    /**
+     * Sets {@code repo} and {@code ref} of Ansible actions that define none and resolves
+     * {@value #CAPABILITY_VERSION_PLACEHOLDER} in their images. Explicit values are kept.
+     */
+    static void applyRepositoryDefaults(CapabilityDTOApi capability, String repositoryUrl, String ref) {
+        if (capability.getActions() == null) {
+            return;
+        }
+        for (var action : capability.getActions().values()) {
+            if (!(action instanceof AnsibleAction ansibleAction)) {
+                continue;
+            }
+            if (ansibleAction.getRepo() == null || ansibleAction.getRepo().isBlank()) {
+                ansibleAction.setRepo(repositoryUrl);
+            }
+            if (ansibleAction.getRef() == null || ansibleAction.getRef().isBlank()) {
+                ansibleAction.setRef(ref);
+            }
+            var image = ansibleAction.getImage();
+            if (image != null && image.contains(CAPABILITY_VERSION_PLACEHOLDER)) {
+                ansibleAction.setImage(image.replace(CAPABILITY_VERSION_PLACEHOLDER, ref));
+            }
         }
     }
 
@@ -157,7 +199,13 @@ public class CapabilityGitImporter {
                 throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY,
                         "File '" + filePath + "' is larger than " + MAX_FILE_SIZE_BYTES / 1024 + " KiB");
             }
-            var capability = objectMapper.readValue(Files.readAllBytes(realFile), CapabilityDTOApi.class);
+            var tree = objectMapper.readTree(Files.readAllBytes(realFile));
+            if (tree == null || !tree.isObject()) {
+                throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "File '" + filePath + "' does not contain a capability definition");
+            }
+            requireId(tree, filePath);
+            var capability = objectMapper.treeToValue(tree, CapabilityDTOApi.class);
             if (capability == null) {
                 throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY,
                         "File '" + filePath + "' does not contain a capability definition");
@@ -166,6 +214,25 @@ public class CapabilityGitImporter {
         } catch (IOException e) {
             throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "File '" + filePath + "' is not a valid capability definition: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * An imported capability must carry a fixed id, so that importing it again (e.g. a new tag) updates the existing
+     * capability instead of creating a duplicate. Without it the DTO would get a random id.
+     */
+    private static void requireId(JsonNode tree, String filePath) {
+        var id = tree.get("id");
+        if (id == null || !id.isTextual() || id.asText().isBlank()) {
+            throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY, "File '" + filePath
+                    + "' declares no capability id; a capability definition must contain a fixed top-level \"id\" (UUID)"
+                    + " so that a re-import updates the existing capability");
+        }
+        try {
+            UUID.fromString(id.asText().trim());
+        } catch (IllegalArgumentException e) {
+            throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "File '" + filePath + "' declares an invalid capability id (expected a UUID)");
         }
     }
 

@@ -1,0 +1,384 @@
+From a088f41f39d135ddb8a22f9e30406d019e0193e2 Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:23:49 +0000
+Subject: [PATCH] Migrate to the ansible_service contract: no inventory_helper,
+ slm/slm_secrets extra vars, group based hosts, set_stats results,
+ dependencies baked into the capability image
+
+---
+ capability.json                         | 67 +++++++++++++++++--------
+ collections/requirements.yml            |  8 +++
+ deploy.yml                              | 20 +++-----
+ install.yml                             | 32 ++++++------
+ requirements.yml                        |  6 +--
+ roles/requirements.yml                  |  8 +--
+ roles/setup/tasks/install_portainer.yml |  2 +-
+ undeploy.yml                            | 22 +++-----
+ uninstall.yml                           | 18 ++-----
+ update.yml                              | 22 +++-----
+ 10 files changed, 97 insertions(+), 108 deletions(-)
+ create mode 100644 collections/requirements.yml
+
+diff --git a/capability.json b/capability.json
+index 71e8d77..95aac01 100644
+--- a/capability.json
++++ b/capability.json
+@@ -9,28 +9,50 @@
+   "connection": "http",
+   "actions": {
+     "DEPLOY": {
+-      "capabilityActionClass": "AwxCapabilityAction",
+-      "capabilityActionType": "DEPLOY",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
+-      "awxBranch": "main",
++      "actionClass": "AnsibleAction",
++      "actionType": "DEPLOY",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
+       "playbook": "deploy.yml",
+-      "connectionTypes": ["http"]
++      "connectionTypes": [
++        "http"
++      ]
++    },
++    "UPDATE": {
++      "actionClass": "AnsibleAction",
++      "actionType": "UPDATE",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
++      "playbook": "update.yml",
++      "connectionTypes": [
++        "http"
++      ]
+     },
+     "UNINSTALL": {
+-      "capabilityActionClass": "AwxCapabilityAction",
+-      "capabilityActionType": "UNINSTALL",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
+-      "awxBranch": "main",
++      "actionClass": "AnsibleAction",
++      "actionType": "UNINSTALL",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
+       "playbook": "uninstall.yml",
+-      "connectionTypes": ["ssh", "WinSsh"]
++      "connectionTypes": [
++        "ssh",
++        "WinSsh"
++      ]
+     },
+     "INSTALL": {
+-      "capabilityActionClass": "AwxCapabilityAction",
+-      "capabilityActionType": "INSTALL",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
+-      "awxBranch": "main",
++      "actionClass": "AnsibleAction",
++      "actionType": "INSTALL",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
+       "playbook": "install.yml",
+-      "connectionTypes": ["ssh", "WinSsh"],
++      "connectionTypes": [
++        "ssh",
++        "WinSsh"
++      ],
+       "skipable": true,
+       "configParameters": [
+         {
+@@ -53,12 +75,15 @@
+       ]
+     },
+     "UNDEPLOY": {
+-      "capabilityActionClass": "AwxCapabilityAction",
+-      "capabilityActionType": "UNDEPLOY",
+-      "awxRepo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
+-      "awxBranch": "main",
++      "actionClass": "AnsibleAction",
++      "actionType": "UNDEPLOY",
++      "repo": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
++      "ref": "1.0.0",
++      "image": "ghcr.io/eclipse-slm/ansible-ee-docker-portainer:${slm.version}",
+       "playbook": "undeploy.yml",
+-      "connectionTypes": ["http"]
++      "connectionTypes": [
++        "http"
++      ]
+     }
+   },
+   "supportedDeploymentTypes": [
+@@ -66,4 +91,4 @@
+     "DOCKER_COMPOSE"
+   ],
+   "clusterMemberTypes": []
+-}
+\ No newline at end of file
++}
+diff --git a/collections/requirements.yml b/collections/requirements.yml
+new file mode 100644
+index 0000000..db9bfe9
+--- /dev/null
++++ b/collections/requirements.yml
+@@ -0,0 +1,8 @@
++---
++# Source of truth for the image ghcr.io/eclipse-slm/ansible-ee-docker-portainer
++# (SLM: ansible_service/ee/capabilities/docker-portainer). Nothing is installed at job start.
++collections:
++  - name: community.docker
++  - name: community.windows
++  - name: ansible.windows
++  - name: ansible.posix
+diff --git a/deploy.yml b/deploy.yml
+index 83cd40b..b217da9 100644
+--- a/deploy.yml
++++ b/deploy.yml
+@@ -1,18 +1,9 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Deploy
+-  hosts: all
++  hosts: http
+   connection: local
+-  gather_facts: no
+-  become: no
++  gather_facts: false
++  become: false
+   vars:
+     ansible_connection: local
+     ansible_shell_type: sh
+@@ -22,5 +13,6 @@
+         name: "use"
+         tasks_from: deploy.yml
+       vars:
+-        portainer_admin_password: "{{ vault_service_secrets.portainer_password }}"
+-        portainer_port: "{{ consul_service_meta.service_port }}"
++        portainer_admin_password: "{{ slm_secrets.capability.portainer_password }}"
++        portainer_port: "{{ slm.service_meta.service_port }}"
++      no_log: true
+diff --git a/install.yml b/install.yml
+index 52b66b6..fcf2164 100644
+--- a/install.yml
++++ b/install.yml
+@@ -1,17 +1,8 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Install docker and portainer
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh:winssh
++  gather_facts: true
++  become: true
+   tasks:
+     - name: "Include docker - install"
+       ansible.builtin.include_role:
+@@ -22,20 +13,25 @@
+       ansible.builtin.include_role:
+         name: "setup"
+       vars:
+-        portainer_admin_password: "{{ (vault_service_secrets | from_json).portainer_password }}"
+-        portainer_port: "{{ (consul_service_meta | from_json).service_port }}"
++        portainer_admin_password: "{{ slm_secrets.capability.portainer_password }}"
++        portainer_port: "{{ slm.service_meta.service_port }}"
++      no_log: true
+ 
+ - name: Setup Portainer (Windows-only)
+-  hosts: all
++  hosts: ssh:winssh
+   connection: local
+-  gather_facts: no
+-  become: no
++  gather_facts: false
++  become: false
+   vars:
+     ansible_connection: local
+     ansible_shell_type: sh
+   tasks:
+     - name: Include setup_local_endpoint
+-      when: ansible_os_family == "Windows"
++      when: ansible_os_family | default('') == "Windows"
+       ansible.builtin.include_role:
+         name: setup
+         tasks_from: setup_local_endpoint.yml
++      vars:
++        portainer_admin_password: "{{ slm_secrets.capability.portainer_password }}"
++        portainer_port: "{{ slm.service_meta.service_port }}"
++      no_log: true
+diff --git a/requirements.yml b/requirements.yml
+index e1c248f..2d42146 100644
+--- a/requirements.yml
++++ b/requirements.yml
+@@ -1,11 +1,7 @@
+ ---
++# Only for the molecule tests (vSphere); not used by the ansible_service
+ roles:
+   - src: "git+https://github.com/eclipse-slm/molecule_vsphere"
+     scm: git
+     version: main
+     name: molecule_vsphere
+-
+-  - src: "git+https://github.com/FabOS-AI/fabos-slm-inventory-helper.git"
+-    scm: git
+-    version: main
+-    name: inventory_helper
+\ No newline at end of file
+diff --git a/roles/requirements.yml b/roles/requirements.yml
+index 4acb6ba..3af031a 100644
+--- a/roles/requirements.yml
++++ b/roles/requirements.yml
+@@ -1,10 +1,6 @@
+ ---
+ roles:
+-  - src: "git+https://github.com/eclipse-slm/slm-ansible-role-inventory-helper"
+-    scm: git
+-    version: main
+-    name: inventory_helper
+   - src: "git+https://github.com/eclipse-slm/slm-ansible-role-docker"
+     scm: git
+-    version: main
+-    name: docker
+\ No newline at end of file
++    version: 1.0.7
++    name: docker
+diff --git a/roles/setup/tasks/install_portainer.yml b/roles/setup/tasks/install_portainer.yml
+index b62538f..0e4c4ab 100644
+--- a/roles/setup/tasks/install_portainer.yml
++++ b/roles/setup/tasks/install_portainer.yml
+@@ -40,7 +40,7 @@
+         mode: 644
+ 
+     - name: docker-compose up
+-      community.docker.docker_compose:
++      community.docker.docker_compose_v2:
+         definition: "{{ lookup('template', 'docker-compose.yml.j2') | from_yaml }}"
+         project_name: "portainer"
+         state: present
+diff --git a/undeploy.yml b/undeploy.yml
+index 0f872c0..ddd2bae 100644
+--- a/undeploy.yml
++++ b/undeploy.yml
+@@ -1,17 +1,9 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Undeploy
+-  hosts: all
+-  gather_facts: yes
+-  become: no
++  hosts: http
++  connection: local
++  gather_facts: false
++  become: false
+   vars:
+     ansible_connection: local
+     ansible_shell_type: sh
+@@ -21,6 +13,6 @@
+         name: "use"
+         tasks_from: undeploy.yml
+       vars:
+-        portainer_admin_password: "{{ vault_service_secrets.portainer_password }}"
+-        portainer_port: "{{ consul_service_meta.service_port }}"
+-
++        portainer_admin_password: "{{ slm_secrets.capability.portainer_password }}"
++        portainer_port: "{{ slm.service_meta.service_port }}"
++      no_log: true
+diff --git a/uninstall.yml b/uninstall.yml
+index af0190a..e94311f 100644
+--- a/uninstall.yml
++++ b/uninstall.yml
+@@ -1,25 +1,17 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
+-  connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+ - name: Converge - Uninstall
+-  hosts: all
+-  gather_facts: yes
+-  become: yes
++  hosts: ssh:winssh
++  gather_facts: true
++  become: true
+   tasks:
+     - name: "Include docker_portainer - setup"
+       ansible.builtin.include_role:
+         name: "setup"
+         tasks_from: uninstall_portainer.yml
++      vars:
++        portainer_port: "{{ slm.service_meta.service_port | default(9443) }}"
+ 
+     - name: "Include docker - uninstall"
+       ansible.builtin.include_role:
+         name: "docker"
+         tasks_from: uninstall.yml
+-
+diff --git a/update.yml b/update.yml
+index 5d6ebb1..20ff18b 100644
+--- a/update.yml
++++ b/update.yml
+@@ -1,18 +1,9 @@
+ ---
+-- name: "Create inventory with target host(s)"
+-  hosts: localhost
++- name: Update
++  hosts: http
+   connection: local
+-  gather_facts: no
+-  tasks:
+-    - name: Use inventory Helper to setup ansible inventory
+-      ansible.builtin.include_role:
+-        name: inventory_helper
+-
+-- name: Converge
+-  hosts: all
+-  connection: local
+-  gather_facts: no
+-  become: no
++  gather_facts: false
++  become: false
+   vars:
+     ansible_connection: local
+     ansible_shell_type: sh
+@@ -22,5 +13,6 @@
+         name: "use"
+         tasks_from: update.yml
+       vars:
+-        portainer_admin_password: "{{ vault_service_secrets.portainer_password }}"
+-        portainer_port: "{{ consul_service_meta.service_port }}"
++        portainer_admin_password: "{{ slm_secrets.capability.portainer_password }}"
++        portainer_port: "{{ slm.service_meta.service_port }}"
++      no_log: true
+-- 
+2.43.0
+

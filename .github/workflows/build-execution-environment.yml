@@ -1,0 +1,65 @@
+# Reusable workflow: builds the execution environment image of a capability repository and pushes it to ghcr.io.
+# Called from the capability repositories (.github/workflows/build-execution-environment.yml), e.g.
+#
+#   jobs:
+#     execution-environment:
+#       uses: eclipse-slm/slm/.github/workflows/build-execution-environment.yml@develop
+#       with:
+#         image: ansible-ee-docker
+#       permissions:
+#         contents: read
+#         packages: write
+#
+# Tags: push to a branch -> :<branch>, tag X.Y.Z -> :X.Y.Z (referenced by the capability definition),
+# pull request -> build only. A capability may use its own workflow instead.
+name: Build execution environment
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Image name below ghcr.io/eclipse-slm/, e.g. ansible-ee-docker
+        required: true
+        type: string
+      context:
+        description: Directory with the Dockerfile of the execution environment
+        required: false
+        type: string
+        default: execution-environment
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/eclipse-slm/${{ inputs.image }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
