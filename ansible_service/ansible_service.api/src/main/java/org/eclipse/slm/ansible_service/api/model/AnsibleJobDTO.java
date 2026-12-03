@@ -1,6 +1,7 @@
 package org.eclipse.slm.ansible_service.api.model;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -11,7 +12,7 @@ public record AnsibleJobDTO(
         AnsibleJobErrorCode errorCode,
         String errorMessage,
         JobCorrelation correlation,
-        UUID resourceId,
+        List<UUID> resourceIds,
         String serviceName,
         String repo,
         String ref,

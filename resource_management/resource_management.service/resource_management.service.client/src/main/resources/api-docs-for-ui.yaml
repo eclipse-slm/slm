@@ -282,6 +282,8 @@ components:
           type: "string"
         name:
           type: "string"
+        playbookContract:
+          type: "string"
         type:
           items:
             $ref: "#/components/schemas/CapabilityType"
@@ -306,6 +308,8 @@ components:
         logo:
           type: "string"
         name:
+          type: "string"
+        playbookContract:
           type: "string"
         type:
           items:
@@ -916,31 +920,34 @@ components:
           items:
             $ref: "#/components/schemas/ExecutionTargetHostDTO"
           type: "array"
-        resourceId:
-          format: "uuid"
-          type: "string"
         serviceMeta:
           additionalProperties:
             type: "string"
           type: "object"
       type: "object"
-    ExecutionTargetsRequestDTO:
+    ExecutionTargetResourceDTO:
       properties:
-        additionalResourceIds:
+        groups:
           items:
-            format: "uuid"
             type: "string"
           type: "array"
+        resourceId:
+          format: "uuid"
+          type: "string"
+      type: "object"
+    ExecutionTargetsRequestDTO:
+      properties:
         connectionTypes:
           items:
             type: "string"
           type: "array"
           uniqueItems: true
-        resourceId:
-          format: "uuid"
-          type: "string"
         serviceName:
           type: "string"
+        targets:
+          items:
+            $ref: "#/components/schemas/ExecutionTargetResourceDTO"
+          type: "array"
       type: "object"
     Extension:
       properties:

@@ -42,7 +42,7 @@ Provided functionalities:
 How it works:
 * Resource Management and Service Management create jobs via the REST API of the Ansible Service (`/ansible-service`, port `9030`). The Ansible Service accepts job requests only from Resource Management and Service Management (allowed `issuer` / `client_id` pairs, see [Installation](/docs/getting-started/installation#ansible-service)) and validates the audience `ansible-service` in the token.
 * For each job the playbook repository is fetched at the requested `ref`, a private data directory (inventory, extravars, SSH keys) is generated and `ansible-runner run` is started in a Docker container. The containers are started through a Docker socket proxy in the dedicated network `slm-jobs`.
-* Jobs install nothing at start: every capability has its own image `ghcr.io/eclipse-slm/ansible-ee-<capability>:<release>` that contains all collections, roles and Python packages. See [Playbook authors](/docs/development/playbook-migration).
+* Jobs install nothing at start: a capability that needs collections, roles or Python packages has its own image `ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>` (built in its repository); others run in the base image. See [Playbook authors](/docs/development/playbook-migration).
 * Results of a playbook are returned only via `set_stats` (artifact data) and are published as job events. Secrets returned by a playbook are written to Vault by the service and never stored in job data, events or logs.
 * The service is stateful (running containers are reattached after a restart) and must run as **exactly one replica**.
 

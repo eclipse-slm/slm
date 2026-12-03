@@ -1,7 +1,9 @@
 {
+  "id": "08c5b8de-5d4a-4116-a73f-1d1f616c7c70",
   "capabilityClass": "DeploymentCapability",
   "name": "Docker",
   "logo": "mdi-docker",
+  "playbookContract": "1.0",
   "type": [
     "SETUP",
     "DEPLOY"
@@ -10,8 +12,7 @@
     "INSTALL": {
       "actionClass": "AnsibleAction",
       "actionType": "INSTALL",
-      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-      "ref": "1.0.3",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${capability.version}",
       "playbook": "install.yml",
       "skipable": true,
       "connectionTypes": ["ssh", "WinSsh"]
@@ -19,33 +20,23 @@
     "UNINSTALL": {
       "actionClass": "AnsibleAction",
       "actionType": "UNINSTALL",
-      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-      "ref": "1.0.3",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-docker:${capability.version}",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinSsh"]
     },
     "DEPLOY": {
       "actionClass": "AnsibleAction",
       "actionType": "DEPLOY",
-      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-      "ref": "1.0.3",
       "playbook": "deploy.yml",
       "connectionTypes": ["ssh", "WinSsh"]
     },
     "UNDEPLOY": {
       "actionClass": "AnsibleAction",
       "actionType": "UNDEPLOY",
-      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-      "ref": "1.0.3",
+      "repo": "https://github.com/eclipse-slm/other-repo",
+      "ref": "2.0.0",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-other:2.0.0",
       "playbook": "undeploy.yml",
-      "connectionTypes": ["ssh", "WinSsh"]
-    },
-    "UPDATE": {
-      "actionClass": "AnsibleAction",
-      "actionType": "UPDATE",
-      "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-      "ref": "1.0.3",
-      "playbook": "deploy.yml",
       "connectionTypes": ["ssh", "WinSsh"]
     }
   },

@@ -49,7 +49,7 @@ ansible_service/
       messaging/   OutboxPublisher, AnsibleJobEventSender
       persistence/ JPA entities (jobs, events, log chunks, outbox)
       config/      AnsibleServiceProperties, JobBeans, SecurityBeans, DockerConfig, AsyncConfig
-  ee/                                       Dockerfiles and package lists of the execution environment images
+  ee/                                       Base and profiler execution environment images (capability images: their repositories)
   docs/diagrams/                            draw.io diagrams and their exports
 ```
 
@@ -89,14 +89,14 @@ All endpoints need a user JWT (`Authorization: Bearer ...`).
 | Method and path | Purpose |
 |---|---|
 | `POST /jobs` | Create and start a job. Additionally needs the header `X-Slm-Service-Authorization` (only Resource Management and Service Management may create jobs). Answers `202` with the job (status `PENDING`) |
-| `GET /jobs?resourceId=&status=&user=&since=` | Jobs visible to the caller: own jobs, all jobs of the issuer for `slm-admin`. `user` (owner subject, admins only, ignored for others) and `since` (ISO-8601 instant, `createdAt >= since`) filter further |
+| `GET /jobs?resourceId=&status=&user=&since=` | Jobs visible to the caller (`resourceId`: jobs that have this resource among their resources): own jobs, all jobs of the issuer for `slm-admin`. `user` (owner subject, admins only, ignored for others) and `since` (ISO-8601 instant, `createdAt >= since`) filter further |
 | `GET /jobs/{jobId}` | One job (status, `errorCode`, `errorMessage`, timestamps, `artifactData`, `recap`) |
 | `GET /jobs/{jobId}/logs` | Complete masked log as `text/plain` |
 | `GET /jobs/{jobId}/logs/stream` | Live log as Server-Sent Events (`log` events and a final `status` event); maximum duration `jobs.log-stream-timeout` |
 | `GET /jobs/{jobId}/events` | Structured runner events (counter, event, host, task, failed, stdout) |
 | `POST /jobs/{jobId}/cancel` | Cancel a non-final job. `202`; `409` if the job is already final or not run by this instance |
-| `GET /admin/status` | Admin only (`403` otherwise), scoped to the caller's issuer: `jobCounts` per status, `failedLast24h`, `runningJobs`, `queuedJobs` (PENDING + PREPARING) and the non-secret `config` (default image, allowed image prefixes, parallelism, queue and resource limits) |
-| `GET /admin/images` | Admin only: the default image and every image used by jobs of the issuer in the last 30 days (`image`, `present` on the Docker engine, `lastUsedAt`, `usedByJobs`, `isDefault`, `pulling`, `lastPullError`). `503` if the Docker engine cannot be queried |
+| `GET /admin/status` | Admin only (`403` otherwise), scoped to the caller's issuer: `jobCounts` per status, `failedLast24h`, `runningJobs`, `queuedJobs` (PENDING + PREPARING), the supported `playbookContract` and the non-secret `config` (default image, allowed image prefixes, parallelism, queue and resource limits) |
+| `GET /admin/images` | Admin only: the default image, every image used by jobs of the issuer in the last 30 days (newest first) and every image a pull was started for via the admin API since the last restart (alphabetically, without job usage; in memory, lost on restart) (`image`, `present` on the Docker engine, `lastUsedAt`, `usedByJobs`, `isDefault`, `pulling`, `lastPullError`). `503` if the Docker engine cannot be queried |
 | `POST /admin/images/pull` | Admin only. Body `{"image": "..."}`; the image must be allowed (`400` otherwise). Pulls in the background and answers `202` `{image, state: "PULLING"}`; `409` if this image is already being pulled. `pulling` and `lastPullError` (in memory, lost on restart) are shown by `GET /admin/images` |
 
 Request (`AnsibleJobCreateRequest`):
@@ -105,13 +105,13 @@ Request (`AnsibleJobCreateRequest`):
 |---|---|
 | `action.repo`, `action.ref`, `action.playbook` | Playbook repository (https only), branch, tag or commit id, relative path of the playbook |
 | `action.image` | Execution environment image (must match `jobs.allowed-image-prefixes`); the default image is only a fallback |
-| `action.connectionTypes` | Connection types of the target hosts (required if `resourceId` is set) |
+| `action.connectionTypes` | Connection types of the target hosts (required if `targets` are set) |
 | `action.secretRefs[]` | Vault KV secrets (`name`, `engine`, `path`) exposed as `slm_secrets.refs.<name>` |
 | `action.repoCredentialRef` | Vault KV secret with `username` and `password` for a private repository |
 | `action.timeoutMinutes`, `action.resources` (`cpus`, `memoryMb`) | Limits, bounded by `jobs.max-*` |
 | `action.tokenAccess` | Not supported yet, rejected with 400 `TOKEN_ACCESS_NOT_SUPPORTED` |
-| `resourceId`, `serviceName` | Target resource and (optional) capability service whose meta and secrets are provided |
-| `additionalResourceIds` | Further target resources (cluster members), at most `jobs.max-additional-resources` |
+| `targets[]` | Target resources (`resourceId`, optional extra inventory `groups`), e.g. cluster members; the job is linked to all of them. At most `jobs.max-resources`, no duplicates; without targets the job runs on localhost only |
+| `serviceName` | Optional capability service whose meta is provided; its secrets only for exactly one target |
 | `vars` | Non-secret playbook variables (top-level extra vars, at most 256 KiB as JSON) |
 | `secretVars` | Secret playbook variables (`slm_secrets.params.*`, at most 100 entries); never stored |
 | `correlation` (`type`, `id`) | Opaque reference of the caller, returned unchanged in every event |
@@ -121,12 +121,14 @@ Request (`AnsibleJobCreateRequest`):
 
 Full description: [Playbook author guide](../docs/docs/development/playbook-migration.md). Summary:
 
+**Version.** The contract has a version `MAJOR.MINOR` (major: breaking, minor: additive), currently **1.0** (`PlaybookContract` in `ansible_service.api`, reported by `GET /admin/status` as `playbookContract`). Capabilities declare the version they were written for (`"playbookContract"` in `capability.json`); Resource Management accepts a capability with Ansible actions only if the major is equal and the minor not greater. Changing anything below requires a new contract version.
+
 **Extra vars** (`env/extravars`). Every string value is tagged `!unsafe` (never templated).
 
 ```yaml
 slm:
   job_id: "<uuid>"
-  resource_id: "<uuid>"            # if the job has a resource
+  resource_ids: ["<uuid>", ...]    # target resources in request order
   service_name: "..."              # if given
   capability_service_id: "<uuid>"  # if the capability service was resolved
   service_meta: { ... }            # non-secret meta of the capability service
@@ -143,8 +145,7 @@ and Ansible magic variables (`hostvars`, `groups`, `inventory_hostname`, ...).
 
 **Inventory.** `inventory/hosts.yml` always contains `localhost` (connection `local`) in `all`. Target hosts are grouped
 by connection type in lower case (`ssh`, `winssh`, `winrm`, `http`, `tcp`), by member type and service tags (characters
-other than `[A-Za-z0-9_]` become `_`). Jobs with `additionalResourceIds` additionally have `slm_primary` (hosts of
-`resourceId`) and `slm_additional`. Connection and become variables are written to `inventory/host_vars/<host>.yml`
+other than `[A-Za-z0-9_]` become `_`). Every host is also in the groups given for its resource in `targets[].groups`. Connection and become variables are written to `inventory/host_vars/<host>.yml`
 (WinRM uses `psrp`). Use `hosts: ssh` or `hosts: all:!localhost` instead of `hosts: all`.
 
 **Results.** Only via `set_stats`; the data of the final `playbook_on_stats` event becomes `artifactData`
@@ -230,11 +231,11 @@ environment variables.
 | `ansible-service.jobs.default-timeout-minutes` / `max-timeout-minutes` | `20` / `240` | Timeout of a job |
 | `ansible-service.jobs.default-cpus` / `max-cpus` | `1.0` / `4.0` | CPU limit of a container |
 | `ansible-service.jobs.default-memory-mb` / `max-memory-mb` | `1024` / `8192` | Memory limit of a container |
-| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}` | Fallback if an action names no image |
-| `ansible-service.jobs.allowed-image-prefixes` | `quay.io/ansible/awx-ee`, `ghcr.io/eclipse-slm/` | Entry ending in `/`: namespace prefix; otherwise exact repository with optional `:tag` or `@digest` |
+| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0` | Fallback if an action names no image; the base image has its own version (`ee/base/VERSION`), independent of the SLM version |
+| `ansible-service.jobs.allowed-image-prefixes` | `ghcr.io/eclipse-slm/` | Entry ending in `/`: namespace prefix; otherwise exact repository with optional `:tag` or `@digest` |
 | `ansible-service.jobs.container-uid` / `container-gid` | `1000` / `0` | User of the job container |
 | `ansible-service.jobs.repo-cache-dir` | `/var/lib/ansible-service/repos` | Bare repository cache (volume) |
-| `ansible-service.jobs.max-additional-resources` | `50` | Limit of `additionalResourceIds` |
+| `ansible-service.jobs.max-resources` | `50` | Limit of `targets` |
 | `ansible-service.jobs.max-concurrent-resolutions` | `16` | Contexts resolved at the same time at creation; more get 503 |
 | `ansible-service.jobs.resolve-timeout-seconds` | `30` | Deadline of the resolution (503 afterwards); callers' read timeouts must exceed it |
 | `ansible-service.jobs.log-stream-timeout` | `PT6H` | Maximum duration of an SSE log stream |
@@ -248,9 +249,14 @@ environment variables.
 | `ansible-service.security.admin-role` | `slm-admin` | Role that sees all jobs of its issuer |
 | `ansible-service.security.audience` | `ansible-service` | Required audience of the service token |
 | `ansible-service.security.system-job-secret-engines` | empty | KV engines refs of system jobs may address (fail closed) |
+| `ansible-service.security.caller-secret-engines` | `service-repositories` | KV engines whose refs of user jobs are read with the admin client (users have no Vault policy for the registry credentials of service repositories); the Vault policy `ansible-service` must allow reading them |
 | `ansible-service.security.secret-output-prefixes` | `resources` | Allowed Vault locations for `secretOutputPath` (empty: channel disabled) |
 | `ansible-service.outbox.interval-ms` | `1000` | Publishing interval of the outbox |
 | `ansible-service.outbox.cleanup-cron` | `0 30 3 * * *` | Cleanup of published outbox entries (older than 7 days) |
+
+Connecting to unreachable target hosts fails fast because the EE base image sets `ANSIBLE_TIMEOUT=10` and
+`ANSIBLE_SSH_RETRIES=1` (see `ee/README.md`); this is not a task timeout. Images that are not built from `ee/base` keep
+Ansible's own defaults.
 
 ## Events
 
@@ -273,7 +279,7 @@ Every status change of a job is published to the topic exchange **`ansible`** (d
 Resource Management and Service Management use the `ansible_service.service.client` module.
 
 * **Submit.** `AnsibleJobSubmitter.submit(userToken, action, resourceId, serviceName, vars, secretVars, correlation,
-  secretOutputPath, additionalResourceIds)` sends the user token as `Authorization` and the own service-account token of
+  secretOutputPath)` (one resource) or `submitToTargets(userToken, action, targets, ...)` (several resources with groups) sends the user token as `Authorization` and the own service-account token of
   the same issuer as `X-Slm-Service-Authorization` (`ServiceAuthorizationRequestInterceptor`, supplier per issuer, no
   fallback). Errors surface as `AnsibleJobRejectedException` (fixed message, status, `errorCode`, `isOutcomeUnknown()`);
   `AnsibleJobRejectionStatus` maps them to the HTTP status of the caller (400, 403, 404, else 503). **A job is submitted
@@ -296,9 +302,14 @@ Resource Management and Service Management use the `ansible_service.service.clie
 
 ## Execution environment images
 
-Playbooks run in per-capability images `ghcr.io/eclipse-slm/ansible-ee-<capability>:<SLM version>` that contain all
-collections, roles and Python packages; jobs install nothing at start. See [ee/README.md](ee/README.md) for the images,
-the build (`ee/build.sh`), how an action selects its image and how to add a capability.
+Playbooks run in execution environment images that contain all collections, roles and Python packages; jobs install
+nothing at start. A capability that needs more than `ansible.builtin` builds its own image
+`ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>` from an `execution-environment/` directory in its repository
+(reusable workflow `.github/workflows/build-execution-environment.yml` of this repository) and references it with
+`"image"` next to `"ref"` in its definition. Actions without image run in the default image, the base image
+`ansible-ee-base:1.0.0` (own version in `ee/base/VERSION`, independent of the SLM version; capability images build
+`FROM` a fixed base version as well). See [ee/README.md](ee/README.md) for the base and profiler images, the build
+(`ee/build.sh`), how an action selects its image and how to add a capability image.
 
 ## Container and workspace layout
 

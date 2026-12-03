@@ -12,6 +12,7 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
 import org.junit.jupiter.api.AfterEach;
@@ -129,8 +130,8 @@ class AnsibleJobSubmitterTest {
     }
 
     private void respondJob() throws IOException {
-        var job = new AnsibleJobDTO(JOB_ID, "user", AnsibleJobStatus.PENDING, null, null, CORRELATION, RESOURCE_ID,
-                null, "https://git.example/repo.git", "main", "install.yml", "img", Instant.parse("2026-10-16T10:00:00Z"),
+        var job = new AnsibleJobDTO(JOB_ID, "user", AnsibleJobStatus.PENDING, null, null, CORRELATION,
+                List.of(RESOURCE_ID), null, "https://git.example/repo.git", "main", "install.yml", "img", Instant.parse("2026-10-16T10:00:00Z"),
                 null, null, null, null);
         respond(201, "application/json", objectMapper.writeValueAsString(job));
     }
@@ -158,7 +159,7 @@ class AnsibleJobSubmitterTest {
         assertThat(request.headers().get("x-slm-service-authorization")).containsExactly("Bearer " + SERVICE_TOKEN);
 
         JsonNode body = objectMapper.readTree(request.body());
-        assertThat(body.get("resourceId").asText()).isEqualTo(RESOURCE_ID.toString());
+        assertThat(body.get("targets").get(0).get("resourceId").asText()).isEqualTo(RESOURCE_ID.toString());
         assertThat(body.get("action").get("playbook").asText()).isEqualTo("install.yml");
         assertThat(body.get("vars").get("service_id").asText()).isEqualTo("s1");
         assertThat(body.get("secretVars").get("password").asText()).isEqualTo("pw");
@@ -176,6 +177,20 @@ class AnsibleJobSubmitterTest {
                 .isEqualTo("resources/c1");
         var without = objectMapper.readTree(requests.get(1).body()).get("secretOutputPath");
         assertThat(without == null || without.isNull()).isTrue();
+    }
+
+    @Test
+    void severalTargetsAreSentWithTheirGroups() throws IOException {
+        respondJob();
+        var other = UUID.randomUUID();
+        submitter().submitToTargets(USER_TOKEN, ACTION, List.of(AnsibleJobTargetDTO.of(RESOURCE_ID, "k3s_server"),
+                AnsibleJobTargetDTO.of(other)), null, null, null, CORRELATION, null);
+
+        var targets = objectMapper.readTree(requests.get(0).body()).get("targets");
+        assertThat(targets).hasSize(2);
+        assertThat(targets.get(0).get("resourceId").asText()).isEqualTo(RESOURCE_ID.toString());
+        assertThat(targets.get(0).get("groups").get(0).asText()).isEqualTo("k3s_server");
+        assertThat(targets.get(1).get("resourceId").asText()).isEqualTo(other.toString());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -53,6 +54,8 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
     private final ClusterJobRegistry clusterJobRegistry;
 
+    private final KeycloakAdminClient keycloakAdminClient;
+
     public ClusterCreateFunctions(
             NotificationMessageSender notificationMessageSender,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
@@ -61,7 +64,8 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             AccessControlService accessControlService,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
-            ClusterJobRegistry clusterJobRegistry) {
+            ClusterJobRegistry clusterJobRegistry,
+            KeycloakAdminClient keycloakAdminClient) {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
@@ -71,6 +75,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
+        this.keycloakAdminClient = keycloakAdminClient;
     }
 
     /**
@@ -100,9 +105,8 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
         // The cluster members are the hosts of the job; the kubeconfig the playbook returns as slm_secret_outputs
         // (key kube_conf) is written to Vault resources/<clusterId> by the ansible_service
-        var targets = ClusterTargets.ofMembers(multiHostCapabilityService);
         this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), capabilityAction,
-                targets.primary(), vars, secretOutputPath(multiHostCapabilityService), targets.additional());
+                ClusterTargets.ofMembers(multiHostCapabilityService), vars, secretOutputPath(multiHostCapabilityService));
 
         return clusterJob;
     }
@@ -162,6 +166,15 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             LOG.warn("Keycloak mount accessor not available!");
 
         LOG.info("Vault policy creation done");
+
+        // The Keycloak realm role of the group alias: the creating user gets it, so that the user's own Vault login
+        // can read the secrets of the cluster (e.g. the kubeconfig). Takes effect with the next token of the user.
+        try {
+            this.keycloakAdminClient.createRealmRoleAndAssignToUser(
+                    KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), keycloakRole);
+        } catch (RuntimeException e) {
+            LOG.error("Failed to create Keycloak role '" + keycloakRole + "' and assign it to the creating user", e);
+        }
         //endregion
 
         var clusterJob = this.startInstallAction(

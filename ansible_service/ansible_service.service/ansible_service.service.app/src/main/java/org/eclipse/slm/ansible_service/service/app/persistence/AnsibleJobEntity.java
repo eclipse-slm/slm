@@ -4,7 +4,11 @@ import jakarta.persistence.*;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 
+import org.hibernate.annotations.BatchSize;
+
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -48,7 +52,15 @@ public class AnsibleJobEntity {
     private String correlationType;
     private String correlationId;
 
-    private UUID resourceId;
+    /** Resources the job targets in request order, stored in the join table {@code ansible_job_resource}. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "ansible_job_resource",
+            joinColumns = @JoinColumn(name = "job_id"),
+            indexes = @Index(name = "idx_job_resource_resource", columnList = "resource_id"))
+    @Column(name = "resource_id", nullable = false)
+    @OrderColumn(name = "position")
+    @BatchSize(size = 100)
+    private List<UUID> resourceIds = new ArrayList<>();
     private String serviceName;
 
     @Column(nullable = false, length = 1000)
@@ -104,8 +116,10 @@ public class AnsibleJobEntity {
     public void setCorrelationType(String correlationType) { this.correlationType = correlationType; }
     public String getCorrelationId() { return correlationId; }
     public void setCorrelationId(String correlationId) { this.correlationId = correlationId; }
-    public UUID getResourceId() { return resourceId; }
-    public void setResourceId(UUID resourceId) { this.resourceId = resourceId; }
+    public List<UUID> getResourceIds() { return resourceIds; }
+    public void setResourceIds(List<UUID> resourceIds) {
+        this.resourceIds = resourceIds == null ? new ArrayList<>() : new ArrayList<>(resourceIds);
+    }
     public String getServiceName() { return serviceName; }
     public void setServiceName(String serviceName) { this.serviceName = serviceName; }
     public String getRepo() { return repo; }

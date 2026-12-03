@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.unde
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
@@ -100,6 +101,14 @@ class ServiceUndeploymentHandlerTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> verifySubmitAndGetVars() {
+        return verifySubmit().vars();
+    }
+
+    private record Submitted(Map<String, Object> vars, AnsibleActionDTO action) {
+    }
+
+    @SuppressWarnings("unchecked")
+    private Submitted verifySubmit() {
         var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         var correlation = ArgumentCaptor.forClass(JobCorrelation.class);
@@ -109,7 +118,7 @@ class ServiceUndeploymentHandlerTest {
         assertThat(action.getValue().playbook()).isEqualTo("undeploy.yml");
         assertThat(correlation.getValue())
                 .isEqualTo(new JobCorrelation("SERVICE_UNDEPLOY", serviceInstance.getId().toString()));
-        return vars.getValue();
+        return new Submitted(vars.getValue(), action.getValue());
     }
 
     @Test
@@ -138,7 +147,11 @@ class ServiceUndeploymentHandlerTest {
 
         serviceUndeploymentHandler.deleteService(jwt(), serviceInstance);
 
-        assertThat(verifySubmitAndGetVars()).containsEntry("manifest_file", "kind: ConfigMap");
+        var submitted = verifySubmit();
+        assertThat(submitted.vars()).containsEntry("manifest_file", "kind: ConfigMap");
+        // the kubeconfig of the cluster (= service hoster) is handed over as secret reference
+        assertThat(submitted.action().secretRefs()).containsExactly(new NamedSecretRef("kubernetes_cluster", "resources",
+                serviceInstance.getCapabilityServiceId().toString()));
     }
 
     @Test

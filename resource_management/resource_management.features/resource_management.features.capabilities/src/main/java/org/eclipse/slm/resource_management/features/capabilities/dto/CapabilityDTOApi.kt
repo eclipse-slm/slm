@@ -35,7 +35,10 @@ abstract class CapabilityDTOApi(id: UUID? = null, capabilityClass: String) {
 
     open var connection: ConnectionType? = null
 
+    /** Playbook contract (MAJOR.MINOR) of the Ansible actions, see [org.eclipse.slm.ansible_service.api.PlaybookContract]. */
+    open var playbookContract: String? = null
+
     override fun toString(): String {
-        return "CapabilityDTOApi(id=$id, name='$name', logo='$logo', type=$type, actions=$actions)"
+        return "CapabilityDTOApi(id=$id, name='$name', logo='$logo', type=$type, playbookContract=$playbookContract, actions=$actions)"
     }
 }

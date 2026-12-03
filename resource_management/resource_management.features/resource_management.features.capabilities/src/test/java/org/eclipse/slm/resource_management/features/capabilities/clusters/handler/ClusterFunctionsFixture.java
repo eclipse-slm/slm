@@ -1,9 +1,11 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.vault.client.VaultClient;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -34,6 +36,7 @@ class ClusterFunctionsFixture {
     final MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence = mock(MultiHostCapabilityServicePersistence.class);
     final ResourceJpaRepository resourceJpaRepository = mock(ResourceJpaRepository.class);
     final AccessControlService accessControlService = mock(AccessControlService.class);
+    final KeycloakAdminClient keycloakAdminClient = mock(KeycloakAdminClient.class);
     final VaultClientFactory vaultClientFactory = mock(VaultClientFactory.class);
     final VaultClient vaultAdminClient = mock(VaultClient.class, RETURNS_DEEP_STUBS);
     final VaultClientKv resourcesKv = mock(VaultClientKv.class);
@@ -47,14 +50,14 @@ class ClusterFunctionsFixture {
         when(vaultClientFactory.createAdminClient()).thenReturn(vaultAdminClient);
         when(vaultAdminClient.kv("resources")).thenReturn(resourcesKv);
         when(vaultAdminClient.auth().getJwtAuthMethod().getAccessor()).thenReturn("");
-        when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any(), any()))
+        when(submitter.submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
     }
 
     ClusterCreateFunctions createFunctions() {
         return new ClusterCreateFunctions(notificationMessageSender, keycloakRegistration,
                 multiHostCapabilityServicePersistence, resourceJpaRepository, accessControlService, vaultClientFactory,
-                remoteAccessManager, registry);
+                remoteAccessManager, registry, keycloakAdminClient);
     }
 
     ClusterScaleFunctions scaleFunctions() {
@@ -66,30 +69,27 @@ class ClusterFunctionsFixture {
     ClusterDeleteFunctions deleteFunctions() {
         return new ClusterDeleteFunctions(notificationMessageSender, keycloakRegistration,
                 multiHostCapabilityServicePersistence, resourceJpaRepository, accessControlService, vaultClientFactory,
-                remoteAccessManager, registry);
+                remoteAccessManager, registry, keycloakAdminClient);
     }
 
-    record Submitted(String token, AnsibleActionDTO action, UUID resourceId, String serviceName,
+    record Submitted(String token, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets, String serviceName,
                      Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation,
-                     String secretOutputPath, List<UUID> additionalResourceIds) {
+                     String secretOutputPath) {
     }
 
     @SuppressWarnings("unchecked")
     Submitted captureSubmit() {
         var token = ArgumentCaptor.forClass(String.class);
         var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
-        var resource = ArgumentCaptor.forClass(UUID.class);
+        ArgumentCaptor<List<AnsibleJobTargetDTO>> targets = ArgumentCaptor.forClass(List.class);
         var serviceName = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<Map<String, String>> secretVars = ArgumentCaptor.forClass(Map.class);
         var correlation = ArgumentCaptor.forClass(JobCorrelation.class);
         var secretOutputPath = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<List<UUID>> additional = ArgumentCaptor.forClass(List.class);
-        verify(submitter).submit(token.capture(), action.capture(), resource.capture(), serviceName.capture(),
-                vars.capture(), secretVars.capture(), correlation.capture(), secretOutputPath.capture(),
-                additional.capture());
-        return new Submitted(token.getValue(), action.getValue(), resource.getValue(), serviceName.getValue(),
-                vars.getValue(), secretVars.getValue(), correlation.getValue(), secretOutputPath.getValue(),
-                additional.getValue());
+        verify(submitter).submitToTargets(token.capture(), action.capture(), targets.capture(), serviceName.capture(),
+                vars.capture(), secretVars.capture(), correlation.capture(), secretOutputPath.capture());
+        return new Submitted(token.getValue(), action.getValue(), targets.getValue(), serviceName.getValue(),
+                vars.getValue(), secretVars.getValue(), correlation.getValue(), secretOutputPath.getValue());
     }
 }

@@ -182,10 +182,13 @@ public class CapabilityJpaDeploymentCapabilityTest {
             ansibleAction.setTimeoutMinutes(30);
             ansibleAction.setParameter(List.of(new ActionParameter(ActionParameterType.text, "Name", "Name of x", "name")));
         });
+        dockerDeploymentCapability.setPlaybookContract("1.0");
 
         capabilityJpaRepository.save(dockerDeploymentCapability);
 
         Capability persistedCapability = capabilityJpaRepository.findById(dockerDeploymentCapability.getId()).get();
+
+        assertEquals("1.0", persistedCapability.getPlaybookContract());
 
         assertEquals(dockerDeploymentCapability.getActions(), persistedCapability.getActions());
         persistedCapability.getActions().forEach((k,v) -> {

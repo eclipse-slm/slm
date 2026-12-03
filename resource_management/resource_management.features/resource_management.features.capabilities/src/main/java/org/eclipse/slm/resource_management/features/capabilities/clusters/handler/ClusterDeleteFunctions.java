@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -36,6 +37,8 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
 
     private final ClusterJobRegistry clusterJobRegistry;
 
+    private final KeycloakAdminClient keycloakAdminClient;
+
     public ClusterDeleteFunctions(
             NotificationMessageSender notificationMessageSender,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
@@ -44,7 +47,8 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
             AccessControlService accessControlService,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
-            ClusterJobRegistry clusterJobRegistry) {
+            ClusterJobRegistry clusterJobRegistry,
+            KeycloakAdminClient keycloakAdminClient) {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
@@ -54,6 +58,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
+        this.keycloakAdminClient = keycloakAdminClient;
     }
 
     /**
@@ -74,9 +79,8 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         vars.put("service_name", multiHostCapabilityService.getServiceName());
 
         // The cluster members are the hosts of the job
-        var targets = ClusterTargets.ofMembers(multiHostCapabilityService);
         this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), uninstallAction,
-                targets.primary(), vars, null, targets.additional());
+                ClusterTargets.ofMembers(multiHostCapabilityService), vars, null);
 
         return clusterJob;
     }
@@ -125,6 +129,8 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         this.vaultAdminClient.acl().deleteGroupByName(
                 "group_resource_" + resourceId
         );
+        // remove Keycloak role (and with it its assignments)
+        this.keycloakAdminClient.deleteRealmRole("resource_" + resourceId);
 
         // Delete cluster representation from DB (and its access policy)
         multiHostCapabilityServicePersistence.delete(

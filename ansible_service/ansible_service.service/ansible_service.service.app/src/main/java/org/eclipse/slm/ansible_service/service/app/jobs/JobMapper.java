@@ -7,6 +7,7 @@ import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobEntity;
 import org.eclipse.slm.ansible_service.service.app.persistence.JobEventEntity;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class JobMapper {
@@ -29,7 +30,7 @@ public final class JobMapper {
             }
         }
         return new AnsibleJobDTO(job.getId(), job.getOwner(), job.getStatus(), job.getErrorCode(), job.getErrorMessage(),
-                correlation(job), job.getResourceId(), job.getServiceName(), job.getRepo(), job.getRef(), job.getPlaybook(),
+                correlation(job), List.copyOf(job.getResourceIds()), job.getServiceName(), job.getRepo(), job.getRef(), job.getPlaybook(),
                 job.getImage(), job.getCreatedAt(), job.getStartedAt(), job.getFinishedAt(), job.getArtifactData(), recap);
     }
 

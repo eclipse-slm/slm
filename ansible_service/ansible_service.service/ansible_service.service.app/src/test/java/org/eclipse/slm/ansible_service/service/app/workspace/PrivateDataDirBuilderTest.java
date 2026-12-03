@@ -15,7 +15,7 @@ class PrivateDataDirBuilderTest {
     @Test
     void assemblesProjectInventoryAndEnv() {
         var repo = new RepoFetcher.FetchedRepo("abc123", Map.of("install.yml", "- hosts: all\n".getBytes()));
-        var ctx = new ResolvedJobContext(UUID.randomUUID(), null, null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(),
+        var ctx = new ResolvedJobContext(List.of(UUID.randomUUID()), null, null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(),
                 Map.of(), null, null);
 
         var bundle = new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder())
@@ -34,7 +34,7 @@ class PrivateDataDirBuilderTest {
                 Map.of("install.yml", "x".getBytes(), "roles/x/tasks/main.yml", "y".getBytes(),
                         "scripts/run.sh", "#!/bin/sh\n".getBytes()),
                 Set.of("scripts/run.sh"));
-        var ctx = new ResolvedJobContext(UUID.randomUUID(), null, null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(),
+        var ctx = new ResolvedJobContext(List.of(UUID.randomUUID()), null, null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(),
                 Map.of(), null, null);
 
         var bundle = new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder())

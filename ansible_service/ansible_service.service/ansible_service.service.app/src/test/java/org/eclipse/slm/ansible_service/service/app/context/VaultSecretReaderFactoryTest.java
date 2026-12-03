@@ -52,7 +52,7 @@ class VaultSecretReaderFactoryTest {
             auth -> {
                 createdWith.add(auth);
                 return client;
-            });
+            }, List.of());
 
     private static KvSecrets secrets(Map<String, String> data) {
         var s = mock(KvSecrets.class);
@@ -86,6 +86,30 @@ class VaultSecretReaderFactoryTest {
     }
 
     @Test
+    void callerSecretEnginesAreReadWithTheAdminClientAndNeverLogInForThem() {
+        var admin = mock(VaultClient.class);
+        var adminKv = mock(VaultClientKv.class);
+        when(vaultClientFactory.createAdminClient()).thenReturn(admin);
+        when(admin.kv("service-repositories")).thenReturn(adminKv);
+        var repoSecret = secrets(Map.of("password", "pw"));
+        var otherSecret = secrets(Map.of("a", "b"));
+        when(adminKv.getSecretsOfPath("vendor_1/2")).thenReturn(Optional.of(repoSecret));
+        when(client.kv("resources")).thenReturn(kv);
+        when(kv.getSecretsOfPath("x")).thenReturn(Optional.of(otherSecret));
+        var routed = new VaultSecretReaderFactory(vaultClientFactory, jwt -> {
+            logins.incrementAndGet();
+            return "hvs.client-token";
+        }, auth -> client, List.of("/Service-Repositories"));
+
+        var reader = routed.create(user());
+
+        assertThat(reader.kv("service-repositories", "vendor_1/2")).contains(Map.of("password", "pw"));
+        assertThat(logins).hasValue(0);
+        assertThat(reader.kv("resources", "x")).contains(Map.of("a", "b"));
+        assertThat(logins).hasValue(1);
+    }
+
+    @Test
     void eachReaderLogsInSeparately() {
         when(client.kv(anyString())).thenReturn(kv);
         when(kv.getSecretsOfPath(anyString())).thenReturn(Optional.empty());
@@ -102,7 +126,7 @@ class VaultSecretReaderFactoryTest {
         var flaky = new VaultSecretReaderFactory(vaultClientFactory, jwt -> {
             if (attempts.incrementAndGet() == 1) throw new IllegalStateException("vault down");
             return "hvs.t";
-        }, auth -> client);
+        }, auth -> client, List.of());
         when(client.kv(anyString())).thenReturn(kv);
         when(kv.getSecretsOfPath(anyString())).thenReturn(Optional.empty());
 

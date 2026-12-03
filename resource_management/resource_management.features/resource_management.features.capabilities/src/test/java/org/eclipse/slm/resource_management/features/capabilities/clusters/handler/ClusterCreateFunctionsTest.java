@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.common.vault.client.exceptions.VaultKvSecretsNotFoundException;
 import org.eclipse.slm.common.vault.model.kv.KvSecrets;
 import org.eclipse.slm.common.vault.model.kv.KvSecretsMetadata;
@@ -27,6 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -71,9 +75,8 @@ class ClusterCreateFunctionsTest {
         assertThat(submitted.token()).isEqualTo(ClusterTestData.USER_TOKEN);
         assertThat(submitted.action().playbook()).isEqualTo("install.yml");
         assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
-        assertThat(submitted.resourceId()).isNull();
-        assertThat(submitted.additionalResourceIds()).isEmpty();
-        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getServiceId());
+        assertThat(submitted.targets()).isEmpty();
+        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getServiceId().toString());
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
                 Map.entry("resource_id", service.getServiceId().toString()),
@@ -99,6 +102,35 @@ class ClusterCreateFunctionsTest {
         assertThat(fixture.registry.find("CLUSTER_CREATE:" + service.getServiceId())).isEmpty();
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
         verify(fixture.notificationMessageSender).sendMessage(any(NotificationEventMessage.class));
+    }
+
+    @Test
+    void createCreatesKeycloakRoleOfTheClusterAndAssignsItToTheCreatingUser() {
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
+
+        verify(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(
+                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
+    }
+
+    @Test
+    void createWithSkipInstallAlsoAssignsTheKeycloakRole() {
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
+
+        verify(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(
+                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
+    }
+
+    @Test
+    void createIsRepeatableAndSurvivesAKeycloakFailure() {
+        doThrow(new RuntimeException("keycloak down")).doNothing()
+                .when(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(anyString(), anyString());
+
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
+
+        verify(fixture.keycloakAdminClient, times(2)).createRealmRoleAndAssignToUser(
+                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
     }
 
     @Test
@@ -184,8 +216,9 @@ class ClusterCreateFunctionsTest {
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
 
         var submitted = fixture.captureSubmit();
-        assertThat(submitted.resourceId()).isEqualTo(master);
-        assertThat(submitted.additionalResourceIds()).containsExactly(worker1, worker2);
-        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getServiceId());
+        // ordered by member type (capability order), then by id; every member is in the group of its member type
+        assertThat(submitted.targets()).containsExactly(AnsibleJobTargetDTO.of(master, "master"),
+                AnsibleJobTargetDTO.of(worker1, "worker"), AnsibleJobTargetDTO.of(worker2, "worker"));
+        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getServiceId().toString());
     }
 }

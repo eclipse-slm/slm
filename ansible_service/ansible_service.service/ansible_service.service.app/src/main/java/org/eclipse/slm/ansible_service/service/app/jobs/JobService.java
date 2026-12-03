@@ -153,7 +153,8 @@ public class JobService {
         job.setRef(action.ref());
         job.setPlaybook(action.playbook());
         job.setImage(isBlank(action.image()) ? this.properties.requireJobs().defaultImage() : action.image());
-        job.setResourceId(request.resourceId());
+        job.setResourceIds(request.targets() == null ? null
+                : request.targets().stream().map(AnsibleJobTargetDTO::resourceId).toList());
         job.setServiceName(request.serviceName());
         if (request.correlation() != null) {
             job.setCorrelationType(request.correlation().type());
@@ -355,21 +356,32 @@ public class JobService {
                         "action.resources.memoryMb must be > 0 and <= " + limits.maxMemoryMb());
             }
         }
-        if (request.resourceId() != null && (action.connectionTypes() == null || action.connectionTypes().isEmpty())) {
-            // resource management would return no host: the playbook would run against an empty inventory
-            throw new IllegalArgumentException("action.connectionTypes must not be empty when resourceId is set");
-        }
-        var additional = request.additionalResourceIds();
-        if (additional != null) {
-            if (request.resourceId() == null && !additional.isEmpty()) {
-                throw new IllegalArgumentException("additionalResourceIds requires resourceId");
+        var targets = request.targets();
+        if (targets != null && !targets.isEmpty()) {
+            if (action.connectionTypes() == null || action.connectionTypes().isEmpty()) {
+                // resource management would return no host: the playbook would run against an empty inventory
+                throw new IllegalArgumentException("action.connectionTypes must not be empty when targets are set");
             }
-            if (additional.size() > limits.maxAdditionalResources()) {
+            if (targets.size() > limits.maxResources()) {
                 throw new IllegalArgumentException(
-                        "additionalResourceIds must not contain more than " + limits.maxAdditionalResources() + " entries");
+                        "targets must not contain more than " + limits.maxResources() + " entries");
             }
-            if (additional.stream().anyMatch(java.util.Objects::isNull)) {
-                throw new IllegalArgumentException("additionalResourceIds must not contain null");
+            var seen = new java.util.HashSet<UUID>();
+            for (var target : targets) {
+                if (target == null || target.resourceId() == null) {
+                    throw new IllegalArgumentException("targets must not contain null or entries without resourceId");
+                }
+                if (!seen.add(target.resourceId())) {
+                    throw new IllegalArgumentException("targets must not contain duplicate resources");
+                }
+                if (target.groups() != null) {
+                    for (var group : target.groups()) {
+                        if (group == null || group.isBlank()) {
+                            throw new IllegalArgumentException("targets[].groups must not contain null or blank entries");
+                        }
+                        maxLength(group, MAX_TEXT_LENGTH, "targets[].groups entry");
+                    }
+                }
             }
         }
         if (request.vars() != null) {
@@ -404,9 +416,8 @@ public class JobService {
 
     private static String requestJsonWithoutSecrets(AnsibleJobCreateRequest request) {
         try {
-            return JSON.writeValueAsString(new AnsibleJobCreateRequest(request.action(), request.resourceId(),
-                    request.serviceName(), request.vars(), null, request.correlation(), request.secretOutputPath(),
-                    request.additionalResourceIds()));
+            return JSON.writeValueAsString(new AnsibleJobCreateRequest(request.action(), request.targets(),
+                    request.serviceName(), request.vars(), null, request.correlation(), request.secretOutputPath()));
         } catch (Exception e) {
             // the request is user input: no cause, no message
             throw new IllegalArgumentException("Request cannot be serialized (" + e.getClass().getSimpleName() + ")");

@@ -68,7 +68,7 @@ public class ExtraVarsBuilder {
 
         var slm = new LinkedHashMap<String, Object>();
         slm.put("job_id", jobId.toString());
-        if (context.resourceId() != null) slm.put("resource_id", context.resourceId().toString());
+        slm.put("resource_ids", context.resourceIds().stream().map(UUID::toString).toList());
         if (context.serviceName() != null) slm.put("service_name", context.serviceName());
         if (context.capabilityServiceId() != null) slm.put("capability_service_id", context.capabilityServiceId().toString());
         slm.put("service_meta", context.serviceMeta());

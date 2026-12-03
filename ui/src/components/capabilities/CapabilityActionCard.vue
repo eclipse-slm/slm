@@ -36,6 +36,7 @@ watch([repo, gitRef, playbook], () => {
     return;
   }
   emit('update:modelValue', {
+    ...m, // keep imported fields the card does not edit (image, connection types, ...)
     repo: repo.value ?? '',
     ref: gitRef.value ?? '',
     playbook: playbook.value ?? '',
