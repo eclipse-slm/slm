@@ -60,9 +60,8 @@ class ExecutionTargetsResolverTest {
 
     @Test
     void resolvesResourceTargets() {
-        var result = resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh")), lookups);
+        var result = resolver.resolve(ExecutionTargetsRequestDTO.ofResource(resourceId, null, Set.of("ssh")), lookups);
 
-        assertThat(result.resourceId()).isEqualTo(resourceId);
         assertThat(result.capabilityServiceId()).isNull();
         assertThat(result.capabilitySecrets()).isNull();
         assertThat(result.hosts()).hasSize(1);
@@ -72,7 +71,7 @@ class ExecutionTargetsResolverTest {
 
     @Test
     void blankIpFallsBackToHostname() {
-        var result = resolver.resolve(new ExecutionTargetsRequestDTO(hostnameOnlyResourceId, null, Set.of("ssh")), lookups);
+        var result = resolver.resolve(ExecutionTargetsRequestDTO.ofResource(hostnameOnlyResourceId, null, Set.of("ssh")), lookups);
 
         assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::name).containsExactly("host-b.local");
     }
@@ -80,13 +79,13 @@ class ExecutionTargetsResolverTest {
     @Test
     void resourceWithoutAddressThrowsDistinctException() {
         assertThatThrownBy(() -> resolver.resolve(
-                new ExecutionTargetsRequestDTO(addresslessResourceId, null, Set.of("ssh")), lookups))
+                ExecutionTargetsRequestDTO.ofResource(addresslessResourceId, null, Set.of("ssh")), lookups))
                 .isInstanceOf(ResourceWithoutAddressException.class);
     }
 
     @Test
     void resolvesServiceTargetsWithMetaAndSecretsRef() {
-        var result = resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, "docker-1", Set.of("ssh")), lookups);
+        var result = resolver.resolve(ExecutionTargetsRequestDTO.ofResource(resourceId, "docker-1", Set.of("ssh")), lookups);
 
         assertThat(result.capabilityServiceId()).isEqualTo(serviceId);
         assertThat(result.serviceMeta()).containsEntry("version", "27");
@@ -97,21 +96,21 @@ class ExecutionTargetsResolverTest {
     @Test
     void unknownResourceThrows() {
         assertThatThrownBy(() -> resolver.resolve(
-                new ExecutionTargetsRequestDTO(UUID.randomUUID(), null, Set.of("ssh")), lookups))
+                ExecutionTargetsRequestDTO.ofResource(UUID.randomUUID(), null, Set.of("ssh")), lookups))
                 .isInstanceOf(ExecutionTargetNotFoundException.class);
     }
 
     @Test
     void unknownServiceThrows() {
         assertThatThrownBy(() -> resolver.resolve(
-                new ExecutionTargetsRequestDTO(resourceId, "missing", Set.of("ssh")), lookups))
+                ExecutionTargetsRequestDTO.ofResource(resourceId, "missing", Set.of("ssh")), lookups))
                 .isInstanceOf(ExecutionTargetNotFoundException.class);
     }
 
     @Test
     void serviceInstanceWithoutServiceIdIsTreatedAsNotFound() {
         assertThatThrownBy(() -> resolver.resolve(
-                new ExecutionTargetsRequestDTO(resourceId, "no-id", Set.of("ssh")), lookups))
+                ExecutionTargetsRequestDTO.ofResource(resourceId, "no-id", Set.of("ssh")), lookups))
                 .isInstanceOf(ExecutionTargetNotFoundException.class);
     }
 
@@ -125,13 +124,13 @@ class ExecutionTargetsResolverTest {
     void missingResourceIdIsInvalid() {
         assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(null, null, Set.of("ssh")), lookups))
                 .isInstanceOf(InvalidExecutionTargetsRequestException.class);
-        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(null, "docker-1", Set.of("ssh")), lookups))
+        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(java.util.Collections.singletonList(null), "docker-1", Set.of("ssh")), lookups))
                 .isInstanceOf(InvalidExecutionTargetsRequestException.class);
     }
 
     @Test
     void blankServiceNameIsInvalid() {
-        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, "  ", Set.of("ssh")), lookups))
+        assertThatThrownBy(() -> resolver.resolve(ExecutionTargetsRequestDTO.ofResource(resourceId, "  ", Set.of("ssh")), lookups))
                 .isInstanceOf(InvalidExecutionTargetsRequestException.class);
     }
 
@@ -142,75 +141,107 @@ class ExecutionTargetsResolverTest {
         types.add(" ");
         types.add("ssh");
 
-        var result = resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, null, types), lookups);
+        var result = resolver.resolve(ExecutionTargetsRequestDTO.ofResource(resourceId, null, types), lookups);
 
         assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::connectionType).containsExactly("ssh");
     }
 
     @Test
     void nullConnectionTypesYieldNoHosts() {
-        var result = resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, null, null), lookups);
+        var result = resolver.resolve(ExecutionTargetsRequestDTO.ofResource(resourceId, null, null), lookups);
 
         assertThat(result.hosts()).isEmpty();
     }
 
-    @Test
-    void resolvesHostsOfPrimaryAndAdditionalResources() {
-        var request = new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"),
-                List.of(hostnameOnlyResourceId, resourceId, hostnameOnlyResourceId));
-
-        var result = resolver.resolve(request, lookups);
-
-        assertThat(result.resourceId()).isEqualTo(resourceId);
-        assertThat(result.capabilitySecrets()).isNull();
-        assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::name).containsExactly("10.0.0.5", "host-b.local");
-        assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::resourceId)
-                .containsExactly(resourceId, hostnameOnlyResourceId);
+    private static ExecutionTargetsRequestDTO request(String serviceName, Set<String> types, ExecutionTargetResourceDTO... targets) {
+        return new ExecutionTargetsRequestDTO(java.util.Arrays.asList(targets), serviceName, types);
     }
 
     @Test
-    void unknownAdditionalResourceFailsTheWholeRequest() {
-        var request = new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), List.of(UUID.randomUUID()));
+    void resolvesHostsOfAllResourcesInRequestOrderWithExtraGroups() {
+        var request = request(null, Set.of("ssh"),
+                new ExecutionTargetResourceDTO(hostnameOnlyResourceId, List.of("k3s_agent", "scale_target")),
+                new ExecutionTargetResourceDTO(resourceId, List.of("k3s_server")));
+
+        var result = resolver.resolve(request, lookups);
+
+        assertThat(result.capabilitySecrets()).isNull();
+        assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::name).containsExactly("host-b.local", "10.0.0.5");
+        assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::resourceId)
+                .containsExactly(hostnameOnlyResourceId, resourceId);
+        assertThat(result.hosts().get(0).groups()).containsExactly("ssh", "k3s_agent", "scale_target");
+        assertThat(result.hosts().get(1).groups()).containsExactly("ssh", "k3s_server");
+    }
+
+    @Test
+    void unknownResourceFailsTheWholeRequest() {
+        var request = request(null, Set.of("ssh"), new ExecutionTargetResourceDTO(resourceId),
+                new ExecutionTargetResourceDTO(UUID.randomUUID()));
 
         assertThatThrownBy(() -> resolver.resolve(request, lookups)).isInstanceOf(ExecutionTargetNotFoundException.class);
     }
 
     @Test
-    void additionalResourceWithoutAddressFails() {
-        var request = new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), List.of(addresslessResourceId));
+    void resourceWithoutAddressFails() {
+        var request = request(null, Set.of("ssh"), new ExecutionTargetResourceDTO(resourceId),
+                new ExecutionTargetResourceDTO(addresslessResourceId));
 
         assertThatThrownBy(() -> resolver.resolve(request, lookups)).isInstanceOf(ResourceWithoutAddressException.class);
     }
 
     @Test
-    void additionalResourceWithoutMatchingRemoteAccessFails() {
-        var request = new ExecutionTargetsRequestDTO(resourceId, null, Set.of("winrm"), List.of(hostnameOnlyResourceId));
+    void resourceWithoutMatchingRemoteAccessFails() {
+        var request = request(null, Set.of("winrm"), new ExecutionTargetResourceDTO(resourceId),
+                new ExecutionTargetResourceDTO(hostnameOnlyResourceId));
 
-        // ssh-only remote accesses: no host for the primary, hence also none for the additional one
+        // ssh-only remote accesses: no host for any resource
         assertThatThrownBy(() -> resolver.resolve(request, lookups)).isInstanceOf(ExecutionTargetNotFoundException.class);
     }
 
     @Test
-    void nullAdditionalResourceIdIsInvalid() {
-        var ids = new java.util.ArrayList<UUID>();
-        ids.add(null);
+    void nullTargetIsInvalid() {
+        var targets = new java.util.ArrayList<ExecutionTargetResourceDTO>();
+        targets.add(null);
 
-        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), ids), lookups))
+        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(targets, null, Set.of("ssh")), lookups))
                 .isInstanceOf(InvalidExecutionTargetsRequestException.class);
     }
 
     @Test
-    void tooManyAdditionalResourcesAreInvalid() {
-        var ids = java.util.stream.IntStream.range(0, ExecutionTargetsResolver.MAX_ADDITIONAL_RESOURCES + 1)
-                .mapToObj(i -> UUID.randomUUID()).toList();
+    void duplicateResourcesAreInvalid() {
+        var request = request(null, Set.of("ssh"), new ExecutionTargetResourceDTO(resourceId),
+                new ExecutionTargetResourceDTO(resourceId, List.of("a")));
 
-        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh"), ids), lookups))
+        assertThatThrownBy(() -> resolver.resolve(request, lookups)).isInstanceOf(InvalidExecutionTargetsRequestException.class);
+    }
+
+    @Test
+    void emptyTargetsAreInvalid() {
+        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(List.of(), null, Set.of("ssh")), lookups))
                 .isInstanceOf(InvalidExecutionTargetsRequestException.class);
+    }
+
+    @Test
+    void tooManyTargetsAreInvalid() {
+        var targets = java.util.stream.IntStream.range(0, ExecutionTargetsResolver.MAX_TARGETS + 1)
+                .mapToObj(i -> new ExecutionTargetResourceDTO(UUID.randomUUID())).toList();
+
+        assertThatThrownBy(() -> resolver.resolve(new ExecutionTargetsRequestDTO(targets, null, Set.of("ssh")), lookups))
+                .isInstanceOf(InvalidExecutionTargetsRequestException.class);
+    }
+
+    @Test
+    void serviceHostsGetTheExtraGroupsOfTheirResource() {
+        var result = resolver.resolve(request("docker-1", Set.of("ssh"),
+                new ExecutionTargetResourceDTO(resourceId, List.of("extra"))), lookups);
+
+        assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::groups).containsExactly(List.of("docker", "ssh", "extra"));
+        assertThat(result.capabilitySecrets()).isNotNull();
     }
 
     @Test
     void multiHostServiceOmitsCapabilitySecrets() {
-        var result = resolver.resolve(new ExecutionTargetsRequestDTO(resourceId, "docker-multi", Set.of("ssh")), lookups);
+        var result = resolver.resolve(ExecutionTargetsRequestDTO.ofResource(resourceId, "docker-multi", Set.of("ssh")), lookups);
 
         assertThat(result.capabilityServiceId()).isEqualTo(serviceId);
         assertThat(result.capabilitySecrets()).isNull();
@@ -218,9 +249,9 @@ class ExecutionTargetsResolverTest {
     }
 
     @Test
-    void serviceWithAdditionalResourcesOmitsCapabilitySecretsAndAddsHosts() {
-        var result = resolver.resolve(
-                new ExecutionTargetsRequestDTO(resourceId, "docker-1", Set.of("ssh"), List.of(hostnameOnlyResourceId)), lookups);
+    void serviceWithSeveralResourcesOmitsCapabilitySecretsAndAddsHosts() {
+        var result = resolver.resolve(request("docker-1", Set.of("ssh"), new ExecutionTargetResourceDTO(resourceId),
+                new ExecutionTargetResourceDTO(hostnameOnlyResourceId)), lookups);
 
         assertThat(result.capabilitySecrets()).isNull();
         assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::name).containsExactly("10.0.0.5", "host-b.local");

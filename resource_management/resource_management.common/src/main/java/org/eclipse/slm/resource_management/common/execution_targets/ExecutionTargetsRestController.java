@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 
 @RestController
 @RequestMapping(ExecutionTargetsRestApiConfig.BASE_PATH)
@@ -46,7 +47,10 @@ public class ExecutionTargetsRestController implements ExecutionTargetsRestApi {
         } catch (RuntimeException e) {
             // never log the exception or its message: Feign/Consul exceptions can carry the request headers
             // (Authorization) and response bodies
-            LOG.error("Failed to resolve execution targets for resource {} ({}{})", request.resourceId(),
+            LOG.error("Failed to resolve execution targets for resources {} ({}{})",
+                    request == null || request.targets() == null ? List.of()
+                            : request.targets().stream().filter(java.util.Objects::nonNull)
+                            .map(ExecutionTargetResourceDTO::resourceId).toList(),
                     e.getClass().getSimpleName(), httpStatus(e));
             throw e;
         }

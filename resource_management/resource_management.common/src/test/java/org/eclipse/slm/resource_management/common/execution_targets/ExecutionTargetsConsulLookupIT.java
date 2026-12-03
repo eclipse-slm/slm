@@ -57,7 +57,7 @@ class ExecutionTargetsConsulLookupIT {
         var lookups = ConsulExecutionTargetsLookups.from(consulClient);
 
         var result = new ExecutionTargetsResolver().resolve(
-                new ExecutionTargetsRequestDTO(resourceId, null, Set.of("ssh")), lookups);
+                ExecutionTargetsRequestDTO.ofResource(resourceId, null, Set.of("ssh")), lookups);
 
         assertThat(result.hosts()).hasSize(1);
         assertThat(result.hosts().get(0).name()).isEqualTo("10.1.2.3");
@@ -81,7 +81,7 @@ class ExecutionTargetsConsulLookupIT {
         assertThat(instance.cluster()).isFalse();
 
         var result = new ExecutionTargetsResolver().resolve(
-                new ExecutionTargetsRequestDTO(resourceId, SERVICE_NAME, Set.of("ssh")), lookups);
+                ExecutionTargetsRequestDTO.ofResource(resourceId, SERVICE_NAME, Set.of("ssh")), lookups);
 
         assertThat(result.capabilityServiceId()).isEqualTo(serviceId);
         assertThat(result.serviceMeta()).containsEntry("version", "27");
