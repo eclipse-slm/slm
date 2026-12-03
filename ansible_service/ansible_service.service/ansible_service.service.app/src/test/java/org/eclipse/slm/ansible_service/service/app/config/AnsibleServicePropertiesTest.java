@@ -5,7 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.io.ClassPathResource;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -222,6 +225,19 @@ class AnsibleServicePropertiesTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("client-id must not be blank");
         assertThatThrownBy(() -> new ClientRef(ISSUER, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("client-id must not be blank");
+    }
+
+    @Test
+    void defaultImageIsTheVersionedBaseImageIndependentOfTheSlmVersion() throws IOException {
+        // The base image has its own version (ansible_service/ee/base/VERSION), not the SLM version
+        var sources = new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yml"));
+        var defaultImage = sources.stream()
+                .map(source -> source.getProperty("ansible-service.jobs.default-image"))
+                .filter(value -> value != null)
+                .map(Object::toString)
+                .findFirst();
+
+        assertThat(defaultImage).hasValue("ghcr.io/eclipse-slm/ansible-ee-base:1.0.0");
     }
 
     @Test

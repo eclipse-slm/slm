@@ -1,6 +1,7 @@
 # Capability image: the base image plus exactly the collections, roles and Python libraries of one capability
 # (capabilities/<CAPABILITY>/). Jobs install nothing at start. Build with build.sh.
-ARG BASE_IMAGE=ghcr.io/eclipse-slm/ansible-ee-base:latest
+# build.sh passes the version of base/VERSION; the default is only for manual builds.
+ARG BASE_IMAGE=ghcr.io/eclipse-slm/ansible-ee-base:1.0.0
 FROM ${BASE_IMAGE}
 ARG CAPABILITY
 

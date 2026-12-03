@@ -145,13 +145,13 @@ The service runs `ansible-runner run /runner -p <playbook>` and **installs nothi
 ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>
 ```
 
-It is built on `ghcr.io/eclipse-slm/ansible-ee-base` (Python 3.12, ansible-core 2.17, ansible-runner, ssh, git, user `1000:0`) and contains exactly the collections, roles and Python packages of the playbooks. The roles directory of the playbook repository still takes precedence over the baked-in roles. The previous AWX image `awx-execution-environment` is not used anymore; it contained the role `inventory_helper` that is not needed anymore.
+It is built on a fixed version of `ghcr.io/eclipse-slm/ansible-ee-base`, e.g. `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0` (Python 3.12, ansible-core 2.17, ansible-runner, ssh, git, user `1000:0`) and contains exactly the collections, roles and Python packages of the playbooks. The roles directory of the playbook repository still takes precedence over the baked-in roles. The previous AWX image `awx-execution-environment` is not used anymore; it contained the role `inventory_helper` that is not needed anymore.
 
-Actions without `image` run in the default image (`ansible-service.jobs.default-image`), the bare base image without collections or roles; that is enough for playbooks that only use `ansible.builtin`.
+Actions without `image` run in the default image (`ansible-service.jobs.default-image`, `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`), the bare base image without collections or roles; that is enough for playbooks that only use `ansible.builtin`.
 
 ### Add a capability image
 1. Create `execution-environment/` in the capability repository with
-   * `Dockerfile` - `FROM ghcr.io/eclipse-slm/ansible-ee-base:<version>`, installs the files below,
+   * `Dockerfile` - pins the base version (`ARG BASE_IMAGE=ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`, `FROM ${BASE_IMAGE}`) and installs the files below. The base image has its own version, independent of the SLM version; a published base version never changes, so the image of a capability tag is reproducible. Move to a newer base version deliberately (new capability tag),
    * `requirements.yml` - collections (ansible-galaxy format),
    * `roles.yml` - roles,
    * `requirements.txt` - Python packages.
