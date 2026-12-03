@@ -158,7 +158,7 @@ If a Deployment Capability is located in a private git repository, the credentia
 ```
 
 ### Add a capability with its own execution environment
-Jobs install nothing at start. Actions without `image` run in the default image (the bare base image `ghcr.io/eclipse-slm/ansible-ee-base`). If a playbook needs collections, roles or Python packages, the capability repository builds its own image as described in [Playbook authors](/docs/development/playbook-migration#add-a-capability-image) and the actions reference it as `image` (tag = capability tag).
+Jobs install nothing at start. Actions without `image` run in the default image (the bare base image `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`). If a playbook needs collections, roles or Python packages, the capability repository builds its own image as described in [Playbook authors](/docs/development/playbook-migration#add-a-capability-image) and the actions reference it as `image` (tag = capability tag).
 
 ### Use deployment capability to deploy service offerings
 To allow a deployment capability to deploy a service offering with a particular deployment type, that deployment type must be defined in the `supportedDeploymentTypes` property of the deployment capability. Currently, service offerings can have the following deployment types:

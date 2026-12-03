@@ -157,7 +157,8 @@ ansible-service:
     # Used when an action names no image: the bare base EE (ansible-core + runner, no collections or roles).
     # Capabilities that need more select their own image ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>,
     # built in their repositories (ansible_service/ee/README.md); jobs install nothing at start.
-    default-image: "ghcr.io/eclipse-slm/ansible-ee-base:${ANSIBLE_EE_VERSION:latest}"
+    # The base image has its own version (ansible_service/ee/base/VERSION), independent of the SLM version.
+    default-image: "ghcr.io/eclipse-slm/ansible-ee-base:1.0.0"
     default-cpus: 1.0
     default-memory-mb: 1024
     container-uid: 1000
