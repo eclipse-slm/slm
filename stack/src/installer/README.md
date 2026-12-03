@@ -43,7 +43,12 @@ The API always executes the fixed installer playbook `main.yml` from `/ansible/i
 `SLM_VERSION` is fixed to `1.5.0-SNAPSHOT` and is not user-configurable in the UI/API flow.
 `logLevel` maps to Ansible verbosity flags as follows: `standard -> -v`, `detailed -> -vv`, `debug -> -vvv`, `trace -> -vvvv`.
 
-`POST /api/uninstall` expects the same `logLevel` field and runs the fixed uninstaller playbook from `/ansible/uninstaller/src/main.yml`.
+`POST /api/uninstall` expects the same `logLevel` field and runs the uninstaller playbook `INSTALLER_UNINSTALL_PLAYBOOK` in
+`INSTALLER_UNINSTALL_WORKING_DIR` (image: `/ansible/installer/src/uninstall.yml`, which imports `eclipse.slm.uninstall`).
+The playbook only needs `INSTALL_DIRECTORY` (environment of the `installer-api` container, the directory must be mounted
+under the same path as on the host); `SLM_HOSTNAME` and `SLM_IP` are not required. It removes only the Docker objects of
+SLM (containers, volumes and networks of the Compose project, leftover job containers of the Ansible Service and the
+images used by them). `SLM_UNINSTALL_REMOVE_IMAGES=false` in the environment of the `installer-api` container keeps the images.
 
 There are only two job types (`install`, `uninstall`), and only one job can be active at a time.
 `POST /api/cancel` always applies to the currently active job.
@@ -102,8 +107,9 @@ Environment variables used by backend/runner:
 
 - `INSTALLER_WORKING_DIR` (default: `/ansible/installer/src`)
 - `INSTALLER_PLAYBOOK` (default: `main.yml`)
-- `INSTALLER_UNINSTALL_WORKING_DIR` (default: `/ansible/uninstaller/src`)
-- `INSTALLER_UNINSTALL_PLAYBOOK` (default: `main.yml`)
+- `INSTALLER_UNINSTALL_WORKING_DIR` (default: `/ansible/uninstaller/src`, image: `/ansible/installer/src`)
+- `INSTALLER_UNINSTALL_PLAYBOOK` (default: `main.yml`, image: `uninstall.yml`)
+- `SLM_UNINSTALL_REMOVE_IMAGES` (default: `true`, `false` keeps the Docker images of SLM on uninstall)
 - `INSTALLER_INVENTORY` (optional)
 - `INSTALLER_ENV_FILE` (default: `/env/env.yml`)
 - `INSTALLER_RUNNER_MODE` (`subprocess` or `ansible-runner`)
@@ -180,7 +186,8 @@ This runs `/ansible/installer/src/main.yml` with `SLM_HOSTNAME`, `SLM_IP`, and t
 docker compose -f ansible/installer/docker-compose.yml run --rm installer-api uninstall
 ```
 
-This runs `/ansible/uninstaller/src/main.yml` with the fixed `SLM_VERSION`, then exits.
+This runs the uninstaller playbook (see `POST /api/uninstall`) with the fixed `SLM_VERSION`, then exits. Only
+`INSTALL_DIRECTORY` is required.
 
 ## Local development
 
