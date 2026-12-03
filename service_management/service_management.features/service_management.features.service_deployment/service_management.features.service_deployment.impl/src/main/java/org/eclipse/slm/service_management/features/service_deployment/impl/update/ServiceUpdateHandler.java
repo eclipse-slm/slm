@@ -3,7 +3,6 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.upda
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
@@ -20,13 +19,12 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.deplo
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceRepositorySecretRefs;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
-import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.apache.commons.lang3.NotImplementedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,9 +46,9 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
     public ServiceUpdateHandler(ServiceJobRegistry serviceJobRegistry,
                                 ResourceManagementClientFactory resourceManagementClientFactory,
                                 ServiceOrderJpaRepository serviceOrderJpaRepository,
-                                ServiceInstancesConsulClient serviceInstancesConsulClient,
+                                ServiceInstancePersistence serviceInstancePersistence,
                                 ServiceInstanceEventMessageSender serviceInstanceEventMessageSender) {
-        super(resourceManagementClientFactory, serviceInstancesConsulClient, serviceJobRegistry);
+        super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
@@ -133,7 +131,8 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
     /**
      * Completes the update after the final job event of its ansible job (see
      * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}): on
-     * success the Consul service of the service instance gets the new version; any other final status fails the order.
+     * success the DB representation of the service instance gets the new version; any other final status fails the
+     * order.
      */
     public void onUpdateJobFinished(UpdateJobRun jobDetails, AnsibleJobEventMessage event) {
         var userUuid = jobDetails.getUserUuid();
@@ -142,20 +141,21 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var serviceOrder = jobDetails.getServiceOrder();
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL)
         {
-            // Update consul service of service instance
-            try {
-                var serviceInstance = this.serviceInstancesConsulClient.getServiceInstance(jobDetails.getServiceInstanceId());
+            var optionalServiceInstance = this.serviceInstancePersistence
+                    .getByIdUnfiltered(jobDetails.getServiceInstanceId());
+            if (optionalServiceInstance.isPresent()) {
+                var serviceInstance = optionalServiceInstance.get();
                 serviceInstance.setServiceOfferingVersionId(jobDetails.getServiceOfferingVersion().getId());
-                this.serviceInstancesConsulClient.updateConsulServiceForServiceInstance(serviceInstance);
+                this.serviceInstancePersistence.update(serviceInstance);
 
                 LOG.info("Service '" + serviceInstanceId + "' update for user '" + userUuid + "' to version '" + serviceOfferingVersion.getVersion() + "' successful");
 
                 serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
-                this.serviceInstanceEventMessageSender.sendMessage(serviceInstance, ServiceInstanceEventType.UPDATED);
-            } catch (ConsulLoginFailedException | ServiceInstanceNotFoundException e) {
-                // Class name only: messages of Consul client exceptions may contain tokens
-                LOG.error("Updating Consul service of service instance '" + serviceInstanceId + "' failed ("
-                        + e.getClass().getSimpleName() + ")");
+                this.serviceInstanceEventMessageSender.sendMessage(
+                        serviceInstance, ServiceInstanceEventType.UPDATED,
+                        this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId));
+            } else {
+                LOG.error("Service instance '" + serviceInstanceId + "' not found, skipping update");
             }
         }
         else {

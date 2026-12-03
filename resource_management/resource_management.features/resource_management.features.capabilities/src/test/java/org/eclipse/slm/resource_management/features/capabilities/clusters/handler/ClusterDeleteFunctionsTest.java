@@ -33,8 +33,8 @@ class ClusterDeleteFunctionsTest {
         fixture = new ClusterFunctionsFixture();
         service = ClusterTestData.clusterService(ClusterTestData.capability());
         service.setStatus(CapabilityServiceStatus.READY);
-        clusterUuid = UUID.fromString(service.getId());
-        when(fixture.multiHostConsulClient.getMultiHostCapabilityServiceOfUser(clusterUuid)).thenReturn(Optional.of(service));
+        clusterUuid = service.getServiceId();
+        when(fixture.multiHostCapabilityServicePersistence.getById(clusterUuid)).thenReturn(Optional.of(service));
     }
 
     @Test
@@ -49,14 +49,14 @@ class ClusterDeleteFunctionsTest {
         assertThat(submitted.secretOutputPath()).isNull();
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
-                Map.entry("resource_id", service.getId()),
+                Map.entry("resource_id", service.getServiceId().toString()),
                 Map.entry("service_name", service.getServiceName()),
                 Map.entry("supported_connection_types", List.of("ssh")));
         assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_DELETE");
-        assertThat(submitted.correlation().id()).isEqualTo(service.getId());
+        assertThat(submitted.correlation().id()).isEqualTo(service.getServiceId().toString());
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.UNINSTALL);
-        verify(fixture.multiHostConsulClient).updateMultiHostCapabilityService(service);
-        var clusterJob = fixture.registry.find("CLUSTER_DELETE:" + service.getId()).orElseThrow();
+        verify(fixture.multiHostCapabilityServicePersistence).update(service);
+        var clusterJob = fixture.registry.find("CLUSTER_DELETE:" + service.getServiceId()).orElseThrow();
         assertThat(clusterJob.getAnsibleJobId()).isEqualTo(fixture.ansibleJobId);
         assertThat(clusterJob.getUserUuid()).isEqualTo(ClusterTestData.USER_UUID);
     }
@@ -66,23 +66,23 @@ class ClusterDeleteFunctionsTest {
         fixture.deleteFunctions().delete(ClusterTestData.jwt(), UUID.randomUUID());
 
         verifyNoInteractions(fixture.submitter);
-        verify(fixture.multiHostConsulClient, never()).updateMultiHostCapabilityService(any());
+        verify(fixture.multiHostCapabilityServicePersistence, never()).update(any());
     }
 
     @Test
-    void completeDeleteRemovesVaultAndConsulDataInOrder() throws Exception {
+    void completeDeleteRemovesVaultAndDbDataInOrder() throws Exception {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, service, ClusterTestData.USER_UUID);
 
         fixture.deleteFunctions().completeDelete(clusterJob);
 
-        var id = service.getId();
+        var id = service.getServiceId().toString();
         var acl = fixture.vaultAdminClient.acl();
-        var order = inOrder(fixture.resourcesKv, acl, fixture.multiHostConsulClient, fixture.notificationMessageSender);
+        var order = inOrder(fixture.resourcesKv, acl, fixture.multiHostCapabilityServicePersistence, fixture.notificationMessageSender);
         order.verify(fixture.resourcesKv).deleteSecretFromKvEngine(id);
         order.verify(acl).deletePolicy("policy_resource_" + id);
         order.verify(acl).deleteGroupByName("group_resource_" + id);
         verify(fixture.keycloakAdminClient).deleteRealmRole("resource_" + id);
-        order.verify(fixture.multiHostConsulClient).removeMultiHostCapabilityService(service.getServiceId());
+        order.verify(fixture.multiHostCapabilityServicePersistence).delete(service.getServiceId());
         var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
         order.verify(fixture.notificationMessageSender).sendMessage(notification.capture());
         assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);

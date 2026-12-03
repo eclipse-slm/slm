@@ -4,13 +4,13 @@ import org.eclipse.slm.ansible_service.api.PlaybookContract;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.InvalidPlaybookContractException;
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilitiesConsulClient;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityServiceQueryService;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,20 +37,20 @@ import static org.mockito.Mockito.when;
 
 class CapabilitiesManagerTest {
 
-    private CapabilitiesConsulClient capabilitiesConsulClient;
-    private SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
-    private MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient;
+    private CapabilityServiceQueryService capabilityServiceQueryService;
+    private SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
+    private MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
     private CapabilityJpaRepository capabilityJpaRepository;
     private CapabilitiesManager capabilitiesManager;
 
     @BeforeEach
     void setUp() {
-        capabilitiesConsulClient = mock(CapabilitiesConsulClient.class);
-        singleHostCapabilitiesConsulClient = mock(SingleHostCapabilitiesConsulClient.class);
-        multiHostCapabilitiesConsulClient = mock(MultiHostCapabilitiesConsulClient.class);
+        capabilityServiceQueryService = mock(CapabilityServiceQueryService.class);
+        singleHostCapabilityServicePersistence = mock(SingleHostCapabilityServicePersistence.class);
+        multiHostCapabilityServicePersistence = mock(MultiHostCapabilityServicePersistence.class);
         capabilityJpaRepository = mock(CapabilityJpaRepository.class);
-        capabilitiesManager = new CapabilitiesManager(capabilitiesConsulClient, singleHostCapabilitiesConsulClient,
-                multiHostCapabilitiesConsulClient, capabilityJpaRepository);
+        capabilitiesManager = new CapabilitiesManager(capabilityServiceQueryService, singleHostCapabilityServicePersistence,
+                multiHostCapabilityServicePersistence, capabilityJpaRepository);
     }
 
     private static AnsibleAction validAction() {
@@ -79,8 +79,8 @@ class CapabilitiesManagerTest {
 
         verify(capabilityJpaRepository).save(capability);
         verifyNoMoreInteractions(capabilityJpaRepository);
-        verifyNoInteractions(capabilitiesConsulClient, singleHostCapabilitiesConsulClient,
-                multiHostCapabilitiesConsulClient);
+        verifyNoInteractions(capabilityServiceQueryService, singleHostCapabilityServicePersistence,
+                multiHostCapabilityServicePersistence);
     }
 
     @Test
@@ -138,8 +138,8 @@ class CapabilitiesManagerTest {
                 .hasMessageContaining(field);
 
         verify(capabilityJpaRepository, never()).save(any());
-        verifyNoInteractions(capabilitiesConsulClient, singleHostCapabilitiesConsulClient,
-                multiHostCapabilitiesConsulClient);
+        verifyNoInteractions(capabilityServiceQueryService, singleHostCapabilityServicePersistence,
+                multiHostCapabilityServicePersistence);
     }
 
     @Test
@@ -215,9 +215,9 @@ class CapabilitiesManagerTest {
 
         assertThat(capabilitiesManager.deleteCapability(capability.getId())).isTrue();
 
-        verify(singleHostCapabilitiesConsulClient).removeCapabilityServiceFromAllConsulNodes(capability);
+        verify(singleHostCapabilityServicePersistence).removeCapabilityServiceFromAllResources(capability);
         verify(capabilityJpaRepository).delete(capability);
-        verifyNoInteractions(capabilitiesConsulClient, multiHostCapabilitiesConsulClient);
+        verifyNoInteractions(capabilityServiceQueryService, multiHostCapabilityServicePersistence);
     }
 
     @Test
@@ -226,6 +226,6 @@ class CapabilitiesManagerTest {
         when(capabilityJpaRepository.findById(id)).thenReturn(Optional.empty());
 
         assertThat(capabilitiesManager.deleteCapability(id)).isFalse();
-        verifyNoInteractions(singleHostCapabilitiesConsulClient);
+        verifyNoInteractions(singleHostCapabilityServicePersistence);
     }
 }

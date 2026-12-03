@@ -3,8 +3,6 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.unde
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
-import org.eclipse.slm.common.consul.model.catalog.Service;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
@@ -16,11 +14,10 @@ import org.eclipse.slm.service_management.features.service_deployment.api.events
 import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.kubernetes.KubernetesDeploymentDefinition;
-import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,26 +42,17 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
             KeycloakAdminClient keycloakAdminClient,
             ResourceManagementClientFactory resourceManagementClientFactory,
             ServiceOfferingVersionHandler serviceOfferingVersionHandler,
-            ServiceInstancesConsulClient serviceInstancesConsulClient,
+            ServiceInstancePersistence serviceInstancePersistence,
             ServiceInstanceEventMessageSender serviceInstanceEventMessageSender
     ) {
-        super(resourceManagementClientFactory, serviceInstancesConsulClient, serviceJobRegistry);
+        super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
         this.keycloakAdminClient = keycloakAdminClient;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
 
-    public void deleteService(JwtAuthenticationToken jwtAuthenticationToken, List<Service> consulService)
+    public void deleteService(JwtAuthenticationToken jwtAuthenticationToken, ServiceInstance serviceInstance)
             throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, CapabilityServiceNotFoundException {
-        if (consulService.isEmpty())
-        {
-            throw new RuntimeException("List contains no services");
-        }
-
-        var serviceMetaData = consulService.get(0).getServiceMeta();
-        var serviceTags = consulService.get(0).getServiceTags();
-        var serviceInstance = ServiceInstance.Companion.ofMetaDataAndTags(new HashMap<>(serviceMetaData), new ArrayList<>(serviceTags));
-
         var serviceOfferingVersion = serviceOfferingVersionHandler
                 .getServiceOfferingVersionById(serviceInstance.getServiceOfferingId(), serviceInstance.getServiceOfferingVersionId());
 
@@ -96,8 +84,8 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
     /**
      * Completes the undeployment after the final job event of its ansible job (see
      * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}): on
-     * success the Keycloak role and the Consul service of the service instance are removed; any other final status is
-     * only logged.
+     * success the Keycloak role and the DB representation of the service instance are removed; any other final status
+     * is only logged.
      */
     public void onUndeploymentJobFinished(UndeploymentJobRun jobDetails, AnsibleJobEventMessage event) {
         var userUuid = jobDetails.getUserUuid();
@@ -108,15 +96,15 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
             var serviceKeycloakRoleName = "service_" + serviceInstanceId;
             this.keycloakAdminClient.deleteRealmRole(serviceKeycloakRoleName);
 
-            // Remove Consul service of service instance
-            try {
-                var serviceInstance = this.serviceInstancesConsulClient.getServiceInstance(serviceInstanceId);
-                this.serviceInstancesConsulClient.deregisterConsulServiceForServiceInstance(serviceInstance);
-                this.serviceInstanceEventMessageSender.sendMessage(serviceInstance, ServiceInstanceEventType.DELETED);
-            } catch (ConsulLoginFailedException | ServiceInstanceNotFoundException e) {
-                // Class name only: messages of Consul client exceptions may contain tokens
-                LOG.error("Removing Consul service of service instance '" + serviceInstanceId + "' failed ("
-                        + e.getClass().getSimpleName() + ")");
+            var optionalServiceInstance = this.serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId);
+            if (optionalServiceInstance.isPresent()) {
+                var serviceInstance = optionalServiceInstance.get();
+                var ownerGroups = this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId);
+                this.serviceInstancePersistence.delete(serviceInstanceId);
+                this.serviceInstanceEventMessageSender.sendMessage(
+                        serviceInstance, ServiceInstanceEventType.DELETED, ownerGroups);
+            } else {
+                LOG.error("Service instance '" + serviceInstanceId + "' not found, skipping deletion");
             }
         }
         else {

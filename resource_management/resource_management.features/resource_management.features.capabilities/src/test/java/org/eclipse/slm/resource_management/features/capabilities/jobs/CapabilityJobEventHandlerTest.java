@@ -5,7 +5,8 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,6 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -35,12 +37,12 @@ class CapabilityJobEventHandlerTest {
 
     private CapabilityJobJpaRepository repository;
     private CapabilityJobExecutorListener listener;
-    private SingleHostCapabilitiesConsulClient consulClient;
+    private SingleHostCapabilityServicePersistence persistence;
     private PrometheusTargetRegistrar prometheus;
     private CapabilityJobEventHandler handler;
 
     private UUID resourceId;
-    private CapabilityService capabilityService;
+    private SingleHostCapabilityService capabilityService;
     private CapabilityJob job;
     private UUID ansibleJobId;
 
@@ -48,9 +50,9 @@ class CapabilityJobEventHandlerTest {
     void setUp() {
         repository = mock(CapabilityJobJpaRepository.class);
         listener = mock(CapabilityJobExecutorListener.class);
-        consulClient = mock(SingleHostCapabilitiesConsulClient.class);
+        persistence = mock(SingleHostCapabilityServicePersistence.class);
         prometheus = mock(PrometheusTargetRegistrar.class);
-        handler = new CapabilityJobEventHandler(repository, listener, consulClient, prometheus);
+        handler = new CapabilityJobEventHandler(repository, listener, persistence, prometheus);
 
         var capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();
@@ -59,7 +61,7 @@ class CapabilityJobEventHandlerTest {
         ansibleJobId = UUID.randomUUID();
         job.setAnsibleJobId(ansibleJobId);
         when(repository.findById(job.getId())).thenReturn(Optional.of(job));
-        when(consulClient.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), resourceId)).thenReturn(capabilityService);
+        when(persistence.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), resourceId)).thenReturn(capabilityService);
     }
 
     private AnsibleJobEventMessage event(AnsibleJobStatus status, Map<String, Object> artifactData) {
@@ -90,7 +92,7 @@ class CapabilityJobEventHandlerTest {
 
         verify(listener).onCapabilityInstalled(job, capabilityService);
         verify(listener, never()).onError(any(), any(), any());
-        verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
+        verify(persistence, never()).updateCapabilityService(any());
     }
 
     @Test
@@ -102,8 +104,9 @@ class CapabilityJobEventHandlerTest {
 
         handler.handle(event(AnsibleJobStatus.SUCCESSFUL, artifactData));
 
-        var order = org.mockito.Mockito.inOrder(consulClient, listener);
-        order.verify(consulClient).mergeCapabilityServiceMeta(resourceId, job.getCapabilityId(), Map.of("url", "http://host:9000"));
+        var order = org.mockito.Mockito.inOrder(persistence, listener);
+        order.verify(persistence).updateCapabilityService(argThat(service ->
+                ((SingleHostCapabilityService) service).getCustomMeta().equals(Map.of("url", "http://host:9000"))));
         order.verify(listener).onCapabilityInstalled(job, capabilityService);
         verify(listener, never()).onError(any(), any(), any());
     }
@@ -123,7 +126,7 @@ class CapabilityJobEventHandlerTest {
 
         assertThat(errorMessage()).contains("service_meta").contains("token").doesNotContain("Bearer");
         verify(listener, never()).onCapabilityInstalled(any(), any());
-        verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
+        verify(persistence, never()).updateCapabilityService(any());
     }
 
     @Test
@@ -132,7 +135,7 @@ class CapabilityJobEventHandlerTest {
 
         assertThat(errorMessage()).contains("service_meta");
         verify(listener, never()).onCapabilityInstalled(any(), any());
-        verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
+        verify(persistence, never()).updateCapabilityService(any());
     }
 
     @Test
@@ -141,13 +144,13 @@ class CapabilityJobEventHandlerTest {
 
         assertThat(errorMessage()).contains("service_meta");
         verify(listener, never()).onCapabilityInstalled(any(), any());
-        verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
+        verify(persistence, never()).updateCapabilityService(any());
     }
 
     @Test
     void failureWhileApplyingArtifactDataIsAnError() {
         org.mockito.Mockito.doThrow(new IllegalStateException("X-Consul-Token: secret"))
-                .when(consulClient).mergeCapabilityServiceMeta(any(), any(), any());
+                .when(persistence).updateCapabilityService(any());
 
         handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("a", "b"))));
 
@@ -163,7 +166,7 @@ class CapabilityJobEventHandlerTest {
 
         verify(listener).onCapabilityUninstalled(eq(job), any());
         verify(listener, never()).onError(any(), any(), any());
-        verify(consulClient, never()).mergeCapabilityServiceMeta(any(), any(), any());
+        verify(persistence, never()).updateCapabilityService(any());
     }
 
     @Test

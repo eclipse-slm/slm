@@ -12,8 +12,9 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.Action;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
+import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class CapabilityJobExecutorTest {
     private static final int CONFIG_TIMEOUT = 15;
 
     private AnsibleJobSubmitter submitter;
-    private SingleHostCapabilitiesConsulClient consulClient;
+    private SingleHostCapabilityServicePersistence persistence;
     private CapabilityJobExecutorListener listener;
     private DeploymentCapability capability;
     private UUID resourceId;
@@ -53,7 +54,7 @@ class CapabilityJobExecutorTest {
     @BeforeEach
     void setUp() {
         submitter = mock(AnsibleJobSubmitter.class);
-        consulClient = mock(SingleHostCapabilitiesConsulClient.class);
+        persistence = mock(SingleHostCapabilityServicePersistence.class);
         listener = mock(CapabilityJobExecutorListener.class);
         capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();
@@ -65,7 +66,7 @@ class CapabilityJobExecutorTest {
     }
 
     private CapabilityJobExecutor executor(CapabilityService service) {
-        var factory = new CapabilityJobExecutorFactory(submitter, consulClient, CONFIG_TIMEOUT);
+        var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT);
         return factory.create(capabilityJob, service, listener);
     }
 
@@ -119,9 +120,9 @@ class CapabilityJobExecutorTest {
         void passesIssuedResourceCertificateAsSecretVarsIfActionRequestsIt() {
             ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setIssueResourceCertificate(true);
             var issuer = mock(ResourceCertificateIssuer.class);
-            when(issuer.issueSecretVars(resourceId, CapabilityJobTestData.USER_TOKEN))
+            when(issuer.issueSecretVars(eq(resourceId), any()))
                     .thenReturn(Map.of("resource_certificate", "CERT", "resource_private_key", "KEY"));
-            var factory = new CapabilityJobExecutorFactory(submitter, consulClient, CONFIG_TIMEOUT, issuer);
+            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, issuer);
 
             factory.create(capabilityJob, capabilityService, listener)
                     .installCapabilityOnResource(CapabilityJobTestData.jwt());
@@ -136,8 +137,8 @@ class CapabilityJobExecutorTest {
         void failsTheJobWithoutSubmittingIfTheCertificateCannotBeIssued() {
             ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setIssueResourceCertificate(true);
             var issuer = mock(ResourceCertificateIssuer.class);
-            when(issuer.issueSecretVars(any(), anyString())).thenThrow(new IllegalStateException("vault said KEY"));
-            var factory = new CapabilityJobExecutorFactory(submitter, consulClient, CONFIG_TIMEOUT, issuer);
+            when(issuer.issueSecretVars(any(), any())).thenThrow(new IllegalStateException("vault said KEY"));
+            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, issuer);
 
             factory.create(capabilityJob, capabilityService, listener)
                     .installCapabilityOnResource(CapabilityJobTestData.jwt());
@@ -236,8 +237,8 @@ class CapabilityJobExecutorTest {
         void setsConsulStatusToUninstallBeforeSubmittingJob() {
             executor(capabilityService).uninstallCapabilityFromResource(CapabilityJobTestData.jwt());
 
-            InOrder order = inOrder(consulClient, submitter);
-            order.verify(consulClient).updateCapabilityService(resourceId, capabilityService);
+            InOrder order = inOrder(persistence, submitter);
+            order.verify(persistence).updateCapabilityService((SingleHostCapabilityService) capabilityService);
             order.verify(submitter).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
             assertThat(capabilityService.getStatus()).isEqualTo(CapabilityServiceStatus.UNINSTALL);
         }
@@ -265,7 +266,7 @@ class CapabilityJobExecutorTest {
             executor(managedService).uninstallCapabilityFromResource(CapabilityJobTestData.jwt());
 
             verifyNoInteractions(submitter);
-            verify(consulClient, never()).updateCapabilityService(any(), any());
+            verify(persistence, never()).updateCapabilityService(any());
         }
 
         @Test

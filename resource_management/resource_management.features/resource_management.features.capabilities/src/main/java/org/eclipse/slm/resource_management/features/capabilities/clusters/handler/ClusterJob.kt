@@ -39,9 +39,9 @@ class ClusterJob(
     @Volatile
     var ansibleJobId: UUID? = null
 
-    /** Id of the cluster (Consul service id), also the correlation id of the job. */
+    /** Id of the cluster (the capability service's DB id), also the correlation id of the job. */
     val clusterServiceId: String
-        get() = multiHostCapabilityService.id
+        get() = multiHostCapabilityService.serviceId.toString()
 
     val key: String
         get() = key(correlationType, clusterServiceId)

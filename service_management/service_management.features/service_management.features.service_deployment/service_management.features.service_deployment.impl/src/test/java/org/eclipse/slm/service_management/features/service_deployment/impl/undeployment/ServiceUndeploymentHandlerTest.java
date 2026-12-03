@@ -5,7 +5,6 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.consul.model.catalog.Service;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
 import org.eclipse.slm.resource_management.service.client.ProvidersApiClient;
@@ -17,7 +16,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.servic
 import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.kubernetes.KubernetesDeploymentDefinition;
@@ -31,6 +30,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,7 +51,7 @@ class ServiceUndeploymentHandlerTest {
     private ServiceJobRegistry serviceJobRegistry;
     private KeycloakAdminClient keycloakAdminClient;
     private ServiceOfferingVersionHandler serviceOfferingVersionHandler;
-    private ServiceInstancesConsulClient serviceInstancesConsulClient;
+    private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     private ServiceUndeploymentHandler serviceUndeploymentHandler;
 
@@ -65,7 +66,7 @@ class ServiceUndeploymentHandlerTest {
         serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
         keycloakAdminClient = mock(KeycloakAdminClient.class);
         serviceOfferingVersionHandler = mock(ServiceOfferingVersionHandler.class);
-        serviceInstancesConsulClient = mock(ServiceInstancesConsulClient.class);
+        serviceInstancePersistence = mock(ServiceInstancePersistence.class);
         serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
 
         var resourceManagementClientFactory = mock(ResourceManagementClientFactory.class);
@@ -86,15 +87,8 @@ class ServiceUndeploymentHandlerTest {
                 .thenReturn(job(ansibleJobId));
 
         serviceUndeploymentHandler = new ServiceUndeploymentHandler(serviceJobRegistry, keycloakAdminClient,
-                resourceManagementClientFactory, serviceOfferingVersionHandler, serviceInstancesConsulClient,
+                resourceManagementClientFactory, serviceOfferingVersionHandler, serviceInstancePersistence,
                 serviceInstanceEventMessageSender);
-    }
-
-    private List<Service> consulServices() {
-        var consulService = mock(Service.class);
-        when(consulService.getServiceMeta()).thenReturn(new HashMap<>(serviceInstance.getMetaData()));
-        when(consulService.getServiceTags()).thenReturn(new ArrayList<>(serviceInstance.getTags()));
-        return List.of(consulService);
     }
 
     private void offeringVersion(org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.DeploymentDefinition definition)
@@ -131,7 +125,7 @@ class ServiceUndeploymentHandlerTest {
     void undeployDockerSubmitsJobForResourceOfServiceInstance() throws Exception {
         offeringVersion(new DockerContainerDeploymentDefinition());
 
-        serviceUndeploymentHandler.deleteService(jwt(), consulServices());
+        serviceUndeploymentHandler.deleteService(jwt(), serviceInstance);
 
         var vars = verifySubmitAndGetVars();
         assertThat(vars).containsOnlyKeys("service_id", "service_name", "supported_connection_types");
@@ -151,7 +145,7 @@ class ServiceUndeploymentHandlerTest {
         definition.setManifestFile("kind: ConfigMap");
         offeringVersion(definition);
 
-        serviceUndeploymentHandler.deleteService(jwt(), consulServices());
+        serviceUndeploymentHandler.deleteService(jwt(), serviceInstance);
 
         var submitted = verifySubmit();
         assertThat(submitted.vars()).containsEntry("manifest_file", "kind: ConfigMap");
@@ -161,16 +155,18 @@ class ServiceUndeploymentHandlerTest {
     }
 
     @Test
-    void successfulJobRemovesRoleAndConsulService() throws Exception {
-        when(serviceInstancesConsulClient.getServiceInstance(serviceInstance.getId())).thenReturn(serviceInstance);
+    void successfulJobRemovesRoleAndDbRepresentation() throws Exception {
+        var ownerGroups = Set.of("/owner-group");
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
+        when(serviceInstancePersistence.getOwnerGroups(serviceInstance.getId())).thenReturn(ownerGroups);
         var run = new UndeploymentJobRun(USER_UUID, serviceInstance.getId(), serviceInstance.getResourceId());
 
         serviceUndeploymentHandler.onUndeploymentJobFinished(run, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
                 ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, serviceInstance.getId()));
 
         verify(keycloakAdminClient).deleteRealmRole("service_" + serviceInstance.getId());
-        verify(serviceInstancesConsulClient).deregisterConsulServiceForServiceInstance(serviceInstance);
-        verify(serviceInstanceEventMessageSender).sendMessage(serviceInstance, ServiceInstanceEventType.DELETED);
+        verify(serviceInstancePersistence).delete(serviceInstance.getId());
+        verify(serviceInstanceEventMessageSender).sendMessage(serviceInstance, ServiceInstanceEventType.DELETED, ownerGroups);
     }
 
     @Test
@@ -180,6 +176,6 @@ class ServiceUndeploymentHandlerTest {
         serviceUndeploymentHandler.onUndeploymentJobFinished(run, event(ansibleJobId, AnsibleJobStatus.FAILED,
                 ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, serviceInstance.getId()));
 
-        verifyNoInteractions(keycloakAdminClient, serviceInstancesConsulClient, serviceInstanceEventMessageSender);
+        verifyNoInteractions(keycloakAdminClient, serviceInstancePersistence, serviceInstanceEventMessageSender);
     }
 }

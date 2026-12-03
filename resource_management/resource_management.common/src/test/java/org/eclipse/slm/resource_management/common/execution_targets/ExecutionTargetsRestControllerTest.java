@@ -35,8 +35,8 @@ class ExecutionTargetsRestControllerTest {
     private final UUID resourceId = UUID.randomUUID();
     private final List<String> usedJwts = new ArrayList<>();
 
-    private final ExecutionTargetsLookupsFactory lookupsFactory = jwt -> {
-        usedJwts.add(jwt);
+    private final ExecutionTargetsLookupsFactory lookupsFactory = jwtAuthenticationToken -> {
+        usedJwts.add(jwtAuthenticationToken.getToken().getTokenValue());
         return new ExecutionTargetsResolver.Lookups() {
             @Override
             public Optional<ResourceAddress> resourceAddress(UUID id) {
@@ -98,8 +98,8 @@ class ExecutionTargetsRestControllerTest {
         authenticate();
         var other = UUID.randomUUID();
         var jwts = new ArrayList<String>();
-        ExecutionTargetsLookupsFactory factory = jwt -> {
-            jwts.add(jwt);
+        ExecutionTargetsLookupsFactory factory = jwtAuthenticationToken -> {
+            jwts.add(jwtAuthenticationToken.getToken().getTokenValue());
             return new ExecutionTargetsResolver.Lookups() {
                 @Override
                 public Optional<ResourceAddress> resourceAddress(UUID id) {

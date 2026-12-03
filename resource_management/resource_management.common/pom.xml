@@ -34,6 +34,12 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.access</artifactId>
+            <version>${project.version}</version>
+            <scope>compile</scope>
+        </dependency>
         <!-- Persistence !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -52,13 +58,6 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.messaging</artifactId>
-            <version>${project.version}</version>
-            <scope>compile</scope>
-        </dependency>
-        <!-- Consul !-->
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.client</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
@@ -134,18 +133,6 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>mariadb</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.testing.containers</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.testing.utils</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>

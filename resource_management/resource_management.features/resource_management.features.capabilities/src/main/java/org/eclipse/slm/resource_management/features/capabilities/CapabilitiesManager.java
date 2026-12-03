@@ -1,23 +1,22 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.resource_management.common.actions.AnsibleActionValidator;
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotCreatedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceRuntimeException;
 import org.eclipse.slm.resource_management.common.ports.ICapabilitiesManager;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityFilter;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceDTO;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceMapper;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityServiceQueryService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,21 +31,21 @@ import java.util.stream.Collectors;
 public class CapabilitiesManager implements ICapabilitiesManager {
     private final static Logger LOG = LoggerFactory.getLogger(CapabilitiesManager.class);
 
-    private final CapabilitiesConsulClient capabilitiesConsulClient;
-    private final SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
+    private final CapabilityServiceQueryService capabilityServiceQueryService;
+    private final SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
     private final CapabilityJpaRepository capabilityJpaRepository;
-    private final MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient;
+    private final MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
 
     @Autowired
     public CapabilitiesManager(
-        CapabilitiesConsulClient capabilitiesConsulClient,
-        SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
-        MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
+        CapabilityServiceQueryService capabilityServiceQueryService,
+        SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
+        MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
         CapabilityJpaRepository capabilityJpaRepository
     ) {
-        this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
-        this.multiHostCapabilitiesConsulClient = multiHostCapabilitiesConsulClient;
-        this.capabilitiesConsulClient = capabilitiesConsulClient;
+        this.singleHostCapabilityServicePersistence = singleHostCapabilityServicePersistence;
+        this.multiHostCapabilityServicePersistence = multiHostCapabilityServicePersistence;
+        this.capabilityServiceQueryService = capabilityServiceQueryService;
         this.capabilityJpaRepository = capabilityJpaRepository;
     }
 
@@ -101,7 +100,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
      *         if the capability has Ansible actions but declares no or an unsupported playbook contract (HTTP 422)
      */
     public void addCapability(Capability capability)
-            throws ConsulLoginFailedException, ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JsonProcessingException, ResourceRuntimeException {
+            throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JsonProcessingException, ResourceRuntimeException {
         validateActions(capability);
         PlaybookContractValidator.validate(capability.getName(), capability.getPlaybookContract(),
                 capability.getActions().values());
@@ -121,7 +120,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
         });
     }
 
-    public boolean deleteCapability(UUID capabilityId) throws ConsulLoginFailedException {
+    public boolean deleteCapability(UUID capabilityId) {
         var capabilityOptional = this.capabilityJpaRepository.findById(capabilityId);
         if (capabilityOptional.isPresent()) {
             deleteCapability(capabilityOptional.get());
@@ -132,16 +131,17 @@ public class CapabilitiesManager implements ICapabilitiesManager {
         }
     }
 
-    private void deleteCapability(Capability capability)
-            throws ConsulLoginFailedException {
-        this.singleHostCapabilitiesConsulClient.removeCapabilityServiceFromAllConsulNodes(capability);
+    private void deleteCapability(Capability capability) {
+        this.singleHostCapabilityServicePersistence.removeCapabilityServiceFromAllResources(
+                capability
+        );
         this.capabilityJpaRepository.delete(capability);
         LOG.info("Capability with id '" + capability.getId()  + "' deleted");
     }
 
     public List<CapabilityServiceDTO> getAllCapabilityServices(JwtAuthenticationToken jwtAuthenticationToken) throws ResourceNotFoundException {
         try {
-            var capabilityServicesOfResource = this.capabilitiesConsulClient.getCapabilityServices();
+            var capabilityServicesOfResource = this.capabilityServiceQueryService.getCapabilityServices();
             var dtos = CapabilityServiceMapper.INSTANCE.toDtoList(capabilityServicesOfResource);
 
             return dtos;
@@ -154,7 +154,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
     public List<CapabilityServiceDTO> getCapabilityServicesOfResource(UUID resourceId) throws ResourceNotFoundException {
         try {
-            var capabilityServicesOfResource = this.capabilitiesConsulClient.getCapabilityServicesOfResource(resourceId);
+            var capabilityServicesOfResource = this.capabilityServiceQueryService.getCapabilityServicesOfResource(resourceId);
             var dtos = CapabilityServiceMapper.INSTANCE.toDtoList(capabilityServicesOfResource);
 
             return dtos;
@@ -187,14 +187,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
     @Override
     public boolean isResourceClusterMember(UUID resourceId) throws ResourceNotFoundException {
-        try {
-            var multihostCapabilities = this.multiHostCapabilitiesConsulClient.getMultiHostCapabilityServicesOfResource( resourceId);
-
-            return multihostCapabilities.size() > 0;
-
-        } catch (ConsulLoginFailedException e) {
-            throw new RuntimeException(e);
-        }
+        return !this.multiHostCapabilityServicePersistence.getServicesOfResource(resourceId).isEmpty();
     }
     //endregion ICapabilitiesService
 }

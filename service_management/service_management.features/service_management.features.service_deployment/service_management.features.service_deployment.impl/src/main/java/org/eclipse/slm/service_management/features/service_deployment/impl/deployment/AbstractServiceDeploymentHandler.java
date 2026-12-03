@@ -10,7 +10,7 @@ import org.eclipse.slm.resource_management.service.client.ResourceManagementClie
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.List;
@@ -31,15 +31,15 @@ public class AbstractServiceDeploymentHandler {
 
     protected final ResourceManagementClientFactory resourceManagementClientFactory;
 
-    protected final ServiceInstancesConsulClient serviceInstancesConsulClient;
+    protected final ServiceInstancePersistence serviceInstancePersistence;
 
     protected final ServiceJobRegistry serviceJobRegistry;
 
     public AbstractServiceDeploymentHandler(ResourceManagementClientFactory resourceManagementClientFactory,
-                                            ServiceInstancesConsulClient serviceInstancesConsulClient,
+                                            ServiceInstancePersistence serviceInstancePersistence,
                                             ServiceJobRegistry serviceJobRegistry) {
         this.resourceManagementClientFactory = resourceManagementClientFactory;
-        this.serviceInstancesConsulClient = serviceInstancesConsulClient;
+        this.serviceInstancePersistence = serviceInstancePersistence;
         this.serviceJobRegistry = serviceJobRegistry;
     }
 

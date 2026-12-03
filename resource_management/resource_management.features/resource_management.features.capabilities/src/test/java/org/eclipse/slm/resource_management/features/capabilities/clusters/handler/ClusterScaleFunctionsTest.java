@@ -20,8 +20,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -41,13 +39,13 @@ class ClusterScaleFunctionsTest {
         fixture = new ClusterFunctionsFixture();
         functions = fixture.scaleFunctions();
         service = ClusterTestData.clusterService(ClusterTestData.capability());
-        clusterUuid = UUID.fromString(service.getId());
+        clusterUuid = service.getServiceId();
         resourceId = UUID.randomUUID();
         remoteAccessId = UUID.randomUUID();
-        when(fixture.multiHostConsulClient.getMultiHostCapabilityServiceOfUser(clusterUuid)).thenReturn(Optional.of(service));
+        when(fixture.multiHostCapabilityServicePersistence.getById(clusterUuid)).thenReturn(Optional.of(service));
         var remoteAccess = mock(RemoteAccessDTOReadMinimal.class);
         when(remoteAccess.getId()).thenReturn(remoteAccessId);
-        when(fixture.remoteAccessManager.getRemoteAccessesOfResource(resourceId, ClusterTestData.USER_TOKEN))
+        when(fixture.remoteAccessManager.getRemoteAccessesOfResource(any(), any()))
                 .thenReturn(List.of(remoteAccess));
     }
 
@@ -66,9 +64,9 @@ class ClusterScaleFunctionsTest {
                 Map.entry("resource_to_add_service_id", remoteAccessId.toString()),
                 Map.entry("supported_connection_types", List.of("ssh")));
         assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_SCALE");
-        assertThat(submitted.correlation().id()).isEqualTo(service.getId());
+        assertThat(submitted.correlation().id()).isEqualTo(service.getServiceId().toString());
         assertThat(ansibleJobId).isEqualTo(fixture.ansibleJobId);
-        var clusterJob = fixture.registry.find("CLUSTER_SCALE:" + service.getId()).orElseThrow();
+        var clusterJob = fixture.registry.find("CLUSTER_SCALE:" + service.getServiceId()).orElseThrow();
         assertThat(clusterJob.getScaleOperation()).isInstanceOf(ScaleUpOperation.class);
         assertThat(clusterJob.getScaleOperation().getResourceId()).isEqualTo(resourceId);
         assertThat(clusterJob.getUserUuid()).isEqualTo(ClusterTestData.USER_UUID);
@@ -88,7 +86,7 @@ class ClusterScaleFunctionsTest {
                 Map.entry("resource_to_add_service_id", remoteAccessId.toString()),
                 Map.entry("supported_connection_types", List.of("ssh")));
         assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_SCALE");
-        var clusterJob = fixture.registry.find("CLUSTER_SCALE:" + service.getId()).orElseThrow();
+        var clusterJob = fixture.registry.find("CLUSTER_SCALE:" + service.getServiceId()).orElseThrow();
         assertThat(clusterJob.getScaleOperation()).isInstanceOf(ScaleDownOperation.class);
     }
 
@@ -124,6 +122,7 @@ class ClusterScaleFunctionsTest {
     @Test
     void scaleUpOfResourceWithoutRemoteAccessFailsWithoutJob() {
         var otherResource = UUID.randomUUID();
+        when(fixture.remoteAccessManager.getRemoteAccessesOfResource(any(), any())).thenReturn(List.of());
 
         assertThatThrownBy(() -> functions.scaleUp(ClusterTestData.jwt(), clusterUuid, otherResource))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -141,10 +140,12 @@ class ClusterScaleFunctionsTest {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_SCALE, service, ClusterTestData.USER_UUID);
         var scaleOperation = new ScaleDownOperation(resourceId);
         clusterJob.setScaleOperation(scaleOperation);
+        service.getMemberMapping().put(resourceId, "worker");
 
         functions.completeScale(clusterJob);
 
-        verify(fixture.multiHostConsulClient).scaleMultiHostCapabilityService(same(scaleOperation), eq(service.getServiceId()));
+        assertThat(service.getMemberMapping()).doesNotContainKey(resourceId);
+        verify(fixture.multiHostCapabilityServicePersistence).update(service);
         var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
         verify(fixture.notificationMessageSender).sendMessage(notification.capture());
         assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);

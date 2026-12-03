@@ -98,7 +98,7 @@ final class ClusterTestData {
 
     static AnsibleJobEventMessage event(UUID jobId, AnsibleJobStatus status, String correlationType,
                                         MultiHostCapabilityService service, Map<String, Object> artifactData) {
-        return new AnsibleJobEventMessage(jobId, status, new JobCorrelation(correlationType, service.getId()),
+        return new AnsibleJobEventMessage(jobId, status, new JobCorrelation(correlationType, service.getServiceId().toString()),
                 status == AnsibleJobStatus.FAILED ? AnsibleJobErrorCode.PLAYBOOK_FAILED : null,
                 status == AnsibleJobStatus.FAILED ? "task failed" : null, artifactData);
     }

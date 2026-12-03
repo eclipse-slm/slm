@@ -2,9 +2,8 @@ package org.eclipse.slm.resource_management.features.capabilities.jobs;
 
 import jakarta.annotation.PostConstruct;
 
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.model.exceptions.EventNotAcceptedException;
-import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.resources.ResourceDTO;
 import org.eclipse.slm.resource_management.common.resources.ResourceEventInternalListener;
@@ -14,9 +13,10 @@ import org.eclipse.slm.resource_management.features.capabilities.exceptions.Capa
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
+import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesVaultClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +53,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
 
     private final CapabilityJobStateMachineFactory capabilityJobStateMachineFactory;
 
-    private final SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
+    private final SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
 
     private final SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient;
 
@@ -86,12 +86,12 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                     CapabilityJobExecutorFactory capabilityJobExecutorFactory,
                                     CapabilityJobJpaRepository capabilityJobJpaRepository,
                                     CapabilityJobStateMachineFactory capabilityJobStateMachineFactory,
-                                    SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                                    SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
                                     SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient,
                                     @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
                                     @Value("${resource-management.capabilities.stale-grace-minutes:90}") int staleGraceMinutes) {
         this(resourcesManager, capabilitiesService, capabilityJobExecutorFactory, capabilityJobJpaRepository,
-                capabilityJobStateMachineFactory, singleHostCapabilitiesConsulClient, singleHostCapabilitiesVaultClient,
+                capabilityJobStateMachineFactory, singleHostCapabilityServicePersistence, singleHostCapabilitiesVaultClient,
                 jobTimeoutInMinutes, staleGraceMinutes, Clock.systemUTC());
     }
 
@@ -100,7 +100,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                              CapabilityJobExecutorFactory capabilityJobExecutorFactory,
                              CapabilityJobJpaRepository capabilityJobJpaRepository,
                              CapabilityJobStateMachineFactory capabilityJobStateMachineFactory,
-                             SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                             SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
                              SingleHostCapabilitiesVaultClient singleHostCapabilitiesVaultClient,
                              int jobTimeoutInMinutes,
                              int staleGraceMinutes,
@@ -110,7 +110,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         this.capabilityJobExecutorFactory = capabilityJobExecutorFactory;
         this.capabilityJobJpaRepository = capabilityJobJpaRepository;
         this.capabilityJobStateMachineFactory = capabilityJobStateMachineFactory;
-        this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
+        this.singleHostCapabilityServicePersistence = singleHostCapabilityServicePersistence;
         this.singleHostCapabilitiesVaultClient = singleHostCapabilitiesVaultClient;
         if (staleGraceMinutes < 0) {
             throw new IllegalArgumentException("resource-management.capabilities.stale-grace-minutes must not be "
@@ -159,8 +159,8 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                   String fullPathOwnerGroupId) throws Exception {
         try {
             // Check if resource exists
-            var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-            var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, accessToken);
+            var userContext = UserContext.fromJwt(jwtAuthenticationToken);
+            var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, userContext);
             // Check if capability exists
             var capability = this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId);
             // Check if capability is already installed on resource
@@ -190,7 +190,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             if (skipInstall) {
                 capabilityServiceStatus = CapabilityServiceStatus.READY;
             }
-            var newCapabilityService = this.singleHostCapabilitiesConsulClient.addSingleHostCapabilityToNode(
+            var newCapabilityService = this.singleHostCapabilityServicePersistence.addSingleHostCapability(
                     capability,
                     resourceId,
                     capabilityServiceStatus,
@@ -270,20 +270,18 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             UUID resourceId,
             CapabilityService capabilityService,
             CapabilityServiceStatus newCapabilityServiceStatus
-    ) throws ConsulLoginFailedException {
+    ) {
         capabilityService.setStatus(newCapabilityServiceStatus);
 
-        singleHostCapabilitiesConsulClient.updateCapabilityService(
-                
-                resourceId,
-                capabilityService
+        singleHostCapabilityServicePersistence.updateCapabilityService(
+                (SingleHostCapabilityService) capabilityService
         );
     }
 
     private void handleInstallingStateEntry(CapabilityJob capabilityJob) {
         try {
             var jwtAuthenticationToken = this.capabilityJobIdToJwtAuthToken.remove(capabilityJob.getId());
-            var capabilityService = this.singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(
+            var capabilityService = this.singleHostCapabilityServicePersistence.getCapabilityServiceOfResourceByCapabilityId(
                     capabilityJob.getCapabilityId(), capabilityJob.getResourceId());
 
             var logMessageCount = capabilityJob.getLogMessages().size();
@@ -300,11 +298,11 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
     private void handleUninstallingStateEntry(CapabilityJob capabilityJob) {
         try {
             var jwtAuthenticationToken = this.capabilityJobIdToJwtAuthToken.remove(capabilityJob.getId());
-            var capabilityService = this.singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(
+            var capabilityService = this.singleHostCapabilityServicePersistence.getCapabilityServiceOfResourceByCapabilityId(
                     capabilityJob.getCapabilityId(), capabilityJob.getResourceId());
             // A managed capability service has no uninstall job: remove it and complete the uninstall directly
             if (capabilityService.getManaged()) {
-                this.singleHostCapabilitiesConsulClient.removeSingleHostCapabilityFromNode(capabilityService.getCapability(),
+                this.singleHostCapabilityServicePersistence.removeSingleHostCapability(capabilityService.getCapability(),
                         capabilityJob.getResourceId());
                 this.singleHostCapabilitiesVaultClient.deleteSingleHostCapabilityServiceSecrets(capabilityService.getServiceId());
                 LOG.info("Removed managed capability of capability job [id={}] from resource [id={}]", capabilityJob.getId(),
@@ -541,24 +539,20 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             }
         } catch (ResourceNotFoundException e) {
             LOG.warn("Resource [id=" + capabilityJob.getResourceId() + "] does not exist => Skip removal of capability");
-        } catch (ConsulLoginFailedException e) {
-            LOG.error("Unable to remove capability [id=" + capabilityJob.getId() + "] from resource [id= " + capabilityJob.getResourceId() + "], " +
-                    "because login to Consul failed: " + e.getMessage());
         } catch (IllegalAccessException e) {
-            LOG.error("Unable to remove capability [id=" + capabilityJob.getId() + "] from resource [id= " + capabilityJob.getResourceId() + "], " +
-                    "because access to Consul is not allowed: " + e.getMessage());
+            LOG.error("Unable to remove capability [id=" + capabilityJob.getId() + "] from resource [id= " + capabilityJob.getResourceId() + "]: " + e.getMessage());
         }
     }
 
-    private void cleanupCapabilityServiceOfResource(UUID resourceId, UUID capabilityId) throws ConsulLoginFailedException, IllegalAccessException {
-        var capabilityService = singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(capabilityId, resourceId);
+    private void cleanupCapabilityServiceOfResource(UUID resourceId, UUID capabilityId) throws IllegalAccessException {
+        var capabilityService = singleHostCapabilityServicePersistence.getCapabilityServiceOfResourceByCapabilityId(capabilityId, resourceId);
         if(capabilityService == null) {
             LOG.info("Resource [id=" + resourceId + " has no CapabilityService => Skip removal of capability");
             return;
         }
 
         this.singleHostCapabilitiesVaultClient.deleteSingleHostCapabilityServiceSecrets(capabilityService.getServiceId());
-        this.singleHostCapabilitiesConsulClient.removeSingleHostCapabilityFromNode( capabilityService.getCapability(), resourceId);
+        this.singleHostCapabilityServicePersistence.removeSingleHostCapability(capabilityService.getCapability(), resourceId);
     }
 
     //region CapabilityJobStateMachineListener
@@ -571,7 +565,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                 }
 
                 case INSTALLED -> {
-                    var capabilityService = this.singleHostCapabilitiesConsulClient
+                    var capabilityService = this.singleHostCapabilityServicePersistence
                             .getCapabilityServiceOfResourceByCapabilityId(capabilityJob.getCapabilityId(), capabilityJob.getResourceId());
                     this.updateCapabilityServiceStatus(capabilityJob.getResourceId(), capabilityService, CapabilityServiceStatus.READY);
                     LOG.info("Capability [id= " + capabilityJob.getId() + "] successfully installed on resource [id= " + capabilityJob.getResourceId() + "]");

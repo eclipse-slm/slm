@@ -3,8 +3,6 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.depl
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
-import org.eclipse.slm.common.consul.client.ConsulClient;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -21,7 +19,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.deplo
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.codesys.CodesysDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
@@ -52,25 +50,19 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
     private final ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
 
-    private final ConsulClientFactory consulClientFactory;
-    private final ConsulClient consulAdminClient;
-
     private final KeycloakAdminClient keycloakAdminClient;
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
 
     public ServiceDeploymentHandler(ServiceJobRegistry serviceJobRegistry,
-                                    ConsulClientFactory consulClientFactory,
                                     KeycloakAdminClient keycloakAdminClient,
                                     ResourceManagementClientFactory resourceManagementClientFactory,
                                     ServiceOrderJpaRepository serviceOrderJpaRepository,
-                                    ServiceInstancesConsulClient serviceInstancesConsulClient,
+                                    ServiceInstancePersistence serviceInstancePersistence,
                                     ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
                                     MinioClient minioClient) {
-        super(resourceManagementClientFactory, serviceInstancesConsulClient, serviceJobRegistry);
+        super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
         this.minioClient = minioClient;
-        this.consulClientFactory = consulClientFactory;
-        this.consulAdminClient = consulClientFactory.createAdminClient();
         this.keycloakAdminClient = keycloakAdminClient;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
@@ -265,8 +257,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
     /**
      * Completes the deployment after the final job event of its ansible job (see
      * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}): on
-     * success the Keycloak role and the Consul service of the new service instance are created; any other final status
-     * fails the order. The order is saved in both cases.
+     * success the Keycloak role and the DB representation of the new service instance are created; any other final
+     * status fails the order. The order is saved in both cases.
      */
     public void onDeploymentJobFinished(DeploymentJobRun jobDetails, AnsibleJobEventMessage event) {
         var userUuid = jobDetails.getUserUuid();
@@ -282,11 +274,11 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             var serviceKeycloakRoleName = "service_" + serviceInstance.getId();
             this.keycloakAdminClient.createRealmRoleAndAssignToUser(userUuid, serviceKeycloakRoleName);
 
-            // Add consul service for new service instance
-            this.serviceInstancesConsulClient.registerConsulServiceForServiceInstance(serviceInstance, fullPathOwnerGroupId);
+            this.serviceInstancePersistence.create(serviceInstance, fullPathOwnerGroupId);
 
             serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
-            this.serviceInstanceEventMessageSender.sendMessage(serviceInstance, ServiceInstanceEventType.CREATED);
+            this.serviceInstanceEventMessageSender.sendMessage(
+                    serviceInstance, ServiceInstanceEventType.CREATED, Set.of(fullPathOwnerGroupId));
         }
         else {
             serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);

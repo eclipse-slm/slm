@@ -2,7 +2,6 @@ package org.eclipse.slm.resource_management.common.execution_targets;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
-import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -34,13 +33,12 @@ public class ExecutionTargetsRestController implements ExecutionTargetsRestApi {
 
     @Override
     public ResponseEntity<ExecutionTargetsDTO> resolveExecutionTargets(ExecutionTargetsRequestDTO request) {
-        // Lookups run with the caller's own JWT (Consul ACLs); other auth types (e.g. API key) carry none.
+        // Lookups run with the caller's own JWT (access-controlled lookups); other auth types (e.g. API key) carry none.
         if (!(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken jwtAuthenticationToken)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        var jwt = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
         try {
-            return ResponseEntity.ok(this.resolver.resolve(request, this.lookupsFactory.create(jwt)));
+            return ResponseEntity.ok(this.resolver.resolve(request, this.lookupsFactory.create(jwtAuthenticationToken)));
         } catch (InvalidExecutionTargetsRequestException | ExecutionTargetNotFoundException
                  | ResourceWithoutAddressException e) {
             throw e;

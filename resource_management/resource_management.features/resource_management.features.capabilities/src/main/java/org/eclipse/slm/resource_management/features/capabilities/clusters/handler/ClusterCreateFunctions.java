@@ -1,9 +1,5 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
-import org.eclipse.slm.common.consul.model.acl.policies.Policy;
-import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -15,10 +11,10 @@ import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.notification_service.model.NotificationCategory;
 import org.eclipse.slm.notification_service.model.NotificationEventType;
 import org.eclipse.slm.notification_service.model.NotificationSubCategory;
-import org.eclipse.slm.resource_management.common.adapters.ResourcesConsulClient;
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.KubernetesKubeConfig;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilitiesConsulClient;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterCreateRequest;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
@@ -27,7 +23,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.actions.A
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionConfigParameterValueType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -63,9 +59,9 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
     public ClusterCreateFunctions(
             NotificationMessageSender notificationMessageSender,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
-            ConsulClientFactory consulClientFactory,
-            CapabilitiesConsulClient capabilitiesConsulClient,
-            MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
+            MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
+            ResourceJpaRepository resourceJpaRepository,
+            AccessControlService accessControlService,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
             ClusterJobRegistry clusterJobRegistry,
@@ -73,9 +69,9 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
-                consulClientFactory,
-                capabilitiesConsulClient,
-                multiHostCapabilitiesConsulClient,
+                multiHostCapabilityServicePersistence,
+                resourceJpaRepository,
+                accessControlService,
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
@@ -104,7 +100,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         var capabilityAction = (AnsibleAction) capability.getActions().get(ActionType.INSTALL);
 
         var vars = new HashMap<String, Object>();
-        vars.put("resource_id", multiHostCapabilityService.getId());
+        vars.put("resource_id", multiHostCapabilityService.getServiceId().toString());
         vars.put("service_name", multiHostCapabilityService.getServiceName());
 
         // The cluster members are the hosts of the job; the kubeconfig the playbook returns as slm_secret_outputs
@@ -117,27 +113,22 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
     /** Vault location the INSTALL job writes its secret outputs to: {@code resources/<clusterId>}. */
     static String secretOutputPath(MultiHostCapabilityService multiHostCapabilityService) {
-        return VAULT_ENGINE + "/" + multiHostCapabilityService.getId();
+        return VAULT_ENGINE + "/" + multiHostCapabilityService.getServiceId();
     }
 
     public ClusterJob create(
             MultiHostCapabilityService multiHostCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
-    ) throws ConsulLoginFailedException {
+    ) {
         multiHostCapabilityService.setStatus(CapabilityServiceStatus.INSTALL);
-        this.multiHostCapabilitiesConsulClient.addMultiHostCapabilityService(
-                
-                multiHostCapabilityService
-        );
-
-        multiHostCapabilitiesConsulClient.addReadRuleForCapabilityServiceToResourcePolicy(
-                
-                multiHostCapabilityService
+        this.multiHostCapabilityServicePersistence.save(
+                multiHostCapabilityService,
+                clusterCreateRequest.getFullPathOwnerGroupId()
         );
 
         // initialize vault kv engine and add access for user
-        var capabilityServiceId = multiHostCapabilityService.getId().toString();
+        var capabilityServiceId = multiHostCapabilityService.getServiceId().toString();
         this.vaultAdminClient.kv("resources").addSecretsToKvEngine(
                 capabilityServiceId,
                 new HashMap<>()
@@ -216,7 +207,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
     }
 
     private void provideKubeConfFromSecretOutput(MultiHostCapabilityService multiHostCapabilityService) {
-        var kvPath = multiHostCapabilityService.getId();
+        var kvPath = multiHostCapabilityService.getServiceId().toString();
         var parameterName = multiHostCapabilityService.getCapability().getActions().get(ActionType.INSTALL)
                 .getConfigParameters().stream()
                 .filter(p -> p.getValueType() == ActionConfigParameterValueType.KUBE_CONF)
@@ -246,7 +237,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
                                                  ClusterCreateRequest clusterCreateRequest) {
         // Update capability status
         multiHostCapabilityService.setStatus(CapabilityServiceStatus.READY);
-        this.multiHostCapabilitiesConsulClient.updateMultiHostCapabilityService(multiHostCapabilityService);
+        this.multiHostCapabilityServicePersistence.update(multiHostCapabilityService);
         // If a cluster is managed, read config parameters from request and write to Vault
         if (multiHostCapabilityService.getManaged()) {
             this.readConfigParametersFromRequestAndWriteToVault(clusterCreateRequest, multiHostCapabilityService);
@@ -254,12 +245,11 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         // Reread config from Vault
         Map<String, String> secretsOfClusterFromVault = new HashMap<>();
         try {
-            secretsOfClusterFromVault = this.vaultAdminClient.kv("resources").getSecretsOfPathOrThrow(multiHostCapabilityService.getId().toString()).getData();
+            secretsOfClusterFromVault = this.vaultAdminClient.kv("resources").getSecretsOfPathOrThrow(multiHostCapabilityService.getServiceId().toString()).getData();
         } catch (VaultKvSecretsNotFoundException e) {
-            LOG.debug("Vault has no secrets for MultiHostCapabilityService '" + multiHostCapabilityService.getId() + "'. Proceeding ...");
+            LOG.debug("Vault has no secrets for MultiHostCapabilityService '" + multiHostCapabilityService.getServiceId() + "'. Proceeding ...");
         }
 
-        // Prepare meta for consul
         var serviceMetaData = multiHostCapabilityService.getMeta();
         Set<Map.Entry<String, String>> configParametersFromClusterRequest = clusterCreateRequest.getConfigParameterValues().entrySet();
         List<ActionConfigParameter> configParametersFromCapabilityDefinition = multiHostCapabilityService.getCapability().getActions().get(ActionType.INSTALL).getConfigParameters();
@@ -281,9 +271,6 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
                         // can only process provided kubeConfig
                         if (rawYaml.length() > 0) {
                             KubernetesKubeConfig kubernetesKubeConfig = KubernetesKubeConfig.loadKubeConfig(new StringReader(rawYaml));
-                            // ToDo: Kubernetes - clarify handling of secrets which are not KUBE_CONF
-                            //  serviceMetaData.put("cluster_namespace", clusterCreateRequest.getConfigParameterValues().containsKey("namespace") ? clusterCreateRequest.getConfigParameterValues().get("namespace") : "undefined");
-                            //  serviceMetaData.put("cluster_address", kubernetesKubeConfig.getServer());
                             serviceMetaData.put("cluster_name", (String) kubernetesKubeConfig.getCurrentCluster().get("name"));
                             serviceMetaData.put("cluster_user", (String) kubernetesKubeConfig.getCurrentUser().get("name"));
                         }
@@ -291,41 +278,10 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
                 }
             }
         }
-        multiHostCapabilityService.setMeta(serviceMetaData);
 
-        // Create Consul node and service representing cluster
-        String dummyAddress = multiHostCapabilityService.getCapability().getName().toLowerCase() + "-cluster"; // ToDo: if changed from x+"-cluster" then check for other occurrences -> e.g. in ResourcesManager
-        var clusterService = CatalogRegistration.Service.builder(multiHostCapabilityService.getServiceName())
-                .id(multiHostCapabilityService.getId())
-                .address(dummyAddress)
-                .tags(multiHostCapabilityService.getTags())
-                .meta(serviceMetaData)
-                .build();
-        var consulNodeName = multiHostCapabilityService.getServiceName();
-        Map<String, String> nodeMetaData = new HashMap<String, String>();
-        nodeMetaData.put("resource_id", multiHostCapabilityService.getId().toString());
-        nodeMetaData.put("resource_managed", String.valueOf(multiHostCapabilityService.getManaged()));
-        nodeMetaData.put("resource_type", "cluster"); // ToDo: change to generic ResourceType when introduced & then check for other occurrences -> e.g. in ResourcesManager
-        nodeMetaData.putAll(serviceMetaData);
-        var catalogRegistration = CatalogRegistration.builder()
-                .nodeName(consulNodeName)
-                .id(multiHostCapabilityService.getId().toString())
-                .address(dummyAddress)
-                .nodeMeta(nodeMetaData)
-                .service(clusterService)
-                .build();
-        this.consulAdminClient.nodes().registerEntity(catalogRegistration);
-        // Create policy for resource
-        var resourcePolicyName = ResourcesConsulClient.getResourcePolicyName(multiHostCapabilityService.getServiceId());
-        var resourcePolicyRule =  "node \"" + multiHostCapabilityService.getId() + "\" { policy = \"read\" }";
-        var resourcePolicy = Policy.builder(resourcePolicyName)
-                .description("Access policy for resource '" + multiHostCapabilityService.getId() + "'")
-                .rules(resourcePolicyRule)
-                .build();
-        var createdPolicy = this.consulAdminClient.acl().createPolicy(resourcePolicy);
-        // Assign resource policy to owner group role
-        var roleName = clusterCreateRequest.getFullPathOwnerGroupId();
-        this.consulAdminClient.acl().addPolicyToRole(roleName, createdPolicy.getId());
+        // Cluster persistence + owner access control are handled by
+        // MultiHostCapabilityServicePersistence.save(...) (DB); no Consul node/service
+        // registration is created for the cluster anymore.
         // Send notification
         this.notificationMessageSender.sendMessage(new NotificationEventMessage(
                 userUuid,
@@ -345,10 +301,6 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             // check if parameter in request is in capability definition
             Optional<ActionConfigParameter> configParameterOptional = configParametersFromCapabilityDefinition.stream().filter(p -> p.getName().equals(configParameterValueEntry.getKey())).findFirst();
             if (configParameterOptional.isPresent()) {
-                // ToDo: Kubernetes - config parameter durchgehen
-                // if secret = false => consul + policy
-                // if secret = true => vault + policy
-
                 // check for RequiredType (if always -> add always to vault; if skip -> only add if action is skipped)
                 ActionConfigParameterRequiredType actionConfigParameterRequiredType = configParameterOptional.get().getRequiredType();
                 if (actionConfigParameterRequiredType.equals(ActionConfigParameterRequiredType.ALWAYS)) {
@@ -367,11 +319,10 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
         // add cluster config parameters to vault, if present
         if (configParametersForVault.size() > 0) {
-
             // addSecretsToKvEngine writes a new version of the secret and replaces all keys: merge with the existing
             // secret, which already holds e.g. the kubeconfig written through the secret channel of the job
             var resourcesKv = this.vaultAdminClient.kv("resources");
-            var kvPath = multiHostCapabilityService.getId().toString();
+            var kvPath = multiHostCapabilityService.getServiceId().toString();
             var mergedSecrets = new HashMap<String, String>();
             resourcesKv.getSecretsOfPath(kvPath).ifPresent(existing -> mergedSecrets.putAll(existing.getData()));
             mergedSecrets.putAll(configParametersForVault);

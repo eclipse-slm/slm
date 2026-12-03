@@ -4,8 +4,7 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.consul.client.ConsulClient;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.vault.client.VaultClient;
@@ -13,8 +12,8 @@ import org.eclipse.slm.common.vault.client.VaultClientFactory;
 import org.eclipse.slm.common.vault.client.VaultClientKv;
 import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilitiesConsulClient;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
@@ -34,11 +33,10 @@ class ClusterFunctionsFixture {
 
     final NotificationMessageSender notificationMessageSender = mock(NotificationMessageSender.class);
     final MultiTenantKeycloakRegistration keycloakRegistration = mock(MultiTenantKeycloakRegistration.class);
+    final MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence = mock(MultiHostCapabilityServicePersistence.class);
+    final ResourceJpaRepository resourceJpaRepository = mock(ResourceJpaRepository.class);
+    final AccessControlService accessControlService = mock(AccessControlService.class);
     final KeycloakAdminClient keycloakAdminClient = mock(KeycloakAdminClient.class);
-    final ConsulClientFactory consulClientFactory = mock(ConsulClientFactory.class);
-    final ConsulClient consulAdminClient = mock(ConsulClient.class, RETURNS_DEEP_STUBS);
-    final CapabilitiesConsulClient capabilitiesConsulClient = mock(CapabilitiesConsulClient.class);
-    final MultiHostCapabilitiesConsulClient multiHostConsulClient = mock(MultiHostCapabilitiesConsulClient.class);
     final VaultClientFactory vaultClientFactory = mock(VaultClientFactory.class);
     final VaultClient vaultAdminClient = mock(VaultClient.class, RETURNS_DEEP_STUBS);
     final VaultClientKv resourcesKv = mock(VaultClientKv.class);
@@ -49,7 +47,6 @@ class ClusterFunctionsFixture {
     final UUID ansibleJobId = UUID.randomUUID();
 
     ClusterFunctionsFixture() {
-        when(consulClientFactory.createAdminClient()).thenReturn(consulAdminClient);
         when(vaultClientFactory.createAdminClient()).thenReturn(vaultAdminClient);
         when(vaultAdminClient.kv("resources")).thenReturn(resourcesKv);
         when(vaultAdminClient.auth().getJwtAuthMethod().getAccessor()).thenReturn("");
@@ -58,18 +55,21 @@ class ClusterFunctionsFixture {
     }
 
     ClusterCreateFunctions createFunctions() {
-        return new ClusterCreateFunctions(notificationMessageSender, keycloakRegistration, consulClientFactory,
-                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry, keycloakAdminClient);
+        return new ClusterCreateFunctions(notificationMessageSender, keycloakRegistration,
+                multiHostCapabilityServicePersistence, resourceJpaRepository, accessControlService, vaultClientFactory,
+                remoteAccessManager, registry, keycloakAdminClient);
     }
 
     ClusterScaleFunctions scaleFunctions() {
-        return new ClusterScaleFunctions(notificationMessageSender, keycloakRegistration, consulClientFactory,
-                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry);
+        return new ClusterScaleFunctions(notificationMessageSender, keycloakRegistration,
+                multiHostCapabilityServicePersistence, resourceJpaRepository, accessControlService, vaultClientFactory,
+                remoteAccessManager, registry);
     }
 
     ClusterDeleteFunctions deleteFunctions() {
-        return new ClusterDeleteFunctions(notificationMessageSender, keycloakRegistration, consulClientFactory,
-                capabilitiesConsulClient, multiHostConsulClient, vaultClientFactory, remoteAccessManager, registry, keycloakAdminClient);
+        return new ClusterDeleteFunctions(notificationMessageSender, keycloakRegistration,
+                multiHostCapabilityServicePersistence, resourceJpaRepository, accessControlService, vaultClientFactory,
+                remoteAccessManager, registry, keycloakAdminClient);
     }
 
     record Submitted(String token, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets, String serviceName,

@@ -1,8 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
 
-import org.eclipse.slm.common.consul.model.catalog.Service;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.Cluster;
@@ -39,38 +37,38 @@ public class ClusterHandler {
         return this.clusterGetFunctions.getClusters();
     }
 
-    public List<Service> getClusterMembers(String clusterName) {
-        return this.clusterGetFunctions.getClusterMembers(clusterName);
+    public List<UUID> getClusterMembers(UUID clusterServiceId) {
+        return this.clusterGetFunctions.getClusterMembers(clusterServiceId);
     }
 
     public ClusterJob create(
             MultiHostCapabilityService multiHostCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
-    ) throws ConsulLoginFailedException {
+    ) {
         return this.clusterCreateFunctions.create(multiHostCapabilityService, jwtAuthenticationToken, clusterCreateRequest);
     }
 
     public void delete(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid
-    ) throws ConsulLoginFailedException {
-        this.clusterDeleteFunctions.delete(jwtAuthenticationToken, consulServiceUuid);
+            UUID clusterServiceId
+    ) {
+        this.clusterDeleteFunctions.delete(jwtAuthenticationToken, clusterServiceId);
     }
 
     public UUID scaleUp(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid,
+            UUID clusterServiceId,
             UUID resourceId
-    ) throws ConsulLoginFailedException, ResourceNotFoundException {
-        return this.clusterScaleFunctions.scaleUp(jwtAuthenticationToken, consulServiceUuid, resourceId);
+    ) throws ResourceNotFoundException {
+        return this.clusterScaleFunctions.scaleUp(jwtAuthenticationToken, clusterServiceId, resourceId);
     }
 
     public UUID scaleDown(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid,
+            UUID clusterServiceId,
             UUID resourceId
-    ) throws ConsulLoginFailedException, ResourceNotFoundException {
-        return this.clusterScaleFunctions.scaleDown(jwtAuthenticationToken, consulServiceUuid, resourceId);
+    ) throws ResourceNotFoundException {
+        return this.clusterScaleFunctions.scaleDown(jwtAuthenticationToken, clusterServiceId, resourceId);
     }
 }

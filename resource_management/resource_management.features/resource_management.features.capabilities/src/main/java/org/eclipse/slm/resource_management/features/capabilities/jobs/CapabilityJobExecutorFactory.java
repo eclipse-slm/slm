@@ -2,7 +2,7 @@ package org.eclipse.slm.resource_management.features.capabilities.jobs;
 
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -12,7 +12,7 @@ public class CapabilityJobExecutorFactory {
 
     private final AnsibleJobSubmitter ansibleJobSubmitter;
 
-    private final SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
+    private final SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
 
     private final int jobTimeoutInMinutes;
 
@@ -20,19 +20,19 @@ public class CapabilityJobExecutorFactory {
 
     /** Without certificate issuing: actions with {@code issueResourceCertificate} fail. */
     public CapabilityJobExecutorFactory(AnsibleJobSubmitter ansibleJobSubmitter,
-                                        SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                                        SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
                                         int jobTimeoutInMinutes) {
-        this(ansibleJobSubmitter, singleHostCapabilitiesConsulClient, jobTimeoutInMinutes, null);
+        this(ansibleJobSubmitter, singleHostCapabilityServicePersistence, jobTimeoutInMinutes, null);
     }
 
     @Autowired
     public CapabilityJobExecutorFactory(AnsibleJobSubmitter ansibleJobSubmitter,
-                                        SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                                        SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
                                         @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
                                         ResourceCertificateIssuer resourceCertificateIssuer) {
         this.resourceCertificateIssuer = resourceCertificateIssuer;
         this.ansibleJobSubmitter = ansibleJobSubmitter;
-        this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
+        this.singleHostCapabilityServicePersistence = singleHostCapabilityServicePersistence;
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
     }
 
@@ -40,7 +40,7 @@ public class CapabilityJobExecutorFactory {
                                         CapabilityJobExecutorListener capabilityJobExecutorListener) {
         var capabilityJobExecutor = new CapabilityJobExecutor(
                 this.ansibleJobSubmitter,
-                this.singleHostCapabilitiesConsulClient,
+                this.singleHostCapabilityServicePersistence,
                 capabilityJob,
                 capabilityService,
                 this.jobTimeoutInMinutes,

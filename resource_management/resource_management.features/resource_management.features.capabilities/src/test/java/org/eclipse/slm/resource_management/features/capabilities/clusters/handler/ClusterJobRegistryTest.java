@@ -90,7 +90,7 @@ class ClusterJobRegistryTest {
 
     private ClusterJob submitCreateJob() {
         var job = createJob();
-        registry.submit(job, ClusterTestData.USER_TOKEN, installAction, null, new HashMap<>(Map.of("resource_id", service.getId())), null);
+        registry.submit(job, ClusterTestData.USER_TOKEN, installAction, null, new HashMap<>(Map.of("resource_id", service.getServiceId().toString())), null);
         return job;
     }
 
@@ -107,13 +107,13 @@ class ClusterJobRegistryTest {
                 secretVars.capture(), correlation.capture(), eq(null));
         assertThat(action.getValue().playbook()).isEqualTo("install.yml");
         assertThat(action.getValue().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
-        assertThat(vars.getValue()).containsEntry("resource_id", service.getId())
+        assertThat(vars.getValue()).containsEntry("resource_id", service.getServiceId().toString())
                 .containsEntry("supported_connection_types", List.of("ssh", "winssh"));
         assertThat(secretVars.getValue()).isEmpty();
-        assertThat(correlation.getValue()).isEqualTo(new JobCorrelation("CLUSTER_CREATE", service.getId()));
+        assertThat(correlation.getValue()).isEqualTo(new JobCorrelation("CLUSTER_CREATE", service.getServiceId().toString()));
         assertThat(job.getAnsibleJobId()).isEqualTo(ansibleJobId);
         assertThat(job.getSubmittedAt()).isNotNull();
-        assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).containsSame(job);
+        assertThat(registry.find("CLUSTER_CREATE:" + service.getServiceId().toString())).containsSame(job);
     }
 
     @Test
@@ -126,7 +126,7 @@ class ClusterJobRegistryTest {
                     assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
                     assertThat(e.getCause()).isNull();
                 });
-        assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).isEmpty();
+        assertThat(registry.find("CLUSTER_CREATE:" + service.getServiceId().toString())).isEmpty();
     }
 
     @Test
@@ -148,7 +148,7 @@ class ClusterJobRegistryTest {
 
         verify(submitter, times(1)).submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any());
         assertThat(job.getAnsibleJobId()).isNull();
-        assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).containsSame(job);
+        assertThat(registry.find("CLUSTER_CREATE:" + service.getServiceId().toString())).containsSame(job);
     }
 
     @Test
@@ -168,7 +168,7 @@ class ClusterJobRegistryTest {
 
         assertThat(registry.claim(event)).containsSame(job);
         assertThat(registry.claim(event)).isEmpty();
-        assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).isEmpty();
+        assertThat(registry.find("CLUSTER_CREATE:" + service.getServiceId().toString())).isEmpty();
     }
 
     @Test
@@ -177,7 +177,7 @@ class ClusterJobRegistryTest {
         var event = ClusterTestData.event(UUID.randomUUID(), AnsibleJobStatus.SUCCESSFUL, "CLUSTER_CREATE", service, null);
 
         assertThat(registry.claim(event)).isEmpty();
-        assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).containsSame(job);
+        assertThat(registry.find("CLUSTER_CREATE:" + service.getServiceId().toString())).containsSame(job);
     }
 
     @Test
@@ -196,7 +196,7 @@ class ClusterJobRegistryTest {
         var otherType = ClusterTestData.event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "CLUSTER_DELETE", service, null);
 
         assertThat(registry.claim(otherType)).isEmpty();
-        assertThat(registry.find("CLUSTER_CREATE:" + service.getId())).isPresent();
+        assertThat(registry.find("CLUSTER_CREATE:" + service.getServiceId().toString())).isPresent();
     }
 
     @Test

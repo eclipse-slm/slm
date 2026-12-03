@@ -1,13 +1,13 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.common.consul.client.*;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.vault.client.VaultClient;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
 import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilitiesConsulClient;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
 
 abstract class AbstractClusterFunctions {
 
@@ -15,27 +15,27 @@ abstract class AbstractClusterFunctions {
 
     protected final MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
 
-    protected final ConsulClient consulAdminClient;
-
-    protected final CapabilitiesConsulClient capabilitiesConsulClient;
-
     protected final VaultClient vaultAdminClient;
 
     protected final RemoteAccessManager remoteAccessManager;
 
-    protected MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient;
+    protected final MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
+
+    protected final ResourceJpaRepository resourceJpaRepository;
+
+    protected final AccessControlService accessControlService;
 
     public AbstractClusterFunctions(NotificationMessageSender notificationMessageSender,
                                     MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
-                                    ConsulClientFactory consulClientFactory,
-                                    CapabilitiesConsulClient capabilitiesConsulClient,
-                                    MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
+                                    MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
+                                    ResourceJpaRepository resourceJpaRepository,
+                                    AccessControlService accessControlService,
                                     VaultClientFactory vaultClientFactory, RemoteAccessManager remoteAccessManager) {
         this.notificationMessageSender = notificationMessageSender;
         this.multiTenantKeycloakRegistration = multiTenantKeycloakRegistration;
-        this.consulAdminClient = consulClientFactory.createAdminClient();
-        this.capabilitiesConsulClient = capabilitiesConsulClient;
-        this.multiHostCapabilitiesConsulClient = multiHostCapabilitiesConsulClient;
+        this.multiHostCapabilityServicePersistence = multiHostCapabilityServicePersistence;
+        this.resourceJpaRepository = resourceJpaRepository;
+        this.accessControlService = accessControlService;
         this.vaultAdminClient = vaultClientFactory.createAdminClient();
         this.remoteAccessManager = remoteAccessManager;
     }

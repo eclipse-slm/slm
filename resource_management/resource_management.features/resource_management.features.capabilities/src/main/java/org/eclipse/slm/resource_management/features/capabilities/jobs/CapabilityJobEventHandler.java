@@ -4,7 +4,8 @@ import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,8 @@ import java.util.UUID;
  * guarded again by the {@link CapabilityJobExecutorListener} (reload, expected state).
  *
  * <p>On a successful install the {@code artifactData} of the playbook ({@code set_stats}) is applied first:
- * {@code service_meta} is merged into the Consul service meta. Values containing the mask {@value #MASK} are rejected
+ * {@code service_meta} is merged into the capability service's custom meta in the DB. Values containing the mask
+ * {@value #MASK} are rejected
  * (the ansible_service replaced a secret). {@code service_secrets} is not supported (secrets never travel through
  * {@code artifactData}) and ignored; other keys are ignored as well. If {@code service_meta} contains
  * {@value PrometheusTargetRegistrar#PORT_META_KEY}, the Prometheus target of the resource is registered afterwards; on
@@ -47,18 +49,18 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
 
     private final CapabilityJobExecutorListener capabilityJobExecutorListener;
 
-    private final SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
+    private final SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
 
     private final PrometheusTargetRegistrar prometheusTargetRegistrar;
 
     public CapabilityJobEventHandler(CapabilityJobJpaRepository capabilityJobJpaRepository,
                                      CapabilityJobExecutorListener capabilityJobExecutorListener,
-                                     SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                                     SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
                                      PrometheusTargetRegistrar prometheusTargetRegistrar) {
         this.prometheusTargetRegistrar = prometheusTargetRegistrar;
         this.capabilityJobJpaRepository = capabilityJobJpaRepository;
         this.capabilityJobExecutorListener = capabilityJobExecutorListener;
-        this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
+        this.singleHostCapabilityServicePersistence = singleHostCapabilityServicePersistence;
     }
 
     @Override
@@ -128,11 +130,13 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
                             + entry.getKey() + "' contains a masked secret");
                 }
             }
-            capabilityService = this.singleHostCapabilitiesConsulClient.getCapabilityServiceOfResourceByCapabilityId(
+            capabilityService = this.singleHostCapabilityServicePersistence.getCapabilityServiceOfResourceByCapabilityId(
                     capabilityJob.getCapabilityId(), capabilityJob.getResourceId());
-            if (!serviceMeta.isEmpty()) {
-                this.singleHostCapabilitiesConsulClient.mergeCapabilityServiceMeta(
-                        capabilityJob.getResourceId(), capabilityJob.getCapabilityId(), serviceMeta);
+            if (!serviceMeta.isEmpty() && capabilityService instanceof SingleHostCapabilityService singleHostCapabilityService) {
+                var mergedMeta = new HashMap<>(singleHostCapabilityService.getCustomMeta());
+                mergedMeta.putAll(serviceMeta);
+                singleHostCapabilityService.setCustomMeta(mergedMeta);
+                this.singleHostCapabilityServicePersistence.updateCapabilityService(singleHostCapabilityService);
             }
         } catch (InvalidArtifactDataException e) {
             this.capabilityJobExecutorListener.onError(capabilityJob, capabilityService,

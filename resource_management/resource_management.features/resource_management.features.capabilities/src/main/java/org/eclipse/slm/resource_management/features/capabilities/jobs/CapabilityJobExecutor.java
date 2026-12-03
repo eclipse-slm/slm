@@ -6,9 +6,10 @@ import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
+import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.lang.NonNull;
@@ -41,7 +42,7 @@ public class CapabilityJobExecutor {
 
     private final AnsibleJobSubmitter ansibleJobSubmitter;
 
-    private final SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
+    private final SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
 
     private final List<CapabilityJobExecutorListener> capabilityJobExecutorListeners = new ArrayList<>();
 
@@ -54,14 +55,14 @@ public class CapabilityJobExecutor {
     private final ResourceCertificateIssuer resourceCertificateIssuer;
 
     public CapabilityJobExecutor(AnsibleJobSubmitter ansibleJobSubmitter,
-                                 SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient,
+                                 SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
                                  @NonNull CapabilityJob capabilityJob,
                                  @NonNull CapabilityService capabilityService,
                                  int jobTimeoutInMinutes,
                                  ResourceCertificateIssuer resourceCertificateIssuer) {
         this.resourceCertificateIssuer = resourceCertificateIssuer;
         this.ansibleJobSubmitter = ansibleJobSubmitter;
-        this.singleHostCapabilitiesConsulClient = singleHostCapabilitiesConsulClient;
+        this.singleHostCapabilityServicePersistence = singleHostCapabilityServicePersistence;
         this.capabilityJob = capabilityJob;
         this.capabilityService = capabilityService;
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
@@ -80,7 +81,7 @@ public class CapabilityJobExecutor {
     public void installCapabilityOnResource(JwtAuthenticationToken jwtAuthenticationToken) {
         var action = this.ansibleAction(ActionType.INSTALL);
         var userToken = this.userToken(jwtAuthenticationToken);
-        this.submit(ActionType.INSTALL, action, userToken);
+        this.submit(ActionType.INSTALL, action, userToken, jwtAuthenticationToken);
     }
 
     /**
@@ -102,12 +103,15 @@ public class CapabilityJobExecutor {
         var userToken = this.userToken(jwtAuthenticationToken);
 
         this.capabilityService.setStatus(CapabilityServiceStatus.UNINSTALL);
-        this.singleHostCapabilitiesConsulClient.updateCapabilityService(resourceId, this.capabilityService);
+        if (this.capabilityService instanceof SingleHostCapabilityService singleHostCapabilityService) {
+            this.singleHostCapabilityServicePersistence.updateCapabilityService(singleHostCapabilityService);
+        }
 
-        this.submit(ActionType.UNINSTALL, action, userToken);
+        this.submit(ActionType.UNINSTALL, action, userToken, jwtAuthenticationToken);
     }
 
-    private void submit(ActionType actionType, AnsibleAction action, String userToken) {
+    private void submit(ActionType actionType, AnsibleAction action, String userToken,
+                        JwtAuthenticationToken jwtAuthenticationToken) {
         var actionDto = action.toDto(this.jobTimeoutInMinutes);
         var correlationType = actionType == ActionType.UNINSTALL ? CORRELATION_TYPE_UNINSTALL : CORRELATION_TYPE_INSTALL;
         var correlation = new JobCorrelation(correlationType, this.capabilityJob.getId().toString());
@@ -123,7 +127,7 @@ public class CapabilityJobExecutor {
                 if (this.resourceCertificateIssuer == null) {
                     throw new IllegalStateException("No certificate issuer available");
                 }
-                secretVars = this.resourceCertificateIssuer.issueSecretVars(this.capabilityJob.getResourceId(), userToken);
+                secretVars = this.resourceCertificateIssuer.issueSecretVars(this.capabilityJob.getResourceId(), jwtAuthenticationToken);
             } catch (RuntimeException ex) {
                 // only the class name: the exception may carry Vault response data
                 LOG.warn("Capability job [id='{}']: certificate for resource [id='{}'] could not be issued: {}",
@@ -138,7 +142,7 @@ public class CapabilityJobExecutor {
         }
 
         try {
-            // Capability secrets are not sent: the ansible_service reads the service meta from Consul and the capability secrets
+            // Capability secrets are not sent: the ansible_service reads the service meta and the capability secrets
             // from Vault itself (written in CapabilityJobServiceImpl.initCapabilityJob).
             var ansibleJob = this.ansibleJobSubmitter.submit(userToken, actionDto, this.capabilityJob.getResourceId(),
                     this.capabilityService.getServiceName(), vars, secretVars, correlation);

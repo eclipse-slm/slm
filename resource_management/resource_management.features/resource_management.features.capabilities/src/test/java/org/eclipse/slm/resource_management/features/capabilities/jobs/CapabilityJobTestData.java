@@ -43,7 +43,7 @@ final class CapabilityJobTestData {
         return capability;
     }
 
-    static CapabilityService capabilityService(DeploymentCapability capability, UUID resourceId, boolean managed) {
+    static SingleHostCapabilityService capabilityService(DeploymentCapability capability, UUID resourceId, boolean managed) {
         return new SingleHostCapabilityService(resourceId, UUID.randomUUID(), capability, CapabilityServiceStatus.INSTALL,
                 managed, new HashMap<>());
     }

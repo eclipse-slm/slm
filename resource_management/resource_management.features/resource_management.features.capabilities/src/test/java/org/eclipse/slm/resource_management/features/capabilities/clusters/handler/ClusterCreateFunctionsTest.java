@@ -1,7 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
-import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
 import org.eclipse.slm.common.vault.client.exceptions.VaultKvSecretsNotFoundException;
 import org.eclipse.slm.common.vault.model.kv.KvSecrets;
 import org.eclipse.slm.common.vault.model.kv.KvSecretsMetadata;
@@ -77,21 +76,21 @@ class ClusterCreateFunctionsTest {
         assertThat(submitted.action().playbook()).isEqualTo("install.yml");
         assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
         assertThat(submitted.targets()).isEmpty();
-        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getId());
+        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getServiceId().toString());
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
-                Map.entry("resource_id", service.getId()),
+                Map.entry("resource_id", service.getServiceId().toString()),
                 Map.entry("service_name", service.getServiceName()),
                 Map.entry("supported_connection_types", List.of("ssh", "winssh")));
         assertThat(submitted.secretVars()).isEmpty();
         assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_CREATE");
-        assertThat(submitted.correlation().id()).isEqualTo(service.getId());
+        assertThat(submitted.correlation().id()).isEqualTo(service.getServiceId().toString());
         assertThat(clusterJob.getUserUuid()).isEqualTo(ClusterTestData.USER_UUID);
         assertThat(clusterJob.getAnsibleJobId()).isEqualTo(fixture.ansibleJobId);
-        assertThat(fixture.registry.find("CLUSTER_CREATE:" + service.getId())).containsSame(clusterJob);
-        // Consul entry stays INSTALL until the job event arrives
+        assertThat(fixture.registry.find("CLUSTER_CREATE:" + service.getServiceId())).containsSame(clusterJob);
+        // DB entry stays INSTALL until the job event arrives
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.INSTALL);
-        verify(fixture.multiHostConsulClient).addMultiHostCapabilityService(service);
+        verify(fixture.multiHostCapabilityServicePersistence).save(service, "/owner-group");
         verify(fixture.notificationMessageSender, never()).sendMessage(any());
     }
 
@@ -100,9 +99,8 @@ class ClusterCreateFunctionsTest {
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
 
         verifyNoInteractions(fixture.submitter);
-        assertThat(fixture.registry.find("CLUSTER_CREATE:" + service.getId())).isEmpty();
+        assertThat(fixture.registry.find("CLUSTER_CREATE:" + service.getServiceId())).isEmpty();
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
-        verify(fixture.consulAdminClient.nodes()).registerEntity(any());
         verify(fixture.notificationMessageSender).sendMessage(any(NotificationEventMessage.class));
     }
 
@@ -111,7 +109,7 @@ class ClusterCreateFunctionsTest {
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
 
         verify(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(
-                ClusterTestData.USER_UUID, "resource_" + service.getId());
+                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
     }
 
     @Test
@@ -119,7 +117,7 @@ class ClusterCreateFunctionsTest {
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
 
         verify(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(
-                ClusterTestData.USER_UUID, "resource_" + service.getId());
+                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
     }
 
     @Test
@@ -132,17 +130,15 @@ class ClusterCreateFunctionsTest {
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
 
         verify(fixture.keycloakAdminClient, times(2)).createRealmRoleAndAssignToUser(
-                ClusterTestData.USER_UUID, "resource_" + service.getId());
+                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
     }
 
     @Test
-    void completeInstallSetsReadyRegistersClusterAndNotifiesUser() {
+    void completeInstallSetsReadyAndNotifiesUser() {
         functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
 
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
-        verify(fixture.multiHostConsulClient).updateMultiHostCapabilityService(service);
-        verify(fixture.consulAdminClient.nodes()).registerEntity(any());
-        verify(fixture.consulAdminClient.acl()).addPolicyToRole(eq("/owner-group"), any());
+        verify(fixture.multiHostCapabilityServicePersistence).update(service);
         var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
         verify(fixture.notificationMessageSender).sendMessage(notification.capture());
         assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);
@@ -152,22 +148,17 @@ class ClusterCreateFunctionsTest {
     @Test
     void completeInstallCopiesTheSecretOutputToTheKubeConfParameterName() throws Exception {
         var inVault = Map.of("kube_conf", ClusterTestData.KUBE_CONF, "other", "kept");
-        when(fixture.resourcesKv.getSecretsOfPath(service.getId())).thenReturn(Optional.of(secrets(inVault)));
+        when(fixture.resourcesKv.getSecretsOfPath(service.getServiceId().toString())).thenReturn(Optional.of(secrets(inVault)));
         doReturn(secrets(Map.of(ClusterTestData.KUBE_CONF_PARAMETER, ClusterTestData.KUBE_CONF)))
-                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getId());
+                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getServiceId().toString());
 
         functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
 
-        var order = inOrder(fixture.resourcesKv, fixture.multiHostConsulClient);
-        order.verify(fixture.resourcesKv).addSecretsToKvEngine(service.getId(),
+        var order = inOrder(fixture.resourcesKv, fixture.multiHostCapabilityServicePersistence);
+        order.verify(fixture.resourcesKv).addSecretsToKvEngine(service.getServiceId().toString(),
                 Map.of("other", "kept", ClusterTestData.KUBE_CONF_PARAMETER, ClusterTestData.KUBE_CONF));
-        order.verify(fixture.multiHostConsulClient).updateMultiHostCapabilityService(service);
+        order.verify(fixture.multiHostCapabilityServicePersistence).update(service);
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
-        // the kubeconfig read back from Vault is evaluated as before
-        var registration = ArgumentCaptor.forClass(CatalogRegistration.class);
-        verify(fixture.consulAdminClient.nodes()).registerEntity(registration.capture());
-        assertThat(registration.getValue().getNodeMeta())
-                .containsEntry("cluster_name", "k3s-cluster").containsEntry("cluster_user", "k3s-admin");
     }
 
     @Test
@@ -175,7 +166,7 @@ class ClusterCreateFunctionsTest {
         var parameter = new ActionConfigParameter("kube_conf", "Kube config", "", ActionConfigParameterValueType.KUBE_CONF,
                 "", ActionConfigParameterRequiredType.SKIP, true);
         capability.getActions().get(ActionType.INSTALL).setConfigParameters(List.of(parameter));
-        when(fixture.resourcesKv.getSecretsOfPath(service.getId()))
+        when(fixture.resourcesKv.getSecretsOfPath(service.getServiceId().toString()))
                 .thenReturn(Optional.of(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF))));
 
         functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
@@ -190,16 +181,16 @@ class ClusterCreateFunctionsTest {
                 "", ActionConfigParameterRequiredType.ALWAYS, true);
         capability.getActions().get(ActionType.INSTALL).setConfigParameters(List.of(parameter));
         service.setManaged(true);
-        when(fixture.resourcesKv.getSecretsOfPath(service.getId()))
+        when(fixture.resourcesKv.getSecretsOfPath(service.getServiceId().toString()))
                 .thenReturn(Optional.of(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "old"))));
         doReturn(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "new")))
-                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getId());
+                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getServiceId().toString());
         var request = ClusterTestData.createRequest(capability, false);
         request.setConfigParameterValues(new HashMap<>(Map.of("api_token", "new")));
 
         functions.completeInstall(job(request));
 
-        verify(fixture.resourcesKv).addSecretsToKvEngine(service.getId(),
+        verify(fixture.resourcesKv).addSecretsToKvEngine(service.getServiceId().toString(),
                 Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "new"));
     }
 
@@ -228,6 +219,6 @@ class ClusterCreateFunctionsTest {
         // ordered by member type (capability order), then by id; every member is in the group of its member type
         assertThat(submitted.targets()).containsExactly(AnsibleJobTargetDTO.of(master, "master"),
                 AnsibleJobTargetDTO.of(worker1, "worker"), AnsibleJobTargetDTO.of(worker2, "worker"));
-        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getId());
+        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getServiceId().toString());
     }
 }

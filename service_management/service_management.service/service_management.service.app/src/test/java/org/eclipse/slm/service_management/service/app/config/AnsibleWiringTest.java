@@ -5,7 +5,6 @@ import org.eclipse.slm.ansible_service.service.client.AnsibleServiceClientFactor
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventDispatcher;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventListener;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
@@ -16,7 +15,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobSchedulingConfig;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_deployment.impl.undeployment.ServiceUndeploymentHandler;
 import org.eclipse.slm.service_management.features.service_deployment.impl.update.ServiceUpdateHandler;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
@@ -80,8 +79,6 @@ class AnsibleWiringTest {
     @MockBean
     LoadBalancerClient loadBalancerClient;
     @MockBean
-    ConsulClientFactory consulClientFactory;
-    @MockBean
     MinioClient minioClient;
     @MockBean
     KeycloakAdminClient keycloakAdminClient;
@@ -90,7 +87,7 @@ class AnsibleWiringTest {
     @MockBean
     ServiceOrderJpaRepository serviceOrderJpaRepository;
     @MockBean
-    ServiceInstancesConsulClient serviceInstancesConsulClient;
+    ServiceInstancePersistence serviceInstancePersistence;
     @MockBean
     ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     @MockBean

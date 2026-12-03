@@ -1,7 +1,5 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -10,13 +8,15 @@ import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.notification_service.model.NotificationCategory;
 import org.eclipse.slm.notification_service.model.NotificationEventType;
 import org.eclipse.slm.notification_service.model.NotificationSubCategory;
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.*;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -40,18 +40,18 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
     public ClusterScaleFunctions(
             NotificationMessageSender notificationMessageSender,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
-            ConsulClientFactory consulClientFactory,
-            CapabilitiesConsulClient capabilitiesConsulClient,
-            MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
+            MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
+            ResourceJpaRepository resourceJpaRepository,
+            AccessControlService accessControlService,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
             ClusterJobRegistry clusterJobRegistry) {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
-                consulClientFactory,
-                capabilitiesConsulClient,
-                multiHostCapabilitiesConsulClient,
+                multiHostCapabilityServicePersistence,
+                resourceJpaRepository,
+                accessControlService,
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
@@ -68,15 +68,15 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
     //TODO: Make one function for scaleUp/scaleDown because scaleUp/Down almost identical
     public UUID scaleUp(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid,
+            UUID clusterServiceId,
             UUID resourceId
-    ) throws ConsulLoginFailedException, ResourceNotFoundException {
-        Optional<MultiHostCapabilityService> serviceOptional = multiHostCapabilitiesConsulClient.getMultiHostCapabilityServiceOfUser(
-                consulServiceUuid
+    ) throws ResourceNotFoundException {
+        Optional<MultiHostCapabilityService> serviceOptional = multiHostCapabilityServicePersistence.getById(
+                clusterServiceId
         );
 
         if(serviceOptional.isEmpty()) {
-            LOG.warn("Cluster with id = \""+consulServiceUuid+"\" has no been found.");
+            LOG.warn("Cluster with id = \""+clusterServiceId+"\" has no been found.");
             return null;
         }
 
@@ -87,7 +87,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
                 .findFirst();
 
         if(clusterMemberTypeOptional.isEmpty()) {
-            LOG.warn("Cluster with id = \""+service.getId()+"\" has no cluster member types which are scalable.");
+            LOG.warn("Cluster with id = \""+service.getServiceId()+"\" has no cluster member types which are scalable.");
             return null;
         }
 
@@ -106,11 +106,11 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
      */
     public UUID scaleDown(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid,
+            UUID clusterServiceId,
             UUID resourceId
-    ) throws ConsulLoginFailedException, ResourceNotFoundException {
-        Optional<MultiHostCapabilityService> serviceOptional = multiHostCapabilitiesConsulClient.getMultiHostCapabilityServiceOfUser(
-                consulServiceUuid
+    ) throws ResourceNotFoundException {
+        Optional<MultiHostCapabilityService> serviceOptional = multiHostCapabilityServicePersistence.getById(
+                clusterServiceId
         );
 
         if(serviceOptional.isEmpty())
@@ -127,8 +127,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
     private ClusterJob submitScaleJob(JwtAuthenticationToken jwtAuthenticationToken, MultiHostCapabilityService service,
                                       UUID resourceId, String memberType, AnsibleAction action,
                                       ScaleOperation scaleOperation, String operationDescription) throws ResourceNotFoundException {
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, accessToken);
+        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, jwtAuthenticationToken);
         if (remoteAccessesOfResource.isEmpty()){
             LOG.error("Could not find RemoteAccessService for resource (id='" + resourceId + "') in order to "
                     + operationDescription + " cluster ('" + service.getServiceName() + "'). Aborting!");
@@ -143,21 +142,28 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
         clusterJob.setScaleOperation(scaleOperation);
         // The current cluster members and the resource to add / remove (group scale_target) are the hosts of the job
-        this.clusterJobRegistry.submit(clusterJob, accessToken, action,
+        this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), action,
                 ClusterTargets.ofScale(service, resourceId, memberType), vars, null);
 
         return clusterJob;
     }
 
-    /** Applies the scale operation to the cluster in Consul after its job succeeded and notifies the user. */
+    /** Applies the scale operation to the cluster in the DB after its job succeeded and notifies the user. */
     public void completeScale(ClusterJob clusterJob) {
         MultiHostCapabilityService multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
         ScaleOperation scaleOperation = clusterJob.getScaleOperation();
 
-        multiHostCapabilitiesConsulClient.scaleMultiHostCapabilityService(
-                scaleOperation,
-                multiHostCapabilityService.getServiceId()
-        );
+        Optional<MultiHostCapabilityService> serviceOptional =
+                this.multiHostCapabilityServicePersistence.getById(multiHostCapabilityService.getServiceId());
+        if (serviceOptional.isPresent()) {
+            MultiHostCapabilityService service = serviceOptional.get();
+            if (scaleOperation instanceof ScaleUpOperation scaleUpOperation) {
+                service.applyScaleUp(scaleUpOperation);
+            } else if (scaleOperation instanceof ScaleDownOperation && service.getMemberMapping() != null) {
+                service.getMemberMapping().remove(scaleOperation.getResourceId());
+            }
+            this.multiHostCapabilityServicePersistence.update(service);
+        }
 
         this.notificationMessageSender.sendMessage(new NotificationEventMessage(
                 clusterJob.getUserUuid(),

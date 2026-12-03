@@ -17,7 +17,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.servic
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
@@ -31,6 +31,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,7 +52,7 @@ class ServiceUpdateHandlerTest {
     private AnsibleJobSubmitter ansibleJobSubmitter;
     private ServiceJobRegistry serviceJobRegistry;
     private ServiceOrderJpaRepository serviceOrderJpaRepository;
-    private ServiceInstancesConsulClient serviceInstancesConsulClient;
+    private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     private ServiceUpdateHandler serviceUpdateHandler;
 
@@ -66,7 +68,7 @@ class ServiceUpdateHandlerTest {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
         serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
         serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
-        serviceInstancesConsulClient = mock(ServiceInstancesConsulClient.class);
+        serviceInstancePersistence = mock(ServiceInstancePersistence.class);
         serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
 
         var resourceManagementClientFactory = mock(ResourceManagementClientFactory.class);
@@ -99,7 +101,7 @@ class ServiceUpdateHandlerTest {
                 .thenReturn(job(ansibleJobId));
 
         serviceUpdateHandler = new ServiceUpdateHandler(serviceJobRegistry,
-                resourceManagementClientFactory, serviceOrderJpaRepository, serviceInstancesConsulClient,
+                resourceManagementClientFactory, serviceOrderJpaRepository, serviceInstancePersistence,
                 serviceInstanceEventMessageSender);
     }
 
@@ -138,16 +140,18 @@ class ServiceUpdateHandlerTest {
     }
 
     @Test
-    void successfulJobUpdatesVersionOfConsulService() throws Exception {
+    void successfulJobUpdatesVersionOfDbRepresentation() throws Exception {
         var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
-        when(serviceInstancesConsulClient.getServiceInstance(serviceInstance.getId())).thenReturn(serviceInstance);
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
+        when(serviceInstancePersistence.getOwnerGroups(serviceInstance.getId())).thenReturn(Set.of("/owner-group"));
 
         serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
                 ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
 
         assertThat(serviceInstance.getServiceOfferingVersionId()).isEqualTo(targetVersion.getId());
-        verify(serviceInstancesConsulClient).updateConsulServiceForServiceInstance(serviceInstance);
-        verify(serviceInstanceEventMessageSender).sendMessage(serviceInstance, ServiceInstanceEventType.UPDATED);
+        verify(serviceInstancePersistence).update(serviceInstance);
+        verify(serviceInstanceEventMessageSender).sendMessage(serviceInstance, ServiceInstanceEventType.UPDATED,
+                Set.of("/owner-group"));
         assertThat(updateJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.SUCCESSFULL);
         verify(serviceOrderJpaRepository).save(updateJobRun.getServiceOrder());
     }
@@ -161,6 +165,6 @@ class ServiceUpdateHandlerTest {
 
         assertThat(updateJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.FAILED);
         verify(serviceOrderJpaRepository).save(updateJobRun.getServiceOrder());
-        verify(serviceInstancesConsulClient, never()).updateConsulServiceForServiceInstance(any());
+        verify(serviceInstancePersistence, never()).update(any());
     }
 }

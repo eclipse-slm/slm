@@ -7,15 +7,17 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesManager;
 import org.eclipse.slm.resource_management.features.capabilities.jobs.messaging.CapabilityJobEventMessageSender;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesVaultClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,7 +74,7 @@ class CapabilityJobServiceImplJpaTest {
     private CapabilityJobJpaRepository repository;
 
     private AnsibleJobSubmitter submitter;
-    private SingleHostCapabilitiesConsulClient consulClient;
+    private SingleHostCapabilityServicePersistence persistence;
     private SingleHostCapabilitiesVaultClient vaultClient;
     private CapabilityJobServiceImpl service;
     private MutableClock clock;
@@ -80,7 +82,7 @@ class CapabilityJobServiceImplJpaTest {
 
     private DeploymentCapability capability;
     private UUID resourceId;
-    private CapabilityService capabilityService;
+    private SingleHostCapabilityService capabilityService;
     private UUID ansibleJobId;
 
     @BeforeEach
@@ -88,30 +90,30 @@ class CapabilityJobServiceImplJpaTest {
         racing = new RacingRepository(jpaRepository);
         repository = racing.proxy();
         submitter = mock(AnsibleJobSubmitter.class);
-        consulClient = mock(SingleHostCapabilitiesConsulClient.class);
+        persistence = mock(SingleHostCapabilityServicePersistence.class);
         vaultClient = mock(SingleHostCapabilitiesVaultClient.class);
         var capabilitiesManager = mock(CapabilitiesManager.class);
         clock = new MutableClock();
         var resourcesManager = mock(ResourcesManager.class);
 
         var interceptor = new CapabilityJobStateMachineInterceptor(repository, mock(CapabilityJobEventMessageSender.class));
-        var executorFactory = new CapabilityJobExecutorFactory(submitter, consulClient, JOB_TIMEOUT_MINUTES);
+        var executorFactory = new CapabilityJobExecutorFactory(submitter, persistence, JOB_TIMEOUT_MINUTES);
         service = new CapabilityJobServiceImpl(resourcesManager, capabilitiesManager, executorFactory, repository,
-                new CapabilityJobStateMachineFactory(interceptor), consulClient, vaultClient, JOB_TIMEOUT_MINUTES,
+                new CapabilityJobStateMachineFactory(interceptor), persistence, vaultClient, JOB_TIMEOUT_MINUTES,
                 STALE_GRACE_MINUTES, clock);
-        eventHandler = new CapabilityJobEventHandler(repository, service, consulClient, mock(PrometheusTargetRegistrar.class));
+        eventHandler = new CapabilityJobEventHandler(repository, service, persistence, mock(PrometheusTargetRegistrar.class));
 
         capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();
         capabilityService = CapabilityJobTestData.capabilityService(capability, resourceId, false);
         ansibleJobId = UUID.randomUUID();
 
-        when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), anyString()))
+        when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
                 .thenReturn(new BasicResource(resourceId, "host", "10.0.0.1"));
         when(capabilitiesManager.getCapabilityByIdOrThrow(capability.getId())).thenReturn(capability);
-        when(consulClient.addSingleHostCapabilityToNode(eq(capability), eq(resourceId), any(), anyBoolean(), anyMap(), any()))
+        when(persistence.addSingleHostCapability(eq(capability), eq(resourceId), any(), anyBoolean(), anyMap(), any()))
                 .thenReturn(capabilityService);
-        when(consulClient.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), resourceId)).thenReturn(capabilityService);
+        when(persistence.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), resourceId)).thenReturn(capabilityService);
         when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(
                 new AnsibleJobDTO(ansibleJobId, "user-1", AnsibleJobStatus.PENDING, null, null, null, null, null, null,
                         null, null, null, null, null, null, null, null));

@@ -13,6 +13,7 @@ import org.eclipse.slm.ansible_service.service.client.AnsibleServiceClientFactor
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventDispatcher;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventListener;
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
@@ -21,7 +22,7 @@ import org.eclipse.slm.common.vault.client.VaultClientFactory;
 import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterCreateFunctions;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterDeleteFunctions;
@@ -39,8 +40,8 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerJpaRepository;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerService;
 import org.junit.jupiter.api.AfterAll;
@@ -145,12 +146,14 @@ class AnsibleWiringTest {
     NotificationMessageSender notificationMessageSender;
     @MockBean
     MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
-    @MockBean
+    @MockBean(answer = Answers.RETURNS_DEEP_STUBS)
     ConsulClientFactory consulClientFactory;
     @MockBean
-    CapabilitiesConsulClient capabilitiesConsulClient;
+    MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
     @MockBean
-    MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient;
+    ResourceJpaRepository resourceJpaRepository;
+    @MockBean
+    AccessControlService accessControlService;
     @MockBean(answer = Answers.RETURNS_DEEP_STUBS)
     VaultClientFactory vaultClientFactory;
     @MockBean
@@ -160,7 +163,7 @@ class AnsibleWiringTest {
     @MockBean
     CapabilityJobExecutorListener capabilityJobExecutorListener;
     @MockBean
-    SingleHostCapabilitiesConsulClient singleHostCapabilitiesConsulClient;
+    SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
     @MockBean
     ProfilerJpaRepository profilerJpaRepository;
 
@@ -263,16 +266,16 @@ class AnsibleWiringTest {
         assertThat(body.at("/action/playbook").asText()).isEqualTo("uninstall.yml");
         assertThat(body.at("/action/timeoutMinutes").asInt()).isEqualTo(15);
         assertThat(body.at("/correlation/type").asText()).isEqualTo("CLUSTER_DELETE");
-        assertThat(body.at("/correlation/id").asText()).isEqualTo(cluster.getId());
+        assertThat(body.at("/correlation/id").asText()).isEqualTo(cluster.getServiceId().toString());
         assertThat(body.at("/vars/supported_connection_types").toString()).isEqualTo("[\"ssh\"]");
         assertThat(clusterJob.getAnsibleJobId()).isEqualTo(ANSIBLE_JOB_ID);
         assertThat(clusterJobRegistry.find(clusterJob.getKey())).containsSame(clusterJob);
 
         listener.onMessage(jobEvent(new AnsibleJobEventMessage(ANSIBLE_JOB_ID, AnsibleJobStatus.SUCCESSFUL,
-                new JobCorrelation("CLUSTER_DELETE", cluster.getId()), null, null, Map.of())));
+                new JobCorrelation("CLUSTER_DELETE", cluster.getServiceId().toString()), null, null, Map.of())));
 
         assertThat(clusterJobRegistry.find(clusterJob.getKey())).isEmpty();
-        verify(multiHostCapabilitiesConsulClient).removeMultiHostCapabilityService(cluster.getServiceId());
+        verify(multiHostCapabilityServicePersistence).delete(cluster.getServiceId());
         verify(notificationMessageSender).sendMessage(any());
     }
 

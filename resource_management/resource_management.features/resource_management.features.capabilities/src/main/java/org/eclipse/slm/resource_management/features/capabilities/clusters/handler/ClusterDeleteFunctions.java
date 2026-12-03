@@ -1,7 +1,5 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -11,13 +9,14 @@ import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.notification_service.model.NotificationCategory;
 import org.eclipse.slm.notification_service.model.NotificationEventType;
 import org.eclipse.slm.notification_service.model.NotificationSubCategory;
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -43,9 +42,9 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
     public ClusterDeleteFunctions(
             NotificationMessageSender notificationMessageSender,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
-            ConsulClientFactory consulClientFactory,
-            CapabilitiesConsulClient capabilitiesConsulClient,
-            MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
+            MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
+            ResourceJpaRepository resourceJpaRepository,
+            AccessControlService accessControlService,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
             ClusterJobRegistry clusterJobRegistry,
@@ -53,9 +52,9 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
-                consulClientFactory,
-                capabilitiesConsulClient,
-                multiHostCapabilitiesConsulClient,
+                multiHostCapabilityServicePersistence,
+                resourceJpaRepository,
+                accessControlService,
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
@@ -76,7 +75,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
                 (AnsibleAction) multiHostCapabilityService.getCapability().getActions().get(ActionType.UNINSTALL);
 
         Map<String, Object> vars = new HashMap<>();
-        vars.put("resource_id", multiHostCapabilityService.getId());
+        vars.put("resource_id", multiHostCapabilityService.getServiceId().toString());
         vars.put("service_name", multiHostCapabilityService.getServiceName());
 
         // The cluster members are the hosts of the job
@@ -87,22 +86,22 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
     }
 
     private void delete(JwtAuthenticationToken jwtAuthenticationToken, MultiHostCapabilityService multiHostCapabilityService
-    ) throws ConsulLoginFailedException {
+    ) {
         createClusterJob(
                 jwtAuthenticationToken,
                 multiHostCapabilityService
         );
 
         multiHostCapabilityService.setStatus(CapabilityServiceStatus.UNINSTALL);
-        multiHostCapabilitiesConsulClient.updateMultiHostCapabilityService(
+        multiHostCapabilityServicePersistence.update(
                 multiHostCapabilityService
         );
     }
 
-    public void delete(JwtAuthenticationToken jwtAuthenticationToken, UUID consulServiceUuid
-    ) throws ConsulLoginFailedException {
-        Optional<MultiHostCapabilityService> service = multiHostCapabilitiesConsulClient.getMultiHostCapabilityServiceOfUser(
-                consulServiceUuid
+    public void delete(JwtAuthenticationToken jwtAuthenticationToken, UUID clusterServiceId
+    ) {
+        Optional<MultiHostCapabilityService> service = multiHostCapabilityServicePersistence.getById(
+                clusterServiceId
         );
 
         if(service.isPresent()) {
@@ -111,13 +110,13 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
     }
 
     /**
-     * Removes the secrets, Vault policy / group and the Consul representation of the cluster after its UNINSTALL job
+     * Removes the secrets, Vault policy / group and the DB representation of the cluster after its UNINSTALL job
      * succeeded and notifies the user.
      */
     public void completeDelete(ClusterJob clusterJob) {
         var multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
 
-        String resourceId = multiHostCapabilityService.getId().toString();
+        String resourceId = multiHostCapabilityService.getServiceId().toString();
 
         // Delete secret from KV engine
         this.vaultAdminClient.kv("resources").deleteSecretFromKvEngine(resourceId);
@@ -133,14 +132,10 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         // remove Keycloak role (and with it its assignments)
         this.keycloakAdminClient.deleteRealmRole("resource_" + resourceId);
 
-        // Delete cluster representation in consul
-        try {
-            multiHostCapabilitiesConsulClient.removeMultiHostCapabilityService(
-                    multiHostCapabilityService.getServiceId()
-            );
-        } catch (ConsulLoginFailedException e) {
-            LOG.error("Failed to delete MultiHostCapabilityService [id = '"+multiHostCapabilityService.getId()+"'] due to login error");
-        }
+        // Delete cluster representation from DB (and its access policy)
+        multiHostCapabilityServicePersistence.delete(
+                multiHostCapabilityService.getServiceId()
+        );
 
         this.notificationMessageSender.sendMessage(new NotificationEventMessage(
                 clusterJob.getUserUuid(),

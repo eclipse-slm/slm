@@ -7,8 +7,6 @@ import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.consul.client.ConsulClient;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
@@ -23,7 +21,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.deploy
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesConsulClient;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.codesys.CodesysDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
@@ -39,6 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,7 +60,7 @@ public class ServiceDeploymentHandlerTest {
     private ServiceJobRegistry serviceJobRegistry;
     private KeycloakAdminClient keycloakAdminClient;
     private ServiceOrderJpaRepository serviceOrderJpaRepository;
-    private ServiceInstancesConsulClient serviceInstancesConsulClient;
+    private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     private ProvidersApiClient providersApiClient;
     private ServiceDeploymentHandler serviceDeploymentHandler;
@@ -79,11 +78,9 @@ public class ServiceDeploymentHandlerTest {
         keycloakAdminClient = mock(KeycloakAdminClient.class);
         minioClient = mock(MinioClient.class);
         serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
-        serviceInstancesConsulClient = mock(ServiceInstancesConsulClient.class);
+        serviceInstancePersistence = mock(ServiceInstancePersistence.class);
         serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
 
-        var consulClientFactory = mock(ConsulClientFactory.class);
-        when(consulClientFactory.createAdminClient()).thenReturn(mock(ConsulClient.class));
         var resourceManagementClientFactory = mock(ResourceManagementClientFactory.class);
         var resourceManagementClient = mock(ResourceManagementClient.class);
         providersApiClient = mock(ProvidersApiClient.class);
@@ -100,11 +97,10 @@ public class ServiceDeploymentHandlerTest {
 
         serviceDeploymentHandler = new ServiceDeploymentHandler(
                 serviceJobRegistry,
-                consulClientFactory,
                 keycloakAdminClient,
                 resourceManagementClientFactory,
                 serviceOrderJpaRepository,
-                serviceInstancesConsulClient,
+                serviceInstancePersistence,
                 serviceInstanceEventMessageSender,
                 minioClient);
     }
@@ -187,10 +183,10 @@ public class ServiceDeploymentHandlerTest {
                 event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceId));
 
         verify(keycloakAdminClient).createRealmRoleAndAssignToUser(USER_UUID, "service_" + serviceId);
-        verify(serviceInstancesConsulClient).registerConsulServiceForServiceInstance(
+        verify(serviceInstancePersistence).create(
                 deploymentJobRun.getServiceInstance(), "/users/" + USER_UUID);
         verify(serviceInstanceEventMessageSender).sendMessage(deploymentJobRun.getServiceInstance(),
-                ServiceInstanceEventType.CREATED);
+                ServiceInstanceEventType.CREATED, Set.of("/users/" + USER_UUID));
         assertThat(deploymentJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.SUCCESSFULL);
         verify(serviceOrderJpaRepository).save(deploymentJobRun.getServiceOrder());
     }
@@ -261,7 +257,7 @@ public class ServiceDeploymentHandlerTest {
 
         assertThat(deploymentJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.FAILED);
         verify(serviceOrderJpaRepository).save(deploymentJobRun.getServiceOrder());
-        verifyNoInteractions(keycloakAdminClient, serviceInstancesConsulClient, serviceInstanceEventMessageSender);
+        verifyNoInteractions(keycloakAdminClient, serviceInstancePersistence, serviceInstanceEventMessageSender);
     }
 
     @Test

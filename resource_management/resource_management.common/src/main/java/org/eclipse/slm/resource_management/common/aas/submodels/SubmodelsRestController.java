@@ -5,8 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
-import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.resource_management.common.aas.ResourcesSubmodelManager;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
@@ -41,14 +40,18 @@ public class SubmodelsRestController {
         this.resourcesSubmodelManager = resourcesSubmodelManager;
     }
 
+    private UserContext currentUserContext() {
+        var jwtAuthenticationToken =
+                (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        return UserContext.fromJwt(jwtAuthenticationToken);
+    }
+
     @RequestMapping(value = "/{resourceId}/submodels", method = RequestMethod.GET)
     @Operation(summary = "Get resource submodels")
     public ResponseEntity getResourceSubmodels(
             @PathVariable(name = "resourceId") UUID resourceId
-    ) throws ResourceNotFoundException, ConsulLoginFailedException {
-        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, accessToken);
+    ) throws ResourceNotFoundException {
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         return ResponseEntity.ok(resourcesSubmodelManager.getSubmodels(resource));
     }
 
@@ -58,9 +61,7 @@ public class SubmodelsRestController {
             @PathVariable(name = "resourceId") UUID resourceId,
             @RequestParam(name = "aasx") MultipartFile aasxFile
     ) throws ResourceNotFoundException, IOException, InvalidFormatException, DeserializationException {
-        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, accessToken);
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         var aasxFileInputStream = new BufferedInputStream(aasxFile.getInputStream());
 
         this.resourcesSubmodelManager.addSubmodelsFromAASX(ResourceAas.createAasIdFromResourceId(resource.getId()), aasxFileInputStream);
@@ -74,9 +75,7 @@ public class SubmodelsRestController {
             @PathVariable(name = "resourceId") UUID resourceId,
             @PathVariable(name = "submodelIdBase64Encoded") String submodelIdBase64Encoded
     ) throws ResourceNotFoundException {
-        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, accessToken);
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         try {
             var submodelId = new String(Base64.decodeBase64(submodelIdBase64Encoded));
             resourcesSubmodelManager.deleteSubmodel(resource.getId(), submodelId);
