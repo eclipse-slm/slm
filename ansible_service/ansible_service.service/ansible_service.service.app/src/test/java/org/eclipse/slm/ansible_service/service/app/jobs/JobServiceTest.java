@@ -222,10 +222,10 @@ class JobServiceTest {
         var nullTypes = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, null, List.of(), null,
                 false, null, null);
         for (var action : List.of(noTypes, nullTypes)) {
-            assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, UUID.randomUUID(), null, null,
-                    null, null), identity))
+            assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, targetsOf(UUID.randomUUID()),
+                    null, null, null, null), identity))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("action.connectionTypes must not be empty when resourceId is set");
+                    .hasMessage("action.connectionTypes must not be empty when targets are set");
         }
         verify(jobs, never()).save(any());
         verifyNoInteractions(outbox, executor);
@@ -237,7 +237,7 @@ class JobServiceTest {
                 null, false, null, null);
         var resourceId = UUID.randomUUID();
         targetsLookup = req -> targets(resourceId);
-        assertThat(service.create(new AnsibleJobCreateRequest(action, resourceId, null, null, null, null),
+        assertThat(service.create(new AnsibleJobCreateRequest(action, targetsOf(resourceId), null, null, null, null),
                 identity).getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
     }
 
@@ -375,13 +375,17 @@ class JobServiceTest {
     // --- context resolution at creation time
 
     private static ExecutionTargets targets(UUID resourceId) {
-        return new ExecutionTargets(resourceId, null, Map.of(), null, List.of(
+        return new ExecutionTargets(null, Map.of(), null, List.of(
                 new ExecutionTargetHost("h1", resourceId, List.of(), "ssh", 22, "root", null, false)));
+    }
+
+    private static List<AnsibleJobTargetDTO> targetsOf(UUID... resourceIds) {
+        return java.util.Arrays.stream(resourceIds).map(AnsibleJobTargetDTO::of).toList();
     }
 
     private static AnsibleJobCreateRequest resourceRequest(UUID resourceId) {
         return new AnsibleJobCreateRequest(new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null,
-                Set.of("ssh"), List.of(), null, false, null, null), resourceId, "svc", Map.of(), Map.of(), null);
+                Set.of("ssh"), List.of(), null, false, null, null), targetsOf(resourceId), "svc", Map.of(), Map.of(), null);
     }
 
     private void assertNothingCreated() {
@@ -407,7 +411,7 @@ class JobServiceTest {
     @Test
     void resourceWithoutMatchingHostsIsRejected() {
         var resourceId = UUID.randomUUID();
-        targetsLookup = req -> new ExecutionTargets(resourceId, null, Map.of(), null, List.of());
+        targetsLookup = req -> new ExecutionTargets(null, Map.of(), null, List.of());
 
         assertThatThrownBy(() -> service.create(resourceRequest(resourceId), identity))
                 .isInstanceOfSatisfying(JobRejectedException.class, e -> {
@@ -548,7 +552,7 @@ class JobServiceTest {
     private static AnsibleJobCreateRequest tokenAccessRequest(UUID resourceId) {
         return new AnsibleJobCreateRequest(new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null,
                 Set.of("ssh"), List.of(new NamedSecretRef("demo", "registries", "demo")), null, true, null, null),
-                resourceId, "svc", Map.of(), Map.of(), null);
+                targetsOf(resourceId), "svc", Map.of(), Map.of(), null);
     }
 
     @Test
@@ -824,41 +828,61 @@ class JobServiceTest {
         assertThat(preparedContexts.size()).isZero();
     }
 
-    @Test
-    void tooManyAdditionalResourcesAreRejected() {
-        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
+    private static AnsibleActionDTO sshAction() {
+        return new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
                 null, false, null, null);
-        var ids = java.util.stream.IntStream.range(0, 51).mapToObj(i -> UUID.randomUUID()).toList();
+    }
 
-        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, UUID.randomUUID(), null, null, null,
-                null, null, ids), identity))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("additionalResourceIds");
+    @Test
+    void tooManyResourcesAreRejected() {
+        var ids = java.util.stream.IntStream.range(0, 51).mapToObj(i -> UUID.randomUUID()).toArray(UUID[]::new);
+
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(sshAction(), targetsOf(ids), null, null,
+                null, null), identity))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("targets must not contain more than 50");
         verify(jobs, never()).save(any());
     }
 
     @Test
-    void additionalResourcesWithoutResourceIdOrWithNullEntryAreRejected() {
-        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
-                null, false, null, null);
-        var withNull = new java.util.ArrayList<UUID>();
+    void nullDuplicateAndIdlessTargetsAreRejected() {
+        var id = UUID.randomUUID();
+        var withNull = new java.util.ArrayList<AnsibleJobTargetDTO>();
         withNull.add(null);
 
-        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, null, null, null, null,
-                null, null, List.of(UUID.randomUUID())), identity)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(action, UUID.randomUUID(), null, null, null,
-                null, null, withNull), identity)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(sshAction(), withNull, null, null, null,
+                null), identity)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("null");
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(sshAction(),
+                List.of(new AnsibleJobTargetDTO(null, null)), null, null, null, null), identity))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(sshAction(),
+                List.of(AnsibleJobTargetDTO.of(id, "a"), AnsibleJobTargetDTO.of(id)), null, null, null, null), identity))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("duplicate");
+        assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(sshAction(),
+                List.of(AnsibleJobTargetDTO.of(id, " ")), null, null, null, null), identity))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("groups");
         verify(jobs, never()).save(any());
     }
 
     @Test
-    void additionalResourcesWithinLimitAreAccepted() {
-        var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), List.of(),
-                null, false, null, null);
-        var resourceId = UUID.randomUUID();
-        targetsLookup = req -> targets(resourceId);
-        var ids = java.util.stream.IntStream.range(0, 50).mapToObj(i -> UUID.randomUUID()).toList();
+    void resourcesWithinLimitAreAcceptedAndAllLinkedToTheJob() {
+        var ids = java.util.stream.IntStream.range(0, 50).mapToObj(i -> UUID.randomUUID()).toArray(UUID[]::new);
+        targetsLookup = req -> targets(ids[0]);
 
-        assertThat(service.create(new AnsibleJobCreateRequest(action, resourceId, null, null, null, null, null, ids),
-                identity).getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
+        var created = service.create(new AnsibleJobCreateRequest(sshAction(), targetsOf(ids), null, null, null, null),
+                identity);
+
+        assertThat(created.getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
+        assertThat(created.getResourceIds()).containsExactly(ids);
+    }
+
+    @Test
+    void storedRequestJsonKeepsTargetsWithGroups() {
+        var id = UUID.randomUUID();
+        targetsLookup = req -> targets(id);
+
+        var created = service.create(new AnsibleJobCreateRequest(sshAction(), List.of(AnsibleJobTargetDTO.of(id, "g1")),
+                null, null, null, null), identity);
+
+        assertThat(created.getRequestJson()).contains(id.toString()).contains("\"groups\":[\"g1\"]");
     }
 }

@@ -38,8 +38,7 @@ public class PrivateDataDirBuilder {
         bundle.directory("artifacts", 0755);
         bundle.directory("home", 0755);
 
-        this.inventoryBuilder.write(context.hosts(), context.resourceId(),
-                !context.additionalResourceIds().isEmpty(), bundle);
+        this.inventoryBuilder.write(context.hosts(), bundle);
         this.extraVarsBuilder.write(jobId, context, bundle);
         return bundle;
     }

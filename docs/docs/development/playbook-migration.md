@@ -23,7 +23,7 @@ All platform data is passed in two extra vars (`env/extravars`). All string valu
 ```yaml
 slm:
   job_id: "<uuid of the job>"
-  resource_id: "<uuid>"              # resource of the job, if any
+  resource_ids: ["<uuid>", ...]      # resources of the job in request order (empty for a job on localhost only)
   service_name: "..."                # service name, if any
   capability_service_id: "<uuid>"    # capability service instance, if any
   service_meta: { service_port: "9000", ... }   # non-secret meta of the capability service (formerly consul_service_meta)
@@ -48,7 +48,7 @@ Migration of the former helper variables:
 | `consul_service_meta.X` | `slm.service_meta.X` |
 | `vault_service_secrets.X` | `slm_secrets.capability.X` |
 | `capability_service_id` | `slm.capability_service_id` |
-| `resource_id` | `slm.resource_id`, a caller var `resource_id` or the host var `resource_id` |
+| `resource_id` | `slm.resource_ids` (list), a caller var `resource_id` or the host var `resource_id` (the resource of the host) |
 | Vault AppRole lookup of Docker registries (`docker_registries_vault_paths`) | `slm_secrets.refs` entries named `docker_registry*` |
 | MinIO access | pre-signed URL in `slm_secrets.params.application_url` |
 | Vault PKI write for the resource certificate | `slm_secrets.params.resource_certificate` / `resource_private_key` |
@@ -61,7 +61,7 @@ The inventory is written to `inventory/hosts.yml` and `inventory/host_vars/<host
 
 * The group `all` always contains `localhost` with `ansible_connection: local`.
 * Each target host is in the group of its **connection type in lower case**: `ssh`, `winssh`, `winrm`, `http`, `tcp`, and in the groups of its member type / service tags (characters other than `[A-Za-z0-9_]` are replaced by `_`).
-* For jobs with additional resources (cluster create, scale) the hosts of the primary resource are in `slm_primary` and all others in `slm_additional`.
+* A job targets a plain list of resources; there is no primary resource. Besides these groups, each host is in the groups the caller asked for its resource, e.g. the member type of a cluster member (`k3s_server`, `k3s_agent`) and, in scale jobs, `scale_target` for the resource that is added or removed.
 * `ansible_host` is the address, the host var `resource_id` the resource. If several hosts share a name, the inventory name is `<name>_<port>` (or `<name>_<resourceId>`); use `ansible_host` instead of `inventory_hostname` where you need the address.
 * Connection variables (`ansible_user`, `ansible_password`, SSH key file, `become`) are set by the service. WinRM uses `psrp`.
 * Connection types in capability definitions are written in lower case by Resource Management (`WinSsh` -> `winssh`).

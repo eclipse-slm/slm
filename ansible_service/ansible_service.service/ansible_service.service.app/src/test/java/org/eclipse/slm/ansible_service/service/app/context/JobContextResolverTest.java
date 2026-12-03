@@ -60,7 +60,7 @@ class JobContextResolverTest {
     };
 
     private ExecutionTargets targets(UUID credentialId) {
-        return new ExecutionTargets(resourceId, csId, Map.of("v", "1"), new VaultSecretRef("capabilities", csId.toString()),
+        return new ExecutionTargets(csId, Map.of("v", "1"), new VaultSecretRef("capabilities", csId.toString()),
                 List.of(new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", credentialId, false)));
     }
 
@@ -71,7 +71,7 @@ class JobContextResolverTest {
     private AnsibleJobCreateRequest request(List<NamedSecretRef> refs, VaultSecretRef repoCred, String serviceName) {
         var action = new AnsibleActionDTO("https://git/r.git", "main", "install.yml", null, Set.of("ssh"), refs, repoCred,
                 false, null, null);
-        return new AnsibleJobCreateRequest(action, resourceId, serviceName, Map.of("a", 1), Map.of("pw", "p-3"), null);
+        return new AnsibleJobCreateRequest(action, List.of(AnsibleJobTargetDTO.of(resourceId)), serviceName, Map.of("a", 1), Map.of("pw", "p-3"), null);
     }
 
     private static VaultSecretReader failingCredentials(Supplier<RuntimeException> error) {
@@ -146,7 +146,7 @@ class JobContextResolverTest {
             return targets(keyCred);
         }, vault);
 
-        assertThat(captured.get()).isEqualTo(new ExecutionTargetsRequest(resourceId, "docker-1", Set.of("ssh")));
+        assertThat(captured.get()).isEqualTo(new ExecutionTargetsRequest(List.of(AnsibleJobTargetDTO.of(resourceId)), "docker-1", Set.of("ssh")));
     }
 
     @ParameterizedTest
@@ -471,7 +471,7 @@ class JobContextResolverTest {
     void resourceWithoutMatchingHostsFailsWithResourceNotFound(List<ExecutionTargetHost> hosts) {
         var vaultTouched = new AtomicBoolean();
         var e = failWith(request(List.of(), null),
-                req -> new ExecutionTargets(resourceId, csId, Map.of(), new VaultSecretRef("capabilities", csId.toString()), hosts),
+                req -> new ExecutionTargets(csId, Map.of(), new VaultSecretRef("capabilities", csId.toString()), hosts),
                 touching(vaultTouched));
 
         assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.RESOURCE_NOT_FOUND);
@@ -552,26 +552,28 @@ class JobContextResolverTest {
 
     private ExecutionTargets multiTargets() {
         var second = UUID.randomUUID();
-        return new ExecutionTargets(resourceId, null, Map.of(), null, List.of(
+        return new ExecutionTargets(null, Map.of(), null, List.of(
                 new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", pwCred, false),
                 new ExecutionTargetHost("10.0.0.6", second, List.of("ssh"), "ssh", 22, "ubuntu", keyCred, false)));
     }
 
     @Test
-    void additionalResourcesAreSentDeduplicatedWithoutPrimary() {
+    void allTargetsAreSentWithTheirGroupsInRequestOrder() {
         var a = UUID.randomUUID();
         var captured = new AtomicReference<ExecutionTargetsRequest>();
         var base = request(List.of(), null, null);
-        var request = new AnsibleJobCreateRequest(base.action(), resourceId, null, null, null, null, null,
-                java.util.Arrays.asList(a, null, a, resourceId));
+        var request = new AnsibleJobCreateRequest(base.action(),
+                List.of(AnsibleJobTargetDTO.of(a, "k3s_agent", "scale_target"), AnsibleJobTargetDTO.of(resourceId)),
+                null, null, null, null, null);
 
         var ctx = new JobContextResolver().resolve(request, req -> {
             captured.set(req);
             return multiTargets();
         }, vault);
 
-        assertThat(captured.get().additionalResourceIds()).containsExactly(a);
-        assertThat(ctx.additionalResourceIds()).containsExactly(a);
+        assertThat(captured.get().targets()).containsExactly(AnsibleJobTargetDTO.of(a, "k3s_agent", "scale_target"),
+                AnsibleJobTargetDTO.of(resourceId));
+        assertThat(ctx.resourceIds()).containsExactly(a, resourceId);
         assertThat(ctx.hosts()).hasSize(2);
         assertThat(ctx.hosts()).extracting(ResolvedHost::password).containsExactly("winpw", null);
         assertThat(ctx.hosts()).extracting(ResolvedHost::privateKey).containsExactly(null, "PRIVATE");
@@ -580,10 +582,11 @@ class JobContextResolverTest {
     }
 
     @Test
-    void multiTargetJobIgnoresCapabilitySecretsRef() {
+    void jobWithSeveralResourcesIgnoresCapabilitySecretsRef() {
         var base = request(List.of(), null, "docker-1");
-        var request = new AnsibleJobCreateRequest(base.action(), resourceId, "docker-1", null, null, null, null,
-                List.of(UUID.randomUUID()));
+        var request = new AnsibleJobCreateRequest(base.action(),
+                List.of(AnsibleJobTargetDTO.of(resourceId), AnsibleJobTargetDTO.of(UUID.randomUUID())), "docker-1", null,
+                null, null, null);
 
         var ctx = new JobContextResolver().resolve(request, req -> targets(keyCred), vault);
 
@@ -591,13 +594,23 @@ class JobContextResolverTest {
     }
 
     @Test
-    void singleTargetJobSendsNoAdditionalResourceIds() {
-        var captured = new AtomicReference<ExecutionTargetsRequest>();
-        new JobContextResolver().resolve(request(List.of(), null), req -> {
-            captured.set(req);
-            return targets(keyCred);
+    void singleResourceJobKeepsCapabilitySecrets() {
+        var ctx = new JobContextResolver().resolve(request(List.of(), null), req -> targets(keyCred), vault);
+
+        assertThat(ctx.capabilitySecrets()).containsEntry("api_key", "k-1");
+        assertThat(ctx.resourceIds()).containsExactly(resourceId);
+    }
+
+    @Test
+    void jobWithoutTargetsDoesNotCallResourceManagement() {
+        var base = request(List.of(), null, null);
+        var request = new AnsibleJobCreateRequest(base.action(), null, null, null, null, null, null);
+
+        var ctx = new JobContextResolver().resolve(request, req -> {
+            throw new AssertionError("no lookup expected");
         }, vault);
 
-        assertThat(captured.get().additionalResourceIds()).isNull();
+        assertThat(ctx.resourceIds()).isEmpty();
+        assertThat(ctx.hosts()).isEmpty();
     }
 }

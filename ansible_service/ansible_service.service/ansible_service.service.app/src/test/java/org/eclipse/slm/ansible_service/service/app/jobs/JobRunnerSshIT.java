@@ -183,8 +183,8 @@ class JobRunnerSshIT {
                     new RepoFetcher.Options(Set.of("https", "file"), true, 50L * 1024 * 1024, 1000));
 
             this.targetsLookup = request -> {
-                targetCalls.add(new ExecutionTargetsCall(request.resourceId(), request.connectionTypes()));
-                return new ExecutionTargets(resourceId, null, Map.of(), null, List.of(
+                targetCalls.add(new ExecutionTargetsCall(request.targets().get(0).resourceId(), request.connectionTypes()));
+                return new ExecutionTargets(null, Map.of(), null, List.of(
                         new ExecutionTargetHost("target", resourceId, List.of("ssh"), "ssh", 2222, SSH_USER,
                                 credentialId, false)));
             };
@@ -202,7 +202,7 @@ class JobRunnerSshIT {
             job.setOwnerIssuer(ISSUER);
             job.setOwner("alice");
             job.setStatus(AnsibleJobStatus.PENDING);
-            job.setResourceId(resourceId);
+            job.setResourceIds(List.of(resourceId));
             job.setRepo(action.repo());
             job.setRef(action.ref());
             job.setPlaybook(playbook);
@@ -210,7 +210,7 @@ class JobRunnerSshIT {
             job.setCreatedAt(Instant.now());
             store.put(job.getId(), job);
 
-            var request = new AnsibleJobCreateRequest(action, resourceId, null, Map.of(), Map.of(), null);
+            var request = new AnsibleJobCreateRequest(action, List.of(AnsibleJobTargetDTO.of(resourceId)), null, Map.of(), Map.of(), null);
             // as JobService.create does it: resolved before the job runs, handed over via PreparedContexts
             prepared.put(job.getId(), new JobContextResolver().resolve(request, targetsLookup, vault, false));
             runner.run(job.getId(), request);

@@ -119,7 +119,7 @@ public class JobRestController implements AnsibleJobsRestApi {
                 .stream()
                 .filter(j -> owner == null || owner.equals(j.getOwner()))
                 .filter(j -> since == null || (j.getCreatedAt() != null && !j.getCreatedAt().isBefore(since)))
-                .filter(j -> resourceId == null || resourceId.equals(j.getResourceId()))
+                .filter(j -> resourceId == null || j.getResourceIds().contains(resourceId))
                 .filter(j -> status == null || status == j.getStatus())
                 .map(JobMapper::toDto)
                 .toList();

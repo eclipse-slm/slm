@@ -9,13 +9,13 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Everything needed to run a job, with all secrets resolved. {@code hosts} holds the hosts of the primary resource
- * ({@code resourceId}) and of all {@code additionalResourceIds}. Null collections are normalised to empty,
+ * Everything needed to run a job, with all secrets resolved. {@code resourceIds} are the resources the job targets
+ * (request order), {@code hosts} their hosts. Null collections are normalised to empty,
  * all collections are unmodifiable copies (null values are kept). {@link #toString()} never prints secret
  * values: secret maps and vars are printed as key sets, repoPassword is redacted.
  */
 public record ResolvedJobContext(
-        UUID resourceId,
+        List<UUID> resourceIds,
         String serviceName,
         UUID capabilityServiceId,
         Map<String, String> serviceMeta,
@@ -25,22 +25,10 @@ public record ResolvedJobContext(
         Map<String, String> secretVars,
         Map<String, Object> vars,
         String repoUsername,
-        String repoPassword,
-        List<UUID> additionalResourceIds
+        String repoPassword
 ) {
-    /** Context without additional resources. */
-    public ResolvedJobContext(UUID resourceId, String serviceName, UUID capabilityServiceId,
-                              Map<String, String> serviceMeta, List<ResolvedHost> hosts,
-                              Map<String, String> capabilitySecrets, Map<String, Map<String, String>> secretRefs,
-                              Map<String, String> secretVars, Map<String, Object> vars, String repoUsername,
-                              String repoPassword) {
-        this(resourceId, serviceName, capabilityServiceId, serviceMeta, hosts, capabilitySecrets, secretRefs,
-                secretVars, vars, repoUsername, repoPassword, null);
-    }
-
     public ResolvedJobContext {
-        additionalResourceIds = additionalResourceIds == null ? List.of()
-                : Collections.unmodifiableList(new ArrayList<>(additionalResourceIds));
+        resourceIds = resourceIds == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(resourceIds));
         serviceMeta = copy(serviceMeta);
         hosts = hosts == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(hosts));
         capabilitySecrets = copy(capabilitySecrets);
@@ -76,12 +64,11 @@ public record ResolvedJobContext(
     public String toString() {
         var refKeys = new LinkedHashMap<String, Object>();
         this.secretRefs.forEach((k, v) -> refKeys.put(k, v.keySet()));
-        return "ResolvedJobContext[resourceId=" + this.resourceId + ", serviceName=" + this.serviceName
+        return "ResolvedJobContext[resourceIds=" + this.resourceIds + ", serviceName=" + this.serviceName
                 + ", capabilityServiceId=" + this.capabilityServiceId + ", serviceMeta=" + this.serviceMeta
                 + ", hosts=" + this.hosts + ", capabilitySecrets=" + this.capabilitySecrets.keySet()
                 + ", secretRefs=" + refKeys + ", secretVars=" + this.secretVars.keySet()
                 + ", vars=" + this.vars.keySet() + ", repoUsername=" + this.repoUsername
-                + ", repoPassword=" + ResolvedHost.redact(this.repoPassword)
-                + ", additionalResourceIds=" + this.additionalResourceIds + "]";
+                + ", repoPassword=" + ResolvedHost.redact(this.repoPassword) + "]";
     }
 }

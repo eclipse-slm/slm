@@ -25,6 +25,7 @@ paths:
         - name: resourceId
           in: query
           required: false
+          description: Only jobs that have this resource among their resources
           schema:
             type: string
             format: uuid
@@ -278,9 +279,11 @@ components:
           type: string
         correlation:
           $ref: '#/components/schemas/JobCorrelation'
-        resourceId:
-          type: string
-          format: uuid
+        resourceIds:
+          type: array
+          items:
+            type: string
+            format: uuid
         serviceName:
           type: string
         repo:

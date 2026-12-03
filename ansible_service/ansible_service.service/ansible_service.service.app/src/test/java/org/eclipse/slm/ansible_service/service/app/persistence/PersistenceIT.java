@@ -82,6 +82,26 @@ class PersistenceIT {
     }
 
     @Test
+    void resourcesOfAJobAreStoredInTheJoinTableInOrderAndIndexed() {
+        var ids = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var job = newJob();
+        job.setResourceIds(ids);
+        var without = newJob();
+        jobs.saveAndFlush(job);
+        jobs.saveAndFlush(without);
+        em.clear();
+
+        assertThat(jobs.findById(job.getId()).orElseThrow().getResourceIds()).containsExactlyElementsOf(ids);
+        assertThat(jobs.findById(without.getId()).orElseThrow().getResourceIds()).isEmpty();
+        var rows = em.getEntityManager().createNativeQuery("select count(*) from ansible_job_resource").getSingleResult();
+        assertThat(((Number) rows).intValue()).isEqualTo(3);
+        var indexed = em.getEntityManager().createNativeQuery("select count(*) from information_schema.statistics "
+                + "where table_schema = database() and table_name = 'ansible_job_resource' "
+                + "and index_name = 'idx_job_resource_resource' and column_name = 'resource_id'").getSingleResult();
+        assertThat(((Number) indexed).intValue()).isEqualTo(1);
+    }
+
+    @Test
     void instantRoundTripKeepsMicroseconds() {
         var job = newJob();
         var created = Instant.parse("2024-05-06T07:08:09.123456Z");

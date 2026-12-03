@@ -1,5 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.targets;
 
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import feign.Request;
 import feign.RetryableException;
 import org.eclipse.slm.ansible_service.service.app.SilentHttpServer;
@@ -94,7 +95,7 @@ class ExecutionTargetsClientFactoryTest {
             var api = shortTimeouts.create("jwt");
 
             var start = System.nanoTime();
-            assertThatThrownBy(() -> api.resolve(new ExecutionTargetsRequest(UUID.randomUUID(), null, Set.of("ssh"))))
+            assertThatThrownBy(() -> api.resolve(new ExecutionTargetsRequest(List.of(AnsibleJobTargetDTO.of(UUID.randomUUID())), null, Set.of("ssh"))))
                     .isInstanceOf(RetryableException.class);
             var elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 

@@ -1,5 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.targets;
 
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 
@@ -19,7 +20,6 @@ class ExecutionTargetsJsonContractTest {
             var targets = mapper.readValue(in, ExecutionTargets.class);
 
             var resourceId = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a01");
-            assertThat(targets.resourceId()).isEqualTo(resourceId);
             assertThat(targets.capabilityServiceId()).isNull();
             assertThat(targets.capabilitySecrets()).isNull();
             assertThat(targets.serviceMeta()).isEqualTo(Map.of("port", "8080"));
@@ -34,24 +34,17 @@ class ExecutionTargetsJsonContractTest {
     void requestSerializesWithResourceManagementFieldNames() throws Exception {
         var mapper = Jackson2ObjectMapperBuilder.json().build();
         var id = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a01");
-        var json = mapper.readTree(mapper.writeValueAsString(new ExecutionTargetsRequest(id, "svc", java.util.Set.of("ssh"))));
+        var other = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a02");
+        var json = mapper.readTree(mapper.writeValueAsString(new ExecutionTargetsRequest(
+                List.of(AnsibleJobTargetDTO.of(id, "k3s_server"), AnsibleJobTargetDTO.of(other)), "svc",
+                java.util.Set.of("ssh"))));
 
-        assertThat(json.get("resourceId").asText()).isEqualTo(id.toString());
+        assertThat(json.has("resourceId")).isFalse();
+        assertThat(json.get("targets")).hasSize(2);
+        assertThat(json.get("targets").get(0).get("resourceId").asText()).isEqualTo(id.toString());
+        assertThat(json.get("targets").get(0).get("groups").get(0).asText()).isEqualTo("k3s_server");
+        assertThat(json.get("targets").get(1).get("resourceId").asText()).isEqualTo(other.toString());
         assertThat(json.get("serviceName").asText()).isEqualTo("svc");
         assertThat(json.get("connectionTypes").get(0).asText()).isEqualTo("ssh");
-    }
-
-    @Test
-    void requestSerializesAdditionalResourceIdsOnlyWhenSet() throws Exception {
-        var mapper = Jackson2ObjectMapperBuilder.json().build();
-        var id = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a01");
-        var other = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a02");
-
-        var without = mapper.readTree(mapper.writeValueAsString(new ExecutionTargetsRequest(id, null, java.util.Set.of("ssh"))));
-        var with = mapper.readTree(mapper.writeValueAsString(
-                new ExecutionTargetsRequest(id, null, java.util.Set.of("ssh"), List.of(other))));
-
-        assertThat(without.has("additionalResourceIds")).isFalse();
-        assertThat(with.get("additionalResourceIds").get(0).asText()).isEqualTo(other.toString());
     }
 }

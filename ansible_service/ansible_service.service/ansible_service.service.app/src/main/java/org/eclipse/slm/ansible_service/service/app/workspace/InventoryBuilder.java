@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
  * Writes inventory/hosts.yml, inventory/host_vars/*.yml and ssh/*.key. Connection variables mirror
  * the former inventory helper role.
  * <ul>
+ *     <li>Every host is in the groups listed in {@link ResolvedHost#groups()} (connection type, tags, groups the
+ *     caller asked for its resource); names are sanitised to {@code [A-Za-z0-9_]}, reserved ones are dropped.</li>
  *     <li>Host names must be RFC 1123 host names, IPv4 or IPv6 addresses (no brackets, no zone id).</li>
  *     <li>If several hosts share a name, all of them get the inventory hostname {@code <name>_<port>} (or
  *     {@code <name>_<resourceId>} if that is still ambiguous); {@code ansible_host} stays the address.
@@ -35,21 +37,7 @@ public class InventoryBuilder {
             "((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])");
     private static final Pattern HEX_GROUP = Pattern.compile("[0-9A-Fa-f]{1,4}");
 
-    /** Group of the hosts of the primary resource, written for jobs with additional resources. */
-    public static final String GROUP_PRIMARY = "slm_primary";
-    /** Group of the hosts of the additional resources, written for jobs with additional resources. */
-    public static final String GROUP_ADDITIONAL = "slm_additional";
-
     public void write(List<ResolvedHost> hosts, WorkspaceBundle bundle) {
-        write(hosts, null, false, bundle);
-    }
-
-    /**
-     * @param primaryResourceId   resource of the job; with {@code multiTarget} hosts of this resource join the group
-     *                            {@link #GROUP_PRIMARY}, all other hosts {@link #GROUP_ADDITIONAL}
-     * @param multiTarget         whether the job has additional resources
-     */
-    public void write(List<ResolvedHost> hosts, UUID primaryResourceId, boolean multiTarget, WorkspaceBundle bundle) {
         var inventoryNames = inventoryHostnames(hosts);
 
         var localhost = new LinkedHashMap<String, Object>();
@@ -62,10 +50,6 @@ public class InventoryBuilder {
             var inventoryName = inventoryNames.get(i);
             var vars = hostVars(host, inventoryName, bundle);
             var groups = groupNames(host);
-            if (multiTarget) {
-                groups.add(primaryResourceId != null && primaryResourceId.equals(host.resourceId())
-                        ? GROUP_PRIMARY : GROUP_ADDITIONAL);
-            }
             for (var group : groups) {
                 @SuppressWarnings("unchecked")
                 var groupHosts = (Map<String, Object>) ((Map<String, Object>) children

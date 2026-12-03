@@ -336,15 +336,13 @@ class InventoryBuilderTest {
     void manyHostsGetOwnHostVarsUnsafeSecretsAndGroups() throws Exception {
         var hosts = members(5);
         var bundle = new WorkspaceBundle();
-        new InventoryBuilder().write(hosts, new UUID(0, 1), true, bundle);
+        new InventoryBuilder().write(hosts, bundle);
 
         @SuppressWarnings("unchecked")
         var all = (Map<String, Object>) ((Map<String, Object>) parsed(bundle, "inventory/hosts.yml")).get("all");
         @SuppressWarnings("unchecked")
         var children = (Map<String, Map<String, Map<String, Object>>>) all.get("children");
-        assertThat(children.get("slm_primary").get("hosts").keySet()).containsExactly("10.1.0.1");
-        assertThat(children.get("slm_additional").get("hosts").keySet())
-                .containsExactly("10.1.0.2", "10.1.0.3", "10.1.0.4", "10.1.0.5");
+        assertThat(children.keySet()).containsExactlyInAnyOrder("ssh", "k3s");
         assertThat(children.get("ssh").get("hosts")).hasSize(5);
         for (var i = 1; i <= 5; i++) {
             var yaml = bundle.text("inventory/host_vars/10.1.0." + i + ".yml");
@@ -355,19 +353,24 @@ class InventoryBuilderTest {
     }
 
     @Test
-    void withoutMultiTargetNoSlmGroupsAreWritten() throws Exception {
+    void callerGroupsOfEachResourceBecomeInventoryGroups() throws Exception {
+        var server = new ResolvedHost("10.1.0.1", new UUID(0, 1), List.of("ssh", "k3s_server"), "ssh", 22, "u", null,
+                null, false);
+        var agent = new ResolvedHost("10.1.0.2", new UUID(0, 2), List.of("ssh", "k3s_agent", "scale_target", "bad-name"),
+                "ssh", 22, "u", null, null, false);
         var bundle = new WorkspaceBundle();
-        new InventoryBuilder().write(members(2), new UUID(0, 1), false, bundle);
+        new InventoryBuilder().write(List.of(server, agent), bundle);
 
-        assertThat(bundle.text("inventory/hosts.yml")).doesNotContain("slm_primary").doesNotContain("slm_additional");
-    }
-
-    @Test
-    void allHostsOfAdditionalResourcesAreAdditionalEvenIfPrimaryHasNoHost() throws Exception {
-        var bundle = new WorkspaceBundle();
-        new InventoryBuilder().write(members(2), new UUID(0, 99), true, bundle);
-
-        assertThat(bundle.text("inventory/hosts.yml")).doesNotContain("slm_primary").contains("slm_additional");
+        @SuppressWarnings("unchecked")
+        var all = (Map<String, Object>) ((Map<String, Object>) parsed(bundle, "inventory/hosts.yml")).get("all");
+        @SuppressWarnings("unchecked")
+        var children = (Map<String, Map<String, Map<String, Object>>>) all.get("children");
+        assertThat(children.get("k3s_server").get("hosts").keySet()).containsExactly("10.1.0.1");
+        assertThat(children.get("k3s_agent").get("hosts").keySet()).containsExactly("10.1.0.2");
+        assertThat(children.get("scale_target").get("hosts").keySet()).containsExactly("10.1.0.2");
+        assertThat(children.get("bad_name").get("hosts").keySet()).containsExactly("10.1.0.2");
+        assertThat(children.get("ssh").get("hosts").keySet()).containsExactly("10.1.0.1", "10.1.0.2");
+        assertThat(children.keySet()).containsExactlyInAnyOrder("ssh", "k3s_server", "k3s_agent", "scale_target", "bad_name");
     }
 
     @Test
@@ -375,7 +378,7 @@ class InventoryBuilderTest {
         var hosts = new java.util.ArrayList<>(members(3));
         hosts.add(new ResolvedHost("bad host;rm", new UUID(0, 9), List.of("ssh"), "ssh", 22, "u", null, null, false));
 
-        assertThatThrownBy(() -> new InventoryBuilder().write(hosts, new UUID(0, 1), true, new WorkspaceBundle()))
+        assertThatThrownBy(() -> new InventoryBuilder().write(hosts, new WorkspaceBundle()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid host name");
     }
 
@@ -384,7 +387,7 @@ class InventoryBuilderTest {
         var a = new ResolvedHost("10.9.9.9", new UUID(0, 1), List.of("ssh"), "ssh", 2201, "u", null, null, false);
         var b = new ResolvedHost("10.9.9.9", new UUID(0, 2), List.of("ssh"), "ssh", 2202, "u", null, null, false);
         var bundle = new WorkspaceBundle();
-        new InventoryBuilder().write(List.of(a, b), new UUID(0, 1), true, bundle);
+        new InventoryBuilder().write(List.of(a, b), bundle);
 
         assertThat(bundle.entries()).containsKeys("inventory/host_vars/10.9.9.9_2201.yml", "inventory/host_vars/10.9.9.9_2202.yml");
     }
