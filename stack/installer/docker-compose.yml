@@ -8,11 +8,15 @@ services:
       INSTALL_DIRECTORY: ${INSTALL_DIRECTORY:-/opt/eclipse-slm}
       SLM_HOSTNAME: ${SLM_HOSTNAME:-}
       SLM_IP: ${SLM_IP:-}
+      # Set to "false" to keep the Docker images of SLM on uninstall (e.g. for a fast reinstall)
+      SLM_UNINSTALL_REMOVE_IMAGES: ${SLM_UNINSTALL_REMOVE_IMAGES:-true}
       SLM_VERSION: ${SLM_VERSION}
       INSTALLER_FIXED_SLM_VERSION: ${SLM_VERSION}
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock"
       - "${INSTALL_DIRECTORY:-/opt/eclipse-slm}:/install"
+      # Mounted under the same path: the playbooks write the configuration to INSTALL_DIRECTORY and the SLM
+      # containers bind mount it from there on the host
       - "${INSTALL_DIRECTORY:-/opt/eclipse-slm}:${INSTALL_DIRECTORY:-/opt/eclipse-slm}"
 
   installer-ui:
