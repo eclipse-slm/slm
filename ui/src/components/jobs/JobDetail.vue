@@ -96,9 +96,11 @@
             <th>Image</th>
             <td>{{ job.image }}</td>
           </tr>
-          <tr v-if="job.resourceId">
-            <th>Resource</th>
-            <td>{{ job.resourceId }}</td>
+          <tr v-if="job.resourceIds && job.resourceIds.length">
+            <th>{{ job.resourceIds.length > 1 ? 'Resources' : 'Resource' }}</th>
+            <td>
+              <div v-for="resourceId in job.resourceIds" :key="resourceId">{{ resourceId }}</div>
+            </td>
           </tr>
           <tr>
             <th>Owner</th>
