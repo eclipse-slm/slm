@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
 import org.eclipse.slm.notification_service.model.NotificationEventType;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
@@ -58,7 +59,7 @@ class ClusterScaleFunctionsTest {
         assertThat(submitted.token()).isEqualTo(ClusterTestData.USER_TOKEN);
         assertThat(submitted.action().playbook()).isEqualTo("scale-up.yml");
         assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
-        assertThat(submitted.resourceId()).isEqualTo(resourceId);
+        assertThat(submitted.targets()).extracting(AnsibleJobTargetDTO::resourceId).contains(resourceId);
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
                 Map.entry("resource_service_id", service.getServiceName()),
@@ -79,7 +80,7 @@ class ClusterScaleFunctionsTest {
 
         var submitted = fixture.captureSubmit();
         assertThat(submitted.action().playbook()).isEqualTo("scale-down.yml");
-        assertThat(submitted.resourceId()).isEqualTo(resourceId);
+        assertThat(submitted.targets()).extracting(AnsibleJobTargetDTO::resourceId).contains(resourceId);
         assertThat(submitted.secretOutputPath()).isNull();
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
@@ -92,7 +93,7 @@ class ClusterScaleFunctionsTest {
     }
 
     @Test
-    void scaleTargetsTheResourceAsPrimaryAndTheCurrentMembersAsAdditionalHosts() throws Exception {
+    void scaleDownTargetsTheMembersAndMarksTheRemovedResourceAsScaleTarget() throws Exception {
         var member1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
         var member2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
         service.getMemberMapping().put(member2, "worker");
@@ -102,8 +103,22 @@ class ClusterScaleFunctionsTest {
         functions.scaleDown(ClusterTestData.jwt(), clusterUuid, resourceId);
 
         var submitted = fixture.captureSubmit();
-        assertThat(submitted.resourceId()).isEqualTo(resourceId);
-        assertThat(submitted.additionalResourceIds()).containsExactly(member1, member2);
+        assertThat(submitted.targets()).containsExactly(AnsibleJobTargetDTO.of(member1, "worker"),
+                AnsibleJobTargetDTO.of(member2, "worker"), AnsibleJobTargetDTO.of(resourceId, "worker", "scale_target"));
+    }
+
+    @Test
+    void scaleUpAddsTheNewResourceWithMemberTypeAndScaleTargetToTheMembers() throws Exception {
+        var member1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        service.getMemberMapping().put(member1, "worker");
+
+        functions.scaleUp(ClusterTestData.jwt(), clusterUuid, resourceId);
+
+        var submitted = fixture.captureSubmit();
+        assertThat(submitted.targets()).hasSize(2);
+        assertThat(submitted.targets().get(0)).isEqualTo(AnsibleJobTargetDTO.of(member1, "worker"));
+        assertThat(submitted.targets().get(1).resourceId()).isEqualTo(resourceId);
+        assertThat(submitted.targets().get(1).groups()).endsWith("scale_target").hasSize(2);
     }
 
     @Test

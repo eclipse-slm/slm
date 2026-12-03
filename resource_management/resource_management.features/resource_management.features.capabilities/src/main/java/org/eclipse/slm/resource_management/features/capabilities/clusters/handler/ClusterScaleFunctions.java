@@ -91,7 +91,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
             return null;
         }
 
-        var clusterJob = this.submitScaleJob(jwtAuthenticationToken, service, resourceId, scaleUpAction,
+        var clusterJob = this.submitScaleJob(jwtAuthenticationToken, service, resourceId, clusterMemberTypeOptional.get().getName(), scaleUpAction,
                 new ScaleUpOperation(resourceId, clusterMemberTypeOptional.get()), "add it to");
         return clusterJob.getAnsibleJobId();
     }
@@ -119,14 +119,14 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
         MultiHostCapabilityService service = serviceOptional.get();
         AnsibleAction scaleDownAction = (AnsibleAction) service.getCapability().getActions().get(ActionType.SCALE_DOWN);
 
-        var clusterJob = this.submitScaleJob(jwtAuthenticationToken, service, resourceId, scaleDownAction,
+        var clusterJob = this.submitScaleJob(jwtAuthenticationToken, service, resourceId, null, scaleDownAction,
                 new ScaleDownOperation(resourceId), "remove it from");
         return clusterJob.getAnsibleJobId();
     }
 
     private ClusterJob submitScaleJob(JwtAuthenticationToken jwtAuthenticationToken, MultiHostCapabilityService service,
-                                      UUID resourceId, AnsibleAction action, ScaleOperation scaleOperation,
-                                      String operationDescription) throws ResourceNotFoundException {
+                                      UUID resourceId, String memberType, AnsibleAction action,
+                                      ScaleOperation scaleOperation, String operationDescription) throws ResourceNotFoundException {
         var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
         var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, accessToken);
         if (remoteAccessesOfResource.isEmpty()){
@@ -142,10 +142,9 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_SCALE, service,
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
         clusterJob.setScaleOperation(scaleOperation);
-        // The resource to add / remove is the primary host of the job, the current cluster members the additional ones
-        var targets = ClusterTargets.ofScale(service, resourceId);
-        this.clusterJobRegistry.submit(clusterJob, accessToken, action, targets.primary(), vars, null,
-                targets.additional());
+        // The current cluster members and the resource to add / remove (group scale_target) are the hosts of the job
+        this.clusterJobRegistry.submit(clusterJob, accessToken, action,
+                ClusterTargets.ofScale(service, resourceId, memberType), vars, null);
 
         return clusterJob;
     }

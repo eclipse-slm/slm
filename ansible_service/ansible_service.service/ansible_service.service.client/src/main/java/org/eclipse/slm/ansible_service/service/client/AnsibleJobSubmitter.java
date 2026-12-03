@@ -102,7 +102,7 @@ public class AnsibleJobSubmitter {
     public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, UUID resourceId, String serviceName,
                                 Map<String, Object> vars, Map<String, String> secretVars, JobCorrelation correlation,
                                 String secretOutputPath) {
-        return submit(userBearerToken, action, resourceId == null ? null : List.of(new AnsibleJobTargetDTO(resourceId, null)),
+        return submitToTargets(userBearerToken, action, resourceId == null ? null : List.of(new AnsibleJobTargetDTO(resourceId, null)),
                 serviceName, vars, secretVars, correlation, secretOutputPath);
     }
 
@@ -113,7 +113,7 @@ public class AnsibleJobSubmitter {
      *
      * @param targets target resources with optional extra inventory groups; {@code null} or empty for none
      */
-    public AnsibleJobDTO submit(String userBearerToken, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets,
+    public AnsibleJobDTO submitToTargets(String userBearerToken, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets,
                                 String serviceName, Map<String, Object> vars, Map<String, String> secretVars,
                                 JobCorrelation correlation, String secretOutputPath) {
         var token = rawToken(userBearerToken);

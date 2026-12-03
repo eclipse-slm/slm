@@ -183,7 +183,7 @@ class AnsibleJobSubmitterTest {
     void severalTargetsAreSentWithTheirGroups() throws IOException {
         respondJob();
         var other = UUID.randomUUID();
-        submitter().submit(USER_TOKEN, ACTION, List.of(AnsibleJobTargetDTO.of(RESOURCE_ID, "k3s_server"),
+        submitter().submitToTargets(USER_TOKEN, ACTION, List.of(AnsibleJobTargetDTO.of(RESOURCE_ID, "k3s_server"),
                 AnsibleJobTargetDTO.of(other)), null, null, null, CORRELATION, null);
 
         var targets = objectMapper.readTree(requests.get(0).body()).get("targets");

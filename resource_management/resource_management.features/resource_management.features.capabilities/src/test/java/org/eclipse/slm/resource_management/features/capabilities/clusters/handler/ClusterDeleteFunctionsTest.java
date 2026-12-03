@@ -45,8 +45,7 @@ class ClusterDeleteFunctionsTest {
         assertThat(submitted.token()).isEqualTo(ClusterTestData.USER_TOKEN);
         assertThat(submitted.action().playbook()).isEqualTo("uninstall.yml");
         assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
-        assertThat(submitted.resourceId()).isNull();
-        assertThat(submitted.additionalResourceIds()).isEmpty();
+        assertThat(submitted.targets()).isEmpty();
         assertThat(submitted.secretOutputPath()).isNull();
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(

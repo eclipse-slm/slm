@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
 import org.eclipse.slm.common.vault.client.exceptions.VaultKvSecretsNotFoundException;
 import org.eclipse.slm.common.vault.model.kv.KvSecrets;
@@ -73,8 +74,7 @@ class ClusterCreateFunctionsTest {
         assertThat(submitted.token()).isEqualTo(ClusterTestData.USER_TOKEN);
         assertThat(submitted.action().playbook()).isEqualTo("install.yml");
         assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
-        assertThat(submitted.resourceId()).isNull();
-        assertThat(submitted.additionalResourceIds()).isEmpty();
+        assertThat(submitted.targets()).isEmpty();
         assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getId());
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
@@ -194,8 +194,9 @@ class ClusterCreateFunctionsTest {
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
 
         var submitted = fixture.captureSubmit();
-        assertThat(submitted.resourceId()).isEqualTo(master);
-        assertThat(submitted.additionalResourceIds()).containsExactly(worker1, worker2);
+        // ordered by member type (capability order), then by id; every member is in the group of its member type
+        assertThat(submitted.targets()).containsExactly(AnsibleJobTargetDTO.of(master, "master"),
+                AnsibleJobTargetDTO.of(worker1, "worker"), AnsibleJobTargetDTO.of(worker2, "worker"));
         assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getId());
     }
 }

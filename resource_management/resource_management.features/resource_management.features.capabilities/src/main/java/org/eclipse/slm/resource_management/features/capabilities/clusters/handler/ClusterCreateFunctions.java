@@ -104,9 +104,8 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
         // The cluster members are the hosts of the job; the kubeconfig the playbook returns as slm_secret_outputs
         // (key kube_conf) is written to Vault resources/<clusterId> by the ansible_service
-        var targets = ClusterTargets.ofMembers(multiHostCapabilityService);
         this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), capabilityAction,
-                targets.primary(), vars, secretOutputPath(multiHostCapabilityService), targets.additional());
+                ClusterTargets.ofMembers(multiHostCapabilityService), vars, secretOutputPath(multiHostCapabilityService));
 
         return clusterJob;
     }

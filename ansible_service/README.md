@@ -276,8 +276,8 @@ Every status change of a job is published to the topic exchange **`ansible`** (d
 
 Resource Management and Service Management use the `ansible_service.service.client` module.
 
-* **Submit.** `AnsibleJobSubmitter.submit(userToken, action, resourceId | targets, serviceName, vars, secretVars, correlation,
-  secretOutputPath)` sends the user token as `Authorization` and the own service-account token of
+* **Submit.** `AnsibleJobSubmitter.submit(userToken, action, resourceId, serviceName, vars, secretVars, correlation,
+  secretOutputPath)` (one resource) or `submitToTargets(userToken, action, targets, ...)` (several resources with groups) sends the user token as `Authorization` and the own service-account token of
   the same issuer as `X-Slm-Service-Authorization` (`ServiceAuthorizationRequestInterceptor`, supplier per issuer, no
   fallback). Errors surface as `AnsibleJobRejectedException` (fixed message, status, `errorCode`, `isOutcomeUnknown()`);
   `AnsibleJobRejectionStatus` maps them to the HTTP status of the caller (400, 403, 404, else 503). **A job is submitted
