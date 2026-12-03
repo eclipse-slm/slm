@@ -206,6 +206,44 @@ jobs:
         if: failure() || cancelled()
         run: find . -type f -path "*test-reports/*-output.txt" -exec tail -n +1 {} +
 
+  execution-environments:
+    # Base image (default image of Ansible Service jobs) and the profiler images of ansible_service/ee.
+    # Capability images are built by the capability repositories (build-execution-environment.yml).
+    needs: prepare
+    if: needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true' || needs.prepare.outputs.should_branch_deploy == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push execution environment images
+        run: |
+          VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          EXTRA_TAGS=""
+          if [[ "${{ needs.prepare.outputs.should_snapshot_deploy }}" == "true" ]]; then
+            EXTRA_TAGS="develop"
+          elif [[ "${{ needs.prepare.outputs.should_release_deploy }}" == "true" ]]; then
+            EXTRA_TAGS="latest"
+          elif [[ "${{ needs.prepare.outputs.should_branch_deploy }}" == "true" ]]; then
+            # like the other images of a branch deploy: only the branch tag, :<version> stays with develop
+            VERSION="${{ needs.prepare.outputs.branch_tag }}"
+          fi
+          echo "Building execution environments :${VERSION} ${EXTRA_TAGS}"
+          ANSIBLE_EE_VERSION="$VERSION" EXTRA_TAGS="$EXTRA_TAGS" PUSH=true ansible_service/ee/build.sh
+
   ui-package:
     # Runs in parallel to the Maven build; only publishing (ui-publish) waits for it.
     needs: prepare
