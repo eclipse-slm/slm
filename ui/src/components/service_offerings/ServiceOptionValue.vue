@@ -145,7 +145,6 @@ import {serviceOptionMixin} from '@/utils/serviceOptionUtil'
 import {Field} from "vee-validate";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
-import {useCatalogStore} from "@/stores/catalogStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 
@@ -172,11 +171,11 @@ export default {
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       const resourceDevicesStore = useResourceDevicesStore();
-      const catalogStore = useCatalogStore();
-      return {serviceOfferingsStore, resourceDevicesStore, catalogStore};
+      return {serviceOfferingsStore, resourceDevicesStore};
     },
     data () {
       return {
+        aasSubmodelTemplates: [],
         aasSubmodelTemplateInstances: [],
       }
     },
@@ -187,11 +186,15 @@ export default {
       serviceManagementDeploymentVariables () {
         return this.serviceOfferingsStore.serviceManagementDeploymentVariables
       },
-      aasSubmodelTemplates () {
-        return this.catalogStore.aasSubmodelTemplates
-      },
     },
     created() {
+      if (this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && this.definitionMode) {
+        // Known submodel templates are configured in the Resource Management (slm.aas.submodel-templates), the list may be empty
+        ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplates()
+            .then(response => {
+              this.aasSubmodelTemplates = response.data ?? [];
+            }).catch(logRequestError)
+      }
       if (this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode) {
         ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(this.serviceOption.defautlValue)
             .then(response => {
