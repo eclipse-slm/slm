@@ -1,38 +1,44 @@
----
-permalink: /docs/getting-started/architecture/
----
-
 # Architecture
 
-The architecture of the Service Lifecycle Management consists of serveral components:
+SLM is a set of Spring Boot microservices with a Vue web UI, combined with proven open-source infrastructure
+components. All components run as Docker containers on one host and are reachable through a single reverse proxy.
 
 ![Architecture](/img/figures/architecture.svg)
 
-## Components
+## SLM components
 
-### Discovery Server
-As `Discovery Server` [Consul](https://www.consul.io) from HashiCorp is used. It provides the following functionalities:
-* List resources
-* List services
-* List backend components
-* Health monitoring of backend components
+| Component | Responsibilities |
+|---|---|
+| **UI** | Web based self-service portal (Vue 3, Vuetify). |
+| **Resource Management** | Devices, remote access, locations, device types, capabilities and their installation, clusters, discovery, firmware updates, profilers, Excel import, AAS of devices, list of known AAS submodel templates. |
+| **Service Management** | Service vendors, categories, offerings and versions, Git synchronization of offerings, matching of requirements, orders and service instances, AAS of offering versions. |
+| **Platform Management** | Users (provisioning to Keycloak, Consul and Vault) and credentials. |
+| **Notification Service** | Notifications for users about jobs, resources and services; pushes them to the UI via WebSocket. Also listens to AAS change events from the MQTT broker. |
+| **Information Service** | Enriches the digital twin of new devices with submodels from an external *Information Receiving Service* (IRS). |
+| **Ansible Service** | Executes the Ansible playbooks of capabilities, profilers and service deployments as container jobs, see [below](#ansible-service-job-execution). |
+| **Init containers** | `resource-management-init` and `service-management-init` import default capabilities, profilers and service offerings on startup. |
 
-### Config Server
-As `Config Server` [Consul](https://www.consul.io) KV value store is used. It provides the following functionalities:
-* Central provisioning of runtime configuration
-* Distribution of service configuration
+Each backend service has its own MariaDB database (schema managed by JPA) and offers a REST API with OpenAPI
+documentation, see [API](/docs/usage/common/api). The application data – devices, remote access, installed
+capabilities, clusters, service instances, jobs – and the access control policies are stored in these databases.
 
-### Credential Manager
-As `Credential Manager` [Vault](https://www.vaultproject.io) from HashiCrop is used. It provides the following functionalities:
-Provided functionalities:
-* Management of SSH credentials
-* PKI certificate authority
-* Docker registry credentials
-* Service credentials
+## Infrastructure components
 
-### Configuration Manager
+| Component | Used as | Responsibilities |
+|---|---|---|
+| [Traefik](https://traefik.io/traefik/) | Reverse proxy | Single HTTPS entry point, routing based on Consul service catalog, TLS termination. |
+| [Keycloak](https://www.keycloak.org) | Identity and access management | Login (OpenID Connect), users, groups, realm roles `slm-user` / `slm-admin`. |
+| [Consul](https://www.consul.io) | Service discovery and configuration | Registry of backend services (with health checks, used by Traefik for routing), key/value store for the runtime configuration of the services, scrape targets of monitored devices for Prometheus. |
+| [Vault](https://www.vaultproject.io) | Secret store and PKI | Credentials, connection parameters, per-device certificates, SLM root and intermediate CA. |
+| [Docker socket proxy](https://github.com/Tecnativa/docker-socket-proxy) | Docker access | Restricted access to the Docker daemon for the Ansible Service (containers and images only), no published port. |
+| [RabbitMQ](https://www.rabbitmq.com) | Message broker | Asynchronous events between the backend services. |
+| [Eclipse BaSyx](https://eclipse.dev/basyx/) | AAS infrastructure | AAS registry, submodel registry, discovery, AAS environment (repositories), AAS web UI, MQTT broker for AAS events (MongoDB as storage). |
+| [SILO](https://github.com/pgsty/silo) | Object storage | S3 compatible object storage (community-maintained fork of MinIO, container `minio`), e.g. for firmware update files. |
+| [Prometheus](https://prometheus.io) | Monitoring | Metrics of devices, exposed as AAS submodels by the SLM monitoring bridge. |
+| Grafana, IRS | Optional | Dashboards; Information Receiving Service for device information. |
+
+### Ansible Service (job execution)
 As `Configuration Manager` the `Ansible Service` is used, a custom implementation which replaces AWX. It runs Ansible playbooks as short-lived jobs and provides the following functionalities:
-Provided functionalities:
 * Setup of Deployment Capabilites
 * Deployment of services
 * Execution of every playbook run as a container job (`ansible-runner`) in a per-capability execution environment image
@@ -40,7 +46,7 @@ Provided functionalities:
 * Job API with status, events, recap and live logs (Server-Sent Events), cancel, and job events via RabbitMQ
 
 How it works:
-* Resource Management and Service Management create jobs via the REST API of the Ansible Service (`/ansible-service`, port `9030`). The Ansible Service accepts job requests only from Resource Management and Service Management (allowed `issuer` / `client_id` pairs, see [Installation](/docs/getting-started/installation#ansible-service)) and validates the audience `ansible-service` in the token.
+* Resource Management and Service Management create jobs via the REST API of the Ansible Service (`/ansible-service`, port `9030`). The Ansible Service accepts job requests only from Resource Management and Service Management (allowed `issuer` / `client_id` pairs, see [Ansible Service](/docs/operations/ansible-service#callers-and-tokens)) and validates the audience `ansible-service` in the token.
 * For each job the playbook repository is fetched at the requested `ref`, a private data directory (inventory, extravars, SSH keys) is generated and `ansible-runner run` is started in a Docker container. The containers are started through a Docker socket proxy in the dedicated network `slm-jobs`.
 * Jobs install nothing at start: a capability that needs collections, roles or Python packages has its own image `ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>` (built in its repository); others run in the base image. See [Playbook authors](/docs/development/playbook-migration).
 * Results of a playbook are returned only via `set_stats` (artifact data) and are published as job events. Secrets returned by a playbook are written to Vault by the service and never stored in job data, events or logs.
@@ -50,71 +56,32 @@ How it works:
 
 The diagram source is available as [draw.io file](https://github.com/eclipse-slm/slm/blob/main/ansible_service/docs/diagrams/architecture.drawio) and [SVG](/img/figures/development/ansible-service-architecture.svg). The module documentation with the job lifecycle, the sequence of a job, the security model, the workspace layout and the configuration reference is the [README of the ansible_service](https://github.com/eclipse-slm/slm/blob/main/ansible_service/README.md).
 
-### Identity and Access Management
-For `Identity and Access Management` [Keycloak](https://www.keycloak.org) is used. It provides the following functionalities:
-Provided functionalities:
-* User Management
-* Access Control
-* Permissions and role Management
+## Communication
 
-### Message Queue
-As `Message Queue` [RabbitMQ](https://www.rabbitmq.com) is used. It provides the following functionalities:
-* Asynchronous communication between backend components
-* Reliable distribution of events and messages
+![Communication between the components of SLM](/img/diagrams/architecture.svg)
 
-### Reverse Proxy
-As `Reverse Proxy` [Traefik](https://traefik.io/traefik/) is used. It provides the following functionalities:
-* Central entry point for external HTTP(S) traffic
-* Routing of requests to the corresponding backend components
-* TLS termination for secured access to APIs and UI
 
-### Service Management
-The `Service Management` is a custom implementation. It provides the following functionalities:
-Provided functionalities:
-* Catalog of service offerings
-* Orchestration of service (un)deployments
+- **Synchronous:** the UI and external clients call the REST APIs through Traefik with a Keycloak access token.
+  Service Management calls Resource Management, for example to find deployment targets.
+- **Asynchronous:** Resource Management and Service Management publish events (`resource.CREATED`,
+  `capability-job.CHANGED`, `instance.UPDATED`, …) to RabbitMQ topic exchanges. The Notification Service and the
+  Information Service consume them.
+- **Execution:** changes on devices are always executed as jobs of the Ansible Service. Every job runs in its own
+  container (network `slm-jobs`) that connects to the devices via the configured remote access. Job results are
+  published as events to RabbitMQ.
 
-### Resource Management
-The `Resource Management` is a custom implementation. It provides the following functionalities:
-* Discovery of resources
-* Management of resources
-* Management of Deployment Capabilites
-* Firmware update of resources
+## Security
 
-### Platform Management
-The `Platform Management` is a custom implementation. It provides the following functionalities:
-* Management of users
-* Coordination of user provisioning
-* Management of credential metadata and links
+- **Authentication:** OpenID Connect via Keycloak for users; API keys (`X-API-KEY` header) for automation.
+- **Authorization:** realm roles (`slm-user`, `slm-admin`) for functions. Every user has a personal group; ownership of
+  devices, clusters and service instances is enforced through access control policies for these groups in the
+  databases of Resource Management and Service Management, access to secrets through Vault policies of the groups.
+  Administrators (`slm-admin`) can access all objects.
+- **Transport:** HTTPS with certificates from SLM's own PKI, see [HTTPS and certificates](/docs/operations/https-and-certificates).
 
-### Notification Service
-The `Notification Service` is a custom implementation. It provides the following functionalities:
-* Delivery of notifications for platform events
-* Distribution of user-relevant status information
+## Data model
 
-### Information Service
-The `Information Service` is a custom implementation. It provides the following functionalities:
-* Provision of aggregated platform information
-* Read-oriented access to system information
+![SLM data model](/img/model/slm-data-model.svg)
 
-### UI
-The `UI` is a custom implementation. It provides the following functionalities:
-* User interface
-* Web-based
-
-## HTTPS
-
-In SLM, `Traefik` is used as the reverse proxy and TLS termination point for inbound HTTPS traffic. External clients connect to Traefik, and Traefik forwards 
-requests to the internal components (e.g., UI, Resource Management, Service Management).
-
-Certificate management is handled by `Vault`, which acts as the PKI for the SLM. Vault contains a dedicated SLM root certificate authority (Root CA). 
-From this Root CA, an Intermediate CA is derived and used for issuing certificates to SLM backend components. Traefik obtains a short-lived leaf certificate 
-from this PKI chain, which supports regular certificate rotation with reduced operational overhead.
-
-If you need to expose SLM with your own public or enterprise certificate chain, a common approach is to place an additional proxy in front of Traefik. 
-This proxy can handle TLS termination with your public or enterprise certificate, while Traefik continues to manage the internal certificates for SLM components.
-
-If the SLM Root CA is added as a trusted CA on your operating system and in your browser, HTTPS communication with SLM is considered trusted on that client.
-
-The SLM Root CA certificate can be downloaded from `http://<<your-slm-hostname>:{{ $slm.ports.vault }}/v1/pki_root_slm/cert/ca`.
-
+Further design models (state machines, credential management, user management) are collected in
+[Design models](/docs/development/design-models).

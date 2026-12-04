@@ -2,7 +2,7 @@
 
 Each backend has an opt-in generation test that starts an isolated Spring MVC context with its REST controllers and mocked collaborators. It does not start the backend application or connect to its infrastructure. Java 21, Maven, and the project's Maven dependencies are required; Docker and running SLM services are not.
 
-In VS Code, choose **Tasks: Run Task** and select the `OpenAPI:` task for the desired service. The generated `api-docs-for-ui.yaml` is written to that service's `*.service.client/src/main/resources` directory. Catalog and information service have client resource modules but no generated TypeScript clients. Information service currently has no scanned REST endpoints, so its `paths` is empty.
+In VS Code, choose **Tasks: Run Task** and select the `OpenAPI:` task for the desired service. The generated `api-docs-for-ui.yaml` is written to that service's `*.service.client/src/main/resources` directory. The information service has a client resource module but no generated TypeScript client. Information service currently has no scanned REST endpoints, so its `paths` is empty.
 
 To run a task from the repository root without VS Code, substitute the application path and test class from the table:
 

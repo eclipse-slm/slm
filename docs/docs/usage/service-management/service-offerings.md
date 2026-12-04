@@ -1,9 +1,23 @@
----
-permalink: /docs/usage/service-management/service-offerings
----
-
 # Service Offerings
 Services that are available for deployment via the Service Lifecycle Management are offered as so-called service offerings. A service offering can have multiple versions. After ordering a service offering, a new service instance is deployed based on the service offering and the selected version. 
+
+Only **developers of a service vendor** can create offerings. A user becomes developer of a vendor when an administrator
+adds them under **Admin → Service Vendors** (see [First Steps – Step 3](/docs/getting-started/first-steps/step3-create-service-vendor)).
+
+## Deployment types
+
+Every version of an offering has exactly one deployment type. To be deployable, a device must have a
+[deployment capability](/docs/usage/resource-management/capabilities) installed that supports this type.
+
+| Deployment type | Definition | Supported by default capability |
+|---|---|---|
+| `DOCKER_CONTAINER` | Image repository and tag, restart policy, environment variables, labels, port mappings, volumes | Docker, Portainer |
+| `DOCKER_COMPOSE` | Compose file plus optional `.env` and env files | Docker, Portainer |
+| `KUBERNETES` | Kubernetes manifest file | K3s-single |
+| `CODESYS` | CODESYS manifest file | CODESYS |
+
+Private container registries can be attached to a version as **service repositories** (type `DOCKER_REGISTRY`) so the
+target can pull the images.
 
 ## Creating service offerings
 There are two ways to create the service offering: Using a [wizard](#service-offering-wizard) or based on a [Git repository](#git-based-service-offerings).
@@ -34,7 +48,7 @@ The service offering version gets created and will be shown as a version of the 
 ![service-offering-create-via-wizard-7](/img/figures/use/service-offerings/service-offering-create-via-wizard-7.png)
 
 ### Git-based service offerings
-To automatically create a service offering based on a Git repository, a file named `fabos.yaml` must be stored in the repository. This file contains all the necessary information to describe a service offering. The file is structured as shown in the example below. Files (e.g., images, compose files, environment variable files) are referenced via their file name and the relative path to the root of the Git repository. An example is available in a [public Git repository](https://github.com/FabOS-AI/fabos-slm-so-grafana).
+To automatically create a service offering based on a Git repository, a file named `fabos.yaml` must be stored in the repository. This file contains all the necessary information to describe a service offering. The file is structured as shown in the example below. Files (e.g., images, compose files, environment variable files) are referenced via their file name and the relative path to the root of the Git repository. The file name `fabos.yml` is accepted as well. An example is available in a [public Git repository](https://github.com/FabOS-AI/fabos-slm-so-grafana).
 
 ```yaml
 name: My Service
@@ -56,20 +70,31 @@ version:
     - env.list
 ```
 
+| Field | Description |
+|---|---|
+| `name`, `shortDescription`, `description` | Texts shown in the catalog. |
+| `serviceVendorId` | ID of the vendor the offering belongs to. |
+| `serviceCategoryName` | Name of an existing service category. |
+| `coverImageFilename` | Optional cover image in the repository. |
+| `version.deploymentDefinition` | Depends on `deploymentType`: `composeFilename` + `envFilenames` (`DOCKER_COMPOSE`); `imageRepository`, `imageTag`, `restartPolicy`, `environmentVariables`, `labels`, `portMappings`, `volumes` (`DOCKER_CONTAINER`); `manifestFilename` (`KUBERNETES`, `CODESYS`). |
+| `version.serviceOptionCategories` | [Service options](#service-options) the user can fill in when ordering. |
+| `version.serviceRequirements` | [Requirements](#service-requirements) the target device must fulfill. |
+| `version.serviceRepositories` | IDs of container registries needed to pull images. |
+
 Go to the section `Service Vendor`, select the service vendor for which you want to create a new service offering, and click on the `ADD SERVICE OFFERING` button.
 ![service-offering-create-1](/img/figures/use/service-offerings/service-offering-create-1.png)
 
 Click on `GIT-BASED OFFERING`.
 ![service-offering-create-via-git-1](/img/figures/use/service-offerings/service-offering-create-via-git-1.png)
 
-Enter the URL of the Git repository and a regular expression. All tags matching this regular expression will be created as a version of the service offering. The tag name is used as the version name. If the Git repository is private, credentials to access the Git repository must be provided. Finally, click the `CREATE` button.
+Enter the URL of the Git repository and a regular expression (default `\d+.\d+.\d+`). All tags matching this regular expression will be created as a version of the service offering. The tag name is used as the version name. If the Git repository is private, credentials to access the Git repository must be provided. Finally, click the `CREATE` button.
 ![service-offering-create-via-git-2](/img/figures/use/service-offerings/service-offering-create-via-git-2.png)
 
-The Service Lifecycle Management analyses the repository and checks whether version tags exist. A version of the service offering is created for each existing version tag. The Git repository will be checked periodically for new tags, and, if necessary, a new service offering version will be created. The interval at which the tags of the git repository are checked can be configured via the environment variable `SERVICE_REGISTRY_GIT_CHECK_INTERVAL_MINUTES` in the .env file. The service offering then appears in the overview with all service offerings. For git-based service offerings, versions cannot be created or deleted manually. After a tag is deleted from the Git repository, the corresponding service offering version will also be deleted during the next check.
+The Service Lifecycle Management analyses the repository and checks whether version tags exist. A version of the service offering is created for each existing version tag. The Git repository will be checked periodically for new tags, and, if necessary, a new service offering version will be created. The interval at which the tags of the Git repository are checked (default: 15 minutes) can be configured with `SERVICE_MANAGEMENT.GIT_CHECK_INTERVAL_MINUTES`, see [Configuration](/docs/operations/configuration#service-management). The service offering then appears in the overview with all service offerings. For git-based service offerings, versions cannot be created or deleted manually. After a tag is deleted from the Git repository, the corresponding service offering version will also be deleted during the next check.
 ![service-offering-create-via-git-3](/img/figures/use/service-offerings/service-offering-create-via-git-3.png)
 
 ## Service Options
-Service options allow the user to make configurations when ordering a service. The configured service options are provided service instance deployed. A service option has the following properties:
+Service options allow the user to make configurations when ordering a service. The configured values are passed to the deployed service instance. A service option has the following properties:
 * Relation: Relation to a section in the deployment definition (e.g., a service in a docker compose file).
 * Key: Key to identify the service option.
 * Name: Name of the service option.
@@ -79,6 +104,7 @@ Service options allow the user to make configurations when ordering a service. T
     * PORT_MAPPING
     * VOLUME
     * LABEL
+    * STRING_REPLACE (replaces a placeholder string in a Kubernetes manifest with the value)
 * Default Value: The default value of the service option.
 * Value Type: The value type is mainly used for how the input fields are queried from the user during an order of a service offering. Possible value types are:
 
@@ -96,7 +122,7 @@ Service options allow the user to make configurations when ordering a service. T
 | AUTO_GENERATED_UUID | A UUID is generated automatically.                                                                                                                                                                                                                                 |
 | PORT | Port in the range from 0 to 65535                                                                                                                                                                                                                                  |
 | VOLUME | Input field with format check for volumes.                                                                                                                                                                                                                         |
-| AAS_SM_TEMPLATE | The semantic ID of a Asset Administration Shell (AAS) submodel can be defined. When the user orders the service offering, all AAS that have an instance of this submodel are searched in the AAS register. The result is presented to the user as a dropdown list. |
+| AAS_SM_TEMPLATE | The semantic ID of a Asset Administration Shell (AAS) submodel can be defined. When the user orders the service offering, all AAS that have an instance of this submodel are searched in the AAS register. The result is presented to the user as a dropdown list. The selectable submodel templates are configured in the Resource Management (`slm.aas.submodel-templates`, name and semantic ID, empty by default). |
 | SYSTEM_VARIABLE | Common system variables provided by the SLM (e.g., values from application properties)                                                                                                                                                                             |
 | DEPLOYMENT_VARIABLE | Variables related to deployment: <br/>- TARGET_RESOURCE_ID: Id of the resource on which the service is deployed <br/>- TARGET_RESOURCE_IP: IP address of the resource on which the service is deployed                                                             |
 * Value Options: Possible options for values which the user can choose. Currently only relevant for Value Type `ENUM`.
@@ -105,7 +131,7 @@ Service options allow the user to make configurations when ordering a service. T
 
 The service options of a service offering are organized into service option categories. A service option category consists of an id, a name and a list of service options.
 
-Example for service categories definition:
+Example for a service option categories definition:
 ```yaml
 serviceOptionCategories:
     - id: 0
@@ -171,3 +197,44 @@ serviceOptionCategories:
           required: true
           editable: true
 ```
+
+## Service requirements
+
+Requirements restrict on which devices a version can be deployed. A requirement consists of one or more logic blocks
+(`ANY` or `ALL`) over properties of the device's [digital twin](/docs/usage/resource-management/devices#digital-twin-asset-administration-shell).
+A property is identified by its semantic ID (and optionally the semantic IDs of the parent submodels) and an expected
+value.
+
+```yaml
+serviceRequirements:
+  - key: gpu
+    name: NVIDIA GPU
+    logics:
+      - type: ANY
+        properties:
+          - name: GPU vendor
+            semanticId: https://example.org/semantics/gpu/vendor
+            value: NVIDIA
+```
+
+When a user orders the version, SLM asks the Resource Management for all targets with a deployment capability that
+supports the deployment type and filters single devices by their requirements. Only matching devices can be selected.
+
+## Ordering and service instances
+
+::: info GO TO
+Service Offerings
+:::
+
+Select an offering, click **Order**, choose the deployment target and fill in the service options. SLM
+creates a **service instance** and triggers the `DEPLOY` action of the deployment capability as a job.
+
+::: info GO TO
+Services
+:::
+
+lists all service instances of the user. From there an instance can be inspected and deleted. Deleting an instance
+triggers the `UNDEPLOY` action and removes the service from the device. Instances can be organized in **service instance
+groups**.
+
+A complete walkthrough is part of the [First Steps](/docs/getting-started/first-steps/step5-deploy-service).

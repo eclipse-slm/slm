@@ -1,7 +1,3 @@
----
-permalink: /docs/getting-started/first-steps/step3/
----
-
 # Step 3: Create service category and service vendor
 
 Since your device is now ready for service deployment, we need to create a service offering that can be deployed on your 
@@ -10,10 +6,15 @@ see the `Admin` section at the bottom of the left menu:
 
 ![first-steps-step3-activated-admin-section](/img/figures/first-steps/first-steps-step3-activated-admin-section.png)
 
-...please follow the instructions in the [next section](#make-default-user-a-admin) to make the default user an admin 
+...please follow the instructions in the [next section](#make-default-user-an-admin) to make the default user an admin 
 first. Otherwise, continue with the instructions in this [section](#create-service-vendor).
 
-## Make default user a admin
+## Make default user an admin
+
+::: tip
+With the default installer configuration the user `fabos` is already created as admin. This section is only needed
+if you use another user or an older installation.
+:::
 
 In case you do not see the `Admin` section at the bottom of the left menu, you need to make the default user `fabos` an 
 admin first. To do so, you have to log into SLM's keycloak instance (e.g. https://myhost.local/auth) with the default 
@@ -45,7 +46,7 @@ Assign role > realm roles
 
 ![first-steps-step3-assign-admin-role](/img/figures/first-steps/first-steps-step3-assign-admin-role.png)
 
-Logout from keyloak:
+Log out from Keycloak:
 
 ![first-steps-step3-logout-keycloak](/img/figures/first-steps/first-steps-step3-logout-keycloak.png)
 

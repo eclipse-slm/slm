@@ -1,14 +1,10 @@
----
-permalink: /docs/usage/resource-management/profiler
----
-
 # Profiler
 
-## What are Profiler?
+## What are profilers?
 
 Profiler have been introduced in Release 1.3.0 of SLM. They are used to gather information about devices registered in
-SLM and publish them via AAS submodels registered in AAS of the respective device. Profiler can be added dynamically
-via the REST API of the [Resource Management](/docs/usage/common/api#resource-management). Admins can also manage them in
+SLM and publish them via AAS submodels registered in AAS of the respective device. Profilers can be added dynamically
+via the REST API of the [Resource Management](/docs/usage/common/api#slm-services) (`/resource-management/resources/profiler`, admin role or API key required). Admins can also manage them in
 the UI under Admin → Profilers.
 
 ## Default Profiler
@@ -22,7 +18,7 @@ By default, SLM provides the following Profiler. They are imported at startup fr
 
 ## How profilers are executed
 
-A profiler is executed by the [Ansible Service](/docs/getting-started/architecture#configuration-manager):
+A profiler is executed by the [Ansible Service](/docs/operations/ansible-service):
 
 * **Definition.** A profiler repository contains `profiler.json` with a fixed `id`, `name`, `playbookContract` and an
   `AnsibleAction` (`playbook`, `connectionTypes`, optional `image` with the placeholder `${profiler.version}`), like

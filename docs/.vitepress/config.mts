@@ -2,14 +2,26 @@ import { defineConfig } from 'vitepress'
 import { tabsMarkdownPlugin } from 'vitepress-plugin-tabs'
 import lightbox from "vitepress-plugin-lightbox"
 
+const repo = 'https://github.com/eclipse-slm/slm'
+
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   title: "Eclipse SLM",
-  description: "The Eclipse Service Lifecycle Management (SLM) provides a set of applications to manage the lifecycle of AI (artificial intelligence) services in production environments. The service lifecycle consists of the release, deploy, and operate phase and exits with the decommissioning of the service. It has a connection to the software development lifecycle (idea, design, code, build, test) and the AI model development lifecycle (idea, data acquisition, data analysis, data preparation, model training, model evaluation).",
+  description: "Eclipse Service Lifecycle Management (SLM) – manage software services in production environments from release to decommissioning: onboard heterogeneous resources, publish services in a self-service catalog and deploy them automatically.",
   base: `/slm${process.env.VERSION_PATH || '/'}`,
+  lang: 'en-US',
+  cleanUrls: false,
+  lastUpdated: true,
   // Internal design specs and implementation plans: kept in the repository, not part of the published docs
   // (their prose contains generic types like Map<UUID, String>, which Vue would parse as HTML tags)
-  srcExclude: ['superpowers/**'],
+  srcExclude: ['**/README.md', 'superpowers/**'],
+  head: [
+    ['link', { rel: 'icon', href: `/slm${process.env.VERSION_PATH || '/'}favicon.ico` }],
+    ['meta', { name: 'theme-color', content: '#00a0e3' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:title', content: 'Eclipse Service Lifecycle Management' }],
+    ['meta', { property: 'og:description', content: 'Open-source platform to manage software services on the shop floor – from release to retirement.' }],
+  ],
   markdown: {
     config(md) {
       md.use(tabsMarkdownPlugin);
@@ -25,9 +37,17 @@ export default defineConfig({
     },
 
     nav: [
+      { text: 'Getting Started', link: '/docs/getting-started/', activeMatch: '/docs/getting-started/' },
+      { text: 'User Guide', link: '/docs/usage/', activeMatch: '/docs/usage/' },
+      { text: 'Operations', link: '/docs/operations/', activeMatch: '/docs/operations/' },
+      { text: 'Development', link: '/docs/development/contributing', activeMatch: '/docs/development/' },
       {
-        text: 'Home',
-        link: '/',
+        text: 'Links',
+        items: [
+          { text: 'Releases', link: `${repo}/releases` },
+          { text: 'Issues', link: `${repo}/issues` },
+          { text: 'Eclipse Project', link: 'https://projects.eclipse.org/projects/dt.slm' },
+        ]
       },
       {
         component: "versions"
@@ -38,18 +58,29 @@ export default defineConfig({
       provider: "local"
     },
 
+    editLink: {
+      pattern: `${repo}/edit/develop/docs/:path`,
+      text: 'Edit this page on GitHub'
+    },
+
+    outline: {
+      level: [2, 3]
+    },
+
     sidebar:  {
       '/docs/': [
         {
           text: 'Getting Started',
-          collapsed: true,
+          collapsed: false,
           items: [
+            { text: "Welcome", link: "/docs/getting-started/" },
             { text: "Overview", link: "/docs/getting-started/overview" },
+            { text: "Concepts", link: "/docs/getting-started/concepts" },
             { text: "Architecture", link: "/docs/getting-started/architecture" },
             { text: "Installation", link: "/docs/getting-started/installation" },
             {
               text: "First Steps",
-              path: "/docs/getting-started/first-steps/",
+              link: "/docs/getting-started/first-steps/",
               collapsed: true,
               items: [
                 { text: "Step 1: Add Resource", link: "/docs/getting-started/first-steps/step1-add-resource" },
@@ -63,16 +94,14 @@ export default defineConfig({
           ],
         },
         {
-          text: 'Usage',
+          text: 'User Guide',
           collapsed: true,
           items: [
             { text: "Overview", link: "/docs/usage/" },
             {
               text: "Common",
-              path: "/docs/usage/common/",
               collapsed: true,
               items: [
-
                 { text: "User Management", link: "/docs/usage/common/user-management" },
                 { text: "Credential Management", link: "/docs/usage/common/credential-management" },
                 { text: "API", link: "/docs/usage/common/api" },
@@ -81,9 +110,9 @@ export default defineConfig({
             },
             {
               text: "Resource Management",
-              path: "/docs/usage/resource-management/",
               collapsed: true,
               items: [
+                { text: "Devices", link: "/docs/usage/resource-management/devices" },
                 { text: "Capabilities", link: "/docs/usage/resource-management/capabilities" },
                 { text: "Clusters", link: "/docs/usage/resource-management/clusters" },
                 { text: "Discovery", link: "/docs/usage/resource-management/discovery" },
@@ -93,7 +122,6 @@ export default defineConfig({
             },
             {
               text: "Service Management",
-              path: "/docs/usage/common/",
               collapsed: true,
               items: [
                 { text: "Service Offerings", link: "/docs/usage/service-management/service-offerings" }
@@ -102,18 +130,46 @@ export default defineConfig({
           ],
         },
         {
+          text: 'Operations',
+          collapsed: true,
+          items: [
+            { text: "Overview", link: "/docs/operations/" },
+            { text: "Configuration", link: "/docs/operations/configuration" },
+            { text: "Ports and Endpoints", link: "/docs/operations/ports-and-endpoints" },
+            { text: "HTTPS and Certificates", link: "/docs/operations/https-and-certificates" },
+            { text: "Ansible Service", link: "/docs/operations/ansible-service" },
+            { text: "Troubleshooting", link: "/docs/operations/troubleshooting" },
+          ],
+        },
+        {
           text: 'Development',
           collapsed: true,
           items: [
+            { text: "Contributing", link: "/docs/development/contributing" },
             { text: "Development Environment", link: "/docs/development/development-environment" },
-            { text: "Debugging", link: "/docs/development/debugging" },
             { text: "Playbook authors", link: "/docs/development/playbook-migration" },
+            { text: "Debugging Jobs", link: "/docs/development/debugging" },
+            { text: "Project Structure", link: "/docs/development/project-structure" },
+            { text: "OpenAPI Specifications", link: "/docs/development/openapi-specifications" },
+            { text: "Design Models", link: "/docs/development/design-models" },
+            { text: "Documentation", link: "/docs/development/documentation" },
+            { text: "Release Process", link: "/docs/development/release-process" },
            ],
         },
       ]
     },
+
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/eclipse-slm/slm' }
-    ]
+      { icon: 'github', link: repo }
+    ],
+
+    footer: {
+      message: 'Released under the <a href="https://github.com/eclipse-slm/slm/blob/main/LICENSE">Apache License 2.0</a>. ' +
+        '<a href="https://www.eclipse.org/legal/privacy/">Privacy Policy</a> · ' +
+        '<a href="https://www.eclipse.org/legal/terms-of-use/">Terms of Use</a> · ' +
+        '<a href="https://www.eclipse.org/legal/copyright/">Copyright Agent</a> · ' +
+        '<a href="https://www.eclipse.org/legal/">Legal</a>',
+      copyright: 'Copyright © Eclipse Foundation and the Eclipse SLM contributors'
+    }
   }
 })
