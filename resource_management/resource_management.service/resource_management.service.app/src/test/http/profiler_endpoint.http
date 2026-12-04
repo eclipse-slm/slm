@@ -26,7 +26,7 @@ Content-Type: application/json
   "action": {
     "actionClass": "AnsibleAction",
     "actionType": "RUN",
-    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+    "repo": "https://github.com/eclipse-slm/slm-dc-dummy",
     "ref": "main",
     "playbook": "install.yml"
   }
