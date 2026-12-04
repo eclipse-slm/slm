@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
 import io.swagger.v3.oas.annotations.Operation;
+import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImportRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +19,12 @@ public interface ProfilerRestApi {
     @RequestMapping(method = RequestMethod.POST)
     @Operation(summary = "Create Profiler")
     ResponseEntity<Profiler> createProfiler(@RequestBody ProfilerDTOApi profilerDTOApi);
+
+    @RequestMapping(value = "/import-from-git", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Import profiler definition from git repository",
+            description = "Reads the profiler definition (default profiler.json) of the given branch or tag and returns it "
+                    + "without storing it; store it with POST /profiler.")
+    ResponseEntity<ProfilerDTOApi> importProfilerFromGit(@RequestBody ProfilerGitImportRequest request);
 
     @RequestMapping(method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get all Profiler")

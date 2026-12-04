@@ -49,7 +49,7 @@ ansible_service/
       messaging/   OutboxPublisher, AnsibleJobEventSender
       persistence/ JPA entities (jobs, events, log chunks, outbox)
       config/      AnsibleServiceProperties, JobBeans, SecurityBeans, DockerConfig, AsyncConfig
-  ee/                                       Base and profiler execution environment images (capability images: their repositories)
+  ee/                                       Base execution environment image (capability and profiler images: their repositories)
   docs/diagrams/                            draw.io diagrams and their exports
 ```
 
@@ -308,7 +308,7 @@ nothing at start. A capability that needs more than `ansible.builtin` builds its
 (reusable workflow `.github/workflows/build-execution-environment.yml` of this repository) and references it with
 `"image"` next to `"ref"` in its definition. Actions without image run in the default image, the base image
 `ansible-ee-base:1.0.0` (own version in `ee/base/VERSION`, independent of the SLM version; capability images build
-`FROM` a fixed base version as well). See [ee/README.md](ee/README.md) for the base and profiler images, the build
+`FROM` a fixed base version as well). Profilers bring their image the same way. See [ee/README.md](ee/README.md) for the base image, the build
 (`ee/build.sh`), how an action selects its image and how to add a capability image.
 
 ## Container and workspace layout

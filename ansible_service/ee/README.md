@@ -6,21 +6,20 @@ its image.
 
 ```
 ghcr.io/eclipse-slm/ansible-ee-base:<base version>     python 3.12, ansible-core 2.17, ansible-runner 2.4, ssh/git, user 1000:0
-ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>            FROM base + the collections, roles, Python packages of one capability
+ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>            FROM base + the collections, roles, Python packages of one capability or profiler
 ```
 
 This directory holds only the base image (`<base version>` from [`base/VERSION`](base/VERSION), e.g. `1.0.0`; it is
-also the default image of jobs) and the profiler images `ansible-ee-pr-ansible-facts` and `ansible-ee-pr-webcams`
-(`capabilities/pr-*`, tagged with the SLM version, e.g. `1.5.0-SNAPSHOT`, built `FROM ansible-ee-base:<base version>`).
-The images of the capabilities are defined and built **in the capability repositories** (see
-[Capability images](#capability-images)). CI (`build-core.yml`, job `execution-environments`) builds and pushes the
-images of this directory with `build.sh`:
+also the default image of jobs). The images of capabilities and profilers are defined and built **in their
+repositories** (see [Capability images](#capability-images); e.g. `ansible-ee-pr-ansible-facts` in
+`eclipse-slm/slm-pr-ansible-facts`). CI (`build-core.yml`, job `execution-environments`) builds and pushes the base
+image with `build.sh`:
 
-| Event | Base image | Profiler images |
-|---|---|---|
-| push to `develop` | `:<base version>` (only if new), `:develop` | `:<SLM version>`, `:develop` |
-| release | `:<base version>` (only if new), `:latest` | `:<SLM version>`, `:latest` |
-| branch deploy | `:<branch tag>` (never the version tag) | `:<branch tag>` |
+| Event | Base image |
+|---|---|
+| push to `develop` | `:<base version>` (only if new), `:develop` |
+| release | `:<base version>` (only if new), `:latest` |
+| branch deploy | `:<branch tag>` (never the version tag) |
 
 ## Base image version
 
@@ -45,9 +44,7 @@ tag always runs on the same base.
 | File | Purpose |
 |---|---|
 | `base/Dockerfile`, `base/requirements.txt` | Base image, no capability specific content |
-| `Dockerfile.capability` | Generic capability image, build args `BASE_IMAGE` and `CAPABILITY` |
-| `capabilities/<slug>/` | Package lists of one profiler image (`pr-ansible-facts`, `pr-webcams`) |
-| `build.sh` | Builds the base image and all (or selected) images of `capabilities/`, optional push (retried) |
+| `build.sh` | Builds the base image, optional push (retried) |
 
 `ANSIBLE_COLLECTIONS_PATH` and `ANSIBLE_ROLES_PATH` point to the baked-in locations; the job's own `roles/` directory
 (from the playbook repository) still takes precedence.
@@ -59,11 +56,9 @@ Unreachable hosts fail fast: the base image sets `ANSIBLE_TIMEOUT=10` (SSH conne
 ## Build and publish
 
 ```bash
-./build.sh                                        # base :<base version> + profiler images :$SLM_VERSION or :latest
-ANSIBLE_EE_VERSION=1.5.0-RELEASE ./build.sh       # profiler images with a release tag (dry run: logs the pushes)
-./build.sh pr-webcams                             # base + selected images
+./build.sh                                        # base :<base version> (dry run: logs the pushes)
 echo "$TOKEN" | docker login ghcr.io -u <user> --password-stdin
-ANSIBLE_EE_VERSION=1.5.0-RELEASE EXTRA_TAGS=latest PUSH=true ./build.sh
+EXTRA_TAGS=latest PUSH=true ./build.sh
 ```
 
 Variables:
@@ -71,29 +66,28 @@ Variables:
 | Variable | Meaning |
 |---|---|
 | `ANSIBLE_EE_BASE_VERSION` | Tag of the base image (default: content of `base/VERSION`) |
-| `ANSIBLE_EE_VERSION` | Tag of the profiler images (default: `SLM_VERSION`, else `latest`) |
 | `ANSIBLE_EE_REGISTRY` | Repository namespace (default `ghcr.io/eclipse-slm`) |
 | `PUSH=true` | Push after the build; otherwise a dry run that only logs what would be pushed |
-| `EXTRA_TAGS` | Additional (moving) tags of all images, e.g. `develop` |
-| `BASE_EXTRA_TAGS` | Additional tags of the base image only, e.g. a branch tag |
+| `EXTRA_TAGS` | Additional (moving) tags, e.g. `develop` or a branch tag |
+| `BASE_EXTRA_TAGS` | Additional tags as well (kept for compatibility) |
 | `PUSH_BASE_VERSION=false` | Never push the version tag of the base image (branch deploys) |
-| `SKIP_BASE=true` | Do not rebuild the base image (`ansible-ee-base:<base version>` must exist) |
 
-The build needs network access (PyPI, Ansible Galaxy, GitHub). CI publishes them (see above and `RELEASE.md`).
+The build needs network access (PyPI). CI publishes the image (see above and `RELEASE.md`).
 
 ## How the service picks the image
 
 * Each `AnsibleAction` of a capability may set `image`. In `capability.json` of a capability repository it is
   `"image": "ghcr.io/eclipse-slm/ansible-ee-docker:${capability.version}"`: the git import of Resource Management
   replaces the placeholder with the imported tag, so the image tag is the tag of the capability's playbooks. The
+  same holds for `profiler.json` of a profiler repository with the placeholder `${profiler.version}`. The
   initializer still replaces `${slm.version}` in inline entries of its init files (with `ansible-ee.version` /
-  `ANSIBLE_EE_VERSION`, else its own version), e.g. for images of this directory.
+  `ANSIBLE_EE_VERSION`, else its own version).
 * The image must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`).
 * Actions without `image` run in `ansible-service.jobs.default-image`
   (`ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`, overridable), the bare base image without collections or
   roles. A capability whose playbooks only need `ansible.builtin` (e.g. CODESYS) needs no own image.
-* `ANSIBLE_EE_VERSION` in `stack/build/.env` equals `SLM_VERSION`; it is the tag of the profiler images and does not
-  determine the base image version.
+* `ANSIBLE_EE_VERSION` in `stack/build/.env` equals `SLM_VERSION`; it only resolves `${slm.version}` in inline init
+  entries and does not determine the base image version.
 
 ## Capability images
 

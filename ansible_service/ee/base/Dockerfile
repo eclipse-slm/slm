@@ -1,5 +1,6 @@
 # Base image of the SLM ansible_service Execution Environments: python, ansible-core, ansible-runner, ssh/git tooling and
-# the runner user. No capability specific content: every capability image (../capabilities/<slug>) is built FROM this one.
+# the runner user. No capability specific content: the capability and profiler images (execution-environment/ of their
+# repositories) are built FROM this one.
 # Build with ../build.sh (see ../README.md).
 FROM python:3.12-slim
 

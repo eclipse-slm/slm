@@ -61,6 +61,12 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
+        <!-- Git import of definition files (capabilities, profilers) !-->
+        <dependency>
+            <groupId>org.eclipse.jgit</groupId>
+            <artifactId>org.eclipse.jgit</artifactId>
+            <version>${jgit.version}</version>
+        </dependency>
         <!-- AAS !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
