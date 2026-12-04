@@ -291,10 +291,11 @@ jobs:
         run: find . -type f -path "*test-reports/*-output.txt" -exec tail -n +1 {} +
 
   central-snapshots:
-    # Uploads the library modules (consumed by slm-e) to the Central snapshot repository. Runs in parallel to
-    # 'build' so that image push, UI publish and staging do not wait for the upload. Releases are uploaded by
-    # 'build' in one Maven invocation (one Central deployment, no half-published release).
-    needs: prepare
+    # Uploads the library modules (consumed by slm-e) to the Central snapshot repository. Image push, UI publish
+    # and staging do not wait for it. It runs only after 'build' succeeded (including its tests), so a failing
+    # build never reaches Central. Releases are uploaded by 'build' in one Maven invocation (one Central
+    # deployment, no half-published release).
+    needs: [prepare, build]
     if: needs.prepare.outputs.should_snapshot_deploy == 'true'
     runs-on: ubuntu-24.04
     permissions:
