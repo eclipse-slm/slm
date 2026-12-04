@@ -135,22 +135,28 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             DigitalNameplateV3 digitalNameplateV3,
             String fullPathOwnerGroupId
     ) throws ResourceNotFoundException, ResourceRuntimeException, ResourceDefinitionException {
-        try {
-            if (resourceHostname == null || resourceHostname.isEmpty()) {
-                throw new ResourceDefinitionException("Resource hostname cannot be null or empty");
-            }
-            if (resourceIp == null || resourceIp.isEmpty()) {
-                throw new ResourceDefinitionException("Resource IP cannot be null or empty");
-            }
+        // Validated before anything is stored: an invalid definition is a client error (400) and must not leave a
+        // partially created resource behind
+        if (resourceHostname == null || resourceHostname.isBlank()) {
+            throw new ResourceDefinitionException("Resource hostname cannot be null or empty");
+        }
+        if (resourceIp == null || resourceIp.isBlank()) {
+            throw new ResourceDefinitionException("Resource IP cannot be null or empty");
+        }
+        if (digitalNameplateV3 == null) {
+            throw new ResourceDefinitionException("Digital nameplate (digitalNameplateV3) of resource cannot be null");
+        }
+        if (fullPathOwnerGroupId == null || fullPathOwnerGroupId.isBlank()) {
+            throw new ResourceDefinitionException("Owner group (fullPathOwnerGroupId) of resource cannot be null or empty");
+        }
 
+        try {
             if (driverId == null) {
                 driverId = "N/A";
             }
 
             var resource = new BasicResource(resourceId, resourceHostname, resourceIp);
-            if (digitalNameplateV3 != null) {
-                assetId = digitalNameplateV3.getUriOfTheProduct();
-            }
+            assetId = digitalNameplateV3.getUriOfTheProduct();
             resource.setAssetId(assetId);
             resource.setFirmwareVersion(firmwareVersion);
             resource.setDriverId(driverId);

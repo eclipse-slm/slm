@@ -1,0 +1,104 @@
+package org.eclipse.slm.resource_management.common.resources;
+
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.resource_management.common.aas.ResourcesAasHandler;
+import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3;
+import org.eclipse.slm.resource_management.common.adapters.ResourcesVaultClient;
+import org.eclipse.slm.resource_management.common.exceptions.ResourceDefinitionException;
+import org.eclipse.slm.resource_management.common.location.LocationJpaRepository;
+import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class ResourcesManagerImplTest {
+
+    private ResourceJpaRepository resourceJpaRepository;
+    private AccessControlService accessControlService;
+    private ResourcesVaultClient resourcesVaultClient;
+    private ResourcesAasHandler resourcesAasHandler;
+    private ResourceEventMessageSender resourceEventMessageSender;
+    private ResourcesManagerImpl resourcesManager;
+
+    @BeforeEach
+    void setUp() {
+        resourceJpaRepository = mock(ResourceJpaRepository.class);
+        accessControlService = mock(AccessControlService.class);
+        resourcesVaultClient = mock(ResourcesVaultClient.class);
+        resourcesAasHandler = mock(ResourcesAasHandler.class);
+        resourceEventMessageSender = mock(ResourceEventMessageSender.class);
+        when(resourceJpaRepository.save(any(BasicResource.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        resourcesManager = new ResourcesManagerImpl(resourceJpaRepository, accessControlService, resourcesVaultClient,
+                Optional.empty(), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class),
+                resourcesAasHandler, resourceEventMessageSender, mock(RemoteAccessManager.class));
+    }
+
+    private BasicResource createResource(String hostname, String ip, DigitalNameplateV3 digitalNameplateV3,
+                                         String fullPathOwnerGroupId) throws Exception {
+        return resourcesManager.createResource(UUID.randomUUID(), null, hostname, ip, null, null,
+                digitalNameplateV3, fullPathOwnerGroupId);
+    }
+
+    @Nested
+    class CreateResource {
+
+        @Test
+        void validResourceIsCreated() throws Exception {
+            var resource = createResource("host", "10.0.0.1", new DigitalNameplateV3(), "/users/u");
+
+            assertThat(resource.getHostname()).isEqualTo("host");
+            verify(resourceJpaRepository).save(any(BasicResource.class));
+            verify(resourcesAasHandler).createResourceAasAndSubmodels(any(), any());
+        }
+
+        @Test
+        void missingDigitalNameplateIsRejectedAsDefinitionError() {
+            assertThatThrownBy(() -> createResource("host", "10.0.0.1", null, "/users/u"))
+                    .isInstanceOf(ResourceDefinitionException.class)
+                    .hasMessageContaining("digitalNameplateV3");
+            assertNothingCreated();
+        }
+
+        @Test
+        void blankHostnameIsRejectedAsDefinitionError() {
+            assertThatThrownBy(() -> createResource(" ", "10.0.0.1", new DigitalNameplateV3(), "/users/u"))
+                    .isInstanceOf(ResourceDefinitionException.class)
+                    .hasMessageContaining("hostname");
+            assertNothingCreated();
+        }
+
+        @Test
+        void missingIpIsRejectedAsDefinitionError() {
+            assertThatThrownBy(() -> createResource("host", null, new DigitalNameplateV3(), "/users/u"))
+                    .isInstanceOf(ResourceDefinitionException.class)
+                    .hasMessageContaining("IP");
+            assertNothingCreated();
+        }
+
+        @Test
+        void missingOwnerGroupIsRejectedAsDefinitionError() {
+            assertThatThrownBy(() -> createResource("host", "10.0.0.1", new DigitalNameplateV3(), ""))
+                    .isInstanceOf(ResourceDefinitionException.class)
+                    .hasMessageContaining("fullPathOwnerGroupId");
+            assertNothingCreated();
+        }
+
+        private void assertNothingCreated() {
+            verifyNoInteractions(resourceJpaRepository, accessControlService, resourcesVaultClient,
+                    resourcesAasHandler, resourceEventMessageSender);
+        }
+    }
+}
