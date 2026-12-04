@@ -1,0 +1,48 @@
+---
+# Template of a molecule container scenario of a capability repository: copy this directory to molecule/container/ and
+# add prepare.yml (what a typical server of the role has, optional), verify.yml and side_effect.yml (e.g. import the
+# uninstall playbook and verify the removal). The platform comes from environment variables, the default list is in
+# .github/workflows/molecule-container-test.yml of eclipse-slm/slm, e.g.
+#   MOLECULE_IMAGE=debian:13 MOLECULE_PLATFORM_NAME=debian13 molecule test -s container
+# Run it in the test image of the capability (<image>:<tag>-molecule), see ansible_service/ee/README.md.
+dependency:
+  name: galaxy
+  enabled: false  # everything comes from the execution environment
+
+driver:
+  name: docker
+
+platforms:
+  - name: "${MOLECULE_PLATFORM_NAME:-ubuntu2404}"
+    image: "${MOLECULE_IMAGE:-ubuntu:24.04}"
+    dockerfile: Dockerfile.j2
+    pre_build_image: false
+    # systemd as PID 1 on cgroup v2: privileged, host cgroup namespace, writable cgroup filesystem
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    override_command: false
+    groups:
+      - ssh  # the group the playbooks of the capability target
+
+ansible:
+  env:
+    ANSIBLE_FORCE_COLOR: "1"
+  playbooks:
+    converge: ../../install.yml  # the playbook of the INSTALL action, unchanged
+    side_effect: side_effect.yml
+
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - verify
+    - side_effect
+    - destroy

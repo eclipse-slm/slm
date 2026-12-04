@@ -310,6 +310,10 @@ nothing at start. A capability that needs more than `ansible.builtin` builds its
 `ansible-ee-base:1.0.0` (own version in `ee/base/VERSION`, independent of the SLM version; capability images build
 `FROM` a fixed base version as well). See [ee/README.md](ee/README.md) for the base and profiler images, the build
 (`ee/build.sh`), how an action selects its image and how to add a capability image.
+The same workflow publishes a test variant `<image>:<tag>-molecule` (capability image plus molecule); capability
+repositories test their playbooks with molecule in it, in containers on GitHub Actions
+(`.github/workflows/molecule-container-test.yml`) and on VMs with Jenkins, see
+[ee/README.md, Molecule tests](ee/README.md#molecule-tests).
 
 ## Container and workspace layout
 

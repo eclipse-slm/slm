@@ -1,0 +1,28 @@
+# Target image of a molecule container scenario (docker driver): the distribution image {{ item.image }} with systemd as
+# PID 1, python3 and sudo, nothing else (like a minimal server; the scenario's prepare.yml adds what the role expects).
+# Template from eclipse-slm/slm ansible_service/ee/molecule/scenario/, copy it next to molecule.yml.
+FROM {{ item.image }}
+ENV container=docker
+RUN set -e; \
+    if command -v apt-get >/dev/null 2>&1; then \
+        export DEBIAN_FRONTEND=noninteractive; \
+        apt-get update; \
+        apt-get install -y --no-install-recommends systemd systemd-sysv python3 python3-apt sudo ca-certificates iproute2; \
+        apt-get clean; rm -rf /var/lib/apt/lists/*; \
+    elif command -v dnf >/dev/null 2>&1; then \
+        dnf install -y systemd python3 sudo ca-certificates iproute; \
+        dnf clean all; \
+        # /etc/shadow has mode 000 in the EL images; the AppArmor profile unix-chkpwd of Ubuntu hosts (e.g. GitHub
+        # runners) denies unix_chkpwd the capability to read it, so sudo (become) fails with a PAM account error.
+        chmod 0400 /etc/shadow; \
+    else \
+        echo "unsupported base image {{ item.image }}: neither apt-get nor dnf" >&2; exit 1; \
+    fi; \
+    # units that cannot work in a container and would only slow down or fail the boot
+    for unit in systemd-remount-fs.service systemd-firstboot.service getty.target console-getty.service \
+                sys-kernel-config.mount sys-kernel-debug.mount sys-kernel-tracing.mount systemd-udevd.service \
+                systemd-udev-trigger.service systemd-modules-load.service; do \
+        systemctl mask "$unit" >/dev/null 2>&1 || true; \
+    done
+STOPSIGNAL SIGRTMIN+3
+CMD ["/lib/systemd/systemd"]
