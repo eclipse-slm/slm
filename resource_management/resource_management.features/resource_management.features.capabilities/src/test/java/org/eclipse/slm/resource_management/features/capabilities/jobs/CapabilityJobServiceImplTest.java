@@ -148,6 +148,55 @@ class CapabilityJobServiceImplTest {
     }
 
     @Nested
+    class InstallPreconditions {
+
+        private void init(UUID capabilityId) throws Exception {
+            service.initCapabilityJob(CapabilityJobTestData.jwt(), resourceId, capabilityId, false,
+                    new HashMap<>(), false, "/users/u");
+        }
+
+        private void assertNothingCreatedOrRemoved() throws Exception {
+            verify(persistence, never()).addSingleHostCapability(any(), any(), any(), anyBoolean(), anyMap(), any());
+            verify(persistence, never()).removeSingleHostCapability(any(), any());
+            verify(vaultClient, never()).deleteSingleHostCapabilityServiceSecrets(any());
+            verify(submitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+        }
+
+        @Test
+        void alreadyInstalledCapabilityIsRejectedWithoutTouchingTheInstallation() throws Exception {
+            when(capabilitiesManager.isCapabilityInstalledOnResource(resourceId, capability.getId())).thenReturn(true);
+
+            assertThatThrownBy(() -> init(capability.getId()))
+                    .isInstanceOf(CapabilityAlreadyInstalledException.class)
+                    .hasMessageContaining("already installed");
+            assertThat(jobs).isEmpty();
+            assertNothingCreatedOrRemoved();
+        }
+
+        @Test
+        void uncompletedJobIsRejectedWithoutTouchingItsCapabilityService() throws Exception {
+            var runningJob = storedJob(CapabilityJobState.INSTALLING, null);
+
+            assertThatThrownBy(() -> init(capability.getId()))
+                    .isInstanceOf(UncompletedCapabilityJobExistsException.class)
+                    .hasMessageContaining(runningJob.getId().toString());
+            assertThat(jobs).containsOnlyKeys(runningJob.getId());
+            assertThat(runningJob.getState()).isEqualTo(CapabilityJobState.INSTALLING);
+            assertNothingCreatedOrRemoved();
+        }
+
+        @Test
+        void unknownCapabilityIsReportedAsNotFound() throws Exception {
+            var unknownCapabilityId = UUID.randomUUID();
+            when(capabilitiesManager.getCapabilityByIdOrThrow(unknownCapabilityId))
+                    .thenThrow(new CapabilityNotFoundException(unknownCapabilityId));
+
+            assertThatThrownBy(() -> init(unknownCapabilityId)).isInstanceOf(CapabilityNotFoundException.class);
+            assertNothingCreatedOrRemoved();
+        }
+    }
+
+    @Nested
     class Install {
 
         @Test
