@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.eclipse.digitaltwin.aas4j.v3.model.Key;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
@@ -30,8 +31,8 @@ public class ServiceOfferingVersionRequirementsHandlerTest {
 
     @BeforeEach
     public void ServiceOfferingVersionRequirementsHandlerTest() {
-        var aasRepositoryClientFactory = new AasRepositoryClientFactory("http://localhost:8081", null);
-        var submodelRegistryClientFactory = new SubmodelRegistryClientFactory("http://localhost:8083", null);
+        var aasRepositoryClientFactory = new AasRepositoryClientFactory("http://localhost:8081", (DiscoveryClient) null);
+        var submodelRegistryClientFactory = new SubmodelRegistryClientFactory("http://localhost:8083", (DiscoveryClient) null);
         this.serviceOfferingVersionRequirementsHandler = new ServiceOfferingVersionRequirementsHandler(aasRepositoryClientFactory, submodelRegistryClientFactory);
     }
 
