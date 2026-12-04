@@ -1715,6 +1715,13 @@ components:
       type: "object"
     SubmodelElementValue:
       type: "object"
+    SubmodelTemplateDTO:
+      properties:
+        name:
+          type: "string"
+        semanticId:
+          type: "string"
+      type: "object"
     SubmodelValueOnly:
       properties:
         id:
@@ -1799,6 +1806,21 @@ info:
   version: "1.5.0-SNAPSHOT"
 openapi: "3.0.1"
 paths:
+  /aas/submodels/templates:
+    get:
+      operationId: "getSubmodelTemplates"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/SubmodelTemplateDTO"
+                type: "array"
+          description: "OK"
+      summary: "Get the known submodel templates (configured via slm.aas.submodel-templates)"
+      tags:
+      - "Submodel Templates"
   /aas/submodels/templates/{smTemplateSemanticId}/instances:
     get:
       operationId: "getSubmodelTemplateInstancesBySemanticId"

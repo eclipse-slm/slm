@@ -109,6 +109,16 @@ spring:
     username: "myuser"
     password: "secret"
 
+
+slm:
+  aas:
+    # Known AAS submodel templates, offered in the UI when a service option of type AAS_SM_TEMPLATE is defined.
+    # Empty by default, e.g.:
+    # submodel-templates:
+    #   - name: Camera
+    #     semantic-id: https://example.org/templates/camera
+    submodel-templates: []
+
 management:
   endpoints:
     web.exposure.include: health,info
