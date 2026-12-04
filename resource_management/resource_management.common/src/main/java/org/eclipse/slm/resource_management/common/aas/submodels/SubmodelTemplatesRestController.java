@@ -7,7 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor;
 import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
-import org.eclipse.slm.aas.model.shellregistry.requests.GetAllShellDescriptorsFilter;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
@@ -39,9 +39,9 @@ public class SubmodelTemplatesRestController {
     public SubmodelTemplatesRestController(AasRegistryClientFactory aasRegistryClientFactory,
                                            AasRepositoryClientFactory aasRepositoryClientFactory,
                                            SubmodelRegistryClientFactory submodelRegistryClientFactory) {
-        this.aasRegistryClient = aasRegistryClientFactory.getClient();
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
+        this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
     }
 
     @RequestMapping(value = "/submodels/templates/{smTemplateSemanticId}/instances", method = RequestMethod.GET)
@@ -54,11 +54,10 @@ public class SubmodelTemplatesRestController {
         var semanticId = smTemplateSemanticIdBase64Encoded.getIdentifier();
         List<Map<String, String>> submodelTemplateInstances = new ArrayList<>();
 
-        //TODO: Implement paging when large number of shells exist
-        var getShellDescriptorsResult = this.aasRegistryClient.getAllShellDescriptors(GetAllShellDescriptorsFilter.builder().build());
+        var shellDescriptors = this.aasRegistryClient.streamAllShellDescriptors().toList();
         var submodelIdToAasDescriptor = new HashMap<String, AssetAdministrationShellDescriptor>();
-        for (var aasDescriptor : getShellDescriptorsResult.getResult()) {
-            var aasOptional = aasRepositoryClient.getAas(aasDescriptor.getId());
+        for (var aasDescriptor : shellDescriptors) {
+            var aasOptional = aasRepositoryClient.findShell(aasDescriptor.getId());
             if (aasOptional.isEmpty()) {
                 LOG.error("AAS with ID {} not found", aasDescriptor.getId());
                 throw new ShellNotFoundException(aasDescriptor.getId());
@@ -71,7 +70,7 @@ public class SubmodelTemplatesRestController {
             }
         }
 
-        var allSubmodelDescriptors = this.submodelRegistryClient.getAllSubmodelDescriptors();
+        var allSubmodelDescriptors = this.submodelRegistryClient.streamAllSubmodelDescriptors().toList();
         for(var submodelDescriptor : allSubmodelDescriptors) {
             if (submodelDescriptor.getSemanticId() != null) {
                 for (var semanticIdKey : submodelDescriptor.getSemanticId().getKeys()) {

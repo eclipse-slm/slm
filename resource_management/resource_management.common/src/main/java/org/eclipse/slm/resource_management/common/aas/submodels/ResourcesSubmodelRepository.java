@@ -6,7 +6,11 @@ import org.eclipse.digitaltwin.basyx.core.pagination.CursorResult;
 import org.eclipse.digitaltwin.basyx.core.pagination.PaginationInfo;
 import org.eclipse.digitaltwin.basyx.core.pagination.PaginationSupport;
 import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
-import org.eclipse.slm.aas.model.shellrepository.exceptions.SubmodelRuntimeException;
+import feign.RetryableException;
+import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
+import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
@@ -44,10 +48,10 @@ ResourcesSubmodelRepository extends AbstractSubmodelRepository {
                                        SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
                                        DeviceInfoSubmodelServiceFactory deviceInfoSubmodelServiceFactory) {
         super(aasId);
-        this.aasRegistryClient = aasRegistryClientFactory.getClient();
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
-        this.submodelRepositoryClient = submodelRepositoryClientFactory.getClient();
+        this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
+        this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
         this.addSubmodelServiceFactory("DeviceInfo", deviceInfoSubmodelServiceFactory);
     }
 
@@ -58,7 +62,7 @@ ResourcesSubmodelRepository extends AbstractSubmodelRepository {
         List<String> localSubmodelIds = localSubmodels.stream().map(Submodel::getId).toList();
 
         var remoteSubmodels = new ArrayList<Submodel>();
-        var resourceAasOptional = aasRepositoryClient.getAas(this.aasId);
+        var resourceAasOptional = aasRepositoryClient.findShell(this.aasId);
         if (resourceAasOptional.isEmpty()) {
             LOG.error("Resource AAS with ID {} not found", this.aasId);
             throw new ShellNotFoundException(this.aasId);
@@ -70,11 +74,11 @@ ResourcesSubmodelRepository extends AbstractSubmodelRepository {
 
             try {
                 if (!localSubmodelIds.contains(submodelId)) {
-                    this.submodelRegistryClient.getSubmodelDescriptor(submodelId).ifPresent(submodelDescriptor -> {
+                    this.submodelRegistryClient.findSubmodelDescriptor(submodelId).ifPresent(submodelDescriptor -> {
                         var submodelEndpoint = submodelDescriptor.getEndpoints().get(0).getProtocolInformation().getHref();
                         if (submodelEndpoint.contains("/submodels/")) {
-                            var scopedSubmodelRepositoryClient = SubmodelRepositoryClientFactory.FromSubmodelDescriptor(submodelDescriptor, null);
-                            var submodel = scopedSubmodelRepositoryClient.getSubmodelOrThrow(submodelDescriptor.getId());
+                            var scopedSubmodelClient = SubmodelEndpoints.forDescriptor(submodelDescriptor, (AuthRequestInterceptor) null);
+                            var submodel = scopedSubmodelClient.getSubmodel();
                             remoteSubmodels.add(submodel);
                         }
                         if (submodelEndpoint.endsWith("/submodel")) {
@@ -82,7 +86,7 @@ ResourcesSubmodelRepository extends AbstractSubmodelRepository {
                         }
                     });
                 }
-            } catch (ElementDoesNotExistException | IllegalArgumentException | SubmodelRuntimeException e) {
+            } catch (ElementDoesNotExistException | IllegalArgumentException | AasClientException | RetryableException e) {
                 LOG.info(e.getMessage());
             }
         }
@@ -105,7 +109,7 @@ ResourcesSubmodelRepository extends AbstractSubmodelRepository {
         List<String> localSubmodelIds = localSubmodels.stream().map(Submodel::getId).toList();
 
         var submodelsValueOnlyLocalRemote = new GetSubmodelsValueOnlyResult();
-        var resourceAasOptional = aasRepositoryClient.getAas(this.aasId);
+        var resourceAasOptional = aasRepositoryClient.findShell(this.aasId);
         if (resourceAasOptional.isEmpty()) {
             LOG.error("Resource AAS with ID {} not found", this.aasId);
             throw new ShellNotFoundException(this.aasId);
@@ -117,15 +121,15 @@ ResourcesSubmodelRepository extends AbstractSubmodelRepository {
 
             try {
                 if (!localSubmodelIds.contains(submodelId)) {
-                    this.submodelRegistryClient.getSubmodelDescriptor(submodelId).ifPresent(submodelDescriptor -> {
+                    this.submodelRegistryClient.findSubmodelDescriptor(submodelId).ifPresent(submodelDescriptor -> {
                         var submodelEndpoint = submodelDescriptor.getEndpoints().get(0).getProtocolInformation().getHref();
                         if (submodelEndpoint.contains("/submodels/")) {
-                            var scopedSubmodelRepositoryClient = SubmodelRepositoryClientFactory.FromSubmodelDescriptor(submodelDescriptor, null);
+                            var scopedSubmodelClient = SubmodelEndpoints.forDescriptor(submodelDescriptor, (AuthRequestInterceptor) null);
 
-                            var submodelValueOnlyBasyx = scopedSubmodelRepositoryClient.getSubmodelValueOnly(submodelDescriptor.getId());
-                            if (submodelValueOnlyBasyx != null) {
-                                var submodelValueOnly = new SubmodelValueOnly();
-                                submodelValueOnly.setValuesOnlyMap(submodelValueOnlyBasyx.getValuesOnlyMap());
+                            // The value only map of the (BaSyx based) server side SubmodelValueOnly is built from the elements
+                            var remoteSubmodel = scopedSubmodelClient.getSubmodel();
+                            if (remoteSubmodel != null) {
+                                var submodelValueOnly = new SubmodelValueOnly(remoteSubmodel.getSubmodelElements());
                                 submodelValueOnly.setIdShort(submodelDescriptor.getIdShort());
                                 submodelValueOnly.setId(submodelDescriptor.getId());
                                 try {
@@ -143,7 +147,7 @@ ResourcesSubmodelRepository extends AbstractSubmodelRepository {
                         }
                     });
                 }
-            } catch (ElementDoesNotExistException | org.eclipse.digitaltwin.basyx.client.internal.ApiException | IllegalStateException | NullPointerException e) {
+            } catch (ElementDoesNotExistException | AasClientException | RetryableException | IllegalStateException | NullPointerException e) {
                 LOG.debug("Failed to get value only representation for submodel '{}': {}", submodelId, e.getMessage());
             }
         }

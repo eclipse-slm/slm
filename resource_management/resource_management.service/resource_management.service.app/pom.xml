@@ -91,12 +91,6 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.clients</artifactId>
-            <version>${aas.sdk.version}</version>
-            <scope>compile</scope>
-        </dependency>
         <!-- ansible_service !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>

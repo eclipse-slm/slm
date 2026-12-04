@@ -49,10 +49,13 @@ class AasBrokerConnectionMonitorTest {
         index = new SubmodelShellIndex();
         client = mock(AasRepositoryClient.class);
         var clientFactory = mock(AasRepositoryClientFactory.class);
-        when(clientFactory.getClient()).thenReturn(client);
+        // The monitor builds its client for API version V3.0 through the factory's builder
+        var clientBuilder = mock(AasRepositoryClient.Builder.class, org.mockito.Answers.RETURNS_SELF);
+        when(clientBuilder.build()).thenReturn(client);
+        when(clientFactory.clientBuilder()).thenReturn(clientBuilder);
         var resolver = mock(ResourceUserResolver.class);
         when(resolver.getKnownResourceIds()).thenReturn(Set.of(rid));
-        when(client.getAas(shellId)).thenReturn(Optional.of(new DefaultAssetAdministrationShell.Builder()
+        when(client.findShell(shellId)).thenReturn(Optional.of(new DefaultAssetAdministrationShell.Builder()
                 .id(shellId)
                 .submodels(List.of(new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE)
                         .keys(new DefaultKey.Builder().type(KeyTypes.SUBMODEL).value("sm-1").build()).build()))
@@ -106,7 +109,7 @@ class AasBrokerConnectionMonitorTest {
 
     @Test
     void checkRetriesIndexRefreshUntilComplete() {
-        when(client.getAas(shellId))
+        when(client.findShell(shellId))
                 .thenThrow(new RuntimeException("aas repository down"))
                 .thenReturn(Optional.empty());
 
@@ -114,6 +117,6 @@ class AasBrokerConnectionMonitorTest {
         monitor.check();
         monitor.check();
 
-        verify(client, times(2)).getAas(shellId);
+        verify(client, times(2)).findShell(shellId);
     }
 }

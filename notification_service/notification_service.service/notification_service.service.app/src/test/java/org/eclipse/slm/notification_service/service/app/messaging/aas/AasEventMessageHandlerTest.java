@@ -56,9 +56,12 @@ class AasEventMessageHandlerTest {
         ws = mock(NotificationWsService.class);
         when(resolver.getUserIds(rid)).thenReturn(List.of("u1", "u2"));
         submodelRegistryClient = mock(SubmodelRegistryClient.class);
-        when(submodelRegistryClient.getSubmodelDescriptor(any())).thenReturn(Optional.empty());
+        when(submodelRegistryClient.findSubmodelDescriptor(any())).thenReturn(Optional.empty());
         var submodelRegistryClientFactory = mock(SubmodelRegistryClientFactory.class);
-        when(submodelRegistryClientFactory.getClient()).thenReturn(submodelRegistryClient);
+        // The handler builds its client for API version V3.0 through the factory's builder
+        var submodelRegistryClientBuilder = mock(SubmodelRegistryClient.Builder.class, org.mockito.Answers.RETURNS_SELF);
+        when(submodelRegistryClientBuilder.build()).thenReturn(submodelRegistryClient);
+        when(submodelRegistryClientFactory.clientBuilder()).thenReturn(submodelRegistryClientBuilder);
         handler = new AasEventMessageHandler(resolver, index, ws, JsonMapper.builder().build(), submodelRegistryClientFactory);
     }
 
@@ -147,7 +150,7 @@ class AasEventMessageHandlerTest {
                         .keys(new DefaultKey.Builder().type(KeyTypes.GLOBAL_REFERENCE).value("urn:np").build())
                         .build())
                 .build();
-        when(submodelRegistryClient.getSubmodelDescriptor("sm-9")).thenReturn(Optional.of(descriptor));
+        when(submodelRegistryClient.findSubmodelDescriptor("sm-9")).thenReturn(Optional.of(descriptor));
 
         handler.handle("aas-repository/r/shells/submodels/sm-9/created", "{\"id\":\"" + shell + "\"}");
 
@@ -155,12 +158,12 @@ class AasEventMessageHandlerTest {
         assertThat(n.getSubmodelId()).isEqualTo("sm-9");
         assertThat(n.getSubmodelIdShort()).isEqualTo("Nameplate");
         assertThat(n.getSemanticId()).isEqualTo("urn:np");
-        verify(submodelRegistryClient, times(1)).getSubmodelDescriptor("sm-9");
+        verify(submodelRegistryClient, times(1)).findSubmodelDescriptor("sm-9");
     }
 
     @Test
     void referenceIsSentWithoutMetadataWhenSubmodelRegistryFails() {
-        when(submodelRegistryClient.getSubmodelDescriptor("sm-9")).thenThrow(new RuntimeException("registry down"));
+        when(submodelRegistryClient.findSubmodelDescriptor("sm-9")).thenThrow(new RuntimeException("registry down"));
 
         handler.handle("aas-repository/r/shells/submodels/sm-9/created", "{\"id\":\"" + shell + "\"}");
 

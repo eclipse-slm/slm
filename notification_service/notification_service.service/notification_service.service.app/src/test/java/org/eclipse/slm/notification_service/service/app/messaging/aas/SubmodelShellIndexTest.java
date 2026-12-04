@@ -60,9 +60,9 @@ class SubmodelShellIndexTest {
                 .id("Resource_" + r1)
                 .submodels(List.of(submodelReference("sm-1"), submodelReference("sm-2")))
                 .build();
-        when(client.getAas("Resource_" + r1)).thenReturn(Optional.of(shell));
-        when(client.getAas("Resource_" + r2)).thenThrow(new RuntimeException("aas repository down"));
-        when(client.getAas("Resource_" + r3)).thenReturn(Optional.empty());
+        when(client.findShell("Resource_" + r1)).thenReturn(Optional.of(shell));
+        when(client.findShell("Resource_" + r2)).thenThrow(new RuntimeException("aas repository down"));
+        when(client.findShell("Resource_" + r3)).thenReturn(Optional.empty());
 
         var complete = index.initialize(List.of(r2, r1, r3), client);
 
@@ -74,7 +74,7 @@ class SubmodelShellIndexTest {
     @Test
     void initializeReportsCompleteWhenNoResourceFails() {
         var client = mock(AasRepositoryClient.class);
-        when(client.getAas(org.mockito.ArgumentMatchers.anyString())).thenReturn(Optional.empty());
+        when(client.findShell(org.mockito.ArgumentMatchers.anyString())).thenReturn(Optional.empty());
 
         assertThat(index.initialize(List.of(UUID.randomUUID()), client)).isTrue();
     }

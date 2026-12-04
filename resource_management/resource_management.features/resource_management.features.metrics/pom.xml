@@ -30,12 +30,18 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-resource-server</artifactId>
+        </dependency>
         <!-- AAS !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.clients</artifactId>
-            <version>${aas.sdk.version}</version>
-            <scope>compile</scope>
+            <artifactId>aas.clients.submodel-registry</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.clients.submodel-service</artifactId>
         </dependency>
 
     </dependencies>

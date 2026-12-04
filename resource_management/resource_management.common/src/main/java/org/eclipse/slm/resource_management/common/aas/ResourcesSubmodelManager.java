@@ -5,7 +5,10 @@ import org.eclipse.digitaltwin.aas4j.v3.dataformat.aasx.AASXDeserializer;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
+import feign.RetryableException;
 import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClient;
+import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClientFactory;
+import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
@@ -54,19 +57,19 @@ public class ResourcesSubmodelManager {
                              AasRepositoryClientFactory aasRepositoryClientFactory,
                              SubmodelRegistryClientFactory submodelRegistryClientFactory,
                              SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
-                             ConceptDescriptionRepositoryClient conceptDescriptionRepositoryClient) {
-        this.aasRegistryClient = aasRegistryClientFactory.getClient();
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
-        this.submodelRepositoryClient = submodelRepositoryClientFactory.getClient();
-        this.conceptDescriptionRepositoryClient = conceptDescriptionRepositoryClient;
+                             ConceptDescriptionRepositoryClientFactory conceptDescriptionRepositoryClientFactory) {
+        this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
+        this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
+        this.conceptDescriptionRepositoryClient = AasClientSupport.conceptDescriptionRepositoryClient(conceptDescriptionRepositoryClientFactory);
     }
 
     public List<SubmodelDescriptor> getSubmodels(BasicResource resource) {
         var submodelDescriptors = new ArrayList<SubmodelDescriptor>();
 
         var aasId = ResourceAas.createAasIdFromResourceId(resource.getId());
-        var aasOptional = aasRepositoryClient.getAas(aasId);
+        var aasOptional = aasRepositoryClient.findShell(aasId);
         if (aasOptional.isEmpty()) {
             LOG.error("AAS with ID {} not found", aasId);
             throw new ShellNotFoundException(aasId);
@@ -75,7 +78,7 @@ public class ResourcesSubmodelManager {
         var submodelRefs = aas.getSubmodels();
         for (var submodelRef : submodelRefs) {
             var submodelId = submodelRef.getKeys().get(0).getValue();
-            var submodelDescriptorOptional = this.submodelRegistryClient.getSubmodelDescriptor(submodelId);
+            var submodelDescriptorOptional = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
 
             if (submodelDescriptorOptional.isPresent()) {
                 submodelDescriptors.add(submodelDescriptorOptional.get());
@@ -96,7 +99,7 @@ public class ResourcesSubmodelManager {
             var submodelId = submodel.getId() + "-" + resourceId;
             submodel.setId(submodelId);
             try {
-                if (this.submodelRepositoryClient.getSubmodel(submodelId).isPresent()) {
+                if (this.submodelRepositoryClient.findSubmodel(submodelId).isPresent()) {
                     try {
                         LOG.debug("Submodel with id '" + submodelId + "' already exists, deleting it");
                         this.submodelRepositoryClient.deleteSubmodel(submodelId);
@@ -104,8 +107,8 @@ public class ResourcesSubmodelManager {
                         LOG.error("Failed to delete submodel with id '" + submodelId + "': {}", e.getMessage());
                     }
                 }
-                this.submodelRepositoryClient.createOrUpdateSubmodel(submodel);
-                this.aasRepositoryClient.addSubmodelReferenceToAas(aasId, submodel);
+                this.submodelRepositoryClient.upsertSubmodel(submodel);
+                AasClientSupport.addSubmodelReference(this.aasRepositoryClient, aasId, submodel.getId());
             } catch (Exception e) {
                 LOG.error("Failed to create submodel with id '" + submodelId + "': {}", e.getMessage());
             }
@@ -113,7 +116,11 @@ public class ResourcesSubmodelManager {
 
         var conceptDescriptions = environment.getConceptDescriptions();
         for (var conceptDescription : conceptDescriptions) {
-            this.conceptDescriptionRepositoryClient.createOrUpdateConceptDescription(conceptDescription);
+            try {
+                this.conceptDescriptionRepositoryClient.upsertConceptDescription(conceptDescription);
+            } catch (AasClientException | RetryableException e) {
+                LOG.error("Failed to create concept description with id '" + conceptDescription.getId() + "': {}", e.getMessage());
+            }
         }
     }
 
@@ -125,17 +132,17 @@ public class ResourcesSubmodelManager {
      */
     public void createOrReplaceSubmodel(UUID resourceId, Submodel submodel) {
         var aasId = ResourceAas.createAasIdFromResourceId(resourceId);
-        if (this.aasRepositoryClient.getAas(aasId).isEmpty()) {
+        if (this.aasRepositoryClient.findShell(aasId).isEmpty()) {
             throw new ShellNotFoundException(aasId);
         }
-        this.submodelRepositoryClient.createOrUpdateSubmodel(submodel);
-        this.aasRepositoryClient.addSubmodelReferenceToAas(aasId, submodel.getId());
+        this.submodelRepositoryClient.upsertSubmodel(submodel);
+        AasClientSupport.addSubmodelReference(this.aasRepositoryClient, aasId, submodel.getId());
     }
 
     public void deleteSubmodel(UUID resourceId, String submodelId) {
         var aasId = ResourceAas.createAasIdFromResourceId(resourceId);
 
         this.submodelRepositoryClient.deleteSubmodel(submodelId);
-        this.aasRepositoryClient.removeSubmodelReferenceFromAas(aasId, submodelId);
+        this.aasRepositoryClient.shell(aasId).deleteSubmodelReference(submodelId);
     }
 }
