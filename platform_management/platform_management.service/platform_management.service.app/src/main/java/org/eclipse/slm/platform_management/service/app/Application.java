@@ -20,7 +20,7 @@ import java.util.concurrent.Executor;
 
 @SpringBootApplication(scanBasePackages = {
         "org.eclipse.slm.platform_management",
-        "org.eclipse.slm.common.consul",
+        "org.eclipse.slm.consul",
         "org.eclipse.slm.common.keycloak",
         "org.eclipse.slm.common.parent",
         "org.eclipse.slm.vault",

@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "org.eclipse.slm.ansible_service.service.app",
         "org.eclipse.slm.common.parent.service",
         "org.eclipse.slm.common.keycloak",
-        "org.eclipse.slm.common.consul",
+        "org.eclipse.slm.consul",
         "org.eclipse.slm.vault",
         "org.eclipse.slm.common.messaging"
 })

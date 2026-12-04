@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         "org.eclipse.slm.ansible_service.service.client",
         "org.eclipse.slm.aas",
         "org.eclipse.slm.common.access",
-        "org.eclipse.slm.common.consul",
+        "org.eclipse.slm.consul",
         "org.eclipse.slm.common.keycloak",
         "org.eclipse.slm.common.minio",
         "org.eclipse.slm.common.model",
