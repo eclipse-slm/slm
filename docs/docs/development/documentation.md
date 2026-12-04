@@ -5,6 +5,8 @@ published on GitHub Pages at [eclipse-slm.github.io/slm](https://eclipse-slm.git
 
 ## Run locally
 
+Requires Node.js 20.19 or newer (Vite 7); older versions fail with `crypto.hash is not a function`.
+
 ```sh
 cd docs
 npm install --legacy-peer-deps   # vitepress-plugin-tabs declares a peer dependency on VitePress 1
@@ -44,6 +46,9 @@ docs/
 - Use `::: tip`, `::: warning` and `::: danger` boxes sparingly and only for information that really matters.
 - Store screenshots under `public/img/figures/<section>/` and reference them with an absolute path (`/img/figures/...`).
   Link downloads as Markdown links (`[file](/files/...)`) so that the base path is added automatically.
+- Draw diagrams with [draw.io](https://www.drawio.com) instead of ASCII art. Store them under `public/img/diagrams/`
+  as `.drawio` source plus an SVG export with an embedded copy of the diagram (*File → Export as → SVG*, option
+  *Include a copy of my diagram*), so the SVG itself can be opened and edited in draw.io. Reference the SVG in the page.
 - Versions and ports of components are defined once as global properties in `.vitepress/theme/index.ts` and used in
   pages as <code v-pre>{{ $slm.ports.resourceManagement }}</code>. Update them there when the stack changes.
 

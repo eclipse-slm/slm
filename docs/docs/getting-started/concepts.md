@@ -3,15 +3,8 @@
 This page explains the core terms of the Service Lifecycle Management and how they relate to each other. Knowing them
 makes the rest of the documentation much easier to follow.
 
-```text
- Service Vendor ──offers──▶ Service Offering ──has──▶ Version ──defines──▶ Deployment type + Requirements + Options
-                                                         │
-                                                 order   │  match requirements ⇄ AAS of device
-                                                         ▼
- Device (Resource) ──has installed──▶ Capability ──deploys──▶ Service Instance
-        │                                  │
-        └── Remote access + Credential     └── Actions = Ansible playbooks executed as Jobs
-```
+![Main concepts of SLM and how they relate](/img/diagrams/concepts.svg)
+
 
 ## Resource side
 

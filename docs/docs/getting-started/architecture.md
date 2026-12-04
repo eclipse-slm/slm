@@ -58,21 +58,8 @@ The diagram source is available as [draw.io file](https://github.com/eclipse-slm
 
 ## Communication
 
-```text
-                    Browser / API clients
-                             │ HTTPS
-                             ▼
-                      Traefik (:443) ──── /auth ───▶ Keycloak
-                             │
-     ┌───────────────┬───────┴───────────┬─────────────────────┐
-     ▼               ▼                   ▼                     ▼
-    UI     Resource Management ◀─REST─ Service Management   Platform Management
-                 │   │                   │ events
-                 │   ├── events ──▶ RabbitMQ ◀┘
-                 │   │                 └──▶ Notification / Information Service
-                 │   └──▶ Ansible Service ── job containers ── SSH / WinRM ──▶ Devices
-                 └──▶ Consul · Vault · BaSyx · SILO
-```
+![Communication between the components of SLM](/img/diagrams/architecture.svg)
+
 
 - **Synchronous:** the UI and external clients call the REST APIs through Traefik with a Keycloak access token.
   Service Management calls Resource Management, for example to find deployment targets.

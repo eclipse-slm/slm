@@ -16,13 +16,8 @@ page gives an overview.
 
 ## Branching model
 
-```text
-main ─────●──────────────────────●───────────▶  releases (tagged)
-           \                    /
-develop ────●───●───●───●──────●───●────────▶  integration, SNAPSHOT builds
-                 \     /  \       /
-feature/xyz       ●───●    ●─────●              feature / fix branches
-```
+![Branching model](/img/diagrams/branching-model.svg)
+
 
 | Branch | Purpose | CI result |
 |---|---|---|
