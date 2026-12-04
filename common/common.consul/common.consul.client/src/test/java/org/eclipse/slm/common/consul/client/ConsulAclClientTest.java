@@ -8,7 +8,6 @@ import org.eclipse.slm.common.consul.model.acl.authmethods.AuthMethodRequest;
 import org.eclipse.slm.common.consul.model.acl.authmethods.JwtAuthMethodConfig;
 import org.eclipse.slm.common.consul.model.acl.bindingrules.BindingRule;
 import org.eclipse.slm.common.consul.testing.containers.ConsulTestContainer;
-import org.eclipse.slm.common.keycloak.testing.KeycloakTestContainer;
 import org.junit.jupiter.api.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,8 +26,8 @@ public class ConsulAclClientTest {
     @Container
     private final static ConsulTestContainer consulContainer = new ConsulTestContainer();
 
-    @Container
-    static KeycloakTestContainer keycloakContainer = new KeycloakTestContainer();
+    /** Group of the identity provider the binding rule refers to. */
+    private final static String TEST_GROUP_ID = "/users/e5b8b7a5-5c8b-4f5e-9c43-0f3f3c1d2a11";
 
     public static ConsulClient consulClient;
     public static ConsulAclClient consulAclClient;
@@ -223,13 +222,14 @@ public class ConsulAclClientTest {
                 assertThat(initial).isNotNull();
 
                 // Arrange: Ensure required Auth Method exists for provider "keycloak"
-                var authConfig = new JwtAuthMethodConfig(keycloakContainer.getTestRealmIssuerUri(), new HashMap<>(), new HashMap<>());
+                // Validate tokens with a static public key, so Consul needs no identity provider to reach
+                var authConfig = new JwtAuthMethodConfig(null, new HashMap<>(), new HashMap<>(), List.of(generatePublicKeyPem()));
                 var authRequest = new AuthMethodRequest("keycloak", "jwt", "Test Auth Method", authConfig, null);
                 assertThatCode(() -> consulAclClient.createAuthMethod(authRequest)).doesNotThrowAnyException();
 
                 // Act: create a binding rule (provider "keycloak" is expected by client implementation)
                 var bindingRuleName = "test-" + UUID.randomUUID();
-                var userId = keycloakContainer.TEST_USER1_GROUP_ID;
+                var userId = TEST_GROUP_ID;
                 var bindingRuleUserGroup = new BindingRule(
                         null,
                         "Binding rule of group '" + userId + "' to auth method 'keycloak'",
@@ -262,6 +262,18 @@ public class ConsulAclClientTest {
                     fail("Created binding rule not found in listing");
                 }
             }
+        }
+    }
+
+    private static String generatePublicKeyPem() {
+        try {
+            var generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var encoded = java.util.Base64.getMimeEncoder(64, "\n".getBytes())
+                    .encodeToString(generator.generateKeyPair().getPublic().getEncoded());
+            return "-----BEGIN PUBLIC KEY-----\n" + encoded + "\n-----END PUBLIC KEY-----\n";
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 }

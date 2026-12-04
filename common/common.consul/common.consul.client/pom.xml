@@ -52,12 +52,6 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.keycloak.testing</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
         <!-- REST Client !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
