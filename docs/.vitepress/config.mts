@@ -137,6 +137,7 @@ export default defineConfig({
             { text: "Configuration", link: "/docs/operations/configuration" },
             { text: "Ports and Endpoints", link: "/docs/operations/ports-and-endpoints" },
             { text: "HTTPS and Certificates", link: "/docs/operations/https-and-certificates" },
+            { text: "Ansible Service", link: "/docs/operations/ansible-service" },
             { text: "Troubleshooting", link: "/docs/operations/troubleshooting" },
           ],
         },

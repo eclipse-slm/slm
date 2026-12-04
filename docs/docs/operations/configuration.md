@@ -46,8 +46,8 @@ docker run ... \
 
 ### Per component
 
-Every SLM component (e.g. `PLATFORM_MANAGEMENT`, `RESOURCE_MANAGEMENT`, `SERVICE_MANAGEMENT`, `NOTIFICATION_SERVICE`,
-`INFORMATION_SERVICE`, `SLM_CATALOG_SERVICE`, `UI`) supports the following keys:
+Every SLM component (e.g. `PLATFORM_MANAGEMENT`, `RESOURCE_MANAGEMENT`, `SERVICE_MANAGEMENT`, `ANSIBLE_SERVICE`,
+`NOTIFICATION_SERVICE`, `INFORMATION_SERVICE`, `UI`) supports the following keys:
 
 | Key | Description |
 |-----|-------------|
@@ -70,6 +70,17 @@ UI:
 | `SERVICE_MANAGEMENT.INITIALIZATION_GIT_REPOS` | public [content repository](https://github.com/FabOS-AI/fabos-slm-service-registry-content) | Comma separated Git repositories whose service offerings are imported at startup, see [Import](/docs/getting-started/import). |
 | `SERVICE_MANAGEMENT.INITIALIZATION_LOCAL_DIRECTORIES` | – | Comma separated local directories to import service offerings from. |
 | `SERVICE_MANAGEMENT.GIT_CHECK_INTERVAL_MINUTES` | `15` | Interval in which [Git-based service offerings](/docs/usage/service-management/service-offerings#git-based-service-offerings) are checked for new tags. |
+
+### Ansible Service
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `ANSIBLE_SERVICE.ADDITIONAL_ISSUERS` | `[]` | Keycloak realm URLs of further tenants whose services may create jobs. The realm of the installation is always allowed. |
+| `ANSIBLE_SERVICE.SECRET_OUTPUT_PREFIXES` | `[resources]` | Vault locations a job may write its secret outputs to. |
+| `ANSIBLE_SERVICE.DOCKER.SOCKET_PROXY_TIMEOUT` | `6h` | Timeouts of the Docker socket proxy; must exceed the longest job. |
+| `ANSIBLE_SERVICE.DOCKER.JOB_NETWORK` | `slm-jobs` | Docker network of the job containers. |
+
+See [Ansible Service](/docs/operations/ansible-service) for the Spring properties of the service.
 
 ### Optional components
 

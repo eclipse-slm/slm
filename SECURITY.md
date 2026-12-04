@@ -26,6 +26,6 @@ progress and coordinate the disclosure with you.
 
 ## Security notes for operators
 
-- Change the default passwords (`fabos`, Keycloak `admin`, AWX `admin`) after installation.
+- Change the default passwords (`fabos`, Keycloak `admin`) after installation.
 - Expose only ports 80 and 443 to users, see
   [Ports and endpoints](https://eclipse-slm.github.io/slm/docs/operations/ports-and-endpoints).

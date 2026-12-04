@@ -16,7 +16,7 @@ device types go to the device type overview and select the device type to manage
 
 For each device type, available firmware updates can be provided in two ways:
 - **Direct download** via a configured URL by pressing the download button beside the installation URI. This will trigger the download of the firmware file from 
-  the manufacturer's server and store it in SLM (object storage MinIO). The installation URI must be publicly accessible.
+  the manufacturer's server and store it in SLM (object storage SILO). The installation URI must be publicly accessible.
 - **Manual upload** of firmware files
 
 ![Firmware management in the device type view](/img/figures/use/resource-management/firmware-update/device-type-details-view.png)

@@ -1,13 +1,16 @@
 # User Management
 
 SLM uses [Keycloak](https://www.keycloak.org/) (realm `fabos`) as identity provider. A user, however, is more than a
-Keycloak account: SLM also creates a personal group `/users/<user-id>` for each user and mirrors it as a Consul ACL role
-and a Vault group, so that the user can own devices and credentials.
+Keycloak account: SLM also creates a personal group `/users/<user-id>` for each user and mirrors it as a Vault group
+and a Consul ACL role. Devices, clusters and service instances of the user are bound to this group by access control
+policies in the databases of Resource Management and Service Management; credentials and other secrets by Vault
+policies of the group.
 
 ![User management overview](/img/model/User-Management_Overview.svg)
 
 ::: warning Always create users via SLM
-Users that are only created in Keycloak lack the Consul and Vault configuration and cannot work with SLM. Always use the
+Users that are only created in Keycloak lack the personal group and its Vault and Consul configuration and cannot work
+with SLM. Always use the
 **Admin → User Management** page of the UI or the Platform Management API.
 :::
 

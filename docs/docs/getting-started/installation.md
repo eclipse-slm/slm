@@ -214,4 +214,6 @@ installation for all productive and evaluation setups.
 
 - [First Steps](/docs/getting-started/first-steps/): add a device and deploy a first service
 - [Configuration](/docs/operations/configuration): customize the installation
+- [Ansible Service](/docs/operations/ansible-service): job execution, execution environment images, installations
+  without internet access
 - [Troubleshooting](/docs/operations/troubleshooting): known issues and how to debug failing jobs

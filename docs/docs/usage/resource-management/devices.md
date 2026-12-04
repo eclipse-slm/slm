@@ -37,8 +37,9 @@ devices.
 
 ### Ownership
 
-Every device belongs to the user who created it. When the device is created, SLM grants the owner's user group access to
-the device's entries in Consul and Vault. Other users do not see the device.
+Every device belongs to the user who created it. When the device is created, SLM creates an access control policy for
+the owner's user group in the database of the Resource Management and grants the group access to the device's secrets
+in Vault. Other users do not see the device (administrators see all devices).
 
 ## Device types
 

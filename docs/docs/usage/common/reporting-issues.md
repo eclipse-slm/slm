@@ -7,8 +7,8 @@ A good bug report contains:
 
 - the SLM version (image tag of the SLM containers, e.g. `docker ps`),
 - what you did, what you expected and what happened instead,
-- relevant logs, e.g. `docker logs eclipse-slm-<component>-1`, and for failing jobs the AWX job log
-  (see [Troubleshooting](/docs/operations/troubleshooting#failing-jobs)),
+- relevant logs, e.g. `docker logs eclipse-slm-<component>-1`, and for failing jobs the job log from the
+  job detail view (see [Troubleshooting](/docs/operations/troubleshooting#failing-jobs)),
 - screenshots if the problem is visible in the UI.
 
 ::: danger Security vulnerabilities

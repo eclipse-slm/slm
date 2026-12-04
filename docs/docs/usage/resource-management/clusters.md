@@ -148,7 +148,7 @@ Example:
 
 
 ## How clusters are executed
-Cluster actions (create, scale, delete) run as jobs of the [Ansible Service](/docs/getting-started/architecture#configuration-manager) with several target hosts:
+Cluster actions (create, scale, delete) run as jobs of the [Ansible Service](/docs/operations/ansible-service) with several target hosts:
 * The inventory contains the members of the cluster. Each host is in the groups of its connection type (`ssh`, ...) and of its member type (`k8s_master`, `k3s_agent`, ...).
 * All members are equal targets of the job; the job is linked to every member resource. In scale up / scale down jobs the resource that is added or removed is additionally in the group `scale_target`, the existing members are only in their member type groups. `slm.resource_ids` lists all member resources.
 * The playbook returns the kubeconfig of a new Kubernetes cluster as secret output `kube_conf` via `slm_secret_outputs`. The Ansible Service writes it to Vault `resources/<clusterId>`; it never appears in the job data, events or logs. For Kubernetes deployments on a cluster the kubeconfig is passed as secret reference `kubernetes_cluster` (Vault `resources/<clusterId>`, key `kubeconfig` or `kube_conf`, optionally `namespace`), which the playbook reads as `slm_secrets.refs.kubernetes_cluster`.

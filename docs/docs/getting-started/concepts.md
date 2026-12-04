@@ -67,7 +67,8 @@ makes the rest of the documentation much easier to follow.
 
 **Job**
 : Every action that changes a device (install capability, deploy service, run profiler) is executed asynchronously as a
-  job by AWX. Jobs and their state are listed in the **Jobs** section of the UI.
+  job by the [Ansible Service](/docs/operations/ansible-service): the playbook runs in its own container. Jobs, their
+  state and log are listed in the **Jobs** section of the UI.
 
 **Asset Administration Shell (AAS)**
 : The standardized digital twin of the [Industrial Digital Twin Association](https://industrialdigitaltwin.org/). SLM

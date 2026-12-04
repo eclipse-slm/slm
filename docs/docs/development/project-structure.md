@@ -10,10 +10,10 @@ slm/
 ├── common/                  # shared libraries used by all services
 ├── platform_management/     # users and credentials
 ├── resource_management/     # devices, capabilities, discovery, firmware, profilers
-├── service_management/      # service catalog, orders, deployments
+├── service_management/      # service offerings, orders, deployments
 ├── notification_service/    # notifications (REST + WebSocket)
 ├── information_service/     # enrichment of device twins from the IRS
-├── catalog/                 # catalog of AAS submodel templates
+├── ansible_service/         # job execution of Ansible playbooks, execution environment images (ee/)
 ├── ui/                      # Vue 3 / Vuetify web UI (also published as npm package @eclipse-slm/ui)
 ├── stack/                   # container images of the stack, installer, config exporter
 ├── tests/                   # end-to-end tests against a running instance (profile e2e-tests)
@@ -49,9 +49,10 @@ Not every service uses every module type. Resource Management, for example, orga
 
 | Module | Purpose |
 |---|---|
+| `common.access` | DB-based access control policies (owner groups of devices, clusters, service instances) |
 | `common.parent` | Parent POMs for libraries and services, shared Spring configuration (security, API key filter, …) |
 | `common.model` | Shared domain model, e.g. deployment types |
-| `common.consul`, `common.vault`, `common.keycloak`, `common.minio` | Clients for the infrastructure components, incl. Testcontainers support for tests |
+| `common.consul`, `common.vault`, `common.keycloak`, `common.minio` | Clients for the infrastructure components (`common.minio` for the S3 object storage SILO), incl. Testcontainers support for tests |
 | `common.credentials` | Credential model used by all services |
 | `common.messaging` | RabbitMQ events and exchanges |
 | `common.database` | Database support |
@@ -69,5 +70,8 @@ ghcr.io/eclipse-slm/slm/<image>:<version>
 ```
 
 with `<image>` one of `ui`, `platform-management`, `resource-management`, `resource-management-init`,
-`service-management`, `service-management-init`, `notification-service`, `information-service`, `catalog`. Images of
-the infrastructure components (Keycloak, Consul, Vault, Traefik, …) and of the installer are built from `stack/build`.
+`service-management`, `service-management-init`, `notification-service`, `information-service`, `ansible-service`.
+Images of the infrastructure components (Keycloak, Consul, Vault, Traefik, …) and of the installer are built from
+`stack/build`. The execution environment base image `ghcr.io/eclipse-slm/ansible-ee-base` is built from
+`ansible_service/ee/base` and has its own version; the execution environment images of capabilities and profilers are
+built in their own repositories.

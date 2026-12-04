@@ -18,7 +18,7 @@ By default, SLM provides the following Profiler. They are imported at startup fr
 
 ## How profilers are executed
 
-A profiler is executed by the [Ansible Service](/docs/getting-started/architecture#configuration-manager):
+A profiler is executed by the [Ansible Service](/docs/operations/ansible-service):
 
 * **Definition.** A profiler repository contains `profiler.json` with a fixed `id`, `name`, `playbookContract` and an
   `AnsibleAction` (`playbook`, `connectionTypes`, optional `image` with the placeholder `${profiler.version}`), like

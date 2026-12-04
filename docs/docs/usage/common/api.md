@@ -7,7 +7,7 @@ the basis for automation and integration.
 
 | Service | Base URL | Main resources |
 |---|---|---|
-| Resource Management | `https://<host>{{ $slm.basePaths.resourceManagement }}` | `/resources`, `/resources/capabilities`, `/resources/clusters`, `/resources/discovery`, `/resources/profiler`, `/jobs`, `/importer` |
+| Resource Management | `https://<host>{{ $slm.basePaths.resourceManagement }}` | `/resources`, `/resources/capabilities`, `/resources/clusters`, `/resources/discovery`, `/resources/profiler`, `/jobs`, `/importer`, `/aas/submodels/templates` |
 | Service Management | `https://<host>{{ $slm.basePaths.serviceManagement }}` | `/services/offerings`, `/services/vendors`, `/services/instances`, `/variables` |
 | Platform Management | `https://<host>{{ $slm.basePaths.platformManagement }}` | `/users`, `/credentials` |
 | Notification Service | `https://<host>{{ $slm.basePaths.notificationService }}` | `/notifications`, WebSocket `/ws/notifications` |

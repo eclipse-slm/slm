@@ -17,7 +17,7 @@ Replace `<host>` with the `SLM_HOSTNAME` used during [installation](/docs/gettin
 | `{{ $slm.basePaths.serviceManagement }}` | Service Management |
 | `{{ $slm.basePaths.notificationService }}` | Notification Service |
 | `{{ $slm.basePaths.informationService }}` | Information Service |
-| `{{ $slm.basePaths.catalogService }}` | Catalog Service |
+| `{{ $slm.basePaths.ansibleService }}` | Ansible Service (job execution) |
 | `{{ $basyx.basePaths.discovery }}` | BaSyx AAS Discovery |
 | `{{ $basyx.basePaths.shell_registry }}` | BaSyx AAS Registry |
 | `{{ $basyx.basePaths.sm_registry }}` | BaSyx Submodel Registry |
@@ -40,15 +40,18 @@ Every SLM backend service offers a Swagger UI under `https://<host>/<base-path>/
 | 8080 | Keycloak | prefer `https://<host>/auth` |
 | {{ $consul.ports.http }} | Consul HTTP API and UI | ACLs enabled, token required |
 | {{ $vault.ports.http }} | Vault | also serves the SLM root CA certificate |
-| {{ $awx.ports.web }} | AWX | Ansible automation that executes capability and deployment jobs |
 | {{ $rabbitmq.ports.http }}, 5672 | RabbitMQ management UI, AMQP | |
-| {{ $minio.ports.api }}, {{ $minio.ports.console }} | MinIO API, console | object storage |
+| {{ $minio.ports.api }}, {{ $minio.ports.console }} | SILO S3 API, console | object storage (container `minio`) |
 | {{ $prometheus.ports.http }} | Prometheus | |
 | 9080 | Prometheus AAS bridge | `/monitoring/aas` |
 | {{ $basyx.ports.env }} – {{ $basyx.ports.discovery }} | BaSyx environment, AAS registry, submodel registry, discovery | |
 | 1884 | AAS MQTT broker | |
-| {{ $slm.ports.platformManagement }}, {{ $slm.ports.notificationService }}, {{ $slm.ports.informationService }}, {{ $slm.ports.resourceManagement }}, {{ $slm.ports.serviceManagement }}, {{ $slm.ports.catalogService }} | SLM backend services | direct access, used e.g. in development |
-| 3300 – 3320 | MariaDB databases of the SLM services | used by the [development environment](/docs/development/development-environment) |
+| {{ $slm.ports.platformManagement }}, {{ $slm.ports.notificationService }}, {{ $slm.ports.informationService }}, {{ $slm.ports.resourceManagement }}, {{ $slm.ports.serviceManagement }}, {{ $slm.ports.ansibleService }} | SLM backend services | direct access, used e.g. in development |
+| 3300 – 3330 | MariaDB databases of the SLM services | used by the [development environment](/docs/development/development-environment) |
+
+The Docker socket proxy (`docker-socket-proxy`) used by the Ansible Service publishes no port; it is only reachable in
+an internal Docker network. The job containers of the Ansible Service run in the Docker network `slm-jobs` and must be
+able to reach the managed devices.
 
 ::: warning Firewall
 In a production setup only ports 80 and 443 need to be reachable by users. Restrict access to all other ports with a

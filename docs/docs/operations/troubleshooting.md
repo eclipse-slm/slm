@@ -9,8 +9,10 @@ docker ps -a --filter "label=com.docker.compose.project=eclipse-slm" \
   --format "table {{.Names}}\t{{.Status}}"
 ```
 
-Init containers (`*-init-1`) are expected to be in state `Exited (0)` after a successful start. All other containers
-should be `Up`. Logs of a single component:
+Init containers (`*-init-1`) are expected to be in state `Exited (0)` once they have imported their content; the
+Resource Management initializer keeps running and retries failed entries every 10 minutes until all are imported. All
+other containers should be `Up`. Job containers of the Ansible Service are not part of the Compose project; they carry
+the label `slm.job-id` and are removed when the job ends. Logs of a single component:
 
 ```sh
 docker logs -f eclipse-slm-resource-management-1
@@ -21,25 +23,20 @@ Consul UI (`https://consul.<host>` or `http://<host>:{{ $consul.ports.http }}`).
 
 ## Failing jobs
 
-Installing capabilities and deploying services is executed as jobs. An overview of all jobs can be found in the
-**Jobs** section of the UI. The status column shows whether a job failed or was successful.
+Installing capabilities, running profilers and deploying services is executed as jobs of the
+[Ansible Service](./ansible-service). An overview of all jobs can be found in the **Jobs** section of the UI. The status
+column shows whether a job failed or was successful.
 
 ![failing-jobs-slm-overview](/img/figures/development/failing-jobs-slm-overview.png)
 
-Jobs are executed by **AWX**. If a job has failed, more details can be found there. Clicking on the job id in the
-**Jobs** section opens the job in AWX:
+Select a job to open its detail view with the error code and message, the events of the playbook run, the recap per
+host and the complete log. Attach the log and a screenshot of the job view when
+[reporting an issue](/docs/usage/common/reporting-issues). Administrators find all jobs of the realm and the state of
+the execution environment images under **Admin → Ansible Service**. The logs of finished jobs are removed after the
+[log retention period](./ansible-service#job-log-retention) (default 90 days); the job itself is kept.
 
-![failing-jobs-slm-overview-get-job-id](/img/figures/development/failing-jobs-slm-overview-get-job-id.png)
-
-Alternatively, log in to the AWX web UI at `http://<host>:{{ $awx.ports.web }}` (default credentials `admin` /
-`password`), open the **Jobs** section and search for the job:
-
-![failing-jobs-awx-overview](/img/figures/development/failing-jobs-awx-overview.png)
-
-The job details are shown on the left, the log output on the right. The full log can be downloaded in the upper right
-corner. Attach the log file and a screenshot of the job view when [reporting an issue](/docs/usage/common/reporting-issues).
-
-![failing-jobs-awx-job-details](/img/figures/development/failing-jobs-awx-job-details.png)
+How to analyze failing jobs via the API, the job containers and the typical causes are described in
+[Debugging Jobs](/docs/development/debugging).
 
 Things worth checking first:
 
@@ -61,8 +58,10 @@ SLM uses its own certificate authority. Trust the SLM root CA as described in
 
 ### Default deployment capabilities are missing
 
-During the first start the init container `resource-management-init` imports the default capabilities and profilers. In
-rare cases this fails and no deployment capabilities are available in the UI:
+During the first start the init container `resource-management-init` imports the default capabilities and profilers
+from their Git repositories. Failed entries (e.g. GitHub not reachable) are retried every 10 minutes; until then no
+deployment capabilities are available in the UI. Check the log of the container
+(`docker logs eclipse-slm-resource-management-init-1`) for the reason:
 
 <figure>
     <img src='/img/figures/installation/known-issues-missing-dcs-dc-button-disabled.png' alt="Deployment capability button disabled">
@@ -74,7 +73,7 @@ rare cases this fails and no deployment capabilities are available in the UI:
     <figcaption>Cluster button disabled because of missing multi host deployment capabilities</figcaption>
 </figure>
 
-Start the init container again:
+To retry immediately, start the init container again:
 
 ```sh
 docker start -a eclipse-slm-resource-management-init-1
@@ -103,4 +102,4 @@ Only users with the Keycloak realm role `slm-admin` see the **Admin** section. S
 
 If you cannot solve a problem, please open an issue on
 [GitHub](https://github.com/eclipse-slm/slm/issues/new/choose) and include the SLM version, the relevant container logs
-and – for failing jobs – the AWX job log.
+and – for failing jobs – the job log.
