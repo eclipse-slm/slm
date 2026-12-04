@@ -214,9 +214,14 @@ The reusable workflow [`molecule-container-test.yml`](../../.github/workflows/mo
    `1000:0`) and the checked out repository; molecule's docker driver builds the platform image from the scenario's
    `Dockerfile.j2` and starts it as privileged container with systemd as PID 1 next to the test container.
 
-Inputs: `image` (required, e.g. `ansible-ee-cc-base`), `context` (default `execution-environment`), `scenario`
-(default `container`), `working-directory` (default `.`), `platforms` (JSON list of `{"name", "image"}`, passed as
-`MOLECULE_PLATFORM_NAME` / `MOLECULE_IMAGE`).
+Inputs: `image` (e.g. `ansible-ee-cc-base`), `context` (default `execution-environment`), `ee-image` (see below),
+`scenario` (default `container`), `working-directory` (default `.`), `platforms` (JSON list of `{"name", "image"}`,
+passed as `MOLECULE_PLATFORM_NAME` / `MOLECULE_IMAGE`).
+
+A capability without own execution environment (it runs in the default image of the ansible_service, e.g.
+`slm-dc-codesys`) sets `ee-image` instead of `image`, e.g. `ee-image: ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`
+(the value of `ansible-service.jobs.default-image`): job `image` then pulls that image and builds only the test variant
+FROM it.
 
 Default platforms (runner `ubuntu-24.04`, cgroup v2):
 
