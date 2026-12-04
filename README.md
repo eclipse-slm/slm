@@ -57,7 +57,7 @@ See the [installation guide](https://eclipse-slm.github.io/slm/docs/getting-star
 
 | Folder | Content |
 |---|---|
-| `platform_management`, `resource_management`, `service_management`, `ansible_service`, `notification_service`, `information_service` | Backend services (Spring Boot, Java/Kotlin) |
+| `platform_management`, `resource_management`, `service_management`, `notification_service`, `information_service` | Backend services (Spring Boot, Java/Kotlin) |
 | `common` | Shared libraries |
 | `ui` | Web UI (Vue 3, Vuetify) |
 | `stack` | Images of the infrastructure stack, installer, config exporter |

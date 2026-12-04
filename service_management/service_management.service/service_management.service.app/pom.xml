@@ -120,7 +120,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>ansible_service.service.client</artifactId>
-            <version>${project.version}</version>
+            <version>${ansible.service.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>

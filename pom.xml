@@ -16,7 +16,6 @@
         <module>service_management</module>
         <module>ui</module>
         <module>notification_service</module>
-        <module>ansible_service</module>
         <module>information_service</module>
     </modules>
 
@@ -162,6 +161,7 @@
         <aas.aas4j.version>1.0.2</aas.aas4j.version>
         <aas.sdk.version>1.0.0-SNAPSHOT</aas.sdk.version>
         <vault.client.version>1.0.0-SNAPSHOT</vault.client.version>
+        <ansible.service.version>1.0.0-SNAPSHOT</ansible.service.version>
         <consul.client.version>1.0.0-SNAPSHOT</consul.client.version>
         <minio.version>8.5.7</minio.version>
         <commons.io.version>2.18.0</commons.io.version>

@@ -1,25 +1,9 @@
-# Reusable workflow: builds the execution environment image of a capability repository and pushes it to ghcr.io.
-# Called from the capability repositories (.github/workflows/build-execution-environment.yml), e.g.
-#
-#   jobs:
-#     execution-environment:
-#       uses: eclipse-slm/slm/.github/workflows/build-execution-environment.yml@develop
-#       with:
-#         image: ansible-ee-docker
-#       permissions:
-#         contents: read
-#         packages: write
-#
-# Tags: push to a branch -> :<branch>, tag X.Y.Z -> :X.Y.Z (referenced by the capability definition),
-# pull request -> build only. A capability may use its own workflow instead.
-# With `molecule: true` (default) it also builds the test variant FROM the built image plus molecule and the molecule
-# docker driver (ansible_service/ee/molecule/ of this repository, pinned versions) and tags it like the image with the
-# suffix -molecule (:X.Y.Z-molecule, :<branch>-molecule; pull request -> build only). The container tests
-# (molecule-container-test.yml) build their own copy of it from the tested commit.
-# The Dockerfile of the capability pins the base image version, independent of the SLM version, e.g.
-#   ARG BASE_IMAGE=ghcr.io/eclipse-slm/ansible-ee-base:1.0.0
-#   FROM ${BASE_IMAGE}
-name: Build execution environment
+# Forwarding wrapper: the reusable workflow moved to eclipse-slm/slm-ansible-service (together with the ansible_service
+# and the execution environment sources). Capability repositories should call
+#   eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
+# directly; this wrapper keeps the old location working for repositories that have not switched yet and is removed
+# once none uses it.
+name: Build execution environment (moved)
 
 on:
   workflow_call:
@@ -40,77 +24,12 @@ on:
         default: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  forward:
     permissions:
       contents: read
       packages: write
-    steps:
-      - uses: actions/checkout@v6
-
-      # docker driver: the built image is available in the local Docker daemon for the FROM of the molecule variant
-      - uses: docker/setup-buildx-action@v3
-        with:
-          driver: docker
-
-      - name: Log in to ghcr.io
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Image tags
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/eclipse-slm/${{ inputs.image }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-
-      - name: Build and push
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ inputs.context }}
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-
-      # Dockerfile and pinned test tools of the molecule variant, from the commit of this reusable workflow
-      - name: Check out the molecule image definition
-        if: inputs.molecule
-        uses: actions/checkout@v6
-        with:
-          # repository and commit of this reusable workflow (not of the caller)
-          repository: ${{ job.workflow_repository || 'eclipse-slm/slm' }}
-          ref: ${{ job.workflow_sha || 'develop' }}
-          path: .slm-ee-molecule
-          sparse-checkout: ansible_service/ee/molecule
-          persist-credentials: false
-
-      - name: Molecule image tags
-        if: inputs.molecule
-        id: meta-molecule
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/eclipse-slm/${{ inputs.image }}
-          flavor: |
-            suffix=-molecule,onlatest=true
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-
-      - name: Build and push the molecule image
-        if: inputs.molecule
-        uses: docker/build-push-action@v6
-        with:
-          context: .slm-ee-molecule/ansible_service/ee/molecule
-          build-args: |
-            EE_IMAGE=${{ fromJSON(steps.meta.outputs.json).tags[0] }}
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta-molecule.outputs.tags }}
-          labels: ${{ steps.meta-molecule.outputs.labels }}
+    uses: eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
+    with:
+      image: ${{ inputs.image }}
+      context: ${{ inputs.context }}
+      molecule: ${{ inputs.molecule }}

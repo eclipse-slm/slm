@@ -225,7 +225,10 @@ npm run dev
 ## ansible-service
 
 The deployment of `ansible-service` (container, Consul/Keycloak/Vault/RabbitMQ setup, port 9030) is defined in the external
-`eclipse-slm/ansible-collection-slm` (role `slm`), which replaces the former AWX deployment. The image versions are
-controlled by `ANSIBLE_SERVICE_VERSION` and `ANSIBLE_EE_VERSION` (follows `SLM_VERSION`, replaces `${slm.version}` in inline init entries) in
-`stack/build/.env`. The default job image `ghcr.io/eclipse-slm/ansible-ee-base` has its own version
-(`ansible_service/ee/base/VERSION`), independent of `ANSIBLE_EE_VERSION`.
+`eclipse-slm/ansible-collection-slm` (role `slm`), which replaces the former AWX deployment. The ansible service has its own repository,
+[eclipse-slm/slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service), and its own version (variable
+`ANSIBLE_SERVICE_VERSION` of the collection, image `ghcr.io/eclipse-slm/slm-ansible-service/ansible-service`). The
+version of the profiler and capability execution environment images is `ANSIBLE_EE_VERSION` (follows `SLM_VERSION`, replaces
+`${slm.version}` in inline init entries) in `stack/build/.env`. The default job image
+`ghcr.io/eclipse-slm/slm-ansible-service/ee-base` has its own version (`ee/base/VERSION` in that repository), independent
+of `ANSIBLE_EE_VERSION`.
