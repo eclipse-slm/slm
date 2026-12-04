@@ -7,6 +7,7 @@ public class ResourceManagementTestsData {
                 "id": "40f2a3e0-c4c7-4abb-8385-cfc4934661d0",
                 "capabilityClass": "DeploymentCapability",
                 "name": "Dummy",
+                "playbookContract": "1.0",
                 "logo": "mdi-docker",
                 "type": [
                   "SETUP",
