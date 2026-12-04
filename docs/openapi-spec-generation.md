@@ -17,7 +17,6 @@ mvn -pl <application-path> -am -Dtest=<test-class> \
 | Resource management | `resource_management/resource_management.service/resource_management.service.app` | `org.eclipse.slm.resource_management.service.app.OpenApiSpecGenerationTest` |
 | Service management | `service_management/service_management.service/service_management.service.app` | `org.eclipse.slm.service_management.service.app.OpenApiSpecGenerationTest` |
 | Notification service | `notification_service/notification_service.service/notification_service.service.app` | `org.eclipse.slm.notification_service.service.app.OpenApiSpecGenerationTest` |
-| Catalog | `catalog/catalog.service/catalog.service.app` | `org.eclipse.slm.catalog.service.app.OpenApiSpecGenerationTest` |
 | Information service | `information_service/information_service.service/information_service.service.app` | `org.eclipse.slm.information_service.service.app.OpenApiSpecGenerationTest` |
 
 The fully qualified test name ensures that building upstream dependencies does not regenerate their specifications. Normal test runs skip generation unless `-DgenerateOpenApiSpec=true` is supplied. Review the resulting changes before using them to regenerate clients.

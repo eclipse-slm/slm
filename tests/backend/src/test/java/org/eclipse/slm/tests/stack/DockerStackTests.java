@@ -32,8 +32,6 @@ public class DockerStackTests {
         put("aas-gui", "running");
         put("aas-registry", "healthy");
         put("ansible-service", "healthy");
-        put("catalog", "healthy");
-        put("catalog-database", "healthy");
         put("consul", "healthy");
         put("consul-esm", "running");
         put("driver-registry", "running");

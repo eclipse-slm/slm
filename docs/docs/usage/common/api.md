@@ -103,9 +103,6 @@ The REST API of Vault is reachable under the following URL `http://<<your-slm-ho
 
 ## SLM Components
 
-### Catalog Service
-URL: `http://<<your-slm-host>>:{{ $slm.ports.catalogService }}{{ $slm.basePaths.catalogService }}`
-
 ### Platform Management
 URL: `http://<<your-slm-host>>/{{ $slm.basePaths.platformManagement }}`. \
 API documentation is available via Swagger `https://<<your-slm-host>>/{{ $slm.basePaths.platformManagement }}/swagger-ui/index.html`. When requests are made via the Swagger UI, an Authorization is required via the "Authorize" button. If spring_oauth is used, it will redirect to the Keycloak login page.

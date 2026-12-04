@@ -23,7 +23,6 @@
       - platform-management
       - resource-management
       - notification-service
-      - catalog
       - ui
     exposed_ports:
       - 80

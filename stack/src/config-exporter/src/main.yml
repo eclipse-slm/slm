@@ -48,7 +48,6 @@
         notification_service_keycloak_config: "{{ lookup('community.general.consul_kv', 'config/notification_service/keycloak', scheme=consul_scheme, host=consul_host, port=consul_port, token=consul_token) | from_yaml }}"
         information_service_config: "{{ lookup('community.general.consul_kv', 'config/information_service/data', scheme=consul_scheme, host=consul_host, port=consul_port, token=consul_token) | from_yaml }}"
         information_service_keycloak_config: "{{ lookup('community.general.consul_kv', 'config/information_service/keycloak', scheme=consul_scheme, host=consul_host, port=consul_port, token=consul_token) | from_yaml }}"
-        catalog_service_config: "{{ lookup('community.general.consul_kv', 'config/catalog_service/data', scheme=consul_scheme, host=consul_host, port=consul_port, token=consul_token) | from_yaml }}"
         monitoring_config: "{{ lookup('community.general.consul_kv', 'config/monitoring/data', scheme=consul_scheme, host=consul_host, port=consul_port, token=consul_token) | from_yaml }}"
         minio_config: "{{ lookup('community.general.consul_kv', 'config/minio/data', scheme=consul_scheme, host=consul_host, port=consul_port, token=consul_token) | from_yaml }}"
 
@@ -114,7 +113,6 @@
         - service_name: "ansible-service"
         - service_name: "auth"
         - service_name: "aas-gui"
-        - service_name: "catalog-service"
         - service_name: "minio"
 
     - name: "Debug service URLs"
@@ -170,9 +168,6 @@
           consul_service_name: "service-management"
         - application_yml_file: /project/service_management/service_management.service/service_management.service.initializer/src/main/resources/application.yml
           app_config: "{{ service_management_config }}"
-          consul_service_name:
-        - application_yml_file: /project/catalog/catalog.service/catalog.service.app/src/main/resources/application.yml
-          app_config: "{{ catalog_service_config }}"
           consul_service_name:
 
     - name: "Copy application properties"
