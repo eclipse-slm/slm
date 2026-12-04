@@ -1,6 +1,7 @@
 # Test variant of a capability execution environment: FROM the capability image (<image>:<tag>) plus molecule, the
-# molecule docker driver and the docker CLI, published as <image>:<tag>-molecule. Molecule runs the playbooks with exactly
-# the ansible-core, collections, roles and Python packages of the runtime image.
+# molecule docker driver, the docker CLI and the OpenStack / vSphere modules of the VM scenarios on Jenkins, published as
+# <image>:<tag>-molecule. Molecule runs the playbooks with exactly the ansible-core, collections, roles and Python
+# packages of the runtime image.
 # Built by .github/workflows/build-execution-environment.yml and molecule-container-test.yml, see README.md.
 #   docker build --build-arg EE_IMAGE=ghcr.io/eclipse-slm/ansible-ee-cc-base:1.1.0 -t ...:1.1.0-molecule .
 ARG EE_IMAGE

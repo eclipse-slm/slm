@@ -5,3 +5,11 @@
 molecule==26.6.0
 ansible-compat==26.6.0
 molecule-plugins[docker]==26.7.15
+# VM scenarios on Jenkins, OpenStack (create/destroy with the role ipa-big.molecule_openstack or molecule_openstack):
+# modules openstack.cloud.* and the `openstack` CLI (floating IPs, server delete)
+openstacksdk==4.26.0
+python-openstackclient==10.7.0
+# VM scenarios on Jenkins, vSphere (role molecule_vsphere): community.vmware.vmware_guest* (pyVmomi) and
+# vmware_content_deploy_ovf_template (vSphere Automation SDK: vmware-vcenter + vmware-vapi-common-client)
+pyvmomi==9.1.2.0
+vmware-vcenter==9.1.2.0
