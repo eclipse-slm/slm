@@ -4,7 +4,7 @@ import com.github.dockerjava.api.DockerClient;
 import org.eclipse.slm.ansible_service.service.app.security.CallerVerifier;
 import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.VaultClientFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;

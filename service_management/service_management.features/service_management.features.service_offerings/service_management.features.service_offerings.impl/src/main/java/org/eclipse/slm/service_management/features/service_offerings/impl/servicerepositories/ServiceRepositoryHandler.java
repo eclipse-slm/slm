@@ -3,8 +3,8 @@ package org.eclipse.slm.service_management.features.service_offerings.impl.servi
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceRepositoryNotFound;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.ServiceVendor;
 
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.client.VaultClientFactory;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicerepositories.ServiceRepository;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicerepositories.ServiceRepositoryType;
 import org.slf4j.Logger;

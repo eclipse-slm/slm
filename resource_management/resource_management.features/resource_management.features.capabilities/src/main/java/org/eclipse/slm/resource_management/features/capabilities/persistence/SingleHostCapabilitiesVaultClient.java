@@ -1,8 +1,8 @@
 package org.eclipse.slm.resource_management.features.capabilities.persistence;
 
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
-import org.eclipse.slm.common.vault.client.exceptions.VaultKvSecretsNotFoundException;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.exceptions.VaultKvSecretsNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.CapabilityUtil;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.slf4j.Logger;

@@ -54,11 +54,15 @@ public class ExecutionTargetsRestController implements ExecutionTargetsRestApi {
         }
     }
 
-    /** ", HTTP <status>" of the first {@link FeignResponseException} in the cause chain, otherwise empty. */
+    /** ", HTTP <status>" of the first Feign response exception (resource management or Vault client) in the cause chain, otherwise empty. */
     private static String httpStatus(Throwable e) {
         var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
         for (var t = e; t != null && seen.add(t); t = t.getCause()) {
             if (t instanceof FeignResponseException feign) {
+                return ", HTTP " + feign.getStatusCode();
+            }
+            // The Vault client library brings its own copy of FeignResponseException
+            if (t instanceof org.eclipse.slm.vault.client.feign.FeignResponseException feign) {
                 return ", HTTP " + feign.getStatusCode();
             }
         }

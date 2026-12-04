@@ -10,12 +10,12 @@ import feign.jackson3.Jackson3Decoder;
 import feign.jackson3.Jackson3Encoder;
 import org.eclipse.slm.common.restclient.feign.FeignClientFactory;
 import org.eclipse.slm.common.restclient.feign.ResponseErrorDecoder;
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
-import org.eclipse.slm.common.vault.client.apiclients.VaultApiClientAuth;
-import org.eclipse.slm.common.vault.client.auth.VaultAuthentication;
-import org.eclipse.slm.common.vault.client.auth.VaultTokenAuthentication;
-import org.eclipse.slm.common.vault.model.auth.JwtLoginRequest;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.apiclients.VaultApiClientAuth;
+import org.eclipse.slm.vault.client.auth.VaultAuthentication;
+import org.eclipse.slm.vault.client.auth.VaultTokenAuthentication;
+import org.eclipse.slm.vault.model.auth.JwtLoginRequest;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -36,7 +36,7 @@ import java.util.function.Supplier;
 /**
  * Creates {@link VaultSecretReader}s: system jobs use the admin client, user jobs log in with their JWT.
  *
- * <p>{@code VaultJwtAuthentication} of common.vault performs a JWT login on <em>every</em> request (its interceptor
+ * <p>{@code VaultJwtAuthentication} of the vault client performs a JWT login on <em>every</em> request (its interceptor
  * logs in per call). Therefore user readers log in once, lazily on the first read, via the Vault JWT auth endpoint
  * and use the resulting client token ({@link VaultTokenAuthentication}) for all reads of that job. The token is
  * only held by the reader and expires with its Vault TTL; it is not revoked explicitly.
@@ -80,7 +80,7 @@ public class VaultSecretReaderFactory {
     }
 
     /**
-     * Same login call as common.vault's VaultJwtAuthRequestInterceptor, but performed once, with bounded timeouts
+     * Same login call as the vault client's VaultJwtAuthRequestInterceptor, but performed once, with bounded timeouts
      * ({@link #LOGIN_OPTIONS}) and never retried.
      */
     static String loginWithJwt(String vaultUrl, String jwt) {

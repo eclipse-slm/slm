@@ -1,9 +1,9 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
-import org.eclipse.slm.common.vault.client.exceptions.VaultKvSecretsNotFoundException;
-import org.eclipse.slm.common.vault.model.kv.KvSecrets;
-import org.eclipse.slm.common.vault.model.kv.KvSecretsMetadata;
+import org.eclipse.slm.vault.client.exceptions.VaultKvSecretsNotFoundException;
+import org.eclipse.slm.vault.model.kv.KvSecrets;
+import org.eclipse.slm.vault.model.kv.KvSecretsMetadata;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterCreateRequest;

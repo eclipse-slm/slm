@@ -161,6 +161,7 @@
         <basyx.version>2.0.0-milestone-15</basyx.version>
         <aas.aas4j.version>1.0.2</aas.aas4j.version>
         <aas.sdk.version>1.0.0-SNAPSHOT</aas.sdk.version>
+        <vault.client.version>1.0.0-SNAPSHOT</vault.client.version>
         <minio.version>8.5.7</minio.version>
         <commons.io.version>2.18.0</commons.io.version>
         <uuid.generator.version>5.0.0</uuid.generator.version>

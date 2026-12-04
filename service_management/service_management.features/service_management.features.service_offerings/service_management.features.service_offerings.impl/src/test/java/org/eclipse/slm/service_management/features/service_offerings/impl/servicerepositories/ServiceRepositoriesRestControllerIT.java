@@ -2,8 +2,8 @@ package org.eclipse.slm.service_management.features.service_offerings.impl.servi
 
 import com.c4_soft.springaddons.security.oauth2.test.annotations.*;
 import tools.jackson.core.type.TypeReference;
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.testing.VaultTestContainer;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.testing.VaultTestContainer;
 import org.eclipse.slm.service_management.common.impl.AbstractRestControllerIT;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicerepositories.ServiceRepository;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicerepositories.ServiceRepositoryType;
@@ -46,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 )
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@ComponentScan(basePackages = { "org.eclipse.slm.common.vault.client" })
+@ComponentScan(basePackages = { "org.eclipse.slm.vault.client" })
 @Testcontainers
 @WithMockJwtAuth(
     claims = @OpenIdClaims(

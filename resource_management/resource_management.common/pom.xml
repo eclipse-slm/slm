@@ -84,8 +84,8 @@
         <!-- Vault !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.client</artifactId>
+            <version>${vault.client.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
@@ -142,8 +142,8 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.testing</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.testing</artifactId>
+            <version>${vault.client.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

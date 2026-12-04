@@ -1,7 +1,7 @@
 package org.eclipse.slm.resource_management.common.adapters;
 
-import org.eclipse.slm.common.vault.client.*;
-import org.eclipse.slm.common.vault.client.exceptions.VaultRuntimeException;
+import org.eclipse.slm.vault.client.*;
+import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
