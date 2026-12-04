@@ -22,7 +22,7 @@ Example from the [official K8S deployment capability](https://github.com/eclipse
         "actionClass": "AnsibleAction",
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-k8s",
-        "ref": "1.2.0",
+        "ref": "1.2.1",
         "image": "ghcr.io/eclipse-slm/ansible-ee-k8s:1.1.0",
         "playbook": "install.yml",
         ...
@@ -89,7 +89,7 @@ Example from the [official K8S deployment capability](https://github.com/eclipse
             "actionClass": "AnsibleAction",
             "actionType": "INSTALL",
             "repo": "https://github.com/eclipse-slm/slm-dc-k8s",
-            "ref": "1.2.0",
+            "ref": "1.2.1",
             "image": "ghcr.io/eclipse-slm/ansible-ee-k8s:1.1.0",
             "playbook": "install.yml",
             "skipable": true,
