@@ -21,3 +21,4 @@
 .VPContent:has(.slm-landing) { padding-top: var(--vp-nav-height) !important; }
 .VPContent:has(.slm-landing) .container:not(.slm-landing .container) { max-width: none; }
 .vp-doc .slm-landing a { text-decoration: none; }
+.Layout:has(.slm-landing) .VPLocalNav { display: none; }

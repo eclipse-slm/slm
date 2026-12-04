@@ -42,7 +42,7 @@ const features = [
   {
     icon: 'plug',
     title: 'Pluggable Deployment',
-    text: 'Ansible-based deployment capabilities, for example for Docker, Docker Compose, K3s or Kubernetes – or your own.',
+    text: 'Ansible-based deployment capabilities, for example for Docker, Docker Compose or Kubernetes – or your own.',
     link: '/docs/usage/resource-management/capabilities'
   },
   {
@@ -55,31 +55,37 @@ const features = [
 
 const deviceFeatures = [
   {
+    icon: 'M3 4h18v12H3zM8 20h8M12 16v4M12 7v6M9 10h6',
     title: 'Onboard any device',
     text: 'Linux and Windows machines via SSH or WinRM, API-based targets via HTTP – no agent required.',
     link: '/docs/usage/resource-management/devices'
   },
   {
+    icon: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM21 21l-5-5',
     title: 'Discover the shop floor',
     text: 'Scan the network with discovery drivers and add the devices you find.',
     link: '/docs/usage/resource-management/discovery'
   },
   {
+    icon: 'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
     title: 'Know what is out there',
     text: 'Profilers collect hardware, OS and peripheral information and publish it as AAS submodels.',
     link: '/docs/usage/resource-management/profiler'
   },
   {
+    icon: 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3',
     title: 'Keep firmware current',
     text: 'Evaluate the update information of the manufacturers and roll out new firmware to your devices.',
     link: '/docs/usage/resource-management/firmware-update'
   },
   {
+    icon: 'M10 3h4v4h-4zM3 17h4v4H3zM17 17h4v4h-4zM12 7v5M5 17v-5h14v5',
     title: 'Clusters from devices',
-    text: 'Combine devices into Docker Swarm, K3s or Kubernetes clusters and scale them later.',
+    text: 'Combine devices into Docker Swarm or Kubernetes clusters and scale them later.',
     link: '/docs/usage/resource-management/clusters'
   },
   {
+    icon: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zM9 12l2 2 4-4',
     title: 'Secure access',
     text: 'Credentials in Vault, per-device certificates from the built-in PKI, single sign-on with Keycloak.',
     link: '/docs/usage/common/credential-management'
@@ -88,17 +94,17 @@ const deviceFeatures = [
 
 const integrations = [
   'Linux industrial PCs', 'Windows (SSH / WinRM)', 'Docker', 'Docker Compose', 'Docker Swarm',
-  'K3s', 'Kubernetes', 'Portainer', 'Asset Administration Shell', 'IDTA submodels', 'Eclipse BaSyx',
+  'Kubernetes', 'Portainer', 'Asset Administration Shell', 'IDTA submodels', 'Eclipse BaSyx',
   'Ansible', 'REST APIs'
 ]
 
 const resources = [
-  { title: 'Documentation', text: 'Concepts, installation, user and developer guides.', href: '/docs/getting-started/', internal: true },
-  { title: 'Source Code', text: 'Browse the code, star the project and follow development.', href: repo },
-  { title: 'Releases', text: 'Release notes and container images on ghcr.io.', href: `${repo}/releases` },
-  { title: 'Issues & Ideas', text: 'Report bugs or request features on GitHub.', href: `${repo}/issues` },
-  { title: 'Contributing', text: 'Set up a dev environment and send your first pull request.', href: '/docs/development/contributing', internal: true },
-  { title: 'Eclipse Project', text: 'Governance, committers and project metadata.', href: 'https://projects.eclipse.org/projects/dt.slm' }
+  { icon: 'M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z', title: 'Documentation', text: 'Concepts, installation, user and developer guides.', href: '/docs/getting-started/', internal: true },
+  { icon: 'M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14', title: 'Source Code', text: 'Browse the code, star the project and follow development.', href: repo },
+  { icon: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01', title: 'Releases', text: 'Release notes and container images on ghcr.io.', href: `${repo}/releases` },
+  { icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 8v5M12 16h.01', title: 'Issues & Ideas', text: 'Report bugs or request features on GitHub.', href: `${repo}/issues` },
+  { icon: 'M6 3a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM6 17a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM18 17a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM6 7v10M18 17V9a3 3 0 0 0-3-3h-4M13 4l-2 2 2 2', title: 'Contributing', text: 'Set up a dev environment and send your first pull request.', href: '/docs/development/contributing', internal: true },
+  { icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', title: 'Eclipse Project', text: 'Governance, committers and project metadata.', href: 'https://projects.eclipse.org/projects/dt.slm' }
 ]
 
 const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase(r.href) : r.href)
@@ -129,12 +135,17 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
             software to a self-service catalog and deploy it automatically, where it fits.
           </p>
           <div class="actions">
-            <a class="btn primary" :href="withBase('/docs/getting-started/')">Get started <span aria-hidden="true">→</span></a>
+            <a class="btn primary" :href="withBase('/docs/getting-started/installation')">Install SLM <span aria-hidden="true">→</span></a>
+            <a class="btn ghost" :href="withBase('/docs/getting-started/')">Documentation</a>
             <a class="btn ghost" :href="repo" target="_blank" rel="noopener">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg>
               GitHub
             </a>
           </div>
+          <p class="hint">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            Runs on a single Docker host – ready in minutes.
+          </p>
         </div>
 
         <!-- Lifecycle orbit -->
@@ -193,7 +204,10 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
         <ul class="dev-list">
           <li v-for="d in deviceFeatures" :key="d.title">
             <a :href="withBase(d.link)">
-              <h3>{{ d.title }}</h3>
+              <div class="dev-head">
+                <span class="dev-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="d.icon" /></svg></span>
+                <h3>{{ d.title }}</h3>
+              </div>
               <p>{{ d.text }}</p>
             </a>
           </li>
@@ -265,7 +279,7 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
         <div class="res-grid">
           <a v-for="r in resources" :key="r.title" class="res" :href="link(r)"
              :target="r.internal ? undefined : '_blank'" :rel="r.internal ? undefined : 'noopener'">
-            <h3>{{ r.title }} <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></h3>
+            <h3><span class="dev-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="r.icon" /></svg></span><span class="res-title">{{ r.title }}</span> <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></h3>
             <p>{{ r.text }}</p>
           </a>
         </div>
@@ -353,6 +367,8 @@ h1 {
 }
 .lead { font-size: 1.13rem; line-height: 1.65; color: #a9c3d3; max-width: 600px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.hint { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; font-size: 14px; color: #8fb3c7; }
+.hint svg { fill: none; stroke: #3ee6a0; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 .btn {
   display: inline-flex; align-items: center; gap: 8px;
@@ -472,7 +488,13 @@ h2 {
   transition: transform .2s, border-color .2s;
 }
 .dev-list a:hover { transform: translateY(-2px); border-color: var(--vp-c-brand-1); }
-.dev-list h3 { margin: 0 0 6px; font-size: 1.02rem; font-weight: 700; color: var(--vp-c-text-1); }
+.dev-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.dev-icon {
+  flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 22%, transparent), color-mix(in srgb, var(--brand-deep) 18%, transparent));
+}
+.dev-icon svg { width: 18px; height: 18px; fill: none; stroke: var(--vp-c-brand-1); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dev-list h3 { margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--vp-c-text-1); }
 .dev-list p { margin: 0; color: var(--vp-c-text-2); font-size: 14.5px; line-height: 1.55; }
 
 /* stack */
@@ -493,7 +515,8 @@ h2 {
   transition: border-color .2s, transform .2s;
 }
 .res:hover { border-color: var(--vp-c-brand-1); transform: translateY(-2px); }
-.res h3 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; color: var(--vp-c-text-1); display: flex; justify-content: space-between; }
+.res h3 { margin: 0 0 10px; font-size: 1.05rem; font-weight: 700; color: var(--vp-c-text-1); display: flex; align-items: center; gap: 12px; }
+.res-title { flex: 1; }
 .res .arrow { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--vp-c-brand-1); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
 .res:hover .arrow { transform: translateX(3px); }
 .res p { margin: 0; color: var(--vp-c-text-2); font-size: 14.5px; line-height: 1.55; }
