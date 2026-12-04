@@ -11,7 +11,7 @@ Deployment Capabilities are used to deploy a service on a resource. They can be 
 After installation, a new Service Lifecycle Management instance has no deployment capabilities. At startup the `Resource Management` initializer imports the officially supported capabilities listed in `init/capabilities.json`. The file contains references to the capability repositories, each imported like an [import by repository URL and tag](#import-a-capability-from-its-repository):
 ```json
 [
-  { "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker", "ref": "1.1.0" },
+  { "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker", "ref": "1.1.1" },
   { "repositoryUrl": "https://github.com/eclipse-slm/slm-cc-base", "ref": "1.1.0", "filePath": "capability.json" }
 ]
 ```
@@ -88,8 +88,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "INSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.1.0",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
+        "ref": "1.1.1",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.1",
         "playbook": "install.yml",
         "connectionTypes": ["ssh", "WinSsh"],
         "skipable": true
@@ -98,8 +98,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "UNINSTALL",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.1.0",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
+        "ref": "1.1.1",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.1",
         "playbook": "uninstall.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -107,8 +107,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "DEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.1.0",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
+        "ref": "1.1.1",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.1",
         "playbook": "deploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -116,8 +116,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "UNDEPLOY",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.1.0",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
+        "ref": "1.1.1",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.1",
         "playbook": "undeploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       },
@@ -125,8 +125,8 @@ curl -X 'POST' \
         "actionClass": "AnsibleAction",
         "actionType": "UPDATE",
         "repo": "https://github.com/eclipse-slm/slm-dc-docker",
-        "ref": "1.1.0",
-        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.0",
+        "ref": "1.1.1",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-docker:1.1.1",
         "playbook": "deploy.yml",
         "connectionTypes": ["ssh", "WinSsh"]
       }
