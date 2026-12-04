@@ -173,6 +173,8 @@ Actions without `image` run in the default image (`ansible-service.jobs.default-
 
 Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`). More details: `ansible_service/ee/README.md`.
 
+The workflow also builds the test variant `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>-molecule` (the image plus molecule). Test the playbooks with molecule in it, so tests run with exactly the collections, roles and Python packages of the runtime image: fast container tests on every pull request with the reusable workflow `.github/workflows/molecule-container-test.yml` (scenario template in `ansible_service/ee/molecule/scenario/`), VM tests (older distributions, clusters) with Jenkins. Details: `ansible_service/ee/README.md`, section *Molecule tests*.
+
 ## Checklist for migrating a playbook
 1. Remove the inventory helper pre-play (`hosts: localhost` with `inventory_helper`) and the role from `roles/requirements.yml`.
 2. Target groups (`ssh`, `ssh:winssh`, `http`, ...) instead of `all`.

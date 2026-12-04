@@ -1,0 +1,7 @@
+# Test tools of the molecule variant of the capability images (<image>:<tag>-molecule), see Dockerfile.
+# Pinned versions; they are installed with the packages of the execution environment as constraints, so they must not
+# change any package of the runtime image (e.g. ansible-core). molecule / ansible-compat >= 26.8 exclude
+# ansible-core 2.17, the version of ansible-ee-base:1.0.0; update together with the base image.
+molecule==26.6.0
+ansible-compat==26.6.0
+molecule-plugins[docker]==26.7.15

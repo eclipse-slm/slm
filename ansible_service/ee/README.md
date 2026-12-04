@@ -44,6 +44,8 @@ tag always runs on the same base.
 | File | Purpose |
 |---|---|
 | `base/Dockerfile`, `base/requirements.txt` | Base image, no capability specific content |
+| `molecule/Dockerfile`, `molecule/requirements.*` | Test variant `<image>:<tag>-molecule` of a capability image (see [Molecule tests](#molecule-tests)) |
+| `molecule/scenario/` | Template of a molecule container scenario (`molecule.yml`, systemd `Dockerfile.j2`) |
 | `build.sh` | Builds the base image, optional push (retried) |
 
 `ANSIBLE_COLLECTIONS_PATH` and `ANSIBLE_ROLES_PATH` point to the baked-in locations; the job's own `roles/` directory
@@ -127,3 +129,137 @@ A tag `X.Y.Z` of the capability pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.
 pull request only builds. The capability definition references it with `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>"`
 next to `"ref": "<tag>"`. A capability may use its own workflow instead, as long as the image follows the same
 conventions (user `1000:0`, working directory `/runner`, `ansible-runner` on the path) and matches the allowed prefixes.
+
+## Molecule tests
+
+Playbooks of a capability are tested with molecule **in the execution environment of the capability**, so the test
+environment equals the runtime environment: same ansible-core, collections, roles and Python packages, nothing is
+installed at test time (eclipse-slm/slm#97). Two kinds of tests use it:
+
+* **Container tests in GitHub Actions** (fast, on every pull request): molecule docker driver, one privileged systemd
+  container per platform, for the capabilities that only install packages and services on one host.
+* **VM tests on Jenkins** (OpenStack VMs, the `Jenkinsfile` of a capability repository): older distributions, kernel
+  and network features, clusters. Jenkins results are not reported to GitHub.
+
+### Test image `<image>:<tag>-molecule`
+
+[`molecule/Dockerfile`](molecule/Dockerfile) builds `FROM` a capability image and adds, with the versions pinned in
+this repository:
+
+| Package | Version | File |
+|---|---|---|
+| molecule, ansible-compat | 26.6.0 | `molecule/requirements.txt` |
+| molecule-plugins[docker] (docker driver) | 26.7.15 | `molecule/requirements.txt` |
+| community.docker, ansible.posix (collections of the docker driver) | 5.4.1, 2.2.2 | `molecule/requirements.yml` |
+| docker CLI (connection plugin `community.docker.docker`) | 29.10.1 | `ARG DOCKER_CLI_IMAGE` |
+
+* Every Python package of the capability image is a constraint of the `pip install`: the test tools must not up- or
+  downgrade a runtime package, otherwise the build fails. molecule and ansible-compat from 26.8 on exclude
+  ansible-core 2.17 (the version of `ansible-ee-base:1.0.0`), hence 26.6.0; update them with the next base version.
+* The collections go to `/usr/share/ansible/molecule-collections`, which comes **after** the collections of the image
+  in `ANSIBLE_COLLECTIONS_PATH`, so a version baked into the capability image wins. A playbook could still use
+  `community.docker` / `ansible.posix` in a test although the runtime image lacks them; list every collection the
+  playbooks use in `execution-environment/requirements.yml`.
+* User `1000:0` and the environment of the capability image are kept.
+
+The reusable workflow [`build-execution-environment.yml`](../../.github/workflows/build-execution-environment.yml)
+builds it right after the capability image (input `molecule`, default `true`) with the same tag rules plus the suffix
+`-molecule`:
+
+| Event in the capability repository | Capability image | Test image |
+|---|---|---|
+| tag `X.Y.Z` | `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z` | `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z-molecule` |
+| push to `main` | `:main` | `:main-molecule` |
+| pull request | build only | build only |
+
+Jenkins can run molecule in this image instead of a generic molecule image, e.g.
+`MOLECULE_DOCKER_IMAGE=ghcr.io/eclipse-slm/ansible-ee-cc-base:main-molecule`, and drop its `ansible-galaxy install`
+for everything the image contains. The image has no OpenStack driver dependencies (`openstack.cloud`,
+`openstacksdk`); the OpenStack scenarios need them in addition.
+
+### Container tests in GitHub Actions
+
+The reusable workflow [`molecule-container-test.yml`](../../.github/workflows/molecule-container-test.yml) runs
+`molecule test -s <scenario>` for a list of platforms, each platform as a parallel job:
+
+1. Job `image` builds the capability image of the tested commit and its test variant (as above) and passes it to the
+   test jobs as artifact. Pull requests therefore test their own execution environment although it is never pushed.
+2. Each test job starts the test image with the Docker socket of the runner (`--group-add` of the socket's group, user
+   `1000:0`) and the checked out repository; molecule's docker driver builds the platform image from the scenario's
+   `Dockerfile.j2` and starts it as privileged container with systemd as PID 1 next to the test container.
+
+Inputs: `image` (required, e.g. `ansible-ee-cc-base`), `context` (default `execution-environment`), `scenario`
+(default `container`), `working-directory` (default `.`), `platforms` (JSON list of `{"name", "image"}`, passed as
+`MOLECULE_PLATFORM_NAME` / `MOLECULE_IMAGE`).
+
+Default platforms (runner `ubuntu-24.04`, cgroup v2):
+
+| Platform | Image | systemd |
+|---|---|---|
+| Ubuntu 22.04, 24.04, 26.04 | `ubuntu:22.04`, `ubuntu:24.04`, `ubuntu:26.04` | 249, 255, 259 |
+| Debian 12, 13 | `debian:12`, `debian:13` | 252, 257 |
+| EL 9, 10 (AlmaLinux) | `almalinux:9`, `almalinux:10` | 252, 257 |
+
+Only current releases are tested in containers. Ubuntu 18.04 / 20.04, Debian 11 and CentOS 7 / 8 are end of life or
+have a systemd that does not run reliably as PID 1 in a container on cgroup v2 hosts; they stay with the Jenkins VM
+matrix. The images are the official distribution images (Docker Official Images; AlmaLinux as RHEL-compatible
+distribution with official images for 9 and 10), extended by the scenario's `Dockerfile.j2` with systemd, python3 and
+sudo only, so a role cannot rely on packages that a minimal server lacks, and new releases (e.g. `ubuntu:26.04`) are
+available on the day of the release without depending on third-party test images.
+
+#### Adding container tests to a capability repository
+
+1. Copy [`molecule/scenario/`](molecule/scenario) to `molecule/container/` of the repository. Adjust `groups` (the
+   inventory groups of the playbooks) and `converge` (the install playbook).
+2. Add `prepare.yml` if the role expects something a typical server has but a minimal container lacks (e.g. iptables,
+   firewalld), `verify.yml` (state after install) and `side_effect.yml` (import the uninstall playbook and verify the
+   removal). The `test_sequence` runs create, prepare, converge (install), verify, side_effect (uninstall + checks),
+   destroy.
+3. Add `.github/workflows/molecule.yml`:
+
+   ```yaml
+   on:
+     pull_request:
+     push:
+       branches: [main]
+     workflow_dispatch:
+     schedule:
+       - cron: '17 4 * * 1'  # weekly: detects breakage from updated distribution images
+   jobs:
+     molecule:
+       uses: eclipse-slm/slm/.github/workflows/molecule-container-test.yml@develop
+       with:
+         image: ansible-ee-<name>
+       permissions:
+         contents: read
+   ```
+
+4. Document the tested platforms in the compatibility matrix of the repository's README (container tests in GitHub
+   Actions, VM tests on Jenkins). Pilot: [eclipse-slm/slm-cc-base](https://github.com/eclipse-slm/slm-cc-base).
+
+Locally (Docker on a cgroup v2 host; molecule creates and removes the container `<MOLECULE_PLATFORM_NAME>` and the
+image `molecule_local/<image>`):
+
+```bash
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
+  -v "$PWD:$PWD" -w "$PWD" -e MOLECULE_IMAGE=debian:13 -e MOLECULE_PLATFORM_NAME=debian13 \
+  ghcr.io/eclipse-slm/ansible-ee-cc-base:main-molecule molecule test -s container
+```
+
+The repository must be writable for uid 1000 (molecule writes below it).
+
+#### Limits of container tests
+
+* **Shared kernel**: all containers use the kernel of the runner. Kernel modules, sysctl, kernel versions,
+  AppArmor/SELinux and the real behaviour of firewalls (iptables/nftables/firewalld run in the container's network
+  namespace only) cannot be tested.
+* **No Windows** targets.
+* **Docker-in-Docker** is limited: a role that installs Docker (e.g. `slm-dc-docker`) can install the packages and
+  start the daemon in a privileged container, but storage driver, networking and long-running containers differ
+  from a VM.
+* **Clusters** (`slm-dc-k8s`, `slm-dc-k3s`, `slm-dc-docker-swarm`) need several hosts with their own kernels and
+  stay on VMs (Jenkins).
+* Each test job is a single host; the inventory groups come from `groups` of the platform.
+
+Suitable for container tests (#97): `slm-cc-base` (pilot), `ansible-role-resource-self-description-service`,
+`slm-dc-codesys`, `slm-dc-docker-portainer` (probably), `slm-dc-docker` (with the Docker-in-Docker limits).
