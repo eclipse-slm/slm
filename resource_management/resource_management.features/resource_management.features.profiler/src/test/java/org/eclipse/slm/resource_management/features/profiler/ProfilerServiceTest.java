@@ -7,7 +7,13 @@ import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
+import org.eclipse.slm.resource_management.common.execution_targets.ExecutionTargetsLookupsFactory;
+import org.eclipse.slm.resource_management.common.execution_targets.ExecutionTargetsResolver;
+import org.eclipse.slm.resource_management.common.execution_targets.ResourceAddress;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
+import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessDTOReadMinimal;
+import org.eclipse.slm.resource_management.common.resources.BasicResource;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,6 +23,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,8 +49,13 @@ class ProfilerServiceTest {
 
     private static final String USER_TOKEN = "user-token-value";
 
+    private static final UUID RESOURCE_A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
+    private static final UUID RESOURCE_B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+
     private ProfilerJpaRepository profilerJpaRepository;
     private AnsibleJobSubmitter ansibleJobSubmitter;
+    private ResourceJpaRepository resourceJpaRepository;
+    private ExecutionTargetsResolver.Lookups lookups;
     private ProfilerService profilerService;
     private JwtAuthenticationToken jwtAuthenticationToken;
 
@@ -51,9 +63,25 @@ class ProfilerServiceTest {
     void setUp() {
         profilerJpaRepository = mock(ProfilerJpaRepository.class);
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
-        profilerService = new ProfilerService(profilerJpaRepository, ansibleJobSubmitter);
+        resourceJpaRepository = mock(ResourceJpaRepository.class);
+        lookups = mock(ExecutionTargetsResolver.Lookups.class);
+        var lookupsFactory = mock(ExecutionTargetsLookupsFactory.class);
+        when(lookupsFactory.create(any())).thenReturn(lookups);
+        profilerService = new ProfilerService(profilerJpaRepository, ansibleJobSubmitter, resourceJpaRepository,
+                lookupsFactory);
         var jwt = Jwt.withTokenValue(USER_TOKEN).header("alg", "none").subject("user-1").claim("scope", "x").build();
         jwtAuthenticationToken = new JwtAuthenticationToken(jwt);
+    }
+
+    /** Registers resources with an address and an ssh remote access. */
+    private void sshResources(UUID... ids) {
+        when(resourceJpaRepository.findAll()).thenReturn(Arrays.stream(ids)
+                .map(id -> new BasicResource(id, "host-" + id, "10.0.0.1")).toList());
+        for (var id : ids) {
+            when(lookups.resourceAddress(id)).thenReturn(Optional.of(new ResourceAddress("10.0.0.1", null)));
+            when(lookups.remoteAccesses(id)).thenReturn(List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(),
+                    UUID.randomUUID(), "u", 22, ConnectionType.ssh)));
+        }
     }
 
     private static AnsibleAction action() {
@@ -66,6 +94,7 @@ class ProfilerServiceTest {
     private Profiler storedProfiler() {
         var profiler = new Profiler();
         profiler.setName("facts");
+        profiler.setPlaybookContract("1.0");
         profiler.setAction(action());
         when(profilerJpaRepository.findById(profiler.getId())).thenReturn(Optional.of(profiler));
         return profiler;
@@ -78,21 +107,60 @@ class ProfilerServiceTest {
     }
 
     @Test
-    void runProfilerActionSubmitsJobWithProfilerCorrelationAndRawUserToken() {
+    void runProfilerActionSubmitsOneJobPerResourceWithProfilerCorrelationAndRawUserToken() {
         var profiler = storedProfiler();
+        sshResources(RESOURCE_B, RESOURCE_A);
         var job = job();
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(job);
 
         profilerService.runProfilerAction(profiler.getId(), jwtAuthenticationToken);
 
         var actionCaptor = ArgumentCaptor.forClass(AnsibleActionDTO.class);
+        var resourceCaptor = ArgumentCaptor.forClass(UUID.class);
         var correlationCaptor = ArgumentCaptor.forClass(JobCorrelation.class);
-        verify(ansibleJobSubmitter).submit(eq(USER_TOKEN), actionCaptor.capture(), isNull(), isNull(),
-                eq(Map.of()), eq(Map.of()), correlationCaptor.capture());
+        verify(ansibleJobSubmitter, times(2)).submit(eq(USER_TOKEN), actionCaptor.capture(), resourceCaptor.capture(),
+                isNull(), eq(Map.of()), eq(Map.of()), correlationCaptor.capture());
         assertThat(actionCaptor.getValue()).isEqualTo(action().toDto());
         assertThat(actionCaptor.getValue().connectionTypes()).containsExactly("ssh");
         assertThat(actionCaptor.getValue().timeoutMinutes()).isEqualTo(15);
-        assertThat(correlationCaptor.getValue()).isEqualTo(new JobCorrelation("PROFILER_RUN", profiler.getId().toString()));
+        assertThat(resourceCaptor.getAllValues()).containsExactly(RESOURCE_A, RESOURCE_B);
+        assertThat(correlationCaptor.getAllValues()).containsExactly(
+                new JobCorrelation("PROFILER_RUN", profiler.getId() + ":" + RESOURCE_A),
+                new JobCorrelation("PROFILER_RUN", profiler.getId() + ":" + RESOURCE_B));
+    }
+
+    @Test
+    void runProfilerActionSkipsResourcesWithoutMatchingRemoteAccessOrAddress() {
+        var profiler = storedProfiler();
+        var winOnly = UUID.randomUUID();
+        var noAddress = UUID.randomUUID();
+        var failing = UUID.randomUUID();
+        sshResources(RESOURCE_A);
+        when(resourceJpaRepository.findAll()).thenReturn(List.of(new BasicResource(RESOURCE_A, "a", "10.0.0.1"),
+                new BasicResource(winOnly, "w", "10.0.0.2"), new BasicResource(noAddress, "n", ""),
+                new BasicResource(failing, "f", "10.0.0.3")));
+        when(lookups.resourceAddress(winOnly)).thenReturn(Optional.of(new ResourceAddress("10.0.0.2", null)));
+        when(lookups.remoteAccesses(winOnly)).thenReturn(List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(),
+                UUID.randomUUID(), "u", 5986, ConnectionType.WinRM)));
+        when(lookups.resourceAddress(noAddress)).thenReturn(Optional.of(new ResourceAddress("", " ")));
+        when(lookups.resourceAddress(failing)).thenThrow(new IllegalStateException("denied"));
+        var job = job();
+        when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(job);
+
+        profilerService.runProfilerAction(profiler.getId(), jwtAuthenticationToken);
+
+        verify(ansibleJobSubmitter, times(1)).submit(eq(USER_TOKEN), any(), eq(RESOURCE_A), isNull(), anyMap(),
+                anyMap(), any());
+    }
+
+    @Test
+    void runProfilerActionWithoutResourcesSubmitsNothing() {
+        var profiler = storedProfiler();
+        when(resourceJpaRepository.findAll()).thenReturn(List.of());
+
+        profilerService.runProfilerAction(profiler.getId(), jwtAuthenticationToken);
+
+        verifyNoInteractions(ansibleJobSubmitter);
     }
 
     @Test
@@ -119,6 +187,7 @@ class ProfilerServiceTest {
     void rejectedSubmissionIsMappedToHttpStatusWithoutResubmission(int status, AnsibleJobErrorCode errorCode,
                                                                     int expectedStatus) {
         var profiler = storedProfiler();
+        sshResources(RESOURCE_A);
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
                 .thenThrow(new AnsibleJobRejectedException(status, errorCode));
 
@@ -136,6 +205,7 @@ class ProfilerServiceTest {
     @Test
     void unknownOutcomeIsTreatedAsAcceptedAndNeverResubmitted() {
         var profiler = storedProfiler();
+        sshResources(RESOURCE_A);
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
                 .thenThrow(new AnsibleJobRejectedException(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, true));
 
@@ -149,6 +219,7 @@ class ProfilerServiceTest {
     void runAllProfilerActionRunsEveryProfilerAndReportsFirstRejection() {
         var first = storedProfiler();
         var second = storedProfiler();
+        sshResources(RESOURCE_A);
         when(profilerJpaRepository.findAll()).thenReturn(List.of(first, second));
         var job = job();
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
@@ -163,9 +234,25 @@ class ProfilerServiceTest {
     }
 
     @Test
+    void rejectionOfOneResourceDoesNotStopTheOthers() {
+        var profiler = storedProfiler();
+        sshResources(RESOURCE_A, RESOURCE_B);
+        var job = job();
+        when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+                .thenThrow(new AnsibleJobRejectedException(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE))
+                .thenReturn(job);
+
+        assertThatThrownBy(() -> profilerService.runProfilerAction(profiler.getId(), jwtAuthenticationToken))
+                .isInstanceOf(ProfilerRunRejectedException.class);
+
+        verify(ansibleJobSubmitter, times(2)).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+    }
+
+    @Test
     void createProfilerPersistsValidProfilerOnly() {
         var profiler = new Profiler();
         profiler.setName("facts");
+        profiler.setPlaybookContract("1.0");
         profiler.setAction(action());
         when(profilerJpaRepository.save(profiler)).thenReturn(profiler);
 
@@ -173,6 +260,23 @@ class ProfilerServiceTest {
 
         verify(profilerJpaRepository).save(profiler);
         verifyNoInteractions(ansibleJobSubmitter);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"2.0", "1.99", "x"})
+    void createProfilerRejectsMissingOrUnsupportedPlaybookContract(String contract) {
+        var profiler = new Profiler();
+        profiler.setName("facts");
+        profiler.setPlaybookContract(contract);
+        profiler.setAction(action());
+
+        assertThatThrownBy(() -> profilerService.createProfiler(profiler))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(422))
+                .hasMessageContaining("playbook");
+
+        verify(profilerJpaRepository, never()).save(any());
     }
 
     @Test
@@ -217,6 +321,7 @@ class ProfilerServiceTest {
         var stored = storedProfiler();
         var update = new Profiler();
         update.setName("renamed");
+        update.setPlaybookContract("1.0");
         update.setAction(action());
         when(profilerJpaRepository.save(update)).thenReturn(update);
 

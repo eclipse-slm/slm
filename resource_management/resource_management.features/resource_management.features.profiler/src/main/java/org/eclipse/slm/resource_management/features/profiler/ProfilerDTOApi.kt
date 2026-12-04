@@ -11,5 +11,7 @@ class ProfilerDTOApi(
 ) {
     var id: UUID = id ?: UUID.randomUUID()
     var name: String = ""
+    /** Playbook contract (MAJOR.MINOR) of the profiler's playbook, see [ProfilerPlaybookContract]. */
+    var playbookContract: String? = null
     var action: Action? = null
 }

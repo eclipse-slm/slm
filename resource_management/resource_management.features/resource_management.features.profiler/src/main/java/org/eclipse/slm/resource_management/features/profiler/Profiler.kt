@@ -19,6 +19,10 @@ class Profiler(id: UUID? = null) {
     @Column(name = "name")
     var name: String = ""
 
+    /** Playbook contract (MAJOR.MINOR) the profiler's playbook was written for, see [ProfilerPlaybookContract]. */
+    @Column(name = "playbook_contract")
+    var playbookContract: String? = null
+
     @Column(name = "action", columnDefinition = "LONGTEXT")
     @JdbcTypeCode(SqlTypes.JSON)
     var action: Action? = null
@@ -29,12 +33,14 @@ class Profiler(id: UUID? = null) {
 
         if (id != other.id) return false
         if (name != other.name) return false
+        if (playbookContract != other.playbookContract) return false
         return action == other.action
     }
 
     override fun hashCode(): Int {
         var result = id.hashCode()
         result = 31 * result + name.hashCode()
+        result = 31 * result + (playbookContract?.hashCode() ?: 0)
         result = 31 * result + (action?.hashCode() ?: 0)
         return result
     }
