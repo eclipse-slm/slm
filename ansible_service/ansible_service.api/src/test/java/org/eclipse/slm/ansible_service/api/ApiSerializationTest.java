@@ -119,6 +119,30 @@ class ApiSerializationTest {
         assertThat(parsed).isEqualTo(dto);
         assertThat(parsed.createdAt()).isEqualTo(now);
         assertThat(parsed.recap().get("host1").failures()).isEqualTo(1);
+        assertThat(parsed.logsPurgedAt()).isNull();
+    }
+
+    @Test
+    void jobDtoWithPurgedLogRoundTrip() throws Exception {
+        var now = Instant.parse("2026-01-02T03:04:05.123Z");
+        var dto = new AnsibleJobDTO(UUID.randomUUID(), "owner", AnsibleJobStatus.SUCCESSFUL, null, null, null,
+                List.of(), null, "https://git.example/repo.git", "main", "install.yml", "img:1",
+                now, now, now, null, null, now.plusSeconds(90L * 24 * 3600), 90L);
+
+        var json = mapper.writeValueAsString(dto);
+        var parsed = mapper.readValue(json, AnsibleJobDTO.class);
+
+        assertThat(parsed).isEqualTo(dto);
+        assertThat(json).contains("\"logsPurgedAt\"").contains("\"logRetentionDays\":90");
+    }
+
+    @Test
+    void jobDtoWithoutPurgeFieldsIsReadFromOlderJson() throws Exception {
+        var parsed = mapper.readValue("{\"id\":\"" + UUID.randomUUID() + "\",\"status\":\"SUCCESSFUL\"}",
+                AnsibleJobDTO.class);
+
+        assertThat(parsed.logsPurgedAt()).isNull();
+        assertThat(parsed.logRetentionDays()).isNull();
     }
 
     @Test

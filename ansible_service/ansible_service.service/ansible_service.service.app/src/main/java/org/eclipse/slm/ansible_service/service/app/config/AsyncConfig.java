@@ -9,7 +9,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 
 @Configuration
-@EnableConfigurationProperties(AnsibleServiceProperties.class)
+@EnableConfigurationProperties({AnsibleServiceProperties.class, LogRetentionProperties.class})
 public class AsyncConfig {
 
     /** Seconds the shutdown waits for running jobs before it continues (jobs are never interrupted). */

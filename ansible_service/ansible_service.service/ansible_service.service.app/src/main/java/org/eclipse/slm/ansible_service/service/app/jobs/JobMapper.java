@@ -31,7 +31,8 @@ public final class JobMapper {
         }
         return new AnsibleJobDTO(job.getId(), job.getOwner(), job.getStatus(), job.getErrorCode(), job.getErrorMessage(),
                 correlation(job), List.copyOf(job.getResourceIds()), job.getServiceName(), job.getRepo(), job.getRef(), job.getPlaybook(),
-                job.getImage(), job.getCreatedAt(), job.getStartedAt(), job.getFinishedAt(), job.getArtifactData(), recap);
+                job.getImage(), job.getCreatedAt(), job.getStartedAt(), job.getFinishedAt(), job.getArtifactData(), recap,
+                job.getLogsPurgedAt(), job.getLogRetentionDays());
     }
 
     public static AnsibleJobEventDTO toDto(JobEventEntity event) {

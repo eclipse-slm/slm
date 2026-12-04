@@ -90,10 +90,10 @@ All endpoints need a user JWT (`Authorization: Bearer ...`).
 |---|---|
 | `POST /jobs` | Create and start a job. Additionally needs the header `X-Slm-Service-Authorization` (only Resource Management and Service Management may create jobs). Answers `202` with the job (status `PENDING`) |
 | `GET /jobs?resourceId=&status=&user=&since=` | Jobs visible to the caller (`resourceId`: jobs that have this resource among their resources): own jobs, all jobs of the issuer for `slm-admin`. `user` (owner subject, admins only, ignored for others) and `since` (ISO-8601 instant, `createdAt >= since`) filter further |
-| `GET /jobs/{jobId}` | One job (status, `errorCode`, `errorMessage`, timestamps, `artifactData`, `recap`) |
-| `GET /jobs/{jobId}/logs` | Complete masked log as `text/plain` |
+| `GET /jobs/{jobId}` | One job (status, `errorCode`, `errorMessage`, timestamps, `artifactData`, `recap`; `logsPurgedAt` and `logRetentionDays` once the log retention removed the log) |
+| `GET /jobs/{jobId}/logs` | Complete masked log as `text/plain`. If the log retention removed the log: `200` with an empty body and the headers `X-Slm-Logs-Purged-At` (ISO-8601 time of the removal) and `X-Slm-Log-Retention-Days` |
 | `GET /jobs/{jobId}/logs/stream` | Live log as Server-Sent Events (`log` events and a final `status` event); maximum duration `jobs.log-stream-timeout` |
-| `GET /jobs/{jobId}/events` | Structured runner events (counter, event, host, task, failed, stdout) |
+| `GET /jobs/{jobId}/events` | Structured runner events (counter, event, host, task, failed, stdout; `stdout` is removed by the log retention, the events stay) |
 | `POST /jobs/{jobId}/cancel` | Cancel a non-final job. `202`; `409` if the job is already final or not run by this instance |
 | `GET /admin/status` | Admin only (`403` otherwise), scoped to the caller's issuer: `jobCounts` per status, `failedLast24h`, `runningJobs`, `queuedJobs` (PENDING + PREPARING), the supported `playbookContract` and the non-secret `config` (default image, allowed image prefixes, parallelism, queue and resource limits) |
 | `GET /admin/images` | Admin only: the default image, every image used by jobs of the issuer in the last 30 days (newest first) and every image a pull was started for via the admin API since the last restart (alphabetically, without job usage; in memory, lost on restart) (`image`, `present` on the Docker engine, `lastUsedAt`, `usedByJobs`, `isDefault`, `pulling`, `lastPullError`). `503` if the Docker engine cannot be queried |
@@ -239,6 +239,9 @@ environment variables.
 | `ansible-service.jobs.max-concurrent-resolutions` | `16` | Contexts resolved at the same time at creation; more get 503 |
 | `ansible-service.jobs.resolve-timeout-seconds` | `30` | Deadline of the resolution (503 afterwards); callers' read timeouts must exceed it |
 | `ansible-service.jobs.log-stream-timeout` | `PT6H` | Maximum duration of an SSE log stream |
+| `ansible-service.jobs.log-retention.max-age` | `90d` | Log retention: the log of a job is removed once the job finished longer ago (plain numbers are days, e.g. `30`, `30d`, `12h`, `P30D`). `0` or empty disables the cleanup. Jobs themselves are never deleted, see [Operations](#operations) |
+| `ansible-service.jobs.log-retention.cleanup-cron` | `0 45 3 * * *` | Schedule of the log retention cleanup (`-` disables the schedule) |
+| `ansible-service.jobs.log-retention.job-batch-size` / `row-batch-size` | `100` / `1000` | Jobs handled together / rows deleted or updated per statement and transaction (short locks) |
 | `ansible-service.docker.host` | `tcp://docker-socket-proxy:2375` | Docker socket proxy |
 | `ansible-service.docker.job-network` | `slm-jobs` | Network of the job containers |
 | `ansible-service.platform.hostname`, `keycloak-url`, `resource-management-url`, `service-management-url` | empty | Non-secret `slm.platform` values for playbooks (blank entries omitted) |
@@ -337,16 +340,22 @@ the created container before it starts, so no filesystem is shared with the Dock
   workspace contains secrets. On shutdown, running containers keep running; waiting jobs stay `PENDING` and fail after the restart.
 * **Back pressure.** Context resolution is bounded (`max-concurrent-resolutions`, `resolve-timeout-seconds`); a full
   executor queue answers 503 with `Retry-After: 30`.
-* **Retention.** Jobs, events and log chunks are **not deleted automatically** (no retention job); plan database growth
-  and clean up manually if needed. Only published outbox entries are removed after 7 days. Job containers are removed
-  when the job ends.
+* **Retention.** Jobs are **never deleted**: the job row (status, timestamps, resources, metadata, `artifactData`,
+  `recap`) and its events stay as job history. The **log** takes most of the storage and is removed by the log retention
+  (`ansible-service.jobs.log-retention.*`, default 90 days after the job finished, nightly): for jobs in a final state
+  (`SUCCESSFUL`, `FAILED`, `CANCELED`, `TIMED_OUT`) the log chunks are deleted and the output (`stdout`) of the events is
+  cleared; the events themselves (counter, type, host, task, failed flag, time) are kept. The job is marked with
+  `logsPurgedAt` and `logRetentionDays`, so the API and the UI show that the log was removed by the cleanup instead of an
+  empty log. Jobs that never wrote a log are not marked. The cleanup works in small batches with short transactions; an
+  interrupted run continues in the next one. Published outbox entries are removed after 7 days. Job containers are
+  removed when the job ends.
 * **Health.** `/ansible-service/actuator/health`, registered in Consul.
 
 ## Admin UI
 
 Admins find the page **Ansible Service** in the admin menu of the SLM UI (`/admin/ansible-service`). It uses the admin endpoints above and the job list filters and has three tabs:
 
-- **Jobs**: all jobs of the issuer, filterable by status, resource id, user and creation time (last hour, 24 hours, 7 days, 30 days, all). A row opens the job detail page, non-final jobs can be canceled. The list refreshes every 5 seconds while the page is open.
+- **Jobs**: all jobs of the issuer, filterable by status, resource id, user and creation time (last hour, 24 hours, 7 days, 30 days, all). A row opens the job detail page (for a job whose log was removed by the log retention, the Log tab shows when it was removed and the retention instead of an empty log), non-final jobs can be canceled. The list refreshes every 5 seconds while the page is open.
 - **Operations**: job counts per status, running, queued and failed in the last 24 hours, the non-secret configuration and links to Swagger UI and the OpenAPI documentation.
 - **Execution environments**: known images with presence, usage and last pull error. "Pull image" starts an asynchronous pull and polls every 3 seconds until it is finished.
 
