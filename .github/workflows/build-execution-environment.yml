@@ -79,37 +79,14 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-      # The commit of this reusable workflow (not the caller's): job.workflow_sha where available, otherwise the
-      # referenced_workflows of the run (needs actions: read), otherwise develop.
-      - name: Resolve the commit of the shared workflow
-        if: inputs.molecule
-        id: slm-ref
-        env:
-          JOB_CONTEXT: ${{ toJSON(job) }}
-          CONTEXT_SHA: ${{ job.workflow_sha || github.job_workflow_sha }}
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          WORKFLOW_FILE: build-execution-environment.yml
-        run: |
-          echo "job context: $JOB_CONTEXT"
-          sha="$CONTEXT_SHA"
-          if [ -z "$sha" ]; then
-            sha=$(gh api "$RUN_URL" --jq "[.referenced_workflows[]? | select(.path | startswith(\"eclipse-slm/slm/.github/workflows/$WORKFLOW_FILE@\")) | .sha][0] // empty" 2>/dev/null) || sha=""
-          fi
-          if [ -z "$sha" ]; then
-            echo "::warning::Commit of the shared workflow unknown (grant actions: read), using the molecule image definition of develop"
-            sha=develop
-          fi
-          echo "eclipse-slm/slm ref for ansible_service/ee/molecule: $sha"
-          echo "ref=$sha" >> "$GITHUB_OUTPUT"
-
       # Dockerfile and pinned test tools of the molecule variant, from the commit of this reusable workflow
       - name: Check out the molecule image definition
         if: inputs.molecule
         uses: actions/checkout@v6
         with:
-          repository: eclipse-slm/slm
-          ref: ${{ steps.slm-ref.outputs.ref }}
+          # repository and commit of this reusable workflow (not of the caller)
+          repository: ${{ job.workflow_repository || 'eclipse-slm/slm' }}
+          ref: ${{ job.workflow_sha || 'develop' }}
           path: .slm-ee-molecule
           sparse-checkout: ansible_service/ee/molecule
           persist-credentials: false
