@@ -23,7 +23,6 @@ import camelCase from 'lodash/camelCase';
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import {createPinia} from 'pinia';
 import {useUserStore} from "@/stores/userStore";
-import {useCatalogStore} from "@/stores/catalogStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useProviderStore} from "@/stores/providerStore";
@@ -85,7 +84,6 @@ app.use(VueKeycloakJs, {
 
         // Update stores
         const userStore = useUserStore();
-        const catalogStore = useCatalogStore();
         const serviceOfferingsStore = useServiceOfferingsStore();
         const serviceInstancesStore = useServiceInstancesStore();
         const providerStore = useProviderStore();
@@ -98,7 +96,6 @@ app.use(VueKeycloakJs, {
 
         Promise.all([
             userStore.updateStore(),
-            catalogStore.updateStore(),
             serviceOfferingsStore.updateStore(),
             serviceInstancesStore.updateStore(),
             providerStore.updateStore(),

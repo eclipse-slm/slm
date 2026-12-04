@@ -16,7 +16,6 @@ export default <Theme>{
                 full: '22.7.0'
             },
             ports: {
-                catalogService: '10000',
                 platformManagement: '9001',
                 notificationService: '9002',
                 informationService: '9003',
@@ -26,7 +25,6 @@ export default <Theme>{
                 vault: '8200'
             },
             basePaths: {
-                catalogService: '/catalog-service',
                 platformManagement: '/platform-management',
                 notificationService: '/notification-service',
                 informationService: '/information-service',

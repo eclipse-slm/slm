@@ -15,7 +15,6 @@ export const useEnvStore = defineStore('envStore', () => {
     const _resourceManagementUrl = ref(import.meta.env.VITE_APP_RESOURCE_MANAGEMENT_URL || (isProduction ? '/__ENV_RESOURCE_MANAGEMENT_URL__PLACEHOLDER__/' : ''));
     const _serviceManagementUrl = ref(import.meta.env.VITE_APP_SERVICE_MANAGEMENT_URL || (isProduction ? '/__ENV_SERVICE_MANAGEMENT_URL__PLACEHOLDER__/' : ''));
     const _ansibleServiceUrl = ref(import.meta.env.VITE_APP_ANSIBLE_SERVICE_URL || (isProduction ? '/__ENV_ANSIBLE_SERVICE_URL__PLACEHOLDER__/' : ''));
-    const _catalogServiceUrl = ref(import.meta.env.VITE_APP_CATALOG_SERVICE_URL || (isProduction ? '/__ENV_CATALOG_SERVICE_URL__PLACEHOLDER__/' : ''));
 
     const _keycloakUrl = ref(import.meta.env.VITE_APP_KEYCLOAK_URL || (isProduction ? '/__ENV_KEYCLOAK_URL__PLACEHOLDER__/' : ''));
     const _keycloakRealm = ref(import.meta.env.VITE_APP_KEYCLOAK_REALM || (isProduction ? '/__ENV_KEYCLOAK_REALM__PLACEHOLDER__/' : ''));
@@ -35,7 +34,6 @@ export const useEnvStore = defineStore('envStore', () => {
     const resourceManagementUrl = computed(() => _resourceManagementUrl.value);
     const serviceManagementUrl = computed(() => _serviceManagementUrl.value);
     const ansibleServiceUrl = computed(() => _ansibleServiceUrl.value);
-    const catalogServiceUrl = computed(() => _catalogServiceUrl.value);
 
     const keycloakUrl = computed(() => _keycloakUrl.value);
     const keycloakRealm = computed(() => _keycloakRealm.value);
@@ -52,7 +50,6 @@ export const useEnvStore = defineStore('envStore', () => {
         resourceManagementUrl,
         serviceManagementUrl,
         ansibleServiceUrl,
-        catalogServiceUrl,
         keycloakUrl,
         keycloakRealm,
         keycloakClientId,

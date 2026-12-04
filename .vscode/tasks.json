@@ -43,14 +43,6 @@
             "problemMatcher": []
         },
         {
-            "label": "OpenAPI: catalog",
-            "type": "process",
-            "command": "mvn",
-            "args": ["-pl", "catalog/catalog.service/catalog.service.app", "-am", "-Dtest=org.eclipse.slm.catalog.service.app.OpenApiSpecGenerationTest", "-Dsurefire.failIfNoSpecifiedTests=false", "-DgenerateOpenApiSpec=true", "test"],
-            "options": { "cwd": "${workspaceFolder}" },
-            "problemMatcher": []
-        },
-        {
             "label": "OpenAPI: information service",
             "type": "process",
             "command": "mvn",

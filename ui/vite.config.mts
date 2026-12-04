@@ -40,12 +40,6 @@ export default defineConfig(({ mode }) => {
                     changeOrigin: true,
                     secure: false,
                 },
-                '/slm-catalog': {
-                    target: `${env.VITE_APP_CATALOG_SERVICE_URL}`,
-                    rewrite: (path) => path.replace(/^\/slm-catalog/, ''),
-                    changeOrigin: true,
-                    secure: false,
-                },
             },
         },
         plugins: slmUi(),

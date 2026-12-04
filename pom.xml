@@ -18,7 +18,6 @@
         <module>notification_service</module>
         <module>ansible_service</module>
         <module>information_service</module>
-        <module>catalog</module>
     </modules>
 
     <name>Eclipse Service Lifecycle Management</name>

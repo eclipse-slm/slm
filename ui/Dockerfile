@@ -27,7 +27,6 @@ ENV APP_VERSION="1.5.0-SNAPSHOT" \
     NOTIFICATION_SERVICE_URL="http://notification-service:9002/" \
     RESOURCE_MANAGEMENT_URL="http://resource-management:9010/" \
     SERVICE_MANAGEMENT_URL="http://service-management:9020/" \
-    CATALOG_SERVICE_URL="http://catalog:10000/" \
     KEYCLOAK_URL="http://keycloak:8080/auth" \
     KEYCLOAK_REALM="fabos" \
     KEYCLOAK_CLIENT_ID="ui" \
