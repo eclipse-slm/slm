@@ -1,0 +1,8 @@
+---
+# Collections of the molecule docker driver. Installed into a separate directory that comes after the collections of the
+# execution environment in ANSIBLE_COLLECTIONS_PATH, so a version baked into the capability image wins.
+collections:
+  - name: community.docker
+    version: 5.4.1
+  - name: ansible.posix
+    version: 2.2.2

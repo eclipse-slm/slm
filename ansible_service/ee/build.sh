@@ -1,45 +1,31 @@
 #!/usr/bin/env bash
-# Builds (and optionally pushes) the SLM ansible_service Execution Environments kept in this repository: the base image
-# `ansible-ee-base` (also the default image of jobs) and one image `ansible-ee-<name>` per directory in capabilities/
-# (currently the profilers). Capability images are built by the capability repositories themselves (see README.md).
-# CI-agnostic: only needs docker.
+# Builds (and optionally pushes) the base Execution Environment of the SLM ansible_service, `ansible-ee-base`, which is
+# also the default image of jobs. The images of capabilities and profilers are built by their own repositories from
+# an `execution-environment/` directory (see README.md). CI-agnostic: only needs docker.
 #
-#   ./build.sh                      base + all images of capabilities/
-#   ./build.sh pr-webcams           base + the selected images (directory names in capabilities/)
+#   ./build.sh
 #
 # The base image has its own version, independent of the SLM version: base/VERSION. A published base version is
 # immutable: if <registry>/ansible-ee-base:<base version> already exists, it is not pushed again (a change of base/
 # requires bumping base/VERSION). Moving tags (EXTRA_TAGS, BASE_EXTRA_TAGS) are always pushed.
 #
-#   ANSIBLE_EE_BASE_VERSION  tag of the base image (default: content of base/VERSION); the profiler images are built
-#                            FROM <registry>/ansible-ee-base:<base version>
-#   ANSIBLE_EE_VERSION  tag of the profiler images; equals the SLM version (default: SLM_VERSION, else `latest`)
+#   ANSIBLE_EE_BASE_VERSION  tag of the base image (default: content of base/VERSION)
 #   ANSIBLE_EE_REGISTRY repository namespace (default: ghcr.io/eclipse-slm)
 #   PUSH=true           push after the build (docker login to the registry first); otherwise a dry run that only
 #                       logs what would be pushed
-#   EXTRA_TAGS          space separated additional tags for every image, e.g. "develop" or "latest"
-#   BASE_EXTRA_TAGS     space separated additional tags for the base image only, e.g. a branch tag
+#   EXTRA_TAGS          space separated additional tags, e.g. "develop" or "latest"
+#   BASE_EXTRA_TAGS     space separated additional tags as well, e.g. a branch tag (kept for compatibility)
 #   PUSH_BASE_VERSION=false  never push the base image with its version tag (e.g. branch deploys)
-#   SKIP_BASE=true      do not rebuild the base image (it must exist locally or in the registry for its version)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 REGISTRY="${ANSIBLE_EE_REGISTRY:-ghcr.io/eclipse-slm}"
-VERSION="${ANSIBLE_EE_VERSION:-${SLM_VERSION:-latest}}"
 BASE_VERSION="${ANSIBLE_EE_BASE_VERSION:-$(tr -d '[:space:]' < base/VERSION)}"
 BASE="${REGISTRY}/ansible-ee-base"
 PUSH="${PUSH:-false}"
 [ -n "$BASE_VERSION" ] || { echo "No base version (base/VERSION is empty)" >&2; exit 1; }
 
-if [ "$#" -gt 0 ]; then
-  capabilities=("$@")
-else
-  capabilities=()
-  for d in capabilities/*/; do capabilities+=("$(basename "$d")"); done
-fi
-for c in "${capabilities[@]}"; do
-  [ -d "capabilities/$c" ] || { echo "Unknown capability '$c' (no directory capabilities/$c)" >&2; exit 1; }
-done
+[ "$#" -eq 0 ] || { echo "Usage: $0 (no arguments; profiler and capability images are built by their repositories)" >&2; exit 1; }
 
 push() { # <image:tag>; ghcr.io sporadically answers "unknown blob" for layers that were just pushed, so retry
   if [ "$PUSH" != "true" ]; then echo "[dry run] would push $1"; return 0; fi
@@ -86,14 +72,5 @@ push_base() {
   for t in ${EXTRA_TAGS:-} ${BASE_EXTRA_TAGS:-}; do push "${BASE}:${t}"; done
 }
 
-if [ "${SKIP_BASE:-false}" != "true" ]; then
-  build "$BASE" "$BASE_VERSION" "${EXTRA_TAGS:-} ${BASE_EXTRA_TAGS:-}" -f base/Dockerfile base
-  push_base
-fi
-for c in "${capabilities[@]}"; do
-  image="${REGISTRY}/ansible-ee-${c}"
-  build "$image" "$VERSION" "${EXTRA_TAGS:-}" -f Dockerfile.capability \
-    --build-arg "BASE_IMAGE=${BASE}:${BASE_VERSION}" --build-arg "CAPABILITY=${c}" .
-  push "${image}:${VERSION}"
-  for t in ${EXTRA_TAGS:-}; do push "${image}:${t}"; done
-done
+build "$BASE" "$BASE_VERSION" "${EXTRA_TAGS:-} ${BASE_EXTRA_TAGS:-}" -f base/Dockerfile base
+push_base

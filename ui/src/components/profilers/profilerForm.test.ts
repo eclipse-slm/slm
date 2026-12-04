@@ -51,6 +51,17 @@ describe('profilerForm', () => {
     expect(action.repo).toBe('https://new')
   })
 
+  test('buildProfilerRequest keeps the playbook contract of an existing profiler', () => {
+    const body: any = buildProfilerRequest(profilerToFormData(profiler), 'p1', { ...profiler, playbookContract: '1.0' } as any)
+    expect(body.playbookContract).toBe('1.0')
+  })
+
+  test('buildProfilerRequest gives a new profiler the default contract and connection types', () => {
+    const body: any = buildProfilerRequest({ ...newProfilerFormData(), name: 'Prof' }, 'id-1')
+    expect(body.playbookContract).toBe('1.0')
+    expect(body.action.connectionTypes).toEqual(['ssh'])
+  })
+
   test('isNameTaken trims, ignores case and skips own id', () => {
     const existing = [{ id: 'p1', name: 'Prof Docker' }] as Profiler[]
     expect(isNameTaken(' prof docker ', existing)).toBe(true)

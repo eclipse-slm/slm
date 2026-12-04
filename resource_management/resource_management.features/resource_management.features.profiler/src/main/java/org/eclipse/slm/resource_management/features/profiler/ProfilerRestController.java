@@ -2,6 +2,8 @@ package org.eclipse.slm.resource_management.features.profiler;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdminOrApiKey;
+import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImportRequest;
+import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImporter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +24,11 @@ public class ProfilerRestController implements ProfilerRestApi {
 
     private final ProfilerService profilerService;
 
-    public ProfilerRestController(ProfilerService profilerService) {
+    private final ProfilerGitImporter profilerGitImporter;
+
+    public ProfilerRestController(ProfilerService profilerService, ProfilerGitImporter profilerGitImporter) {
         this.profilerService = profilerService;
+        this.profilerGitImporter = profilerGitImporter;
     }
 
     public ResponseEntity<List<Profiler>> getProfiler() {
@@ -53,6 +58,11 @@ public class ProfilerRestController implements ProfilerRestApi {
         );
 
         return ResponseEntity.ok().build();
+    }
+
+    @AuthorizedAsSlmAdminOrApiKey
+    public ResponseEntity<ProfilerDTOApi> importProfilerFromGit(ProfilerGitImportRequest request) {
+        return ResponseEntity.ok(profilerGitImporter.importProfiler(request));
     }
 
     @AuthorizedAsSlmAdminOrApiKey

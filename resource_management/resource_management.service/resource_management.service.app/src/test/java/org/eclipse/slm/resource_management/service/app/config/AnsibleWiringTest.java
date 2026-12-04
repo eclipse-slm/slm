@@ -42,6 +42,9 @@ import org.eclipse.slm.resource_management.features.capabilities.persistence.Mul
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerJpaRepository;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerService;
+import org.eclipse.slm.resource_management.features.profiler.jobs.ProfilerJobEventHandler;
+import org.eclipse.slm.resource_management.common.aas.ResourcesSubmodelManager;
+import org.eclipse.slm.resource_management.common.execution_targets.ExecutionTargetsLookupsFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,7 +114,8 @@ class AnsibleWiringTest {
             AnsibleJobEventDispatcher.class, AnsibleJobEventListener.class,
             ClusterJobRegistry.class, ClusterCreateFunctions.class, ClusterScaleFunctions.class,
             ClusterDeleteFunctions.class, ClusterGetFunctions.class, ClusterHandler.class, ClusterJobEventHandler.class,
-            CapabilityJobEventHandler.class, PrometheusTargetRegistrar.class, CapabilityJobSchedulingConfig.class, ProfilerService.class})
+            CapabilityJobEventHandler.class, PrometheusTargetRegistrar.class, CapabilityJobSchedulingConfig.class, ProfilerService.class,
+            ProfilerJobEventHandler.class})
     static class Config {
 
         @Bean
@@ -167,6 +171,10 @@ class AnsibleWiringTest {
     SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
     @MockitoBean
     ProfilerJpaRepository profilerJpaRepository;
+    @MockitoBean
+    ExecutionTargetsLookupsFactory executionTargetsLookupsFactory;
+    @MockitoBean
+    ResourcesSubmodelManager resourcesSubmodelManager;
 
     @Autowired
     ApplicationContext context;
@@ -226,12 +234,13 @@ class AnsibleWiringTest {
                 "handlersByCorrelationType");
 
         assertThat(handlers).containsOnlyKeys("CLUSTER_CREATE", "CLUSTER_SCALE", "CLUSTER_DELETE",
-                "CAPABILITY_INSTALL", "CAPABILITY_UNINSTALL");
+                "CAPABILITY_INSTALL", "CAPABILITY_UNINSTALL", "PROFILER_RUN");
         assertThat(handlers.get("CLUSTER_CREATE")).isInstanceOf(ClusterJobEventHandler.class);
         assertThat(handlers.get("CLUSTER_SCALE")).isInstanceOf(ClusterJobEventHandler.class);
         assertThat(handlers.get("CLUSTER_DELETE")).isInstanceOf(ClusterJobEventHandler.class);
         assertThat(handlers.get("CAPABILITY_INSTALL")).isInstanceOf(CapabilityJobEventHandler.class);
         assertThat(handlers.get("CAPABILITY_UNINSTALL")).isInstanceOf(CapabilityJobEventHandler.class);
+        assertThat(handlers.get("PROFILER_RUN")).isInstanceOf(ProfilerJobEventHandler.class);
     }
 
     @Test

@@ -14,6 +14,9 @@ export interface ProfilerForm {
 
 export const DEFAULT_BRANCH = 'main'
 export const DEFAULT_PLAYBOOK = 'run.yml'
+/** Playbook contract of profilers created in the form (Resource Management rejects profilers without one). */
+export const DEFAULT_PLAYBOOK_CONTRACT = '1.0'
+export const DEFAULT_CONNECTION_TYPES = ['ssh']
 
 export function newProfilerFormData(): ProfilerFormData {
   return { name: '', repo: '', ref: DEFAULT_BRANCH, playbook: DEFAULT_PLAYBOOK }
@@ -28,8 +31,13 @@ export function profilerToFormData(profiler: Profiler): ProfilerFormData {
   }
 }
 
+/**
+ * Builds the request of the form. Fields the form does not show (image, connection types, playbook contract, ...) are
+ * kept from the original profiler; a new profiler gets the defaults above.
+ */
 export function buildProfilerRequest(form: ProfilerFormData, id: string, original?: Profiler): ProfilerDTOApi {
   const action: Record<string, unknown> = {
+    connectionTypes: DEFAULT_CONNECTION_TYPES,
     ...original?.action,
     actionClass: 'AnsibleAction',
     actionType: 'RUN',
@@ -37,7 +45,14 @@ export function buildProfilerRequest(form: ProfilerFormData, id: string, origina
     ref: form.ref.trim(),
     playbook: form.playbook.trim(),
   }
-  return { id, name: form.name.trim(), action: action as unknown as AnsibleAction }
+  const playbookContract = (original as { playbookContract?: string } | undefined)?.playbookContract
+    ?? DEFAULT_PLAYBOOK_CONTRACT
+  return {
+    id,
+    name: form.name.trim(),
+    playbookContract,
+    action: action as unknown as AnsibleAction,
+  } as ProfilerDTOApi
 }
 
 export function isNameTaken(name: string, profilers: Profiler[], ownId?: string): boolean {

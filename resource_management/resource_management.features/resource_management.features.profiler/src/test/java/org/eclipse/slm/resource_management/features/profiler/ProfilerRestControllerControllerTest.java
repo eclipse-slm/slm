@@ -3,6 +3,10 @@ package org.eclipse.slm.resource_management.features.profiler;
 import io.restassured.module.mockmvc.RestAssuredMockMvc;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
+import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImportRequest;
+import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImporter;
+import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerImportException;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.*;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +38,9 @@ public class ProfilerRestControllerControllerTest {
 
     @MockitoBean
     ProfilerService profilerService;
+
+    @MockitoBean
+    ProfilerGitImporter profilerGitImporter;
 
     @Nested
     @Order(10)
@@ -95,6 +102,43 @@ public class ProfilerRestControllerControllerTest {
             RestAssuredMockMvc.post(basePath + "/" + profilerId + "/execute")
             .then()
                 .statusCode(503);
+        }
+
+        @Test
+        @Order(35)
+        public void importProfilerFromGitReturnsDefinitionWithoutStoringIt() {
+            var imported = new ProfilerDTOApi(UUID.fromString("24729ce0-a405-4b54-ab42-0b71011ad900"));
+            imported.setName("ansible-facts");
+            imported.setPlaybookContract("1.0");
+            when(profilerGitImporter.importProfiler(new ProfilerGitImportRequest(
+                    "https://github.com/eclipse-slm/slm-pr-ansible-facts", "1.2.0", null))).thenReturn(imported);
+
+            RestAssuredMockMvc.given()
+                .contentType("application/json")
+                .body("{\"repositoryUrl\": \"https://github.com/eclipse-slm/slm-pr-ansible-facts\", \"branch\": \"1.2.0\"}")
+            .when()
+                .post(basePath + "/import-from-git")
+            .then()
+                .statusCode(200)
+                .body("id", equalTo("24729ce0-a405-4b54-ab42-0b71011ad900"))
+                .body("playbookContract", equalTo("1.0"));
+
+            Mockito.verifyNoInteractions(profilerService);
+        }
+
+        @Test
+        @Order(36)
+        public void importProfilerFromGitPassesImportErrorStatus() {
+            when(profilerGitImporter.importProfiler(any()))
+                    .thenThrow(new ProfilerImportException(HttpStatus.NOT_FOUND, "Branch or tag 'x' not found"));
+
+            RestAssuredMockMvc.given()
+                .contentType("application/json")
+                .body("{\"repositoryUrl\": \"https://example.org/r.git\", \"branch\": \"x\"}")
+            .when()
+                .post(basePath + "/import-from-git")
+            .then()
+                .statusCode(404);
         }
 
         private String profilerBody(UUID id, String name) {

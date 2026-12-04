@@ -1258,6 +1258,8 @@ components:
           type: "string"
         name:
           type: "string"
+        playbookContract:
+          type: "string"
       type: "object"
     ProfilerDTOApi:
       properties:
@@ -1268,6 +1270,17 @@ components:
           format: "uuid"
           type: "string"
         name:
+          type: "string"
+        playbookContract:
+          type: "string"
+      type: "object"
+    ProfilerGitImportRequest:
+      properties:
+        branch:
+          type: "string"
+        filePath:
+          type: "string"
+        repositoryUrl:
           type: "string"
       type: "object"
     ProtocolInformation:
@@ -2493,6 +2506,27 @@ paths:
         "200":
           description: "OK"
       summary: "Run all Profiler"
+      tags:
+      - "Profiler"
+  /resources/profiler/import-from-git:
+    post:
+      description: "Reads the profiler definition (default profiler.json) of the given\
+        \ branch or tag and returns it without storing it; store it with POST /profiler."
+      operationId: "importProfilerFromGit"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfilerGitImportRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfilerDTOApi"
+          description: "OK"
+      summary: "Import profiler definition from git repository"
       tags:
       - "Profiler"
   /resources/profiler/{profilerId}:

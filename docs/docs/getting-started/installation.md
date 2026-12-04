@@ -199,9 +199,9 @@ Important configuration properties (Consul KV `config/ansible-service/data`, or 
 
 The API documentation is available via Swagger at `https://<<your-slm-host>>/ansible-service/swagger-ui/index.html`. #### Notes for a fresh installation
 * AWX is no longer part of the stack; there is nothing to configure for it and no migration path is provided. Installations start with an empty database and the capabilities are registered by the Resource Management initializer from `init/capabilities.json`, which references the capability repositories on GitHub by tag (retried every 10 minutes until all are imported). For installations without internet access see [Installations without internet access](/docs/usage/resource-management/capabilities#installations-without-internet-access).
-* Release process: the base image `ghcr.io/eclipse-slm/ansible-ee-base` has its own version (`ansible_service/ee/base/VERSION`) and is published by the CI once per version (a published version is never overwritten); the profiler images are published with every SLM release; capability images are published by the capability repositories with their tags (see `RELEASE.md`).
+* Release process: the base image `ghcr.io/eclipse-slm/ansible-ee-base` has its own version (`ansible_service/ee/base/VERSION`) and is published by the CI once per version (a published version is never overwritten); capability and profiler images are published by their repositories with their tags (see `RELEASE.md`).
 * Vault: the path given by Resource Management as `secretOutputPath` (e.g. `resources/<id>`) must be writable for the identity of the job, and has to lie under `ansible-service.security.secret-output-prefixes`. Host credentials are read from `credentials/*` and capability secrets from `capabilities/*` by the identity of the job.
-* Profilers (Ansible Facts, Webcams) are **deferred**: they are not registered at startup, see [Profiler](/docs/usage/resource-management/profiler#deferred).
+* Profilers (Ansible Facts, Webcams) are registered at startup from their repositories (`init/profiler.json`), see [Profiler](/docs/usage/resource-management/profiler).
 
 ### Get configuration
 

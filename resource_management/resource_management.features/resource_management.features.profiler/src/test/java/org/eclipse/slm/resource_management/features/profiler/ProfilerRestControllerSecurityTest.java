@@ -35,6 +35,9 @@ class ProfilerRestControllerSecurityTest {
     @MockitoBean
     ProfilerService profilerService;
 
+    @MockitoBean
+    org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImporter profilerGitImporter;
+
     private final UUID profilerId = UUID.randomUUID();
 
     @AfterEach
@@ -64,6 +67,17 @@ class ProfilerRestControllerSecurityTest {
                 () -> profilerRestController.updateProfiler(profilerId, new ProfilerDTOApi()));
 
         verifyNoInteractions(profilerService);
+    }
+
+    @Test
+    void nonAdminCannotImportProfilerFromGit() {
+        authenticateWith("ROLE_slm-user");
+
+        assertThrows(AccessDeniedException.class, () -> profilerRestController.importProfilerFromGit(
+                new org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImportRequest(
+                        "https://example.org/r.git", "main", null)));
+
+        verifyNoInteractions(profilerGitImporter);
     }
 
     @Test
@@ -98,5 +112,16 @@ class ProfilerRestControllerSecurityTest {
         profilerRestController.createProfiler(new ProfilerDTOApi());
 
         verify(profilerService).createProfiler(any());
+    }
+
+    @Test
+    void apiKeyCanImportProfilerFromGit() {
+        authenticateWith("API_KEY");
+
+        profilerRestController.importProfilerFromGit(
+                new org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImportRequest(
+                        "https://example.org/r.git", "main", null));
+
+        verify(profilerGitImporter).importProfiler(any());
     }
 }

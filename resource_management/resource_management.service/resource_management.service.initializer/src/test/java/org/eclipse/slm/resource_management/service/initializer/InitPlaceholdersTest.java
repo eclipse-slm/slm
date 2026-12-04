@@ -34,7 +34,9 @@ class InitPlaceholdersTest {
                     if (entry.has("repositoryUrl")) {
                         assertTrue(entry.path("repositoryUrl").asString().startsWith("https://github.com/eclipse-slm/"),
                                 "unexpected repository in " + file + ": " + entry);
-                        assertEquals("1.1.0", entry.path("ref").asString(), "unexpected ref in " + file + ": " + entry);
+                        // references point to a release tag (MAJOR.MINOR.PATCH), not to a branch
+                        assertTrue(entry.path("ref").asString().matches("\\d+\\.\\d+\\.\\d+"),
+                                "unexpected ref in " + file + ": " + entry);
                         continue;
                     }
                     // inline entries (development only) need an id and a playbook contract

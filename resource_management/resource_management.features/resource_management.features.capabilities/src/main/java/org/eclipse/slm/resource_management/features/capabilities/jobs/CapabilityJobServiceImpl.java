@@ -157,34 +157,11 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                   Map<String, String> configParameters,
                                   boolean force,
                                   String fullPathOwnerGroupId) throws Exception {
+        // Preconditions are checked before anything is created: their exceptions are client errors (404 / 409) and
+        // must neither be wrapped into a 500 nor trigger the cleanup below, which would remove the capability
+        // service of an existing installation or of a running capability job
+        var capability = this.checkPreconditionsOfCapabilityJob(jwtAuthenticationToken, resourceId, capabilityId, force);
         try {
-            // Check if resource exists
-            var userContext = UserContext.fromJwt(jwtAuthenticationToken);
-            var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, userContext);
-            // Check if capability exists
-            var capability = this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId);
-            // Check if capability is already installed on resource
-            var isCapabilityInstalledOnResource = this.capabilitiesService.isCapabilityInstalledOnResource(resourceId, capabilityId);
-            if (isCapabilityInstalledOnResource) {
-                throw new CapabilityAlreadyInstalledException(resource.getId(), capability.getId(), capability.getName());
-            }
-            // Check if uncompleted capability job already exists for the same capability
-            var matchingCapabilityJobsOfResource = this.capabilityJobJpaRepository.findByResourceIdAndCapabilityId(resourceId, capabilityId);
-            for (var capabilityJob : matchingCapabilityJobsOfResource) {
-                var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(capabilityJob, this);
-                if (!capabilityJobStateMachine.isComplete()) {
-                    if (force) {
-                        LOG.info("Capability job [id={}] is in uncompleted state {}, setting it to FAILED because init "
-                                + "of new capability job was forced", capabilityJob.getId(), capabilityJob.getState());
-                        this.failCapabilityJob(capabilityJob.getId(), "Set job to FAILED state because it was in "
-                                + "uncompleted state '" + capabilityJob.getState() + "' and init of new capability job "
-                                + "was forced", EnumSet.of(capabilityJob.getState()));
-                    }
-                    else {
-                        throw new CapabilityJobRuntimeException("Uncompleted capability job already exists for resource [id=" + resourceId + "] and capability [id=" + capabilityId + "]");
-                    }
-                }
-            }
             // Create capability service
             var capabilityServiceStatus = CapabilityServiceStatus.INSTALL;
             if (skipInstall) {
@@ -229,6 +206,47 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             throw new CapabilityRuntimeException(capabilityId, "Error while initializing capability job for resource [id=" + resourceId +
                     "] and capability [id=" + capabilityId + "]: " + e.getMessage());
         }
+    }
+
+    /**
+     * Checks that resource and capability exist, that the capability is not yet installed on the resource and that
+     * no uncompleted capability job exists for both (unless {@code force} is set, then such jobs are failed).
+     *
+     * @return the capability to install
+     */
+    private Capability checkPreconditionsOfCapabilityJob(JwtAuthenticationToken jwtAuthenticationToken,
+                                                         UUID resourceId,
+                                                         UUID capabilityId,
+                                                         boolean force) throws Exception {
+        // Check if resource exists
+        var userContext = UserContext.fromJwt(jwtAuthenticationToken);
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, userContext);
+        // Check if capability exists
+        var capability = this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId);
+        // Check if capability is already installed on resource
+        var isCapabilityInstalledOnResource = this.capabilitiesService.isCapabilityInstalledOnResource(resourceId, capabilityId);
+        if (isCapabilityInstalledOnResource) {
+            throw new CapabilityAlreadyInstalledException(resource.getId(), capability.getId(), capability.getName());
+        }
+        // Check if uncompleted capability job already exists for the same capability
+        var matchingCapabilityJobsOfResource = this.capabilityJobJpaRepository.findByResourceIdAndCapabilityId(resourceId, capabilityId);
+        for (var capabilityJob : matchingCapabilityJobsOfResource) {
+            var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(capabilityJob, this);
+            if (!capabilityJobStateMachine.isComplete()) {
+                if (force) {
+                    LOG.info("Capability job [id={}] is in uncompleted state {}, setting it to FAILED because init "
+                            + "of new capability job was forced", capabilityJob.getId(), capabilityJob.getState());
+                    this.failCapabilityJob(capabilityJob.getId(), "Set job to FAILED state because it was in "
+                            + "uncompleted state '" + capabilityJob.getState() + "' and init of new capability job "
+                            + "was forced", EnumSet.of(capabilityJob.getState()));
+                }
+                else {
+                    throw new UncompletedCapabilityJobExistsException(resourceId, capabilityId, capabilityJob.getId(),
+                            capabilityJob.getState());
+                }
+            }
+        }
+        return capability;
     }
 
     @Override

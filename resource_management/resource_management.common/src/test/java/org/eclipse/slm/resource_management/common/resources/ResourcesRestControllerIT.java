@@ -6,6 +6,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import org.assertj.core.api.Assertions;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.exceptions.ResourceDefinitionException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.resource_types.ResourceTypesManager;
 import org.eclipse.slm.resource_management.common.test_utils.AuthorizationHeaderRequestFactory;
@@ -219,6 +220,30 @@ public class ResourcesRestControllerIT {
                                     .content(jsonBody))
                     .andExpect(status().isCreated())
                     .andReturn().getResponse();
+        }
+
+        @Test
+        @DisplayName("Add new resource with invalid definition")
+        @WithJwt("default_user.json")
+        public void addNewResourceWithInvalidDefinition() throws Exception {
+            var testResource = ResourcesRestControllerITHelper.getTestResource();
+            var path = ResourcesRestApiConfig.BASE_PATH;
+            var jsonBody = new ObjectMapper().writeValueAsString(new CreateResourceRequest(
+                    testResource.getHostname(),
+                    testResource.getIp(),
+                    null,
+                    "/test/group"
+            ));
+            when(resourcesManager.createResource(any(), any(), any(), any(), any(), any(), any(), any()))
+                    .thenThrow(new ResourceDefinitionException("Digital nameplate (digitalNameplateV3) of resource cannot be null"));
+
+            mockMvc.perform(
+                            post(path)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(jsonBody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(result -> assertTrue(result.getResolvedException() instanceof ResourceDefinitionException));
         }
     }
 

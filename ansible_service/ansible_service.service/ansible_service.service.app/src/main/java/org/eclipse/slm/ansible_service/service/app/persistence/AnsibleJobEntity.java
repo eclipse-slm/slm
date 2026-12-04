@@ -15,7 +15,8 @@ import java.util.UUID;
 @Entity
 @Table(name = "ansible_job", indexes = {
         @Index(name = "idx_job_issuer_owner_created", columnList = "ownerIssuer, owner, createdAt"),
-        @Index(name = "idx_job_status", columnList = "status")
+        @Index(name = "idx_job_status", columnList = "status"),
+        @Index(name = "idx_job_finished", columnList = "finishedAt")
 })
 public class AnsibleJobEntity {
 
@@ -85,6 +86,15 @@ public class AnsibleJobEntity {
     private Instant startedAt;
     private Instant finishedAt;
 
+    /**
+     * When the log retention cleanup removed the log of this job (log chunks and the output of its events); null
+     * while the log is available. The job itself, its status, timestamps and events are kept.
+     */
+    private Instant logsPurgedAt;
+
+    /** Log retention (max-age in whole days) that applied when the log was removed; null if not removed. */
+    private Long logRetentionDays;
+
     @Lob
     @Column(columnDefinition = "LONGTEXT")
     @Convert(converter = JsonMapConverter.class)
@@ -142,6 +152,10 @@ public class AnsibleJobEntity {
     public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }
     public Instant getFinishedAt() { return finishedAt; }
     public void setFinishedAt(Instant finishedAt) { this.finishedAt = finishedAt; }
+    public Instant getLogsPurgedAt() { return logsPurgedAt; }
+    public void setLogsPurgedAt(Instant logsPurgedAt) { this.logsPurgedAt = logsPurgedAt; }
+    public Long getLogRetentionDays() { return logRetentionDays; }
+    public void setLogRetentionDays(Long logRetentionDays) { this.logRetentionDays = logRetentionDays; }
     public Map<String, Object> getArtifactData() { return artifactData; }
     public void setArtifactData(Map<String, Object> artifactData) { this.artifactData = artifactData; }
     public Map<String, Object> getRecap() { return recap; }
