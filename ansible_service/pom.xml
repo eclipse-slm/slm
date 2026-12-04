@@ -18,4 +18,19 @@
         <module>ansible_service.api</module>
         <module>ansible_service.service</module>
     </modules>
+
+    <build>
+        <plugins>
+            <!-- Sign artifacts and publish to Maven Central: resource_management.common depends on ansible_service.api
+                 and ansible_service.service.client, so consumers of the core snapshots (slm-e) need them !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>
