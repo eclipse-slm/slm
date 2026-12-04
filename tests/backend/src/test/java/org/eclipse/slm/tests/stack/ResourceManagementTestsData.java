@@ -8,6 +8,7 @@ public class ResourceManagementTestsData {
                 "capabilityClass": "DeploymentCapability",
                 "name": "Dummy",
                 "logo": "mdi-docker",
+                "playbookContract": "1.0",
                 "type": [
                   "SETUP",
                   "DEPLOY"
@@ -16,7 +17,7 @@ public class ResourceManagementTestsData {
                   "INSTALL": {
                     "actionClass": "AnsibleAction",
                     "actionType": "INSTALL",
-                    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+                    "repo": "https://github.com/eclipse-slm/slm-dc-dummy.git",
                     "ref": "main",
                     "playbook": "install.yml",
                     "connectionTypes": ["ssh"]
@@ -24,7 +25,7 @@ public class ResourceManagementTestsData {
                   "UNINSTALL": {
                     "actionClass": "AnsibleAction",
                     "actionType": "UNINSTALL",
-                    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+                    "repo": "https://github.com/eclipse-slm/slm-dc-dummy.git",
                     "ref": "main",
                     "playbook": "uninstall.yml",
                     "connectionTypes": ["ssh"]
@@ -32,7 +33,7 @@ public class ResourceManagementTestsData {
                   "DEPLOY": {
                     "actionClass": "AnsibleAction",
                     "actionType": "DEPLOY",
-                    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+                    "repo": "https://github.com/eclipse-slm/slm-dc-dummy.git",
                     "ref": "main",
                     "playbook": "deploy.yml",
                     "connectionTypes": ["ssh"]
@@ -40,7 +41,7 @@ public class ResourceManagementTestsData {
                   "UNDEPLOY": {
                     "actionClass": "AnsibleAction",
                     "actionType": "UNDEPLOY",
-                    "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
+                    "repo": "https://github.com/eclipse-slm/slm-dc-dummy.git",
                     "ref": "main",
                     "playbook": "undeploy.yml",
                     "connectionTypes": ["ssh"]
