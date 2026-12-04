@@ -17,6 +17,10 @@ data class JwtAuthMethodConfig(
 
     /** List claim mappings from identity token claims to Consul metadata lists. */
     @field:JsonProperty("ListClaimMappings")
-    val listClaimMappings: Map<String, String>? = null
+    val listClaimMappings: Map<String, String>? = null,
+
+    /** PEM encoded public keys to validate the signature of the tokens. Alternative to [oidcDiscoveryUrl] that needs no network access. */
+    @field:JsonProperty("JWTValidationPubKeys")
+    val jwtValidationPubKeys: List<String>? = null
 ) : AuthMethodConfig()
 

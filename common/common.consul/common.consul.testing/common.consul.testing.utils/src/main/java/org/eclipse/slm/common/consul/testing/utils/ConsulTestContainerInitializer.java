@@ -37,7 +37,8 @@ public class ConsulTestContainerInitializer {
                 ),
                 Map.of(
                         "groups", "groups"
-                )
+                ),
+                null
         );
         var authMethodRequest = new AuthMethodRequest(
                 ConsulTestContainerInitializer.JWT_AUTH_METHOD_NAME,
