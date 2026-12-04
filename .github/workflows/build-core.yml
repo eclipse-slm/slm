@@ -366,6 +366,9 @@ jobs:
       - name: Deploy stack von staging VM
         uses: appleboy/ssh-action@v1
         with:
+          # drone-ssh < 1.8.3 (default of ssh-action v1) reads stdout with a bufio.Scanner and silently stops at the
+          # first line > 64 KiB (verbose Ansible results); the remote command then blocks writing its output.
+          version: 1.8.6
           host: ${{env.STAGING_VM_IP}}
           username: operation
           key: ${{secrets.RUNNER_PRIVATE_KEY}}
@@ -418,6 +421,9 @@ jobs:
       - name: Test stack running on staging VM
         uses: appleboy/ssh-action@v1
         with:
+          # drone-ssh < 1.8.3 (default of ssh-action v1) reads stdout with a bufio.Scanner and silently stops at the
+          # first line > 64 KiB (verbose Ansible results); the remote command then blocks writing its output.
+          version: 1.8.6
           host: ${{env.STAGING_VM_IP}}
           username: operation
           key: ${{secrets.RUNNER_PRIVATE_KEY}}
