@@ -25,7 +25,6 @@ jobs:
         with:
           sparse-checkout: |
             **/pom.xml
-            ansible_service/ee/capabilities
           sparse-checkout-cone-mode: false
 
       - name: Delete branch Docker images from GHCR
@@ -40,11 +39,14 @@ jobs:
 
           # The GITHUB_TOKEN cannot list the packages of the organization (HTTP 400), so the packages are derived
           # from the repository: the images build-core.yml retags and pushes with the branch tag (Maven modules with
-          # docker.image.name) and the execution environments of ansible_service/ee (build.sh).
+          # docker.image.name) and the execution environment base image of ansible_service/ee (build.sh).
+          # Former images are kept in the list as long as branches created before their removal may still push them:
+          # the profiler execution environments (ansible-ee-pr-*) moved to repositories of their own with #101.
+          FORMER_PACKAGES=(ansible-ee-pr-ansible-facts ansible-ee-pr-webcams)
           mapfile -t PACKAGES < <({
             git grep -hoP '(?<=<docker\.image\.name>)[^<]+' -- '*pom.xml'
             echo ansible-ee-base
-            find ansible_service/ee/capabilities -mindepth 1 -maxdepth 1 -type d -printf 'ansible-ee-%f\n'
+            printf '%s\n' "${FORMER_PACKAGES[@]}"
           } | sort -u)
 
           echo "Deleting versions tagged '${BRANCH_TAG}' (branch '${BRANCH_REF}') of: ${PACKAGES[*]}"
