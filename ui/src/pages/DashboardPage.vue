@@ -118,7 +118,7 @@
               :footer-props="{'items-per-page-options':[jobCount]}"
               :headers="DataTableHeaders"
               item-key="id"
-              :items="jobs"
+              :items="latestJobs"
               style="border-bottom:1px solid #E0E0E0"
             >
               <template #header.id="{ column }">
@@ -132,17 +132,17 @@
                 </v-icon>
                 {{ column.title }}
               </template>
-              <template #header.started="{ column }">
+              <template #header.startedAt="{ column }">
                 <v-icon size="small">
                   mdi-clock-start
                 </v-icon> {{ column.title }}
               </template>
-              <template #header.finished="{ column }">
+              <template #header.finishedAt="{ column }">
                 <v-icon size="small">
                   mdi-clock-end
                 </v-icon> {{ column.title }}
               </template>
-              <template #header.elapsed="{ column }">
+              <template #header.duration="{ column }">
                 <v-icon size="small">
                   mdi-alarm
                 </v-icon> {{ column.title }}
@@ -154,59 +154,25 @@
               </template>
 
               <template #item.id="{item}">
-                {{ item.id }}
+                <router-link :to="`/jobs/${item.id}`">
+                  {{ item.id.substring(0, 8) }}
+                </router-link>
               </template>
 
-              <template #item.name="{item}">
-                {{ item.name }}
+              <template #item.startedAt="{item}">
+                {{ getFormattedDate(item.startedAt) }}
               </template>
 
-              <template #item.started="{item}">
-                {{ getFormattedDate(item.started) }}
+              <template #item.finishedAt="{item}">
+                {{ getFormattedDate(item.finishedAt) }}
               </template>
 
-              <template #item.finished="{item}">
-                {{ getFormattedDate(item.finished) }}
+              <template #item.duration="{item}">
+                {{ formatDuration(jobDurationMs(item)) }}
               </template>
 
               <template #item.status="{item}">
-                <span v-if="item.status === 'running'">
-                  {{ getFormattedTime(new Date().getTime() - new Date(item.started).getTime()) }}
-                </span>
-                <span v-else>
-                  {{ getFormattedTime(new Date(item.finished).getTime() - new Date(item.started).getTime()) }}
-                </span>
-                <v-tooltip location="right">
-                  <template #activator="{ props }">
-                    <v-icon
-                      v-if="item.status === 'successful'"
-                      v-bind="props"
-                    >
-                      mdi-check-circle-outline
-                    </v-icon>
-                    <v-icon
-                      v-if="item.status === 'running'"
-                      v-bind="props"
-                    >
-                      mdi-run-fast
-                    </v-icon>
-                    <v-icon
-                      v-else-if="item.status === 'pending'"
-                      v-bind="props"
-                    >
-                      mdi-timer-sand-empty
-                    </v-icon>
-                    <v-icon
-                      v-else-if="item.status === 'canceled' || item.status === 'failed'|| item.status === 'error'"
-                      v-bind="props"
-                    >
-                      mdi-alert-circle-outline
-                    </v-icon>
-                  </template>
-                  <span>
-                    {{ item.status }}
-                  </span>
-                </v-tooltip>
+                <job-status-chip :status="item.status" />
               </template>
             </v-data-table>
             <v-card-subtitle>Total Job Count: {{ jobs.length }}</v-card-subtitle>
@@ -232,6 +198,8 @@ import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {useUserStore} from "@/stores/userStore";
 import {useJobsStore} from "@/stores/jobsStore";
+import JobStatusChip from "@/components/jobs/JobStatusChip.vue";
+import {formatDuration, jobDurationMs} from "@/utils/jobStatus";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 
 export default {
@@ -239,6 +207,7 @@ export default {
     components: {
       DashboardResourceStatistics,
       NoItemAvailableNote,
+      JobStatusChip,
     },
 
     setup(){
@@ -248,12 +217,12 @@ export default {
       const userStore = useUserStore();
       const jobsStore = useJobsStore();
       const resourceDevicesStore = useResourceDevicesStore();
-      return {serviceInstancesStore, serviceOfferingsStore, resourceClustersStore, userStore, jobsStore, resourceDevicesStore};
+      return {serviceInstancesStore, serviceOfferingsStore, resourceClustersStore, userStore, jobsStore, resourceDevicesStore, formatDuration, jobDurationMs};
     },
 
     data () {
       return {
-        sortBy: [{key: 'id'}],
+        sortBy: [{key: 'startedAt', order: 'desc'}],
         sortDesc: true,
         jobCount: 5,
         dataCompletedTasksChart: {
@@ -329,15 +298,18 @@ export default {
       jobs() {
         return this.jobsStore.jobs
       },
+      latestJobs() {
+        return this.jobsStore.jobs.slice(0, this.jobCount)
+      },
 
       DataTableHeaders () {
         return [
-          { title: 'ID', value: 'id', sortable: true },
-          { title: 'Name', value: 'name', sortable: true },
-          { title: 'Started at', value: 'started', sortable: true },
-          { title: 'Finished at', value: 'finished', sortable: true },
-          { title: 'Duration', value: 'elapsed', sortable: true },
-          { title: 'Status', value: 'status', sortable: false },
+          { title: 'ID', key: 'id', sortable: true },
+          { title: 'Name', key: 'name', value: item => item.serviceName || item.playbook, sortable: true },
+          { title: 'Started at', key: 'startedAt', sortable: true },
+          { title: 'Finished at', key: 'finishedAt', sortable: true },
+          { title: 'Duration', key: 'duration', sortable: false },
+          { title: 'Status', key: 'status', sortable: true },
         ]
       },
     },

@@ -181,6 +181,29 @@ public class MultiTenantKeycloakRegistration {
     }
 
     /**
+     * Get the OIDC config of the realm with the given issuer (realm URL, a trailing "/" is ignored).
+     *
+     * @return the config, or {@code null} if no configured realm has this issuer (there is deliberately no fallback
+     * to another realm)
+     */
+    public KeycloakOidcConfig getOidcConfigByIssuer(String issuer) {
+        if (issuer == null || issuer.isBlank()) {
+            return null;
+        }
+        var wanted = stripTrailingSlash(issuer.trim());
+        for (var config : keycloakOidcConfigs.values()) {
+            if (stripTrailingSlash(config.getAuthServerUrlIncludingRealm()).equals(wanted)) {
+                return config;
+            }
+        }
+        return null;
+    }
+
+    private static String stripTrailingSlash(String value) {
+        return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
+    }
+
+    /**
      * Get realms list.
      *
      * @return the list

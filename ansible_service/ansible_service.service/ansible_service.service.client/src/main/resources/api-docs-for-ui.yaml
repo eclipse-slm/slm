@@ -1,0 +1,417 @@
+# Hand-maintained OpenAPI description of the ansible_service REST API, used to generate the TypeScript client of the UI.
+# Keep in sync with JobRestController / AnsibleJobsRestApi (job creation is reserved for SLM services and not part of
+# the UI client). The live log stream (GET /jobs/{jobId}/logs/stream, Server-Sent Events) is documented here for
+# completeness; the UI consumes it with fetch (EventSource cannot send an Authorization header).
+openapi: 3.0.1
+info:
+  title: Ansible Service
+  description: REST API of the Ansible Service (UI subset)
+  version: 1.5.0-SNAPSHOT
+servers:
+  - url: https://localhost/ansible-service
+    description: Default server url
+security:
+  - bearer_auth: []
+tags:
+  - name: Jobs
+  - name: Admin
+paths:
+  /jobs:
+    get:
+      tags: [Jobs]
+      summary: List jobs visible to the caller
+      operationId: getJobs
+      parameters:
+        - name: resourceId
+          in: query
+          required: false
+          description: Only jobs that have this resource among their resources
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AnsibleJobStatus'
+        - name: user
+          in: query
+          required: false
+          description: Owner (subject) of the jobs; only evaluated for admins, others always see their own jobs
+          schema:
+            type: string
+        - name: since
+          in: query
+          required: false
+          description: Only jobs created at or after this instant (ISO-8601)
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnsibleJobDTO'
+        '403':
+          description: Not authenticated with a JWT
+  /jobs/{jobId}:
+    get:
+      tags: [Jobs]
+      summary: Get job by id
+      operationId: getJob
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnsibleJobDTO'
+        '404':
+          description: Job not found or not accessible
+  /jobs/{jobId}/logs:
+    get:
+      tags: [Jobs]
+      summary: Get complete (masked) log of a job
+      operationId: getJobLogs
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: Job not found or not accessible
+  /jobs/{jobId}/events:
+    get:
+      tags: [Jobs]
+      summary: Get structured events of a job
+      operationId: getJobEvents
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnsibleJobEventDTO'
+        '404':
+          description: Job not found or not accessible
+  /jobs/{jobId}/cancel:
+    post:
+      tags: [Jobs]
+      summary: Cancel a job
+      operationId: cancelJob
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '202':
+          description: Cancellation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnsibleJobDTO'
+        '404':
+          description: Job not found or not accessible
+        '409':
+          description: Job already finished or not running on this instance
+  /jobs/{jobId}/logs/stream:
+    get:
+      tags: [Jobs]
+      summary: "Live log of a running job (Server-Sent Events: 'log' and final 'status')"
+      description: >-
+        Events: 'log' (data is one log line) and a final 'status' (data is the final AnsibleJobStatus name), after
+        which the stream completes. Consumed by the UI with fetch, not through the generated client.
+      operationId: streamJobLogs
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '404':
+          description: Job not found or not accessible
+  /admin/status:
+    get:
+      tags: [Admin]
+      summary: Job counts and non-secret configuration of the service (admin only)
+      operationId: getStatus
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnsibleServiceStatusDTO'
+        '403':
+          description: Caller is not an admin
+  /admin/images:
+    get:
+      tags: [Admin]
+      summary: Default image and images used by jobs in the last 30 days, with their local presence (admin only)
+      operationId: getImages
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnsibleImageDTO'
+        '403':
+          description: Caller is not an admin
+        '503':
+          description: Docker engine cannot be queried
+  /admin/images/pull:
+    post:
+      tags: [Admin]
+      summary: Pull an allowed execution environment image asynchronously (admin only)
+      operationId: pullImage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnsibleImagePullRequest'
+      responses:
+        '202':
+          description: Pull started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnsibleImagePullResponse'
+        '400':
+          description: Image not allowed
+        '403':
+          description: Caller is not an admin
+        '409':
+          description: A pull of this image is already running
+        '503':
+          description: Docker engine unavailable
+components:
+  parameters:
+    jobId:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    AnsibleJobStatus:
+      type: string
+      enum: [PENDING, PREPARING, RUNNING, SUCCESSFUL, FAILED, CANCELED, TIMED_OUT]
+    AnsibleJobErrorCode:
+      type: string
+      enum:
+        - RESOURCE_NOT_FOUND
+        - SECRET_ACCESS_DENIED
+        - REPO_CLONE_FAILED
+        - IMAGE_PULL_FAILED
+        - IMAGE_NOT_ALLOWED
+        - PLAYBOOK_FAILED
+        - TOKEN_ACCESS_NOT_SUPPORTED
+        - INVALID_REQUEST
+        - AUTHORIZATION_FAILED
+        - DEPENDENCY_UNAVAILABLE
+        - SECRET_OUTPUT_NOT_CONFIGURED
+        - SERVICE_RESTARTED
+        - INTERNAL_ERROR
+    JobCorrelation:
+      type: object
+      properties:
+        type:
+          type: string
+        id:
+          type: string
+    HostRecap:
+      type: object
+      properties:
+        ok:
+          type: integer
+          format: int32
+        changed:
+          type: integer
+          format: int32
+        failures:
+          type: integer
+          format: int32
+        unreachable:
+          type: integer
+          format: int32
+        skipped:
+          type: integer
+          format: int32
+        rescued:
+          type: integer
+          format: int32
+        ignored:
+          type: integer
+          format: int32
+    AnsibleJobDTO:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner:
+          type: string
+        status:
+          $ref: '#/components/schemas/AnsibleJobStatus'
+        errorCode:
+          $ref: '#/components/schemas/AnsibleJobErrorCode'
+        errorMessage:
+          type: string
+        correlation:
+          $ref: '#/components/schemas/JobCorrelation'
+        resourceIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        serviceName:
+          type: string
+        repo:
+          type: string
+        ref:
+          type: string
+        playbook:
+          type: string
+        image:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        artifactData:
+          type: object
+          additionalProperties:
+            type: object
+        recap:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/HostRecap'
+    AnsibleJobEventDTO:
+      type: object
+      properties:
+        counter:
+          type: integer
+          format: int32
+        event:
+          type: string
+        host:
+          type: string
+        task:
+          type: string
+        failed:
+          type: boolean
+        stdout:
+          type: string
+        created:
+          type: string
+          format: date-time
+    AnsibleServiceConfigDTO:
+      type: object
+      properties:
+        defaultImage:
+          type: string
+        allowedImagePrefixes:
+          type: array
+          items:
+            type: string
+        parallelism:
+          type: integer
+          format: int32
+        maxQueued:
+          type: integer
+          format: int32
+        maxTimeoutMinutes:
+          type: integer
+          format: int32
+        maxCpus:
+          type: number
+          format: double
+        maxMemoryMb:
+          type: integer
+          format: int64
+        defaultTimeoutMinutes:
+          type: integer
+          format: int32
+    AnsibleServiceStatusDTO:
+      type: object
+      properties:
+        jobCounts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        failedLast24h:
+          type: integer
+          format: int64
+        runningJobs:
+          type: integer
+          format: int64
+        queuedJobs:
+          type: integer
+          format: int64
+        config:
+          $ref: '#/components/schemas/AnsibleServiceConfigDTO'
+        playbookContract:
+          type: string
+          description: Playbook contract version (MAJOR.MINOR) the service supports
+    AnsibleImageDTO:
+      type: object
+      properties:
+        image:
+          type: string
+        present:
+          type: boolean
+        lastUsedAt:
+          type: string
+          format: date-time
+        usedByJobs:
+          type: integer
+          format: int64
+        isDefault:
+          type: boolean
+        pulling:
+          type: boolean
+        lastPullError:
+          type: string
+    AnsibleImagePullRequest:
+      type: object
+      properties:
+        image:
+          type: string
+    AnsibleImagePullResponse:
+      type: object
+      properties:
+        image:
+          type: string
+        state:
+          type: string
+  securitySchemes:
+    bearer_auth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

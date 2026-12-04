@@ -1,11 +1,5 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
-import org.eclipse.slm.awx.client.AwxCredential;
-import org.eclipse.slm.awx.client.observer.*;
-import org.eclipse.slm.awx.model.ExtraVars;
-
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -14,195 +8,167 @@ import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.notification_service.model.NotificationCategory;
 import org.eclipse.slm.notification_service.model.NotificationEventType;
 import org.eclipse.slm.notification_service.model.NotificationSubCategory;
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.*;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilitiesConsulClient;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
-import javax.net.ssl.SSLException;
 import java.util.*;
 
+/**
+ * Adds resources to and removes resources from clusters. The SCALE_UP / SCALE_DOWN action runs as job of the
+ * ansible_service (correlation {@link ClusterJob#CORRELATION_TYPE_SCALE}); {@link ClusterJobEventHandler} calls
+ * {@link #completeScale} after a successful job.
+ */
 @Component
-public class ClusterScaleFunctions extends AbstractClusterFunctions implements IAwxJobObserverListener {
+public class ClusterScaleFunctions extends AbstractClusterFunctions {
 
     private final static Logger LOG = LoggerFactory.getLogger(ClusterScaleFunctions.class);
 
+    private final ClusterJobRegistry clusterJobRegistry;
+
     public ClusterScaleFunctions(
             NotificationMessageSender notificationMessageSender,
-            AwxJobExecutor awxJobExecutor,
             MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
-            ConsulClientFactory consulClientFactory,
-            CapabilitiesConsulClient capabilitiesConsulClient,
-            MultiHostCapabilitiesConsulClient multiHostCapabilitiesConsulClient,
-            AwxJobObserverInitializer awxJobObserverInitializer,
+            MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
+            ResourceJpaRepository resourceJpaRepository,
+            AccessControlService accessControlService,
             VaultClientFactory vaultClientFactory,
-            RemoteAccessManager remoteAccessManager) {
+            RemoteAccessManager remoteAccessManager,
+            ClusterJobRegistry clusterJobRegistry) {
         super(
                 notificationMessageSender,
-                awxJobExecutor,
                 multiTenantKeycloakRegistration,
-                consulClientFactory,
-                capabilitiesConsulClient,
-                multiHostCapabilitiesConsulClient,
-                awxJobObserverInitializer,
+                multiHostCapabilityServicePersistence,
+                resourceJpaRepository,
+                accessControlService,
                 vaultClientFactory,
                 remoteAccessManager);
+        this.clusterJobRegistry = clusterJobRegistry;
     }
 
+    /**
+     * Submits the SCALE_UP action of the cluster for the resource to add.
+     *
+     * @return the id of the ansible job; {@code null} if the cluster or a scalable member type was not found or the
+     * outcome of the submission is unknown
+     * @throws ResourceNotFoundException if the resource has no remote access
+     * @throws ResponseStatusException   if the ansible_service rejected the job (see {@link ClusterJobRegistry#submit})
+     */
     //TODO: Make one function for scaleUp/scaleDown because scaleUp/Down almost identical
-    public int scaleUp(
+    public UUID scaleUp(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid,
+            UUID clusterServiceId,
             UUID resourceId
-    ) throws SSLException, ConsulLoginFailedException, ResourceNotFoundException {
-        Optional<MultiHostCapabilityService> serviceOptional = multiHostCapabilitiesConsulClient.getMultiHostCapabilityServiceOfUser(
-                
-                consulServiceUuid
+    ) throws ResourceNotFoundException {
+        Optional<MultiHostCapabilityService> serviceOptional = multiHostCapabilityServicePersistence.getById(
+                clusterServiceId
         );
 
         if(serviceOptional.isEmpty()) {
-            LOG.warn("Cluster with id = \""+consulServiceUuid+"\" has no been found.");
-            return -1;
+            LOG.warn("Cluster with id = \""+clusterServiceId+"\" has no been found.");
+            return null;
         }
 
         MultiHostCapabilityService service = serviceOptional.get();
-        AwxAction scaleUpAction = (AwxAction) service.getCapability().getActions().get(ActionType.SCALE_UP);
+        AnsibleAction scaleUpAction = (AnsibleAction) service.getCapability().getActions().get(ActionType.SCALE_UP);
         Optional<ClusterMemberType> clusterMemberTypeOptional = service.getCapability().getClusterMemberTypes()
                 .stream()
                 .findFirst();
 
         if(clusterMemberTypeOptional.isEmpty()) {
-            LOG.warn("Cluster with id = \""+service.getId()+"\" has no cluster member types which are scalable.");
-            return -1;
-        }
-        JobTarget jobTarget = JobTarget.RESOURCE;
-        JobGoal jobGoal = JobGoal.MODIFY;
-
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, accessToken);
-        if (remoteAccessesOfResource.isEmpty()){
-            LOG.error("Could not find RemoteAccessService for resource (id='" + resourceId + "') in order to add it to cluster ('" + service.getServiceName() + "'). Aborting!");
-            throw new ResourceNotFoundException(resourceId);
+            LOG.warn("Cluster with id = \""+service.getServiceId()+"\" has no cluster member types which are scalable.");
+            return null;
         }
 
-        Map<String, Object> extraVarsMap = new HashMap<>();
-        extraVarsMap.put("resource_service_id", service.getServiceName());
-        extraVarsMap.put("resource_to_add_service_id", remoteAccessesOfResource.get(0).getId());
-        extraVarsMap.put("keycloak_token", jwtAuthenticationToken.getToken().getTokenValue());
-        extraVarsMap.put("supported_connection_types", scaleUpAction.getConnectionTypes());
-        ExtraVars extraVars = new ExtraVars(extraVarsMap);
-
-        int jobId = awxJobExecutor.executeJob(
-                new AwxCredential(jwtAuthenticationToken),
-                scaleUpAction.getAwxRepo(), scaleUpAction.getAwxBranch(), scaleUpAction.getPlaybook(),
-                extraVars
-        );
-        var awxJobObserver =this.awxJobObserverInitializer.initNewObserver(
-                jobId,
-                jobTarget,
-                jobGoal,
-                this
-        );
-
-        var clusterJob = new ClusterJob(service);
-        clusterJob.setJwtAuthenticationToken(jwtAuthenticationToken);
-        clusterJob.setAwxJobObserver(awxJobObserver);
-        clusterJob.setScaleOperation(new ScaleUpOperation(resourceId, clusterMemberTypeOptional.get()));
-        this.clusterJobMap.put(clusterJob.getAwxJobObserver(), clusterJob);
-
-        return jobId;
+        var clusterJob = this.submitScaleJob(jwtAuthenticationToken, service, resourceId, clusterMemberTypeOptional.get().getName(), scaleUpAction,
+                new ScaleUpOperation(resourceId, clusterMemberTypeOptional.get()), "add it to");
+        return clusterJob.getAnsibleJobId();
     }
 
-    public int scaleDown(
+    /**
+     * Submits the SCALE_DOWN action of the cluster for the resource to remove.
+     *
+     * @return the id of the ansible job; {@code null} if the cluster was not found or the outcome of the submission is
+     * unknown
+     * @throws ResourceNotFoundException if the resource has no remote access
+     * @throws ResponseStatusException   if the ansible_service rejected the job (see {@link ClusterJobRegistry#submit})
+     */
+    public UUID scaleDown(
             JwtAuthenticationToken jwtAuthenticationToken,
-            UUID consulServiceUuid,
+            UUID clusterServiceId,
             UUID resourceId
-    ) throws SSLException, ConsulLoginFailedException, ResourceNotFoundException {
-        JobTarget jobTarget = JobTarget.RESOURCE;
-        JobGoal jobGoal = JobGoal.MODIFY;
-        Optional<MultiHostCapabilityService> serviceOptional = multiHostCapabilitiesConsulClient.getMultiHostCapabilityServiceOfUser(
-                
-                consulServiceUuid
+    ) throws ResourceNotFoundException {
+        Optional<MultiHostCapabilityService> serviceOptional = multiHostCapabilityServicePersistence.getById(
+                clusterServiceId
         );
 
         if(serviceOptional.isEmpty())
-            return -1;
+            return null;
 
         MultiHostCapabilityService service = serviceOptional.get();
-        AwxAction scaleDownAction = (AwxAction) service.getCapability().getActions().get(ActionType.SCALE_DOWN);
+        AnsibleAction scaleDownAction = (AnsibleAction) service.getCapability().getActions().get(ActionType.SCALE_DOWN);
 
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, accessToken);
+        var clusterJob = this.submitScaleJob(jwtAuthenticationToken, service, resourceId, null, scaleDownAction,
+                new ScaleDownOperation(resourceId), "remove it from");
+        return clusterJob.getAnsibleJobId();
+    }
+
+    private ClusterJob submitScaleJob(JwtAuthenticationToken jwtAuthenticationToken, MultiHostCapabilityService service,
+                                      UUID resourceId, String memberType, AnsibleAction action,
+                                      ScaleOperation scaleOperation, String operationDescription) throws ResourceNotFoundException {
+        var remoteAccessesOfResource = this.remoteAccessManager.getRemoteAccessesOfResource(resourceId, jwtAuthenticationToken);
         if (remoteAccessesOfResource.isEmpty()){
-            LOG.error("Could not find RemoteAccessService for resource (id='" + resourceId + "') in order to remove it from cluster ('" + service.getServiceName() + "'). Aborting!");
+            LOG.error("Could not find RemoteAccessService for resource (id='" + resourceId + "') in order to "
+                    + operationDescription + " cluster ('" + service.getServiceName() + "'). Aborting!");
             throw new ResourceNotFoundException(resourceId);
         }
 
-        Map<String, Object> extraVarsMap = new HashMap<>();
-        extraVarsMap.put("resource_service_id", service.getServiceName());
-        extraVarsMap.put("resource_to_add_service_id", remoteAccessesOfResource.get(0).getId());
-        extraVarsMap.put("keycloak_token", jwtAuthenticationToken.getToken().getTokenValue());
-        extraVarsMap.put("supported_connection_types", scaleDownAction.getConnectionTypes());
-        ExtraVars extraVars = new ExtraVars(extraVarsMap);
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("resource_service_id", service.getServiceName());
+        vars.put("resource_to_add_service_id", remoteAccessesOfResource.get(0).getId().toString());
 
-        int jobId = awxJobExecutor.executeJob(
-                new AwxCredential(jwtAuthenticationToken),
-                scaleDownAction.getAwxRepo(), scaleDownAction.getAwxBranch(), scaleDownAction.getPlaybook(),
-                extraVars
-        );
+        var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_SCALE, service,
+                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+        clusterJob.setScaleOperation(scaleOperation);
+        // The current cluster members and the resource to add / remove (group scale_target) are the hosts of the job
+        this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), action,
+                ClusterTargets.ofScale(service, resourceId, memberType), vars, null);
 
-        var awxJobObserver = this.awxJobObserverInitializer.initNewObserver(jobId, jobTarget, jobGoal, this);
-
-        var clusterJob = new ClusterJob(service);
-        clusterJob.setJwtAuthenticationToken(jwtAuthenticationToken);
-        clusterJob.setAwxJobObserver(awxJobObserver);
-        clusterJob.setScaleOperation(new ScaleDownOperation(resourceId));
-        this.clusterJobMap.put(clusterJob.getAwxJobObserver(), clusterJob);
-
-        return jobId;
+        return clusterJob;
     }
 
-    @Override
-    public void onJobStateChanged(AwxJobObserver sender, JobState newState) { }
-
-    @Override
-    public void onJobStateFinished(AwxJobObserver sender, JobFinalState finalState) {
-        LOG.info("Job on cluster is finished.");
-        JobGoal jobGoal = sender.jobGoal;
-        JobTarget jobTarget = sender.jobTarget;
-        ClusterJob clusterJob = this.clusterJobMap.get(sender);
-        var jwtAuthenticationToken = clusterJob.getJwtAuthenticationToken();
+    /** Applies the scale operation to the cluster in the DB after its job succeeded and notifies the user. */
+    public void completeScale(ClusterJob clusterJob) {
         MultiHostCapabilityService multiHostCapabilityService = clusterJob.getMultiHostCapabilityService();
+        ScaleOperation scaleOperation = clusterJob.getScaleOperation();
 
-        if(!finalState.equals(JobFinalState.SUCCESSFUL)) {
-            LOG.warn("Job with id='" + sender.jobId + "' finished not successful ('" + finalState.name().toString() + "')");
-            this.clusterJobMap.remove(sender.jobId);
-            return;
+        Optional<MultiHostCapabilityService> serviceOptional =
+                this.multiHostCapabilityServicePersistence.getById(multiHostCapabilityService.getServiceId());
+        if (serviceOptional.isPresent()) {
+            MultiHostCapabilityService service = serviceOptional.get();
+            if (scaleOperation instanceof ScaleUpOperation scaleUpOperation) {
+                service.applyScaleUp(scaleUpOperation);
+            } else if (scaleOperation instanceof ScaleDownOperation && service.getMemberMapping() != null) {
+                service.getMemberMapping().remove(scaleOperation.getResourceId());
+            }
+            this.multiHostCapabilityServicePersistence.update(service);
         }
 
-        if (jobGoal.equals(JobGoal.MODIFY)) {
-            ScaleOperation scaleOperation = clusterJob.getScaleOperation();
-            Class<? extends ScaleOperation> scaleClass = scaleOperation.getClass();
-
-            multiHostCapabilitiesConsulClient.scaleMultiHostCapabilityService(
-                    
-                    scaleOperation,
-                    multiHostCapabilityService.getServiceId()
-            );
-
-            this.notificationMessageSender.sendMessage(new NotificationEventMessage(
-                    KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken),
-                    NotificationCategory.RESOURCES, NotificationSubCategory.CLUSTER, NotificationEventType.MODIFIED,
-                    null
-            ));
-            this.clusterJobMap.remove(sender.jobId);
-        }
+        this.notificationMessageSender.sendMessage(new NotificationEventMessage(
+                clusterJob.getUserUuid(),
+                NotificationCategory.RESOURCES, NotificationSubCategory.CLUSTER, NotificationEventType.MODIFIED,
+                null
+        ));
     }
 }

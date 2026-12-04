@@ -40,7 +40,7 @@
       :show="profilerToDelete !== null"
       attention
       title="Delete profiler"
-      :text="`Delete profiler '${profilerToDelete?.name}'? Its AWX job template and project are removed too, unless another profiler uses them.`"
+      :text="`Delete profiler '${profilerToDelete?.name}'?`"
       confirm-button-label="Delete"
       cancel-button-label="Cancel"
       :confirm-loading="deleting"
@@ -72,8 +72,8 @@ const profilers = computed(() => profilersStore.profilers);
 
 const headers = [
   { title: 'Name', key: 'name' },
-  { title: 'Repository', key: 'action.awxRepo' },
-  { title: 'Branch', key: 'action.awxBranch' },
+  { title: 'Repository', key: 'action.repo' },
+  { title: 'Branch', key: 'action.ref' },
   { title: 'Playbook', key: 'action.playbook' },
   { title: '', key: 'actions', sortable: false, cellProps: { class: 'px-6' } },
 ];

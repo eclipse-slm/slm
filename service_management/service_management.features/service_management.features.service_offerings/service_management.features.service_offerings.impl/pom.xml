@@ -54,11 +54,6 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.client</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
             <artifactId>common.minio.client</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -81,10 +76,6 @@
             <groupId>org.eclipse.slm</groupId>
             <artifactId>aas.clients</artifactId>
             <version>${aas.sdk.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>awx.client</artifactId>
         </dependency>
         <dependency>
             <groupId>org.eclipse.jgit</groupId>

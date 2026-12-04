@@ -78,6 +78,22 @@ public class VaultClientPkiTest {
     }
 
     @Nested
+    @Order(35)
+    class IssueCertificate {
+        @Test
+        void shouldIssueCertificateWithPrivateKey() {
+            vaultAdminClient.pki().createIntermediateRole(intPkiName, null, "issue_role");
+
+            var issued = vaultAdminClient.pki().issueCertificate(intPkiName, "issue_role", "10.1.2.3", "10.1.2.3", "1h");
+
+            Assertions.assertTrue(issued.getCertificate().contains("BEGIN CERTIFICATE"));
+            Assertions.assertTrue(issued.getPrivateKey().contains("PRIVATE KEY"));
+            Assertions.assertFalse(issued.toString().contains("PRIVATE KEY"));
+            vaultAdminClient.pki().deleteIntermediateRole(intPkiName, "issue_role");
+        }
+    }
+
+    @Nested
     @Order(40)
     class DeleteIntermediateRole {
         @Test

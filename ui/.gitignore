@@ -10,6 +10,7 @@ src/api/resource-management/client
 src/api/platform-management/client
 src/api/service-management/client
 src/api/notification-service/client
+src/api/ansible-service/client
 
 # local env files
 .env.local

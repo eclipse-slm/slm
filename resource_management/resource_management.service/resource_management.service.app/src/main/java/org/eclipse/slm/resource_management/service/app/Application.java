@@ -42,9 +42,10 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.resource_management.features.profiler",
         "org.eclipse.slm.resource_management.features.importer",
         "org.eclipse.slm.platform_management.service.client",
+        "org.eclipse.slm.ansible_service.service.client",
         "org.eclipse.slm.notification_service.messaging",
         "org.eclipse.slm.aas",
-        "org.eclipse.slm.awx",
+        "org.eclipse.slm.common.access",
         "org.eclipse.slm.common.consul",
         "org.eclipse.slm.common.credentials",
         "org.eclipse.slm.common.keycloak",
@@ -57,6 +58,7 @@ import java.util.concurrent.Executor;
 }
 )
 @EntityScan(basePackages = {
+        "org.eclipse.slm.common.access",
         "org.eclipse.slm.common.credentials",
         "org.eclipse.slm.resource_management.common",
         "org.eclipse.slm.resource_management.features.capabilities",
@@ -67,6 +69,7 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.resource_management.features.importer",
 })
 @EnableJpaRepositories(basePackages = {
+        "org.eclipse.slm.common.access",
         "org.eclipse.slm.common.credentials",
         "org.eclipse.slm.resource_management.common",
         "org.eclipse.slm.resource_management.features.capabilities",

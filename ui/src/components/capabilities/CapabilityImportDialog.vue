@@ -47,7 +47,7 @@ async function importCapability() {
     const response = await ResourceManagementClient.capabilityApi.importCapabilityFromGit({
       repositoryUrl: repositoryUrl.value.trim(),
       branch: branch.value.trim(),
-      filePath: filePath.value.trim(),
+      filePath: filePath.value.trim() || DEFAULT_FILE_PATH,
     });
     if (id !== requestId) return;
     if (!response.data || typeof response.data !== 'object') {
@@ -86,14 +86,23 @@ async function importCapability() {
       />
       <v-text-field
         v-model="branch"
-        label="Branch or tag"
-      />
-      <v-text-field
-        v-model="filePath"
-        label="File path"
-        hint="Path inside the repository"
+        label="Tag or branch"
+        hint="Version of the capability, e.g. 1.1.0"
         persistent-hint
       />
+      <v-expansion-panels variant="accordion" class="mt-4">
+        <v-expansion-panel title="Advanced">
+          <v-expansion-panel-text>
+            <v-text-field
+              v-model="filePath"
+              label="File path"
+              :placeholder="DEFAULT_FILE_PATH"
+              hint="Path of the capability definition inside the repository"
+              persistent-hint
+            />
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+      </v-expansion-panels>
     </template>
   </ConfirmDialog>
 </template>

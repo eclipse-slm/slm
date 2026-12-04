@@ -1,619 +1,268 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
-import org.eclipse.slm.awx.client.AwxClient;
-import org.eclipse.slm.awx.client.AwxProjectUpdateFailedException;
-import org.eclipse.slm.awx.client.observer.AwxJobExecutor;
-import org.eclipse.slm.awx.model.JobTemplate;
-import org.eclipse.slm.awx.model.Project;
-import org.eclipse.slm.awx.model.Results;
-import org.eclipse.slm.awx.model.SurveyItem;
-import org.eclipse.slm.awx.model.SurveyItemType;
+import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobDTO;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
+import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
+import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
+import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InOrder;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class ProfilerServiceTest {
 
-    private static final int OLD_PROJECT_ID = 11;
-    private static final int OLD_TEMPLATE_ID = 21;
+    private static final String USER_TOKEN = "user-token-value";
 
-    private ProfilerJpaRepository repository;
-    private AwxClient awxClient;
-    private ProfilerService service;
-
-    private Profiler stored;
+    private ProfilerJpaRepository profilerJpaRepository;
+    private AnsibleJobSubmitter ansibleJobSubmitter;
+    private ProfilerService profilerService;
+    private JwtAuthenticationToken jwtAuthenticationToken;
 
     @BeforeEach
     void setUp() {
-        repository = mock(ProfilerJpaRepository.class);
-        awxClient = mock(AwxClient.class);
-        service = new ProfilerService(repository, awxClient, mock(AwxJobExecutor.class));
-
-        stored = profiler("old", action("repo", "main", "play.yml", null));
-        when(repository.findById(stored.getId())).thenReturn(java.util.Optional.of(stored));
-        when(repository.findAll()).thenReturn(List.of(stored));
-        when(repository.save(any(Profiler.class))).thenAnswer(i -> i.getArgument(0));
-        when(awxClient.getJobTemplateFromProjectId(anyInt())).thenReturn(results(Collections.emptyList()));
+        profilerJpaRepository = mock(ProfilerJpaRepository.class);
+        ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
+        profilerService = new ProfilerService(profilerJpaRepository, ansibleJobSubmitter);
+        var jwt = Jwt.withTokenValue(USER_TOKEN).header("alg", "none").subject("user-1").claim("scope", "x").build();
+        jwtAuthenticationToken = new JwtAuthenticationToken(jwt);
     }
 
-    private static AwxAction action(String repo, String branch, String playbook, List<SurveyItem> parameter) {
-        var action = new AwxAction(repo, branch, playbook);
-        action.setParameter(parameter);
+    private static AnsibleAction action() {
+        var action = new AnsibleAction("https://github.com/eclipse-slm/slm-profiler.git", "main", "profile.yml",
+                Set.of(ConnectionType.ssh));
+        action.setTimeoutMinutes(15);
         return action;
     }
 
-    private static Profiler profiler(String name, Action action) {
+    private Profiler storedProfiler() {
         var profiler = new Profiler();
-        profiler.setName(name);
-        profiler.setAction(action);
+        profiler.setName("facts");
+        profiler.setAction(action());
+        when(profilerJpaRepository.findById(profiler.getId())).thenReturn(Optional.of(profiler));
         return profiler;
     }
 
-    private static SurveyItem item(String variable) {
-        return new SurveyItem(SurveyItemType.text, "name", "desc", variable);
-    }
-
-    private static <T> Results<T> results(List<T> items) {
-        return new Results<>(items.size(), null, null, items);
-    }
-
-    private static Project project(int id, String repo) {
-        var project = mock(Project.class);
-        when(project.getId()).thenReturn(id);
-        when(project.getScm_url()).thenReturn(repo);
-        when(project.getCredential()).thenReturn(null);
-        return project;
-    }
-
-    private void stubTemplate(int projectId, String playbook, int templateId) {
-        var template = mock(JobTemplate.class);
-        when(template.getId()).thenReturn(templateId);
-        when(awxClient.getJobTemplateFromProjectIdAndPlaybook(projectId, playbook)).thenReturn(results(List.of(template)));
-    }
-
-    @SafeVarargs
-    private void stubProjects(String repo, String branch, List<Project>... consecutiveLookups) {
-        var stubbing = when(awxClient.getProjectFromRepoAndBranch(repo, branch)).thenReturn(results(consecutiveLookups[0]));
-        for (var i = 1; i < consecutiveLookups.length; i++) {
-            stubbing = stubbing.thenReturn(results(consecutiveLookups[i]));
-        }
-    }
-
-    private void stubExisting(String repo, String branch, String playbook, int projectId, int templateId) {
-        stubProjects(repo, branch, List.of(project(projectId, repo)));
-        stubTemplate(projectId, playbook, templateId);
-    }
-
-    private void verifyNothingRemoved() throws Throwable {
-        verify(awxClient, never()).deleteJobTemplate(anyInt());
-        verify(awxClient, never()).deleteProject(anyInt());
-        verify(awxClient, never()).deleteJobTemplate(anyString(), anyString(), anyString());
-        verify(awxClient, never()).deleteProject(anyString(), anyString());
-    }
-
-    private void stubAbsent(String repo, String branch) {
-        when(awxClient.getProjectFromRepoAndBranch(repo, branch)).thenReturn(results(Collections.emptyList()));
-    }
-
-    private JobTemplate createdTemplate(int id) {
-        var template = mock(JobTemplate.class);
-        when(template.getId()).thenReturn(id);
-        when(template.getName()).thenReturn("tpl");
-        return template;
-    }
-
-    private void stubCreation() throws Throwable {
-        var template = createdTemplate(31);
-        when(awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(any(), any(), any(), any(), any())).thenReturn(template);
+    private static AnsibleJobDTO job() {
+        var job = mock(AnsibleJobDTO.class);
+        when(job.id()).thenReturn(UUID.randomUUID());
+        return job;
     }
 
     @Test
-    void renameOnlyDoesNotTouchAwx() {
-        var update = profiler("new", action("repo", "main", "play.yml", null));
+    void runProfilerActionSubmitsJobWithProfilerCorrelationAndRawUserToken() {
+        var profiler = storedProfiler();
+        var job = job();
+        when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(job);
 
-        service.updateProfiler(stored.getId(), update);
+        profilerService.runProfilerAction(profiler.getId(), jwtAuthenticationToken);
 
-        verify(repository).save(argThat(p -> p.getName().equals("new") && p.getId().equals(stored.getId())));
-        verifyNoInteractions(awxClient);
+        var actionCaptor = ArgumentCaptor.forClass(AnsibleActionDTO.class);
+        var correlationCaptor = ArgumentCaptor.forClass(JobCorrelation.class);
+        verify(ansibleJobSubmitter).submit(eq(USER_TOKEN), actionCaptor.capture(), isNull(), isNull(),
+                eq(Map.of()), eq(Map.of()), correlationCaptor.capture());
+        assertThat(actionCaptor.getValue()).isEqualTo(action().toDto());
+        assertThat(actionCaptor.getValue().connectionTypes()).containsExactly("ssh");
+        assertThat(actionCaptor.getValue().timeoutMinutes()).isEqualTo(15);
+        assertThat(correlationCaptor.getValue()).isEqualTo(new JobCorrelation("PROFILER_RUN", profiler.getId().toString()));
     }
 
     @Test
-    void renameWithNullVersusEmptyParametersDoesNotTouchAwx() {
-        var update = profiler("new", action("repo", "main", "play.yml", Collections.emptyList()));
+    void runProfilerActionOfUnknownProfilerSubmitsNothing() {
+        var id = UUID.randomUUID();
+        when(profilerJpaRepository.findById(id)).thenReturn(Optional.empty());
 
-        service.updateProfiler(stored.getId(), update);
+        profilerService.runProfilerAction(id, jwtAuthenticationToken);
 
-        verify(repository).save(any(Profiler.class));
-        verifyNoInteractions(awxClient);
+        verifyNoInteractions(ansibleJobSubmitter);
+    }
+
+    @ParameterizedTest(name = "HTTP {0} ({1}) -> {2}")
+    @CsvSource({
+            "400, INVALID_REQUEST, 400",
+            "400, TOKEN_ACCESS_NOT_SUPPORTED, 400",
+            "401, AUTHORIZATION_FAILED, 403",
+            "403, AUTHORIZATION_FAILED, 403",
+            "404, RESOURCE_NOT_FOUND, 404",
+            "429, , 503",
+            "500, INTERNAL_ERROR, 503",
+            "503, DEPENDENCY_UNAVAILABLE, 503"
+    })
+    void rejectedSubmissionIsMappedToHttpStatusWithoutResubmission(int status, AnsibleJobErrorCode errorCode,
+                                                                    int expectedStatus) {
+        var profiler = storedProfiler();
+        when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+                .thenThrow(new AnsibleJobRejectedException(status, errorCode));
+
+        assertThatThrownBy(() -> profilerService.runProfilerAction(profiler.getId(), jwtAuthenticationToken))
+                .isInstanceOf(ProfilerRunRejectedException.class)
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value())
+                        .isEqualTo(expectedStatus))
+                .hasMessageContaining(profiler.getId().toString())
+                .message().doesNotContain(USER_TOKEN);
+
+        verify(ansibleJobSubmitter, times(1)).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
     }
 
     @Test
-    void parameterChangeReplacesSurveyOnly() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        var update = profiler("old", action("repo", "main", "play.yml", List.of(item("a"))));
+    void unknownOutcomeIsTreatedAsAcceptedAndNeverResubmitted() {
+        var profiler = storedProfiler();
+        when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+                .thenThrow(new AnsibleJobRejectedException(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, true));
 
-        service.updateProfiler(stored.getId(), update);
+        assertThatCode(() -> profilerService.runProfilerAction(profiler.getId(), jwtAuthenticationToken))
+                .doesNotThrowAnyException();
 
-        verify(awxClient).deleteSurvey(OLD_TEMPLATE_ID);
-        verify(awxClient).createSurvey(eq(OLD_TEMPLATE_ID), any());
-        verify(awxClient).enableSurvey(OLD_TEMPLATE_ID);
-        verify(awxClient, never()).deleteJobTemplate(anyString(), anyString(), anyString());
-        verify(awxClient, never()).deleteProject(anyString(), anyString());
-        verify(awxClient, never()).createJobTemplateAndAddExecuteRoleToDefaultTeam(any(), any(), any(), any(), any());
-        verify(awxClient, never()).createJobTemplateAddExecuteRoleToDefaultTeamAddScmCredential(any(), any(), any(), any(), any(), any(), any());
-        verify(repository).save(any(Profiler.class));
+        verify(ansibleJobSubmitter, times(1)).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
     }
 
     @Test
-    void parameterChangeTargetsFirstProjectEvenWhenLaterProjectHasExactUrl() throws Throwable {
-        ((AwxAction) stored.getAction()).setAwxRepo("https://host/x");
-        stubProjects("https://host/x", "main", List.of(
-                project(OLD_PROJECT_ID, "https://host/x.git"),
-                project(51, "https://host/x")));
-        stubTemplate(OLD_PROJECT_ID, "play.yml", OLD_TEMPLATE_ID);
-        stubTemplate(51, "play.yml", 61);
-        var update = profiler("old", action("https://host/x", "main", "play.yml", List.of(item("a"))));
+    void runAllProfilerActionRunsEveryProfilerAndReportsFirstRejection() {
+        var first = storedProfiler();
+        var second = storedProfiler();
+        when(profilerJpaRepository.findAll()).thenReturn(List.of(first, second));
+        var job = job();
+        when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+                .thenThrow(new AnsibleJobRejectedException(403, AnsibleJobErrorCode.AUTHORIZATION_FAILED))
+                .thenReturn(job);
 
-        service.updateProfiler(stored.getId(), update);
+        assertThatThrownBy(() -> profilerService.runAllProfilerAction(jwtAuthenticationToken))
+                .isInstanceOf(ProfilerRunRejectedException.class)
+                .hasMessageContaining(first.getId().toString());
 
-        verify(awxClient).deleteSurvey(OLD_TEMPLATE_ID);
-        verify(awxClient).createSurvey(eq(OLD_TEMPLATE_ID), any());
-        verify(awxClient).enableSurvey(OLD_TEMPLATE_ID);
-        verify(awxClient, never()).deleteSurvey(61);
-        verify(awxClient, never()).createSurvey(eq(61), any());
-        verify(awxClient, never()).enableSurvey(61);
-        verify(repository).save(update);
+        verify(ansibleJobSubmitter, times(2)).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
     }
 
     @Test
-    void changeOfSurveyItemFieldOutsideEqualsReplacesSurvey() throws Throwable {
-        ((AwxAction) stored.getAction()).setParameter(List.of(item("a")));
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        var changedItem = item("a");
-        changedItem.setRequired(true);
-        var update = profiler("old", action("repo", "main", "play.yml", List.of(changedItem)));
+    void createProfilerPersistsValidProfilerOnly() {
+        var profiler = new Profiler();
+        profiler.setName("facts");
+        profiler.setAction(action());
+        when(profilerJpaRepository.save(profiler)).thenReturn(profiler);
 
-        service.updateProfiler(stored.getId(), update);
+        assertThat(profilerService.createProfiler(profiler)).isSameAs(profiler);
 
-        verify(awxClient).deleteSurvey(OLD_TEMPLATE_ID);
-        verify(awxClient).createSurvey(eq(OLD_TEMPLATE_ID), any());
+        verify(profilerJpaRepository).save(profiler);
+        verifyNoInteractions(ansibleJobSubmitter);
     }
 
     @Test
-    void renameWithUnchangedParametersDoesNotTouchAwx() {
-        ((AwxAction) stored.getAction()).setParameter(List.of(item("a")));
-        var update = profiler("new", action("repo", "main", "play.yml", List.of(item("a"))));
+    void createProfilerRejectsInvalidAction() {
+        var profiler = new Profiler();
+        profiler.setName("facts");
+        var action = action();
+        action.setPlaybook("../profile.yml");
+        profiler.setAction(action);
 
-        service.updateProfiler(stored.getId(), update);
+        assertThatThrownBy(() -> profilerService.createProfiler(profiler))
+                .isInstanceOf(InvalidActionDefinitionException.class)
+                .hasMessageContaining("playbook");
 
-        verifyNoInteractions(awxClient);
+        verify(profilerJpaRepository, never()).save(any());
     }
 
     @Test
-    void clearingParametersDeletesSurveyWithoutCreating() throws Throwable {
-        ((AwxAction) stored.getAction()).setParameter(List.of(item("a")));
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        var update = profiler("old", action("repo", "main", "play.yml", Collections.emptyList()));
+    void createProfilerRejectsTimeoutOutOfRange() {
+        var profiler = new Profiler();
+        var action = action();
+        action.setTimeoutMinutes(241);
+        profiler.setAction(action);
 
-        service.updateProfiler(stored.getId(), update);
-
-        verify(awxClient).deleteSurvey(OLD_TEMPLATE_ID);
-        verify(awxClient, never()).createSurvey(anyInt(), any());
-        verify(awxClient, never()).enableSurvey(anyInt());
-        verify(repository).save(any(Profiler.class));
+        assertThatThrownBy(() -> profilerService.createProfiler(profiler))
+                .isInstanceOf(InvalidActionDefinitionException.class)
+                .hasMessageContaining("timeoutMinutes");
     }
 
     @Test
-    void parameterChangeWithMissingTemplateFailsWithoutSaving() {
-        stubAbsent("repo", "main");
-        var update = profiler("old", action("repo", "main", "play.yml", List.of(item("a"))));
+    void deleteProfilerDeletesFromDatabaseOnly() {
+        var profiler = storedProfiler();
 
-        assertThrows(ProfilerRuntimeException.class, () -> service.updateProfiler(stored.getId(), update));
+        profilerService.deleteProfiler(profiler.getId());
 
-        verify(repository, never()).save(any(Profiler.class));
+        verify(profilerJpaRepository).deleteById(profiler.getId());
+        verifyNoInteractions(ansibleJobSubmitter);
     }
 
     @Test
-    void sourceChangeCreatesNewAndSavesBeforeDeletingOld() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubAbsent("newRepo", "dev");
-        stubCreation();
-        var update = profiler("old", action("newRepo", "dev", "new.yml", null));
+    void updateProfilerSavesWithPathIdAfterValidation() {
+        var stored = storedProfiler();
+        var update = new Profiler();
+        update.setName("renamed");
+        update.setAction(action());
+        when(profilerJpaRepository.save(update)).thenReturn(update);
 
-        var result = service.updateProfiler(stored.getId(), update);
+        var result = profilerService.updateProfiler(stored.getId(), update);
 
-        assertEquals(stored.getId(), result.getId());
-        InOrder inOrder = inOrder(awxClient, repository);
-        inOrder.verify(awxClient).createJobTemplateAndAddExecuteRoleToDefaultTeam(eq("newRepo"), eq("dev"), eq("new.yml"), anyList(), any());
-        inOrder.verify(repository).save(argThat(p -> p.getId().equals(stored.getId())));
-        inOrder.verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-        inOrder.verify(awxClient).deleteProject(OLD_PROJECT_ID);
+        assertThat(result.getId()).isEqualTo(stored.getId());
+        verify(profilerJpaRepository).save(update);
+        verifyNoInteractions(ansibleJobSubmitter);
     }
 
     @Test
-    void sourceChangeWithEmptyParametersCreatesNoSurvey() throws Throwable {
-        stubAbsent("repo", "main");
-        stubAbsent("newRepo", "dev");
-        stubCreation();
+    void updateUnknownProfilerThrowsNotFound() {
+        var id = UUID.randomUUID();
+        when(profilerJpaRepository.findById(id)).thenReturn(Optional.empty());
+        var update = new Profiler();
+        update.setAction(action());
 
-        service.updateProfiler(stored.getId(), profiler("old", action("newRepo", "dev", "new.yml", Collections.emptyList())));
+        assertThatThrownBy(() -> profilerService.updateProfiler(id, update))
+                .isInstanceOf(ProfilerNotFoundException.class);
 
-        verify(awxClient, never()).createSurvey(anyInt(), any());
-        verify(awxClient, never()).enableSurvey(anyInt());
+        verify(profilerJpaRepository, never()).save(any());
     }
 
     @Test
-    void urlChangeResolvingToOldResourcesRemovesNothing() throws Throwable {
-        ((AwxAction) stored.getAction()).setAwxRepo("https://host/x.git");
-        stubExisting("https://host/x.git", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        // AWX matches the URL as a case-insensitive substring, so the shorter URL finds the old project
-        stubProjects("https://host/x", "main", List.of(project(OLD_PROJECT_ID, "https://host/x.git")));
-        stubCreation();
+    void updateProfilerRejectsMissingAction() {
+        var stored = storedProfiler();
+        var update = new Profiler();
 
-        service.updateProfiler(stored.getId(), profiler("old", action("https://host/x", "main", "play.yml", null)));
+        assertThatThrownBy(() -> profilerService.updateProfiler(stored.getId(), update))
+                .isInstanceOf(ProfilerBadRequestException.class);
 
-        verifyNothingRemoved();
-        verify(repository).save(argThat(p -> ((AwxAction) p.getAction()).getAwxRepo().equals("https://host/x")));
+        verify(profilerJpaRepository, never()).save(any());
     }
 
     @Test
-    void caseOnlyUrlChangeRemovesNothing() throws Throwable {
-        ((AwxAction) stored.getAction()).setAwxRepo("https://host/X");
-        stubExisting("https://host/X", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubProjects("https://host/x", "main", List.of(project(OLD_PROJECT_ID, "https://host/X")));
-        stubCreation();
-
-        service.updateProfiler(stored.getId(), profiler("old", action("https://host/x", "main", "play.yml", null)));
-
-        verifyNothingRemoved();
-        verify(repository).save(any(Profiler.class));
-    }
-
-    @Test
-    void urlChangeToLongerUrlRemovesOnlyOldResources() throws Throwable {
-        ((AwxAction) stored.getAction()).setAwxRepo("https://host/x");
-        var newProject = project(51, "https://host/x.git");
-        var oldProject = project(OLD_PROJECT_ID, "https://host/x");
-        // The old URL is a substring of the new one, so looking it up finds both projects, new one first
-        stubProjects("https://host/x", "main", List.of(newProject, oldProject));
-        stubProjects("https://host/x.git", "main", List.of(), List.of(newProject));
-        stubTemplate(51, "play.yml", 61);
-        stubTemplate(OLD_PROJECT_ID, "play.yml", OLD_TEMPLATE_ID);
-        stubCreation();
-
-        service.updateProfiler(stored.getId(), profiler("old", action("https://host/x.git", "main", "play.yml", null)));
-
-        verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(awxClient).deleteProject(OLD_PROJECT_ID);
-        verify(awxClient, never()).deleteJobTemplate(61);
-        verify(awxClient, never()).deleteProject(51);
-    }
-
-    @Test
-    void playbookChangeRemovesOldTemplateButKeepsProject() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubCreation();
-
-        service.updateProfiler(stored.getId(), profiler("old", action("repo", "main", "new.yml", null)));
-
-        verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(awxClient, never()).deleteProject(anyInt());
-    }
-
-    @Test
-    void removedProjectAlsoRemovesItsUnusedCredential() throws Throwable {
-        var oldProject = project(OLD_PROJECT_ID, "repo");
-        when(oldProject.getCredential()).thenReturn(71);
-        stubProjects("repo", "main", List.of(oldProject));
-        stubTemplate(OLD_PROJECT_ID, "play.yml", OLD_TEMPLATE_ID);
-        when(awxClient.getProjectFromCredential(71)).thenReturn(results(Collections.emptyList()));
-
-        service.deleteProfiler(stored.getId());
-
-        verify(awxClient).deleteProject(OLD_PROJECT_ID);
-        verify(awxClient).deleteCredential(71);
-    }
-
-    @Test
-    void projectWithOtherJobTemplatesIsKept() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        var otherTemplate = mock(JobTemplate.class);
-        when(awxClient.getJobTemplateFromProjectId(OLD_PROJECT_ID)).thenReturn(results(List.of(otherTemplate)));
-
-        service.deleteProfiler(stored.getId());
-
-        verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(awxClient, never()).deleteProject(anyInt());
-    }
-
-    @Test
-    void failedSaveRemovesNewResourcesAndKeepsOld() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubProjects("newRepo", "dev", List.of(), List.of(project(51, "newRepo")));
-        stubTemplate(51, "new.yml", 61);
-        stubCreation();
-        when(repository.save(any(Profiler.class))).thenThrow(new RuntimeException("database"));
-
-        assertThrows(ProfilerRuntimeException.class,
-                () -> service.updateProfiler(stored.getId(), profiler("old", action("newRepo", "dev", "new.yml", null))));
-
-        verify(awxClient).deleteJobTemplate(61);
-        verify(awxClient).deleteProject(51);
-        verify(awxClient, never()).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(awxClient, never()).deleteProject(OLD_PROJECT_ID);
-    }
-
-    @Test
-    void sourceChangeWithCredentialsUsesScmCredentialVariant() throws Throwable {
-        stubAbsent("repo", "main");
-        stubAbsent("newRepo", "dev");
-        var template = createdTemplate(31);
-        when(awxClient.createJobTemplateAddExecuteRoleToDefaultTeamAddScmCredential(
-                eq("newRepo"), eq("dev"), eq("new.yml"), eq("user"), eq("pw"), anyList(), any()))
-                .thenReturn(template);
-        var newAction = action("newRepo", "dev", "new.yml", null);
-        newAction.setUsername("user");
-        newAction.setPassword("pw");
-
-        service.updateProfiler(stored.getId(), profiler("old", newAction));
-
-        verify(awxClient).createJobTemplateAddExecuteRoleToDefaultTeamAddScmCredential(
-                eq("newRepo"), eq("dev"), eq("new.yml"), eq("user"), eq("pw"), anyList(), any());
-        verify(awxClient, never()).createJobTemplateAndAddExecuteRoleToDefaultTeam(any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void failedCreationKeepsOldAndRemovesOnlyNewResources() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubProjects("newRepo", "dev", List.of(), List.of(project(51, "newRepo")));
-        stubTemplate(51, "new.yml", 61);
-        when(awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(any(), any(), any(), any(), any()))
-                .thenThrow(new AwxProjectUpdateFailedException("failed", null));
-        var update = profiler("old", action("newRepo", "dev", "new.yml", null));
-
-        assertThrows(ProfilerRuntimeException.class, () -> service.updateProfiler(stored.getId(), update));
-
-        verify(repository, never()).save(any(Profiler.class));
-        verify(awxClient, never()).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(awxClient, never()).deleteProject(OLD_PROJECT_ID);
-        verify(awxClient).deleteJobTemplate(61);
-        verify(awxClient).deleteProject(51);
-    }
-
-    @Test
-    void failedCreationKeepsResourcesThatAlreadyExisted() throws Throwable {
-        stubProjects("newRepo", "dev", List.of(project(41, "newRepo")));
-        var template = createdTemplate(61);
-        when(awxClient.getJobTemplateFromProjectIdAndPlaybook(41, "new.yml"))
-                .thenReturn(results(Collections.emptyList()), results(List.of(template)));
-        when(awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(any(), any(), any(), any(), any()))
-                .thenThrow(new AwxProjectUpdateFailedException("failed", null));
-        var update = profiler("old", action("newRepo", "dev", "new.yml", null));
-
-        assertThrows(ProfilerRuntimeException.class, () -> service.updateProfiler(stored.getId(), update));
-
-        verify(awxClient).deleteJobTemplate(61);
-        verify(awxClient, never()).deleteProject(anyInt());
-    }
-
-    @Test
-    void failedCreationKeepsProjectFoundBySubstring() throws Throwable {
-        stubProjects("https://host/x", "main", List.of(project(41, "https://host/x.git")));
-        stubTemplate(41, "play.yml", 61);
-        when(awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(any(), any(), any(), any(), any()))
-                .thenThrow(new AwxProjectUpdateFailedException("failed", null));
-        var update = profiler("old", action("https://host/x", "main", "play.yml", null));
-
-        assertThrows(ProfilerRuntimeException.class, () -> service.updateProfiler(stored.getId(), update));
-
-        verifyNothingRemoved();
-    }
-
-    @Test
-    void failingRollbackStillEndsInProfilerRuntimeException() throws Throwable {
-        stubProjects("newRepo", "dev", List.of(), List.of(project(51, "newRepo")));
-        stubTemplate(51, "new.yml", 61);
-        when(awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(any(), any(), any(), any(), any()))
-                .thenThrow(new AwxProjectUpdateFailedException("failed", null));
-        doThrow(new RuntimeException("template")).when(awxClient).deleteJobTemplate(61);
-        var update = profiler("old", action("newRepo", "dev", "new.yml", null));
-
-        assertThrows(ProfilerRuntimeException.class, () -> service.updateProfiler(stored.getId(), update));
-
-        verify(repository, never()).save(any(Profiler.class));
-    }
-
-    @Test
-    void failingRollbackLookupStillEndsInProfilerRuntimeException() throws Throwable {
-        when(awxClient.getProjectFromRepoAndBranch("newRepo", "dev"))
-                .thenReturn(results(Collections.emptyList()))
-                .thenThrow(new RuntimeException("lookup"));
-        when(awxClient.createJobTemplateAndAddExecuteRoleToDefaultTeam(any(), any(), any(), any(), any()))
-                .thenThrow(new AwxProjectUpdateFailedException("failed", null));
-        var update = profiler("old", action("newRepo", "dev", "new.yml", null));
-
-        assertThrows(ProfilerRuntimeException.class, () -> service.updateProfiler(stored.getId(), update));
-    }
-
-    @Test
-    void sourceChangeStillSavesWhenRemovingOldResourcesFails() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubAbsent("newRepo", "dev");
-        stubCreation();
-        doThrow(new RuntimeException("template")).when(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-
-        service.updateProfiler(stored.getId(), profiler("old", action("newRepo", "dev", "new.yml", null)));
-
-        verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(repository).save(argThat(p -> p.getId().equals(stored.getId())));
-    }
-
-    @Test
-    void deleteStillPropagatesAwxFailure() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        doThrow(new RuntimeException("project")).when(awxClient).deleteProject(OLD_PROJECT_ID);
-
-        assertThrows(RuntimeException.class, () -> service.deleteProfiler(stored.getId()));
-
-        verify(repository, never()).deleteById(any());
-    }
-
-    @Test
-    void sourceChangeStillReturnsSavedProfilerWhenSharedResourceLookupFails() throws Throwable {
-        stubAbsent("newRepo", "dev");
-        stubCreation();
-        when(repository.findAll()).thenThrow(new RuntimeException("database lookup"));
-        var update = profiler("old", action("newRepo", "dev", "new.yml", null));
-
-        var result = assertDoesNotThrow(() -> service.updateProfiler(stored.getId(), update));
-
-        assertSame(update, result);
-        verify(repository).save(update);
-        verifyNothingRemoved();
-    }
-
-    @Test
-    void sourceChangeKeepsResourcesSharedWithOtherProfiler() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubAbsent("newRepo", "dev");
-        stubCreation();
-        var other = profiler("other", action("repo", "main", "play.yml", null));
-        when(repository.findAll()).thenReturn(List.of(stored, other));
-
-        service.updateProfiler(stored.getId(), profiler("old", action("newRepo", "dev", "new.yml", null)));
-
-        verifyNothingRemoved();
-        verify(repository).save(any(Profiler.class));
-    }
-
-    @Test
-    void sourceChangeKeepsProjectSharedWithOtherPlaybook() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubAbsent("newRepo", "dev");
-        stubCreation();
-        var other = profiler("other", action("repo", "main", "other.yml", null));
-        when(repository.findAll()).thenReturn(List.of(stored, other));
-
-        service.updateProfiler(stored.getId(), profiler("old", action("newRepo", "dev", "new.yml", null)));
-
-        verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(awxClient, never()).deleteProject(anyInt());
-    }
-
-    @Test
-    void deleteKeepsResourcesSharedWithOtherProfiler() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        var other = profiler("other", action("repo", "main", "play.yml", null));
-        when(repository.findAll()).thenReturn(List.of(stored, other));
-
-        service.deleteProfiler(stored.getId());
-
-        verifyNothingRemoved();
-        verify(repository).deleteById(stored.getId());
-    }
-
-    @Test
-    void deleteKeepsResourcesOtherProfilerResolvesToBySubstring() throws Throwable {
-        ((AwxAction) stored.getAction()).setAwxRepo("https://host/x.git");
-        stubExisting("https://host/x.git", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubProjects("https://host/x", "main", List.of(project(OLD_PROJECT_ID, "https://host/x.git")));
-        var other = profiler("other", action("https://host/x", "main", "play.yml", null));
-        when(repository.findAll()).thenReturn(List.of(stored, other));
-
-        service.deleteProfiler(stored.getId());
-
-        verifyNothingRemoved();
-        verify(repository).deleteById(stored.getId());
-    }
-
-    @Test
-    void deleteRemovesUnsharedResources() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-
-        service.deleteProfiler(stored.getId());
-
-        verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(awxClient).deleteProject(OLD_PROJECT_ID);
-        verify(repository).deleteById(stored.getId());
-    }
-
-    @Test
-    void storedProfilerWithoutActionDoesNotBreakDelete() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        when(repository.findAll()).thenReturn(List.of(stored, profiler("broken", null)));
-
-        service.deleteProfiler(stored.getId());
-
-        verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-        verify(repository).deleteById(stored.getId());
-    }
-
-    @Test
-    void storedProfilerWithoutActionCanBeDeleted() {
-        var broken = profiler("broken", null);
-        when(repository.findById(broken.getId())).thenReturn(java.util.Optional.of(broken));
-
-        service.deleteProfiler(broken.getId());
-
-        verifyNoInteractions(awxClient);
-        verify(repository).deleteById(broken.getId());
-    }
-
-    @Test
-    void storedProfilerWithoutActionDoesNotBreakUpdateOfOtherProfiler() throws Throwable {
-        stubExisting("repo", "main", "play.yml", OLD_PROJECT_ID, OLD_TEMPLATE_ID);
-        stubAbsent("newRepo", "dev");
-        stubCreation();
-        when(repository.findAll()).thenReturn(List.of(stored, profiler("broken", null)));
-
-        service.updateProfiler(stored.getId(), profiler("old", action("newRepo", "dev", "new.yml", null)));
-
-        verify(awxClient).deleteJobTemplate(OLD_TEMPLATE_ID);
-    }
-
-    @Test
-    void storedProfilerWithoutActionCanBeUpdated() throws Throwable {
-        var broken = profiler("broken", null);
-        when(repository.findById(broken.getId())).thenReturn(java.util.Optional.of(broken));
-        stubAbsent("newRepo", "dev");
-        stubCreation();
-
-        service.updateProfiler(broken.getId(), profiler("fixed", action("newRepo", "dev", "new.yml", null)));
-
-        verify(awxClient).createJobTemplateAndAddExecuteRoleToDefaultTeam(eq("newRepo"), eq("dev"), eq("new.yml"), anyList(), any());
-        verifyNothingRemoved();
-        verify(repository).save(argThat(p -> p.getId().equals(broken.getId())));
-    }
-
-    @Test
-    void updateUnknownIdThrowsNotFound() {
-        var unknown = UUID.randomUUID();
-        when(repository.findById(unknown)).thenReturn(java.util.Optional.empty());
-
-        assertThrows(ProfilerNotFoundException.class,
-                () -> service.updateProfiler(unknown, profiler("x", action("repo", "main", "play.yml", null))));
-
-        verify(repository, never()).save(any(Profiler.class));
-    }
-
-    @Test
-    void updateWithoutActionIsRejected() {
-        assertThrows(ProfilerBadRequestException.class,
-                () -> service.updateProfiler(stored.getId(), profiler("x", null)));
-
-        verifyNoInteractions(awxClient);
-        verify(repository, never()).save(any(Profiler.class));
+    void updateProfilerRejectsInvalidAction() {
+        var stored = storedProfiler();
+        var update = new Profiler();
+        var invalid = action();
+        invalid.setPlaybook("../profile.yml");
+        update.setAction(invalid);
+
+        assertThatThrownBy(() -> profilerService.updateProfiler(stored.getId(), update))
+                .isInstanceOf(InvalidActionDefinitionException.class)
+                .hasMessageContaining("playbook");
+
+        verify(profilerJpaRepository, never()).save(any());
     }
 }

@@ -59,6 +59,11 @@
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-client</artifactId>
         </dependency>
+        <!-- HTTP Client | needed at runtime by HttpComponentsClientHttpRequestFactory !-->
+        <dependency>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+        </dependency>
         <!-- Keycloak !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>

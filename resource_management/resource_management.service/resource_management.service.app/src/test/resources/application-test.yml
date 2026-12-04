@@ -61,13 +61,6 @@ keycloak:
   tenants:
     config-path: keycloak/
 
-awx:
-  username: admin
-  password: password
-  scheme: http
-  host: localhost
-  port: 80
-
 ### Consul
 consul:
   scheme: http

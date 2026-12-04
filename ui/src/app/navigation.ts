@@ -192,6 +192,13 @@ export const defaultNavigation: NavItem[] = [
                 visible: isAdmin,
             },
             {
+                id: 'main-menu-button-admin-ansible-service',
+                titleKey: 'drawer.section.admin.ansible-service.title',
+                icon: 'mdi-ansible',
+                to: 'ansible-service',
+                visible: isAdmin,
+            },
+            {
                 id: 'main-menu-button-admin-users',
                 // Original used the literal string 'User Management' (no i18n key); kept as-is.
                 titleKey: 'User Management',

@@ -22,6 +22,7 @@ export default <Theme>{
                 informationService: '9003',
                 resourceManagement: '9010',
                 serviceManagement: '9020',
+                ansibleService: '9030',
                 vault: '8200'
             },
             basePaths: {
@@ -30,15 +31,8 @@ export default <Theme>{
                 notificationService: '/notification-service',
                 informationService: '/information-service',
                 resourceManagement: '/resource-management',
-                serviceManagement: '/service-management'
-            }
-        };
-        app.config.globalProperties.$awx = {
-            version: {
-                full: '22.7.0'
-            },
-            ports: {
-                web: '8013'
+                serviceManagement: '/service-management',
+                ansibleService: '/ansible-service'
             }
         };
         app.config.globalProperties.$consul = {

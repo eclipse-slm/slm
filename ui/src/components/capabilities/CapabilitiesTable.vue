@@ -100,8 +100,8 @@
                   :key="actionType"
                 >
                   <td>{{ actionType }}</td>
-                  <td>{{ action.awxRepo }}</td>
-                  <td>{{ action.awxBranch }}</td>
+                  <td>{{ action.repo }}</td>
+                  <td>{{ action.ref }}</td>
                   <td>{{ action.playbook }}</td>
                 </tr>
               </tbody>
@@ -115,7 +115,7 @@
       :show="capabilityToDelete !== null"
       attention
       title="Delete capability"
-      :text="`Delete capability '${capabilityToDelete?.name}'? Its AWX job templates and projects are removed too.`"
+      :text="`Delete capability '${capabilityToDelete?.name}'?`"
       confirm-button-label="Delete"
       cancel-button-label="Cancel"
       :confirm-loading="deleting"

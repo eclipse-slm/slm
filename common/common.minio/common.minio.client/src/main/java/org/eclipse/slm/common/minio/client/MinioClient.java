@@ -30,18 +30,38 @@ public class MinioClient {
     private final String accessKey;
     private final String secretKey;
 
-    private io.minio.MinioClient minioClient;
+    /** Endpoint of pre-signed URLs, reachable by clients outside of the platform network; empty: {@link #minioUrl}. */
+    private final String publicUrl;
 
+    private io.minio.MinioClient minioClient;
+    private io.minio.MinioClient presignClient;
+
+    @org.springframework.beans.factory.annotation.Autowired
     public MinioClient(
             @Value("${minio.scheme}") String scheme,
             @Value("${minio.host}") String host,
             @Value("${minio.port}") int port,
             @Value("${minio.access-key}") String accessKey,
-            @Value("${minio.secret-key}") String secretKey
+            @Value("${minio.secret-key}") String secretKey,
+            @Value("${minio.public-scheme:}") String publicScheme,
+            @Value("${minio.public-host:}") String publicHost,
+            @Value("${minio.public-port:0}") int publicPort
     ) {
         this.accessKey = accessKey;
         this.secretKey = secretKey;
         this.minioUrl = scheme + "://" + host + ":" + port;
+        this.publicUrl = publicHost == null || publicHost.isBlank() ? ""
+                : (publicScheme == null || publicScheme.isBlank() ? scheme : publicScheme) + "://" + publicHost + ":"
+                + (publicPort > 0 ? publicPort : port);
+    }
+
+    public MinioClient(String scheme, String host, int port, String accessKey, String secretKey) {
+        this(scheme, host, port, accessKey, secretKey, "", "", 0);
+    }
+
+    /** The endpoint used for pre-signed URLs (the signature includes the host, so the URL cannot be rewritten). */
+    String presignEndpoint() {
+        return this.publicUrl.isEmpty() ? this.minioUrl : this.publicUrl;
     }
 
     @PostConstruct
@@ -49,6 +69,12 @@ public class MinioClient {
         this.minioClient = io.minio.MinioClient.builder()
                 .endpoint(this.minioUrl)
                 .credentials(this.accessKey, this.secretKey)
+                .build();
+        // the region is given, so creating a URL needs no request to the endpoint (which may not be reachable)
+        this.presignClient = io.minio.MinioClient.builder()
+                .endpoint(presignEndpoint())
+                .credentials(this.accessKey, this.secretKey)
+                .region("us-east-1")
                 .build();
     }
 
@@ -178,6 +204,26 @@ public class MinioClient {
 
     public InputStream getObject(String bucketName, String objectName) throws Exception {
         return getObject(BucketName.withName(bucketName), ObjectName.withName(objectName));
+    }
+
+    /**
+     * Pre-signed URL that allows a plain HTTP GET of the object without credentials until it expires.
+     *
+     * @throws IllegalStateException if the URL cannot be created (the message never contains the URL or credentials)
+     */
+    public String getPresignedGetUrl(String bucketName, String objectName, java.time.Duration validity) {
+        try {
+            return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+                    .method(io.minio.http.Method.GET)
+                    .bucket(bucketName)
+                    .object(objectName)
+                    .expiry((int) validity.toSeconds())
+                    .build());
+        } catch (Exception e) {
+            LOG.error("Pre-signed URL for object '" + objectName + "' of bucket '" + bucketName + "' could not be created: "
+                    + e.getClass().getSimpleName());
+            throw new IllegalStateException("Pre-signed URL for object '" + objectName + "' could not be created");
+        }
     }
 
     public List<Item> getObjectsOfPath(String bucketName, String objectsPath) {

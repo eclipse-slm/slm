@@ -1,0 +1,8 @@
+---
+- name: sleep
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: sleep long
+      ansible.builtin.command: sleep 300

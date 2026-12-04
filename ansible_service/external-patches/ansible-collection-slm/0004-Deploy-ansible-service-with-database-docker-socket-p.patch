@@ -1,0 +1,330 @@
+From 1e46e5e40165eb3232b4e6287f028ec31a055299 Mon Sep 17 00:00:00 2001
+From: Matthias <matthias@online-schneider.net>
+Date: Mon, 30 Nov 2026 12:19:50 +0000
+Subject: [PATCH 4/4] Deploy ansible-service with database, docker-socket-proxy
+ and job network; pass ANSIBLE_EE_VERSION to resource-management-init;
+ RabbitMQ exchange ansible
+
+---
+ extensions/molecule/default/verify.yml     |   4 +
+ playbooks/uninstall.yml                    |   6 ++
+ roles/slm/tasks/deploy_ansible_service.yml |  58 ++++++++++++
+ roles/slm/tasks/download_images.yml        |   3 +-
+ roles/slm/tasks/main.yml                   |  18 +++-
+ roles/slm/templates/ansible-service.yml    | 105 +++++++++++++++++++++
+ roles/slm/templates/slm.yml                |   1 +
+ roles/slm/vars/download_images.yml         |   1 +
+ 8 files changed, 193 insertions(+), 3 deletions(-)
+ create mode 100644 roles/slm/tasks/deploy_ansible_service.yml
+ create mode 100644 roles/slm/templates/ansible-service.yml
+
+diff --git a/extensions/molecule/default/verify.yml b/extensions/molecule/default/verify.yml
+index f2de6cf..e9d9b74 100644
+--- a/extensions/molecule/default/verify.yml
++++ b/extensions/molecule/default/verify.yml
+@@ -21,6 +21,9 @@
+       - service-management
+       - platform-management
+       - resource-management
++      - ansible-service
++      - ansible-service-database
++      - docker-socket-proxy
+       - notification-service
+       - catalog
+       - ui
+@@ -34,6 +37,7 @@
+       - 9001
+       - 9010
+       - 9020
++      - 9030
+       - 9080
+       - 9090
+   tasks:
+diff --git a/playbooks/uninstall.yml b/playbooks/uninstall.yml
+index 19a270b..9e11c73 100644
+--- a/playbooks/uninstall.yml
++++ b/playbooks/uninstall.yml
+@@ -67,6 +67,12 @@
+         name: "{{ compose_project_name }}_default"
+         state: absent
+ 
++    - name: Remove network of the ansible-service job containers
++      community.docker.docker_network:
++        name: "{{ ENV.ANSIBLE_SERVICE.DOCKER.JOB_NETWORK }}"
++        state: absent
++        force: true
++
+     - name: Remove all unused Docker objects (system prune)
+       community.docker.docker_prune:
+         containers: true
+diff --git a/roles/slm/tasks/deploy_ansible_service.yml b/roles/slm/tasks/deploy_ansible_service.yml
+new file mode 100644
+index 0000000..eda0a23
+--- /dev/null
++++ b/roles/slm/tasks/deploy_ansible_service.yml
+@@ -0,0 +1,58 @@
++---
++### Inputs
++- name: "SLM | Ansible Service | Assert inputs of 'deploy_ansible_service.yml'"
++  ansible.builtin.assert:
++    that:
++      - (_consul_token is defined) and (_consul_token|length > 0)
++      - (keycloak.url.external is defined) and (keycloak.url.external|length > 0)
++
++- name: "SLM | Ansible Service | Create docker network for the job containers"
++  community.docker.docker_network:
++    name: "{{ ENV.ANSIBLE_SERVICE.DOCKER.JOB_NETWORK }}"
++    state: present
++
++# The ansible-service compares the 'iss' claim of the tokens with its allowed issuers. Keycloak omits the default
++# HTTPS port in the issuer.
++- name: "SLM | Ansible Service | Determine Keycloak base URL"
++  ansible.builtin.set_fact:
++    _ansible_service_keycloak_url: "{{ keycloak.url.external_without_port if ((ENV.KEYCLOAK.PORT.EXTERNAL | string) == '443') else keycloak.url.external }}"
++
++- name: "SLM | Ansible Service | Store configuration in Consul"
++  ansible.builtin.include_role:
++    name: eclipse-slm.consul_client
++    tasks_from: create_or_add_config
++  vars:
++    _app_name: "ansible-service"
++    _config:
++      ansible-service:
++        docker:
++          host: "tcp://{{ ENV.ANSIBLE_SERVICE.DOCKER.SOCKET_PROXY_HOST }}:{{ ENV.ANSIBLE_SERVICE.DOCKER.SOCKET_PROXY_PORT }}"
++          job-network: "{{ ENV.ANSIBLE_SERVICE.DOCKER.JOB_NETWORK }}"
++        security:
++          allowed-issuers: "{{ [_ansible_service_keycloak_url + '/realms/' + ENV.KEYCLOAK.REALM] + (ENV.ANSIBLE_SERVICE.ADDITIONAL_ISSUERS | default([])) }}"
++          allowed-client-ids:
++            - resource_management
++            - service_management
++          audience: ansible-service
++          secret-output-prefixes: "{{ ENV.ANSIBLE_SERVICE.SECRET_OUTPUT_PREFIXES | default(['resources']) }}"
++        platform:
++          hostname: "{{ ENV.SLM_HOSTNAME }}"
++          keycloak-url: "{{ _ansible_service_keycloak_url }}"
++          resource-management-url: "{{ resource_management.url.proxy }}"
++          service-management-url: "{{ service_management.url.proxy }}"
++
++- name: "SLM | Ansible Service | Set compose definition"
++  ansible.builtin.set_fact:
++    ansible_service_compose: "{{ lookup('template', 'ansible-service.yml') }}"
++
++- name: "SLM | Ansible Service | Start containers"
++  community.docker.docker_compose_v2:
++    project_name: "{{ ENV.COMPOSE_PROJECT_NAME }}"
++    definition: "{{ ansible_service_compose | from_yaml }}"
++    state: present
++
++- name: "SLM | Ansible Service | Store resulting compose file"
++  ansible.builtin.template:
++    src: "ansible-service.yml"
++    dest: "{{ _store_compose_dir | regex_replace('/+$', '') }}/slm.ansible-service.yml"
++  when: (_store_compose_dir is defined) and (_store_compose_dir|length > 0)
+diff --git a/roles/slm/tasks/download_images.yml b/roles/slm/tasks/download_images.yml
+index da9f250..28b9c29 100644
+--- a/roles/slm/tasks/download_images.yml
++++ b/roles/slm/tasks/download_images.yml
+@@ -11,12 +11,13 @@
+ 
+ - name: SLM | Generate SLM compose file
+   ansible.builtin.set_fact:
+-    slm_download_compose: "{{ _slm_platform_management_compose | combine(_slm_compose, _slm_catalog_compose, recursive=true) }}"
++    slm_download_compose: "{{ _slm_platform_management_compose | combine(_slm_compose, _slm_catalog_compose, _slm_ansible_service_compose, recursive=true) }}"
+   vars:
+     _slm_template_vars:
+       app_configs: "{{ slm_download_placeholder_app_configs | combine(app_configs | default({}), recursive=true) }}"
+     _slm_platform_management_compose: "{{ lookup('template', 'slm-platform-management.yml', template_vars=_slm_template_vars) | from_yaml }}"
+     _slm_compose: "{{ lookup('template', 'slm.yml', template_vars=_slm_template_vars) | from_yaml }}"
++    _slm_ansible_service_compose: "{{ (lookup('template', 'ansible-service.yml', template_vars=_slm_template_vars) | from_yaml) if (ENV.ANSIBLE_SERVICE.ENABLED | default(true) | bool) else {} }}"
+     _slm_catalog_compose: "{{ (lookup('template', 'catalog.yml', template_vars=_slm_template_vars) | from_yaml) if (ENV.SLM_CATALOG_SERVICE.ENABLED | default(true) | bool) else {} }}"
+ 
+ - name: SLM | Download docker images asynchronously
+diff --git a/roles/slm/tasks/main.yml b/roles/slm/tasks/main.yml
+index be3e723..e10eeee 100644
+--- a/roles/slm/tasks/main.yml
++++ b/roles/slm/tasks/main.yml
+@@ -9,8 +9,8 @@
+     consul_app_token: "{{ item.consul_app_token }}"
+     database_host: "{{ item.database_host }}"
+     database_port: "{{ item.database_port }}"
+-    database_user_username: "{{ item.database_user_username }}"
+-    database_schema: "{{ item.app_name }}"
++    database_user_username: "{{ item.database_user_username | default(item.app_name) }}"
++    database_schema: "{{ item.database_schema | default(item.app_name) }}"
+     security_auth_api_key_enabled: "{{ item.security_auth_api_key_enabled | default(false) }}"
+     security_auth_api_key_value: "{{ item.security_auth_api_key_value | default('') }}"
+   loop:
+@@ -38,6 +38,15 @@
+       port: "{{ ENV.RESOURCE_MANAGEMENT.PORT.INTERNAL | int }}"
+       consul_app_token: "{{ ENV.CONSUL.MASTER_TOKEN }}"
+       security_auth_api_key_enabled: true
++    - app_name: ansible-service
++      database_host: "{{ ENV.ANSIBLE_SERVICE.DATABASE.HOST.INTERNAL }}"
++      database_port: "{{ ENV.ANSIBLE_SERVICE.DATABASE.PORT.INTERNAL }}"
++      database_user_username: ansible_service
++      database_schema: ansible_service
++      scheme: "{{ ENV.ANSIBLE_SERVICE.SCHEME.INTERNAL }}"
++      host: "{{ ENV.ANSIBLE_SERVICE.HOST.INTERNAL }}"
++      port: "{{ ENV.ANSIBLE_SERVICE.PORT.INTERNAL | int }}"
++      consul_app_token: "{{ ENV.CONSUL.MASTER_TOKEN }}"
+     - app_name: notification_service
+       database_host: "{{ ENV.NOTIFICATION_SERVICE.DATABASE.HOST.INTERNAL }}"
+       database_port: "{{ ENV.NOTIFICATION_SERVICE.DATABASE.PORT.INTERNAL }}"
+@@ -68,6 +77,7 @@
+     - "resources"
+     - "services"
+     - "notifications"
++    - "ansible"
+ 
+ - name: "SLM | Create Minio access"
+   ansible.builtin.include_tasks: "create_and_store_minio_config.yml"
+@@ -171,6 +181,10 @@
+         definition: "{{ slm_compose | from_yaml}}"
+         state: present
+ 
++- name: "SLM | Start SLM components | Ansible Service"
++  ansible.builtin.include_tasks: "deploy_ansible_service.yml"
++  when: ENV.ANSIBLE_SERVICE.ENABLED | default(true)
++
+ - name: "SLM | Start SLM components | Drivers (optional)"
+   ansible.builtin.include_tasks: "deploy_drivers.yml"
+   when: ENV.RESOURCE_MANAGEMENT.DRIVERS.ENABLED | default(false)
+diff --git a/roles/slm/templates/ansible-service.yml b/roles/slm/templates/ansible-service.yml
+new file mode 100644
+index 0000000..23de6fd
+--- /dev/null
++++ b/roles/slm/templates/ansible-service.yml
+@@ -0,0 +1,105 @@
++services:
++
++{% if ENV.ANSIBLE_SERVICE.ENABLED | default(true) %}
++  ansible-service:
++    image: "{{ ENV.ANSIBLE_SERVICE.IMAGE }}"
++    restart: unless-stopped
++    depends_on:
++      - ansible-service-database
++      - docker-socket-proxy
++    logging:
++      driver: "json-file"
++      options:
++        max-file: "{{ ENV.LOGGING_MAX_FILE }}"
++        max-size: "{{ ENV.LOGGING_MAX_SIZE }}"
++    environment:
++      SLM_HOSTNAME: "{{ ENV.SLM_HOSTNAME }}"
++      DEPLOYMENT_HOSTNAME: "{{ ENV.ANSIBLE_SERVICE.HOST.EXTERNAL }}"
++      DEPLOYMENT_PORT: "{{ ENV.TRAEFIK.HTTPS_PORT }}"
++      DEPLOYMENT_PATH: "{{ ENV.ANSIBLE_SERVICE.PATH.EXTERNAL }}"
++      CONSUL_SCHEME: "{{ app_configs['ansible-service']['consul']['scheme'] }}"
++      CONSUL_HOST: "{{ app_configs['ansible-service']['consul']['host'] }}"
++      CONSUL_PORT: "{{ app_configs['ansible-service']['consul']['port'] }}"
++      CONSUL_ACLTOKEN: "{{ app_configs['ansible-service']['consul']['acl-token'] }}"
++      CONSUL_SERVICE_ADDRESS: "{{ ENV.ANSIBLE_SERVICE.HOST.INTERNAL }}"
++      CONSUL_SERVICE_PORT: "{{ ENV.ANSIBLE_SERVICE.PORT.INTERNAL }}"
++      ANSIBLE_EE_VERSION: "{{ ENV.ANSIBLE_SERVICE.EE_VERSION }}"
++{% for key, value in (ENV.ANSIBLE_SERVICE.ADDITIONAL_ENVIRONMENT | default({})).items() %}
++      {{ key }}: "{{ value }}"
++{% endfor %}
++    ports:
++      - "{{ ENV.ANSIBLE_SERVICE.PORT.EXTERNAL }}:{{ ENV.ANSIBLE_SERVICE.PORT.INTERNAL }}"
++    networks:
++      default:
++        aliases:
++          - "{{ ENV.ANSIBLE_SERVICE.HOST.INTERNAL }}"
++      docker-socket-proxy:
++    volumes:
++      - ansible-service-repo-cache:/var/lib/ansible-service/repos
++    extra_hosts:
++      - "{{ ENV.SLM_HOSTNAME }}:host-gateway"
++    healthcheck:
++      test: [ "CMD", "curl", "-f", "http://localhost:{{ ENV.ANSIBLE_SERVICE.PORT.INTERNAL }}{{ ENV.ANSIBLE_SERVICE.PATH.INTERNAL }}/actuator/health" ]
++
++  ansible-service-database:
++    image: "mariadb:{{ ENV.ANSIBLE_SERVICE.DATABASE.VERSION }}"
++    restart: unless-stopped
++    logging:
++      driver: "json-file"
++      options:
++        max-file: "{{ ENV.LOGGING_MAX_FILE }}"
++        max-size: "{{ ENV.LOGGING_MAX_SIZE }}"
++    ports:
++      - "{{ ENV.ANSIBLE_SERVICE.DATABASE.PORT.EXTERNAL }}:{{ ENV.ANSIBLE_SERVICE.DATABASE.PORT.INTERNAL }}"
++    networks:
++      default:
++        aliases:
++          - "{{ ENV.ANSIBLE_SERVICE.DATABASE.HOST.INTERNAL }}"
++    environment:
++      MARIADB_ROOT_PASSWORD: "{{ app_configs['ansible-service']['database']['root_password'] }}"
++      MARIADB_USER: "{{ app_configs['ansible-service']['database']['username'] }}"
++      MARIADB_PASSWORD: "{{ app_configs['ansible-service']['database']['password'] }}"
++      MARIADB_DATABASE: "{{ app_configs['ansible-service']['database']['schema'] }}"
++    volumes:
++      - ansible-service-database_data:/var/lib/mysql
++    healthcheck:
++      test: [ "CMD", "mysqladmin", "ping", "--silent" ]
++
++  # The only component with access to the Docker socket. Allows containers, images and POST requests (create, start,
++  # stop, wait, archive, delete, pull) and nothing else. Only reachable from the ansible-service (internal network,
++  # no published port). The HAProxy timeouts of the image (10m) are raised because log streams and container waits
++  # stay open as long as a job runs.
++  docker-socket-proxy:
++    image: "{{ ENV.ANSIBLE_SERVICE.DOCKER.SOCKET_PROXY_IMAGE }}"
++    restart: unless-stopped
++    user: "0"
++    logging:
++      driver: "json-file"
++      options:
++        max-file: "{{ ENV.LOGGING_MAX_FILE }}"
++        max-size: "{{ ENV.LOGGING_MAX_SIZE }}"
++    environment:
++      CONTAINERS: "1"
++      IMAGES: "1"
++      POST: "1"
++    entrypoint:
++      - sh
++      - -c
++      - |-
++        sed -i -E 's/^( *timeout (client|server)) 10m$$/\1 {{ ENV.ANSIBLE_SERVICE.DOCKER.SOCKET_PROXY_TIMEOUT }}/' /usr/local/etc/haproxy/haproxy.cfg.template
++        exec /usr/local/bin/docker-entrypoint.sh haproxy -f /tmp/haproxy.cfg
++    networks:
++      docker-socket-proxy:
++        aliases:
++          - "{{ ENV.ANSIBLE_SERVICE.DOCKER.SOCKET_PROXY_HOST }}"
++    volumes:
++      - /var/run/docker.sock:/var/run/docker.sock
++{% endif %}
++
++networks:
++  docker-socket-proxy:
++    internal: true
++
++volumes:
++  ansible-service-database_data:
++  ansible-service-repo-cache:
+diff --git a/roles/slm/templates/slm.yml b/roles/slm/templates/slm.yml
+index 6728d18..d5a4235 100644
+--- a/roles/slm/templates/slm.yml
++++ b/roles/slm/templates/slm.yml
+@@ -113,6 +113,7 @@ services:
+       CONSUL_HOST: "{{ app_configs['resource_management']['consul']['host'] }}"
+       CONSUL_PORT: "{{ app_configs['resource_management']['consul']['port'] }}"
+       CONSUL_ACLTOKEN: "{{ app_configs['resource_management']['consul']['acl-token'] }}"
++      ANSIBLE_EE_VERSION: "{{ ENV.ANSIBLE_SERVICE.EE_VERSION }}"
+ {% for key, value in (ENV.RESOURCE_MANAGEMENT.INIT.ADDITIONAL_ENVIRONMENT | default({})).items() %}
+       {{ key }}: "{{ value }}"
+ {% endfor %}
+diff --git a/roles/slm/vars/download_images.yml b/roles/slm/vars/download_images.yml
+index 1e01c5c..3cdf786 100644
+--- a/roles/slm/vars/download_images.yml
++++ b/roles/slm/vars/download_images.yml
+@@ -18,6 +18,7 @@ _slm_download_placeholder_service: &slm_download_placeholder_service
+       value: ""
+ 
+ slm_download_placeholder_app_configs:
++  ansible-service: *slm_download_placeholder_service
+   catalog_service: *slm_download_placeholder_service
+   information_service: *slm_download_placeholder_service
+   notification_service: *slm_download_placeholder_service
+-- 
+2.43.0
+

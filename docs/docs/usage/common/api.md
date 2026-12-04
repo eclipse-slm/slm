@@ -46,11 +46,6 @@ Whether API key authentication is supported depends on the respective endpoint a
 
 ## External Components
 
-### AWX
-Version: {{ $awx.version.full }} \
-URL: `http://<<your-slm-host>>:{{ $awx.ports.web }}/api/v2` \
-AWX is one of the open source upstream projects for [Red Hat Ansible Automation Platform](https://www.ansible.com/products/automation-platform). The commercial variant of RedHat is Ansible Tower. Therefore, information on how to use the AWX REST API can be found in the [Ansible Tower API Guide](https://docs.ansible.com/ansible-tower/latest/html/towerapi/index.html).
-
 ### BaSyx Discovery
 
 Version: {{ $basyx.version.shell_registry }} \
@@ -118,6 +113,24 @@ API documentation is available via Swagger `https://<<your-slm-host>>/{{ $slm.ba
 ### Notification Service
 URL: `https://<<your-slm-host>>/{{ $slm.basePaths.notificationService }}` \
 API documentation is available via Swagger `https://<<your-slm-host>>/{{ $slm.basePaths.notificationService }}/swagger-ui/index.html`. When requests are made via the Swagger UI, an Authorization is required via the "Authorize" button. If spring_oauth is used, it will redirect to the Keycloak login page.
+
+### Ansible Service
+URL: `https://<<your-slm-host>>/{{ $slm.basePaths.ansibleService }}` (port `{{ $slm.ports.ansibleService }}` inside the stack) \
+The Ansible Service runs the Ansible playbooks of capabilities as container jobs. API documentation is available via Swagger `https://<<your-slm-host>>/{{ $slm.basePaths.ansibleService }}/swagger-ui/index.html`.
+
+Jobs can only be **created** by Resource Management and Service Management (service account token with the audience `ansible-service` in the header `X-Slm-Service-Authorization`, together with the user's token); the Swagger UI is therefore mainly useful to **read** jobs: users see their own jobs, administrators (role `slm-admin`) the jobs of their realm.
+
+| Endpoint | Description |
+|---|---|
+| `POST /jobs` | Create a job (callers: Resource Management, Service Management) |
+| `GET /jobs?resourceId=&status=` | List jobs |
+| `GET /jobs/{jobId}` | Job with status (`PENDING`, `PREPARING`, `RUNNING`, `SUCCESSFUL`, `FAILED`, `CANCELED`, `TIMED_OUT`), error code and artifact data |
+| `GET /jobs/{jobId}/events` | Events of the playbook run |
+| `GET /jobs/{jobId}/logs` | Log of the job |
+| `GET /jobs/{jobId}/logs/stream` | Live log as Server-Sent Events (`log` and a final `status` event); needs a bearer token, so the browser `EventSource` cannot be used |
+| `POST /jobs/{jobId}/cancel` | Cancel a job |
+
+Job events are additionally published to the RabbitMQ exchange `ansible` (routing key prefix `ansible-job`).
 
 ### Resource Management
 URL: `https://<<your-slm-host>>/{{ $slm.basePaths.resourceManagement }}` \

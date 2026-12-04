@@ -113,15 +113,6 @@ keycloak:
       redirect-uris:
       web-origins:
 
-### AWX
-awx:
-  scheme: http
-  host: localhost
-  port: 8013
-  username: admin
-  password: password
-  polling-interval-in-s: 4
-
 ### Vault
 vault:
   scheme: http
