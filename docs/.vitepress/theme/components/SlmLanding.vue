@@ -48,41 +48,67 @@ const phases = [
 const features = [
   {
     icon: 'devices',
-    title: 'Resource Management',
-    text: 'Onboard edge devices, servers and clusters. Discover devices on the network, profile them and keep firmware up to date.',
-    link: '/docs/usage/resource-management/capabilities',
-    wide: true
+    title: 'Device Management',
+    text: 'Industrial PCs, edge devices, servers and clusters in one inventory – onboarded, profiled and kept up to date.',
+    link: '/docs/usage/resource-management/devices'
   },
   {
     icon: 'catalog',
     title: 'Service Catalog',
-    text: 'Self-service portal with vendors, categories, versions and configurable service options.',
+    text: 'Self-service portal for production software with vendors, categories, versions and configurable options.',
     link: '/docs/usage/service-management/service-offerings'
   },
   {
     icon: 'plug',
     title: 'Pluggable Deployment',
-    text: 'Deployment capabilities are Ansible-based plug-ins: Docker, Docker Compose, K3s, Kubernetes, CODESYS – or your own.',
+    text: 'Ansible-based capabilities for Docker, Docker Compose, K3s, Kubernetes and CODESYS PLC runtimes – or your own.',
     link: '/docs/usage/resource-management/capabilities'
   },
   {
     icon: 'aas',
     title: 'Asset Administration Shell',
-    text: 'Resources and services are described with the AAS open standard, powered by Eclipse BaSyx.',
+    text: 'Every device and service gets a digital twin based on the Industry 4.0 AAS standard, powered by Eclipse BaSyx.',
     link: '/docs/getting-started/concepts'
-  },
-  {
-    icon: 'shield',
-    title: 'Secure by Design',
-    text: 'Keycloak SSO, Vault-backed credential management and an internal PKI with automatic TLS.',
-    link: '/docs/usage/common/credential-management',
-    wide: true
   }
 ]
 
-const stack = [
-  'Spring Boot', 'Vue', 'Keycloak', 'HashiCorp Vault', 'Consul', 'RabbitMQ',
-  'Traefik', 'Eclipse BaSyx', 'Ansible', 'Docker', 'Kubernetes', 'MariaDB', 'MongoDB', 'Prometheus'
+const deviceFeatures = [
+  {
+    title: 'Onboard any device',
+    text: 'Linux and Windows machines via SSH or WinRM, API-based targets via HTTP – no agent required.',
+    link: '/docs/usage/resource-management/devices'
+  },
+  {
+    title: 'Discover the shop floor',
+    text: 'Scan the network with drivers based on the open Industrial Asset Hub interfaces and add what you find.',
+    link: '/docs/usage/resource-management/discovery'
+  },
+  {
+    title: 'Know what is out there',
+    text: 'Profilers collect hardware, OS and peripheral information and publish it as AAS submodels.',
+    link: '/docs/usage/resource-management/profiler'
+  },
+  {
+    title: 'Keep firmware current',
+    text: 'Evaluate manufacturer update information (IDTA Software Nameplate, Product Change Notification) and roll out updates.',
+    link: '/docs/usage/resource-management/firmware-update'
+  },
+  {
+    title: 'Clusters from devices',
+    text: 'Combine devices into Docker Swarm, K3s or Kubernetes clusters and scale them later.',
+    link: '/docs/usage/resource-management/clusters'
+  },
+  {
+    title: 'Secure access',
+    text: 'Credentials in Vault, per-device certificates from the built-in PKI, single sign-on with Keycloak.',
+    link: '/docs/usage/common/credential-management'
+  }
+]
+
+const integrations = [
+  'Linux industrial PCs', 'Windows (SSH / WinRM)', 'CODESYS', 'Docker', 'Docker Compose', 'Docker Swarm',
+  'K3s', 'Kubernetes', 'Portainer', 'Asset Administration Shell', 'IDTA submodels', 'Eclipse BaSyx',
+  'Industrial Asset Hub', 'Ansible', 'REST APIs'
 ]
 
 const resources = [
@@ -110,16 +136,16 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
       <div class="container hero-inner">
         <div class="hero-copy">
           <a class="pill" href="https://projects.eclipse.org/projects/dt.slm" target="_blank" rel="noopener">
-            <span class="dot" /> Eclipse Digital Twin project · Open Source
+            <span class="dot" /> Open source for industrial production · Eclipse Foundation
           </a>
           <h1>
-            Software services for the shop floor,
+            Manage devices and software on the shop floor,
             <span class="grad">from release to retirement.</span>
           </h1>
           <p class="lead">
-            Eclipse Service Lifecycle Management (SLM) turns the computers you already have in production into a managed
-            platform: onboard heterogeneous resources, publish services to a self-service catalog and deploy them
-            automatically, where they fit.
+            Eclipse Service Lifecycle Management (SLM) turns the industrial PCs, edge devices and servers in your
+            factory into one managed platform – across vendors. Onboard and monitor heterogeneous devices, publish
+            production software to a self-service catalog and deploy it automatically, where it fits.
           </p>
           <div class="actions">
             <a class="btn primary" :href="withBase('/docs/getting-started/')">Get started <span aria-hidden="true">→</span></a>
@@ -127,7 +153,6 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg>
               GitHub
             </a>
-            <a class="btn ghost" :href="withBase('/docs/getting-started/architecture')">Architecture</a>
           </div>
         </div>
 
@@ -159,9 +184,9 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
           <div class="node n-right"><span>02</span>Deploy</div>
           <div class="node n-bottom"><span>03</span>Operate</div>
           <div class="node n-left"><span>04</span>Decommission</div>
-          <div class="chip c1">edge device</div>
-          <div class="chip c2">k8s cluster</div>
-          <div class="chip c3">server</div>
+          <div class="chip c1">industrial PC</div>
+          <div class="chip c2">PLC runtime</div>
+          <div class="chip c3">edge cluster</div>
         </div>
       </div>
 
@@ -179,11 +204,36 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
       </div>
     </section>
 
+    <!-- DEVICES -->
+    <section class="section devices">
+      <div class="container dev-wrap">
+        <div class="dev-intro">
+          <p class="eyebrow">Device management</p>
+          <h2>Every device on the shop floor, in one place.</h2>
+          <p class="muted">
+            Production environments grow over years: machines and controllers from different manufacturers, industrial
+            PCs of every generation, a few servers next to the line. SLM brings them into one inventory, describes each
+            of them as an Asset Administration Shell and makes them ready to run software – without replacing what is
+            already there.
+          </p>
+          <a class="btn ghost-dark" :href="withBase('/docs/usage/resource-management/devices')">Device management in the docs →</a>
+        </div>
+        <ul class="dev-list">
+          <li v-for="d in deviceFeatures" :key="d.title">
+            <a :href="withBase(d.link)">
+              <h3>{{ d.title }}</h3>
+              <p>{{ d.text }}</p>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </section>
+
     <!-- LIFECYCLE -->
-    <section class="section">
+    <section class="section alt">
       <div class="container">
         <p class="eyebrow">The lifecycle</p>
-        <h2>One platform for every phase of a service.</h2>
+        <h2>One platform for every phase of your production software.</h2>
         <ol class="phases">
           <li v-for="(p, i) in phases" :key="p.key" class="phase">
             <div class="ph-num">0{{ i + 1 }}</div>
@@ -195,18 +245,17 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
     </section>
 
     <!-- FEATURES (bento) -->
-    <section class="section alt">
+    <section class="section">
       <div class="container">
         <p class="eyebrow">Capabilities</p>
         <h2>Built for heterogeneous production environments.</h2>
         <div class="bento">
-          <a v-for="f in features" :key="f.title" class="card" :class="{ wide: f.wide }" :href="withBase(f.link)">
+          <a v-for="f in features" :key="f.title" class="card" :href="withBase(f.link)">
             <div class="icon" :class="'i-' + f.icon">
               <svg v-if="f.icon === 'devices'" viewBox="0 0 24 24"><path d="M4 5h11v8H4zM2 15h15M19 8h3v11h-3z" /></svg>
               <svg v-else-if="f.icon === 'catalog'" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
               <svg v-else-if="f.icon === 'plug'" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4" /></svg>
-              <svg v-else-if="f.icon === 'aas'" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10" /></svg>
-              <svg v-else viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zM9 12l2 2 4-4" /></svg>
+              <svg v-else viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10" /></svg>
             </div>
             <h3>{{ f.title }}</h3>
             <p>{{ f.text }}</p>
@@ -216,28 +265,28 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
       </div>
     </section>
 
-    <!-- STACK -->
-    <section class="section">
+    <!-- INTEGRATION -->
+    <section class="section alt">
       <div class="container stack-wrap">
         <div>
-          <p class="eyebrow">Open standards, proven components</p>
-          <h2>No lock-in. Just open source.</h2>
+          <p class="eyebrow">Vendor-neutral integration</p>
+          <h2>Any manufacturer. Any software. One way to manage it.</h2>
           <p class="muted">
-            SLM composes battle-tested open-source building blocks behind a single reverse proxy and identity
-            provider, and extends them with its own Spring Boot microservices and a Vue-based web UI.
+            SLM does not tie you to a hardware vendor or runtime. Devices of different manufacturers are integrated
+            through open interfaces, software reaches them through pluggable deployment capabilities – containers,
+            Kubernetes or PLC runtimes – and everything is described with the Asset Administration Shell, the open
+            Industry 4.0 standard for digital twins. Open REST APIs connect SLM to the rest of your IT/OT landscape.
           </p>
-          <a class="btn ghost-dark" :href="withBase('/docs/getting-started/architecture')">Explore the architecture →</a>
+          <a class="btn ghost-dark" :href="withBase('/docs/getting-started/concepts')">How it fits together →</a>
         </div>
-        <div class="marquee" aria-label="Technology stack">
-          <div class="track">
-            <span v-for="(s, i) in [...stack, ...stack]" :key="i" class="tech" :aria-hidden="i >= stack.length">{{ s }}</span>
-          </div>
-        </div>
+        <ul class="chips" aria-label="Supported integrations">
+          <li v-for="(s, i) in integrations" :key="s" class="tech" :style="{ animationDelay: (i * -0.4) + 's' }">{{ s }}</li>
+        </ul>
       </div>
     </section>
 
     <!-- RESOURCES -->
-    <section class="section alt">
+    <section class="section">
       <div class="container">
         <p class="eyebrow">Get involved</p>
         <h2>Everything you need, one click away.</h2>
@@ -255,7 +304,7 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
     <section class="cta">
       <div class="container cta-inner">
         <h2>Deploy your first service in minutes.</h2>
-        <p>Follow the five-step tutorial: add a device, install Docker, publish Node-RED and order it.</p>
+        <p>Follow the five-step tutorial: add a device, install Docker, publish Node-RED and roll it out.</p>
         <a class="btn primary" :href="withBase('/docs/getting-started/first-steps/')">Start the tutorial →</a>
       </div>
     </section>
@@ -263,7 +312,7 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
     <footer class="foot">
       <div class="container foot-inner">
         <div>
-          <img :src="withBase('/img/logo_white.svg')" alt="Eclipse SLM" class="foot-logo" />
+          <div class="foot-brand">Eclipse <span>SLM</span></div>
           <p>Initially developed in the <a href="https://www.fab-os.org" target="_blank" rel="noopener">FabOS</a> research project.
             Licensed under the <a :href="repo + '/blob/main/LICENSE'" target="_blank" rel="noopener">Apache License 2.0</a>.</p>
         </div>
@@ -431,7 +480,7 @@ h2 {
 .phase p { margin: 0; color: var(--vp-c-text-2); line-height: 1.6; font-size: 15px; }
 
 /* bento */
-.bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.bento { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
 .card {
   position: relative; display: flex; flex-direction: column;
   padding: 26px; border-radius: 18px; text-decoration: none;
@@ -445,7 +494,6 @@ h2 {
 }
 .card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand) 55%, transparent); box-shadow: 0 18px 40px -24px rgba(0,160,227,.6); }
 .card:hover::after { opacity: 1; }
-.card.wide { grid-column: span 2; }
 .icon {
   width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 18px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 22%, transparent), color-mix(in srgb, var(--violet) 18%, transparent));
@@ -455,17 +503,29 @@ h2 {
 .card p { margin: 0 0 18px; color: var(--vp-c-text-2); line-height: 1.6; font-size: 15px; flex: 1; }
 .more { font-size: 14px; font-weight: 600; color: var(--vp-c-brand-1); }
 
+/* devices */
+.dev-wrap { display: grid; grid-template-columns: .9fr 1.1fr; gap: 56px; align-items: start; }
+.dev-intro h2 { margin-bottom: 20px; }
+.dev-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.dev-list li { margin: 0; }
+.dev-list a {
+  display: block; height: 100%; padding: 18px 20px 18px 22px; border-radius: 14px; text-decoration: none;
+  background: var(--vp-c-bg-soft); border: 1px solid var(--vp-c-divider);
+  border-left: 3px solid var(--brand);
+  transition: transform .2s, border-color .2s;
+}
+.dev-list a:hover { transform: translateY(-2px); border-color: var(--vp-c-brand-1); }
+.dev-list h3 { margin: 0 0 6px; font-size: 1.02rem; font-weight: 700; color: var(--vp-c-text-1); }
+.dev-list p { margin: 0; color: var(--vp-c-text-2); font-size: 14.5px; line-height: 1.55; }
+
 /* stack */
 .stack-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
-.marquee {
-  overflow: hidden; padding: 10px 0;
-  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-}
-.track { display: flex; flex-wrap: nowrap; gap: 12px; width: max-content; animation: scroll 38s linear infinite; }
-.marquee:hover .track { animation-play-state: paused; }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.chips .tech { margin: 0; animation: float 7s ease-in-out infinite; }
+.chips .tech:nth-child(3n+1) { border-color: color-mix(in srgb, var(--brand) 45%, transparent); }
 .tech {
   padding: 12px 20px; border-radius: 12px; white-space: nowrap; font-weight: 600; font-size: 15px;
-  color: var(--vp-c-text-1); background: var(--vp-c-bg-soft); border: 1px solid var(--vp-c-divider);
+  color: var(--vp-c-text-1); background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider);
 }
 
 /* resources */
@@ -494,7 +554,11 @@ h2 {
 /* footer */
 .foot { background: var(--ink); color: #8fb3c7; padding: 40px 0; font-size: 14px; }
 .foot-inner { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; flex-wrap: wrap; }
-.foot-logo { height: 26px; margin-bottom: 12px; }
+.foot-brand { font-size: 1.35rem; font-weight: 800; letter-spacing: -.01em; color: #fff; margin-bottom: 10px; }
+.foot-brand span {
+  background: linear-gradient(90deg, #4cc9ff, var(--violet));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
 .foot p { margin: 0; max-width: 520px; line-height: 1.6; }
 .foot a { color: #cfe9f5; text-decoration: none; }
 .foot a:hover { color: #fff; text-decoration: underline; }
@@ -503,24 +567,21 @@ h2 {
 /* ---------- motion & responsive ---------- */
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes float { 50% { transform: translateY(-8px); } }
-@keyframes scroll { to { transform: translateX(calc(-50% - 6px)); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin, .chip, .track { animation: none; }
+  .spin, .chip, .chips .tech { animation: none; }
   .runner { display: none; }
-  .track { flex-wrap: wrap; width: auto; }
 }
 
 @media (max-width: 960px) {
-  .hero-inner, .stack-wrap { grid-template-columns: 1fr; }
+  .hero-inner, .stack-wrap, .dev-wrap { grid-template-columns: 1fr; }
   .orbit-wrap { max-width: 360px; }
   .phases { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
   .bento, .res-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
   .hero { padding-top: 48px; }
-  .phases, .bento, .res-grid { grid-template-columns: 1fr; }
-  .card.wide { grid-column: auto; }
+  .phases, .bento, .res-grid, .dev-list { grid-template-columns: 1fr; }
   .chip { display: none; }
   .node { font-size: 12px; padding: 6px 10px; }
 }
