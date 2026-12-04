@@ -2,9 +2,9 @@ version: '3'
 
 services:
   minio:
-    image: ghcr.io/eclipse-slm/minio:RELEASE.2023-12-20T01-00-02Z
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     restart: unless-stopped
-    command: minio server --console-address ":9090"
+    command: silo server --console-address ":9090"
     ports:
       - "9000:9000"
       - "9091:9090"
