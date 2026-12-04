@@ -1,12 +1,14 @@
 package org.eclipse.slm.common.restclient.feign;
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule;
+import tools.jackson.module.kotlin.KotlinFeature;
+import tools.jackson.module.kotlin.KotlinModule;
 import feign.codec.ErrorDecoder;
-import feign.jackson.JacksonDecoder;
-import feign.jackson.JacksonEncoder;
+import feign.jackson3.Jackson3Decoder;
+import feign.jackson3.Jackson3Encoder;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import org.eclipse.slm.common.restclient.feign.auth.AuthRequestInterceptor;
 
-import java.util.List;
 
 public class FeignClientFactory {
 
@@ -23,13 +25,11 @@ public class FeignClientFactory {
             throw new IllegalArgumentException("baseUrl must not be null or empty");
         }
 
-        var jacksonKotlinModule = new KotlinModule.Builder()
-                .build();
-        var decoder = new JacksonDecoder(List.of(jacksonKotlinModule));
+        var decoder = new Jackson3Decoder(createJsonMapper());
 
         var apiClientBuilder = feign.Feign.builder()
                 .decoder(decoder)
-                .encoder(new JacksonEncoder());
+                .encoder(new Jackson3Encoder());
         if (customErrorDecoder != null) {
             apiClientBuilder.errorDecoder(customErrorDecoder);
         }
@@ -45,4 +45,18 @@ public class FeignClientFactory {
         return apiClient;
     }
 
+
+    /**
+     * Mapper of the Feign decoders: unknown properties are ignored (like {@link Jackson3Decoder} does by default) and,
+     * like with Jackson 2, nulls in Kotlin collections and missing primitives are accepted.
+     */
+    public static JsonMapper createJsonMapper() {
+        return JsonMapper.builder()
+                .addModule(new KotlinModule.Builder()
+                        .disable(KotlinFeature.StrictNullChecks)
+                        .build())
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .build();
+    }
 }

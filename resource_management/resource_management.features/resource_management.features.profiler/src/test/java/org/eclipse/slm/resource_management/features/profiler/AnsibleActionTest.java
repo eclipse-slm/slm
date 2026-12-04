@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.ContainerResources;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;

@@ -1,11 +1,12 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
+import org.eclipse.slm.common.messaging.MessageConverters;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventMessage;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
+import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 
 import java.util.List;
 import java.util.Map;
@@ -15,17 +16,17 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Mirrors GenericMessageListener.onMessage, which converts with a plain Jackson2JsonMessageConverter
+ * Mirrors GenericMessageListener.onMessage, which reads the body with MessageConverters.read
  * outside the listener's own try/catch — so a creator misconfiguration here silently kills every
  * notification instead of surfacing as a handled error.
  */
 public class ServiceInstanceEventMessageSerializationTest {
 
-    private final Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
+    private final JacksonJsonMessageConverter converter = MessageConverters.json();
 
     private ServiceInstanceEventMessage roundTrip(ServiceInstanceEventMessage message) {
         var amqpMessage = converter.toMessage(message, new MessageProperties());
-        return (ServiceInstanceEventMessage) converter.fromMessage(amqpMessage);
+        return MessageConverters.read(amqpMessage, ServiceInstanceEventMessage.class);
     }
 
     private ServiceInstance instance() {

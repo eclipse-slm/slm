@@ -1,9 +1,10 @@
 package org.eclipse.slm.resource_management.features.device_integration.discovery.driver;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import io.grpc.ManagedChannel;
 import io.grpc.stub.StreamObserver;
 import org.eclipse.slm.resource_management.features.device_integration.common.discovery.driver.DriverInfo;
@@ -45,7 +46,7 @@ public class DiscoverResponseStreamObserver implements StreamObserver<IahDiscove
                                           ManagedChannel channel) {
         this.driverInfo = driverInfo;
         this.channel = channel;
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = JsonMapper.builder().build();
         this.discoveryJobRepository = discoveryJobRepository;
 
         this.discoveryJob = new DiscoveryJob(this.driverInfo.getInstanceId());
@@ -71,7 +72,7 @@ public class DiscoverResponseStreamObserver implements StreamObserver<IahDiscove
                     jsonIdentifiers.add(json);
                 } else {
                     var identifierObjectNode = objectMapper.createObjectNode();
-                    identifierObjectNode.put(identifierName, json);
+                    identifierObjectNode.set(identifierName, json);
                     jsonIdentifiers.add(identifierObjectNode);
                 }
             }
@@ -83,14 +84,14 @@ public class DiscoverResponseStreamObserver implements StreamObserver<IahDiscove
                     String softwareComponentName = null;
                     String softwareComponentVersion = null;
                     if (jsonIdentifier.get("software_components").has("artifact")) {
-                        softwareComponentName = jsonIdentifier.get("software_components").get("artifact").get("software_identifier").get("name").asText();
+                        softwareComponentName = jsonIdentifier.get("software_components").get("artifact").get("software_identifier").get("name").asString();
                         if (jsonIdentifier.get("software_components").get("artifact").get("software_identifier").has("version")) {
-                            softwareComponentVersion = jsonIdentifier.get("software_components").get("artifact").get("software_identifier").get("version").asText();
+                            softwareComponentVersion = jsonIdentifier.get("software_components").get("artifact").get("software_identifier").get("version").asString();
                         }
                     }
                     else {
-                        softwareComponentName = jsonIdentifier.get("software_components").get("software_identifier").get("name").asText();
-                        softwareComponentVersion = jsonIdentifier.get("software_components").get("software_identifier").get("version").asText();
+                        softwareComponentName = jsonIdentifier.get("software_components").get("software_identifier").get("name").asString();
+                        softwareComponentVersion = jsonIdentifier.get("software_components").get("software_identifier").get("version").asString();
                     }
 
                     if (softwareComponentName != null && softwareComponentVersion != null) {
@@ -100,7 +101,7 @@ public class DiscoverResponseStreamObserver implements StreamObserver<IahDiscove
                         } else {
                             var softwareComponents = objectMapper.createObjectNode();
                             softwareComponents.put(softwareComponentName, softwareComponentVersion);
-                            deviceJson.put("software_components", softwareComponents);
+                            deviceJson.set("software_components", softwareComponents);
                         }
                     }
                 }
@@ -134,7 +135,7 @@ public class DiscoverResponseStreamObserver implements StreamObserver<IahDiscove
         try {
             LOG.info("Discovery completed: Found {} resources: {}", this.discoveredResources.size(),
                     objectMapper.writeValueAsString(this.discoveredResources));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
         this.discoveryJob.setFinishDate(Calendar.getInstance().getTime());

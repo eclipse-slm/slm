@@ -1,7 +1,8 @@
 package org.eclipse.slm.notification_service.model;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.persistence.*;
 import org.eclipse.slm.common.model.AbstractBaseEntityLong;
@@ -113,7 +114,7 @@ public class Notification extends AbstractBaseEntityLong {
     }
 
     private Map<String, Object> convertPayload(Object payload) {
-        var objectMapper = new ObjectMapper();
+        var objectMapper = JsonMapper.builder().build();
         return objectMapper.convertValue(payload, new TypeReference<Map<String, Object>>() {});
     }
 

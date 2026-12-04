@@ -3,15 +3,15 @@ package org.eclipse.slm.ansible_service.service.app.persistence;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.MariaDBContainer;
+import org.testcontainers.mariadb.MariaDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -34,7 +34,7 @@ class PersistenceIT {
     private static final String TENANT_B = "https://kc.example/realms/tenant-b";
 
     @Container
-    static MariaDBContainer<?> db = new MariaDBContainer<>("mariadb:11.4");
+    static MariaDBContainer db = new MariaDBContainer("mariadb:11.4");
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {

@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.features.device_integration.discovery.exceptions;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 

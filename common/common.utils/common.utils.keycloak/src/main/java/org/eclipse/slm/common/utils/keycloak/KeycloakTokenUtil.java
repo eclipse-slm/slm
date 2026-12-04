@@ -83,8 +83,7 @@ public class KeycloakTokenUtil {
                 .uri(url)
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body(BodyInserters.fromFormData(formData))
-                .exchange()
-                .block()
+                .retrieve()
                 .bodyToFlux(LoginTokenResponse.class).blockFirst();
 
         return keycloakTokenLoginResponse.getAccessToken();

@@ -1,7 +1,8 @@
 package org.eclipse.slm.resource_management.common.gitimport;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.Constants;
@@ -170,16 +171,16 @@ public class GitDefinitionFileReader {
         JsonNode tree;
         try {
             if (Files.size(realFile) > MAX_FILE_SIZE_BYTES) {
-                throw fail(HttpStatus.UNPROCESSABLE_ENTITY,
+                throw fail(HttpStatus.UNPROCESSABLE_CONTENT,
                         "File '" + filePath + "' is larger than " + MAX_FILE_SIZE_BYTES / 1024 + " KiB", null);
             }
             tree = objectMapper.readTree(Files.readAllBytes(realFile));
-        } catch (IOException e) {
-            throw fail(HttpStatus.UNPROCESSABLE_ENTITY,
+        } catch (IOException | JacksonException e) {
+            throw fail(HttpStatus.UNPROCESSABLE_CONTENT,
                     "File '" + filePath + "' is not a valid " + kind + " definition: " + e.getMessage(), e);
         }
         if (tree == null || !tree.isObject()) {
-            throw fail(HttpStatus.UNPROCESSABLE_ENTITY,
+            throw fail(HttpStatus.UNPROCESSABLE_CONTENT,
                     "File '" + filePath + "' does not contain a " + kind + " definition", null);
         }
         requireId(tree, filePath);
@@ -192,15 +193,15 @@ public class GitDefinitionFileReader {
      */
     private void requireId(JsonNode tree, String filePath) {
         var id = tree.get("id");
-        if (id == null || !id.isTextual() || id.asText().isBlank()) {
-            throw fail(HttpStatus.UNPROCESSABLE_ENTITY, "File '" + filePath
+        if (id == null || !id.isString() || id.asString().isBlank()) {
+            throw fail(HttpStatus.UNPROCESSABLE_CONTENT, "File '" + filePath
                     + "' declares no " + kind + " id; a " + kind + " definition must contain a fixed top-level \"id\" (UUID)"
                     + " so that a re-import updates the existing " + kind, null);
         }
         try {
-            UUID.fromString(id.asText().trim());
+            UUID.fromString(id.asString().trim());
         } catch (IllegalArgumentException e) {
-            throw fail(HttpStatus.UNPROCESSABLE_ENTITY,
+            throw fail(HttpStatus.UNPROCESSABLE_CONTENT,
                     "File '" + filePath + "' declares an invalid " + kind + " id (expected a UUID)", null);
         }
     }

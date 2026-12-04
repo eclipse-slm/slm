@@ -22,7 +22,7 @@
         </dependency>
         <dependency>
             <groupId>io.github.openfeign</groupId>
-            <artifactId>feign-jackson</artifactId>
+            <artifactId>feign-jackson3</artifactId>
             <version>${feign.version}</version>
         </dependency>
     </dependencies>

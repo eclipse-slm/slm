@@ -6,14 +6,14 @@ import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
+import org.eclipse.slm.common.messaging.MessageConverters;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -141,7 +141,7 @@ class AnsibleJobEventListenerIT {
     void setUp() {
         handler.received.clear();
         publisher = new RabbitTemplate(connectionFactory);
-        publisher.setMessageConverter(new Jackson2JsonMessageConverter());
+        publisher.setMessageConverter(MessageConverters.json());
     }
 
     private static AnsibleJobEventMessage capabilityEvent(UUID jobId) {

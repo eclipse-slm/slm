@@ -1,8 +1,9 @@
 package org.eclipse.slm.resource_management.features.device_integration.discovery.mapper;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.fasterxml.uuid.Generators;
 import org.eclipse.slm.resource_management.features.device_integration.common.discovery.driver.DriverInfo;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.exceptions.DiscoveryResponseParsingFailed;
@@ -21,13 +22,13 @@ public class DataFormatUtil {
         if (jsonNode.has("product_instance_identifier")) {
             if (jsonNode.get("product_instance_identifier").has("manufacturer_product")) {
                 if (jsonNode.get("product_instance_identifier").get("manufacturer_product").has("id")) {
-                    id = jsonNode.get("product_instance_identifier").get("manufacturer_product").get("id").asText();
+                    id = jsonNode.get("product_instance_identifier").get("manufacturer_product").get("id").asString();
                     discoveredResourceBuilder.id(id);
                 }
             }
         }
         if (jsonNode.has("id_link")) {
-            id = jsonNode.get("id_link").asText();
+            id = jsonNode.get("id_link").asString();
             discoveredResourceBuilder.id(id);
         }
 
@@ -36,37 +37,37 @@ public class DataFormatUtil {
         }
 
         if (jsonNode.has("name")) {
-            var name = jsonNode.get("name").get("name").asText();
+            var name = jsonNode.get("name").get("name").asString();
             discoveredResourceBuilder.name(name);
         }
         if (!jsonNode.has("name") && jsonNode.has("@type")) {
-            var name = jsonNode.get("@type").get("@type").asText();
+            var name = jsonNode.get("@type").get("@type").asString();
             discoveredResourceBuilder.name(name);
         }
-        var manufacturer = jsonNode.get("product_instance_identifier").get("manufacturer_product").get("manufacturer").get("name").asText();
-        var productId = jsonNode.get("product_instance_identifier").get("manufacturer_product").get("product_id").asText();
-        var serialNumber = jsonNode.get("product_instance_identifier").get("serial_number").asText();
-        var ipAddress = jsonNode.get("connection_points").get("ipv4_address").asText();
+        var manufacturer = jsonNode.get("product_instance_identifier").get("manufacturer_product").get("manufacturer").get("name").asString();
+        var productId = jsonNode.get("product_instance_identifier").get("manufacturer_product").get("product_id").asString();
+        var serialNumber = jsonNode.get("product_instance_identifier").get("serial_number").asString();
+        var ipAddress = jsonNode.get("connection_points").get("ipv4_address").asString();
         if (jsonNode.has("mac_address")) {
-            var macAddress = jsonNode.get("mac_address").asText();
+            var macAddress = jsonNode.get("mac_address").asString();
             discoveredResourceBuilder.macAddress(macAddress);
         }
         if (jsonNode.has("mac_identifiers")) {
-            var macAddress = jsonNode.get("mac_identifiers").get("mac_address").asText();
+            var macAddress = jsonNode.get("mac_identifiers").get("mac_address").asString();
             discoveredResourceBuilder.macAddress(macAddress);
         }
         if (jsonNode.has("software_components")) {
-            var fieldsIterator = jsonNode.get("software_components").fields();
+            var fieldsIterator = jsonNode.get("software_components").properties().iterator();
             while (fieldsIterator.hasNext()) {
                 var field = fieldsIterator.next();
                 if (field.getKey().toLowerCase().contains("firmware")) {
-                    var firmwareVersion = jsonNode.get("software_components").get(field.getKey()).asText();
+                    var firmwareVersion = jsonNode.get("software_components").get(field.getKey()).asString();
                     discoveredResourceBuilder.firmwareVersion(firmwareVersion);
                 }
             }
         }
         if (jsonNode.has("metadata")) {
-            var metadata = jsonNode.get("metadata").get("metadata").asText();
+            var metadata = jsonNode.get("metadata").get("metadata").asString();
             discoveredResourceBuilder.connectionParameters(metadata);
         }
 
@@ -89,7 +90,7 @@ public class DataFormatUtil {
         var classifierValue = classifier.getValue();
         var jsonPropName = classifierValue.replaceAll(CLASSIFIER_PREFIX, "");
 
-        var objectMapper = new ObjectMapper();
+        var objectMapper = JsonMapper.builder().build();
         var json = objectMapper.createObjectNode();
 
         if (deviceIdentifier.hasChildren()) {
@@ -104,7 +105,7 @@ public class DataFormatUtil {
 
                 if (childDeviceIdentifier.hasChildren()) {
                     var childJsonObject = DataFormatUtil.convertToJson(childDeviceIdentifier);
-                    childJson.put(childName, childJsonObject);
+                    childJson.set(childName, childJsonObject);
                 }
                 else {
                     if (childName.contains("/")) {
@@ -132,7 +133,7 @@ public class DataFormatUtil {
     }
 
     public static ObjectNode resolvePropertyNameSegments(String propertyName, String value) {
-        var objectMapper = new ObjectMapper();
+        var objectMapper = JsonMapper.builder().build();
 
         if (propertyName.contains("/")) {
             var jsonPropNameSegments = propertyName.split("/");
@@ -142,7 +143,7 @@ public class DataFormatUtil {
             var childSegmentNode = resolvePropertyNameSegments(remainingSegments, value);
 
             var node = objectMapper.createObjectNode();
-            node.put(jsonPropNameSegments[0], childSegmentNode);
+            node.set(jsonPropNameSegments[0], childSegmentNode);
 
             return node;
         }

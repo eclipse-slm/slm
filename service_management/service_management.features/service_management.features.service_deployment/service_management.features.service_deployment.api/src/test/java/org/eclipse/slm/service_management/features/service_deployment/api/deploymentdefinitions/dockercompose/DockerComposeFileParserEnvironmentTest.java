@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.json.JSONException;
 import org.junit.jupiter.api.DisplayName;
@@ -39,7 +39,7 @@ public class DockerComposeFileParserEnvironmentTest {
     public class Environment {
         @Test
         @DisplayName("Parse environment defined as map")
-        public void parseEnvironmentDefinedAsMap() throws JsonProcessingException {
+        public void parseEnvironmentDefinedAsMap() throws JacksonException {
             var composeFile = """
                     version: "3"
 
@@ -62,7 +62,7 @@ public class DockerComposeFileParserEnvironmentTest {
 
         @Test
         @DisplayName("Parse environment defined as array")
-        public void parseEnvironmentDefinedAsArray() throws JsonProcessingException {
+        public void parseEnvironmentDefinedAsArray() throws JacksonException {
             var composeFile = """
                     version: "3"
 
@@ -89,7 +89,7 @@ public class DockerComposeFileParserEnvironmentTest {
     public class ServiceOptions {
         @Test
         @DisplayName("Replace service options values for environment variables")
-        public void replaceServiceOptionValuesForEnvironmentVariables() throws JSONException, JsonProcessingException {
+        public void replaceServiceOptionValuesForEnvironmentVariables() throws JSONException, JacksonException {
             //region Expected Results
             var expectedComposeFile = """
                         services:

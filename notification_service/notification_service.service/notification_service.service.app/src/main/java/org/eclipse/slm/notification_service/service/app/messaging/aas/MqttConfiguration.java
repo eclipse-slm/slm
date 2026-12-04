@@ -1,6 +1,6 @@
 package org.eclipse.slm.notification_service.service.app.messaging.aas;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;

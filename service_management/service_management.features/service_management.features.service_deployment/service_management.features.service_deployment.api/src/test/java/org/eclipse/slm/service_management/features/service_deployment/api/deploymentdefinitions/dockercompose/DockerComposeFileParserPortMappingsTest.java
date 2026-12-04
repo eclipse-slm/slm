@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.*;
 import org.json.JSONException;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +25,7 @@ public class DockerComposeFileParserPortMappingsTest {
     public class ServiceOptions {
         @Test
         @DisplayName("Replace service options values for port mappings")
-        public void replaceServiceOptionValuesForPortMappings() throws JSONException, JsonProcessingException {
+        public void replaceServiceOptionValuesForPortMappings() throws JSONException, JacksonException {
             //region Expected Results
             var expectedComposeFile = """
                         services:

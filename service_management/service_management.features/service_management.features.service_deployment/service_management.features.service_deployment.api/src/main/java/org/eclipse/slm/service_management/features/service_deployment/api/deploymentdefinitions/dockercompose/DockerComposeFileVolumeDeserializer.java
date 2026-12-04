@@ -1,20 +1,19 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.fasterxml.jackson.module.kotlin.KotlinModule;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.module.kotlin.KotlinFeature;
+import tools.jackson.module.kotlin.KotlinModule;
 
-import java.io.IOException;
 
 public class DockerComposeFileVolumeDeserializer extends StdDeserializer<DockerComposeFileVolume> {
 
     public DockerComposeFileVolumeDeserializer() {
-        this(null);
+        this(DockerComposeFileVolume.class);
     }
 
     public DockerComposeFileVolumeDeserializer(Class<?> vc) {
@@ -23,18 +22,17 @@ public class DockerComposeFileVolumeDeserializer extends StdDeserializer<DockerC
 
     @Override
     public DockerComposeFileVolume deserialize(JsonParser jp, DeserializationContext ctxt)
-            throws IOException {
-        JsonNode node = jp.getCodec().readTree(jp);
+            {
+        JsonNode node = ctxt.readTree(jp);
 
         if (node instanceof ObjectNode) {
-            var mapper = new ObjectMapper(new YAMLFactory());
-            KotlinModule kotlinModule = new KotlinModule.Builder()
+            var mapper = JsonMapper.builder()
+                    .addModule(new KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build())
                     .build();
-            mapper.registerModule(kotlinModule);
-            return mapper.readValue(node.traverse(), DockerComposeFileVolume.class);
+            return mapper.treeToValue(node, DockerComposeFileVolume.class);
         }
         else {
-            var volumeString = node.textValue();
+            var volumeString = node.stringValue();
             return new DockerComposeFileVolume(volumeString);
         }
     }

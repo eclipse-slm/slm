@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.AvailableServiceInstanceVersionChange;
@@ -127,7 +127,7 @@ public class ServiceInstancesHandler {
     public void updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId,
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
-            JsonProcessingException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+            JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
         var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
 

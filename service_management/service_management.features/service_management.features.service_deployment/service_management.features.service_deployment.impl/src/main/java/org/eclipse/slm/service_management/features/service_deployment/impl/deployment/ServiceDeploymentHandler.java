@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
@@ -72,7 +72,7 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             JwtAuthenticationToken jwtAuthenticationToken,
             ServiceOfferingVersion serviceOfferingVersion,
             ServiceOrder serviceOrder)
-            throws JsonProcessingException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
 
         var serviceId = UUID.randomUUID();
         serviceOrder.setServiceInstanceId(serviceId);
@@ -207,7 +207,7 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
     }
 
     private DockerComposeFile getDeployableComposeFile(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)
-            throws JsonProcessingException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
         DockerComposeFile deployableComposeFile = null;
         switch (serviceOfferingVersion.getDeploymentType())
         {

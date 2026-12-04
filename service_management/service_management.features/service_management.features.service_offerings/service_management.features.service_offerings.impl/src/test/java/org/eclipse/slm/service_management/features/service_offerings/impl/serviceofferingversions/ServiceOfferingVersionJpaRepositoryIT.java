@@ -9,9 +9,9 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.ServiceVendor;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
@@ -45,6 +45,12 @@ public class ServiceOfferingVersionJpaRepositoryIT {
 
     @BeforeEach
     public void init() {
+        // Fresh entities per test: nested PER_CLASS tests reuse this instance, and merging a detached
+        // entity whose row was rolled back fails with an OptimisticLockException (Hibernate 6.6+)
+        sampleServiceCategory = new ServiceOfferingCategory(UUID.randomUUID().toString());
+        sampleServiceVendor = new ServiceVendor(UUID.randomUUID());
+        sampleServiceOffering1 = new ServiceOffering(UUID.randomUUID());
+        sampleServiceOffering2 = new ServiceOffering(UUID.randomUUID());
         sampleServiceCategory = entityManager.merge(sampleServiceCategory);
         sampleServiceVendor = entityManager.merge(sampleServiceVendor);
 

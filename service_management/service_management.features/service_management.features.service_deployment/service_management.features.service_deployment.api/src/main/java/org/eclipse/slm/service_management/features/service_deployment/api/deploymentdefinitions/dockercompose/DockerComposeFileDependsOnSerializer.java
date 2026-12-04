@@ -1,16 +1,15 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.SerializerProvider;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.SerializationContext;
 
-import java.io.IOException;
 
-public class DockerComposeFileDependsOnSerializer extends JsonSerializer<DockerComposeFileDependsOn> {
+public class DockerComposeFileDependsOnSerializer extends ValueSerializer<DockerComposeFileDependsOn> {
 
     @Override
     public void serialize(DockerComposeFileDependsOn value, JsonGenerator jgen,
-                          SerializerProvider provider) throws IOException {
+                          SerializationContext provider) {
 
 
         if (value.values().stream().findFirst().get().getCondition() == null) {
@@ -23,8 +22,8 @@ public class DockerComposeFileDependsOnSerializer extends JsonSerializer<DockerC
         else {
             jgen.writeStartObject();
             for (var dependsOnEntry : value.entrySet()) {
-                jgen.writeObjectFieldStart(dependsOnEntry.getValue().getServiceName());
-                jgen.writeStringField("condition", dependsOnEntry.getValue().getCondition().getValue());
+                jgen.writeObjectPropertyStart(dependsOnEntry.getValue().getServiceName());
+                jgen.writeStringProperty("condition", dependsOnEntry.getValue().getCondition().getValue());
                 jgen.writeEndObject();
 
             }

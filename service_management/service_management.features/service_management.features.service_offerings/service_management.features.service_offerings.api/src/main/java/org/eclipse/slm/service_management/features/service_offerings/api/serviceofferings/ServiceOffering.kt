@@ -2,7 +2,7 @@ package org.eclipse.slm.service_management.features.service_offerings.api.servic
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonInclude
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize
+import tools.jackson.databind.annotation.JsonDeserialize
 import jakarta.persistence.*
 import org.eclipse.slm.common.model.AbstractBaseEntityUuid
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceOfferingCategory

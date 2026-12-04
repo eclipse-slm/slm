@@ -2,7 +2,7 @@ package org.eclipse.slm.ansible_service.service.app.targets;
 
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -15,7 +15,7 @@ class ExecutionTargetsJsonContractTest {
 
     @Test
     void deserializesResourceManagementResponse() throws Exception {
-        var mapper = Jackson2ObjectMapperBuilder.json().build();
+        var mapper = JsonMapper.builder().build();
         try (var in = getClass().getResourceAsStream("/targets/execution-targets.json")) {
             var targets = mapper.readValue(in, ExecutionTargets.class);
 
@@ -32,7 +32,7 @@ class ExecutionTargetsJsonContractTest {
 
     @Test
     void requestSerializesWithResourceManagementFieldNames() throws Exception {
-        var mapper = Jackson2ObjectMapperBuilder.json().build();
+        var mapper = JsonMapper.builder().build();
         var id = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a01");
         var other = UUID.fromString("6f1c3a4e-6a43-4c5e-9d1f-0d6b3c3e9a02");
         var json = mapper.readTree(mapper.writeValueAsString(new ExecutionTargetsRequest(
@@ -41,10 +41,10 @@ class ExecutionTargetsJsonContractTest {
 
         assertThat(json.has("resourceId")).isFalse();
         assertThat(json.get("targets")).hasSize(2);
-        assertThat(json.get("targets").get(0).get("resourceId").asText()).isEqualTo(id.toString());
-        assertThat(json.get("targets").get(0).get("groups").get(0).asText()).isEqualTo("k3s_server");
-        assertThat(json.get("targets").get(1).get("resourceId").asText()).isEqualTo(other.toString());
-        assertThat(json.get("serviceName").asText()).isEqualTo("svc");
-        assertThat(json.get("connectionTypes").get(0).asText()).isEqualTo("ssh");
+        assertThat(json.get("targets").get(0).get("resourceId").asString()).isEqualTo(id.toString());
+        assertThat(json.get("targets").get(0).get("groups").get(0).asString()).isEqualTo("k3s_server");
+        assertThat(json.get("targets").get(1).get("resourceId").asString()).isEqualTo(other.toString());
+        assertThat(json.get("serviceName").asString()).isEqualTo("svc");
+        assertThat(json.get("connectionTypes").get(0).asString()).isEqualTo("ssh");
     }
 }

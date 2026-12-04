@@ -1,10 +1,10 @@
 package org.eclipse.slm.common.openapi.test;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.servers.Server;
@@ -16,14 +16,14 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
-import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
-import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
+import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
+import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebServerAutoConfiguration;
+import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
-import org.springframework.boot.web.context.WebServerApplicationContext;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -52,12 +52,12 @@ import static org.mockito.Mockito.mock;
 
 /** Support for opt-in OpenAPI generation tests; never starts the real application. */
 public final class OpenApiSpecGenerator {
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+    private static final ObjectMapper YAML = YAMLMapper.builder().build();
 
     private OpenApiSpecGenerator() { }
 
     @SpringBootConfiguration
-    @ImportAutoConfiguration({ServletWebServerFactoryAutoConfiguration.class, DispatcherServletAutoConfiguration.class,
+    @ImportAutoConfiguration({TomcatServletWebServerAutoConfiguration.class, DispatcherServletAutoConfiguration.class,
             WebMvcAutoConfiguration.class, JacksonAutoConfiguration.class, HttpMessageConvertersAutoConfiguration.class,
             org.springdoc.core.configuration.SpringDocConfiguration.class,
             org.springdoc.core.properties.SpringDocConfigProperties.class,
@@ -210,7 +210,7 @@ public final class OpenApiSpecGenerator {
         }
         if (node instanceof ObjectNode object) {
             var sorted = new java.util.TreeMap<String, JsonNode>();
-            object.fields().forEachRemaining(entry -> sorted.put(entry.getKey(), canonicalise(entry.getValue())));
+            object.properties().forEach(entry -> sorted.put(entry.getKey(), canonicalise(entry.getValue())));
             object.removeAll();
             sorted.forEach(object::set);
             return object;
@@ -221,11 +221,11 @@ public final class OpenApiSpecGenerator {
     public static void writeYaml(Path destination, String yaml) throws Exception {
         JsonNode document = YAML.readTree(yaml);
         if (document == null || !document.path("openapi").isTextual()
-                || !document.path("openapi").asText().matches("3\\.\\d+\\.\\d+")
+                || !document.path("openapi").asString().matches("3\\.\\d+\\.\\d+")
                 || !document.path("info").isObject() || !document.path("info").path("title").isTextual()
-                || document.path("info").path("title").asText().isBlank()
+                || document.path("info").path("title").asString().isBlank()
                 || !document.path("info").path("version").isTextual()
-                || document.path("info").path("version").asText().isBlank()
+                || document.path("info").path("version").asString().isBlank()
                 || !document.path("paths").isObject()) {
             throw new IllegalArgumentException("Invalid OpenAPI document");
         }

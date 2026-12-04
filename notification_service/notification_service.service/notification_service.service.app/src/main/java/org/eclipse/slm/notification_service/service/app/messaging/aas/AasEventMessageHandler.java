@@ -1,8 +1,8 @@
 package org.eclipse.slm.notification_service.service.app.messaging.aas;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.notification_service.communication.websocket.NotificationWsService;
@@ -55,7 +55,7 @@ public class AasEventMessageHandler {
             JsonNode json;
             try {
                 json = this.objectMapper.readTree(payload);
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 LOG.warn("Ignoring MQTT message on topic '{}' with invalid JSON payload: {}", topic, e.getMessage());
                 return;
             }
@@ -176,7 +176,7 @@ public class AasEventMessageHandler {
 
     private static String text(JsonNode node, String fieldName) {
         var field = node.get(fieldName);
-        return field != null && field.isTextual() ? field.asText() : null;
+        return field != null && field.isTextual() ? field.asString() : null;
     }
 
     private static String firstKeyValue(JsonNode reference) {

@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.Operation;
 import org.eclipse.slm.common.model.DeploymentType;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceCategoryNotFoundException;
@@ -28,7 +28,7 @@ public interface ServiceOfferingRestApi {
     ResponseEntity<List<ServiceOfferingDTOApi>> getServiceOfferings(
             @RequestParam(name = "withImage", defaultValue = "false") boolean withImage,
             @RequestParam(name = "filterByServiceVendorId", required = false) UUID serviceVendorIdFilter
-    ) throws JsonProcessingException;
+    ) throws JacksonException;
 
     @RequestMapping(value = "/{serviceOfferingId}", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get service offering by id")

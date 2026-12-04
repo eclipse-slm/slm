@@ -2,9 +2,9 @@ package org.eclipse.slm.ansible_service.service.client;
 
 import feign.Request;
 import org.eclipse.slm.common.restclient.feign.auth.AuthRequestInterceptor;
-import org.springframework.beans.factory.ObjectFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.stereotype.Component;
 
@@ -23,19 +23,19 @@ public class AnsibleServiceClientFactory {
     static final String DEFAULT_CONTEXT_PATH = "/ansible-service";
 
     private final LoadBalancerClient loadBalancerClient;
-    private final ObjectFactory<HttpMessageConverters> messageConverters;
+    private final ObjectProvider<FeignHttpMessageConverters> messageConverters;
 
     private final Request.Options jobsOptions;
 
     @Autowired
     public AnsibleServiceClientFactory(LoadBalancerClient loadBalancerClient,
-                                       ObjectFactory<HttpMessageConverters> messageConverters) {
+                                       ObjectProvider<FeignHttpMessageConverters> messageConverters) {
         this(loadBalancerClient, messageConverters, AnsibleServiceClient.JOBS_OPTIONS);
     }
 
     /** @param jobsOptions timeouts of the jobs client (tests) */
     AnsibleServiceClientFactory(LoadBalancerClient loadBalancerClient,
-                                ObjectFactory<HttpMessageConverters> messageConverters, Request.Options jobsOptions) {
+                                ObjectProvider<FeignHttpMessageConverters> messageConverters, Request.Options jobsOptions) {
         this.loadBalancerClient = loadBalancerClient;
         this.messageConverters = messageConverters;
         this.jobsOptions = jobsOptions;

@@ -4,9 +4,9 @@ import feign.Request;
 import feign.Retryer;
 import org.eclipse.slm.common.parent.client.AbstractApiClient;
 import org.eclipse.slm.common.restclient.feign.auth.BearerTokenAuthRequestInterceptor;
-import org.springframework.beans.factory.ObjectFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.stereotype.Component;
 
@@ -29,18 +29,18 @@ public class ExecutionTargetsClientFactory {
     static final Request.Options OPTIONS = new Request.Options(3, TimeUnit.SECONDS, 15, TimeUnit.SECONDS, true);
 
     private final LoadBalancerClient loadBalancerClient;
-    private final ObjectFactory<HttpMessageConverters> messageConverters;
+    private final ObjectProvider<FeignHttpMessageConverters> messageConverters;
     private final Request.Options options;
 
     @Autowired
     public ExecutionTargetsClientFactory(LoadBalancerClient loadBalancerClient,
-                                         ObjectFactory<HttpMessageConverters> messageConverters) {
+                                         ObjectProvider<FeignHttpMessageConverters> messageConverters) {
         this(loadBalancerClient, messageConverters, OPTIONS);
     }
 
     /** @param options timeouts of the clients (tests) */
     ExecutionTargetsClientFactory(LoadBalancerClient loadBalancerClient,
-                                  ObjectFactory<HttpMessageConverters> messageConverters, Request.Options options) {
+                                  ObjectProvider<FeignHttpMessageConverters> messageConverters, Request.Options options) {
         this.loadBalancerClient = loadBalancerClient;
         this.messageConverters = messageConverters;
         this.options = options;
@@ -65,7 +65,7 @@ public class ExecutionTargetsClientFactory {
     private static class Client extends AbstractApiClient {
         final ExecutionTargetsApi api;
 
-        Client(String baseUrl, ObjectFactory<HttpMessageConverters> converters, String bearerToken,
+        Client(String baseUrl, ObjectProvider<FeignHttpMessageConverters> converters, String bearerToken,
                Request.Options options) {
             super(baseUrl, converters, new BearerTokenAuthRequestInterceptor(bearerToken));
             this.api = buildFeignClient(ExecutionTargetsApi.class, baseUrl, options, Retryer.NEVER_RETRY);

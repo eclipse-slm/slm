@@ -1,7 +1,8 @@
 package org.eclipse.slm.common.credentials.persistence;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.credentials.exceptions.CredentialNotFoundException;
 import org.eclipse.slm.common.credentials.exceptions.CredentialRuntimeException;
 import org.eclipse.slm.common.credentials.model.*;
@@ -22,7 +23,7 @@ public class VaultCredentialRepository implements CredentialRepository {
 
     private final Logger LOG = LoggerFactory.getLogger(VaultCredentialRepository.class);
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     private final VaultClient vaultClient;
 

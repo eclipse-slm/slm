@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.resource_management.common.actions.AnsibleActionValidator;
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotCreatedException;
@@ -100,7 +100,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
      *         if the capability has Ansible actions but declares no or an unsupported playbook contract (HTTP 422)
      */
     public void addCapability(Capability capability)
-            throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JsonProcessingException, ResourceRuntimeException {
+            throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JacksonException, ResourceRuntimeException {
         validateActions(capability);
         PlaybookContractValidator.validate(capability.getName(), capability.getPlaybookContract(),
                 capability.getActions().values());

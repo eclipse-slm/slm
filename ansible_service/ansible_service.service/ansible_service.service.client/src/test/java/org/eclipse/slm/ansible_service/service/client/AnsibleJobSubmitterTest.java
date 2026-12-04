@@ -1,9 +1,7 @@
 package org.eclipse.slm.ansible_service.service.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import com.sun.net.httpserver.HttpServer;
 import feign.Request;
 import feign.Response;
@@ -21,10 +19,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -65,8 +62,8 @@ class AnsibleJobSubmitterTest {
             "install.yml", null, Set.of("ssh"), List.of(), null, false, null, null);
     private static final JobCorrelation CORRELATION = new JobCorrelation("CAPABILITY_JOB", "cj-1");
 
-    private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    // Jackson 3 writes dates as ISO-8601 strings by default
+    private final JsonMapper objectMapper = JsonMapper.builder().build();
     private final LoadBalancerClient loadBalancer = mock(LoadBalancerClient.class);
     private final List<Captured> requests = new CopyOnWriteArrayList<>();
 
@@ -113,9 +110,8 @@ class AnsibleJobSubmitterTest {
     }
 
     private AnsibleJobSubmitter submitter(Supplier<String> serviceTokenSupplier) {
-        var converter = new MappingJackson2HttpMessageConverter(objectMapper);
-        var converters = new HttpMessageConverters(false, List.of(converter));
-        return new AnsibleJobSubmitter(new AnsibleServiceClientFactory(loadBalancer, () -> converters),
+        var converters = TestMessageConverters.jackson(objectMapper);
+        return new AnsibleJobSubmitter(new AnsibleServiceClientFactory(loadBalancer, converters),
                 serviceTokenSupplier);
     }
 
@@ -159,12 +155,12 @@ class AnsibleJobSubmitterTest {
         assertThat(request.headers().get("x-slm-service-authorization")).containsExactly("Bearer " + SERVICE_TOKEN);
 
         JsonNode body = objectMapper.readTree(request.body());
-        assertThat(body.get("targets").get(0).get("resourceId").asText()).isEqualTo(RESOURCE_ID.toString());
-        assertThat(body.get("action").get("playbook").asText()).isEqualTo("install.yml");
-        assertThat(body.get("vars").get("service_id").asText()).isEqualTo("s1");
-        assertThat(body.get("secretVars").get("password").asText()).isEqualTo("pw");
-        assertThat(body.get("correlation").get("type").asText()).isEqualTo("CAPABILITY_JOB");
-        assertThat(body.get("correlation").get("id").asText()).isEqualTo("cj-1");
+        assertThat(body.get("targets").get(0).get("resourceId").asString()).isEqualTo(RESOURCE_ID.toString());
+        assertThat(body.get("action").get("playbook").asString()).isEqualTo("install.yml");
+        assertThat(body.get("vars").get("service_id").asString()).isEqualTo("s1");
+        assertThat(body.get("secretVars").get("password").asString()).isEqualTo("pw");
+        assertThat(body.get("correlation").get("type").asString()).isEqualTo("CAPABILITY_JOB");
+        assertThat(body.get("correlation").get("id").asString()).isEqualTo("cj-1");
     }
 
     @Test
@@ -173,7 +169,7 @@ class AnsibleJobSubmitterTest {
         submitter().submit(USER_TOKEN, ACTION, RESOURCE_ID, null, null, null, CORRELATION, "resources/c1");
         submitter().submit(USER_TOKEN, ACTION, RESOURCE_ID, null, null, null, CORRELATION);
 
-        assertThat(objectMapper.readTree(requests.get(0).body()).get("secretOutputPath").asText())
+        assertThat(objectMapper.readTree(requests.get(0).body()).get("secretOutputPath").asString())
                 .isEqualTo("resources/c1");
         var without = objectMapper.readTree(requests.get(1).body()).get("secretOutputPath");
         assertThat(without == null || without.isNull()).isTrue();
@@ -188,9 +184,9 @@ class AnsibleJobSubmitterTest {
 
         var targets = objectMapper.readTree(requests.get(0).body()).get("targets");
         assertThat(targets).hasSize(2);
-        assertThat(targets.get(0).get("resourceId").asText()).isEqualTo(RESOURCE_ID.toString());
-        assertThat(targets.get(0).get("groups").get(0).asText()).isEqualTo("k3s_server");
-        assertThat(targets.get(1).get("resourceId").asText()).isEqualTo(other.toString());
+        assertThat(targets.get(0).get("resourceId").asString()).isEqualTo(RESOURCE_ID.toString());
+        assertThat(targets.get(0).get("groups").get(0).asString()).isEqualTo("k3s_server");
+        assertThat(targets.get(1).get("resourceId").asString()).isEqualTo(other.toString());
     }
 
     @Test
@@ -213,7 +209,7 @@ class AnsibleJobSubmitterTest {
         assertThat(body.get("vars").size()).isZero();
         assertThat(body.get("secretVars").isObject()).isTrue();
         assertThat(body.get("secretVars").size()).isZero();
-        assertThat(body.get("serviceName").asText()).isEqualTo("svc-a");
+        assertThat(body.get("serviceName").asString()).isEqualTo("svc-a");
     }
 
     @Test
@@ -458,8 +454,8 @@ class AnsibleJobSubmitterTest {
         when(instance.getMetadata()).thenReturn(Map.of("contextPath", "/ansible-service"));
         var balancer = mock(LoadBalancerClient.class);
         when(balancer.choose("ansible-service")).thenReturn(instance);
-        var converters = new HttpMessageConverters(false, List.of(new MappingJackson2HttpMessageConverter(objectMapper)));
-        return new AnsibleJobSubmitter(new AnsibleServiceClientFactory(balancer, () -> converters, options),
+        var converters = TestMessageConverters.jackson(objectMapper);
+        return new AnsibleJobSubmitter(new AnsibleServiceClientFactory(balancer, converters, options),
                 () -> SERVICE_TOKEN);
     }
 
@@ -542,9 +538,8 @@ class AnsibleJobSubmitterTest {
     }
 
     private AnsibleJobSubmitter submitterPerIssuer(java.util.function.Function<String, Supplier<String>> perIssuer) {
-        var converter = new MappingJackson2HttpMessageConverter(objectMapper);
-        var converters = new HttpMessageConverters(false, List.of(converter));
-        return new AnsibleJobSubmitter(new AnsibleServiceClientFactory(loadBalancer, () -> converters), perIssuer);
+        var converters = TestMessageConverters.jackson(objectMapper);
+        return new AnsibleJobSubmitter(new AnsibleServiceClientFactory(loadBalancer, converters), perIssuer);
     }
 
     @Test

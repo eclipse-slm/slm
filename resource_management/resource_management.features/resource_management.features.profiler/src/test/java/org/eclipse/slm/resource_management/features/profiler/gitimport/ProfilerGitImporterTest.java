@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.profiler.gitimport;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.features.profiler.AnsibleAction;
@@ -39,7 +40,7 @@ class ProfilerGitImporterTest {
         commitFile("profiler.json", fixture);
         sourceGit.tag().setName("1.2.0").call();
 
-        importer = new ProfilerGitImporter(new ObjectMapper().findAndRegisterModules());
+        importer = new ProfilerGitImporter(JsonMapper.builder().findAndAddModules().build());
         importer.tempRoot = tempRoot;
         repoUri = sourceRepoDir.toUri().toString();
     }
@@ -101,7 +102,7 @@ class ProfilerGitImporterTest {
         commitFile("future.json", fixture.replace("\"1.0\"", "\"2.0\""));
 
         assertThat(statusOf(() -> importer.fetch(repoUri, "main", "future.json")))
-                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test
@@ -112,7 +113,7 @@ class ProfilerGitImporterTest {
         assertThat(failure(() -> importer.fetch(repoUri, "main", "noid.json")).getReason())
                 .contains("declares no profiler id");
         assertThat(statusOf(() -> importer.fetch(repoUri, "main", "noaction.json")))
-                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test

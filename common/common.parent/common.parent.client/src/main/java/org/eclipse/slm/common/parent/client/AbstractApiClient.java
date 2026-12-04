@@ -7,8 +7,8 @@ import feign.Retryer;
 import feign.slf4j.Slf4jLogger;
 import org.eclipse.slm.common.restclient.feign.ResponseErrorDecoder;
 import org.eclipse.slm.common.restclient.feign.auth.AuthRequestInterceptor;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.openfeign.support.ResponseEntityDecoder;
 import org.springframework.cloud.openfeign.support.SpringDecoder;
 import org.springframework.cloud.openfeign.support.SpringEncoder;
@@ -23,11 +23,11 @@ public abstract class AbstractApiClient {
     private final static org.slf4j.Logger LOG = LoggerFactory.getLogger(AbstractApiClient.class);
 
     protected final String baseUrl;
-    protected final ObjectFactory<HttpMessageConverters> messageConverters;
+    protected final ObjectProvider<FeignHttpMessageConverters> messageConverters;
     protected final AuthRequestInterceptor authRequestInterceptor;
 
     public AbstractApiClient(String baseUrl,
-                             ObjectFactory<HttpMessageConverters> messageConverters,
+                             ObjectProvider<FeignHttpMessageConverters> messageConverters,
                              AuthRequestInterceptor authRequestInterceptor) {
         this.baseUrl= baseUrl;
         this.messageConverters = messageConverters;

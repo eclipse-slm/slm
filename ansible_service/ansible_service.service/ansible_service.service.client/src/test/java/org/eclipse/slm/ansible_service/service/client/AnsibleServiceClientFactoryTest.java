@@ -1,8 +1,8 @@
 package org.eclipse.slm.ansible_service.service.client;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 
@@ -18,7 +18,7 @@ class AnsibleServiceClientFactoryTest {
 
     private final LoadBalancerClient loadBalancer = mock(LoadBalancerClient.class);
     @SuppressWarnings("unchecked")
-    private final ObjectFactory<HttpMessageConverters> converters = mock(ObjectFactory.class);
+    private final ObjectProvider<FeignHttpMessageConverters> converters = mock(ObjectProvider.class);
     private final AnsibleServiceClientFactory factory = new AnsibleServiceClientFactory(loadBalancer, converters);
 
     private void instance(Map<String, String> metadata) {

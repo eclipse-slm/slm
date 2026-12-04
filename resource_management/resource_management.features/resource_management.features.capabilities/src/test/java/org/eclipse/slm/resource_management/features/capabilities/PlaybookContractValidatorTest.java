@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
 import org.eclipse.slm.resource_management.features.capabilities.dto.DeploymentCapabilityDTOApi;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.InvalidPlaybookContractException;
@@ -73,7 +73,7 @@ class PlaybookContractValidatorTest {
         var dto = CapabilityMapper.INSTANCE.toDto(model);
         assertThat(dto.getPlaybookContract()).isEqualTo("1.0");
 
-        var mapper = new ObjectMapper().findAndRegisterModules();
+        var mapper = JsonMapper.builder().findAndAddModules().build();
         var json = mapper.writeValueAsString(dto);
         assertThat(json).contains("\"playbookContract\":\"1.0\"");
         var parsed = mapper.readValue(json, CapabilityDTOApi.class);

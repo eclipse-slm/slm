@@ -1,7 +1,8 @@
 package org.eclipse.slm.resource_management.features.importer;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.dhatim.fastexcel.reader.ReadableWorkbook;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.slf4j.Logger;
@@ -85,7 +86,7 @@ public class ExcelImporter {
                     var capabilities = new ArrayList<ImportCapability>();
                     try {
                         var capabilityNamesString = row.getCellAsString(columnNamesToIndex.get("capabilities")).orElseGet(() -> "");
-                        var objectMapper = new ObjectMapper();
+                        var objectMapper = JsonMapper.builder().build();
                         var capabilityNames = objectMapper.readValue(capabilityNamesString, new TypeReference<List<String>>(){});
                         for (var capabilityName : capabilityNames) {
                             boolean skipInstall = false;

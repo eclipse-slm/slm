@@ -8,12 +8,11 @@ import feign.RetryableException;
 import feign.Retryer;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobCreateRequest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.openfeign.support.ResponseEntityDecoder;
 import org.springframework.cloud.openfeign.support.SpringDecoder;
 import org.springframework.cloud.openfeign.support.SpringEncoder;
 import org.springframework.cloud.openfeign.support.SpringMvcContract;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 
 import java.io.IOException;
 import java.util.List;
@@ -101,11 +100,11 @@ class ServiceAuthorizationRequestInterceptorTest {
             captured.set(request);
             throw new IOException("captured");
         };
-        HttpMessageConverters converters = new HttpMessageConverters(false, List.of(new MappingJackson2HttpMessageConverter()));
+        var converters = TestMessageConverters.jackson();
         var api = Feign.builder()
                 .contract(new SpringMvcContract())
-                .encoder(new SpringEncoder(() -> converters))
-                .decoder(new ResponseEntityDecoder(new SpringDecoder(() -> converters)))
+                .encoder(new SpringEncoder(converters))
+                .decoder(new ResponseEntityDecoder(new SpringDecoder(converters)))
                 .retryer(Retryer.NEVER_RETRY)
                 .client(client)
                 .requestInterceptor(new ServiceAuthorizationRequestInterceptor("user-jwt", () -> "svc-jwt"))

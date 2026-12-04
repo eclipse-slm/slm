@@ -5,11 +5,14 @@ import org.eclipse.slm.ansible_service.service.app.persistence.*;
 import org.eclipse.slm.ansible_service.service.app.security.CallerVerifier;
 import org.eclipse.slm.ansible_service.service.app.security.JobAccessGuard;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
+import org.eclipse.slm.common.parent.service.config.JacksonConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.ErrorResponseException;
@@ -20,6 +23,9 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 
+import tools.jackson.databind.json.JsonMapper;
+
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 
@@ -94,7 +100,13 @@ class JobRestControllerTest {
     }
 
     private MockMvc mvc() {
-        return MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new JobRestExceptionHandler()).build();
+        // same Jackson defaults as the auto-configured mapper of the service; the builder variant of the converter
+        // adds the ProblemDetail mixin like Spring Boot does; the String converter (registered before Jackson, as in
+        // Spring Boot) writes the plain-text log endpoint
+        var converter = new JacksonJsonHttpMessageConverter(
+                JacksonConfig.applyJackson2CompatibleDefaults(JsonMapper.builder()));
+        return MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new JobRestExceptionHandler())
+                .setMessageConverters(new StringHttpMessageConverter(StandardCharsets.UTF_8), converter).build();
     }
 
     private static final String CREATE_BODY = "{\"action\":{\"repo\":\"https://git/r.git\",\"ref\":\"main\","
@@ -442,7 +454,7 @@ class JobRestControllerTest {
 
         var response = controller.getJobLogs(own.getId());
 
-        assertThat(response.getHeaders().containsKey(org.eclipse.slm.ansible_service.api.AnsibleJobsRestApiConfig.LOGS_PURGED_AT_HEADER)).isFalse();
+        assertThat(response.getHeaders().containsHeader(org.eclipse.slm.ansible_service.api.AnsibleJobsRestApiConfig.LOGS_PURGED_AT_HEADER)).isFalse();
         assertThat(response.getBody()).isEmpty();
     }
 

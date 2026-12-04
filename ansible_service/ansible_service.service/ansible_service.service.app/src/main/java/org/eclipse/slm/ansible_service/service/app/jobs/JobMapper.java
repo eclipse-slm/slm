@@ -1,6 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.jobs;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobEntity;

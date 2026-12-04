@@ -127,7 +127,7 @@ class CapabilityInitRunnerTest {
     void failedStoreIsRetried() throws Exception {
         var dummy = capability(UUID.randomUUID(), "Dummy");
         when(api.createCapability(dummy))
-                .thenReturn(new ResponseEntity<>(HttpStatus.UNPROCESSABLE_ENTITY))
+                .thenReturn(new ResponseEntity<>(HttpStatus.UNPROCESSABLE_CONTENT))
                 .thenReturn(new ResponseEntity<>(HttpStatus.CREATED));
         var runner = runner(List.of(), new CapabilityInitEntry.Inline(dummy));
 

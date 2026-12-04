@@ -25,9 +25,11 @@ import org.eclipse.slm.service_management.features.service_offerings.impl.servic
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
+import org.wiremock.spring.ConfigureWireMock;
+import org.wiremock.spring.EnableWireMock;
+import org.wiremock.spring.InjectWireMock;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -58,7 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         }
 )
 @AutoConfigureMockMvc
-@AutoConfigureWireMock(port = 45678)
+@EnableWireMock(@ConfigureWireMock(port = 45678))
 @ActiveProfiles("test")
 @ComponentScan(basePackages = { "org.eclipse.slm.service_management" })
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -86,7 +88,7 @@ public class ServiceOfferingRestControllerIT extends AbstractRestControllerIT {
 
     private ServiceOffering serviceOfferingDockerCompose;
 
-    @Autowired
+    @InjectWireMock
     private transient WireMockServer wireMockServer;
 
     @Autowired

@@ -24,7 +24,7 @@ import org.mockito.Answers;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -74,23 +74,23 @@ class AnsibleWiringTest {
         }
     }
 
-    @MockBean
+    @MockitoBean
     KeycloakServiceClient keycloakServiceClient;
-    @MockBean
+    @MockitoBean
     LoadBalancerClient loadBalancerClient;
-    @MockBean
+    @MockitoBean
     MinioClient minioClient;
-    @MockBean
+    @MockitoBean
     KeycloakAdminClient keycloakAdminClient;
-    @MockBean
+    @MockitoBean
     ResourceManagementClientFactory resourceManagementClientFactory;
-    @MockBean
+    @MockitoBean
     ServiceOrderJpaRepository serviceOrderJpaRepository;
-    @MockBean
+    @MockitoBean
     ServiceInstancePersistence serviceInstancePersistence;
-    @MockBean
+    @MockitoBean
     ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
-    @MockBean
+    @MockitoBean
     ServiceOfferingVersionHandler serviceOfferingVersionHandler;
 
     @Autowired

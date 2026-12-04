@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -17,7 +17,7 @@ public class DockerComposeFileParserCommandTest {
 
         @Test
         @DisplayName("Parse compose with command definition")
-        public void parseCommand() throws JsonProcessingException {
+        public void parseCommand() throws JacksonException {
             var composeFile = """
                     version: "3"
 

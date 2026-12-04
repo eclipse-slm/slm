@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.*;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
@@ -21,7 +21,7 @@ public class DockerComposeFileParserEnvFileTest {
 
     @DisplayName("Merge compose file with environment files")
     @Test
-    public void mergeComposeFileWithEnvFiles() throws JsonProcessingException, JSONException {
+    public void mergeComposeFileWithEnvFiles() throws JacksonException, JSONException {
         //region Expected Result
         String EXPECTED_COMPOSE_FILE = """
                     services:

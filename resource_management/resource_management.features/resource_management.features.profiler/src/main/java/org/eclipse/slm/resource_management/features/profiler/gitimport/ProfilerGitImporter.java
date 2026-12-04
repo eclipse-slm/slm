@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.profiler.gitimport;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.resource_management.common.gitimport.GitDefinitionFileReader;
 import org.eclipse.slm.resource_management.features.profiler.AnsibleAction;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerDTOApi;
@@ -51,18 +52,18 @@ public class ProfilerGitImporter {
         ProfilerDTOApi profiler;
         try {
             profiler = objectMapper.treeToValue(tree, ProfilerDTOApi.class);
-        } catch (IOException e) {
-            throw new ProfilerImportException(HttpStatus.UNPROCESSABLE_ENTITY,
+        } catch (JacksonException e) {
+            throw new ProfilerImportException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "File '" + filePath + "' is not a valid profiler definition: " + e.getMessage(), e);
         }
         if (profiler == null || profiler.getAction() == null) {
-            throw new ProfilerImportException(HttpStatus.UNPROCESSABLE_ENTITY,
+            throw new ProfilerImportException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "File '" + filePath + "' does not contain a profiler definition with an action");
         }
         applyRepositoryDefaults(profiler, repositoryUrl, ref);
         ProfilerPlaybookContract.check(profiler.getName(), profiler.getPlaybookContract(), profiler.getAction())
                 .ifPresent(reason -> {
-                    throw new ProfilerImportException(HttpStatus.UNPROCESSABLE_ENTITY, reason);
+                    throw new ProfilerImportException(HttpStatus.UNPROCESSABLE_CONTENT, reason);
                 });
         return profiler;
     }

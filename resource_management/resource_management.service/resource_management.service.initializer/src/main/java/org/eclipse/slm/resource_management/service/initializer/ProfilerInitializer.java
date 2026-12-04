@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.service.initializer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
@@ -71,7 +72,7 @@ public class ProfilerInitializer extends AbstractInitializer {
                     Files.readString(profilerInitFile.toPath(), StandardCharsets.UTF_8),
                     Map.of(InitPlaceholders.SLM_VERSION, this.slmVersion),
                     new ObjectMapper());
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             LOG.error("Failed to load profilers from file '{}'. Skipping initialization of profilers.",
                     profilerInitFile.getAbsolutePath(), e);
             return;

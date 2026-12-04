@@ -1,6 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.jobs;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
@@ -76,7 +76,7 @@ class JobRunnerTest {
 
     private static String status(OutboxEntryEntity entry) {
         try {
-            return new ObjectMapper().readTree(entry.getPayload()).get("status").asText();
+            return new ObjectMapper().readTree(entry.getPayload()).get("status").asString();
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

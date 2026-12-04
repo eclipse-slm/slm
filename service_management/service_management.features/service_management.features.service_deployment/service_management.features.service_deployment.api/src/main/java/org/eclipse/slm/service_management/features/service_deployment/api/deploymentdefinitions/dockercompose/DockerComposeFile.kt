@@ -3,9 +3,11 @@ package org.eclipse.slm.service_management.features.service_deployment.api.deplo
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.annotation.JsonSerialize
-import com.fasterxml.jackson.module.kotlin.registerKotlinModule
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.annotation.JsonSerialize
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.KotlinFeature
+import tools.jackson.module.kotlin.KotlinModule
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -23,8 +25,7 @@ data class DockerComposeFile(
 )
 {
     fun toJsonString(): String {
-        val objectMapper = ObjectMapper()
-        objectMapper.registerKotlinModule()
+        val objectMapper = JsonMapper.builder().addModule(KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build()).build()
         return objectMapper.writeValueAsString(this)
     }
 }

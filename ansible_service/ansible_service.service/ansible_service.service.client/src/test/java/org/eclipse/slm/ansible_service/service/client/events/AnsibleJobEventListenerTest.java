@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
+import org.eclipse.slm.common.messaging.MessageConverters;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -53,7 +53,7 @@ class AnsibleJobEventListenerTest {
     @Test
     void knownEventIsDispatched() {
         var jobId = UUID.randomUUID();
-        var message = new Jackson2JsonMessageConverter().toMessage(new AnsibleJobEventMessage(jobId,
+        var message = MessageConverters.json().toMessage(new AnsibleJobEventMessage(jobId,
                 AnsibleJobStatus.SUCCESSFUL, new JobCorrelation("CAPABILITY_INSTALL", "1"), null, null, null),
                 new MessageProperties());
 

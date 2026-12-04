@@ -1,8 +1,9 @@
 package org.eclipse.slm.tests.stack;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.eclipse.slm.tests.utils.KeycloakUtil;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
@@ -110,7 +111,7 @@ public class ServiceManagementTests {
     @Order(70)
     @Test
     @DisplayName("Create developer for service vendor")
-    public void putServiceVendorDeveloper() throws JsonProcessingException {
+    public void putServiceVendorDeveloper() throws JacksonException {
         String userUuid = KeycloakUtil.getKeycloakUserUuid();
 
         var serviceVendorId = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
@@ -139,7 +140,7 @@ public class ServiceManagementTests {
     public void postServiceOffering() throws IOException, URISyntaxException {
         ClassLoader classLoader = getClass().getClassLoader();
         URL resource = classLoader.getResource("service-offering.json");
-        ObjectNode serviceOfferingJson = (ObjectNode) new ObjectMapper().readTree(new File(resource.toURI()));
+        ObjectNode serviceOfferingJson = (ObjectNode) JsonMapper.builder().build().readTree(new File(resource.toURI()));
 
         var serviceVendorId = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
             .log().all()

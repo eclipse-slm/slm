@@ -1,8 +1,8 @@
 package org.eclipse.slm.ansible_service.service.app.launcher;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.HostRecap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,11 +68,11 @@ public class RunnerEventParser {
         }
         var eventNode = node.get("event");
         var counterNode = node.get("counter");
-        if (eventNode == null || !eventNode.isTextual() || counterNode == null || !counterNode.canConvertToInt()
+        if (eventNode == null || !eventNode.isString() || counterNode == null || !counterNode.canConvertToInt()
                 || !counterNode.isIntegralNumber()) {
             return Optional.empty();
         }
-        var event = eventNode.asText();
+        var event = eventNode.asString();
         var data = node.path("event_data");
 
         Map<String, Object> artifactData = null;
@@ -107,7 +107,7 @@ public class RunnerEventParser {
         for (var key : RECAP_KEYS) {
             var section = data.path(key);
             if (section.isObject()) {
-                section.fieldNames().forEachRemaining(hosts::add);
+                section.propertyNames().iterator().forEachRemaining(hosts::add);
             }
         }
         var result = new LinkedHashMap<String, HostRecap>();
@@ -126,7 +126,7 @@ public class RunnerEventParser {
 
     private static String textOrNull(JsonNode node, String field) {
         var value = node.path(field);
-        return value.isMissingNode() || value.isNull() ? null : value.asText();
+        return value.isMissingNode() || value.isNull() ? null : value.asString();
     }
 
     /** Parses ISO-8601 timestamps; timestamps without offset (ansible-runner default) are interpreted as UTC. */

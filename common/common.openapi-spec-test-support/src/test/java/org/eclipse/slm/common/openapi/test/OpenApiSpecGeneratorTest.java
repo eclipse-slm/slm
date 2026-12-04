@@ -1,8 +1,8 @@
 package org.eclipse.slm.common.openapi.test;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.yaml.YAMLFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -31,8 +31,8 @@ class OpenApiSpecGeneratorTest {
         JsonNode document = YAML.readTree(output.toFile());
         assertTrue(document.path("openapi").isTextual());
         assertTrue(document.path("info").isObject());
-        assertEquals("Fixture API", document.path("info").path("title").asText());
-        assertEquals("http://localhost:9000/fixture-service", document.path("servers").get(0).path("url").asText());
+        assertEquals("Fixture API", document.path("info").path("title").asString());
+        assertEquals("http://localhost:9000/fixture-service", document.path("servers").get(0).path("url").asString());
         assertTrue(document.path("paths").has("/fixture"));
         assertTrue(document.path("paths").has("/shared"));
         assertFalse(document.path("paths").has("/outside"));
@@ -92,7 +92,7 @@ class OpenApiSpecGeneratorTest {
         assertEquals(Files.readString(firstOutput), Files.readString(secondOutput));
         var responses = YAML.readTree(firstOutput.toFile()).path("paths").path("/x").path("get").path("responses");
         var statuses = new java.util.ArrayList<String>();
-        responses.fieldNames().forEachRemaining(statuses::add);
+        responses.propertyNames().forEach(statuses::add);
         assertEquals(java.util.List.of("200", "400", "401", "403", "404", "default"), statuses);
     }
 }

@@ -8,8 +8,8 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ResolvableType;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -28,12 +28,26 @@ public abstract class GenericMessageListener<T extends AbstractEventMessage> imp
 
     private final String routingKeyAllEvents;
 
+    /** The event type {@code T} the subclass declares, used to read the received messages. */
+    private final Class<T> messageType;
+
     protected GenericMessageListener(String exchangeName, String routingKeyAllEvents,
                                      ConnectionFactory connectionFactory, RabbitTemplate rabbitTemplate){
         this.connectionFactory = connectionFactory;
         this.rabbitTemplate = rabbitTemplate;
         this.exchangeName = exchangeName;
         this.routingKeyAllEvents = routingKeyAllEvents;
+        this.messageType = resolveMessageType(getClass());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> Class<T> resolveMessageType(Class<?> listenerClass) {
+        var messageType = ResolvableType.forClass(listenerClass).as(GenericMessageListener.class).resolveGeneric(0);
+        if (messageType == null) {
+            throw new IllegalStateException(listenerClass.getName() + " must declare the event type of "
+                    + GenericMessageListener.class.getSimpleName());
+        }
+        return (Class<T>) messageType;
     }
 
     private SimpleMessageListenerContainer messageListenerContainer;
@@ -109,9 +123,7 @@ public abstract class GenericMessageListener<T extends AbstractEventMessage> imp
 
     @Override
     public void onMessage(Message message) {
-        Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
-        T typedMessage = (T) converter.fromMessage(message);
-        onMessageReceived(typedMessage);
+        onMessageReceived(MessageConverters.read(message, this.messageType));
     }
 
     public abstract void onMessageReceived(T message);

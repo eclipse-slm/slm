@@ -5,8 +5,8 @@ import feign.Retryer;
 import org.eclipse.slm.ansible_service.api.AnsibleJobsRestApiConfig;
 import org.eclipse.slm.common.parent.client.AbstractApiClient;
 import org.eclipse.slm.common.restclient.feign.auth.AuthRequestInterceptor;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 
 import java.util.concurrent.TimeUnit;
 
@@ -30,13 +30,13 @@ public class AnsibleServiceClient extends AbstractApiClient {
 
     private final AnsibleJobsApiClient jobs;
 
-    public AnsibleServiceClient(String baseUrl, ObjectFactory<HttpMessageConverters> messageConverters,
+    public AnsibleServiceClient(String baseUrl, ObjectProvider<FeignHttpMessageConverters> messageConverters,
                                 AuthRequestInterceptor authRequestInterceptor) {
         this(baseUrl, messageConverters, authRequestInterceptor, JOBS_OPTIONS);
     }
 
     /** @param jobsOptions timeouts of the jobs client (tests); the client never retries */
-    AnsibleServiceClient(String baseUrl, ObjectFactory<HttpMessageConverters> messageConverters,
+    AnsibleServiceClient(String baseUrl, ObjectProvider<FeignHttpMessageConverters> messageConverters,
                          AuthRequestInterceptor authRequestInterceptor, Request.Options jobsOptions) {
         super(baseUrl, messageConverters, authRequestInterceptor);
         this.jobs = buildFeignClient(AnsibleJobsApiClient.class, this.baseUrl + AnsibleJobsRestApiConfig.BASE_PATH,

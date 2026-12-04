@@ -1,7 +1,8 @@
 package org.eclipse.slm.tests.stack;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
@@ -57,11 +58,11 @@ public class DockerStackTests {
         put("vault", "healthy");
     }};
 
-    private ObjectMapper objectMapper = new ObjectMapper();
+    private ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @Test
     @DisplayName("Stack Running")
-    public void stackRunning() throws InterruptedException, JsonProcessingException {
+    public void stackRunning() throws InterruptedException, JacksonException {
         var dockerClientConfig = DefaultDockerClientConfig.createDefaultConfigBuilder()
                 .withDockerHost(TestConfig.DOCKER_HOST)
                 .build();

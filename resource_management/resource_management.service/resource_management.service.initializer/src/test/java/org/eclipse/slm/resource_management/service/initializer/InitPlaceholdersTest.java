@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.service.initializer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -32,16 +32,16 @@ class InitPlaceholdersTest {
                 var tree = new ObjectMapper().readTree(resolved);
                 for (var entry : tree) {
                     if (entry.has("repositoryUrl")) {
-                        assertTrue(entry.path("repositoryUrl").asText().startsWith("https://github.com/eclipse-slm/"),
+                        assertTrue(entry.path("repositoryUrl").asString().startsWith("https://github.com/eclipse-slm/"),
                                 "unexpected repository in " + file + ": " + entry);
                         // references point to a release tag (MAJOR.MINOR.PATCH), not to a branch
-                        assertTrue(entry.path("ref").asText().matches("\\d+\\.\\d+\\.\\d+"),
+                        assertTrue(entry.path("ref").asString().matches("\\d+\\.\\d+\\.\\d+"),
                                 "unexpected ref in " + file + ": " + entry);
                         continue;
                     }
                     // inline entries (development only) need an id and a playbook contract
                     assertTrue(entry.hasNonNull("id"), "inline entry without id in " + file);
-                    assertEquals("1.0", entry.path("playbookContract").asText(),
+                    assertEquals("1.0", entry.path("playbookContract").asString(),
                             "inline entry without playbook contract in " + file);
                 }
             }

@@ -1,6 +1,7 @@
 package org.eclipse.slm.notification_service.service.app.messaging.aas;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
@@ -58,7 +59,7 @@ class AasEventMessageHandlerTest {
         when(submodelRegistryClient.getSubmodelDescriptor(any())).thenReturn(Optional.empty());
         var submodelRegistryClientFactory = mock(SubmodelRegistryClientFactory.class);
         when(submodelRegistryClientFactory.getClient()).thenReturn(submodelRegistryClient);
-        handler = new AasEventMessageHandler(resolver, index, ws, new ObjectMapper(), submodelRegistryClientFactory);
+        handler = new AasEventMessageHandler(resolver, index, ws, JsonMapper.builder().build(), submodelRegistryClientFactory);
     }
 
     private AasEventNotification firstSent() {

@@ -7,9 +7,9 @@ import org.eclipse.slm.resource_management.features.capabilities.providers.Servi
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -42,10 +42,10 @@ public class CapabilityProvidersRestControllerControllerTest {
     @Autowired
     private ProvidersRestController providersRestController;
 
-    @MockBean
+    @MockitoBean
     private CapabilityJpaRepository capabilityJpaRepository;
 
-    @MockBean
+    @MockitoBean
     private ServiceHosterHandler serviceHosterHandler;
 
     @Nested

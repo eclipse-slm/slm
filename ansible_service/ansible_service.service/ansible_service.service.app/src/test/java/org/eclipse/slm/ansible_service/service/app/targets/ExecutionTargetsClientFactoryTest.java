@@ -5,11 +5,13 @@ import feign.Request;
 import feign.RetryableException;
 import org.eclipse.slm.ansible_service.service.app.SilentHttpServer;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 
 import java.net.URI;
 import java.util.HashMap;
@@ -28,7 +30,7 @@ class ExecutionTargetsClientFactoryTest {
 
     private final LoadBalancerClient loadBalancer = mock(LoadBalancerClient.class);
     @SuppressWarnings("unchecked")
-    private final ObjectFactory<HttpMessageConverters> converters = mock(ObjectFactory.class);
+    private final ObjectProvider<FeignHttpMessageConverters> converters = mock(ObjectProvider.class);
     private final ExecutionTargetsClientFactory factory = new ExecutionTargetsClientFactory(loadBalancer, converters);
 
     private void instance(Map<String, String> metadata) {
@@ -88,8 +90,12 @@ class ExecutionTargetsClientFactoryTest {
             var instance = mock(ServiceInstance.class);
             when(instance.getUri()).thenReturn(URI.create(server.url()));
             when(loadBalancer.choose("resource-management")).thenReturn(instance);
-            ObjectFactory<HttpMessageConverters> jackson = () -> new HttpMessageConverters(false,
-                    List.of(new MappingJackson2HttpMessageConverter()));
+            List<HttpMessageConverter<?>> converterList = List.of(new JacksonJsonHttpMessageConverter());
+            var feignConverters = mock(FeignHttpMessageConverters.class);
+            when(feignConverters.getConverters()).thenReturn(converterList);
+            var beanFactory = new DefaultListableBeanFactory();
+            beanFactory.registerSingleton("feignHttpMessageConverters", feignConverters);
+            ObjectProvider<FeignHttpMessageConverters> jackson = beanFactory.getBeanProvider(FeignHttpMessageConverters.class);
             var shortTimeouts = new ExecutionTargetsClientFactory(loadBalancer, jackson,
                     new Request.Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true));
             var api = shortTimeouts.create("jwt");

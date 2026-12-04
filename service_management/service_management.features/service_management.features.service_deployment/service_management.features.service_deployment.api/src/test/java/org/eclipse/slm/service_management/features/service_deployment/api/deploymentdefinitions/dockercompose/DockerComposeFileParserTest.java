@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.*;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
@@ -20,7 +20,7 @@ public class DockerComposeFileParserTest {
 
     @DisplayName("Generate deployable compose file for service offering")
     @Test
-    public void generateDeployableComposeFileForServiceOffering() throws JsonProcessingException, ServiceOptionNotFoundException, JSONException, InvalidServiceOfferingDefinitionException {
+    public void generateDeployableComposeFileForServiceOffering() throws JacksonException, ServiceOptionNotFoundException, JSONException, InvalidServiceOfferingDefinitionException {
         //region Expected Result
         String EXPECTED_COMPOSE_FILE = """
             services:
@@ -247,7 +247,7 @@ public class DockerComposeFileParserTest {
 
         @Test
         @DisplayName("Parse compose without version definition")
-        public void parseWithoutVersionDefinition() throws JsonProcessingException, JSONException {
+        public void parseWithoutVersionDefinition() throws JacksonException, JSONException {
             var composeFileExpected = """
                     services:
                       test-service:
@@ -266,7 +266,7 @@ public class DockerComposeFileParserTest {
 
         @Test
         @DisplayName("Parse compose without version definition")
-        public void parseWithVersionDefinition() throws JsonProcessingException, JSONException {
+        public void parseWithVersionDefinition() throws JacksonException, JSONException {
             var composeFileExpected = """
                     services:
                       test-service:

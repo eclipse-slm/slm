@@ -1,6 +1,7 @@
 package org.eclipse.slm.common.restclient.feign.auth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -47,10 +48,10 @@ public class OAuth2AuthRequestInterceptor extends AuthRequestInterceptor {
         }
         int status = conn.getResponseCode();
         var is = (status >= 200 && status < 300) ? conn.getInputStream() : conn.getErrorStream();
-        var mapper = new ObjectMapper();
+        var mapper = JsonMapper.builder().build();
         var json = mapper.readTree(is);
         if (json.has("access_token")) {
-            accessToken = json.get("access_token").asText();
+            accessToken = json.get("access_token").asString();
             int expiresIn = json.has("expires_in") ? json.get("expires_in").asInt() : 3600;
             expiresAt = System.currentTimeMillis() + (expiresIn - 30) * 1000; // 30 s security margin
 

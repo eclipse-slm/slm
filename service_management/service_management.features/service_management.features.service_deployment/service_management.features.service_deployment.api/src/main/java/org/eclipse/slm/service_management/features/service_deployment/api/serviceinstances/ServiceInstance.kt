@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 
 class ServiceInstance(
@@ -42,7 +42,7 @@ class ServiceInstance(
     private var customMetaData: Map<String, String> = metaData
     var metaData: Map<String, String>
         get () {
-            var objectMapper = ObjectMapper()
+            var objectMapper = JsonMapper.builder().build()
             var allMetaData = this.customMetaData.toMutableMap()
             allMetaData[META_DATA_KEY_RESOURCE_ID] = this.resourceId.toString()
             allMetaData[META_DATA_KEY_SERVICE_INSTANCE_ID] = this.id.toString()

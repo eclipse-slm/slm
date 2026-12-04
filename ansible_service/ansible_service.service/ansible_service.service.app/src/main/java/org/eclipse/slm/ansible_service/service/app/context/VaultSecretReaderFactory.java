@@ -3,12 +3,12 @@ package org.eclipse.slm.ansible_service.service.app.context;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
 import org.eclipse.slm.common.credentials.model.Credential;
 import org.eclipse.slm.common.credentials.persistence.VaultCredentialRepository;
-import com.fasterxml.jackson.module.kotlin.KotlinModule;
 import feign.Feign;
 import feign.Request;
 import feign.Retryer;
-import feign.jackson.JacksonDecoder;
-import feign.jackson.JacksonEncoder;
+import feign.jackson3.Jackson3Decoder;
+import feign.jackson3.Jackson3Encoder;
+import org.eclipse.slm.common.restclient.feign.FeignClientFactory;
 import org.eclipse.slm.common.restclient.feign.ResponseErrorDecoder;
 import org.eclipse.slm.common.vault.client.VaultClient;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
@@ -22,7 +22,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -103,8 +102,8 @@ public class VaultSecretReaderFactory {
      */
     private static VaultApiClientAuth authClient(String url, Request.Options options) {
         return Feign.builder()
-                .decoder(new JacksonDecoder(List.of(new KotlinModule.Builder().build())))
-                .encoder(new JacksonEncoder())
+                .decoder(new Jackson3Decoder(FeignClientFactory.createJsonMapper()))
+                .encoder(new Jackson3Encoder())
                 .errorDecoder(new ResponseErrorDecoder())
                 .options(options)
                 .retryer(Retryer.NEVER_RETRY)

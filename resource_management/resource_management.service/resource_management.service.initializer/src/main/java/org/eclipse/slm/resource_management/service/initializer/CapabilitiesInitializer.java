@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.service.initializer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
@@ -73,7 +74,7 @@ public class CapabilitiesInitializer extends AbstractInitializer {
                     Files.readString(capabilitiesInitFile.toPath(), StandardCharsets.UTF_8),
                     Map.of(InitPlaceholders.SLM_VERSION, this.slmVersion),
                     new ObjectMapper());
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             LOG.error("Failed to load capabilities from file '{}'. Skipping initialization of capabilities.",
                     capabilitiesInitFile.getAbsolutePath(), e);
             return;

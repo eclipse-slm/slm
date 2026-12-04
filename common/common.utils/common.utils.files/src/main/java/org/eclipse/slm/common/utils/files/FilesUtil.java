@@ -1,10 +1,10 @@
 package org.eclipse.slm.common.utils.files;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.ObjectReader;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,26 +29,22 @@ public class FilesUtil {
 
     public static <T> T loadFromFile(File file, TypeReference<?> type) {
         try {
-            ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
+            ObjectMapper mapper = YAMLMapper.builder().build();
             ObjectReader reader = mapper.readerFor(type);
             return reader.readValue(file);
-        } catch (JsonProcessingException e) {
-            LOG.error("Unable to deserialize: {} to {}", file.getPath(), type, e);
-        } catch (IOException e) {
-            LOG.error("Unable to read file: {} to {}", file.getPath(), type, e);
+        } catch (JacksonException e) {
+            LOG.error("Unable to read or deserialize: {} to {}", file.getPath(), type, e);
         }
         return null;
     }
 
     public static <T> T loadFromFile(File file, Class<T> clazz) {
         try {
-            ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
+            ObjectMapper mapper = YAMLMapper.builder().build();
             ObjectReader reader = mapper.readerFor(clazz);
             return reader.readValue(file);
-        } catch (JsonProcessingException e) {
-            LOG.error("Unable to deserialize: {} to {}", file.getPath(), clazz, e);
-        } catch (IOException e) {
-            LOG.error("Unable to read file: {} to {}", file.getPath(), clazz, e);
+        } catch (JacksonException e) {
+            LOG.error("Unable to read or deserialize: {} to {}", file.getPath(), clazz, e);
         }
         return null;
     }

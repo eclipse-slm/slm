@@ -1,6 +1,7 @@
 package org.eclipse.slm.common.keycloak.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakGroupNotFoundException;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakGroupRuntimeException;
@@ -201,7 +202,7 @@ public class KeycloakAdminClient {
         try {
             Response response = realmResource.groups().add(newGroup);
             if (response.getStatus() != 201) {
-                var objectMapper = new ObjectMapper();
+                var objectMapper = JsonMapper.builder().build();
                 LOG.error("Error creating Keycloak group '" + groupName + "': " + objectMapper.writeValueAsString(response));
             }
         } catch(Exception e) {

@@ -3,7 +3,7 @@ package org.eclipse.slm.resource_management.features.profiler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
@@ -32,10 +32,10 @@ class ProfilerRestControllerSecurityTest {
     @Autowired
     ProfilerRestController profilerRestController;
 
-    @MockBean
+    @MockitoBean
     ProfilerService profilerService;
 
-    @MockBean
+    @MockitoBean
     org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImporter profilerGitImporter;
 
     private final UUID profilerId = UUID.randomUUID();

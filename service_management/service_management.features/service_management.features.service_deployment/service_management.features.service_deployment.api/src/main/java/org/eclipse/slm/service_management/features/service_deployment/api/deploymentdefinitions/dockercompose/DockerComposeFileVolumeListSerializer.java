@@ -1,17 +1,16 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.SerializerProvider;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.SerializationContext;
 
-import java.io.IOException;
 import java.util.List;
 
-public class DockerComposeFileVolumeListSerializer extends JsonSerializer<List<DockerComposeFileVolume>> {
+public class DockerComposeFileVolumeListSerializer extends ValueSerializer<List<DockerComposeFileVolume>> {
 
     @Override
     public void serialize(List<DockerComposeFileVolume> value, JsonGenerator jgen,
-                          SerializerProvider provider) throws IOException {
+                          SerializationContext provider) {
         jgen.writeStartArray();
         for (var volume : value)
         {

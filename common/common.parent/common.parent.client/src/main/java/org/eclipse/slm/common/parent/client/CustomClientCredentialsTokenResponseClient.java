@@ -1,7 +1,8 @@
 package org.eclipse.slm.common.parent.client;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.*;
@@ -20,7 +21,7 @@ public class CustomClientCredentialsTokenResponseClient implements OAuth2AccessT
     private static final Logger LOG = LoggerFactory.getLogger(CustomClientCredentialsTokenResponseClient.class);
 
     private final RestOperations restOperations;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     public CustomClientCredentialsTokenResponseClient(RestOperations restOperations) {
         this.restOperations = restOperations;

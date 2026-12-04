@@ -10,6 +10,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class InvalidPlaybookContractException extends ResponseStatusException {
 
     public InvalidPlaybookContractException(String reason) {
-        super(HttpStatus.UNPROCESSABLE_ENTITY, reason);
+        super(HttpStatus.UNPROCESSABLE_CONTENT, reason);
     }
 }

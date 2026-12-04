@@ -1,9 +1,7 @@
 package org.eclipse.slm.resource_management.service.app.config;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
@@ -57,15 +55,16 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.cloud.client.DefaultServiceInstance;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -120,10 +119,12 @@ class AnsibleWiringTest {
     static class Config {
 
         @Bean
-        HttpMessageConverters httpMessageConverters() {
-            var mapper = new ObjectMapper().registerModule(new JavaTimeModule())
-                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-            return new HttpMessageConverters(new MappingJackson2HttpMessageConverter(mapper));
+        FeignHttpMessageConverters feignHttpMessageConverters() {
+            // Jackson 3 writes dates as ISO-8601 strings by default
+            List<HttpMessageConverter<?>> converters = List.of(new JacksonJsonHttpMessageConverter());
+            var feignConverters = mock(FeignHttpMessageConverters.class);
+            when(feignConverters.getConverters()).thenReturn(converters);
+            return feignConverters;
         }
 
         /** The job event listener needs a connection factory; RabbitMQ itself is not part of this test. */
@@ -140,39 +141,39 @@ class AnsibleWiringTest {
         }
     }
 
-    @MockBean
+    @MockitoBean
     KeycloakServiceClient keycloakServiceClient;
-    @MockBean
+    @MockitoBean
     KeycloakAdminClient keycloakAdminClient;
-    @MockBean
+    @MockitoBean
     LoadBalancerClient loadBalancerClient;
-    @MockBean
+    @MockitoBean
     NotificationMessageSender notificationMessageSender;
-    @MockBean
+    @MockitoBean
     MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
-    @MockBean(answer = Answers.RETURNS_DEEP_STUBS)
+    @MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
     ConsulClientFactory consulClientFactory;
-    @MockBean
+    @MockitoBean
     MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
-    @MockBean
+    @MockitoBean
     ResourceJpaRepository resourceJpaRepository;
-    @MockBean
+    @MockitoBean
     AccessControlService accessControlService;
-    @MockBean(answer = Answers.RETURNS_DEEP_STUBS)
+    @MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
     VaultClientFactory vaultClientFactory;
-    @MockBean
+    @MockitoBean
     RemoteAccessManager remoteAccessManager;
-    @MockBean
+    @MockitoBean
     CapabilityJobJpaRepository capabilityJobJpaRepository;
-    @MockBean
+    @MockitoBean
     CapabilityJobExecutorListener capabilityJobExecutorListener;
-    @MockBean
+    @MockitoBean
     SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
-    @MockBean
+    @MockitoBean
     ProfilerJpaRepository profilerJpaRepository;
-    @MockBean
+    @MockitoBean
     ExecutionTargetsLookupsFactory executionTargetsLookupsFactory;
-    @MockBean
+    @MockitoBean
     ResourcesSubmodelManager resourcesSubmodelManager;
 
     @Autowired
@@ -270,12 +271,12 @@ class AnsibleWiringTest {
         assertThat(request.authorization()).isEqualTo("Bearer " + USER_TOKEN);
         assertThat(request.serviceAuthorization()).isEqualTo("Bearer svc-token");
         JsonNode body = new ObjectMapper().readTree(request.body());
-        assertThat(body.at("/action/repo").asText()).isEqualTo("https://github.com/eclipse-slm/k3s.git");
-        assertThat(body.at("/action/ref").asText()).isEqualTo("main");
-        assertThat(body.at("/action/playbook").asText()).isEqualTo("uninstall.yml");
+        assertThat(body.at("/action/repo").asString()).isEqualTo("https://github.com/eclipse-slm/k3s.git");
+        assertThat(body.at("/action/ref").asString()).isEqualTo("main");
+        assertThat(body.at("/action/playbook").asString()).isEqualTo("uninstall.yml");
         assertThat(body.at("/action/timeoutMinutes").asInt()).isEqualTo(15);
-        assertThat(body.at("/correlation/type").asText()).isEqualTo("CLUSTER_DELETE");
-        assertThat(body.at("/correlation/id").asText()).isEqualTo(cluster.getServiceId().toString());
+        assertThat(body.at("/correlation/type").asString()).isEqualTo("CLUSTER_DELETE");
+        assertThat(body.at("/correlation/id").asString()).isEqualTo(cluster.getServiceId().toString());
         assertThat(body.at("/vars/supported_connection_types").toString()).isEqualTo("[\"ssh\"]");
         assertThat(clusterJob.getAnsibleJobId()).isEqualTo(ANSIBLE_JOB_ID);
         assertThat(clusterJobRegistry.find(clusterJob.getKey())).containsSame(clusterJob);

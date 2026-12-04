@@ -6,15 +6,15 @@ import org.eclipse.slm.common.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.vault.client.VaultClientFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.MariaDBContainer;
+import org.testcontainers.mariadb.MariaDBContainer;
 
 /**
  * Shared setup of the tests that start the complete Spring context (application.yml + profile "test"). All subclasses
@@ -67,7 +67,7 @@ import org.testcontainers.containers.MariaDBContainer;
 @TestPropertySource(locations = "classpath:consul-offline.properties")
 abstract class AbstractApplicationIT {
 
-    static final MariaDBContainer<?> DB = new MariaDBContainer<>("mariadb:11.4");
+    static final MariaDBContainer DB = new MariaDBContainer("mariadb:11.4");
 
     static {
         DB.start();
@@ -80,10 +80,10 @@ abstract class AbstractApplicationIT {
         r.add("spring.datasource.password", DB::getPassword);
     }
 
-    @MockBean DockerClient dockerClient;
-    @MockBean ConnectionFactory rabbitConnectionFactory;
-    @MockBean VaultClientFactory vaultClientFactory;
-    @MockBean ConsulClientFactory consulClientFactory;
-    @MockBean MultiTenantKeycloakRegistration keycloakRegistration;
-    @SpyBean CallerVerifier callerVerifier;
+    @MockitoBean DockerClient dockerClient;
+    @MockitoBean ConnectionFactory rabbitConnectionFactory;
+    @MockitoBean VaultClientFactory vaultClientFactory;
+    @MockitoBean ConsulClientFactory consulClientFactory;
+    @MockitoBean MultiTenantKeycloakRegistration keycloakRegistration;
+    @MockitoSpyBean CallerVerifier callerVerifier;
 }

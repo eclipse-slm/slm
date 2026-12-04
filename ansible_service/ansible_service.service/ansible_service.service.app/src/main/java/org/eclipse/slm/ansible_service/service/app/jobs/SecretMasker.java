@@ -1,6 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.jobs;
 
-import com.fasterxml.jackson.core.io.JsonStringEncoder;
+import tools.jackson.core.io.JsonStringEncoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -94,7 +94,7 @@ public class SecretMasker {
 
     private static void addWithEncodings(Set<String> target, String value) {
         target.add(value);
-        var json = new String(JsonStringEncoder.getInstance().quoteAsString(value));
+        var json = new String(JsonStringEncoder.getInstance().quoteAsCharArray(value));
         target.add(json);
         target.add(asciiOnly(json));
         var url = URLEncoder.encode(value, StandardCharsets.UTF_8);

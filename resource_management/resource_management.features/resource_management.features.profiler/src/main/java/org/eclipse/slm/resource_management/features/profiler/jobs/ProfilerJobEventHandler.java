@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.profiler.jobs;
 
+// Jackson 2 on purpose: the aas4j JsonDeserializer reads Jackson 2 trees (like BaSyx' SerializationExtension)
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonDeserializer;

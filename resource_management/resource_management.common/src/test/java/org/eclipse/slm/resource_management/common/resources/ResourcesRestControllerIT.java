@@ -1,7 +1,8 @@
 package org.eclipse.slm.resource_management.common.resources;
 
+import tools.jackson.databind.json.JsonMapper;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithJwt;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import org.assertj.core.api.Assertions;
 import org.eclipse.slm.common.access.UserContext;
@@ -13,10 +14,12 @@ import org.junit.jupiter.api.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.wiremock.spring.ConfigureWireMock;
+import org.wiremock.spring.EnableWireMock;
+import org.wiremock.spring.InjectWireMock;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
@@ -44,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-@AutoConfigureWireMock(port = 34567)
+@EnableWireMock(@ConfigureWireMock(port = 34567))
 public class ResourcesRestControllerIT {
 
     private final static Logger LOG = LoggerFactory.getLogger(ResourcesRestControllerIT.class);
@@ -55,15 +58,15 @@ public class ResourcesRestControllerIT {
     @Autowired
     private ResourcesRestController controller;
 
-    @Autowired
+    @InjectWireMock
     private WireMockServer wireMockServer;
 
     @Autowired
     private ResourcesRestControllerITHelper resourcesRestControllerITHelper;
 
-    @MockBean
+    @MockitoBean
     private ResourcesManager resourcesManager;
-    @MockBean
+    @MockitoBean
     private ResourceTypesManager resourceTypesManager;
 
     @AfterEach
@@ -207,7 +210,7 @@ public class ResourcesRestControllerIT {
                     null,
                     "/test/group"
             );
-            var objectMapper = new ObjectMapper();
+            var objectMapper = JsonMapper.builder().build();
             var jsonBody = objectMapper.writeValueAsString(resourceCreateRequest);
 
             mockMvc.perform(
@@ -273,7 +276,7 @@ public class ResourcesRestControllerIT {
                     null,
                     "/test/group"
             );
-            var objectMapper = new ObjectMapper();
+            var objectMapper = JsonMapper.builder().build();
             var jsonBody = objectMapper.writeValueAsString(resourceCreateRequest);
 
             mockMvc.perform(

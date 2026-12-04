@@ -48,7 +48,7 @@ public final class ProfilerPlaybookContract {
      */
     public static void validate(String profilerName, String playbookContract, Action action) {
         check(profilerName, playbookContract, action).ifPresent(reason -> {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, reason);
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, reason);
         });
     }
 }

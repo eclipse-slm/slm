@@ -49,7 +49,7 @@
             <version>${docker-java.ansible-service.version}</version>
         </dependency>
         <!-- Zerodep transport (shaded httpclient5): the httpclient5 5.6 managed by the root pom breaks the unix-socket
-             support of docker-java 3.4.0's httpclient5 transport !-->
+             support of docker-java's httpclient5 transport; same docker-java version as Testcontainers 2 !-->
         <dependency>
             <groupId>com.github.docker-java</groupId>
             <artifactId>docker-java-transport-zerodep</artifactId>
@@ -66,19 +66,18 @@
             <version>${commons-compress.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <groupId>tools.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-yaml</artifactId>
         </dependency>
         <dependency>
             <groupId>org.yaml</groupId>
             <artifactId>snakeyaml</artifactId>
         </dependency>
-        <!-- Utilities: root pom manages commons-lang3 at 3.12.0; Testcontainers needs >= 3.15 (ArrayFill).
-             Must stay compile scope: common.parent.service needs it at runtime. !-->
+        <!-- Utilities: version managed by Spring Boot. Must stay compile scope: common.parent.service needs it at
+             runtime. !-->
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-lang3</artifactId>
-            <version>3.17.0</version>
         </dependency>
         <!-- Shared Modules !-->
         <dependency>
@@ -119,12 +118,27 @@
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>mariadb</artifactId>
+            <artifactId>testcontainers-mariadb</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-http-converter</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

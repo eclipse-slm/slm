@@ -1,9 +1,9 @@
 package org.eclipse.slm.common.keycloak.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.*;
+import tools.jackson.databind.json.JsonMapper;
 import org.apache.commons.io.FileUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,14 +41,15 @@ public class PersistentPropertiesUtil {
      */
     public static void saveToFile(File file, Object obj) {
         try {
-            ObjectMapper mapper = new ObjectMapper();
-            mapper.enable(SerializationFeature.INDENT_OUTPUT);
-            mapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
-            mapper.setSerializationInclusion(JsonInclude.Include.NON_DEFAULT);
-            ObjectWriter writer = mapper.writer(new DefaultPrettyPrinter());
+            ObjectMapper mapper = JsonMapper.builder()
+                    .enable(SerializationFeature.INDENT_OUTPUT)
+                    .changeDefaultPropertyInclusion(incl -> JsonInclude.Value.construct(
+                            JsonInclude.Include.NON_DEFAULT, JsonInclude.Include.NON_DEFAULT))
+                    .build();
+            ObjectWriter writer = mapper.writer();
             String s = writer.writeValueAsString(obj);
             FileUtils.writeStringToFile(file, s, StandardCharsets.UTF_8.name(), false);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             LOG.error("Unable to serialize: {}", file.getPath(), e);
         } catch (IOException e) {
             LOG.error("Unable to write file: {}", file.getPath(), e);
@@ -65,14 +66,13 @@ public class PersistentPropertiesUtil {
      */
     public static <T> T loadFromFile(File file, Class<T> clazz) {
         try {
-            ObjectMapper mapper = new ObjectMapper();
-            mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+            ObjectMapper mapper = JsonMapper.builder()
+                    .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .build();
             ObjectReader reader = mapper.readerFor(clazz);
             return reader.readValue(file);
-        } catch (JsonProcessingException e) {
-            LOG.error("Unable to deserialize: {} to {}", file.getPath(), clazz, e);
-        } catch (IOException e) {
-            LOG.error("Unable to read file: {} to {}", file.getPath(), clazz, e);
+        } catch (JacksonException e) {
+            LOG.error("Unable to read or deserialize: {} to {}", file.getPath(), clazz, e);
         }
         return null;
     }

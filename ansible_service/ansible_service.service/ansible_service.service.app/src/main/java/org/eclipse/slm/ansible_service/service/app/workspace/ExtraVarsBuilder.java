@@ -1,8 +1,8 @@
 package org.eclipse.slm.ansible_service.service.app.workspace;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
 
@@ -93,11 +93,11 @@ public class ExtraVarsBuilder {
     }
 
     /** Flow-style YAML (valid JSON apart from the {@code !unsafe} tags); strings are JSON-escaped double-quoted scalars. */
-    static void writeYaml(JsonNode node, StringBuilder out) throws JsonProcessingException {
+    static void writeYaml(JsonNode node, StringBuilder out) throws JacksonException {
         if (node.isObject()) {
             out.append('{');
             var first = true;
-            for (var it = node.fields(); it.hasNext(); ) {
+            for (var it = node.properties().iterator(); it.hasNext(); ) {
                 var field = it.next();
                 if (!first) out.append(", ");
                 first = false;
@@ -114,8 +114,8 @@ public class ExtraVarsBuilder {
                 writeYaml(element, out);
             }
             out.append(']');
-        } else if (node.isTextual()) {
-            out.append("!unsafe ").append(JSON.writeValueAsString(node.asText()));
+        } else if (node.isString()) {
+            out.append("!unsafe ").append(JSON.writeValueAsString(node.asString()));
         } else {
             out.append(JSON.writeValueAsString(node));
         }

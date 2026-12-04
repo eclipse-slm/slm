@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.capabilities.gitimport;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.resource_management.common.gitimport.GitDefinitionFileReader;
 import org.eclipse.slm.resource_management.features.capabilities.PlaybookContractValidator;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
@@ -51,18 +52,18 @@ public class CapabilityGitImporter {
         CapabilityDTOApi capability;
         try {
             capability = objectMapper.treeToValue(tree, CapabilityDTOApi.class);
-        } catch (IOException e) {
-            throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY,
+        } catch (JacksonException e) {
+            throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "File '" + filePath + "' is not a valid capability definition: " + e.getMessage(), e);
         }
         if (capability == null) {
-            throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY,
+            throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "File '" + filePath + "' does not contain a capability definition");
         }
         applyRepositoryDefaults(capability, repositoryUrl, ref);
         PlaybookContractValidator.check(capability.getName(), capability.getPlaybookContract(),
                 capability.getActions().values()).ifPresent(reason -> {
-            throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_ENTITY, reason);
+            throw new CapabilityImportException(HttpStatus.UNPROCESSABLE_CONTENT, reason);
         });
         return capability;
     }

@@ -1,6 +1,6 @@
 package org.eclipse.slm.ansible_service.service.client;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import feign.FeignException;
 import feign.RetryableException;
 import feign.codec.EncodeException;
@@ -182,7 +182,7 @@ public class AnsibleJobSubmitter {
             }
             var payload = OBJECT_MAPPER.readTree(java.util.Base64.getUrlDecoder().decode(parts[1]));
             var iss = payload == null ? null : payload.get("iss");
-            return iss != null && iss.isTextual() ? iss.asText() : null;
+            return iss != null && iss.isString() ? iss.asString() : null;
         } catch (Exception e) {
             return null;
         }
@@ -219,10 +219,10 @@ public class AnsibleJobSubmitter {
         try {
             var node = OBJECT_MAPPER.readTree(body);
             var code = node == null ? null : node.get(ERROR_CODE_PROPERTY);
-            if (code == null || !code.isTextual()) {
+            if (code == null || !code.isString()) {
                 return null;
             }
-            return AnsibleJobErrorCode.valueOf(code.asText());
+            return AnsibleJobErrorCode.valueOf(code.asString());
         } catch (Exception e) {
             // not JSON / unknown code: fall back to the status (exception deliberately not logged: may echo the body)
             return null;

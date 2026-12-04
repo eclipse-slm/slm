@@ -7,8 +7,12 @@ import org.eclipse.slm.common.restclient.feign.auth.BearerTokenAuthRequestInterc
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.mockito.Mockito;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -35,8 +39,17 @@ class AbstractApiClientTest {
 
     private static class Client extends AbstractApiClient {
         Client(String baseUrl) {
-            super(baseUrl, () -> new HttpMessageConverters(false, List.of(new MappingJackson2HttpMessageConverter())),
+            super(baseUrl, messageConverters(),
                     new BearerTokenAuthRequestInterceptor("tok"));
+        }
+
+        private static ObjectProvider<FeignHttpMessageConverters> messageConverters() {
+            var converters = Mockito.mock(FeignHttpMessageConverters.class);
+            List<HttpMessageConverter<?>> converterList = List.of(new JacksonJsonHttpMessageConverter());
+            Mockito.when(converters.getConverters()).thenReturn(converterList);
+            var beanFactory = new DefaultListableBeanFactory();
+            beanFactory.registerSingleton("feignHttpMessageConverters", converters);
+            return beanFactory.getBeanProvider(FeignHttpMessageConverters.class);
         }
 
         ThingsApi api(Request.Options options, Retryer retryer) {

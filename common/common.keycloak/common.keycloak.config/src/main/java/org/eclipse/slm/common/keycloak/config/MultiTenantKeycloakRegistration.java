@@ -1,8 +1,10 @@
 package org.eclipse.slm.common.keycloak.config;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.module.kotlin.KotlinModule;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.module.kotlin.KotlinFeature;
+import tools.jackson.module.kotlin.KotlinModule;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.eclipse.slm.common.consul.client.ConsulClient;
@@ -124,13 +126,14 @@ public class MultiTenantKeycloakRegistration {
             var value = response.get(0).getDecodedValue();
             value = value.replace("'", "\"");
 
-            var mapper = new ObjectMapper()
-                    .registerModule(new KotlinModule.Builder()
-                            .nullIsSameAsDefault(true)
-                            .build());
-            mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-            var reader = mapper.readerFor(KeycloakOidcConfig.class);
-            var keycloakOidcConfig = reader.readValue(value, KeycloakOidcConfig.class);
+            var mapper = JsonMapper.builder()
+                    .addModule(new KotlinModule.Builder()
+                            .enable(KotlinFeature.NullIsSameAsDefault)
+                            .disable(KotlinFeature.StrictNullChecks)
+                            .build())
+                    .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .build();
+            var keycloakOidcConfig = mapper.readValue(value, KeycloakOidcConfig.class);
             this.processOidcConfig(keycloakOidcConfig);
         }
         else {

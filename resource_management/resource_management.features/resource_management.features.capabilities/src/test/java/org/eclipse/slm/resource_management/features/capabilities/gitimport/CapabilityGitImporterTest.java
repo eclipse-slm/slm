@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.capabilities.gitimport;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
 import org.eclipse.slm.resource_management.features.capabilities.dto.DeploymentCapabilityDTOApi;
@@ -52,7 +53,7 @@ public class CapabilityGitImporterTest {
         sourceGit.commit().setMessage("initial").setSign(false).call();
         sourceGit.tag().setName("1.0.3").call();
 
-        importer = new CapabilityGitImporter(new ObjectMapper().findAndRegisterModules());
+        importer = new CapabilityGitImporter(JsonMapper.builder().findAndAddModules().build());
         importer.tempRoot = tempRoot;
         repoUri = sourceRepoDir.toUri().toString();
     }
@@ -141,7 +142,7 @@ public class CapabilityGitImporterTest {
         commitFile("badid.json", fixture().replace("08c5b8de-5d4a-4116-a73f-1d1f616c7c70", "docker"));
 
         assertThat(statusOf(() -> importer.fetch(repoUri, "main", "badid.json")))
-                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test
@@ -184,7 +185,7 @@ public class CapabilityGitImporterTest {
         commitFile("bad.json", "{\"name\":");
 
         assertThat(statusOf(() -> importer.fetch(repoUri, "main", "bad.json")))
-                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test
@@ -192,7 +193,7 @@ public class CapabilityGitImporterTest {
         commitFile("null.json", "null");
 
         assertThat(statusOf(() -> importer.fetch(repoUri, "main", "null.json")))
-                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test
@@ -201,7 +202,7 @@ public class CapabilityGitImporterTest {
         commitFile("big.json", "{\"capabilityClass\":\"DeploymentCapability\",\"name\":\"" + "x".repeat(1024 * 1024) + "\"}");
 
         assertThat(statusOf(() -> importer.fetch(repoUri, "main", "big.json")))
-                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @ParameterizedTest

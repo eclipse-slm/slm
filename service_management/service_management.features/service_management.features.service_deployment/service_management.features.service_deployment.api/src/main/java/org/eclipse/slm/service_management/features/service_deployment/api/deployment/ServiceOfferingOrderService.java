@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deployment;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import org.eclipse.slm.resource_management.common.model.MatchingResourceDTO;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
@@ -17,7 +17,7 @@ public interface ServiceOfferingOrderService {
     void orderServiceOfferingById(UUID serviceOfferingId, UUID serviceOfferingVersionId,
                                   ServiceOrder serviceOrder,
                                   JwtAuthenticationToken jwtAuthenticationToken)
-            throws SSLException, JsonProcessingException, ServiceOptionNotFoundException,
+            throws SSLException, JacksonException, ServiceOptionNotFoundException,
             ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException,
             InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException;
 

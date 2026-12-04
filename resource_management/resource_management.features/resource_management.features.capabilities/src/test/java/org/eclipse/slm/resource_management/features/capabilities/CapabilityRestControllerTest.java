@@ -2,8 +2,8 @@ package org.eclipse.slm.resource_management.features.capabilities;
 
 import com.c4_soft.springaddons.security.oauth2.test.annotations.OpenIdClaims;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithMockJwtAuth;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.model.DeploymentType;
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.assertj.core.api.Assertions;
@@ -21,9 +21,9 @@ import org.junit.jupiter.api.*;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -76,19 +76,19 @@ public class CapabilityRestControllerTest {
     private static DeploymentCapability dockerDeploymentCapability;
     private static DeploymentCapability dockerSwarmDeploymentCapability;
 
-    @MockBean
+    @MockitoBean
     private CapabilitiesManager capabilitiesManager;
 
-    @MockBean
+    @MockitoBean
     private CapabilityGitImporter capabilityGitImporter;
     //endregion
 
     //region Functions
-    private String getMultiHostDeploymentCapabilityDTOAsJsonString() throws JsonProcessingException {
+    private String getMultiHostDeploymentCapabilityDTOAsJsonString() throws JacksonException {
         return objectMapper.writeValueAsString(dockerSwarmDeploymentCapability);
     }
 
-    private String getSingleHostDeploymentCapabilityDTOAsJsonString() throws JsonProcessingException {
+    private String getSingleHostDeploymentCapabilityDTOAsJsonString() throws JacksonException {
         return objectMapper.writeValueAsString(dockerDeploymentCapability);
     }
     //endregion
