@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.common.aas;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.aasx.AASXDeserializer;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
+import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClient;
 import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
@@ -14,6 +15,8 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
+import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodel;
+import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3Submodel;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,12 +26,19 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
 public class ResourcesSubmodelManager {
 
     private static final Logger LOG = LoggerFactory.getLogger(ResourcesSubmodelManager.class);
+
+    /** IdShorts of the submodels Resource Management maintains itself; they are never replaced from outside. */
+    public static final Set<String> PLATFORM_SUBMODEL_ID_SHORTS = Set.of(
+            DigitalNameplateV3Submodel.SUBMODEL_IDSHORT,
+            ResourcesAasHandler.SUBMODEL_PLATFORM_RESOURCES_ID_SHORT,
+            DeviceInfoSubmodel.SUBMODEL_ID_SHORT);
 
     private final AasRegistryClient aasRegistryClient;
 
@@ -105,6 +115,21 @@ public class ResourcesSubmodelManager {
         for (var conceptDescription : conceptDescriptions) {
             this.conceptDescriptionRepositoryClient.createOrUpdateConceptDescription(conceptDescription);
         }
+    }
+
+    /**
+     * Creates or replaces {@code submodel} in the submodel repository and references it from the AAS of the resource
+     * (the registry descriptor is maintained by the repository's registry integration).
+     *
+     * @throws ShellNotFoundException if the resource has no AAS
+     */
+    public void createOrReplaceSubmodel(UUID resourceId, Submodel submodel) {
+        var aasId = ResourceAas.createAasIdFromResourceId(resourceId);
+        if (this.aasRepositoryClient.getAas(aasId).isEmpty()) {
+            throw new ShellNotFoundException(aasId);
+        }
+        this.submodelRepositoryClient.createOrUpdateSubmodel(submodel);
+        this.aasRepositoryClient.addSubmodelReferenceToAas(aasId, submodel.getId());
     }
 
     public void deleteSubmodel(UUID resourceId, String submodelId) {

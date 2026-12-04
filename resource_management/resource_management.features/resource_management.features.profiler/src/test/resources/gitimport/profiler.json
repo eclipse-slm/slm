@@ -1,0 +1,14 @@
+{
+  "id": "24729ce0-a405-4b54-ab42-0b71011ad900",
+  "name": "ansible-facts",
+  "playbookContract": "1.0",
+  "action": {
+    "actionClass": "AnsibleAction",
+    "actionType": "RUN",
+    "image": "ghcr.io/eclipse-slm/ansible-ee-pr-ansible-facts:${profiler.version}",
+    "playbook": "run.yml",
+    "connectionTypes": [
+      "ssh"
+    ]
+  }
+}

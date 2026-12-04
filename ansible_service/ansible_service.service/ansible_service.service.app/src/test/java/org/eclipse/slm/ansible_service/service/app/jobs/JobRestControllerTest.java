@@ -434,6 +434,54 @@ class JobRestControllerTest {
         assertThat(controller.getJobLogs(own.getId()).getBody()).isEqualTo("a\nb\n");
     }
 
+    @Test
+    void logsOfAJobWithLogAvailableHaveNoPurgeHeaders() {
+        authenticate("alice");
+        var own = job("alice");
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+
+        var response = controller.getJobLogs(own.getId());
+
+        assertThat(response.getHeaders().containsKey(org.eclipse.slm.ansible_service.api.AnsibleJobsRestApiConfig.LOGS_PURGED_AT_HEADER)).isFalse();
+        assertThat(response.getBody()).isEmpty();
+    }
+
+    @Test
+    void purgedLogIsAnsweredWithEmptyBodyAndPurgeHeaders() throws Exception {
+        authenticate("alice");
+        var own = job("alice", ISSUER, AnsibleJobStatus.SUCCESSFUL);
+        var purgedAt = Instant.parse("2026-03-04T03:45:00Z");
+        own.setFinishedAt(Instant.parse("2025-12-01T10:00:00Z"));
+        own.setLogsPurgedAt(purgedAt);
+        own.setLogRetentionDays(90L);
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+
+        mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/jobs/" + own.getId() + "/logs"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Slm-Logs-Purged-At", "2026-03-04T03:45:00Z"))
+                .andExpect(header().string("X-Slm-Log-Retention-Days", "90"))
+                .andExpect(content().string(""));
+        verify(logs, never()).findByJobIdOrderBySequenceAsc(any());
+    }
+
+    @Test
+    void jobDtoCarriesLogPurgeInformation() throws Exception {
+        authenticate("alice");
+        var own = job("alice", ISSUER, AnsibleJobStatus.FAILED);
+        own.setLogsPurgedAt(Instant.parse("2026-03-04T03:45:00Z"));
+        own.setLogRetentionDays(30L);
+        when(jobs.findById(own.getId())).thenReturn(Optional.of(own));
+
+        mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/jobs/" + own.getId())
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.logsPurgedAt").exists())
+                .andExpect(jsonPath("$.logRetentionDays").value(30));
+        var notPurged = job("alice");
+        when(jobs.findById(notPurged.getId())).thenReturn(Optional.of(notPurged));
+        assertThat(controller.getJob(notPurged.getId()).getBody().logsPurgedAt()).isNull();
+    }
+
     // --- cancel ---
 
     @Test

@@ -1,6 +1,8 @@
 package org.eclipse.slm.ansible_service.service.app;
 
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
+import org.eclipse.slm.ansible_service.service.app.config.LogRetentionProperties;
+import org.eclipse.slm.ansible_service.service.app.jobs.JobLogRetention;
 import org.eclipse.slm.ansible_service.service.app.jobs.JobRecovery;
 import org.eclipse.slm.ansible_service.service.app.jobs.JobRunner;
 import org.eclipse.slm.ansible_service.service.app.jobs.JobService;
@@ -52,6 +54,15 @@ class ApplicationContextIT extends AbstractApplicationIT {
         assertThat(properties.security().allowedCallers()).hasSize(2);
         // no system jobs by default: no client may run jobs with Vault admin access
         assertThat(properties.security().systemCallers()).isEmpty();
+    }
+
+    @Test
+    void applicationYmlBindsLogRetention() {
+        assertThat(context.getBean(JobLogRetention.class)).isNotNull();
+        var retention = context.getBean(LogRetentionProperties.class);
+        assertThat(retention.maxAgeDuration()).isEqualTo(java.time.Duration.ofDays(90));
+        assertThat(retention.cleanupCron()).isEqualTo("0 45 3 * * *");
+        assertThat(retention.enabled()).isTrue();
     }
 
     @Test

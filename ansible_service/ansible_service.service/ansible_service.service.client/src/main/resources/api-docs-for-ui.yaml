@@ -78,12 +78,27 @@ paths:
     get:
       tags: [Jobs]
       summary: Get complete (masked) log of a job
+      description: >-
+        If the log retention removed the log of the finished job, the body is empty and the headers
+        X-Slm-Logs-Purged-At (time of the removal) and X-Slm-Log-Retention-Days (retention that applied) are set; the
+        job's logsPurgedAt / logRetentionDays carry the same information.
       operationId: getJobLogs
       parameters:
         - $ref: '#/components/parameters/jobId'
       responses:
         '200':
-          description: OK
+          description: Log text (empty if the log was removed by the log retention)
+          headers:
+            X-Slm-Logs-Purged-At:
+              description: Time the log retention removed the log; absent while the log exists
+              schema:
+                type: string
+                format: date-time
+            X-Slm-Log-Retention-Days:
+              description: Log retention in days that applied when the log was removed
+              schema:
+                type: integer
+                format: int64
           content:
             text/plain:
               schema:
@@ -311,6 +326,16 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/HostRecap'
+        logsPurgedAt:
+          type: string
+          format: date-time
+          description: >-
+            When the log retention removed the log of this finished job (log text and event output); absent while the
+            log is available. The job and its events are never removed.
+        logRetentionDays:
+          type: integer
+          format: int64
+          description: Log retention in days that applied when the log was removed
     AnsibleJobEventDTO:
       type: object
       properties:
@@ -327,6 +352,7 @@ components:
           type: boolean
         stdout:
           type: string
+          description: Output of the event; removed (absent) once the log retention removed the job's log
         created:
           type: string
           format: date-time

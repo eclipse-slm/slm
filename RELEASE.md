@@ -11,13 +11,12 @@ and profilers after the release do not affect the released version.
   (`build-core.yml`) pushes it once per version (a published version is never overwritten) plus `develop` / `latest`.
   A change of `ansible_service/ee/base/` requires bumping `VERSION`; `ansible-service.jobs.default-image` and the
   capability Dockerfiles move to the new version deliberately. No bump is needed for an SLM release.
-* The profiler images of [ansible_service/ee](/ansible_service/ee) are built and pushed by the CI with the SLM version
-  (release: also `latest`). Manually: `ANSIBLE_EE_VERSION=X.X.X-RELEASE PUSH=true ansible_service/ee/build.sh`.
-* Capability images `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` are built by the capability repositories
+* Capability and profiler images `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` are built by their repositories
   (`execution-environment/`, reusable workflow `.github/workflows/build-execution-environment.yml`) for every tag. The
-  `image` of an AnsibleAction in the [init files](/init) uses the same tag as its `ref`, so the tag must exist for every
-  image referenced there.
-* `ANSIBLE_EE_VERSION` in `stack/build/.env` (tag of the profiler images) follows `SLM_VERSION` (`ANSIBLE_EE_VERSION=${SLM_VERSION}`); no separate bump is needed. It does not determine the base image tag.
+  `image` of an AnsibleAction in the init files (`capabilities.json`, `profiler.json`) uses the same tag as its `ref`,
+  so the tag must exist for every repository referenced there.
+* `ANSIBLE_EE_VERSION` in `stack/build/.env` follows `SLM_VERSION` (`ANSIBLE_EE_VERSION=${SLM_VERSION}`); it only
+  replaces `${slm.version}` in inline entries of the init files. It does not determine the base image tag.
 
 ## Release Version
 + Create a new release branch from the `develop` branch with the name `release/X.X.X-RELEASE`, where X.X.X is the version number of the release.

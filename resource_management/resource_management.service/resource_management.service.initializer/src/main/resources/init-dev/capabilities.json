@@ -135,6 +135,6 @@
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k8s",
-    "ref": "1.1.0"
+    "ref": "1.2.0"
   }
 ]

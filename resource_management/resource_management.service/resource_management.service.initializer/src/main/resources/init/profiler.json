@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-pr-ansible-facts",
+    "ref": "1.2.0"
+  },
+  {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-pr-webcams",
+    "ref": "1.1.0"
+  }
+]
