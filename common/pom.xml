@@ -17,7 +17,6 @@
     <modules>
         <module>common.utils</module>
         <module>common.access</module>
-        <module>common.consul</module>
         <module>common.database</module>
         <module>common.parent</module>
         <module>common.keycloak</module>

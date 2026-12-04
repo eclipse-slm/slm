@@ -1,10 +1,10 @@
 package org.eclipse.slm.platform_management.features.user_management.impl;
 
-import org.eclipse.slm.common.consul.client.ConsulAclClient;
-import org.eclipse.slm.common.consul.client.ConsulClient;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
-import org.eclipse.slm.common.consul.model.acl.bindingrules.BindingRule;
-import org.eclipse.slm.common.consul.model.acl.roles.Role;
+import org.eclipse.slm.consul.client.ConsulAclClient;
+import org.eclipse.slm.consul.client.ConsulClient;
+import org.eclipse.slm.consul.client.ConsulClientFactory;
+import org.eclipse.slm.consul.model.acl.bindingrules.BindingRule;
+import org.eclipse.slm.consul.model.acl.roles.Role;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserNotFoundException;

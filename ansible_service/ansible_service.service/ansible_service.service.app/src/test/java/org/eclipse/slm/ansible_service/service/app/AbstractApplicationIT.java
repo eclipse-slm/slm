@@ -2,7 +2,7 @@ package org.eclipse.slm.ansible_service.service.app;
 
 import com.github.dockerjava.api.DockerClient;
 import org.eclipse.slm.ansible_service.service.app.security.CallerVerifier;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
+import org.eclipse.slm.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.vault.client.VaultClientFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;

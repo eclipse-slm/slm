@@ -87,8 +87,8 @@
         <!-- Consul Client !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>consul.client</artifactId>
+            <version>${consul.client.version}</version>
             <scope>compile</scope>
         </dependency>
     </dependencies>
