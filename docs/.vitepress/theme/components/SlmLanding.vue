@@ -1,26 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { withBase } from 'vitepress'
 
 const repo = 'https://github.com/eclipse-slm/slm'
-
-const installCmd = [
-  'curl -fsSL -o slm-installer.sh \\',
-  '  https://raw.githubusercontent.com/eclipse-slm/slm/develop/stack/installer/slm-installer.sh',
-  'chmod +x slm-installer.sh',
-  './slm-installer.sh --mode ui'
-]
-
-const copied = ref(false)
-async function copyInstall() {
-  try {
-    await navigator.clipboard.writeText(installCmd.join('\n'))
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1800)
-  } catch {
-    /* clipboard not available – ignore */
-  }
-}
 
 const phases = [
   {
@@ -61,13 +42,13 @@ const features = [
   {
     icon: 'plug',
     title: 'Pluggable Deployment',
-    text: 'Ansible-based capabilities for Docker, Docker Compose, K3s, Kubernetes and CODESYS PLC runtimes – or your own.',
+    text: 'Ansible-based deployment capabilities, for example for Docker, Docker Compose, K3s or Kubernetes – or your own.',
     link: '/docs/usage/resource-management/capabilities'
   },
   {
     icon: 'aas',
     title: 'Asset Administration Shell',
-    text: 'Every device and service gets a digital twin based on the Industry 4.0 AAS standard, powered by Eclipse BaSyx.',
+    text: 'Every device and service gets a digital twin based on the Asset Administration Shell, the Industry 4.0 standard.',
     link: '/docs/getting-started/concepts'
   }
 ]
@@ -80,7 +61,7 @@ const deviceFeatures = [
   },
   {
     title: 'Discover the shop floor',
-    text: 'Scan the network with drivers based on the open Industrial Asset Hub interfaces and add what you find.',
+    text: 'Scan the network with discovery drivers and add the devices you find.',
     link: '/docs/usage/resource-management/discovery'
   },
   {
@@ -90,7 +71,7 @@ const deviceFeatures = [
   },
   {
     title: 'Keep firmware current',
-    text: 'Evaluate manufacturer update information (IDTA Software Nameplate, Product Change Notification) and roll out updates.',
+    text: 'Evaluate the update information of the manufacturers and roll out new firmware to your devices.',
     link: '/docs/usage/resource-management/firmware-update'
   },
   {
@@ -106,9 +87,9 @@ const deviceFeatures = [
 ]
 
 const integrations = [
-  'Linux industrial PCs', 'Windows (SSH / WinRM)', 'CODESYS', 'Docker', 'Docker Compose', 'Docker Swarm',
+  'Linux industrial PCs', 'Windows (SSH / WinRM)', 'Docker', 'Docker Compose', 'Docker Swarm',
   'K3s', 'Kubernetes', 'Portainer', 'Asset Administration Shell', 'IDTA submodels', 'Eclipse BaSyx',
-  'Industrial Asset Hub', 'Ansible', 'REST APIs'
+  'Ansible', 'REST APIs'
 ]
 
 const resources = [
@@ -136,16 +117,16 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
       <div class="container hero-inner">
         <div class="hero-copy">
           <a class="pill" href="https://projects.eclipse.org/projects/dt.slm" target="_blank" rel="noopener">
-            <span class="dot" /> Open source for industrial production · Eclipse Foundation
+            <span class="dot" /> Eclipse Foundation Open Source Project
           </a>
           <h1>
             Manage devices and software on the shop floor,
-            <span class="grad">from release to retirement.</span>
+            <span class="grad">from release to decommissioning.</span>
           </h1>
           <p class="lead">
-            Eclipse Service Lifecycle Management (SLM) turns the industrial PCs, edge devices and servers in your
-            factory into one managed platform – across vendors. Onboard and monitor heterogeneous devices, publish
-            production software to a self-service catalog and deploy it automatically, where it fits.
+            Eclipse Service Lifecycle Management (SLM) integrates and manages the industrial PCs, edge devices and
+            servers in your factory – across vendors. Onboard and monitor heterogeneous devices, publish production
+            software to a self-service catalog and deploy it automatically, where it fits.
           </p>
           <div class="actions">
             <a class="btn primary" :href="withBase('/docs/getting-started/')">Get started <span aria-hidden="true">→</span></a>
@@ -162,7 +143,7 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
             <defs>
               <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0" stop-color="#00A0E3" />
-                <stop offset="1" stop-color="#7c5cff" />
+                <stop offset="1" stop-color="#0a6fb3" />
               </linearGradient>
               <radialGradient id="core" cx="50%" cy="50%" r="50%">
                 <stop offset="0" stop-color="#00A0E3" stop-opacity=".55" />
@@ -177,31 +158,24 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
             <circle r="6" fill="#fff" class="runner">
               <animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#loop" /></animateMotion>
             </circle>
-            <text x="200" y="196" text-anchor="middle" class="core-t">SLM</text>
-            <text x="200" y="220" text-anchor="middle" class="core-s">service lifecycle</text>
+            <text x="200" y="192" text-anchor="middle" class="core-t">SLM</text>
+            <text x="200" y="216" text-anchor="middle" class="core-s">Service Lifecycle</text>
+            <text x="200" y="232" text-anchor="middle" class="core-s">Management</text>
           </svg>
           <div class="node n-top"><span>01</span>Release</div>
           <div class="node n-right"><span>02</span>Deploy</div>
           <div class="node n-bottom"><span>03</span>Operate</div>
           <div class="node n-left"><span>04</span>Decommission</div>
           <div class="chip c1">industrial PC</div>
-          <div class="chip c2">PLC runtime</div>
+          <div class="chip c2">edge device</div>
           <div class="chip c3">edge cluster</div>
+          <div class="chip c4">server</div>
+          <div class="chip c5">Docker host</div>
+          <div class="chip c6">Kubernetes</div>
+          <div class="chip c8">virtual machine</div>
         </div>
       </div>
 
-      <!-- install terminal -->
-      <div class="container">
-        <div class="terminal">
-          <div class="term-bar">
-            <span class="b r" /><span class="b y" /><span class="b g" />
-            <span class="term-title">Install on any Docker host</span>
-            <button class="copy" type="button" @click="copyInstall">{{ copied ? 'Copied ✓' : 'Copy' }}</button>
-          </div>
-          <pre><code><span v-for="(l, i) in installCmd" :key="i" class="line"><span class="ps">{{ i === 0 || i > 1 ? '$' : ' ' }}</span>{{ l }}
-</span></code></pre>
-        </div>
-      </div>
     </section>
 
     <!-- DEVICES -->
@@ -211,12 +185,10 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
           <p class="eyebrow">Device management</p>
           <h2>Every device on the shop floor, in one place.</h2>
           <p class="muted">
-            Production environments grow over years: machines and controllers from different manufacturers, industrial
-            PCs of every generation, a few servers next to the line. SLM brings them into one inventory, describes each
-            of them as an Asset Administration Shell and makes them ready to run software – without replacing what is
-            already there.
+            Manufacturing environments grow over years: machines and controllers from different manufacturers,
+            industrial PCs of every generation, a few servers next to the line. SLM brings them into one inventory,
+            describes each of them using the Asset Administration Shell and makes them ready to run software.
           </p>
-          <a class="btn ghost-dark" :href="withBase('/docs/usage/resource-management/devices')">Device management in the docs →</a>
         </div>
         <ul class="dev-list">
           <li v-for="d in deviceFeatures" :key="d.title">
@@ -273,8 +245,8 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
           <h2>Any manufacturer. Any software. One way to manage it.</h2>
           <p class="muted">
             SLM does not tie you to a hardware vendor or runtime. Devices of different manufacturers are integrated
-            through open interfaces, software reaches them through pluggable deployment capabilities – containers,
-            Kubernetes or PLC runtimes – and everything is described with the Asset Administration Shell, the open
+            through open interfaces, software reaches them through pluggable deployment capabilities – for example
+            containers or Kubernetes – and everything is described with the Asset Administration Shell, the open
             Industry 4.0 standard for digital twins. Open REST APIs connect SLM to the rest of your IT/OT landscape.
           </p>
           <a class="btn ghost-dark" :href="withBase('/docs/getting-started/concepts')">How it fits together →</a>
@@ -293,7 +265,7 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
         <div class="res-grid">
           <a v-for="r in resources" :key="r.title" class="res" :href="link(r)"
              :target="r.internal ? undefined : '_blank'" :rel="r.internal ? undefined : 'noopener'">
-            <h3>{{ r.title }} <span class="arrow">{{ r.internal ? '→' : '↗' }}</span></h3>
+            <h3>{{ r.title }} <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></h3>
             <p>{{ r.text }}</p>
           </a>
         </div>
@@ -304,8 +276,10 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
     <section class="cta">
       <div class="container cta-inner">
         <h2>Deploy your first service in minutes.</h2>
-        <p>Follow the five-step tutorial: add a device, install Docker, publish Node-RED and roll it out.</p>
-        <a class="btn primary" :href="withBase('/docs/getting-started/first-steps/')">Start the tutorial →</a>
+        <div class="cta-actions">
+          <a class="btn primary" :href="withBase('/docs/getting-started/installation')">Install SLM →</a>
+          <a class="btn ghost" :href="withBase('/docs/getting-started/first-steps/')">Start the tutorial →</a>
+        </div>
       </div>
     </section>
 
@@ -332,7 +306,7 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
 .slm-landing {
   --brand: #00a0e3;
   --brand-deep: #004263;
-  --violet: #7c5cff;
+  --deep: #0a6fb3;
   --ink: #06121c;
   overflow-x: hidden;
 }
@@ -357,7 +331,7 @@ const link = (r: { href: string; internal?: boolean }) => (r.internal ? withBase
 }
 .glow { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; }
 .glow-a { width: 520px; height: 520px; background: var(--brand); top: -160px; right: -60px; }
-.glow-b { width: 420px; height: 420px; background: var(--violet); bottom: -200px; left: -120px; opacity: .35; }
+.glow-b { width: 420px; height: 420px; background: var(--brand-deep); bottom: -200px; left: -120px; opacity: .6; }
 
 .hero-inner { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
 .pill {
@@ -374,7 +348,7 @@ h1 {
   line-height: 1.08; font-weight: 800; letter-spacing: -.03em; color: #fff;
 }
 .grad {
-  background: linear-gradient(90deg, #4cc9ff, var(--brand) 40%, var(--violet));
+  background: linear-gradient(90deg, #4cc9ff, var(--brand) 45%, var(--deep));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .lead { font-size: 1.13rem; line-height: 1.65; color: #a9c3d3; max-width: 600px; }
@@ -404,7 +378,7 @@ h1 {
 .spin { transform-origin: 200px 200px; animation: spin 40s linear infinite; }
 .runner { filter: drop-shadow(0 0 8px #4cc9ff); }
 .core-t { fill: #fff; font-size: 40px; font-weight: 800; letter-spacing: .04em; }
-.core-s { fill: #8fb3c7; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; }
+.core-s { fill: #8fb3c7; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; }
 .node {
   position: absolute; transform: translate(-50%, -50%);
   display: flex; align-items: center; gap: 8px;
@@ -425,30 +399,13 @@ h1 {
   background: rgba(0,160,227,.1); border: 1px dashed rgba(0,160,227,.4);
   animation: float 6s ease-in-out infinite;
 }
-.c1 { left: 2%; top: 8%; }
-.c2 { right: -2%; top: 24%; animation-delay: -2s; }
-.c3 { right: 6%; bottom: 4%; animation-delay: -4s; }
-
-/* terminal */
-.terminal {
-  margin: 56px auto 0; max-width: 820px;
-  border-radius: 14px; overflow: hidden;
-  background: rgba(4, 14, 22, .85); border: 1px solid rgba(255,255,255,.1);
-  box-shadow: 0 30px 80px -30px rgba(0,160,227,.45);
-}
-.term-bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: rgba(255,255,255,.04); border-bottom: 1px solid rgba(255,255,255,.07); }
-.b { width: 11px; height: 11px; border-radius: 50%; }
-.b.r { background: #ff5f57; } .b.y { background: #febc2e; } .b.g { background: #28c840; }
-.term-title { margin-left: 10px; font-size: 12.5px; color: #8fb3c7; flex: 1; }
-.copy {
-  font-size: 12px; color: #cfe9f5; padding: 3px 10px; border-radius: 6px;
-  border: 1px solid rgba(255,255,255,.18); background: transparent; cursor: pointer;
-}
-.copy:hover { background: rgba(255,255,255,.08); }
-.terminal pre { margin: 0; padding: 18px 20px; overflow-x: auto; }
-.terminal code { font-family: var(--vp-font-family-mono); font-size: 13.5px; line-height: 1.75; color: #d9f1fb; background: none; padding: 0; }
-.line { display: block; }
-.ps { color: #3ee6a0; margin-right: 10px; user-select: none; display: inline-block; width: 8px; }
+.c1 { left: 2%; top: 6%; }
+.c2 { right: 0%; top: 4%; animation-delay: -1.5s; }
+.c3 { right: -6%; top: 30%; animation-delay: -3s; }
+.c4 { right: -4%; bottom: 22%; animation-delay: -4.5s; }
+.c5 { right: 8%; bottom: 2%; animation-delay: -1s; }
+.c6 { left: 4%; bottom: 4%; animation-delay: -2.5s; }
+.c8 { left: -6%; top: 28%; animation-delay: -5.5s; }
 
 /* ---------- SECTIONS ---------- */
 .section { padding: 96px 0; }
@@ -496,7 +453,7 @@ h2 {
 .card:hover::after { opacity: 1; }
 .icon {
   width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 18px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 22%, transparent), color-mix(in srgb, var(--violet) 18%, transparent));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 22%, transparent), color-mix(in srgb, var(--brand-deep) 18%, transparent));
 }
 .icon svg { width: 22px; height: 22px; fill: none; stroke: var(--vp-c-brand-1); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .card h3 { margin: 0 0 8px; font-size: 1.15rem; font-weight: 700; color: var(--vp-c-text-1); }
@@ -537,26 +494,27 @@ h2 {
 }
 .res:hover { border-color: var(--vp-c-brand-1); transform: translateY(-2px); }
 .res h3 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; color: var(--vp-c-text-1); display: flex; justify-content: space-between; }
-.res .arrow { color: var(--vp-c-brand-1); }
+.res .arrow { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--vp-c-brand-1); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.res:hover .arrow { transform: translateX(3px); }
 .res p { margin: 0; color: var(--vp-c-text-2); font-size: 14.5px; line-height: 1.55; }
 
 /* cta */
+.cta-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .cta {
   padding: 88px 0; text-align: center; color: #fff;
   background:
-    radial-gradient(circle at 20% 20%, rgba(124,92,255,.45), transparent 45%),
+    radial-gradient(circle at 20% 20%, rgba(0,160,227,.35), transparent 45%),
     radial-gradient(circle at 80% 80%, rgba(0,160,227,.55), transparent 50%),
     var(--brand-deep);
 }
-.cta h2 { color: #fff; margin-bottom: 12px; }
-.cta p { color: #cfe6f2; margin: 0 0 28px; font-size: 1.08rem; }
+.cta h2 { color: #fff; margin-bottom: 28px; }
 
 /* footer */
 .foot { background: var(--ink); color: #8fb3c7; padding: 40px 0; font-size: 14px; }
 .foot-inner { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; flex-wrap: wrap; }
 .foot-brand { font-size: 1.35rem; font-weight: 800; letter-spacing: -.01em; color: #fff; margin-bottom: 10px; }
 .foot-brand span {
-  background: linear-gradient(90deg, #4cc9ff, var(--violet));
+  background: linear-gradient(90deg, #4cc9ff, var(--brand));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .foot p { margin: 0; max-width: 520px; line-height: 1.6; }
