@@ -12,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "org.eclipse.slm.common.parent.service",
         "org.eclipse.slm.common.keycloak",
         "org.eclipse.slm.common.consul",
-        "org.eclipse.slm.common.vault",
+        "org.eclipse.slm.vault",
         "org.eclipse.slm.common.messaging"
 })
 @EntityScan(basePackages = "org.eclipse.slm.ansible_service.service.app.persistence")

@@ -11,11 +11,11 @@ import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakGroupNotFoundEx
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakGroupRuntimeException;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserNotFoundException;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserRuntimeException;
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
-import org.eclipse.slm.common.vault.client.exceptions.VaultGroupNotFoundException;
-import org.eclipse.slm.common.vault.client.exceptions.VaultRuntimeException;
-import org.eclipse.slm.common.vault.model.acl.GroupType;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
+import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
+import org.eclipse.slm.vault.model.acl.GroupType;
 import org.eclipse.slm.platform_management.features.user_management.api.UserCreateRequest;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.slf4j.Logger;

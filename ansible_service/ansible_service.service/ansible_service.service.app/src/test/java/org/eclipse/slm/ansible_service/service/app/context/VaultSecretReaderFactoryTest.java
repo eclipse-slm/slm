@@ -6,12 +6,12 @@ import feign.RetryableException;
 import org.eclipse.slm.ansible_service.service.app.SilentHttpServer;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
 import org.eclipse.slm.common.credentials.exceptions.CredentialNotFoundException;
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
-import org.eclipse.slm.common.vault.client.VaultClientKv;
-import org.eclipse.slm.common.vault.client.auth.VaultAuthentication;
-import org.eclipse.slm.common.vault.client.auth.VaultTokenAuthentication;
-import org.eclipse.slm.common.vault.model.kv.KvSecrets;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.VaultClientKv;
+import org.eclipse.slm.vault.client.auth.VaultAuthentication;
+import org.eclipse.slm.vault.client.auth.VaultTokenAuthentication;
+import org.eclipse.slm.vault.model.kv.KvSecrets;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

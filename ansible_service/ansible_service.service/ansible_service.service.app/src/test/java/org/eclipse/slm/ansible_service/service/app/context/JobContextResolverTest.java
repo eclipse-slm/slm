@@ -10,8 +10,8 @@ import org.eclipse.slm.common.credentials.model.Credential;
 import org.eclipse.slm.common.credentials.model.CredentialDataKeyPair;
 import org.eclipse.slm.common.credentials.model.CredentialDataUsernamePassword;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
-import org.eclipse.slm.common.vault.client.exceptions.VaultPermissionDeniedException;
-import org.eclipse.slm.common.vault.client.exceptions.VaultRuntimeException;
+import org.eclipse.slm.vault.client.exceptions.VaultPermissionDeniedException;
+import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -104,6 +104,14 @@ class JobContextResolverTest {
 
     private static FeignResponseException feignError(int status) {
         var e = mock(FeignResponseException.class);
+        when(e.getStatusCode()).thenReturn(status);
+        when(e.getMessage()).thenReturn("Error in method resolve: Status " + status + ", Request: " + LEAKY_HTTP);
+        return e;
+    }
+
+    /** The Vault client library has its own FeignResponseException, which is the cause of its exceptions. */
+    private static org.eclipse.slm.vault.client.feign.FeignResponseException vaultFeignError(int status) {
+        var e = mock(org.eclipse.slm.vault.client.feign.FeignResponseException.class);
         when(e.getStatusCode()).thenReturn(status);
         when(e.getMessage()).thenReturn("Error in method resolve: Status " + status + ", Request: " + LEAKY_HTTP);
         return e;
@@ -251,13 +259,13 @@ class JobContextResolverTest {
                 Arguments.of("credential not found", (Supplier<RuntimeException>) () -> new CredentialNotFoundException(UUID.randomUUID()),
                         AnsibleJobErrorCode.SECRET_ACCESS_DENIED),
                 Arguments.of("403 permission denied", (Supplier<RuntimeException>) () ->
-                        new VaultPermissionDeniedException("Permission denied calling Vault: " + LEAKY_VAULT, feignError(403)),
+                        new VaultPermissionDeniedException("Permission denied calling Vault: " + LEAKY_VAULT, vaultFeignError(403)),
                         AnsibleJobErrorCode.SECRET_ACCESS_DENIED),
                 Arguments.of("400 from vault", (Supplier<RuntimeException>) () ->
-                        new VaultRuntimeException("Error " + LEAKY_VAULT, feignError(400)),
+                        new VaultRuntimeException("Error " + LEAKY_VAULT, vaultFeignError(400)),
                         AnsibleJobErrorCode.SECRET_ACCESS_DENIED),
                 Arguments.of("503 sealed", (Supplier<RuntimeException>) () ->
-                        new VaultRuntimeException("Error " + LEAKY_VAULT, feignError(503)),
+                        new VaultRuntimeException("Error " + LEAKY_VAULT, vaultFeignError(503)),
                         AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE),
                 Arguments.of("500 directly", (Supplier<RuntimeException>) () -> feignError(500),
                         AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE),
@@ -285,7 +293,7 @@ class JobContextResolverTest {
 
             @Override
             public Optional<Map<String, String>> kv(String engine, String path) {
-                throw new VaultRuntimeException("Error " + LEAKY_VAULT, feignError(502));
+                throw new VaultRuntimeException("Error " + LEAKY_VAULT, vaultFeignError(502));
             }
         };
         var e = failWith(request(List.of(), null), req -> targets(keyCred), reader);
@@ -537,7 +545,7 @@ class JobContextResolverTest {
     void vaultErrorsDoNotCarrySecrets(String name, Supplier<RuntimeException> error, AnsibleJobErrorCode expected) {
         Supplier<RuntimeException> leaky = () -> {
             var e = error.get();
-            e.addSuppressed(new VaultRuntimeException("suppressed " + LEAKY_VAULT, feignError(500)));
+            e.addSuppressed(new VaultRuntimeException("suppressed " + LEAKY_VAULT, vaultFeignError(500)));
             return e;
         };
         assertNoSecretsAnywhere(failWith(request(List.of(), null), req -> targets(keyCred), failingCredentials(leaky)));

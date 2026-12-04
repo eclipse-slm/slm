@@ -1,9 +1,9 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.client.exceptions.VaultPolicyNotFoundException;
-import org.eclipse.slm.common.vault.testing.VaultTestContainer;
-import org.eclipse.slm.common.vault.testing.VaultTestContainerInitializer;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.client.exceptions.VaultPolicyNotFoundException;
+import org.eclipse.slm.vault.testing.VaultTestContainer;
+import org.eclipse.slm.vault.testing.VaultTestContainerInitializer;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilitiesVaultClient;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.Import;

@@ -1,9 +1,9 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.servicerepositories;
 
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.model.exceptions.KvValueNotFound;
-import org.eclipse.slm.common.vault.model.kv.KvSecrets;
-import org.eclipse.slm.common.vault.testing.VaultTestContainer;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.model.exceptions.KvValueNotFound;
+import org.eclipse.slm.vault.model.kv.KvSecrets;
+import org.eclipse.slm.vault.testing.VaultTestContainer;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceRepositoryNotFound;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicerepositories.ServiceRepository;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicerepositories.ServiceRepositoryType;

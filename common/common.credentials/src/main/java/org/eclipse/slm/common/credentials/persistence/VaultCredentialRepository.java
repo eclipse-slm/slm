@@ -6,8 +6,8 @@ import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.credentials.exceptions.CredentialNotFoundException;
 import org.eclipse.slm.common.credentials.exceptions.CredentialRuntimeException;
 import org.eclipse.slm.common.credentials.model.*;
-import org.eclipse.slm.common.vault.client.VaultClient;
-import org.eclipse.slm.common.vault.client.exceptions.VaultGroupNotFoundException;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

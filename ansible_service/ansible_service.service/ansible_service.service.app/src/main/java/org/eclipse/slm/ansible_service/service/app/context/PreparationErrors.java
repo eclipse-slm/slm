@@ -17,7 +17,7 @@ import java.util.function.Predicate;
  * headers or Vault tokens).
  *
  * <p>Vault: the common Vault client wraps HTTP errors in {@code VaultRuntimeException} /
- * {@code VaultPermissionDeniedException} with the {@link FeignResponseException} (carrying the status) as cause,
+ * {@code VaultPermissionDeniedException} with the {@code FeignResponseException} of the Vault client (carrying the status) as cause,
  * and connection failures surface as {@link RetryableException} (cause {@link IOException}); both are detected by
  * walking the cause chain.
  */
@@ -34,6 +34,10 @@ final class PreparationErrors {
         var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
         for (var t = error; t != null && seen.add(t); t = t.getCause()) {
             if (t instanceof FeignResponseException feign) {
+                return OptionalInt.of(feign.getStatusCode());
+            }
+            // The Vault client library brings its own copy of FeignResponseException
+            if (t instanceof org.eclipse.slm.vault.client.feign.FeignResponseException feign) {
                 return OptionalInt.of(feign.getStatusCode());
             }
             if (t instanceof FeignException feign && !(t instanceof RetryableException) && feign.status() > 0) {
