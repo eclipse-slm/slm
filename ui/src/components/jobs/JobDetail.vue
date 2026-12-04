@@ -138,7 +138,18 @@
 
       <v-window v-model="tab">
         <v-window-item value="logs">
-          <div class="d-flex align-center mb-1">
+          <v-alert
+            v-if="logPurgedNotice"
+            type="info"
+            variant="tonal"
+            icon="mdi-broom"
+          >
+            {{ logPurgedNotice }}
+          </v-alert>
+          <div
+            v-else
+            class="d-flex align-center mb-1"
+          >
             <v-chip
               v-if="streaming"
               size="x-small"
@@ -156,6 +167,7 @@
             />
           </div>
           <pre
+            v-if="!logPurgedNotice"
             ref="logElement"
             class="job-log"
           >{{ logText }}</pre>
@@ -232,7 +244,7 @@ import JobStatusChip from "@/components/jobs/JobStatusChip.vue";
 import AnsibleServiceClient from "@/api/ansible-service/ansible-service-client";
 import {streamJobLogs} from "@/api/ansible-service/ansible-service-sse";
 import type {AnsibleJobDTO, AnsibleJobEventDTO} from "@/api/ansible-service/client";
-import {formatDuration, formatJobDate, isFinalJobStatus, jobDurationMs} from "@/utils/jobStatus";
+import {formatDuration, formatJobDate, isFinalJobStatus, jobDurationMs, jobLogPurgedNotice} from "@/utils/jobStatus";
 import {useJobsStore} from "@/stores/jobsStore";
 
 const props = defineProps<{ jobId: string }>();
@@ -258,6 +270,8 @@ let poller: ReturnType<typeof setInterval> | null = null;
 
 const isFinal = computed(() => isFinalJobStatus(job.value?.status));
 const logText = computed(() => logLines.value.join('\n'));
+// the log retention of the ansible_service removed the log (the job and its events are kept)
+const logPurgedNotice = computed(() => jobLogPurgedNotice(job.value));
 
 const eventHeaders = [
   {title: '#', key: 'counter'},
@@ -298,6 +312,10 @@ async function loadEvents() {
 }
 
 async function loadFullLog() {
+  if (logPurgedNotice.value) {
+    logLines.value = [];
+    return;
+  }
   try {
     const text = (await AnsibleServiceClient.jobsApi.getJobLogs(props.jobId)).data as unknown as string;
     logLines.value = text ? text.replace(/\n$/, '').split('\n') : [];

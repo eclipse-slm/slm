@@ -2,6 +2,8 @@ package org.eclipse.slm.ansible_service.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -34,7 +36,18 @@ public interface AnsibleJobsRestApi {
     ResponseEntity<AnsibleJobDTO> getJob(@PathVariable(name = "jobId") UUID jobId);
 
     @RequestMapping(value = "/{jobId}/logs", method = RequestMethod.GET, produces = "text/plain")
-    @Operation(summary = "Get complete (masked) log of a job")
+    @Operation(summary = "Get complete (masked) log of a job",
+            description = "If the log retention removed the log of the finished job, the body is empty and the headers "
+                    + AnsibleJobsRestApiConfig.LOGS_PURGED_AT_HEADER + " (time of the removal) and "
+                    + AnsibleJobsRestApiConfig.LOG_RETENTION_DAYS_HEADER + " (retention that applied) are set; the "
+                    + "job's logsPurgedAt carries the same information.")
+    @ApiResponse(responseCode = "200", description = "Log text (empty if the log was removed by the log retention)",
+            headers = {
+                    @Header(name = AnsibleJobsRestApiConfig.LOGS_PURGED_AT_HEADER,
+                            description = "ISO-8601 time the log retention removed the log; absent while the log exists"),
+                    @Header(name = AnsibleJobsRestApiConfig.LOG_RETENTION_DAYS_HEADER,
+                            description = "Log retention in days that applied when the log was removed")
+            })
     ResponseEntity<String> getJobLogs(@PathVariable(name = "jobId") UUID jobId);
 
     @RequestMapping(value = "/{jobId}/events", method = RequestMethod.GET)

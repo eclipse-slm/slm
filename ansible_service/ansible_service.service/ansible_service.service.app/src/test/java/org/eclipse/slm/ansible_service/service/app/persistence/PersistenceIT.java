@@ -251,4 +251,76 @@ class PersistenceIT {
         assertThat(outbox.findAll()).extracting(OutboxEntryEntity::getId)
                 .containsExactlyInAnyOrder(recent.getId(), unsent.getId());
     }
+
+    // --- log retention ---
+
+    private AnsibleJobEntity finishedJob(AnsibleJobStatus status, Instant finishedAt) {
+        var job = newJob();
+        job.setStatus(status);
+        job.setCreatedAt(finishedAt.minusSeconds(60));
+        job.setFinishedAt(finishedAt);
+        return jobs.saveAndFlush(job);
+    }
+
+    private void addLog(UUID jobId, int lines) {
+        for (int i = 1; i <= lines; i++) {
+            logs.save(new JobLogChunkEntity(jobId, i, "line " + i + "\n"));
+            events.save(new JobEventEntity(jobId, i, "runner_on_ok", "h1", "task " + i, false, "out " + i,
+                    Instant.now()));
+        }
+        logs.flush();
+        events.flush();
+    }
+
+    @Test
+    void logRetentionRemovesLogsOfOldFinishedJobsOnlyAndKeepsJobsAndEvents() {
+        var now = Instant.parse("2026-06-01T03:45:00Z");
+        var old = finishedJob(AnsibleJobStatus.SUCCESSFUL, now.minus(java.time.Duration.ofDays(91)));
+        var oldFailed = finishedJob(AnsibleJobStatus.FAILED, now.minus(java.time.Duration.ofDays(200)));
+        var recent = finishedJob(AnsibleJobStatus.SUCCESSFUL, now.minus(java.time.Duration.ofDays(89)));
+        var withoutLog = finishedJob(AnsibleJobStatus.CANCELED, now.minus(java.time.Duration.ofDays(120)));
+        var running = newJob();
+        running.setStatus(AnsibleJobStatus.RUNNING);
+        // a non-final job never qualifies, even with an old timestamp
+        running.setFinishedAt(now.minus(java.time.Duration.ofDays(300)));
+        jobs.saveAndFlush(running);
+        addLog(old.getId(), 5);
+        addLog(oldFailed.getId(), 2);
+        addLog(recent.getId(), 3);
+        addLog(running.getId(), 1);
+        // tiny batches: several job batches and several row batches per job batch
+        var retention = new org.eclipse.slm.ansible_service.service.app.jobs.JobLogRetention(jobs, logs, events,
+                new org.eclipse.slm.ansible_service.service.app.config.LogRetentionProperties(
+                        java.time.Duration.ofDays(90), "-", 1, 2),
+                java.time.Clock.fixed(now, java.time.ZoneOffset.UTC));
+
+        var purged = retention.purgeExpiredLogs();
+        em.clear();
+
+        assertThat(purged).isEqualTo(2);
+        for (var job : List.of(old, oldFailed)) {
+            var reloaded = jobs.findById(job.getId()).orElseThrow();
+            assertThat(reloaded.getLogsPurgedAt()).isEqualTo(now);
+            assertThat(reloaded.getLogRetentionDays()).isEqualTo(90L);
+            assertThat(reloaded.getStatus()).isEqualTo(job.getStatus());
+            assertThat(reloaded.getFinishedAt()).isEqualTo(job.getFinishedAt());
+            assertThat(logs.findByJobIdOrderBySequenceAsc(job.getId())).isEmpty();
+            // events stay for the history, only their output (log text) is removed
+            assertThat(events.findByJobIdOrderByCounterAsc(job.getId())).isNotEmpty()
+                    .allSatisfy(e -> {
+                        assertThat(e.getStdout()).isNull();
+                        assertThat(e.getTask()).startsWith("task ");
+                    });
+        }
+        assertThat(jobs.findById(recent.getId()).orElseThrow().getLogsPurgedAt()).isNull();
+        assertThat(logs.findByJobIdOrderBySequenceAsc(recent.getId())).hasSize(3);
+        assertThat(events.findByJobIdOrderByCounterAsc(recent.getId())).allSatisfy(e -> assertThat(e.getStdout()).isNotNull());
+        assertThat(jobs.findById(running.getId()).orElseThrow().getLogsPurgedAt()).isNull();
+        assertThat(logs.findByJobIdOrderBySequenceAsc(running.getId())).hasSize(1);
+        // a job that never had a log is not marked as cleaned up
+        assertThat(jobs.findById(withoutLog.getId()).orElseThrow().getLogsPurgedAt()).isNull();
+
+        // a second run finds nothing left
+        assertThat(retention.purgeExpiredLogs()).isZero();
+    }
 }

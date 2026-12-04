@@ -179,6 +179,11 @@ ansible-service:
     # Exact repositories or namespace prefixes ending with "/". Empty = only default-image allowed.
     allowed-image-prefixes:
       - "ghcr.io/eclipse-slm/"
+    # Job logs are removed once a job finished longer than max-age ago (plain numbers are days; 0 or empty disables).
+    # Jobs themselves (status, timestamps, resources, events) are never deleted; the job is marked with logsPurgedAt.
+    log-retention:
+      max-age: 90d
+      cleanup-cron: "0 45 3 * * *"
   docker:
     # Docker access goes through a socket proxy (e.g. tecnativa/docker-socket-proxy) with
     # CONTAINERS=1, IMAGES=1, POST=1 (needed for create/start/stop/wait/archive/delete/pull) and

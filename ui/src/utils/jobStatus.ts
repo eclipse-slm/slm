@@ -61,3 +61,16 @@ export function formatDuration(ms: number | null): string {
     if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
     return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 }
+
+/**
+ * Notice for a job whose log was removed by the log retention of the ansible_service (logsPurgedAt set), or null if
+ * the log is available. Tells when it was removed and the retention that applied, so a removed log is not mistaken
+ * for a job that never wrote one.
+ */
+export function jobLogPurgedNotice(job?: {logsPurgedAt?: string | Date | null, logRetentionDays?: number | null} | null): string | null {
+    if (!job?.logsPurgedAt) return null;
+    const days = job.logRetentionDays;
+    const retention = days != null && days > 0 ? ` (retention ${days} ${days === 1 ? 'day' : 'days'})` : '';
+    return `Log removed by the log retention cleanup on ${formatJobDate(job.logsPurgedAt)}${retention}. `
+        + 'Status, times, events and play recap of the job are kept.';
+}

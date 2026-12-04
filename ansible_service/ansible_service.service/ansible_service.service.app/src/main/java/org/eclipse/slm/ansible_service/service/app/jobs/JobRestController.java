@@ -132,8 +132,21 @@ public class JobRestController implements AnsibleJobsRestApi {
 
     @Override
     public ResponseEntity<String> getJobLogs(UUID jobId) {
-        return withAccessibleJob(jobId, j -> ResponseEntity.ok(this.logs.findByJobIdOrderBySequenceAsc(jobId).stream()
-                .map(JobLogChunkEntity::getContent).collect(Collectors.joining())));
+        return withAccessibleJob(jobId, j -> {
+            if (j.getLogsPurgedAt() != null) {
+                // removed by the log retention: 200 with an empty body (as before for consumers that do not know the
+                // headers), the headers tell that the log existed and when it was removed
+                var response = ResponseEntity.ok()
+                        .header(AnsibleJobsRestApiConfig.LOGS_PURGED_AT_HEADER, j.getLogsPurgedAt().toString());
+                if (j.getLogRetentionDays() != null) {
+                    response.header(AnsibleJobsRestApiConfig.LOG_RETENTION_DAYS_HEADER,
+                            j.getLogRetentionDays().toString());
+                }
+                return response.body("");
+            }
+            return ResponseEntity.ok(this.logs.findByJobIdOrderBySequenceAsc(jobId).stream()
+                    .map(JobLogChunkEntity::getContent).collect(Collectors.joining()));
+        });
     }
 
     @Override
