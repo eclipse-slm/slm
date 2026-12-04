@@ -18,28 +18,32 @@ public class ResourceManagementTestsData {
                     "actionType": "INSTALL",
                     "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
                     "ref": "main",
-                    "playbook": "install.yml"
+                    "playbook": "install.yml",
+                    "connectionTypes": ["ssh"]
                   },
                   "UNINSTALL": {
                     "actionClass": "AnsibleAction",
                     "actionType": "UNINSTALL",
                     "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
                     "ref": "main",
-                    "playbook": "uninstall.yml"
+                    "playbook": "uninstall.yml",
+                    "connectionTypes": ["ssh"]
                   },
                   "DEPLOY": {
                     "actionClass": "AnsibleAction",
                     "actionType": "DEPLOY",
                     "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
                     "ref": "main",
-                    "playbook": "deploy.yml"
+                    "playbook": "deploy.yml",
+                    "connectionTypes": ["ssh"]
                   },
                   "UNDEPLOY": {
                     "actionClass": "AnsibleAction",
                     "actionType": "UNDEPLOY",
                     "repo": "https://github.com/FabOS-AI/fabos-slm-dc-dummy.git",
                     "ref": "main",
-                    "playbook": "undeploy.yml"
+                    "playbook": "undeploy.yml",
+                    "connectionTypes": ["ssh"]
                   }
                 }
             }

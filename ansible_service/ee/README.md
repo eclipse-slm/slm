@@ -44,7 +44,7 @@ tag always runs on the same base.
 | File | Purpose |
 |---|---|
 | `base/Dockerfile`, `base/requirements.txt` | Base image, no capability specific content |
-| `molecule/Dockerfile`, `molecule/requirements.*` | Test variant `<image>:<tag>-molecule` of a capability image (see [Molecule tests](#molecule-tests)) |
+| `molecule/Dockerfile`, `molecule/requirements.*` | Test variant `<image>:<tag>-molecule` of a capability image with the molecule drivers of the container tests and the Jenkins VM tests (see [Molecule tests](#molecule-tests)) |
 | `molecule/scenario/` | Template of a molecule container scenario (`molecule.yml`, systemd `Dockerfile.j2`) |
 | `build.sh` | Builds the base image, optional push (retried) |
 
@@ -138,8 +138,8 @@ installed at test time (eclipse-slm/slm#97). Two kinds of tests use it:
 
 * **Container tests in GitHub Actions** (fast, on every pull request): molecule docker driver, one privileged systemd
   container per platform, for the capabilities that only install packages and services on one host.
-* **VM tests on Jenkins** (OpenStack VMs, the `Jenkinsfile` of a capability repository): older distributions, kernel
-  and network features, clusters. Jenkins results are not reported to GitHub.
+* **VM tests on Jenkins** (OpenStack or vSphere VMs, the `Jenkinsfile` of a capability repository): older
+  distributions, kernel and network features, clusters. Jenkins results are not reported to GitHub.
 
 ### Test image `<image>:<tag>-molecule`
 
@@ -152,6 +152,10 @@ this repository:
 | molecule-plugins[docker] (docker driver) | 26.7.15 | `molecule/requirements.txt` |
 | community.docker, ansible.posix (collections of the docker driver) | 5.4.1, 2.2.2 | `molecule/requirements.yml` |
 | docker CLI (connection plugin `community.docker.docker`) | 29.10.1 | `ARG DOCKER_CLI_IMAGE` |
+| openstacksdk, python-openstackclient (`openstack` CLI) | 4.26.0, 10.7.0 | `molecule/requirements.txt` |
+| openstack.cloud, community.crypto (OpenStack VM scenarios on Jenkins) | 2.7.0, 3.6.0 | `molecule/requirements.yml` |
+| pyvmomi, vmware-vcenter (vSphere Automation SDK) | 9.1.2.0, 9.1.2.0 | `molecule/requirements.txt` |
+| community.vmware, vmware.vmware (vSphere VM scenarios on Jenkins) | 5.10.0, 2.13.0 | `molecule/requirements.yml` |
 
 * Every Python package of the capability image is a constraint of the `pip install`: the test tools must not up- or
   downgrade a runtime package, otherwise the build fails. molecule and ansible-compat from 26.8 on exclude
@@ -161,6 +165,11 @@ this repository:
   `community.docker` / `ansible.posix` in a test although the runtime image lacks them; list every collection the
   playbooks use in `execution-environment/requirements.yml`.
 * User `1000:0` and the environment of the capability image are kept.
+* The OpenStack and vSphere packages are what the create/destroy playbooks of the Jenkins VM scenarios use (roles
+  `ipa-big.molecule_openstack` / `molecule_openstack`: `openstack.cloud.*`, `community.crypto.openssh_keypair`, the
+  `openstack` CLI; role `molecule_vsphere`: `community.vmware.vmware_guest*`, `vmware_content_deploy_ovf_template`).
+  community.vmware 5.x is the last major for ansible-core 2.17. The roles themselves are test-only and stay in the
+  repository's root `requirements.yml` (installed by the Jenkinsfile).
 
 The reusable workflow [`build-execution-environment.yml`](../../.github/workflows/build-execution-environment.yml)
 builds it right after the capability image (input `molecule`, default `true`) with the same tag rules plus the suffix
@@ -172,10 +181,27 @@ builds it right after the capability image (input `molecule`, default `true`) wi
 | push to `main` | `:main` | `:main-molecule` |
 | pull request | build only | build only |
 
-Jenkins can run molecule in this image instead of a generic molecule image, e.g.
-`MOLECULE_DOCKER_IMAGE=ghcr.io/eclipse-slm/ansible-ee-cc-base:main-molecule`, and drop its `ansible-galaxy install`
-for everything the image contains. The image has no OpenStack driver dependencies (`openstack.cloud`,
-`openstacksdk`); the OpenStack scenarios need them in addition.
+### VM tests on Jenkins
+
+The `Jenkinsfile` of a capability runs molecule in the test image of the capability (pilots: `slm-dc-k3s-single` on
+OpenStack; `slm-dc-k8s`, `slm-dc-k3s`, `slm-dc-docker-swarm` on vSphere):
+
+* Image: `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>-molecule` for a tag build, `:main-molecule` for every other build
+  (`<name>` from the `image` of `capability.json`), pulled at the start of the job (`inside()` would reuse a stale
+  local `:main-molecule`). The job parameter / environment variable `MOLECULE_TEST_IMAGE` overrides it. The former
+  `MOLECULE_DOCKER_IMAGE` (generic molecule image, set in the Jenkins configuration) is no longer used.
+* `:main-molecule` is the execution environment of `main`: a change of `execution-environment/` on a branch is tested
+  on Jenkins only after its merge; the EE build of the pull request in GitHub Actions covers the image itself.
+* The container runs as root (`-u root`, Jenkins workspace permissions); the environment of the image
+  (`ANSIBLE_COLLECTIONS_PATH`, `ANSIBLE_ROLES_PATH`) is kept, molecule adds the roles of the repository.
+* Only test-only dependencies are installed at test time: the create/destroy role of the root `requirements.yml`
+  (`molecule_vsphere`, `ipa-big.molecule_openstack`) with `ansible-galaxy role install -r requirements.yml` into the
+  roles path of the (throwaway) container. Nothing of the execution environment is installed again, and scenarios have
+  no own `requirements.yml` (molecule's galaxy dependency would put older collections in front of the image's).
+  `molecule_vsphere` gets `control_node_pip_packages: []`, its pyVmomi / vSphere Automation SDK come from the image.
+* Scenarios use the driver `default` (molecule 6 renamed the former `delegated` driver).
+* Credentials as environment variables: `OS_AUTH_URL`, `OS_USERNAME`, `OS_PASSWORD` (OpenStack);
+  `VSPHERE_HOSTNAME`, `VSPHERE_USER`, `VSPHERE_PASSWORD` (vSphere).
 
 ### Container tests in GitHub Actions
 

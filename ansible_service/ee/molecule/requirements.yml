@@ -1,8 +1,21 @@
 ---
-# Collections of the molecule docker driver. Installed into a separate directory that comes after the collections of the
+# Collections of the molecule drivers. Installed into a separate directory that comes after the collections of the
 # execution environment in ANSIBLE_COLLECTIONS_PATH, so a version baked into the capability image wins.
 collections:
+  # docker driver (container tests in GitHub Actions)
   - name: community.docker
     version: 5.4.1
   - name: ansible.posix
     version: 2.2.2
+  # VM scenarios on Jenkins: OpenStack (openstack.cloud.*, community.crypto.openssh_keypair of ipa-big.molecule_openstack)
+  - name: openstack.cloud
+    version: 2.7.0
+  - name: community.crypto
+    version: 3.6.0
+  # VM scenarios on Jenkins: vSphere (role molecule_vsphere); 5.x is the last major for ansible-core 2.17 and still has
+  # vmware_content_deploy_ovf_template
+  - name: community.vmware
+    version: 5.10.0
+  # dependency of community.vmware (>=1.10.0,<3.0.0), pinned here
+  - name: vmware.vmware
+    version: 2.13.0
