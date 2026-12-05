@@ -31,7 +31,7 @@
             <groupId>tools.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
         </dependency>
-        <!-- Jackson 2 (still required by BaSyx) !-->
+        <!-- Jackson 2 (still required by AAS4J) !-->
         <dependency>
             <groupId>com.fasterxml.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
