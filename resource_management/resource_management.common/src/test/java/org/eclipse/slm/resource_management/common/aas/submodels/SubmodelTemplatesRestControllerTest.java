@@ -12,15 +12,16 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 
 class SubmodelTemplatesRestControllerTest {
 
     private static SubmodelTemplatesRestController controllerWith(SubmodelTemplatesProperties properties) {
         return new SubmodelTemplatesRestController(
-                mock(AasRegistryClientFactory.class),
-                mock(AasRepositoryClientFactory.class),
-                mock(SubmodelRegistryClientFactory.class),
+                mock(AasRegistryClientFactory.class, RETURNS_DEEP_STUBS),
+                mock(AasRepositoryClientFactory.class, RETURNS_DEEP_STUBS),
+                mock(SubmodelRegistryClientFactory.class, RETURNS_DEEP_STUBS),
                 properties);
     }
 

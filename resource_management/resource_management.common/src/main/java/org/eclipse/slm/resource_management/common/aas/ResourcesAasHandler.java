@@ -5,6 +5,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 import feign.RetryableException;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelElementNotFoundException;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
@@ -164,7 +165,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
             // Create submodel PlatformResources
             var platformResourcesSubmodelId = SUBMODEL_PLATFORM_RESOURCES_ID_SHORT + "-" + resource.getId();
-            var platformResourcesSubmodelUrl = this.monitoringServiceUrl + "/" + resource.getId() + "/submodel";
+            var platformResourcesSubmodelUrl = this.monitoringServiceUrl + "/submodels/" + IdEncoder.encode(platformResourcesSubmodelId);
             AasClientSupport.addSubmodelReference(this.aasRepositoryClient, resourceAAS.getId(), platformResourcesSubmodelId);
             AasClientSupport.registerSubmodel(this.submodelRegistryClient,
                     platformResourcesSubmodelUrl,
