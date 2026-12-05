@@ -15,10 +15,10 @@
   <a href="https://projects.eclipse.org/projects/dt.slm">Eclipse Project</a>
 </p>
 
-| Branch      | Core | Stack | Docs |
-|-------------|------|-------|------|
-| **main**    | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-core.yml/badge.svg) | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-stack.yml/badge.svg) | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-docs.yml/badge.svg) |
-| **develop** | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-core.yml/badge.svg?branch=develop) | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-stack.yml/badge.svg?branch=develop) | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-docs.yml/badge.svg?branch=develop) |
+| Branch      | Core | Stack | Installer | Docs |
+|-------------|------|-------|-----------|------|
+| **main**    | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-core.yml/badge.svg) | ![](https://github.com/eclipse-slm/slm-stack/actions/workflows/build.yml/badge.svg) | ![](https://github.com/eclipse-slm/slm-installer/actions/workflows/build.yml/badge.svg) | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-docs.yml/badge.svg) |
+| **develop** | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-core.yml/badge.svg?branch=develop) | – | – | ![](https://github.com/eclipse-slm/slm/actions/workflows/build-docs.yml/badge.svg?branch=develop) |
 
 ## About
 
@@ -44,7 +44,7 @@ Foundation after version 1.2.0.
 On a Linux host with Docker:
 
 ```sh
-curl -fsSL -o slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm/develop/stack/installer/slm-installer.sh
+curl -fsSL -o slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm-installer/main/slm-installer.sh
 chmod +x slm-installer.sh
 ./slm-installer.sh --mode ui
 ```

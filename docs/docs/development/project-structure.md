@@ -13,10 +13,7 @@ slm/
 ├── service_management/      # service offerings, orders, deployments
 ├── notification_service/    # notifications (REST + WebSocket)
 ├── information_service/     # enrichment of device twins from the IRS
-├── ansible_service/         # job execution of Ansible playbooks, execution environment images (ee/)
 ├── ui/                      # Vue 3 / Vuetify web UI (also published as npm package @eclipse-slm/ui)
-├── stack/                   # container images of the stack, installer, config exporter
-├── tests/                   # end-to-end tests against a running instance (profile e2e-tests)
 ├── docs/                    # this documentation (VitePress)
 ├── ci/                      # Maven settings used in CI
 ├── .github/workflows/       # CI/CD pipelines
@@ -70,8 +67,9 @@ ghcr.io/eclipse-slm/slm/<image>:<version>
 ```
 
 with `<image>` one of `ui`, `platform-management`, `resource-management`, `resource-management-init`,
-`service-management`, `service-management-init`, `notification-service`, `information-service`, `ansible-service`.
-Images of the infrastructure components (Keycloak, Consul, Vault, Traefik, …) and of the installer are built from
-`stack/build`. The execution environment base image `ghcr.io/eclipse-slm/ansible-ee-base` is built from
-`ansible_service/ee/base` and has its own version; the execution environment images of capabilities and profilers are
-built in their own repositories.
+`service-management`, `service-management-init`, `notification-service`, `information-service`.
+The other images are built in their own repositories: the infrastructure components (Keycloak, Consul, Vault, Traefik, …)
+in [slm-stack](https://github.com/eclipse-slm/slm-stack), the installer and the config exporter in
+[slm-installer](https://github.com/eclipse-slm/slm-installer), the Ansible service and the execution environment base
+image in [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) (`ghcr.io/eclipse-slm/slm-ansible-service/*`,
+own version); the execution environment images of capabilities and profilers are built in their own repositories.

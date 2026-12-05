@@ -29,6 +29,7 @@ jobs:
       should_branch_deploy: ${{ steps.evaluate.outputs.should_branch_deploy }}
       branch_tag: ${{ steps.evaluate.outputs.branch_tag }}
       skip_docker_images: ${{ steps.evaluate.outputs.skip_docker_images }}
+      slm_version: ${{ steps.evaluate.outputs.slm_version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -95,6 +96,7 @@ jobs:
 
           echo "branch_tag=$BRANCH_TAG" >> "$GITHUB_OUTPUT"
           echo "skip_docker_images=$SKIP_DOCKER_IMAGES" >> "$GITHUB_OUTPUT"
+          echo "slm_version=$(grep -oPm1 '(?<=<revision>)[^<]+' pom.xml)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
@@ -415,97 +417,15 @@ jobs:
         working-directory: ui
         run: npm publish --provenance --tag "${{ steps.npm_version.outputs.dist_tag }}"
 
-  deploy-staging-environment:
+  # Installs the version on a staging VM and runs the system tests. Both live in eclipse-slm/slm-installer (installer images,
+  # reusable workflow, tests); this repository only passes the version and the VM.
+  staging:
     needs: [prepare, build, ui-image]
     if: needs.prepare.outputs.should_run_staging == 'true'
-    runs-on: self-hosted
-    env:
-      STAGING_VM_IP: ${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}
-      STAGING_VM_HOSTNAME: ${{ github.ref_name == 'develop' && 'develop.staging.slm.local' || 'main.staging.slm.local' }}
-    steps:
-      - name: Deploy stack von staging VM
-        uses: appleboy/ssh-action@v1
-        with:
-          # drone-ssh < 1.8.3 (default of ssh-action v1) reads stdout with a bufio.Scanner and silently stops at the
-          # first line > 64 KiB (verbose Ansible results); the remote command then blocks writing its output.
-          version: 1.8.6
-          host: ${{env.STAGING_VM_IP}}
-          username: operation
-          key: ${{secrets.RUNNER_PRIVATE_KEY}}
-          command_timeout: 45m
-          envs: STAGING_VM_HOSTNAME,STAGING_VM_IP
-          script: |
-            rm -r ~/staging/tmp || true && mkdir -p ~/staging/tmp && cd ~/staging/tmp
-            git clone -b ${{github.ref_name}} https://github.com/${{github.repository}}.git
-            cd ~/staging/tmp/slm
-            CORE_VERSION=$(cat pom.xml | grep -oPm1 "(?<=<revision>)[^<]+")
-            INSTALL_DIRECTORY=/opt/eclipse-slm
-            
-            echo ${{secrets.GITHUB_TOKEN}} | docker login -u${{github.actor}} --password-stdin ghcr.io
-            
-            docker pull ghcr.io/eclipse-slm/slm/installer-api:$CORE_VERSION
-            docker run \
-              --rm \
-              --pull=always \
-              --env SLM_VERSION=$CORE_VERSION \
-              --env SLM_HOSTNAME=$STAGING_VM_HOSTNAME \
-              --env SLM_IP=$STAGING_VM_IP \
-              --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
-              --volume /var/run/docker.sock:/var/run/docker.sock \
-              --volume $INSTALL_DIRECTORY:/install \
-              --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
-              ghcr.io/eclipse-slm/slm/installer-api:$CORE_VERSION \
-              uninstall
-            docker system prune -f
-
-            # The uninstall playbook does not touch INSTALL_DIRECTORY. Remove leftovers of earlier runs
-            # (e.g. empty directories Docker created for missing bind mount sources), they are owned by root.
-            docker run --rm --volume $INSTALL_DIRECTORY:/install alpine find /install -mindepth 1 -delete
-
-            docker stop eclipse-slm-installer || true
-            docker run \
-              --rm \
-              --name eclipse-slm-installer \
-              --pull=always \
-              --env SLM_VERSION=$CORE_VERSION \
-              --env SLM_HOSTNAME=$STAGING_VM_HOSTNAME \
-              --env SLM_IP=$STAGING_VM_IP \
-              --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
-              --volume /var/run/docker.sock:/var/run/docker.sock \
-              --volume $INSTALL_DIRECTORY:/install \
-              --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
-              --add-host $STAGING_VM_HOSTNAME:host-gateway \
-              ghcr.io/eclipse-slm/slm/installer-api:$CORE_VERSION \
-              install
-
-      - name: Test stack running on staging VM
-        uses: appleboy/ssh-action@v1
-        with:
-          # drone-ssh < 1.8.3 (default of ssh-action v1) reads stdout with a bufio.Scanner and silently stops at the
-          # first line > 64 KiB (verbose Ansible results); the remote command then blocks writing its output.
-          version: 1.8.6
-          host: ${{env.STAGING_VM_IP}}
-          username: operation
-          key: ${{secrets.RUNNER_PRIVATE_KEY}}
-          script: |
-            cd ~/staging/tmp/slm/tests/backend
-            mvn test -Dtest=DockerStackTests
-
-  test-staging-components:
-    needs: [prepare, deploy-staging-environment]
-    if: needs.prepare.outputs.should_run_staging == 'true'
-    runs-on: self-hosted
-    container:
-      image: maven:3.9-eclipse-temurin-21-noble
-      volumes:
-        - /tmp/.m2:/root/.m2
-      options: "--add-host=${{ github.ref_name == 'develop' && 'develop.staging.slm.local' || 'main.staging.slm.local' }}:${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}"
-    env:
-      TARGET_HOST: ${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}
-    steps:
-      - uses: actions/checkout@v6
-      # One job instead of seven: per-job overhead on the self-hosted runner exceeded the test time.
-      - name: Run external and internal component tests with Maven
-        run: |
-          cd tests/backend
-          mvn test -Dtest='ConsulTests,KeycloakTests,VaultTests,NotificationServiceTests,ResourceManagementTests,ServiceManagementTests'
+    uses: eclipse-slm/slm-installer/.github/workflows/staging.yml@main
+    with:
+      slm-version: ${{ needs.prepare.outputs.slm_version }}
+      vm-ip: ${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}
+      vm-hostname: ${{ github.ref_name == 'develop' && 'develop.staging.slm.local' || 'main.staging.slm.local' }}
+    secrets:
+      ssh-key: ${{ secrets.RUNNER_PRIVATE_KEY }}
