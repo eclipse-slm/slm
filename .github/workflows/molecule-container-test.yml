@@ -1,31 +1,9 @@
-# Reusable workflow: fast molecule tests of a capability repository in containers, one parallel job per platform.
-# Called from the capability repositories (.github/workflows/molecule.yml), e.g.
-#
-#   on:
-#     pull_request:
-#     push:
-#       branches: [main]
-#     workflow_dispatch:
-#     schedule:
-#       - cron: '17 4 * * 1'   # weekly: catches breakage from updated distribution images
-#   jobs:
-#     molecule:
-#       uses: eclipse-slm/slm/.github/workflows/molecule-container-test.yml@develop
-#       with:
-#         image: ansible-ee-cc-base   # or, without own execution environment: ee-image: ghcr.io/eclipse-slm/ansible-ee-base:1.0.0
-#       permissions:
-#         contents: read
-#
-# Job `image` builds the execution environment of the tested commit (`context`) and its test variant FROM it
-# (ansible_service/ee/molecule/ of this repository: molecule, molecule docker driver, docker CLI, pinned versions), the
-# same image build-execution-environment.yml publishes as <image>:<tag>-molecule. It is built here and passed to the
-# test jobs as artifact, so pull requests (whose images are never pushed) test exactly their own execution environment.
-# A capability without own execution environment passes `ee-image` (e.g. the default image ansible-ee-base) instead of
-# `image`; then only the test variant is built FROM that image.
-# Each test job runs `molecule test -s <scenario>` in that image; the docker driver starts a privileged systemd container
-# of the platform (MOLECULE_IMAGE, MOLECULE_PLATFORM_NAME) next to it via the Docker socket of the runner.
-# See ansible_service/ee/README.md (Molecule tests) for the scenario layout and the limits of container tests.
-name: Molecule container test
+# Forwarding wrapper: the reusable workflow moved to eclipse-slm/slm-ansible-service (together with the ansible_service
+# and the execution environment sources). Capability repositories should call
+#   eclipse-slm/slm-ansible-service/.github/workflows/molecule-container-test.yml@main
+# directly; this wrapper keeps the old location working for repositories that have not switched yet and is removed
+# once none uses it.
+name: Molecule container test (moved)
 
 on:
   workflow_call:
@@ -40,8 +18,8 @@ on:
       ee-image:
         description: >-
           Existing execution environment image to test in instead of building `context`, for a capability without own
-          execution environment (it runs in the default image of the ansible_service), e.g.
-          ghcr.io/eclipse-slm/ansible-ee-base:1.0.0. `image` and `context` are then not used.
+          execution environment (it runs in the default image of the ansible service), e.g.
+          ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0. `image` and `context` are then not used.
         required: false
         type: string
         default: ''
@@ -75,92 +53,15 @@ on:
            {"name": "almalinux9", "image": "almalinux:9"},
            {"name": "almalinux10", "image": "almalinux:10"}]
 
-env:
-  TEST_IMAGE: ${{ inputs.image != '' && format('ghcr.io/eclipse-slm/{0}:ci-molecule', inputs.image) || 'molecule-test:ci-molecule' }}
-
 jobs:
-  image:
-    name: Build test image
-    runs-on: ubuntu-24.04
+  forward:
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Check out the molecule image definition
-        uses: actions/checkout@v6
-        with:
-          # repository and commit of this reusable workflow (not of the caller)
-          repository: ${{ job.workflow_repository || 'eclipse-slm/slm' }}
-          ref: ${{ job.workflow_sha || 'develop' }}
-          path: .slm-ee-molecule
-          sparse-checkout: ansible_service/ee/molecule
-          persist-credentials: false
-
-      - name: Build the execution environment and its molecule variant
-        env:
-          IMAGE: ${{ inputs.image }}
-          EE_IMAGE: ${{ inputs.ee-image }}
-          CONTEXT: ${{ inputs.context }}
-        run: |
-          if [ -n "$EE_IMAGE" ]; then
-            # capability without own execution environment: test in the given (e.g. default) image
-            docker pull "$EE_IMAGE"
-          elif [ -n "$IMAGE" ]; then
-            EE_IMAGE="${TEST_IMAGE%-molecule}"
-            docker build -t "$EE_IMAGE" "$CONTEXT"
-          else
-            echo "::error::set the input image (execution environment built from $CONTEXT) or ee-image (existing image)"
-            exit 1
-          fi
-          docker build --build-arg EE_IMAGE="$EE_IMAGE" -t "$TEST_IMAGE" .slm-ee-molecule/ansible_service/ee/molecule
-          docker run --rm "$TEST_IMAGE" sh -c 'molecule --version; ansible-galaxy collection list; ansible-galaxy role list'
-          docker save "$TEST_IMAGE" | gzip -1 > "$RUNNER_TEMP/molecule-image.tar.gz"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: molecule-image-${{ inputs.scenario }}
-          path: ${{ runner.temp }}/molecule-image.tar.gz
-          retention-days: 1
-          compression-level: 0
-
-  test:
-    name: ${{ matrix.platform.name }}
-    needs: image
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: ${{ fromJSON(inputs.platforms) }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: molecule-image-${{ inputs.scenario }}
-          path: ${{ runner.temp }}
-
-      - name: Load the test image
-        run: gunzip -c "$RUNNER_TEMP/molecule-image.tar.gz" | docker load
-
-      # The image runs as 1000:0 like in the SLM; molecule and ansible-compat write below the project directory.
-      - name: molecule test -s ${{ inputs.scenario }} (${{ matrix.platform.image }})
-        env:
-          SCENARIO: ${{ inputs.scenario }}
-          WORKDIR: ${{ inputs.working-directory }}
-          MOLECULE_PLATFORM_NAME: ${{ matrix.platform.name }}
-          MOLECULE_IMAGE: ${{ matrix.platform.image }}
-        run: |
-          chmod -R a+rwX "$GITHUB_WORKSPACE"
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock --group-add "$(stat -c %g /var/run/docker.sock)" \
-            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE/$WORKDIR" \
-            -e MOLECULE_PLATFORM_NAME -e MOLECULE_IMAGE -e ANSIBLE_FORCE_COLOR=1 -e PY_COLORS=1 \
-            "$TEST_IMAGE" molecule test -s "$SCENARIO"
+    uses: eclipse-slm/slm-ansible-service/.github/workflows/molecule-container-test.yml@main
+    with:
+      image: ${{ inputs.image }}
+      ee-image: ${{ inputs.ee-image }}
+      context: ${{ inputs.context }}
+      scenario: ${{ inputs.scenario }}
+      working-directory: ${{ inputs.working-directory }}
+      platforms: ${{ inputs.platforms }}

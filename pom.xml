@@ -16,9 +16,7 @@
         <module>service_management</module>
         <module>ui</module>
         <module>notification_service</module>
-        <module>ansible_service</module>
         <module>information_service</module>
-        <module>catalog</module>
     </modules>
 
     <name>Eclipse Service Lifecycle Management</name>
@@ -27,8 +25,8 @@
 
     <licenses>
         <license>
-            <name>MIT License</name>
-            <url>https://opensource.org/licenses/apache-2.0</url>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
             <distribution>repo</distribution>
         </license>
     </licenses>
@@ -99,12 +97,6 @@
                 </plugins>
             </build>
         </profile>
-        <profile>
-            <id>e2e-tests</id>
-            <modules>
-                <module>tests</module>
-            </modules>
-        </profile>
     </profiles>
 
     <properties>
@@ -162,6 +154,9 @@
         <basyx.version>2.0.0-milestone-15</basyx.version>
         <aas.aas4j.version>2.0.2</aas.aas4j.version>
         <aas.sdk.version>1.1.0-SNAPSHOT</aas.sdk.version>
+        <vault.client.version>1.0.0-SNAPSHOT</vault.client.version>
+        <ansible.service.version>1.0.0-SNAPSHOT</ansible.service.version>
+        <consul.client.version>1.0.0-SNAPSHOT</consul.client.version>
         <minio.version>8.5.7</minio.version>
         <commons.io.version>2.18.0</commons.io.version>
         <uuid.generator.version>5.0.0</uuid.generator.version>

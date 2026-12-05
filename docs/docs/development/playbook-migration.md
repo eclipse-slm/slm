@@ -4,7 +4,7 @@ permalink: /docs/development/playbook-migration/
 
 # Playbook authors
 
-Playbooks of capabilities (and of service deployments) are executed by the [Ansible Service](/docs/getting-started/architecture#configuration-manager) with `ansible-runner`. The contract between the platform and a playbook differs from the former AWX based execution. This page describes the contract and how to migrate existing playbooks.
+Playbooks of capabilities (and of service deployments) are executed by the [Ansible Service](/docs/operations/ansible-service) with `ansible-runner`. The contract between the platform and a playbook differs from the former AWX based execution. This page describes the contract and how to migrate existing playbooks.
 
 ## Overview of the changes
 

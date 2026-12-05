@@ -36,12 +36,26 @@ public class SubmodelTemplatesRestController {
 
     private final SubmodelRegistryClient submodelRegistryClient;
 
+    private final SubmodelTemplatesProperties submodelTemplatesProperties;
+
     public SubmodelTemplatesRestController(AasRegistryClientFactory aasRegistryClientFactory,
                                            AasRepositoryClientFactory aasRepositoryClientFactory,
-                                           SubmodelRegistryClientFactory submodelRegistryClientFactory) {
+                                           SubmodelRegistryClientFactory submodelRegistryClientFactory,
+                                           SubmodelTemplatesProperties submodelTemplatesProperties) {
+        this.submodelTemplatesProperties = submodelTemplatesProperties;
         this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
         this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
         this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
+    }
+
+    @RequestMapping(value = "/submodels/templates", method = RequestMethod.GET)
+    @Operation(summary = "Get the known submodel templates (configured via slm.aas.submodel-templates)")
+    public ResponseEntity<List<SubmodelTemplateDTO>> getSubmodelTemplates() {
+        var submodelTemplates = this.submodelTemplatesProperties.getSubmodelTemplates().stream()
+                .map(entry -> new SubmodelTemplateDTO(entry.getName(), entry.getSemanticId()))
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(submodelTemplates);
     }
 
     @RequestMapping(value = "/submodels/templates/{smTemplateSemanticId}/instances", method = RequestMethod.GET)

@@ -15,6 +15,12 @@
     </parent>
 
     <dependencies>
+        <!-- REST client helpers, declared here as they used to come in transitively through the Consul client !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.restclient</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- REST API !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -114,8 +120,8 @@
         <!-- Vault !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.client</artifactId>
+            <version>${vault.client.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
@@ -172,8 +178,8 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.testing</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.testing</artifactId>
+            <version>${vault.client.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

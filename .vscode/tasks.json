@@ -2,15 +2,6 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "config-exporter (docker-compose)",
-            "type": "shell",
-            "command": "docker compose --env-file .env.dev up --force-recreate",
-            "options": {
-                "cwd": "${workspaceFolder}/stack/config-exporter"
-            },
-            "problemMatcher": []
-        },
-        {
             "label": "OpenAPI: platform management",
             "type": "process",
             "command": "mvn",
@@ -39,14 +30,6 @@
             "type": "process",
             "command": "mvn",
             "args": ["-pl", "notification_service/notification_service.service/notification_service.service.app", "-am", "-Dtest=org.eclipse.slm.notification_service.service.app.OpenApiSpecGenerationTest", "-Dsurefire.failIfNoSpecifiedTests=false", "-DgenerateOpenApiSpec=true", "test"],
-            "options": { "cwd": "${workspaceFolder}" },
-            "problemMatcher": []
-        },
-        {
-            "label": "OpenAPI: catalog",
-            "type": "process",
-            "command": "mvn",
-            "args": ["-pl", "catalog/catalog.service/catalog.service.app", "-am", "-Dtest=org.eclipse.slm.catalog.service.app.OpenApiSpecGenerationTest", "-Dsurefire.failIfNoSpecifiedTests=false", "-DgenerateOpenApiSpec=true", "test"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
         },

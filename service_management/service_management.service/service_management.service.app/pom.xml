@@ -61,8 +61,8 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.client</artifactId>
+            <version>${vault.client.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
@@ -108,7 +108,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>ansible_service.service.client</artifactId>
-            <version>${project.version}</version>
+            <version>${ansible.service.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
@@ -155,8 +155,8 @@
         <!-- Testing | Vault !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.testing</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.testing</artifactId>
+            <version>${vault.client.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

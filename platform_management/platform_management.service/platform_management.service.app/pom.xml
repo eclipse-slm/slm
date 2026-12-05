@@ -42,15 +42,15 @@
         <!-- Vault !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.client</artifactId>
+            <version>${vault.client.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Consul !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>consul.client</artifactId>
+            <version>${consul.client.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Features !-->

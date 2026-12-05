@@ -26,6 +26,32 @@
                 <groupId>io.fabric8</groupId>
                 <artifactId>docker-maven-plugin</artifactId>
             </plugin>
+            <!-- Spec of the ansible service: part of the client artifact of eclipse-slm/slm-ansible-service -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>unpack-ansible-service-spec</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.eclipse.slm</groupId>
+                                    <artifactId>ansible_service.service.client</artifactId>
+                                    <version>${ansible.service.version}</version>
+                                    <includes>api-docs-for-ui.yaml</includes>
+                                    <outputDirectory>${project.build.directory}/ansible-service-spec</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <!--  OpenAPI Generator | Backend REST Client Generation !-->
             <plugin>
                 <groupId>org.openapitools</groupId>
@@ -113,7 +139,7 @@
                         </goals>
                         <configuration>
                             <generatorName>typescript-axios</generatorName>
-                            <inputSpec>${project.basedir}/../ansible_service/ansible_service.service/ansible_service.service.client/src/main/resources/api-docs-for-ui.yaml</inputSpec>
+                            <inputSpec>${project.build.directory}/ansible-service-spec/api-docs-for-ui.yaml</inputSpec>
                             <output>${project.basedir}/src/api/ansible-service/client</output>
                             <generateModels>true</generateModels>
                             <additionalProperties>

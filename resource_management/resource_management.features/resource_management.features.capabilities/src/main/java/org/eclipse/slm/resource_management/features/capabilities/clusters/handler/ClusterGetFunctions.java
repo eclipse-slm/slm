@@ -1,8 +1,8 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
-import org.eclipse.slm.common.vault.client.exceptions.VaultRuntimeException;
+import org.eclipse.slm.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
 import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;

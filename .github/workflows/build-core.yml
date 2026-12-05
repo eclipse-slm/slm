@@ -29,6 +29,7 @@ jobs:
       should_branch_deploy: ${{ steps.evaluate.outputs.should_branch_deploy }}
       branch_tag: ${{ steps.evaluate.outputs.branch_tag }}
       skip_docker_images: ${{ steps.evaluate.outputs.skip_docker_images }}
+      slm_version: ${{ steps.evaluate.outputs.slm_version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -95,6 +96,7 @@ jobs:
 
           echo "branch_tag=$BRANCH_TAG" >> "$GITHUB_OUTPUT"
           echo "skip_docker_images=$SKIP_DOCKER_IMAGES" >> "$GITHUB_OUTPUT"
+          echo "slm_version=$(grep -oPm1 '(?<=<revision>)[^<]+' pom.xml)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
@@ -327,57 +329,6 @@ jobs:
       - name: Upload snapshots to Maven Central
         run: mvn -Psnapshot -s ci/ci_maven_settings.xml --batch-mode --errors --show-version --no-transfer-progress -T 1C -DinstallAtEnd=true -DdeployAtEnd=true -Dmaven.repository.credentialScope=id -DskipTests -Ddocker.image.skip=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui' deploy
 
-  execution-environments:
-    # Base image of ansible_service/ee (default image of Ansible Service jobs). Capability and profiler images are
-    # built by their repositories (reusable workflow build-execution-environment.yml).
-    # The base image has its own version (ansible_service/ee/base/VERSION); a published base version is never
-    # overwritten (build.sh skips the push of an existing version tag).
-    needs: prepare
-    if: needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true' || needs.prepare.outputs.should_branch_deploy == 'true'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v6
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Check base image version bump
-        # Warns if base/ changed in the pushed commits without a bump of base/VERSION while that version is published.
-        # Best effort: skipped if the diff range cannot be determined.
-        continue-on-error: true
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          BASE_VERSION=$(tr -d '[:space:]' < ansible_service/ee/base/VERSION)
-          if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || ! git fetch --no-tags --depth=1 origin "$BEFORE" >/dev/null 2>&1; then
-            echo "Diff range unknown, skipping the check"; exit 0
-          fi
-          CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- ansible_service/ee/base/) || { echo "Diff failed, skipping the check"; exit 0; }
-          if [[ -n "$CHANGED" ]] && ! grep -qx 'ansible_service/ee/base/VERSION' <<<"$CHANGED" \
-              && docker manifest inspect "ghcr.io/eclipse-slm/ansible-ee-base:${BASE_VERSION}" >/dev/null 2>&1; then
-            echo "::warning file=ansible_service/ee/base/VERSION::ansible_service/ee/base/ changed but base/VERSION (${BASE_VERSION}) was not bumped; ghcr.io/eclipse-slm/ansible-ee-base:${BASE_VERSION} already exists and is not overwritten."
-          fi
-      - name: Build and push the base execution environment image
-        run: |
-          EXTRA_TAGS=""
-          PUSH_BASE_VERSION=true
-          if [[ "${{ needs.prepare.outputs.should_snapshot_deploy }}" == "true" ]]; then
-            EXTRA_TAGS="develop"
-          elif [[ "${{ needs.prepare.outputs.should_release_deploy }}" == "true" ]]; then
-            EXTRA_TAGS="latest"
-          elif [[ "${{ needs.prepare.outputs.should_branch_deploy }}" == "true" ]]; then
-            # like the other images of a branch deploy: only the branch tag, the version tag stays with develop/releases
-            EXTRA_TAGS="${{ needs.prepare.outputs.branch_tag }}"
-            PUSH_BASE_VERSION=false
-          fi
-          echo "Building execution environment: base :$(cat ansible_service/ee/base/VERSION) ${EXTRA_TAGS}"
-          EXTRA_TAGS="$EXTRA_TAGS" PUSH_BASE_VERSION="$PUSH_BASE_VERSION" PUSH=true ansible_service/ee/build.sh
-
   ui-package:
     # Runs in parallel to the Maven build; only publishing (ui-publish) waits for it.
     needs: prepare
@@ -466,97 +417,15 @@ jobs:
         working-directory: ui
         run: npm publish --provenance --tag "${{ steps.npm_version.outputs.dist_tag }}"
 
-  deploy-staging-environment:
+  # Installs the version on a staging VM and runs the system tests. Both live in eclipse-slm/slm-installer (installer images,
+  # reusable workflow, tests); this repository only passes the version and the VM.
+  staging:
     needs: [prepare, build, ui-image]
     if: needs.prepare.outputs.should_run_staging == 'true'
-    runs-on: self-hosted
-    env:
-      STAGING_VM_IP: ${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}
-      STAGING_VM_HOSTNAME: ${{ github.ref_name == 'develop' && 'develop.staging.slm.local' || 'main.staging.slm.local' }}
-    steps:
-      - name: Deploy stack von staging VM
-        uses: appleboy/ssh-action@v1
-        with:
-          # drone-ssh < 1.8.3 (default of ssh-action v1) reads stdout with a bufio.Scanner and silently stops at the
-          # first line > 64 KiB (verbose Ansible results); the remote command then blocks writing its output.
-          version: 1.8.6
-          host: ${{env.STAGING_VM_IP}}
-          username: operation
-          key: ${{secrets.RUNNER_PRIVATE_KEY}}
-          command_timeout: 45m
-          envs: STAGING_VM_HOSTNAME,STAGING_VM_IP
-          script: |
-            rm -r ~/staging/tmp || true && mkdir -p ~/staging/tmp && cd ~/staging/tmp
-            git clone -b ${{github.ref_name}} https://github.com/${{github.repository}}.git
-            cd ~/staging/tmp/slm
-            CORE_VERSION=$(cat pom.xml | grep -oPm1 "(?<=<revision>)[^<]+")
-            INSTALL_DIRECTORY=/opt/eclipse-slm
-            
-            echo ${{secrets.GITHUB_TOKEN}} | docker login -u${{github.actor}} --password-stdin ghcr.io
-            
-            docker pull ghcr.io/eclipse-slm/slm/installer-api:$CORE_VERSION
-            docker run \
-              --rm \
-              --pull=always \
-              --env SLM_VERSION=$CORE_VERSION \
-              --env SLM_HOSTNAME=$STAGING_VM_HOSTNAME \
-              --env SLM_IP=$STAGING_VM_IP \
-              --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
-              --volume /var/run/docker.sock:/var/run/docker.sock \
-              --volume $INSTALL_DIRECTORY:/install \
-              --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
-              ghcr.io/eclipse-slm/slm/installer-api:$CORE_VERSION \
-              uninstall
-            docker system prune -f
-
-            # The uninstall playbook does not touch INSTALL_DIRECTORY. Remove leftovers of earlier runs
-            # (e.g. empty directories Docker created for missing bind mount sources), they are owned by root.
-            docker run --rm --volume $INSTALL_DIRECTORY:/install alpine find /install -mindepth 1 -delete
-
-            docker stop eclipse-slm-installer || true
-            docker run \
-              --rm \
-              --name eclipse-slm-installer \
-              --pull=always \
-              --env SLM_VERSION=$CORE_VERSION \
-              --env SLM_HOSTNAME=$STAGING_VM_HOSTNAME \
-              --env SLM_IP=$STAGING_VM_IP \
-              --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
-              --volume /var/run/docker.sock:/var/run/docker.sock \
-              --volume $INSTALL_DIRECTORY:/install \
-              --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
-              --add-host $STAGING_VM_HOSTNAME:host-gateway \
-              ghcr.io/eclipse-slm/slm/installer-api:$CORE_VERSION \
-              install
-
-      - name: Test stack running on staging VM
-        uses: appleboy/ssh-action@v1
-        with:
-          # drone-ssh < 1.8.3 (default of ssh-action v1) reads stdout with a bufio.Scanner and silently stops at the
-          # first line > 64 KiB (verbose Ansible results); the remote command then blocks writing its output.
-          version: 1.8.6
-          host: ${{env.STAGING_VM_IP}}
-          username: operation
-          key: ${{secrets.RUNNER_PRIVATE_KEY}}
-          script: |
-            cd ~/staging/tmp/slm/tests/backend
-            mvn test -Dtest=DockerStackTests
-
-  test-staging-components:
-    needs: [prepare, deploy-staging-environment]
-    if: needs.prepare.outputs.should_run_staging == 'true'
-    runs-on: self-hosted
-    container:
-      image: maven:3.9-eclipse-temurin-21-noble
-      volumes:
-        - /tmp/.m2:/root/.m2
-      options: "--add-host=${{ github.ref_name == 'develop' && 'develop.staging.slm.local' || 'main.staging.slm.local' }}:${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}"
-    env:
-      TARGET_HOST: ${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}
-    steps:
-      - uses: actions/checkout@v6
-      # One job instead of seven: per-job overhead on the self-hosted runner exceeded the test time.
-      - name: Run external and internal component tests with Maven
-        run: |
-          cd tests/backend
-          mvn test -Dtest='ConsulTests,KeycloakTests,VaultTests,NotificationServiceTests,ResourceManagementTests,ServiceManagementTests'
+    uses: eclipse-slm/slm-installer/.github/workflows/staging.yml@main
+    with:
+      slm-version: ${{ needs.prepare.outputs.slm_version }}
+      vm-ip: ${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}
+      vm-hostname: ${{ github.ref_name == 'develop' && 'develop.staging.slm.local' || 'main.staging.slm.local' }}
+    secrets:
+      ssh-key: ${{ secrets.RUNNER_PRIVATE_KEY }}

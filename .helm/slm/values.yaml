@@ -11,14 +11,6 @@ default_admin_password: "password"
 
 ui_port: 8080
 
-catalog:
-  version: 1.5.0-SNAPSHOT
-  ui_port: 10001
-  service:
-    port: 10000
-    database_version: 10.5
-    database_port: 3306
-
 notification_service:
   port: 9002
   database_version: 10.5

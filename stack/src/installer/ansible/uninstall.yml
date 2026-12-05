@@ -1,3 +1,0 @@
----
-- name: SLM | Run uninstall playbook
-  ansible.builtin.import_playbook: eclipse.slm.uninstall

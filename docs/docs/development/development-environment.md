@@ -1,36 +1,112 @@
----
-permalink: /docs/development/development-environment/
----
-
 # Development Environment
 
-## Local development
-
-**1) Setup SLM instance**
-To setup a SLM instance with the latest snapshot version follow the [installation instructions](/docs/getting-started/installation) 
-and use the latest snapshot version as tag or the SLM installer docker image (e.g. `ghcr.io/eclipse-slm/slm/installer:1.4.0-SNAPSHOT`).
-
-**1) Export Configuration**
-
-Edit the `stack/config-exporter/.env` file and set the following variable values according to your development setup:
-
-|                      |                                                                                                                                                                                                      |
-|----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `LOCAL_PROJECT_PATH` | Path to the checked out [SLM git repository](https://github.com/eclipse-slm/slm). If you are using Docker Desktop for Windows add the above path in `Settings -> Resources -> FILE SHARING`.         |
-| `SLM_HOSTNAME`       | Hostname of the host where your SLM instance is running.                                                                                                                                             |
-| `LOCAL_HOSTNAME`     | Hostname of your local development machine.                                                                                                                                                          |
-| `CONSUL_SCHEME`      | Scheme of the host where the Consul instance of the SLM is running.                                                                                                                                  |
-| `CONSUL_HOST`        | Hostname of the host where the Consul instance of the SLM is running.                                                                                                                                |
-| `CONSUL_PORT`        | Port of the host where the Consul instance of the SLM is running.                                                                                                                                    |
-| `CONSUL_TOKEN`       | Master token of the Consul instance of your SLM instance. The Consul master token is printed at the end of the installer run or can be found under `/consul/config/local.json` in the consul container |
-
-Run the config exporter using the following command inside the directory `stack/config-exporter`:
-```
-docker-compose up
-```
-
-**3) IDE**
-
-Stop the containers relevant for your development and start the components in your IDE. Through the Config Exporter, 
-your local project has been configured to allow the components started via IDE to connect to the locally deployed SLM 
+This page describes how to build SLM from source and how to run single components from your IDE against a running SLM
 instance.
+
+## Prerequisites
+
+| Tool | Version | Used for |
+|---|---|---|
+| JDK | 21 (e.g. Eclipse Temurin) | Backend services (Java and Kotlin) |
+| Maven | 3.9 or newer | Backend build, OpenAPI client generation for the UI |
+| Node.js / npm | Node 24, npm 11 (as used in CI) | UI and documentation |
+| Docker | with Compose v2 | Integration tests (Testcontainers), running SLM, config exporter |
+| Git | | |
+
+## Build
+
+Clone the repository and build all modules:
+
+```sh
+git clone https://github.com/eclipse-slm/slm.git
+cd slm
+mvn clean install -Ddocker.image.skip=true
+```
+
+| Option | Effect |
+|---|---|
+| `-Ddocker.image.skip=true` | Do not build container images. Omit it to build the images `ghcr.io/eclipse-slm/slm/<service>:<version>` locally. |
+| `-DskipTests=true` | Skip all tests. |
+| `-pl <module> -am` | Build only one module and the modules it depends on. |
+
+The repository also contains IntelliJ run configurations for these builds in `.run/`.
+
+### Tests
+
+- **Unit tests** (`*Test`) run with Surefire in the `test` phase.
+- **Integration tests** (`*IT`) run with Failsafe in `mvn verify`. Many tests use
+  [Testcontainers](https://testcontainers.com/) to start MariaDB, Consul, Vault or Keycloak, so **Docker must be running**.
+
+```sh
+mvn verify -Ddocker.image.skip=true                     # everything
+mvn verify -pl resource_management/resource_management.service/resource_management.service.app -am  # one service
+```
+
+## UI
+
+The UI (`ui/`) is a Vue 3 / Vuetify 3 application built with Vite. Its TypeScript API clients are generated from the
+OpenAPI specifications of the backend services, so generate them before the first build:
+
+```sh
+mvn -q generate-sources -pl ui     # generate API clients into ui/src/api/*/client
+npm --prefix ui ci
+npm --prefix ui run dev            # dev server on https://localhost:8080
+```
+
+Other scripts: `build`, `lint`, `test:unit`. The dev server reads its configuration (backend URLs, Keycloak) from
+`ui/.env.development` and uses the certificate in `ui/certs/`. Both are generated by the config exporter (see below).
+
+## Run components against an SLM instance
+
+The usual workflow is to run a complete SLM instance (e.g. on a VM) and replace single components by versions started
+from the IDE. The **config exporter** prepares your working copy for this.
+
+### 1. Install an SLM instance
+
+Follow the [installation instructions](/docs/getting-started/installation) and install a snapshot version
+(`SLM_VERSION=1.5.0-SNAPSHOT`, or a branch tag like `feature-xyz`). Note the **Consul master token** printed at the end
+of the installation.
+
+### 2. Run the config exporter
+
+The config exporter is part of [eclipse-slm/slm-installer](https://github.com/eclipse-slm/slm-installer). Clone that
+repository and edit `config-exporter/run/.env`:
+
+| Variable | Description |
+|---|---|
+| `LOCAL_PROJECT_PATH` | Path to your working copy of this repository (required). With Docker Desktop on Windows, share this path under *Settings → Resources → File sharing*. |
+| `LOCAL_JAVA_CA_TRUSTSTORE` / `..._PASSWORD` | Java trust store (e.g. `$JAVA_HOME/lib/security/cacerts`) into which the SLM root CA is imported. |
+| `SLM_HOSTNAME`, `SLM_IP` | Hostname and IP of the SLM instance. |
+| `LOCAL_HOSTNAME` | Hostname of your development machine. |
+| `SLM_VERSION` | Version of the config exporter image. |
+| `CONSUL_SCHEME`, `CONSUL_HOST`, `CONSUL_PORT` | Consul of the SLM instance (`http`, `<host>`, `8500`). |
+| `CONSUL_TOKEN` | Consul master token of the instance. It is printed by the installer and stored in `<INSTALL_DIRECTORY>/deployment/.env`. |
+
+Then run it:
+
+```sh
+cd config-exporter/run
+docker compose up
+```
+
+The config exporter reads the configuration of the instance from Consul and
+
+- writes an `application-dev.yml` next to the `application.yml` of every service (pointing to the Consul, databases and
+  other components of the instance),
+- writes `ui/.env.development` and issues a certificate for the UI dev server into `ui/certs/`,
+- imports the SLM root CA into the configured Java trust store,
+- writes a summary of the instance configuration to `_config_generated/slm-config.yml`.
+
+All generated files are ignored by Git.
+
+### 3. Start components in the IDE
+
+Stop the container of the component you want to work on (e.g. `docker stop eclipse-slm-resource-management-1`) and
+start the corresponding `*.service.app` module from your IDE with the Spring profile **`dev`**. The generated
+`application-dev.yml` connects the component to Consul, its database and the other infrastructure components of the
+instance.
+
+## OpenAPI specifications
+
+When you change a REST API, regenerate the OpenAPI specification and the UI clients, see
+[OpenAPI specifications](./openapi-specifications).

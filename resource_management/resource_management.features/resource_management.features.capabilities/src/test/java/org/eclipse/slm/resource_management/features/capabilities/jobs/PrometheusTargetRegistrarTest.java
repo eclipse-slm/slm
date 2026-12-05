@@ -1,12 +1,12 @@
 package org.eclipse.slm.resource_management.features.capabilities.jobs;
 
-import org.eclipse.slm.common.consul.client.ConsulClient;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
-import org.eclipse.slm.common.consul.client.ConsulNodesClient;
-import org.eclipse.slm.common.consul.client.ConsulServicesClient;
-import org.eclipse.slm.common.consul.model.catalog.CatalogRegistration;
-import org.eclipse.slm.common.consul.model.catalog.Node;
-import org.eclipse.slm.common.consul.model.catalog.NodeService;
+import org.eclipse.slm.consul.client.ConsulClient;
+import org.eclipse.slm.consul.client.ConsulClientFactory;
+import org.eclipse.slm.consul.client.ConsulNodesClient;
+import org.eclipse.slm.consul.client.ConsulServicesClient;
+import org.eclipse.slm.consul.model.catalog.CatalogRegistration;
+import org.eclipse.slm.consul.model.catalog.Node;
+import org.eclipse.slm.consul.model.catalog.NodeService;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.junit.jupiter.api.BeforeEach;

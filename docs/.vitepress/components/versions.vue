@@ -10,7 +10,8 @@ import { onMounted, ref } from 'vue';
 
 const basePath = "/slm"
 const versionPathSegment = 'version'
-const selected = ref(extractVersionFromPath(window.location.pathname));
+// window is not available during SSR – the real value is set in onMounted
+const selected = ref('latest');
 const options = ref([]);
 const item = ref({
   text: selected,
@@ -96,6 +97,7 @@ function updateSelected() {
 }
 
 onMounted(async () => {
+  selected.value = extractVersionFromPath(window.location.pathname);
   await loadVersions();
   updateSelected()
 });

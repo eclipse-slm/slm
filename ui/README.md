@@ -55,7 +55,6 @@ ui
 │   │   └── vuetify-material
 │   │       └── _sidebar.sass
 │   ├── stores
-│       └── catalogStore.ts
 │       └── jobsStore.ts
 │       └── notificationStore.ts
 │       └── providerStore.ts

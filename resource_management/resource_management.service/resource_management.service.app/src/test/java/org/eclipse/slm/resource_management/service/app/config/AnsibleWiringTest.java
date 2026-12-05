@@ -12,11 +12,11 @@ import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventDisp
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventListener;
 import org.eclipse.slm.common.access.AccessControlService;
-import org.eclipse.slm.common.consul.client.ConsulClientFactory;
+import org.eclipse.slm.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.VaultClientFactory;
 import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;

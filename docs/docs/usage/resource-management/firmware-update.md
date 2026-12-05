@@ -1,26 +1,22 @@
----
-permalink: /docs/usage/resource-management/firmware-update
----
-
 # Firmware Update
 
 ## Concept
 
-Firmware updates are executed, as well as the [discovery of devices](/docs/usage/resource-management/discovery), by drivers. Based on the device information collected during discovery, SLM retrieves firmware update 
+Like the [discovery of devices](./discovery), firmware updates are executed by drivers. Based on the device information collected during discovery, SLM retrieves firmware update 
 metadata from the manufacturers' AAS servers and evaluates it. For this evaluation, submodels based on the IDTA templates **Product Change Notification** 
 and **Software Nameplate** are used.
 ![Submodel overview of a device](/img/figures/use/resource-management/firmware-update/submodel-overview.png)
 
 ## Firmware update files
 
-Firmware update files are manged per device type. This means that all devices of a specific type share the same firmware update versions and files. 
+Firmware update files are managed per device type. This means that all devices of a specific type share the same firmware update versions and files. 
 This is based on the assumption that devices of the same type have the same hardware and thus can be updated with the same firmware. To manage the
 device types go to the device type overview and select the device type to manage.
 ![Overview of device types](/img/figures/use/resource-management/firmware-update/device-type-overview.png)
 
 For each device type, available firmware updates can be provided in two ways:
 - **Direct download** via a configured URL by pressing the download button beside the installation URI. This will trigger the download of the firmware file from 
-  the manufacturer's server and store it in SLM. THe installation URI must be publicly accessible.
+  the manufacturer's server and store it in SLM (object storage SILO). The installation URI must be publicly accessible.
 - **Manual upload** of firmware files
 
 ![Firmware management in the device type view](/img/figures/use/resource-management/firmware-update/device-type-details-view.png)

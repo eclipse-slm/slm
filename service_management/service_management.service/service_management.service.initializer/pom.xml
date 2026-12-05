@@ -20,6 +20,12 @@
     </properties>
 
     <dependencies>
+        <!-- REST client helpers, declared here as they used to come in transitively through the Consul client !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.restclient</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- Spring !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>

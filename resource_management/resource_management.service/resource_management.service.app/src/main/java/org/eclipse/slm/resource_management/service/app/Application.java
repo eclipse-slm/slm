@@ -40,14 +40,14 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.notification_service.messaging",
         "org.eclipse.slm.aas.clients",
         "org.eclipse.slm.common.access",
-        "org.eclipse.slm.common.consul",
+        "org.eclipse.slm.consul",
         "org.eclipse.slm.common.credentials",
         "org.eclipse.slm.common.keycloak",
         "org.eclipse.slm.common.minio",
         "org.eclipse.slm.common.model",
         "org.eclipse.slm.common.parent",
         "org.eclipse.slm.common.utils",
-        "org.eclipse.slm.common.vault",
+        "org.eclipse.slm.vault",
         "org.eclipse.slm.common.messaging"
 }
 )

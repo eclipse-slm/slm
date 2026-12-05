@@ -2,7 +2,7 @@ package org.eclipse.slm.resource_management.features.capabilities.clusters.handl
 
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
-import org.eclipse.slm.common.vault.client.VaultClientFactory;
+import org.eclipse.slm.vault.client.VaultClientFactory;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
 import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.notification_service.model.NotificationCategory;
