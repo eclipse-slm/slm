@@ -28,7 +28,7 @@ and mount it into the installer container (Docker installation method):
 ```sh
 docker run ... \
   --volume $PWD/env.override.yml:/env/env.override.yml \
-  ghcr.io/eclipse-slm/slm/installer-api:$SLM_VERSION install
+  ghcr.io/eclipse-slm/slm-installer/installer-api:$SLM_VERSION install
 ```
 
 ## Frequently used settings

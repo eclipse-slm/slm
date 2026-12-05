@@ -39,7 +39,7 @@ installation directory) if they are not set as environment variables.
 **With web UI.** Start the installer UI, start the installation there and follow the logs live:
 
 ```shell
-curl -fsSL -o slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm/develop/stack/installer/slm-installer.sh
+curl -fsSL -o slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm-installer/main/slm-installer.sh
 chmod +x slm-installer.sh
 ./slm-installer.sh --mode ui
 ```
@@ -96,7 +96,7 @@ docker run \
   --volume $INSTALL_DIRECTORY:/install \
   --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
   --add-host $SLM_HOSTNAME:host-gateway \
-  ghcr.io/eclipse-slm/slm/installer-api:$SLM_VERSION \
+  ghcr.io/eclipse-slm/slm-installer/installer-api:$SLM_VERSION \
   install
 ```
 
@@ -176,7 +176,7 @@ docker run \
   --volume /var/run/docker.sock:/var/run/docker.sock \
   --volume $INSTALL_DIRECTORY:/install \
   --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
-  ghcr.io/eclipse-slm/slm/installer-api:$SLM_VERSION \
+  ghcr.io/eclipse-slm/slm-installer/installer-api:$SLM_VERSION \
   uninstall
 ```
 `SLM_HOSTNAME` and `SLM_IP` are not needed for the uninstallation. As for the installation, the install directory must be

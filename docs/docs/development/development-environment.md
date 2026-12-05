@@ -28,7 +28,6 @@ mvn clean install -Ddocker.image.skip=true
 | `-Ddocker.image.skip=true` | Do not build container images. Omit it to build the images `ghcr.io/eclipse-slm/slm/<service>:<version>` locally. |
 | `-DskipTests=true` | Skip all tests. |
 | `-pl <module> -am` | Build only one module and the modules it depends on. |
-| `-Pe2e-tests` | Additionally build the end-to-end test module `tests/`. |
 
 The repository also contains IntelliJ run configurations for these builds in `.run/`.
 
@@ -70,11 +69,12 @@ of the installation.
 
 ### 2. Run the config exporter
 
-Edit `stack/config-exporter/.env`:
+The config exporter is part of [eclipse-slm/slm-installer](https://github.com/eclipse-slm/slm-installer). Clone that
+repository and edit `config-exporter/run/.env`:
 
 | Variable | Description |
 |---|---|
-| `LOCAL_PROJECT_PATH` | Path to your working copy of the repository (default `../../`). With Docker Desktop on Windows, share this path under *Settings → Resources → File sharing*. |
+| `LOCAL_PROJECT_PATH` | Path to your working copy of this repository (required). With Docker Desktop on Windows, share this path under *Settings → Resources → File sharing*. |
 | `LOCAL_JAVA_CA_TRUSTSTORE` / `..._PASSWORD` | Java trust store (e.g. `$JAVA_HOME/lib/security/cacerts`) into which the SLM root CA is imported. |
 | `SLM_HOSTNAME`, `SLM_IP` | Hostname and IP of the SLM instance. |
 | `LOCAL_HOSTNAME` | Hostname of your development machine. |
@@ -85,7 +85,7 @@ Edit `stack/config-exporter/.env`:
 Then run it:
 
 ```sh
-cd stack/config-exporter
+cd config-exporter/run
 docker compose up
 ```
 

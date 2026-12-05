@@ -15,8 +15,17 @@ and profilers after the release do not affect the released version.
   (`execution-environment/`, reusable workflow `build-execution-environment.yml` of eclipse-slm/slm-ansible-service) for every tag. The
   `image` of an AnsibleAction in the init files (`capabilities.json`, `profiler.json`) uses the same tag as its `ref`,
   so the tag must exist for every repository referenced there.
-* `ANSIBLE_EE_VERSION` in `stack/build/.env` follows `SLM_VERSION` (`ANSIBLE_EE_VERSION=${SLM_VERSION}`); it only
-  replaces `${slm.version}` in inline entries of the init files. It does not determine the base image tag.
+* `ANSIBLE_SERVICE.EE_VERSION` of the [ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm) follows
+  `SLM_VERSION`; it only replaces `${slm.version}` in inline entries of the init files. It does not determine the base image tag.
+
+## Stack and installer
+* The images of the third-party components (Keycloak, Consul, Vault, Traefik, ...) are built from
+  [eclipse-slm/slm-stack](https://github.com/eclipse-slm/slm-stack) with the version of the upstream component.
+* The installer images `ghcr.io/eclipse-slm/slm-installer/*` have the SLM version as tag. For a release, set the version in
+  `build/.env`, `slm-installer.sh`, `installer/.env` and `installer/backend/version.py` of
+  [eclipse-slm/slm-installer](https://github.com/eclipse-slm/slm-installer) as well, and build the images before the core
+  release is deployed to staging (the staging workflow of the core installs this version with the installer image of the
+  same version).
 
 ## Release Version
 + Create a new release branch from the `develop` branch with the name `release/X.X.X-RELEASE`, where X.X.X is the version number of the release.

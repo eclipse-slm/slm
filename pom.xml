@@ -97,12 +97,6 @@
                 </plugins>
             </build>
         </profile>
-        <profile>
-            <id>e2e-tests</id>
-            <modules>
-                <module>tests</module>
-            </modules>
-        </profile>
     </profiles>
 
     <properties>
