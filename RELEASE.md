@@ -6,13 +6,13 @@ use tagged versions rather than branch names. This ensures that  the correct ver
 and profilers after the release do not affect the released version.
 
 ## Ansible Execution Environment
-* The base image `ghcr.io/eclipse-slm/ansible-ee-base:<base version>` (default image of jobs) has its **own version**
-  in [ansible_service/ee/base/VERSION](/ansible_service/ee/base/VERSION), independent of the SLM version. The CI
-  (`build-core.yml`) pushes it once per version (a published version is never overwritten) plus `develop` / `latest`.
-  A change of `ansible_service/ee/base/` requires bumping `VERSION`; `ansible-service.jobs.default-image` and the
+* The base image `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:<base version>` (default image of jobs) has its **own
+  version** in `ee/base/VERSION` of [eclipse-slm/slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service),
+  independent of the SLM version. The CI of that repository pushes it once per version (a published version is never
+  overwritten) plus `main` / `latest`. A change of `ee/base/` requires bumping `VERSION`; `ansible-service.jobs.default-image` and the
   capability Dockerfiles move to the new version deliberately. No bump is needed for an SLM release.
 * Capability and profiler images `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` are built by their repositories
-  (`execution-environment/`, reusable workflow `.github/workflows/build-execution-environment.yml`) for every tag. The
+  (`execution-environment/`, reusable workflow `build-execution-environment.yml` of eclipse-slm/slm-ansible-service) for every tag. The
   `image` of an AnsibleAction in the init files (`capabilities.json`, `profiler.json`) uses the same tag as its `ref`,
   so the tag must exist for every repository referenced there.
 * `ANSIBLE_EE_VERSION` in `stack/build/.env` follows `SLM_VERSION` (`ANSIBLE_EE_VERSION=${SLM_VERSION}`); it only
