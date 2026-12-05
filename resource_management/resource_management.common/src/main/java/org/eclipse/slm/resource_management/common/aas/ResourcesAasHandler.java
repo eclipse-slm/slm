@@ -3,14 +3,13 @@ package org.eclipse.slm.resource_management.common.aas;
 import org.eclipse.digitaltwin.aas4j.v3.model.*;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
-import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
 import feign.RetryableException;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelElementNotFoundException;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
 import org.eclipse.slm.aas.model.IDTASubmodelTemplates;
-import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
+import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
@@ -19,7 +18,7 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
-import org.eclipse.slm.resource_management.common.aas.submodels.ResourcesSubmodelRepositoryHTTPApiController;
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodel;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3Submodel;
@@ -31,12 +30,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import jakarta.annotation.PostConstruct;
 
 import java.net.URI;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -58,6 +58,8 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
     private final String monitoringServiceUrl;
 
+    private final AasEndpoint resourcesEndpoint;
+
     private final String externalUrl;
 
     public static final String SUBMODEL_PLATFORM_RESOURCES_ID_SHORT = "PlatformResources";
@@ -78,6 +80,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                                SubmodelRegistryClientFactory submodelRegistryClientFactory,
                                SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
                                ResourceJpaRepository resourceJpaRepository,
+                               @Qualifier("resourcesEndpoint") AasEndpoint resourcesEndpoint,
                                @Value("${monitoring.service.url}") String monitoringServiceUrl,
                                @Value("${deployment.url}") String externalUrl) {
         this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
@@ -86,6 +89,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
         this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
         this.resourceJpaRepository = resourceJpaRepository;
         this.monitoringServiceUrl = monitoringServiceUrl;
+        this.resourcesEndpoint = resourcesEndpoint;
         this.externalUrl = externalUrl;
     }
 
@@ -115,12 +119,8 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
         }
     }
 
-    private String getResourcesSubmodelRepositoryUrl(Base64UrlEncodedIdentifier aasId) {
-        var basePath = ResourcesSubmodelRepositoryHTTPApiController.class.getAnnotation(RequestMapping.class).value()[0];
-        basePath = basePath.replace("{aasId}", aasId.getEncodedIdentifier());
-        var url = externalUrl + basePath;
-
-        return url;
+    private String getResourcesSubmodelUrl(String submodelId) {
+        return this.resourcesEndpoint.submodelUrl(URI.create(this.externalUrl), Map.of(), submodelId);
     }
 
     public void createResourceAasAndSubmodels(BasicResource resource, DigitalNameplateV3 digitalNameplateV3) {
@@ -135,7 +135,6 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
             else {
                 resourceAAS = resourceAASOptional.get();
             }
-            var resourceAASIdEncoded = new Base64UrlEncodedIdentifier(resourceAAS.getId());
 
             // Create submodel DigitalNameplate (if it does not exist)
             var digitalNameplateSubmodelExists = new AtomicBoolean(false);
@@ -175,9 +174,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
             // Create submodel DeviceInfo
             var deviceInfoSubmodelId =  DeviceInfoSubmodel.SUBMODEL_ID_SHORT + "-" + resource.getId();
-            var deviceInfoSubmodelIdEncoded = new Base64UrlEncodedIdentifier(deviceInfoSubmodelId);
-            var deviceInfoSubmodelUrl = this.getResourcesSubmodelRepositoryUrl(resourceAASIdEncoded)
-                    + "/submodels/" + deviceInfoSubmodelIdEncoded.getEncodedIdentifier();
+            var deviceInfoSubmodelUrl = this.getResourcesSubmodelUrl(deviceInfoSubmodelId);
             AasClientSupport.addSubmodelReference(this.aasRepositoryClient, resourceAAS.getId(), deviceInfoSubmodelId);
             AasClientSupport.registerSubmodel(this.submodelRegistryClient,
                     deviceInfoSubmodelUrl,

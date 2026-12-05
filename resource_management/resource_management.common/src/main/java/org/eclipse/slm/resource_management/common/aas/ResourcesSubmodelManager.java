@@ -9,7 +9,7 @@ import feign.RetryableException;
 import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClient;
 import org.eclipse.slm.aas.clients.conceptdescriptionrepository.ConceptDescriptionRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
-import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
+import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;

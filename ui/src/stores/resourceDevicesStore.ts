@@ -143,7 +143,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
 
         async getResourceAasValues () {
             return await Promise.all(this.resources.map(async (resource) => {
-                await ResourceManagementClient.resourcesSubmodelRepositoryApi.getAllSubmodelsValueOnly(Base64.encode("Resource_" + resource.id))
+                await ResourceManagementClient.submodelsApi.getResourceSubmodelValues(resource.id)
                     .then(
                         response => {
                             this.resourceAASValues[resource.id] = response.data;

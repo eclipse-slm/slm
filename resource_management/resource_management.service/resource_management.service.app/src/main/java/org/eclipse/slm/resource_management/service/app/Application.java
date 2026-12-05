@@ -1,8 +1,5 @@
 package org.eclipse.slm.resource_management.service.app;
 
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import org.eclipse.digitaltwin.basyx.http.SerializationExtension;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
@@ -20,7 +17,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -28,7 +24,6 @@ import reactor.netty.http.client.HttpClient;
 import reactor.netty.tcp.TcpClient;
 
 import javax.net.ssl.SSLException;
-import java.util.List;
 import java.util.concurrent.Executor;
 
 @SpringBootApplication(scanBasePackages = {
@@ -43,7 +38,7 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.platform_management.service.client",
         "org.eclipse.slm.ansible_service.service.client",
         "org.eclipse.slm.notification_service.messaging",
-        "org.eclipse.slm.aas",
+        "org.eclipse.slm.aas.clients",
         "org.eclipse.slm.common.access",
         "org.eclipse.slm.common.consul",
         "org.eclipse.slm.common.credentials",
@@ -134,26 +129,6 @@ public class Application {
                 .enable(tools.jackson.module.kotlin.KotlinFeature.NullIsSameAsDefault)
                 .disable(tools.jackson.module.kotlin.KotlinFeature.StrictNullChecks)
                 .build());
-    }
-
-    /**
-     * Jackson 2 builder for BaSyx (BaSyx still uses Jackson 2).
-     */
-    @Bean
-    public Jackson2ObjectMapperBuilder jackson2ObjectMapperBuilder(List<SerializationExtension> serializationExtensions) {
-        var kotlinModule = new com.fasterxml.jackson.module.kotlin.KotlinModule.Builder()
-                .configure(com.fasterxml.jackson.module.kotlin.KotlinFeature.NullIsSameAsDefault, true)
-                .build();
-
-        Jackson2ObjectMapperBuilder builder = new Jackson2ObjectMapperBuilder()
-                .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .modules(List.of(new JavaTimeModule(), kotlinModule));
-
-        for (SerializationExtension serializationExtension : serializationExtensions) {
-            serializationExtension.extend(builder);
-        }
-
-        return builder;
     }
 
 }

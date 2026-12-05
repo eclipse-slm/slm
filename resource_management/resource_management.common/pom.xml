@@ -90,7 +90,11 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.repositories</artifactId>
+            <artifactId>aas.server.spring</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.server.remote</artifactId>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>

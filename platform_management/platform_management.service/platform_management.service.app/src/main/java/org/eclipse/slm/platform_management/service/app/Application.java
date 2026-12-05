@@ -1,8 +1,5 @@
 package org.eclipse.slm.platform_management.service.app;
 
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import org.eclipse.digitaltwin.basyx.http.SerializationExtension;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -11,11 +8,9 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
-import java.util.List;
 import java.util.concurrent.Executor;
 
 @SpringBootApplication(scanBasePackages = {
@@ -52,22 +47,6 @@ public class Application {
         executor.setThreadNamePrefix("SpringAsync-");
         executor.initialize();
         return executor;
-    }
-
-    /**
-     * Jackson 2 builder for BaSyx (BaSyx still uses Jackson 2). The application itself uses Jackson 3.
-     */
-    @Bean
-    public Jackson2ObjectMapperBuilder jackson2ObjectMapperBuilder(List<SerializationExtension> serializationExtensions) {
-        Jackson2ObjectMapperBuilder builder = new Jackson2ObjectMapperBuilder()
-                .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .modules(new JavaTimeModule());
-
-        for (SerializationExtension serializationExtension : serializationExtensions) {
-            serializationExtension.extend(builder);
-        }
-
-        return builder;
     }
 
 }

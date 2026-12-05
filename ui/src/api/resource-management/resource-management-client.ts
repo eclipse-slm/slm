@@ -29,7 +29,6 @@ class ResourceManagementClient{
     capabilityApi = new CapabilitiesApi(undefined, this.apiUrl)
     submodelsApi = new ResourcesAASApi(undefined, this.apiUrl);
     discoveryApi = new DiscoveryApi(undefined, this.apiUrl);
-    resourcesSubmodelRepositoryApi = new ResourcesAASApi(undefined, this.apiUrl);
     resourcesUpdatesApi = new UpdatesApi(undefined, this.apiUrl);
     resourceTypesApi = new ResourceTypesApi(undefined, this.apiUrl);
 }

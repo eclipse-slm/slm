@@ -6,9 +6,9 @@ import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor;
-import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
+import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
-import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
+import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
@@ -48,10 +48,10 @@ public class SubmodelTemplatesRestController {
     @Operation(summary = "Get instances of submodel templates using semantic id")
     public ResponseEntity getSubmodelTemplateInstancesBySemanticId(
             @Parameter(in = ParameterIn.PATH, description = "The semantic id to search for submodel instances (UTF8-BASE64-URL-encoded)", required = true, schema = @Schema(implementation = String.class))
-            @PathVariable(name = "smTemplateSemanticId") Base64UrlEncodedIdentifier smTemplateSemanticIdBase64Encoded,
+            @PathVariable(name = "smTemplateSemanticId") String smTemplateSemanticIdBase64Encoded,
             @RequestParam(name = "filterByAasId", required = false) String filterByAasId
     ) {
-        var semanticId = smTemplateSemanticIdBase64Encoded.getIdentifier();
+        var semanticId = IdEncoder.decode(smTemplateSemanticIdBase64Encoded);
         List<Map<String, String>> submodelTemplateInstances = new ArrayList<>();
 
         var shellDescriptors = this.aasRegistryClient.streamAllShellDescriptors().toList();

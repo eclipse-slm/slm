@@ -1,0 +1,90 @@
+package org.eclipse.slm.resource_management.common.aas;
+
+import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
+import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
+import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
+import org.eclipse.slm.aas.server.core.endpoint.ListErrorPolicy;
+import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
+import org.eclipse.slm.aas.server.remote.RemoteSubmodelProvider;
+import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodelProvider;
+import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesAas;
+import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesShellProvider;
+import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.ResourceTypeSubmodelProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.net.URI;
+
+/**
+ * The AAS API of the Resource Management: one endpoint for the resources and one for the resource types. Both speak
+ * API version V3.0 like the old controllers and the BaSyx servers of the SLM stack.
+ */
+@Configuration
+public class ResourcesAasConfiguration {
+
+    public static final String RESOURCES_BASE_PATH = "/resources";
+
+    public static final String RESOURCE_TYPES_BASE_PATH = "/resources/types";
+
+    /**
+     * {@code /resources/shells/{aasId}}, {@code /resources/submodels/{id}} and the superpaths below the shells. The
+     * submodels registered by other services for a resource shell are read from their servers.
+     */
+    @Bean
+    public AasEndpoint resourcesEndpoint(ResourceShellProvider shells,
+                                         DeviceInfoSubmodelProvider deviceInfo,
+                                         RemoteSubmodelProvider remoteSubmodels) {
+        return AasEndpoint.builder(RESOURCES_BASE_PATH)
+                .apiVersion(ApiVersion.V3_0)
+                .shells(shells)
+                .submodels(deviceInfo, remoteSubmodels)   // remote last: it claims every id the others leave
+                .listErrors(ListErrorPolicy.SKIP_AND_LOG)
+                .build();
+    }
+
+    /** The AAS Service {@code /resources/types/aas} with the resource type submodels below it. */
+    @Bean
+    public AasEndpoint resourceTypesEndpoint(ResourceTypesShellProvider shells,
+                                             ResourceTypeSubmodelProvider submodels) {
+        return AasEndpoint.builder(RESOURCE_TYPES_BASE_PATH)
+                .apiVersion(ApiVersion.V3_0)
+                .shells(shells)
+                .shellRepository(false)
+                .aasService(ResourceTypesAas.RESOURCE_TYPE_AAS_ID)
+                .submodels(submodels)
+                .build();
+    }
+
+    /**
+     * Reads the submodels of other servers that the AAS Registry lists for a resource shell. The caller's token is
+     * only forwarded to the trusted hosts (comma-separated {@code host} or {@code host:port}); the stack runs
+     * internally over http.
+     */
+    @Bean
+    public RemoteSubmodelProvider remoteSubmodels(AasRegistryClientFactory aasRegistryClientFactory,
+                                                  SubmodelRegistryClientFactory submodelRegistryClientFactory,
+                                                  @Value("${slm.aas.remote.trusted-hosts:aas-environment,resource-self-description-service}")
+                                                  String[] trustedHosts) {
+        return RemoteSubmodelProvider.builder()
+                .aasRegistry(AasClientSupport.aasRegistryClient(aasRegistryClientFactory))
+                .submodelRegistry(AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory))
+                .trustedHosts(trustedHosts)
+                .allowInsecureHttp()
+                .build();
+    }
+
+    /** Registers the resource types shell and submodels in the registries (replaces the former registrar). */
+    @Bean
+    public RegistrySynchronizer resourceTypesRegistration(AasEndpoint resourceTypesEndpoint,
+                                                          AasRegistryClientFactory aasRegistryClientFactory,
+                                                          SubmodelRegistryClientFactory submodelRegistryClientFactory,
+                                                          @Value("${deployment.url}") String deploymentUrl) {
+        return RegistrySynchronizer.builder(resourceTypesEndpoint)
+                .aasRegistry(AasClientSupport.aasRegistryClient(aasRegistryClientFactory))
+                .submodelRegistry(AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory))
+                .externalBaseUrl(URI.create(deploymentUrl))
+                .build();
+    }
+}

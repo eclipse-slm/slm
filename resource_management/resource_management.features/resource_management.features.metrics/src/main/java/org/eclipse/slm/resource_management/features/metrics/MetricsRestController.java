@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import feign.RetryableException;
 import org.eclipse.slm.aas.clients.core.auth.JwtAuthenticationTokenAuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
-import org.eclipse.slm.aas.clients.core.version.ApiVersion;
+import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;

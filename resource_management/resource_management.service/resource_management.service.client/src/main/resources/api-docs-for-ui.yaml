@@ -8,7 +8,9 @@ components:
         actionClass:
           type: "string"
         actionType:
-          $ref: "#/components/schemas/ActionType"
+          oneOf:
+          - $ref: "#/components/schemas/ActionType"
+          - type: "null"
         configParameters:
           items:
             $ref: "#/components/schemas/ActionConfigParameter"
@@ -24,7 +26,9 @@ components:
     ActionConfigParameter:
       properties:
         defaultValue:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         description:
           type: "string"
         name:
@@ -60,10 +64,14 @@ components:
           type: "string"
         max:
           format: "int32"
-          type: "integer"
+          type:
+          - "integer"
+          - "null"
         min:
           format: "int32"
-          type: "integer"
+          type:
+          - "integer"
+          - "null"
         question_description:
           type: "string"
         question_name:
@@ -107,12 +115,20 @@ components:
       allOf:
       - $ref: "#/components/schemas/Action"
       - properties:
+          actionType:
+            oneOf:
+            - $ref: "#/components/schemas/ActionType"
+            - type: "null"
           image:
-            type: "string"
+            type:
+            - "string"
+            - "null"
           parameter:
             items:
               $ref: "#/components/schemas/ActionParameter"
-            type: "array"
+            type:
+            - "array"
+            - "null"
           playbook:
             type: "string"
           ref:
@@ -120,20 +136,68 @@ components:
           repo:
             type: "string"
           repoCredentialRef:
-            $ref: "#/components/schemas/VaultSecretRef"
+            oneOf:
+            - $ref: "#/components/schemas/VaultSecretRef"
+            - type: "null"
           resources:
-            $ref: "#/components/schemas/ContainerResources"
+            oneOf:
+            - $ref: "#/components/schemas/ContainerResources"
+            - type: "null"
           secretRefs:
             items:
               $ref: "#/components/schemas/NamedSecretRef"
             type: "array"
           timeoutMinutes:
             format: "int32"
-            type: "integer"
+            type:
+            - "integer"
+            - "null"
           tokenAccess:
             type: "boolean"
         type: "object"
-      type: "object"
+      - properties:
+          actionType:
+            oneOf:
+            - $ref: "#/components/schemas/ActionType"
+            - type: "null"
+          image:
+            type:
+            - "string"
+            - "null"
+          issueResourceCertificate:
+            type: "boolean"
+          parameter:
+            items:
+              $ref: "#/components/schemas/ActionParameter"
+            type:
+            - "array"
+            - "null"
+          playbook:
+            type: "string"
+          ref:
+            type: "string"
+          repo:
+            type: "string"
+          repoCredentialRef:
+            oneOf:
+            - $ref: "#/components/schemas/VaultSecretRef"
+            - type: "null"
+          resources:
+            oneOf:
+            - $ref: "#/components/schemas/ContainerResources"
+            - type: "null"
+          secretRefs:
+            items:
+              $ref: "#/components/schemas/NamedSecretRef"
+            type: "array"
+          timeoutMinutes:
+            format: "int32"
+            type:
+            - "integer"
+            - "null"
+          tokenAccess:
+            type: "boolean"
+        type: "object"
     AssetAdministrationShell:
       properties:
         administration:
@@ -227,30 +291,35 @@ components:
       enum:
       - "INSTANCE"
       - "NOT_APPLICABLE"
+      - "ROLE"
       - "TYPE"
       type: "string"
-    Base64UrlEncodedCursor:
-      properties:
-        decodedCursor:
-          type: "string"
-        encodedCursor:
-          type: "string"
-      type: "object"
-    Base64UrlEncodedIdentifier:
-      properties:
-        encodedIdentifier:
-          type: "string"
-        identifier:
-          type: "string"
-      type: "object"
     BaseConfigurationCapability:
       allOf:
       - $ref: "#/components/schemas/Capability"
-      type: "object"
+      - properties:
+          connection:
+            oneOf:
+            - $ref: "#/components/schemas/ConnectionType"
+            - type: "null"
+          playbookContract:
+            type:
+            - "string"
+            - "null"
+        type: "object"
     BaseConfigurationCapabilityDTOApi:
       allOf:
       - $ref: "#/components/schemas/CapabilityDTOApi"
-      type: "object"
+      - properties:
+          connection:
+            oneOf:
+            - $ref: "#/components/schemas/ConnectionType"
+            - type: "null"
+          playbookContract:
+            type:
+            - "string"
+            - "null"
+        type: "object"
     Capability:
       discriminator:
         propertyName: "capabilityClass"
@@ -269,7 +338,9 @@ components:
             $ref: "#/components/schemas/ClusterMemberType"
           type: "array"
         connection:
-          $ref: "#/components/schemas/ConnectionType"
+          oneOf:
+          - $ref: "#/components/schemas/ConnectionType"
+          - type: "null"
         connectionTypes:
           items:
             $ref: "#/components/schemas/ConnectionType"
@@ -283,7 +354,9 @@ components:
         name:
           type: "string"
         playbookContract:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         type:
           items:
             $ref: "#/components/schemas/CapabilityType"
@@ -301,7 +374,9 @@ components:
         capabilityClass:
           type: "string"
         connection:
-          $ref: "#/components/schemas/ConnectionType"
+          oneOf:
+          - $ref: "#/components/schemas/ConnectionType"
+          - type: "null"
         id:
           format: "uuid"
           type: "string"
@@ -310,7 +385,9 @@ components:
         name:
           type: "string"
         playbookContract:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         type:
           items:
             $ref: "#/components/schemas/CapabilityType"
@@ -319,10 +396,14 @@ components:
     CapabilityFilter:
       properties:
         capabilityHostType:
-          $ref: "#/components/schemas/CapabilityHostType"
+          oneOf:
+          - $ref: "#/components/schemas/CapabilityHostType"
+          - type: "null"
         capabilityId:
           format: "uuid"
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     CapabilityGitImportRequest:
       properties:
@@ -363,7 +444,9 @@ components:
         skipInstall:
           type: "boolean"
         state:
-          $ref: "#/components/schemas/CapabilityJobState"
+          oneOf:
+          - $ref: "#/components/schemas/CapabilityJobState"
+          - type: "null"
         stateTransitions:
           items:
             $ref: "#/components/schemas/CapabilityJobStateTransition"
@@ -381,7 +464,9 @@ components:
     CapabilityJobStateTransition:
       properties:
         fromState:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         id:
           format: "int64"
           type: "integer"
@@ -389,23 +474,14 @@ components:
           format: "date-time"
           type: "string"
         toState:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     CapabilityService:
       discriminator:
         propertyName: "capabilityServiceClass"
       properties:
-        ID:
-          type: "string"
-        Namespace:
-          type: "string"
-        Port:
-          format: "int32"
-          type: "integer"
-        Service:
-          type: "string"
-        TaggedAddresses:
-          $ref: "#/components/schemas/TaggedAddresses"
         capability:
           oneOf:
           - $ref: "#/components/schemas/BaseConfigurationCapability"
@@ -422,6 +498,11 @@ components:
           additionalProperties:
             type: "string"
           type: "object"
+        port:
+          format: "int32"
+          type:
+          - "integer"
+          - "null"
         resourceId:
           format: "uuid"
           type: "string"
@@ -429,6 +510,8 @@ components:
           type: "string"
         serviceId:
           format: "uuid"
+          type: "string"
+        serviceName:
           type: "string"
         status:
           $ref: "#/components/schemas/CapabilityServiceStatus"
@@ -470,7 +553,9 @@ components:
     Cluster:
       properties:
         capabilityService:
-          $ref: "#/components/schemas/MultiHostCapabilityService"
+          oneOf:
+          - $ref: "#/components/schemas/MultiHostCapabilityService"
+          - type: "null"
         clusterMemberTypes:
           items:
             $ref: "#/components/schemas/ClusterMemberType"
@@ -486,16 +571,21 @@ components:
           additionalProperties:
             type: "string"
           type: "object"
+        memberResourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
         metaData:
           additionalProperties:
             type: "string"
-          type: "object"
+          type:
+          - "object"
+          - "null"
         name:
-          type: "string"
-        nodes:
-          items:
-            $ref: "#/components/schemas/Node"
-          type: "array"
+          type:
+          - "string"
+          - "null"
       type: "object"
     ClusterCreateRequest:
       properties:
@@ -539,7 +629,9 @@ components:
       properties:
         defaultPort:
           format: "int32"
-          type: "integer"
+          type:
+          - "integer"
+          - "null"
         name:
           type: "string"
         prettyName:
@@ -559,7 +651,9 @@ components:
     CreateResourceRequest:
       properties:
         digitalNameplateV3:
-          $ref: "#/components/schemas/DigitalNameplateV3"
+          oneOf:
+          - $ref: "#/components/schemas/DigitalNameplateV3"
+          - type: "null"
         fullPathOwnerGroupId:
           type: "string"
         resourceHostname:
@@ -574,7 +668,6 @@ components:
           publicKey:
             type: "string"
         type: "object"
-      type: "object"
     CredentialDataReadDTO:
       discriminator:
         propertyName: "credentialDataType"
@@ -594,7 +687,6 @@ components:
           username:
             type: "string"
         type: "object"
-      type: "object"
     CredentialEntityLinkReadDTO:
       properties:
         entityId:
@@ -611,7 +703,9 @@ components:
         entityLinks:
           items:
             $ref: "#/components/schemas/CredentialEntityLinkReadDTO"
-          type: "array"
+          type:
+          - "array"
+          - "null"
         id:
           format: "uuid"
           type: "string"
@@ -622,8 +716,7 @@ components:
             type: "string"
           type: "array"
       type: "object"
-    DataSpecificationContent:
-      type: "object"
+    DataSpecificationContent: {}
     DataTypeDefXsd:
       enum:
       - "ANY_URI"
@@ -661,22 +754,36 @@ components:
       allOf:
       - $ref: "#/components/schemas/Capability"
       - properties:
+          connection:
+            oneOf:
+            - $ref: "#/components/schemas/ConnectionType"
+            - type: "null"
+          playbookContract:
+            type:
+            - "string"
+            - "null"
           supportedDeploymentTypes:
             items:
               $ref: "#/components/schemas/DeploymentType"
             type: "array"
         type: "object"
-      type: "object"
     DeploymentCapabilityDTOApi:
       allOf:
       - $ref: "#/components/schemas/CapabilityDTOApi"
       - properties:
+          connection:
+            oneOf:
+            - $ref: "#/components/schemas/ConnectionType"
+            - type: "null"
+          playbookContract:
+            type:
+            - "string"
+            - "null"
           supportedDeploymentTypes:
             items:
               $ref: "#/components/schemas/DeploymentType"
             type: "array"
         type: "object"
-      type: "object"
     DeploymentType:
       enum:
       - "DOCKER_CONTAINER"
@@ -689,38 +796,64 @@ components:
         addressInformation:
           type: "string"
         countryOfOrigin:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         dateOfManufacture:
           format: "date-time"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         firmwareVersion:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         hardwareVersion:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         manufacturerName:
           type: "string"
         manufacturerProductDesignation:
           type: "string"
         manufacturerProductFamily:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         manufacturerProductRoot:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         manufacturerProductType:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         orderCodeOfManufacturer:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         productArticleNumberOfManufacturer:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         serialNumber:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         softwareVersion:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         uniqueFacilityIdentifier:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         uriOfTheProduct:
           type: "string"
         yearOfConstruction:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     DiscoveredResource:
       properties:
@@ -784,26 +917,40 @@ components:
         discoveryResult:
           items:
             $ref: "#/components/schemas/DiscoveredResource"
-          type: "array"
+          type:
+          - "array"
+          - "null"
         driverId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         finishDate:
           format: "date-time"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         id:
           format: "uuid"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         startDate:
           format: "date-time"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         state:
-          $ref: "#/components/schemas/DiscoveryJobState"
+          oneOf:
+          - $ref: "#/components/schemas/DiscoveryJobState"
+          - type: "null"
       type: "object"
     DiscoveryJobStartedResponse:
       properties:
         discoveryJobId:
           format: "uuid"
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     DiscoveryJobState:
       enum:
@@ -828,7 +975,9 @@ components:
         dataType:
           type: "string"
         defaultValue:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         description:
           type: "string"
         key:
@@ -839,7 +988,9 @@ components:
         dataType:
           type: "string"
         defaultValue:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         description:
           type: "string"
         key:
@@ -850,26 +1001,42 @@ components:
         discoveryRequestFilters:
           items:
             $ref: "#/components/schemas/DiscoveryRequestFilter"
-          type: "array"
+          type:
+          - "array"
+          - "null"
         discoveryRequestOptions:
           items:
             $ref: "#/components/schemas/DiscoveryRequestOption"
-          type: "array"
+          type:
+          - "array"
+          - "null"
         domainName:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         instanceId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         ipv4Address:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         name:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         portNumber:
           format: "int32"
           type: "integer"
         vendorName:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         version:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     EmbeddedDataSpecification:
       properties:
@@ -909,6 +1076,16 @@ components:
         username:
           type: "string"
       type: "object"
+    ExecutionTargetResourceDTO:
+      properties:
+        groups:
+          items:
+            type: "string"
+          type: "array"
+        resourceId:
+          format: "uuid"
+          type: "string"
+      type: "object"
     ExecutionTargetsDTO:
       properties:
         capabilitySecrets:
@@ -924,16 +1101,6 @@ components:
           additionalProperties:
             type: "string"
           type: "object"
-      type: "object"
-    ExecutionTargetResourceDTO:
-      properties:
-        groups:
-          items:
-            type: "string"
-          type: "array"
-        resourceId:
-          format: "uuid"
-          type: "string"
       type: "object"
     ExecutionTargetsRequestDTO:
       properties:
@@ -987,9 +1154,13 @@ components:
           format: "date-time"
           type: "string"
         driverId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         failureReason:
-          $ref: "#/components/schemas/FirmwareUpdateJobFailureReason"
+          oneOf:
+          - $ref: "#/components/schemas/FirmwareUpdateJobFailureReason"
+          - type: "null"
         id:
           format: "uuid"
           type: "string"
@@ -999,17 +1170,25 @@ components:
           type: "array"
         resourceId:
           format: "uuid"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         softwareNameplateId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         state:
-          $ref: "#/components/schemas/FirmwareUpdateJobState"
+          oneOf:
+          - $ref: "#/components/schemas/FirmwareUpdateJobState"
+          - type: "null"
         stateTransitions:
           items:
             $ref: "#/components/schemas/FirmwareUpdateJobStateTransition"
           type: "array"
         userId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     FirmwareUpdateJobFailureReason:
       enum:
@@ -1031,7 +1210,9 @@ components:
     FirmwareUpdateJobStateTransition:
       properties:
         fromState:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         id:
           format: "int64"
           type: "integer"
@@ -1039,7 +1220,9 @@ components:
           format: "date-time"
           type: "string"
         toState:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     FirmwareUpdateStatus:
       enum:
@@ -1061,31 +1244,6 @@ components:
           type: "string"
         version:
           type: "string"
-      type: "object"
-    GetReferencesResult:
-      properties:
-        paging_metadata:
-          $ref: "#/components/schemas/PagedResultPagingMetadata"
-        result:
-          items:
-            $ref: "#/components/schemas/Reference"
-          type: "array"
-      type: "object"
-    GetSubmodelsResult:
-      properties:
-        paging_metadata:
-          $ref: "#/components/schemas/PagedResultPagingMetadata"
-        result:
-          items:
-            $ref: "#/components/schemas/Submodel"
-          type: "array"
-      type: "object"
-    GetSubmodelsValueOnlyResult:
-      additionalProperties:
-        type: "object"
-      properties:
-        empty:
-          type: "boolean"
       type: "object"
     Key:
       properties:
@@ -1143,47 +1301,22 @@ components:
         name:
           type: "string"
       type: "object"
-    Message:
-      properties:
-        code:
-          type: "string"
-        correlationId:
-          type: "string"
-        messageType:
-          $ref: "#/components/schemas/MessageTypeEnum"
-        text:
-          type: "string"
-        timestamp:
-          type: "string"
-      type: "object"
-    MessageTypeEnum:
-      enum:
-      - "ERROR"
-      - "EXCEPTION"
-      - "INFO"
-      - "WARNING"
-      type: "string"
-    ModellingKind:
-      enum:
-      - "INSTANCE"
-      - "TEMPLATE"
-      type: "string"
     MultiHostCapabilityService:
       allOf:
       - $ref: "#/components/schemas/CapabilityService"
       - properties:
-          capability:
-            $ref: "#/components/schemas/Capability"
-          mapOfNodeIdsAndCatalogServices:
-            additionalProperties:
-              $ref: "#/components/schemas/NodeService"
-            type: "object"
           memberMapping:
             additionalProperties:
               type: "string"
-            type: "object"
+            type:
+            - "object"
+            - "null"
+          port:
+            format: "int32"
+            type:
+            - "integer"
+            - "null"
         type: "object"
-      type: "object"
     NamedSecretRef:
       properties:
         engine:
@@ -1193,86 +1326,50 @@ components:
         path:
           type: "string"
       type: "object"
-    Node:
-      properties:
-        Address:
-          type: "string"
-        Datacenter:
-          type: "string"
-        ID:
-          format: "uuid"
-          type: "string"
-        Meta:
-          additionalProperties:
-            type: "string"
-          type: "object"
-        Node:
-          type: "string"
-        TaggedAddresses:
-          $ref: "#/components/schemas/TaggedAddresses"
-      type: "object"
-    NodeService:
-      properties:
-        ID:
-          type: "string"
-        Meta:
-          additionalProperties:
-            type: "string"
-          type: "object"
-        Namespace:
-          type: "string"
-        Port:
-          format: "int32"
-          type: "integer"
-        Service:
-          type: "string"
-        TaggedAddresses:
-          $ref: "#/components/schemas/TaggedAddresses"
-        Tags:
-          items:
-            type: "string"
-          type: "array"
-      type: "object"
     OnboardingRequest:
       properties:
         fullPathOwnerUserGroupId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         resultIds:
           items:
             type: "string"
-          type: "array"
-      type: "object"
-    PagedResultPagingMetadata:
-      properties:
-        cursor:
-          example: "wJlCDLIl6KTWypN7T6vc6nWEmEYe99Hjf1XY1xmqV-M=#"
-          type: "string"
+          type:
+          - "array"
+          - "null"
       type: "object"
     Profiler:
       properties:
         action:
           oneOf:
           - $ref: "#/components/schemas/AnsibleAction"
+          - type: "null"
         id:
           format: "uuid"
           type: "string"
         name:
           type: "string"
         playbookContract:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     ProfilerDTOApi:
       properties:
         action:
           oneOf:
           - $ref: "#/components/schemas/AnsibleAction"
+          - type: "null"
         id:
           format: "uuid"
           type: "string"
         name:
           type: "string"
         playbookContract:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     ProfilerGitImportRequest:
       properties:
@@ -1304,31 +1401,6 @@ components:
         subprotocolBodyEncoding:
           type: "string"
       type: "object"
-    Qualifier:
-      properties:
-        kind:
-          $ref: "#/components/schemas/QualifierKind"
-        semanticId:
-          $ref: "#/components/schemas/Reference"
-        supplementalSemanticIds:
-          items:
-            $ref: "#/components/schemas/Reference"
-          type: "array"
-        type:
-          type: "string"
-        value:
-          type: "string"
-        valueId:
-          $ref: "#/components/schemas/Reference"
-        valueType:
-          $ref: "#/components/schemas/DataTypeDefXsd"
-      type: "object"
-    QualifierKind:
-      enum:
-      - "CONCEPT_QUALIFIER"
-      - "TEMPLATE_QUALIFIER"
-      - "VALUE_QUALIFIER"
-      type: "string"
     Reference:
       properties:
         keys:
@@ -1359,7 +1431,9 @@ components:
         fullPathOwnerGroupId:
           type: "string"
         username:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     RemoteAccessDTOReadFull:
       properties:
@@ -1392,7 +1466,9 @@ components:
         entityLinks:
           items:
             $ref: "#/components/schemas/CredentialEntityLinkReadDTO"
-          type: "array"
+          type:
+          - "array"
+          - "null"
         id:
           format: "uuid"
           type: "string"
@@ -1411,7 +1487,9 @@ components:
     ResourceDTO:
       properties:
         assetId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         capabilityServiceIds:
           items:
             format: "uuid"
@@ -1420,19 +1498,29 @@ components:
         clusterMember:
           type: "boolean"
         driverId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         firmwareVersion:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         hostname:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         id:
           format: "uuid"
           type: "string"
         ip:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         locationId:
           format: "uuid"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         remoteAccessAvailable:
           type: "boolean"
         remoteAccessIds:
@@ -1460,22 +1548,25 @@ components:
     ResourceUpdateRequest:
       properties:
         assetId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         hostname:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         ip:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         product:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         vendor:
-          type: "string"
-      type: "object"
-    Result:
-      properties:
-        messages:
-          items:
-            $ref: "#/components/schemas/Message"
-          type: "array"
+          type:
+          - "string"
+          - "null"
       type: "object"
     SecurityAttributeObject:
       properties:
@@ -1492,61 +1583,6 @@ components:
       - "RFC_TLSA"
       - "W3C_DID"
       type: "string"
-    Service:
-      properties:
-        Address:
-          type: "string"
-        Datacenter:
-          type: "string"
-        ID:
-          format: "uuid"
-          type: "string"
-        Namespace:
-          type: "string"
-        Node:
-          type: "string"
-        NodeMeta:
-          additionalProperties:
-            type: "string"
-          type: "object"
-        ServiceAddress:
-          type: "string"
-        ServiceConnect:
-          $ref: "#/components/schemas/ServiceConnect"
-        ServiceEnableTagOverride:
-          type: "boolean"
-        ServiceID:
-          format: "uuid"
-          type: "string"
-        ServiceKind:
-          type: "string"
-        ServiceMeta:
-          additionalProperties:
-            type: "string"
-          type: "object"
-        ServiceName:
-          type: "string"
-        ServicePort:
-          format: "int32"
-          type: "integer"
-        ServiceProxy:
-          $ref: "#/components/schemas/ServiceProxy"
-        ServiceTaggedAddresses:
-          $ref: "#/components/schemas/TaggedAddresses"
-        ServiceTags:
-          items:
-            type: "string"
-          type: "array"
-        TaggedAddresses:
-          $ref: "#/components/schemas/TaggedAddresses"
-      type: "object"
-    ServiceConnect:
-      properties:
-        Native:
-          type: "boolean"
-        Proxy:
-          type: "object"
-      type: "object"
     ServiceHoster:
       properties:
         capabilityClass:
@@ -1556,41 +1592,34 @@ components:
           - $ref: "#/components/schemas/CapabilityService"
           - $ref: "#/components/schemas/MultiHostCapabilityService"
           - $ref: "#/components/schemas/SingleHostCapabilityService"
+          - type: "null"
       type: "object"
     ServiceHosterFilter:
       properties:
         capabilityHostType:
-          $ref: "#/components/schemas/CapabilityHostType"
+          oneOf:
+          - $ref: "#/components/schemas/CapabilityHostType"
+          - type: "null"
         capabilityServiceId:
           format: "uuid"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         supportedDeploymentType:
-          $ref: "#/components/schemas/DeploymentType"
-      type: "object"
-    ServiceProxy:
-      properties:
-        Config:
-          type: "object"
-        DestinationServiceID:
-          type: "string"
-        DestinationServiceName:
-          type: "string"
-        LocalServiceAddress:
-          type: "string"
-        LocalServicePort:
-          format: "int32"
-          type: "integer"
-        Upstreams:
-          type: "object"
+          oneOf:
+          - $ref: "#/components/schemas/DeploymentType"
+          - type: "null"
       type: "object"
     SingleHostCapabilityService:
       allOf:
       - $ref: "#/components/schemas/CapabilityService"
       - properties:
-          capability:
-            $ref: "#/components/schemas/Capability"
+          port:
+            format: "int32"
+            type:
+            - "integer"
+            - "null"
         type: "object"
-      type: "object"
     SpecificAssetId:
       properties:
         externalSubjectId:
@@ -1605,49 +1634,6 @@ components:
           type: "array"
         value:
           type: "string"
-      type: "object"
-    Submodel:
-      properties:
-        administration:
-          $ref: "#/components/schemas/AdministrativeInformation"
-        category:
-          type: "string"
-        description:
-          items:
-            $ref: "#/components/schemas/LangStringTextType"
-          type: "array"
-        displayName:
-          items:
-            $ref: "#/components/schemas/LangStringNameType"
-          type: "array"
-        embeddedDataSpecifications:
-          items:
-            $ref: "#/components/schemas/EmbeddedDataSpecification"
-          type: "array"
-        extensions:
-          items:
-            $ref: "#/components/schemas/Extension"
-          type: "array"
-        id:
-          type: "string"
-        idShort:
-          type: "string"
-        kind:
-          $ref: "#/components/schemas/ModellingKind"
-        qualifiers:
-          items:
-            $ref: "#/components/schemas/Qualifier"
-          type: "array"
-        semanticId:
-          $ref: "#/components/schemas/Reference"
-        submodelElements:
-          items:
-            $ref: "#/components/schemas/SubmodelElement"
-          type: "array"
-        supplementalSemanticIds:
-          items:
-            $ref: "#/components/schemas/Reference"
-          type: "array"
       type: "object"
     SubmodelDescriptor:
       properties:
@@ -1675,65 +1661,10 @@ components:
           type: "string"
         semanticId:
           $ref: "#/components/schemas/Reference"
-        supplementalSemanticId:
-          items:
-            $ref: "#/components/schemas/Reference"
-          type: "array"
-      type: "object"
-    SubmodelElement:
-      properties:
-        category:
-          type: "string"
-        description:
-          items:
-            $ref: "#/components/schemas/LangStringTextType"
-          type: "array"
-        displayName:
-          items:
-            $ref: "#/components/schemas/LangStringNameType"
-          type: "array"
-        embeddedDataSpecifications:
-          items:
-            $ref: "#/components/schemas/EmbeddedDataSpecification"
-          type: "array"
-        extensions:
-          items:
-            $ref: "#/components/schemas/Extension"
-          type: "array"
-        idShort:
-          type: "string"
-        qualifiers:
-          items:
-            $ref: "#/components/schemas/Qualifier"
-          type: "array"
-        semanticId:
-          $ref: "#/components/schemas/Reference"
         supplementalSemanticIds:
           items:
             $ref: "#/components/schemas/Reference"
           type: "array"
-      type: "object"
-    SubmodelElementValue:
-      type: "object"
-    SubmodelValueOnly:
-      properties:
-        id:
-          type: "string"
-        idShort:
-          type: "string"
-        semanticId:
-          type: "string"
-        valuesOnlyMap:
-          additionalProperties:
-            $ref: "#/components/schemas/SubmodelElementValue"
-          type: "object"
-      type: "object"
-    TaggedAddresses:
-      properties:
-        Lan:
-          type: "string"
-        Wan:
-          type: "string"
       type: "object"
     UpdateInformationResource:
       properties:
@@ -1797,7 +1728,7 @@ info:
   description: "REST API of Resource Management"
   title: "Resource Management"
   version: "1.5.0-SNAPSHOT"
-openapi: "3.0.1"
+openapi: "3.1.0"
 paths:
   /aas/submodels/templates/{smTemplateSemanticId}/instances:
     get:
@@ -1897,8 +1828,7 @@ paths:
           content:
             '*/*':
               schema:
-                additionalProperties:
-                  type: "object"
+                additionalProperties: {}
                 type: "object"
           description: "OK"
       tags:
@@ -2093,14 +2023,15 @@ paths:
       summary: "Get all available cluster types"
       tags:
       - "Clusters"
-  /resources/clusters/{clusterName}/members:
+  /resources/clusters/{clusterServiceId}/members:
     get:
       operationId: "getClusterMembers"
       parameters:
       - in: "path"
-        name: "clusterName"
+        name: "clusterServiceId"
         required: true
         schema:
+          format: "uuid"
           type: "string"
       responses:
         "200":
@@ -2108,7 +2039,8 @@ paths:
             '*/*':
               schema:
                 items:
-                  $ref: "#/components/schemas/Service"
+                  format: "uuid"
+                  type: "string"
                 type: "array"
           description: "OK"
       summary: "Get members of cluster"
@@ -2468,7 +2400,7 @@ paths:
       - "Location"
   /resources/profiler:
     get:
-      operationId: "getProfiler"
+      operationId: "getProfiler_1"
       responses:
         "200":
           content:
@@ -2546,7 +2478,7 @@ paths:
       tags:
       - "Profiler"
     get:
-      operationId: "getProfiler_1"
+      operationId: "getProfiler"
       parameters:
       - in: "path"
         name: "profilerId"
@@ -2639,813 +2571,6 @@ paths:
                 type: "array"
           description: "OK"
       summary: "Get available resource types"
-      tags:
-      - "Resource Types"
-  /resources/types/aas:
-    get:
-      operationId: "getAssetAdministrationShell"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AssetAdministrationShell"
-          description: "Requested Asset Administration Shell"
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Bad Request, e.g. the request parameters of the format of\
-            \ the request body is wrong."
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific Asset Administration Shell"
-      tags:
-      - "Resource Types"
-  /resources/types/aas/asset-information:
-    get:
-      operationId: "getAssetInformation"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AssetInformation"
-          description: "Requested Asset Information"
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Bad Request, e.g. the request parameters of the format of\
-            \ the request body is wrong."
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns the Asset Information"
-      tags:
-      - "Resource Types"
-  /resources/types/aas/submodel-refs:
-    get:
-      operationId: "getSubmodelReferences"
-      parameters:
-      - description: "The maximum number of elements in the response array"
-        in: "query"
-        name: "limit"
-        required: false
-        schema:
-          enum:
-          - "1"
-          minimum: 0
-          type: "string"
-      - description: "A server-generated identifier retrieved from pagingMetadata\
-          \ that specifies from which position the result listing should continue"
-        in: "query"
-        name: "cursor"
-        required: false
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedCursor"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: "#/components/schemas/GetReferencesResult"
-                type: "array"
-          description: "Requested submodel references"
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Bad Request, e.g. the request parameters of the format of\
-            \ the request body is wrong."
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns all submodel references"
-      tags:
-      - "Resource Types"
-    post:
-      operationId: "postSubmodelReferenceAas"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Reference"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Reference"
-          description: "Submodel reference created successfully"
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Bad Request, e.g. the request parameters of the format of\
-            \ the request body is wrong."
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Conflict, a resource which shall be created exists already.\
-            \ Might be thrown if a Submodel or SubmodelElement with the same ShortId\
-            \ is contained in a POST request."
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Creates a submodel reference at the Asset Administration Shell"
-      tags:
-      - "Resource Types"
-  /resources/types/aas/submodel-refs/{submodelIdentifier}:
-    delete:
-      operationId: "deleteSubmodelReferenceByIdAas"
-      parameters:
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      responses:
-        "204":
-          description: "Submodel reference deleted successfully"
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Bad Request, e.g. the request parameters of the format of\
-            \ the request body is wrong."
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Deletes the submodel reference from the Asset Administration Shell.\
-        \ Does not delete the submodel itself!"
-      tags:
-      - "Resource Types"
-  /resources/types/submodels:
-    get:
-      operationId: "getAllSubmodels_1"
-      parameters:
-      - description: "The value of the semantic id reference (UTF8-BASE64-URL-encoded)"
-        in: "query"
-        name: "semanticId"
-        required: false
-        schema:
-          type: "string"
-      - description: "The Asset Administration Shell’s IdShort"
-        in: "query"
-        name: "idShort"
-        required: false
-        schema:
-          type: "string"
-      - description: "The maximum number of elements in the response array"
-        in: "query"
-        name: "limit"
-        required: false
-        schema:
-          enum:
-          - "1"
-          minimum: 1
-          type: "string"
-      - description: "A server-generated identifier retrieved from pagingMetadata\
-          \ that specifies from which position the result listing should continue"
-        in: "query"
-        name: "cursor"
-        required: false
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedCursor"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetSubmodelsResult"
-          description: "Requested Submodels"
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns all Submodels"
-      tags:
-      - "Resource Types"
-  /resources/types/submodels/aas/$value:
-    get:
-      operationId: "getAllSubmodelsValueOnly_1"
-      parameters:
-      - description: "The value of the semantic id reference (UTF8-BASE64-URL-encoded)"
-        in: "query"
-        name: "semanticId"
-        required: false
-        schema:
-          type: "string"
-      - description: "The Asset Administration Shell’s IdShort"
-        in: "query"
-        name: "idShort"
-        required: false
-        schema:
-          type: "string"
-      - description: "The maximum number of elements in the response array"
-        in: "query"
-        name: "limit"
-        required: false
-        schema:
-          enum:
-          - "1"
-          minimum: 1
-          type: "string"
-      - description: "A server-generated identifier retrieved from pagingMetadata\
-          \ that specifies from which position the result listing should continue"
-        in: "query"
-        name: "cursor"
-        required: false
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedCursor"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetSubmodelsValueOnlyResult"
-          description: "Requested Submodels in value only representation"
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns all Submodels in their ValueOnly representation"
-      tags:
-      - "Resource Types"
-  /resources/types/submodels/aas/{submodelIdentifier}:
-    get:
-      operationId: "getSubmodelById_1"
-      parameters:
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          type: "string"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Submodel"
-          description: "Requested Submodel"
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific Submodel"
-      tags:
-      - "Resource Types"
-  /resources/types/submodels/aas/{submodelIdentifier}/$metadata:
-    get:
-      operationId: "getSubmodelByIdMetadata_1"
-      parameters:
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Submodel"
-          description: "Requested Submodel in the metadata representation"
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns the metadata attributes of a specific Submodel"
-      tags:
-      - "Resource Types"
-  /resources/types/submodels/aas/{submodelIdentifier}/$value:
-    get:
-      operationId: "getSubmodelByIdValueOnly_1"
-      parameters:
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SubmodelValueOnly"
-          description: "Requested Submodel in value only representation"
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific Submodel in the value only representation"
-      tags:
-      - "Resource Types"
-  /resources/types/submodels/aas/{submodelIdentifier}/submodel-elements:
-    get:
-      operationId: "getAllSubmodelElements_1"
-      parameters:
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The maximum number of elements in the response array"
-        in: "query"
-        name: "limit"
-        required: false
-        schema:
-          enum:
-          - "1"
-          minimum: 1
-          type: "string"
-      - description: "A server-generated identifier retrieved from pagingMetadata\
-          \ that specifies from which position the result listing should continue"
-        in: "query"
-        name: "cursor"
-        required: false
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedCursor"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      tags:
-      - "Resource Types"
-  /resources/types/submodels/aas/{submodelIdentifier}/submodel-elements/{idShortPath}:
-    get:
-      operationId: "getSubmodelElementByPathSubmodelRepo_1"
-      parameters:
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "IdShort path to the submodel element (dot-separated)"
-        in: "path"
-        name: "idShortPath"
-        required: true
-        schema:
-          type: "string"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SubmodelElement"
-          description: "Requested submodel element"
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific submodel element from the Submodel at a specified\
-        \ path"
-      tags:
-      - "Resource Types"
-  /resources/types/submodels/aas/{submodelIdentifier}/submodel-elements/{idShortPath}/$value:
-    get:
-      operationId: "getSubmodelElementByPathValueOnlySubmodelRepo_1"
-      parameters:
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "IdShort path to the submodel element (dot-separated)"
-        in: "path"
-        name: "idShortPath"
-        required: true
-        schema:
-          type: "string"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SubmodelElementValue"
-          description: "Requested submodel element"
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Unauthorized, e.g. the server refused the authorization attempt."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Forbidden"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific submodel element from the Submodel at a specified\
-        \ path in the ValueOnly representation"
       tags:
       - "Resource Types"
   /resources/types/{resourceTypeName}/updates:
@@ -3547,522 +2672,6 @@ paths:
       summary: "Get update file of a software nameplate of a resource"
       tags:
       - "Updates"
-  /resources/{aasId}/aas/submodels:
-    get:
-      operationId: "getAllSubmodels"
-      parameters:
-      - description: "Id of the AAS the submodel repository belongs to (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "aasId"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The value of the semantic id reference (UTF8-BASE64-URL-encoded)"
-        in: "query"
-        name: "semanticId"
-        required: false
-        schema:
-          type: "string"
-      - description: "The Asset Administration Shell’s IdShort"
-        in: "query"
-        name: "idShort"
-        required: false
-        schema:
-          type: "string"
-      - description: "The maximum number of elements in the response array"
-        in: "query"
-        name: "limit"
-        required: false
-        schema:
-          enum:
-          - "1"
-          minimum: 1
-          type: "string"
-      - description: "A server-generated identifier retrieved from pagingMetadata\
-          \ that specifies from which position the result listing should continue"
-        in: "query"
-        name: "cursor"
-        required: false
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedCursor"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetSubmodelsResult"
-          description: "Requested Submodels"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns all Submodels"
-      tags:
-      - "Resources AAS"
-  /resources/{aasId}/aas/submodels/$value:
-    get:
-      operationId: "getAllSubmodelsValueOnly"
-      parameters:
-      - description: "Id of the AAS the submodel repository belongs to (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "aasId"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The value of the semantic id reference (UTF8-BASE64-URL-encoded)"
-        in: "query"
-        name: "semanticId"
-        required: false
-        schema:
-          type: "string"
-      - description: "The Asset Administration Shell’s IdShort"
-        in: "query"
-        name: "idShort"
-        required: false
-        schema:
-          type: "string"
-      - description: "The maximum number of elements in the response array"
-        in: "query"
-        name: "limit"
-        required: false
-        schema:
-          enum:
-          - "1"
-          minimum: 1
-          type: "string"
-      - description: "A server-generated identifier retrieved from pagingMetadata\
-          \ that specifies from which position the result listing should continue"
-        in: "query"
-        name: "cursor"
-        required: false
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedCursor"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GetSubmodelsValueOnlyResult"
-          description: "Requested Submodels in value only representation"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns all Submodels in their ValueOnly representation"
-      tags:
-      - "Resources AAS"
-  /resources/{aasId}/aas/submodels/{submodelIdentifier}:
-    get:
-      operationId: "getSubmodelById"
-      parameters:
-      - description: "Id of the AAS the submodel repository belongs to (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "aasId"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          type: "string"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Submodel"
-          description: "Requested Submodel"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific Submodel"
-      tags:
-      - "Resources AAS"
-  /resources/{aasId}/aas/submodels/{submodelIdentifier}/$metadata:
-    get:
-      operationId: "getSubmodelByIdMetadata"
-      parameters:
-      - description: "Id of the AAS the submodel repository belongs to (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "aasId"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Submodel"
-          description: "Requested Submodel in the metadata representation"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns the metadata attributes of a specific Submodel"
-      tags:
-      - "Resources AAS"
-  /resources/{aasId}/aas/submodels/{submodelIdentifier}/$value:
-    get:
-      operationId: "getSubmodelByIdValueOnly"
-      parameters:
-      - description: "Id of the AAS the submodel repository belongs to (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "aasId"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SubmodelValueOnly"
-          description: "Requested Submodel in value only representation"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific Submodel in the value only representation"
-      tags:
-      - "Resources AAS"
-  /resources/{aasId}/aas/submodels/{submodelIdentifier}/submodel-elements:
-    get:
-      operationId: "getAllSubmodelElements"
-      parameters:
-      - description: "Id of the AAS the submodel repository belongs to (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "aasId"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The maximum number of elements in the response array"
-        in: "query"
-        name: "limit"
-        required: false
-        schema:
-          enum:
-          - "1"
-          minimum: 1
-          type: "string"
-      - description: "A server-generated identifier retrieved from pagingMetadata\
-          \ that specifies from which position the result listing should continue"
-        in: "query"
-        name: "cursor"
-        required: false
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedCursor"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: "string"
-          description: "List of found submodel elements"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns all submodel elements including their hierarchy"
-      tags:
-      - "Resources AAS"
-  /resources/{aasId}/aas/submodels/{submodelIdentifier}/submodel-elements/{idShortPath}:
-    get:
-      operationId: "getSubmodelElementByPathSubmodelRepo"
-      parameters:
-      - description: "Id of the AAS the submodel repository belongs to (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "aasId"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "IdShort path to the submodel element (dot-separated)"
-        in: "path"
-        name: "idShortPath"
-        required: true
-        schema:
-          type: "string"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SubmodelElement"
-          description: "Requested submodel element"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific submodel element from the Submodel at a specified\
-        \ path"
-      tags:
-      - "Resources AAS"
-  /resources/{aasId}/aas/submodels/{submodelIdentifier}/submodel-elements/{idShortPath}/$value:
-    get:
-      operationId: "getSubmodelElementByPathValueOnlySubmodelRepo"
-      parameters:
-      - description: "Id of the AAS the submodel repository belongs to (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "aasId"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "The Submodel’s unique id (UTF8-BASE64-URL-encoded)"
-        in: "path"
-        name: "submodelIdentifier"
-        required: true
-        schema:
-          $ref: "#/components/schemas/Base64UrlEncodedIdentifier"
-      - description: "IdShort path to the submodel element (dot-separated)"
-        in: "path"
-        name: "idShortPath"
-        required: true
-        schema:
-          type: "string"
-      - description: "Determines the structural depth of the respective resource content"
-        in: "query"
-        name: "level"
-        required: false
-        schema:
-          default: "deep"
-          enum:
-          - "deep"
-          - "core"
-          type: "string"
-      - description: "Determines to which extent the resource is being serialized"
-        in: "query"
-        name: "extent"
-        required: false
-        schema:
-          default: "withoutBlobValue"
-          enum:
-          - "withBlobValue"
-          - "withoutBlobValue"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SubmodelElementValue"
-          description: "Requested submodel element"
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Not Found"
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Result"
-          description: "Internal Server Error"
-      summary: "Returns a specific submodel element from the Submodel at a specified\
-        \ path in the ValueOnly representation"
-      tags:
-      - "Resources AAS"
   /resources/{resourceId}:
     delete:
       operationId: "deleteResource"
@@ -4345,6 +2954,29 @@ paths:
       summary: "Set location of resource with id"
       tags:
       - "Resources"
+  /resources/{resourceId}/owner-groups:
+    get:
+      operationId: "getOwnerGroupsOfResource"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  type: "string"
+                type: "array"
+                uniqueItems: true
+          description: "OK"
+      summary: "Get owner groups of resource"
+      tags:
+      - "Resources"
   /resources/{resourceId}/remote-access:
     post:
       operationId: "addRemoteAccessForResource"
@@ -4480,6 +3112,27 @@ paths:
                 type: "string"
           description: "OK"
       summary: "Add submodels to existing resource"
+      tags:
+      - "Resources AAS"
+  /resources/{resourceId}/submodels/values:
+    get:
+      operationId: "getResourceSubmodelValues"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: "string"
+          description: "OK"
+      summary: "Get the values of all submodels of a resource (local and remote),\
+        \ by submodel idShort"
       tags:
       - "Resources AAS"
   /resources/{resourceId}/submodels/{submodelIdBase64Encoded}:
