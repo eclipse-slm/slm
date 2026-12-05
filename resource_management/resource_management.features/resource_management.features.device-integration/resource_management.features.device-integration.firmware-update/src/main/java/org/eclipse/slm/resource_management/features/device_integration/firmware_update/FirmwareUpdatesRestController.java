@@ -2,7 +2,7 @@ package org.eclipse.slm.resource_management.features.device_integration.firmware
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.io.IOUtils;
-import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
+import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.common.minio.model.exceptions.*;
 import org.eclipse.slm.common.utils.general.Base64Util;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -89,7 +89,7 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     @Override
     public void downloadFirmwareUpdateFileFromVendor(String softwareNameplateIdBase64Encoded) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        var softwareNameplateId = Base64UrlEncodedIdentifier.fromEncodedValue(softwareNameplateIdBase64Encoded).getIdentifier();
+        var softwareNameplateId = IdEncoder.decode(softwareNameplateIdBase64Encoded);
 
         firmwareUpdateManager.downloadFirmwareUpdateFileFromVendor(softwareNameplateId, jwtAuthenticationToken);
     }
@@ -107,7 +107,7 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
         var userId = KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken);
-        var softwareNameplateId = Base64UrlEncodedIdentifier.fromEncodedValue(softwareNameplateIdBase64Encoded).getIdentifier();
+        var softwareNameplateId = IdEncoder.decode(softwareNameplateIdBase64Encoded);
 
         this.firmwareUpdateJobService.initFirmwareUpdate(resourceId, softwareNameplateId, userId, accessToken);
     }

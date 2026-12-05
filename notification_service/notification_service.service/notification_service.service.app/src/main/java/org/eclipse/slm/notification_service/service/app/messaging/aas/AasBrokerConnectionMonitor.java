@@ -1,6 +1,7 @@
 package org.eclipse.slm.notification_service.service.app.messaging.aas;
 
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.notification_service.service.app.messaging.resources.ResourceUserResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,7 +58,7 @@ public class AasBrokerConnectionMonitor {
     private synchronized void refreshIndex() {
         try {
             this.indexComplete = this.submodelShellIndex.initialize(
-                    this.resourceUserResolver.getKnownResourceIds(), this.aasRepositoryClientFactory.getClient());
+                    this.resourceUserResolver.getKnownResourceIds(), AasClientSupport.aasRepositoryClient(this.aasRepositoryClientFactory));
         } catch (Exception e) {
             this.indexComplete = false;
             LOG.warn("Unable to build submodel index from AAS repository: {}", e.getMessage());

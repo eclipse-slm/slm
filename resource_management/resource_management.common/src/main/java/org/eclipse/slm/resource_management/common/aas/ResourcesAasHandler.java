@@ -3,10 +3,14 @@ package org.eclipse.slm.resource_management.common.aas;
 import org.eclipse.digitaltwin.aas4j.v3.model.*;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
-import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
-import org.eclipse.slm.aas.clients.*;
-import org.eclipse.slm.aas.clients.base.FeignResponseException;
-import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
+import feign.RetryableException;
+import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelElementNotFoundException;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
+import org.eclipse.slm.aas.model.IDTASubmodelTemplates;
+import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
@@ -15,7 +19,7 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
-import org.eclipse.slm.resource_management.common.aas.submodels.ResourcesSubmodelRepositoryHTTPApiController;
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodel;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3Submodel;
@@ -27,12 +31,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import jakarta.annotation.PostConstruct;
 
 import java.net.URI;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,6 +59,8 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
     private final String monitoringServiceUrl;
 
+    private final AasEndpoint resourcesEndpoint;
+
     private final String externalUrl;
 
     public static final String SUBMODEL_PLATFORM_RESOURCES_ID_SHORT = "PlatformResources";
@@ -74,14 +81,16 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                                SubmodelRegistryClientFactory submodelRegistryClientFactory,
                                SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
                                ResourceJpaRepository resourceJpaRepository,
+                               @Qualifier("resourcesEndpoint") AasEndpoint resourcesEndpoint,
                                @Value("${monitoring.service.url}") String monitoringServiceUrl,
                                @Value("${deployment.url}") String externalUrl) {
-        this.aasRegistryClient = aasRegistryClientFactory.getClient();
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
-        this.submodelRepositoryClient = submodelRepositoryClientFactory.getClient();
+        this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
+        this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
         this.resourceJpaRepository = resourceJpaRepository;
         this.monitoringServiceUrl = monitoringServiceUrl;
+        this.resourcesEndpoint = resourcesEndpoint;
         this.externalUrl = externalUrl;
     }
 
@@ -102,7 +111,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
     public Optional<AssetAdministrationShellDescriptor> getResourceAasDescriptor(UUID resourceId) {
         try {
-            var aasDescriptorOptional = this.aasRegistryClient.getAasDescriptor(
+            var aasDescriptorOptional = this.aasRegistryClient.findShellDescriptor(
                     ResourceAas.createAasIdFromResourceId(resourceId));
             return aasDescriptorOptional;
         } catch (Exception e) {
@@ -111,33 +120,28 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
         }
     }
 
-    private String getResourcesSubmodelRepositoryUrl(Base64UrlEncodedIdentifier aasId) {
-        var basePath = ResourcesSubmodelRepositoryHTTPApiController.class.getAnnotation(RequestMapping.class).value()[0];
-        basePath = basePath.replace("{aasId}", aasId.getEncodedIdentifier());
-        var url = externalUrl + basePath;
-
-        return url;
+    private String getResourcesSubmodelUrl(String submodelId) {
+        return this.resourcesEndpoint.submodelUrl(URI.create(this.externalUrl), Map.of(), submodelId);
     }
 
     public void createResourceAasAndSubmodels(BasicResource resource, DigitalNameplateV3 digitalNameplateV3) {
         try {
             // Create AAS if it does not exist
             AssetAdministrationShell resourceAAS;
-            var resourceAASOptional = this.aasRepositoryClient.getAas(ResourceAas.createAasIdFromResourceId(resource.getId()));
+            var resourceAASOptional = this.aasRepositoryClient.findShell(ResourceAas.createAasIdFromResourceId(resource.getId()));
             if (resourceAASOptional.isEmpty()) {
                 resourceAAS = new ResourceAas(resource);
-                this.aasRepositoryClient.createOrUpdateAas(resourceAAS);
+                this.aasRepositoryClient.upsertShell(resourceAAS);
             }
             else {
                 resourceAAS = resourceAASOptional.get();
             }
-            var resourceAASIdEncoded = new Base64UrlEncodedIdentifier(resourceAAS.getId());
 
             // Create submodel DigitalNameplate (if it does not exist)
             var digitalNameplateSubmodelExists = new AtomicBoolean(false);
             for (var submodelRef : resourceAAS.getSubmodels()) {
                 var submodelId = submodelRef.getKeys().get(0).getValue();
-                var optionalSubmodelDescriptor = this.submodelRegistryClient.getSubmodelDescriptor(submodelId);
+                var optionalSubmodelDescriptor = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
                 optionalSubmodelDescriptor.ifPresent(submodelDescriptor -> {
                     if (submodelDescriptor.getSemanticId() != null && !submodelDescriptor.getSemanticId().getKeys().isEmpty()) {
                         var semanticId = submodelDescriptor.getSemanticId().getKeys().get(0).getValue();
@@ -155,15 +159,15 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                 var digitalNameplateSubmodelId = DigitalNameplateV3Submodel.SUBMODEL_IDSHORT + "-" + resource.getId();
                 LOG.info("Creating DigitalNameplate submodel [id='{}'] for resource [id='{}']", digitalNameplateSubmodelId, resource.getId());
                 var digitalNameplateSubmodel = new DigitalNameplateV3Submodel(digitalNameplateSubmodelId, digitalNameplateV3);
-                this.submodelRepositoryClient.createOrUpdateSubmodel(digitalNameplateSubmodel);
-                this.aasRepositoryClient.addSubmodelReferenceToAas(resourceAAS.getId(), digitalNameplateSubmodelId);
+                this.submodelRepositoryClient.upsertSubmodel(digitalNameplateSubmodel);
+                AasClientSupport.addSubmodelReference(this.aasRepositoryClient, resourceAAS.getId(), digitalNameplateSubmodelId);
             }
 
             // Create submodel PlatformResources
             var platformResourcesSubmodelId = SUBMODEL_PLATFORM_RESOURCES_ID_SHORT + "-" + resource.getId();
-            var platformResourcesSubmodelUrl = this.monitoringServiceUrl + "/" + resource.getId() + "/submodel";
-            this.aasRepositoryClient.addSubmodelReferenceToAas(resourceAAS.getId(), platformResourcesSubmodelId);
-            this.submodelRegistryClient.registerSubmodel(
+            var platformResourcesSubmodelUrl = this.monitoringServiceUrl + "/submodels/" + IdEncoder.encode(platformResourcesSubmodelId);
+            AasClientSupport.addSubmodelReference(this.aasRepositoryClient, resourceAAS.getId(), platformResourcesSubmodelId);
+            AasClientSupport.registerSubmodel(this.submodelRegistryClient,
                     platformResourcesSubmodelUrl,
                     platformResourcesSubmodelId,
                     platformResourcesSubmodelId,
@@ -171,17 +175,15 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
             // Create submodel DeviceInfo
             var deviceInfoSubmodelId =  DeviceInfoSubmodel.SUBMODEL_ID_SHORT + "-" + resource.getId();
-            var deviceInfoSubmodelIdEncoded = new Base64UrlEncodedIdentifier(deviceInfoSubmodelId);
-            var deviceInfoSubmodelUrl = this.getResourcesSubmodelRepositoryUrl(resourceAASIdEncoded)
-                    + "/submodels/" + deviceInfoSubmodelIdEncoded.getEncodedIdentifier();
-            this.aasRepositoryClient.addSubmodelReferenceToAas(resourceAAS.getId(), deviceInfoSubmodelId);
-            this.submodelRegistryClient.registerSubmodel(
+            var deviceInfoSubmodelUrl = this.getResourcesSubmodelUrl(deviceInfoSubmodelId);
+            AasClientSupport.addSubmodelReference(this.aasRepositoryClient, resourceAAS.getId(), deviceInfoSubmodelId);
+            AasClientSupport.registerSubmodel(this.submodelRegistryClient,
                     deviceInfoSubmodelUrl,
                     deviceInfoSubmodelId,
                     deviceInfoSubmodelId,
                     DeviceInfoSubmodel.SEMANTIC_ID_VALUE);
         }
-        catch (FeignResponseException e) {
+        catch (AasClientException | RetryableException e) {
             LOG.error("Unable to create AAS and submodels for resource [id='" + resource.getId() + "']: " + e.getMessage(), e);
         }
     }
@@ -189,7 +191,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
     private void deleteResourceAasAndSubmodels (UUID resourceId) {
         try {
             var resourceAasId = ResourceAas.createAasIdFromResourceId(resourceId);
-            var resourceAasOptional = aasRepositoryClient.getAas(resourceAasId);
+            var resourceAasOptional = aasRepositoryClient.findShell(resourceAasId);
             if (resourceAasOptional.isEmpty()) {
                 LOG.error("Resource AAS with ID {} not found", resourceAasId);
                 throw new ShellNotFoundException(resourceAasId);
@@ -200,19 +202,23 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                 if (submodelRef.getKeys().get(0).getType().equals(KeyTypes.SUBMODEL)) {
                     var submodelId = submodelRef.getKeys().get(0).getValue();
 
-                    var submodelDescriptorOptional = this.submodelRegistryClient.getSubmodelDescriptor(submodelId);
+                    var submodelDescriptorOptional = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
                     if (submodelDescriptorOptional.isPresent()) {
                         var endpoint = submodelDescriptorOptional.get().getEndpoints().get(0).getProtocolInformation().getHref();
 
                         if (isHostedInSubmodelRepository(endpoint)) {
                             LOG.info("Deleting submodel [id='{}'] from submodel repository (registry endpoint='{}')", submodelId, endpoint);
-                            this.submodelRepositoryClient.deleteSubmodel(submodelId);
+                            try {
+                                this.submodelRepositoryClient.deleteSubmodel(submodelId);
+                            } catch (AasClientException | RetryableException e) {
+                                LOG.error("Unable to delete submodel [id='" + submodelId + "']: " + e.getMessage());
+                            }
                         }
                         else {
                             try {
                                 LOG.info("Unregistering externally hosted submodel [id='{}'] (registry endpoint='{}')", submodelId, endpoint);
-                                this.submodelRegistryClient.unregisterSubmodel(submodelId);
-                            } catch (FeignResponseException e) {
+                                this.submodelRegistryClient.deleteSubmodelDescriptor(submodelId);
+                            } catch (AasClientException | RetryableException e) {
                                 LOG.error("Unable to unregister submodel [id='" + submodelId + "']: " + e.getMessage());
                             }
                         }
@@ -229,7 +235,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                     }
                 }
             }
-            this.aasRepositoryClient.deleteAAS(resourceAasId);
+            this.aasRepositoryClient.deleteShell(resourceAasId);
             LOG.info("Deleted resource AAS [id='{}'] and cleaned up its submodels", resourceAasId);
         } catch (Exception e) {
             LOG.error("Failed to delete AAS and submodels for resource [id='{}']: {}", resourceId, e.getMessage(), e);
@@ -248,7 +254,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
      * leaving orphaned submodel data behind.
      */
     private boolean isHostedInSubmodelRepository(String endpoint) {
-        var submodelRepositoryUrl = this.submodelRepositoryClient.getSubmodelRepositoryUrl();
+        var submodelRepositoryUrl = this.submodelRepositoryClient.baseUrl();
         try {
             var repositoryPath = URI.create(submodelRepositoryUrl).getPath();
             if (repositoryPath == null || repositoryPath.isBlank() || repositoryPath.equals("/")) {
@@ -265,22 +271,30 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
     public void updateSubmodelElementOfResourceAasSubmodel(UUID resourceId, String submodelIdShort, String submodelElementIdShortPath, SubmodelElement submodelElement) {
         try {
-            var resourceAASOptional = this.aasRepositoryClient.getAas(ResourceAas.createAasIdFromResourceId(resourceId));
+            var resourceAASOptional = this.aasRepositoryClient.findShell(ResourceAas.createAasIdFromResourceId(resourceId));
 
             if (resourceAASOptional.isPresent()) {
                 for (var submodelRef : resourceAASOptional.get().getSubmodels()) {
                     if (submodelRef.getKeys().get(0).getType().equals(KeyTypes.SUBMODEL)) {
                         var submodelId = submodelRef.getKeys().get(0).getValue();
 
-                        var submodelDescriptorOptional = this.submodelRegistryClient.getSubmodelDescriptor(submodelId);
+                        var submodelDescriptorOptional = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
                         if (submodelDescriptorOptional.isPresent()) {
                             if (submodelDescriptorOptional.get().getIdShort().equals(submodelIdShort)) {
-                                var submodelRepositoryClient = SubmodelRepositoryClientFactory.FromSubmodelDescriptor(submodelDescriptorOptional.get());
+                                var submodelServiceClient = SubmodelEndpoints.forDescriptor(
+                                        submodelDescriptorOptional.get(), (AuthRequestInterceptor) null);
 
-                                submodelRepositoryClient.createOrUpdateSubmodelElement(
-                                        submodelDescriptorOptional.get().getId(),
-                                        submodelElementIdShortPath,
-                                        submodelElement);
+                                try {
+                                    submodelServiceClient.putSubmodelElement(submodelElementIdShortPath, submodelElement);
+                                } catch (SubmodelElementNotFoundException e) {
+                                    var lastDot = submodelElementIdShortPath.lastIndexOf('.');
+                                    if (lastDot < 0) {
+                                        submodelServiceClient.postSubmodelElement(submodelElement);
+                                    } else {
+                                        submodelServiceClient.postSubmodelElement(
+                                                submodelElementIdShortPath.substring(0, lastDot), submodelElement);
+                                    }
+                                }
                             }
                         }
                     }

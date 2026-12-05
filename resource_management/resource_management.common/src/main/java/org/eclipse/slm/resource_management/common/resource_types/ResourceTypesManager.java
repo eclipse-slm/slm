@@ -1,17 +1,20 @@
 package org.eclipse.slm.resource_management.common.resource_types;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShell;
 import org.eclipse.digitaltwin.aas4j.v3.model.MultiLanguageProperty;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
-import org.eclipse.slm.aas.clients.*;
+import feign.RetryableException;
+import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
+import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
-import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
+import org.eclipse.slm.aas.clients.shellservice.AasEndpoints;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
-import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
-import org.eclipse.slm.aas.clients.utils.SubmodelUtils;
-import org.eclipse.slm.aas.model.shellregistry.requests.GetAllShellDescriptorsFilter;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
+import org.eclipse.slm.aas.model.IDTASubmodelTemplates;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.resource_management.common.resources.ResourceType;
 import org.slf4j.Logger;
@@ -33,8 +36,8 @@ public class ResourceTypesManager {
     public ResourceTypesManager(AasRegistryClientFactory aasRegistryClientFactory,
                                 SubmodelRegistryClientFactory submodelRegistryClientFactory
     ) {
-        this.aasRegistryClient = aasRegistryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
+        this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
     }
 
     public Collection<ResourceType> getResourceTypes() {
@@ -42,17 +45,24 @@ public class ResourceTypesManager {
                 IDTASubmodelTemplates.NAMEPLATE_V2_SUBMODEL_SEMANTIC_ID,
                 IDTASubmodelTemplates.NAMEPLATE_V3_SUBMODEL_SEMANTIC_ID
         );
-        //TODO: Implement paging when large number of shells exist
-        var getShellDescriptorsResult = aasRegistryClient.getAllShellDescriptors(GetAllShellDescriptorsFilter.builder().build());
+        var shellDescriptors = aasRegistryClient.streamAllShellDescriptors().toList();
         var submodelIdToShellId = new HashMap<String, String>();
         var shellIdToSubmodelIds = new HashMap<String, List<String>>();
-        for (var shellDescriptor : getShellDescriptorsResult.getResult()) {
+        for (var shellDescriptor : shellDescriptors) {
             if (!shellDescriptor.getId().startsWith("Resource_")) {
                 continue;
             }
 
-            var aasRepositoryClient = AasRepositoryClientFactory.FromShellDescriptor(shellDescriptor);
-            var shell = aasRepositoryClient.getAas(shellDescriptor.getId());
+            Optional<AssetAdministrationShell> shell;
+            try {
+                shell = Optional.ofNullable(AasEndpoints.forDescriptor(shellDescriptor, (AuthRequestInterceptor) null)
+                        .getAssetAdministrationShell());
+            } catch (AasClientException | RetryableException e) {
+                // A shell that cannot be read is skipped (the old client returned an empty result on errors)
+                LOG.error("Error fetching shell with id '" + shellDescriptor.getId() + "': " + e.getMessage());
+                LOG.debug("Stacktrace: ", e);
+                continue;
+            }
             if (shell.isPresent()) {
                 for (var submodelRef : shell.get().getSubmodels()) {
                     submodelIdToShellId.put(submodelRef.getKeys().get(0).getValue(), shell.get().getId());
@@ -65,13 +75,15 @@ public class ResourceTypesManager {
             }
         }
 
-        var nameplateSubmodelDescriptors = submodelRegistryClient.findSubmodelDescriptorsWithSemanticIds(nameplateSemanticIds);
+        var nameplateSubmodelDescriptors = submodelRegistryClient.streamAllSubmodelDescriptors()
+                .filter(descriptor -> descriptor.getSemanticId() != null
+                        && descriptor.getSemanticId().getKeys().stream().anyMatch(key -> nameplateSemanticIds.contains(key.getValue())))
+                .toList();
 
         var nameplateSubmodels = new ArrayList<Submodel>();
         for (var nameplateSubmodelDescriptor : nameplateSubmodelDescriptors) {
-            var submodelRepositoryClient = SubmodelRepositoryClientFactory.FromSubmodelDescriptor(nameplateSubmodelDescriptor);
             try {
-                var nameplateSubmodel = submodelRepositoryClient.getSubmodelOrThrow(nameplateSubmodelDescriptor.getId());
+                var nameplateSubmodel = SubmodelEndpoints.forDescriptor(nameplateSubmodelDescriptor, (AuthRequestInterceptor) null).getSubmodel();
                 if (nameplateSubmodel != null) {
                     nameplateSubmodels.add(nameplateSubmodel);
                 }
@@ -85,8 +97,8 @@ public class ResourceTypesManager {
         var resourceTypes = new HashMap<String, ResourceType>();
         for (var nameplateSubmodel : nameplateSubmodels) {
             try {
-                var manufacturerName = SubmodelUtils.findSubmodelElement(nameplateSubmodel.getSubmodelElements(), "ManufacturerName");
-                var manufacturerProductType = SubmodelUtils.findSubmodelElement(nameplateSubmodel.getSubmodelElements(), "ManufacturerProductType");
+                var manufacturerName = AasClientSupport.findSubmodelElement(nameplateSubmodel.getSubmodelElements(), "ManufacturerName");
+                var manufacturerProductType = AasClientSupport.findSubmodelElement(nameplateSubmodel.getSubmodelElements(), "ManufacturerProductType");
 
                 if (manufacturerName.isPresent() && manufacturerProductType.isPresent()) {
                     var manufacturerNameProp = (MultiLanguageProperty) manufacturerName.get();
@@ -118,7 +130,7 @@ public class ResourceTypesManager {
                             var submodelIds = shellIdToSubmodelIds.get(shellId);
                             var softwareNameplateIds = new ArrayList<String>();
                             for (var submodelId : submodelIds) {
-                                var optionalSubmodelDescriptor = this.submodelRegistryClient.getSubmodelDescriptor(submodelId);
+                                var optionalSubmodelDescriptor = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
                                 if (optionalSubmodelDescriptor.isPresent()) {
                                     var semanticId = optionalSubmodelDescriptor.get().getSemanticId();
                                     if (semanticId != null) {

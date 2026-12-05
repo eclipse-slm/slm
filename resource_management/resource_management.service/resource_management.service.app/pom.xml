@@ -31,7 +31,7 @@
             <groupId>tools.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
         </dependency>
-        <!-- Jackson 2 (still required by BaSyx) !-->
+        <!-- Jackson 2 (still required by AAS4J) !-->
         <dependency>
             <groupId>com.fasterxml.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
@@ -91,12 +91,6 @@
             <version>${vault.client.version}</version>
             <scope>compile</scope>
         </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.clients</artifactId>
-            <version>${aas.sdk.version}</version>
-            <scope>compile</scope>
-        </dependency>
         <!-- ansible_service !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
@@ -120,12 +114,6 @@
             <groupId>org.eclipse.slm</groupId>
             <artifactId>notification_service.messaging</artifactId>
             <version>${project.version}</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.repositories</artifactId>
-            <version>${aas.sdk.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>

@@ -5,6 +5,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.notification_service.communication.websocket.NotificationWsService;
 import org.eclipse.slm.notification_service.service.app.messaging.resources.ResourceUserResolver;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
@@ -163,7 +164,7 @@ public class AasEventMessageHandler {
 
     private Optional<SubmodelDescriptor> getSubmodelDescriptor(String submodelId) {
         try {
-            var descriptorOptional = this.submodelRegistryClientFactory.getClient().getSubmodelDescriptor(submodelId);
+            var descriptorOptional = AasClientSupport.submodelRegistryClient(this.submodelRegistryClientFactory).findSubmodelDescriptor(submodelId);
             if (descriptorOptional.isEmpty()) {
                 LOG.debug("No descriptor of submodel '{}' in submodel registry", submodelId);
             }

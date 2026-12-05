@@ -8,7 +8,7 @@ import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfigur
 
 @SpringBootApplication( scanBasePackages = {
         "org.eclipse.slm.information_service",
-        "org.eclipse.slm.aas",
+        "org.eclipse.slm.aas.clients",
         "org.eclipse.slm.common.messaging"
     },
         exclude = {

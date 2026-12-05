@@ -6,9 +6,9 @@ import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor;
-import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
-import org.eclipse.slm.aas.model.shellregistry.requests.GetAllShellDescriptorsFilter;
-import org.eclipse.slm.aas.model.shellrepository.exceptions.ShellNotFoundException;
+import org.eclipse.slm.aas.core.id.IdEncoder;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
+import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
@@ -43,9 +43,9 @@ public class SubmodelTemplatesRestController {
                                            SubmodelRegistryClientFactory submodelRegistryClientFactory,
                                            SubmodelTemplatesProperties submodelTemplatesProperties) {
         this.submodelTemplatesProperties = submodelTemplatesProperties;
-        this.aasRegistryClient = aasRegistryClientFactory.getClient();
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
+        this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
     }
 
     @RequestMapping(value = "/submodels/templates", method = RequestMethod.GET)
@@ -62,17 +62,16 @@ public class SubmodelTemplatesRestController {
     @Operation(summary = "Get instances of submodel templates using semantic id")
     public ResponseEntity getSubmodelTemplateInstancesBySemanticId(
             @Parameter(in = ParameterIn.PATH, description = "The semantic id to search for submodel instances (UTF8-BASE64-URL-encoded)", required = true, schema = @Schema(implementation = String.class))
-            @PathVariable(name = "smTemplateSemanticId") Base64UrlEncodedIdentifier smTemplateSemanticIdBase64Encoded,
+            @PathVariable(name = "smTemplateSemanticId") String smTemplateSemanticIdBase64Encoded,
             @RequestParam(name = "filterByAasId", required = false) String filterByAasId
     ) {
-        var semanticId = smTemplateSemanticIdBase64Encoded.getIdentifier();
+        var semanticId = IdEncoder.decode(smTemplateSemanticIdBase64Encoded);
         List<Map<String, String>> submodelTemplateInstances = new ArrayList<>();
 
-        //TODO: Implement paging when large number of shells exist
-        var getShellDescriptorsResult = this.aasRegistryClient.getAllShellDescriptors(GetAllShellDescriptorsFilter.builder().build());
+        var shellDescriptors = this.aasRegistryClient.streamAllShellDescriptors().toList();
         var submodelIdToAasDescriptor = new HashMap<String, AssetAdministrationShellDescriptor>();
-        for (var aasDescriptor : getShellDescriptorsResult.getResult()) {
-            var aasOptional = aasRepositoryClient.getAas(aasDescriptor.getId());
+        for (var aasDescriptor : shellDescriptors) {
+            var aasOptional = aasRepositoryClient.findShell(aasDescriptor.getId());
             if (aasOptional.isEmpty()) {
                 LOG.error("AAS with ID {} not found", aasDescriptor.getId());
                 throw new ShellNotFoundException(aasDescriptor.getId());
@@ -85,7 +84,7 @@ public class SubmodelTemplatesRestController {
             }
         }
 
-        var allSubmodelDescriptors = this.submodelRegistryClient.getAllSubmodelDescriptors();
+        var allSubmodelDescriptors = this.submodelRegistryClient.streamAllSubmodelDescriptors().toList();
         for(var submodelDescriptor : allSubmodelDescriptors) {
             if (submodelDescriptor.getSemanticId() != null) {
                 for (var semanticIdKey : submodelDescriptor.getSemanticId().getKeys()) {

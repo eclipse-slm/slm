@@ -46,7 +46,7 @@ public class SubmodelShellIndex {
         for (var resourceId : resourceIds) {
             var aasId = ResourceAas.createAasIdFromResourceId(resourceId);
             try {
-                var shellOptional = aasRepositoryClient.getAas(aasId);
+                var shellOptional = aasRepositoryClient.findShell(aasId);
                 if (shellOptional.isPresent() && shellOptional.get().getSubmodels() != null) {
                     for (var submodelReference : shellOptional.get().getSubmodels()) {
                         this.put(submodelReference.getKeys().get(0).getValue(), aasId);
