@@ -198,10 +198,10 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- AAS SDK client BOM: must come before spring-cloud-dependencies, otherwise Feign 13.17 wins over 13.19 !-->
+            <!-- AAS SDK BOM: must come before spring-cloud-dependencies, otherwise Feign 13.17 wins over 13.19 !-->
             <dependency>
                 <groupId>org.eclipse.slm</groupId>
-                <artifactId>aas.clients.bom</artifactId>
+                <artifactId>aas.bom</artifactId>
                 <version>${aas.sdk.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
@@ -219,23 +219,6 @@
                 <version>${rest-assured.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
-            </dependency>
-            <!-- AAS SDK !-->
-            <dependency>
-                <groupId>org.eclipse.slm</groupId>
-                <artifactId>aas.model</artifactId>
-                <version>${aas.sdk.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.eclipse.slm</groupId>
-                <artifactId>aas.repositories</artifactId>
-                <version>${aas.sdk.version}</version>
-                <exclusions>
-                    <exclusion>
-                        <groupId>org.springframework.boot</groupId>
-                        <artifactId>spring-boot-health</artifactId>
-                    </exclusion>
-                </exclusions>
             </dependency>
             <!-- Kotlin !-->
             <dependency>

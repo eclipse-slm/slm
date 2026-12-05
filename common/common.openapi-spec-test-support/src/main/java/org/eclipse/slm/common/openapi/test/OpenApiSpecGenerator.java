@@ -190,7 +190,8 @@ public final class OpenApiSpecGenerator {
     private static <T> void registerMock(org.springframework.beans.factory.support.BeanDefinitionRegistry registry, Class<T> type) {
         String name = "openapiMock." + type.getName();
         if (!registry.containsBeanDefinition(name)) {
-            registry.registerBeanDefinition(name, BeanDefinitionBuilder.genericBeanDefinition(type, () -> mock(type)).getBeanDefinition());
+            registry.registerBeanDefinition(name, BeanDefinitionBuilder.genericBeanDefinition(type, () -> mock(type, type.getName().startsWith("org.eclipse.slm.aas.clients.")
+                    ? org.mockito.Mockito.RETURNS_DEEP_STUBS : org.mockito.Mockito.RETURNS_DEFAULTS)).getBeanDefinition());
         }
     }
 
