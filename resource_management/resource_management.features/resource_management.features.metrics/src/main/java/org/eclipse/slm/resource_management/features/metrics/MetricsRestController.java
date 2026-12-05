@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import feign.RetryableException;
 import org.eclipse.slm.aas.clients.core.auth.JwtAuthenticationTokenAuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
@@ -67,6 +68,9 @@ public class MetricsRestController implements MetricsRestApi {
             // Transport error (e.g. connection refused)
             LOG.warn("Monitoring for resource with id '" + resourceId + "' not available (submodel not accessible)");
             return ResponseEntity.ok(monitoringValues);
+        } catch (NotFoundException e) {
+            // The monitoring service has no submodel for resources without Prometheus metrics
+            LOG.info("Monitoring for resource with id '" + resourceId + "' not available (no metrics)");
         } catch (AasClientException e) {
             LOG.error(e.getMessage());
         }
