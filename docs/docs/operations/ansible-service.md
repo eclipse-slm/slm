@@ -48,8 +48,9 @@ The REST API is available under `https://<host>{{ $slm.basePaths.ansibleService 
 Jobs install nothing at start. A capability or profiler runs in its own image
 `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` (the `image` of its actions, built in its repository with the same tag as
 the playbook `ref`). Actions without `image` run in the default image
-`ghcr.io/eclipse-slm/ansible-ee-base:1.0.0` (`ansible-service.jobs.default-image`). The base image has its own version
-(`ansible_service/ee/base/VERSION`), independent of the SLM version.
+`ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0` (`ansible-service.jobs.default-image`). The base image has its own version
+(`ee/base/VERSION` in [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service), where the service and the base image are built), independent of
+the SLM version.
 
 The images are pulled by the Docker host on the first job that needs them. Only images that match
 `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`) may be used.
@@ -62,6 +63,32 @@ Provide the execution environment images in a registry that the Docker host can 
 
 Admins can check which images are present, which are in use and pull an image in advance on the page
 **Admin → Ansible Service → Execution environments**.
+
+### Private registries
+
+Images below `ansible-service.jobs.allowed-image-prefixes` are pulled anonymously. For an image of a private registry
+(for example the execution environment of a closed-source capability) an admin registers the credentials at runtime. A
+capability with an image of a new registry therefore needs neither a configuration change nor a restart of the service:
+
+```http
+PUT /ansible-service/admin/registries
+{"prefix": "ghcr.io/my-org/", "username": "ci-user", "password": "<token with read access to the packages>"}
+```
+
+- The `prefix` is a namespace ending with `/` or a repository, with the host and at least one path segment (a bare
+  host is rejected). Docker Hub images need the full name, e.g. `docker.io/my-org/`.
+- A registered prefix **also allows** its images (for jobs and for `POST /admin/images/pull`); removing the registry
+  withdraws that again. Registering is an admin decision with the same weight as extending `allowed-image-prefixes`.
+- The longest matching prefix supplies the credentials of a pull. Images without a matching prefix are pulled anonymously.
+- `GET /admin/registries` lists the prefixes and user names, never the passwords. `DELETE /admin/registries?prefix=...`
+  removes an entry. The passwords are stored in the Vault engine `registries` (`ansible-service.registries.engine`).
+- The three endpoints accept the token of an admin (`slm-admin`) and also the API key of the service (`X-API-KEY`,
+  `security.api-key-auth`), so that an installer can register registries without a user. The API key
+  opens only these endpoints; the other admin endpoints still need an admin token.
+- An image that is already present on the Docker host is not pulled again, so changing a registry does not affect
+  installations that already run.
+
+The SLM-E installer registers `ghcr.io/slm-e/` this way before it creates the capabilities.
 
 ## Callers and tokens
 
@@ -118,14 +145,14 @@ also be passed as environment variables via `ANSIBLE_SERVICE.ADDITIONAL_ENVIRONM
 | `ansible-service.jobs.max-queued` | `100` | Jobs waiting for a free slot |
 | `ansible-service.jobs.default-timeout-minutes` / `max-timeout-minutes` | `20` / `240` | Job timeout |
 | `ansible-service.jobs.default-cpus` / `default-memory-mb` | `1.0` / `1024` | Resource limits of a job container (maximum `max-cpus` `4.0` / `max-memory-mb` `8192`) |
-| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0` | Image for actions without `image` |
+| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0` | Image for actions without `image` |
 | `ansible-service.jobs.allowed-image-prefixes` | `ghcr.io/eclipse-slm/` | Allowed job images |
 | `ansible-service.jobs.log-retention.*` | see [above](#job-log-retention) | Job log retention |
 | `ansible-service.docker.host` / `job-network` | `tcp://docker-socket-proxy:2375` / `slm-jobs` | Docker access |
 | `ansible-service.platform.*` | from `SLM_HOSTNAME` and `ANSIBLE_SERVICE_PLATFORM_*` | Public platform information handed to playbooks as `slm.platform` |
 
 The complete reference is the
-[README of the ansible_service module](https://github.com/eclipse-slm/slm/blob/develop/ansible_service/README.md).
+[README of slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service/blob/main/README.md).
 
 ## Notes for a fresh installation
 
