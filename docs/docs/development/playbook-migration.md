@@ -145,23 +145,23 @@ The service runs `ansible-runner run /runner -p <playbook>` and **installs nothi
 ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>
 ```
 
-It is built on a fixed version of `ghcr.io/eclipse-slm/ansible-ee-base`, e.g. `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0` (Python 3.12, ansible-core 2.17, ansible-runner, ssh, git, user `1000:0`) and contains exactly the collections, roles and Python packages of the playbooks. The roles directory of the playbook repository still takes precedence over the baked-in roles. The previous AWX image `awx-execution-environment` is not used anymore; it contained the role `inventory_helper` that is not needed anymore.
+It is built on a fixed version of `ghcr.io/eclipse-slm/slm-ansible-service/ee-base`, e.g. `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0` (Python 3.12, ansible-core 2.17, ansible-runner, ssh, git, user `1000:0`) and contains exactly the collections, roles and Python packages of the playbooks. The roles directory of the playbook repository still takes precedence over the baked-in roles. The previous AWX image `awx-execution-environment` is not used anymore; it contained the role `inventory_helper` that is not needed anymore.
 
-Actions without `image` run in the default image (`ansible-service.jobs.default-image`, `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`), the bare base image without collections or roles; that is enough for playbooks that only use `ansible.builtin`.
+Actions without `image` run in the default image (`ansible-service.jobs.default-image`, `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`), the bare base image without collections or roles; that is enough for playbooks that only use `ansible.builtin`.
 
 ### Add a capability image
 1. Create `execution-environment/` in the capability repository with
-   * `Dockerfile` - pins the base version (`ARG BASE_IMAGE=ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`, `FROM ${BASE_IMAGE}`) and installs the files below. The base image has its own version, independent of the SLM version; a published base version never changes, so the image of a capability tag is reproducible. Move to a newer base version deliberately (new capability tag),
+   * `Dockerfile` - pins the base version (`ARG BASE_IMAGE=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`, `FROM ${BASE_IMAGE}`) and installs the files below. The base image has its own version, independent of the SLM version; a published base version never changes, so the image of a capability tag is reproducible. Move to a newer base version deliberately (new capability tag),
    * `requirements.yml` - collections (ansible-galaxy format),
    * `roles.yml` - roles,
    * `requirements.txt` - Python packages.
 
    Take only what the playbooks need (`collections/requirements.yml`, `roles/requirements.yml` of the repository).
-2. Add a workflow that calls the reusable workflow of the SLM repository:
+2. Add a workflow that calls the reusable workflow of [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service):
    ```yaml
    jobs:
      execution-environment:
-       uses: eclipse-slm/slm/.github/workflows/build-execution-environment.yml@develop
+       uses: eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
        with:
          image: ansible-ee-<name>
        permissions:
@@ -171,9 +171,9 @@ Actions without `image` run in the default image (`ansible-service.jobs.default-
    A tag `X.Y.Z` pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z`, a branch push `:<branch>`, pull requests only build. A capability may use its own workflow instead.
 3. Reference it in `capability.json` as `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:${capability.version}"`; the import replaces the placeholder with the tag of the capability.
 
-Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`). More details: `ansible_service/ee/README.md`.
+Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`). An image of a private registry also has to match a registered registry, see [Private registries](/docs/operations/ansible-service#private-registries). More details: [`ee/README.md`](https://github.com/eclipse-slm/slm-ansible-service/blob/main/ee/README.md).
 
-The workflow also builds the test variant `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>-molecule` (the image plus molecule). Test the playbooks with molecule in it, so tests run with exactly the collections, roles and Python packages of the runtime image: fast container tests on every pull request with the reusable workflow `.github/workflows/molecule-container-test.yml` (scenario template in `ansible_service/ee/molecule/scenario/`), VM tests (older distributions, clusters) with Jenkins. Details: `ansible_service/ee/README.md`, section *Molecule tests*.
+The workflow also builds the test variant `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>-molecule` (the image plus molecule). Test the playbooks with molecule in it, so tests run with exactly the collections, roles and Python packages of the runtime image: fast container tests on every pull request with the reusable workflow `molecule-container-test.yml` of [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) (scenario template in `ee/molecule/scenario/` there), VM tests (older distributions, clusters) with Jenkins. Details: `ansible_service/ee/README.md`, section *Molecule tests*.
 
 ## Checklist for migrating a playbook
 1. Remove the inventory helper pre-play (`hosts: localhost` with `inventory_helper`) and the role from `roles/requirements.yml`.

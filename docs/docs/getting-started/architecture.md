@@ -54,7 +54,7 @@ How it works:
 
 ![Architecture of the Ansible Service](/img/figures/development/ansible-service-architecture.png)
 
-The diagram source is available as [draw.io file](https://github.com/eclipse-slm/slm/blob/main/ansible_service/docs/diagrams/architecture.drawio) and [SVG](/img/figures/development/ansible-service-architecture.svg). The module documentation with the job lifecycle, the sequence of a job, the security model, the workspace layout and the configuration reference is the [README of the ansible_service](https://github.com/eclipse-slm/slm/blob/main/ansible_service/README.md).
+The diagram source is available as [draw.io file](https://github.com/eclipse-slm/slm-ansible-service/blob/main/docs/diagrams/architecture.drawio) and [SVG](/img/figures/development/ansible-service-architecture.svg). The module documentation with the job lifecycle, the sequence of a job, the security model, the workspace layout and the configuration reference is the [README of slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service/blob/main/README.md), the repository in which the Ansible Service is developed.
 
 ## Communication
 

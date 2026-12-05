@@ -8,8 +8,8 @@ repository. In short:
 2. **Check the execution environment images.** The `image` of every action in the init files (`capabilities.json`,
    `profiler.json`) uses the same tag as its `ref`, so the image `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` must
    exist for every referenced repository (built by the repository for each tag). The base image
-   `ghcr.io/eclipse-slm/ansible-ee-base` has its own version (`ansible_service/ee/base/VERSION`) and needs no bump for an
-   SLM release.
+   `ghcr.io/eclipse-slm/slm-ansible-service/ee-base` is built in [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) and has its own version (`ee/base/VERSION` there); it needs no
+   bump for an SLM release.
 3. **Create a release branch** `release/<version>` from `develop` and change the version from `-SNAPSHOT` to the release
    version.
 4. **Merge into `main` and tag** the release. CI builds and publishes the Maven artifacts (Maven Central), the container

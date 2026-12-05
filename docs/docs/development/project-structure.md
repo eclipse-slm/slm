@@ -49,7 +49,7 @@ Not every service uses every module type. Resource Management, for example, orga
 | `common.access` | DB-based access control policies (owner groups of devices, clusters, service instances) |
 | `common.parent` | Parent POMs for libraries and services, shared Spring configuration (security, API key filter, …) |
 | `common.model` | Shared domain model, e.g. deployment types |
-| `common.consul`, `common.vault`, `common.keycloak`, `common.minio` | Clients for the infrastructure components (`common.minio` for the S3 object storage SILO), incl. Testcontainers support for tests |
+| `common.keycloak`, `common.minio` | Clients for the infrastructure components (`common.minio` for the S3 object storage SILO), incl. Testcontainers support for tests |
 | `common.credentials` | Credential model used by all services |
 | `common.messaging` | RabbitMQ events and exchanges |
 | `common.database` | Database support |
@@ -57,6 +57,26 @@ Not every service uses every module type. Resource Management, for example, orga
 | `common.restclient`, `common.restserver` | REST client and server support |
 | `common.utils` | Utilities |
 | `common.openapi-spec-test-support` | Support for generating OpenAPI specifications in tests |
+
+## Related repositories
+
+Not everything lives in this repository. The libraries and services below are built and versioned in their own
+repositories of the [eclipse-slm](https://github.com/eclipse-slm) organization; the core consumes them as Maven
+artifacts (snapshots from the Central snapshot repository) and as container images.
+
+| Repository | Content | Versioning |
+|---|---|---|
+| [vault-client](https://github.com/eclipse-slm/vault-client) | Vault client (`org.eclipse.slm:vault.client`, `vault.model`, `vault.testing`) | own, from 1.0.0 |
+| [consul-client](https://github.com/eclipse-slm/consul-client) | Consul client (`org.eclipse.slm:consul.client`, `consul.model`, `consul.testing`) | own, from 1.0.0 |
+| [aas-sdk](https://github.com/eclipse-slm/aas-sdk) | AAS clients (`org.eclipse.slm:aas.*`) | own |
+| [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) | Ansible Service, its REST API and client, base execution environment image | own |
+| [slm-stack](https://github.com/eclipse-slm/slm-stack) | Images of the infrastructure components (Keycloak, Consul, Vault, Traefik, Prometheus, AAS broker, AAS GUI) | per image, follows upstream |
+| [slm-installer](https://github.com/eclipse-slm/slm-installer) | Installer (API, UI), config exporter, system tests, staging deployment | defines an SLM release |
+| [ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm) | Ansible collection the installer uses to deploy the stack | own |
+
+Libraries never depend on the core. A change that spans repositories goes provider first (release or snapshot), then
+consumer. The capability and profiler repositories (`slm-dc-*`, `slm-cc-*`, `slm-pr-*`) are described in
+[Capabilities](/docs/usage/resource-management/capabilities).
 
 ## Container images
 

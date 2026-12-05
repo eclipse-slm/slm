@@ -173,7 +173,7 @@ supports contract 1.0; capabilities of SLM ≤ 1.4 (AWX) have no contract and mu
 ### Execution environment
 
 Jobs install nothing at start. Actions without `image` run in the default image (the bare base image
-`ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`). If a playbook needs collections, roles or Python packages, the capability
+`ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`). If a playbook needs collections, roles or Python packages, the capability
 repository builds its own image as described in
 [Playbook authors](/docs/development/playbook-migration#add-a-capability-image) and the actions reference it as `image`
 (tag = capability tag).
