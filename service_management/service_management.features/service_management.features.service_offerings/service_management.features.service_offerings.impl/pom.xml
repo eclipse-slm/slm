@@ -69,8 +69,11 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>aas.repositories</artifactId>
-            <version>${aas.sdk.version}</version>
+            <artifactId>aas.server.spring</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.model</artifactId>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
