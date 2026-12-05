@@ -1,8 +1,9 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.aas;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
-import org.eclipse.digitaltwin.basyx.http.Base64UrlEncodedIdentifier;
-import org.eclipse.slm.aas.clients.base.FeignResponseException;
+import feign.RetryableException;
+import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
@@ -15,16 +16,18 @@ import org.eclipse.slm.service_management.features.service_offerings.impl.requir
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionJpaRepository;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionAas;
-import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionsSubmodelRepositoryHTTPApiController;
+import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import jakarta.annotation.PostConstruct;
+import java.net.URI;
+import java.util.Map;
 import java.util.UUID;
 
 @Component
@@ -42,6 +45,8 @@ public class AasHandler implements ApplicationListener<ServiceOfferingVersionEve
 
     private final ServiceOfferingVersionJpaRepository serviceOfferingVersionRepository;
 
+    private final AasEndpoint serviceOfferingVersionsEndpoint;
+
     private final String externalUrl;
 
     public AasHandler(AasRegistryClientFactory aasRegistryClientFactory,
@@ -49,12 +54,14 @@ public class AasHandler implements ApplicationListener<ServiceOfferingVersionEve
                       SubmodelRegistryClientFactory submodelRegistryClientFactory,
                       SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
                       ServiceOfferingVersionJpaRepository serviceOfferingVersionRepository,
+                      @Qualifier("serviceOfferingVersionsEndpoint") AasEndpoint serviceOfferingVersionsEndpoint,
                       @Value("${deployment.url}") String externalUrl) {
-        this.aasRegistryClient = aasRegistryClientFactory.getClient();
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
-        this.submodelRepositoryClient = submodelRepositoryClientFactory.getClient();
+        this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
+        this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
         this.serviceOfferingVersionRepository = serviceOfferingVersionRepository;
+        this.serviceOfferingVersionsEndpoint = serviceOfferingVersionsEndpoint;
         this.externalUrl = externalUrl;
     }
 
@@ -72,43 +79,37 @@ public class AasHandler implements ApplicationListener<ServiceOfferingVersionEve
         }
     }
 
-    private String getServiceOfferingVersionsSubmodelRepositoryUrl(Base64UrlEncodedIdentifier aasId) {
-        var basePath = ServiceOfferingVersionsSubmodelRepositoryHTTPApiController.class.getAnnotation(RequestMapping.class).value()[0];
-        basePath = basePath.replace("{aasId}", aasId.getEncodedIdentifier());
-        var url = this.externalUrl + basePath;
-
-        return url;
+    private String getSubmodelUrl(ServiceOfferingVersion serviceOfferingVersion, String submodelId) {
+        return this.serviceOfferingVersionsEndpoint.submodelUrl(
+                URI.create(this.externalUrl),
+                Map.of("serviceOfferingId", serviceOfferingVersion.getServiceOffering().getId().toString()),
+                submodelId);
     }
 
     private void createServiceOfferingAasAndSubmodels(ServiceOfferingVersion serviceOfferingVersion) {
         try {
             var serviceOfferingVersionAas = new ServiceOfferingVersionAas(serviceOfferingVersion);
-            var serviceOfferingVersionAasSIdEncoded = new Base64UrlEncodedIdentifier(serviceOfferingVersionAas.getId());
-            this.aasRepositoryClient.createOrUpdateAas(serviceOfferingVersionAas);
+            this.aasRepositoryClient.upsertShell(serviceOfferingVersionAas);
 
             var softwareNameplateSubmodelId = SoftwareNameplateSubmodel.getSubmodelIdForServiceOfferingVersionId(serviceOfferingVersion.getId());
-            var softwareNameplateSubmodelIdEncoded = new Base64UrlEncodedIdentifier(softwareNameplateSubmodelId);
-            var softwareNameplateSubmodelUrl = this.getServiceOfferingVersionsSubmodelRepositoryUrl(serviceOfferingVersionAasSIdEncoded)
-                    + "/submodels/" + softwareNameplateSubmodelIdEncoded.getEncodedIdentifier();
-            this.aasRepositoryClient.addSubmodelReferenceToAas(serviceOfferingVersionAas.getId(), softwareNameplateSubmodelId);
-            this.submodelRegistryClient.registerSubmodel(
+            var softwareNameplateSubmodelUrl = this.getSubmodelUrl(serviceOfferingVersion, softwareNameplateSubmodelId);
+            AasClientSupport.addSubmodelReference(this.aasRepositoryClient, serviceOfferingVersionAas.getId(), softwareNameplateSubmodelId);
+            AasClientSupport.registerSubmodel(this.submodelRegistryClient,
                     softwareNameplateSubmodelUrl,
                     softwareNameplateSubmodelId,
                     SoftwareNameplateSubmodel.getSubmodelIdShortForServiceOfferingVersion(serviceOfferingVersion),
                     SoftwareNameplateSubmodel.SEMANTIC_ID_VALUE);
 
             var requirementsSubmodelId = RequirementsSubmodel.getSubmodelIdForServiceOfferingVersionId(serviceOfferingVersion.getId());
-            var requirementsSubmodelIdEncoded = new Base64UrlEncodedIdentifier(requirementsSubmodelId);
-            var requirementsSubmodelUrl = this.getServiceOfferingVersionsSubmodelRepositoryUrl(serviceOfferingVersionAasSIdEncoded)
-                    + "/submodels/" + requirementsSubmodelIdEncoded.getEncodedIdentifier();
-            this.aasRepositoryClient.addSubmodelReferenceToAas(serviceOfferingVersionAas.getId(), requirementsSubmodelId);
-            this.submodelRegistryClient.registerSubmodel(
+            var requirementsSubmodelUrl = this.getSubmodelUrl(serviceOfferingVersion, requirementsSubmodelId);
+            AasClientSupport.addSubmodelReference(this.aasRepositoryClient, serviceOfferingVersionAas.getId(), requirementsSubmodelId);
+            AasClientSupport.registerSubmodel(this.submodelRegistryClient,
                     requirementsSubmodelUrl,
                     requirementsSubmodelId,
                     RequirementsSubmodel.getSubmodelIdShortForServiceOfferingVersion(serviceOfferingVersion),
                     RequirementsSubmodel.SEMANTIC_ID_VALUE);
         }
-        catch (FeignResponseException e) {
+        catch (AasClientException | RetryableException e) {
             LOG.error("Unable to create AAS and submodels for ServiceOfferingVersion [id='" + serviceOfferingVersion.getId() + "']: " + e.getMessage());
         }
     }
@@ -116,27 +117,34 @@ public class AasHandler implements ApplicationListener<ServiceOfferingVersionEve
     private void deleteServiceOfferingVersionAasAndSubmodels(UUID serviceOfferingVersion) {
         try {
             var serviceOfferingVersionAasId = ServiceOfferingVersionAas.createAasIdFromServiceOfferingVersionId(serviceOfferingVersion);
-            var serviceOfferingVersionAasOptional = this.aasRepositoryClient.getAas(serviceOfferingVersionAasId);
-            var serviceOfferingVersionAas = serviceOfferingVersionAasOptional.get();
+            var serviceOfferingVersionAas = this.aasRepositoryClient.getShell(serviceOfferingVersionAasId);
 
             for (var submodelRef : serviceOfferingVersionAas.getSubmodels()) {
                 if (submodelRef.getKeys().get(0).getType().equals(KeyTypes.SUBMODEL)) {
                     var submodelId = submodelRef.getKeys().get(0).getValue();
 
-                    var submodelDescriptorOptional = this.submodelRegistryClient.getSubmodelDescriptor(submodelId);
+                    var submodelDescriptorOptional = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
                     if (submodelDescriptorOptional.isPresent()) {
                         var endpoint = submodelDescriptorOptional.get().getEndpoints().get(0).getProtocolInformation().getHref();
 
-                        if (endpoint.startsWith(this.submodelRepositoryClient.getSubmodelRepositoryUrl())) {
-                            this.submodelRepositoryClient.deleteSubmodel(submodelId);
+                        if (endpoint.startsWith(this.submodelRepositoryClient.baseUrl())) {
+                            try {
+                                this.submodelRepositoryClient.deleteSubmodel(submodelId);
+                            } catch (NotFoundException alreadyDeleted) {
+                                LOG.debug("Submodel [id='{}'] already deleted", submodelId);
+                            }
                         }
                     }
-                    this.submodelRegistryClient.unregisterSubmodel(submodelId);
+                    try {
+                        this.submodelRegistryClient.deleteSubmodelDescriptor(submodelId);
+                    } catch (NotFoundException alreadyUnregistered) {
+                        LOG.debug("Submodel descriptor [id='{}'] already deleted", submodelId);
+                    }
                 }
             }
-            this.aasRepositoryClient.deleteAAS(serviceOfferingVersionAasId);
+            this.aasRepositoryClient.deleteShell(serviceOfferingVersionAasId);
 
-        } catch (FeignResponseException e) {
+        } catch (AasClientException | RetryableException e) {
             throw new RuntimeException(e);
         }
     }

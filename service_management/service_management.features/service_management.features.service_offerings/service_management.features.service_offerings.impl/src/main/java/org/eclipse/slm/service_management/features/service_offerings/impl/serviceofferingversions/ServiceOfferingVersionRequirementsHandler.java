@@ -7,8 +7,11 @@ import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
-import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
-import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceClient;
+import feign.RetryableException;
+import org.eclipse.slm.aas.clients.core.auth.JwtAuthenticationTokenAuthRequestInterceptor;
+import org.eclipse.slm.aas.clients.core.error.AasClientException;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
+import org.eclipse.slm.service_management.features.service_offerings.impl.aas.AasClientSupport;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.RequirementLogicType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.RequirementProperty;
@@ -33,15 +36,14 @@ public class ServiceOfferingVersionRequirementsHandler {
 
     public ServiceOfferingVersionRequirementsHandler(AasRepositoryClientFactory aasRepositoryClientFactory,
                                                      SubmodelRegistryClientFactory submodelRegistryClientFactory) {
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
     }
 
     public boolean isRequirementFulfilledByResource(ServiceRequirement serviceRequirement,
                                                     UUID resourceId,
                                                     JwtAuthenticationToken jwtAuthenticationToken) {
-        var resourceAasOptional = this.aasRepositoryClient.getAas(ResourceAas.createAasIdFromResourceId(resourceId));
-        var resourceAas = resourceAasOptional.get();
+        var resourceAas = this.aasRepositoryClient.getShell(ResourceAas.createAasIdFromResourceId(resourceId));
 
         var resourceSubmodels = new ArrayList<Submodel>();
         for (var submodelRef: resourceAas.getSubmodels()) {
@@ -50,7 +52,7 @@ public class ServiceOfferingVersionRequirementsHandler {
                 continue;
             }
             var submodelId = submodelRef.getKeys().get(0).getValue();
-            var submodelDescriptor = this.submodelRegistryClient.getSubmodelDescriptor(submodelId);
+            var submodelDescriptor = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
             if (submodelDescriptor.isEmpty()) {
                 LOG.debug("Submodel descriptor '{}' not found, skipping for requirements check", submodelId);
                 continue;
@@ -59,15 +61,21 @@ public class ServiceOfferingVersionRequirementsHandler {
             var submodelEndpoint = submodelDescriptor.get().getEndpoints().get(0).getProtocolInformation().getHref();
 
             if (submodelEndpoint.contains("/submodels/")) {
-                var scopedSubmodelRepositoryClient = SubmodelRepositoryClientFactory.FromSubmodelDescriptor(submodelDescriptor.get(), jwtAuthenticationToken);
-                var submodel = scopedSubmodelRepositoryClient.getSubmodelOrThrow(submodelDescriptor.get().getId());
+                var scopedSubmodelClient = SubmodelEndpoints.forDescriptor(submodelDescriptor.get(),
+                        new JwtAuthenticationTokenAuthRequestInterceptor(jwtAuthenticationToken));
+                var submodel = scopedSubmodelClient.getSubmodel();
                 if (submodel != null) {
                     resourceSubmodels.add(submodel);
                 }
             } else if (submodelEndpoint.endsWith("/submodel")) {
-                var submodelServiceClient = SubmodelServiceClient.FromSubmodelDescriptor(submodelDescriptor.get(), jwtAuthenticationToken);
-                var submodelOptional = submodelServiceClient.getSubmodel();
-                submodelOptional.ifPresent(resourceSubmodels::add);
+                try {
+                    var submodelServiceClient = SubmodelEndpoints.forDescriptor(submodelDescriptor.get(),
+                            new JwtAuthenticationTokenAuthRequestInterceptor(jwtAuthenticationToken));
+                    resourceSubmodels.add(submodelServiceClient.getSubmodel());
+                } catch (AasClientException | RetryableException e) {
+                    // A submodel service that cannot be read is skipped (the old client returned an empty result on errors)
+                    LOG.debug("Submodel '{}' not available from its submodel service, skipping for requirements check: {}", submodelId, e.getMessage());
+                }
             }
         }
 

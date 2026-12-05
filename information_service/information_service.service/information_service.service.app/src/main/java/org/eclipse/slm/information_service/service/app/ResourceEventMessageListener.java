@@ -2,7 +2,9 @@ package org.eclipse.slm.information_service.service.app;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
-import org.eclipse.slm.aas.clients.*;
+import org.eclipse.slm.aas.model.IDTASubmodelTemplates;
+import org.eclipse.slm.aas.core.version.ApiVersion;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
@@ -56,12 +58,12 @@ public class ResourceEventMessageListener extends GenericMessageListener<Resourc
                 connectionFactory, rabbitTemplate);
         this.irsUrlInternal = irsUrlInternal;
         this.irsUrlExternal = irsUrlExternal;
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRepositoryClient = submodelRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactory.getClient();
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
 
-        this.irsAasRepositoryClient = new AasRepositoryClient(this.irsUrlInternal);
-        this.irsSubmodelRegistryClient = new SubmodelRegistryClient(this.irsUrlInternal, null);
+        this.irsAasRepositoryClient = AasRepositoryClient.builder(this.irsUrlInternal).apiVersion(ApiVersion.V3_0).build();
+        this.irsSubmodelRegistryClient = SubmodelRegistryClient.builder(this.irsUrlInternal).apiVersion(ApiVersion.V3_0).build();
     }
 
     @Override
@@ -74,7 +76,7 @@ public class ResourceEventMessageListener extends GenericMessageListener<Resourc
         LOG.info("Received resource created message: {}", resourceEventMessage);
         try {
             var resourceAasId = "Resource_" + resourceEventMessage.getResource().getId();
-            var resourceAasOptional = aasRepositoryClient.getAas(resourceAasId);
+            var resourceAasOptional = aasRepositoryClient.findShell(resourceAasId);
             if (resourceAasOptional.isEmpty()) {
                 LOG.info("No AAS found for resource '{}', skipping information retrieval", resourceEventMessage.getResource().getId());
                 return;
@@ -130,12 +132,11 @@ public class ResourceEventMessageListener extends GenericMessageListener<Resourc
 
             var receivedSubmodelDescriptors = new ArrayList<SubmodelDescriptor>();
             for (var shellId : shellIds) {
-                var shellOptional = irsAasRepositoryClient.getAas(shellId);
-                var shell = shellOptional.get();
+                var shell = irsAasRepositoryClient.getShell(shellId);
                 shell.getSubmodels().forEach(submodelRef -> {
                     var submodelRefKey = submodelRef.getKeys().get(0);
                     if (submodelRefKey.getType().equals(KeyTypes.SUBMODEL)) {
-                        var submodelDescriptorOptional = irsSubmodelRegistryClient.getSubmodelDescriptor(submodelRefKey.getValue());
+                        var submodelDescriptorOptional = irsSubmodelRegistryClient.findSubmodelDescriptor(submodelRefKey.getValue());
                         if (submodelDescriptorOptional.isPresent()) {
                             var submodelDescriptor = submodelDescriptorOptional.get();
                             receivedSubmodelDescriptors.add(submodelDescriptor);
@@ -182,13 +183,13 @@ public class ResourceEventMessageListener extends GenericMessageListener<Resourc
                 if (submodelDescriptor.getSemanticId() != null && !submodelDescriptor.getSemanticId().getKeys().isEmpty()) {
                     semanticId = submodelDescriptor.getSemanticId().getKeys().get(0).getValue();
                 }
-                submodelRegistryClient.registerSubmodel(
+                AasClientSupport.registerSubmodel(submodelRegistryClient,
                         submodelEndpoint,
                         submodelDescriptor.getId(),
                         submodelDescriptor.getIdShort(),
                         semanticId);
 
-                aasRepositoryClient.addSubmodelReferenceToAas(resourceAas.getId(), submodelDescriptor.getId());
+                AasClientSupport.addSubmodelReference(aasRepositoryClient, resourceAas.getId(), submodelDescriptor.getId());
                 existingSubmodelIds.add(submodelDescriptor.getId());
                 addedSubmodelCount++;
             }
@@ -199,7 +200,7 @@ public class ResourceEventMessageListener extends GenericMessageListener<Resourc
             if (receivedNameplatePresent
                     && existingSubmodelIds.contains(rmNameplateSubmodelId)
                     && !receivedSubmodelIds.contains(rmNameplateSubmodelId)) {
-                aasRepositoryClient.removeSubmodelReferenceFromAas(resourceAasId, rmNameplateSubmodelId);
+                aasRepositoryClient.shell(resourceAasId).deleteSubmodelReference(rmNameplateSubmodelId);
                 submodelRepositoryClient.deleteSubmodel(rmNameplateSubmodelId);
                 LOG.info("Replaced Resource Management Nameplate '{}' on AAS '{}' with Nameplate imported from IRS", rmNameplateSubmodelId, resourceAasId);
             }

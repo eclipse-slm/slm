@@ -7,6 +7,7 @@ import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
+import org.eclipse.slm.resource_management.common.aas.ResourceSubmodelValues;
 import org.eclipse.slm.resource_management.common.aas.ResourcesSubmodelManager;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
@@ -30,14 +31,17 @@ public class SubmodelsRestController {
 
     private final ResourcesManager resourcesManager;
     private final ResourcesSubmodelManager resourcesSubmodelManager;
+    private final ResourceSubmodelValues resourceSubmodelValues;
 
     @Autowired
     public SubmodelsRestController(
             ResourcesManager resourcesManager,
-            ResourcesSubmodelManager resourcesSubmodelManager
+            ResourcesSubmodelManager resourcesSubmodelManager,
+            ResourceSubmodelValues resourceSubmodelValues
     ) {
         this.resourcesManager = resourcesManager;
         this.resourcesSubmodelManager = resourcesSubmodelManager;
+        this.resourceSubmodelValues = resourceSubmodelValues;
     }
 
     private UserContext currentUserContext() {
@@ -53,6 +57,18 @@ public class SubmodelsRestController {
     ) throws ResourceNotFoundException {
         var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         return ResponseEntity.ok(resourcesSubmodelManager.getSubmodels(resource));
+    }
+
+    @RequestMapping(value = "/{resourceId}/submodels/values", method = RequestMethod.GET)
+    @Operation(summary = "Get the values of all submodels of a resource (local and remote), by submodel idShort")
+    public ResponseEntity getResourceSubmodelValues(
+            @PathVariable(name = "resourceId") UUID resourceId
+    ) throws ResourceNotFoundException {
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
+        var jwtAuthenticationToken =
+                (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        return ResponseEntity.ok(resourceSubmodelValues.collect(
+                resource.getId(), jwtAuthenticationToken.getToken().getTokenValue()));
     }
 
     @RequestMapping(value = "/{resourceId}/submodels", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE}, method = RequestMethod.POST)
