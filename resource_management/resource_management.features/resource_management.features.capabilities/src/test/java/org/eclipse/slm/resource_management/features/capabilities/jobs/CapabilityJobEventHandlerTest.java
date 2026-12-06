@@ -139,8 +139,19 @@ class CapabilityJobEventHandlerTest {
     }
 
     @Test
+    void numberAndBooleanServiceMetaValuesAreStoredAsStrings() {
+        // ansible-core >= 2.19 renders "{{ port }}" as a number when the variable is one
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta",
+                Map.of("node_exporter_port", 9100, "tls", true))));
+
+        verify(prometheus).register(resourceId, job.getCapabilityId(), "9100");
+        verify(listener).onCapabilityInstalled(eq(job), any());
+        verify(listener, never()).onError(any(), any(), any());
+    }
+
+    @Test
     void invalidServiceMetaValueTypeIsAnError() {
-        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("port", 8080))));
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("port", Map.of("nested", 1)))));
 
         assertThat(errorMessage()).contains("service_meta");
         verify(listener, never()).onCapabilityInstalled(any(), any());
