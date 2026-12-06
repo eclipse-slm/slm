@@ -151,7 +151,7 @@
         <apache.httpcomponents-client5.version>5.6.5</apache.httpcomponents-client5.version>
         <apache.httpcomponents-client5.core.version>5.5</apache.httpcomponents-client5.core.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
-        <aas.aas4j.version>2.0.2</aas.aas4j.version>
+        <aas.aas4j.version>3.0.1</aas.aas4j.version>
         <aas.sdk.version>1.1.0</aas.sdk.version>
         <vault.client.version>1.0.0</vault.client.version>
         <ansible.service.version>1.0.0-SNAPSHOT</ansible.service.version>
