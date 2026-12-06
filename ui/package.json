@@ -51,7 +51,7 @@
     "@wdns/vue-code-block": "^2.4.1",
     "axios": "^1.22.0",
     "chart.js": "^4.6.2",
-    "chartist": "^0.11.4",
+    "chartist": "^2.4.0",
     "core-js": "^3.51.0",
     "cors": "^2.8.6",
     "dot-properties": "^1.1.2",
