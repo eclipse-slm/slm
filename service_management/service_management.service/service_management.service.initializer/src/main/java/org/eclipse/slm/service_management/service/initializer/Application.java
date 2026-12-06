@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.service.initializer;
 
 import jakarta.transaction.Transactional;
-import org.eclipse.slm.common.utils.serviceofferingimport.DTOConfig;
+import org.eclipse.slm.service_management.features.service_offerings.importer.DTOConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;

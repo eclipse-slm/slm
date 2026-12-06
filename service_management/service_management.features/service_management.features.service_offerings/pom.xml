@@ -13,6 +13,7 @@
     </parent>
     <modules>
         <module>service_management.features.service_offerings.api</module>
+        <module>service_management.features.service_offerings.importer</module>
         <module>service_management.features.service_offerings.impl</module>
     </modules>
 </project>

@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.service.initializer;
 
 import org.eclipse.slm.common.utils.objectmapper.ObjectMapperUtils;
-import org.eclipse.slm.common.utils.serviceofferingimport.DTOConfig;
+import org.eclipse.slm.service_management.features.service_offerings.importer.DTOConfig;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOfferingDTOApi;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOfferingDTOFileImport;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionDTOApi;

@@ -1,8 +1,8 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings;
 
 import org.eclipse.slm.common.utils.files.FilesUtil;
-import org.eclipse.slm.common.utils.serviceofferingimport.ServiceOfferingUtil;
-import org.eclipse.slm.common.utils.serviceofferingimport.ServiceOfferingVersionUtil;
+import org.eclipse.slm.service_management.features.service_offerings.importer.ServiceOfferingUtil;
+import org.eclipse.slm.service_management.features.service_offerings.importer.ServiceOfferingVersionUtil;
 import org.eclipse.slm.service_management.features.service_offerings.impl.servicecategories.ServiceOfferingCategoryHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOfferingCreateOrUpdateRequest;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOfferingDTOFileImport;
