@@ -156,7 +156,7 @@
         <vault.client.version>1.0.0</vault.client.version>
         <ansible.service.version>1.0.0-SNAPSHOT</ansible.service.version>
         <consul.client.version>1.0.0</consul.client.version>
-        <minio.version>8.5.7</minio.version>
+        <minio.version>9.0.4</minio.version>
         <commons.io.version>2.22.0</commons.io.version>
         <uuid.generator.version>5.2.0</uuid.generator.version>
         <resteasy.version>6.2.12.Final</resteasy.version>
