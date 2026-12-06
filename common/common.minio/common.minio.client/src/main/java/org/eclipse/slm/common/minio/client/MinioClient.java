@@ -133,7 +133,7 @@ public class MinioClient {
             minioClient.putObject(PutObjectArgs.builder()
                     .bucket(bucketName.getName())
                     .object(objectName.getName())
-                    .stream(stream, size, -1)
+                    .stream(stream, size, null)
                     .contentType(contentType)
                     .build()
             );
@@ -214,7 +214,7 @@ public class MinioClient {
     public String getPresignedGetUrl(String bucketName, String objectName, java.time.Duration validity) {
         try {
             return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
-                    .method(io.minio.http.Method.GET)
+                    .method(io.minio.Http.Method.GET)
                     .bucket(bucketName)
                     .object(objectName)
                     .expiry((int) validity.toSeconds())
