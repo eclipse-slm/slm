@@ -143,7 +143,7 @@
         <keycloak.version>26.0.13</keycloak.version>
         <migbase.version>2.2</migbase.version>
         <joda-time.version>2.12.7</joda-time.version>
-        <mariadb.client.version>3.4.1</mariadb.client.version>
+        <mariadb.client.version>4.0.0</mariadb.client.version>
         <model.mapper.version>3.2.8</model.mapper.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <github.docker.java.version>3.2.13</github.docker.java.version>
