@@ -20,7 +20,6 @@
         <module>common.utils.objectmapper</module>
         <module>common.utils.keycloak</module>
         <module>common.utils.files</module>
-        <module>common.utils.serviceofferingimport</module>
     </modules>
 
 </project>
