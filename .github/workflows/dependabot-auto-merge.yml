@@ -1,7 +1,8 @@
-# Merges Dependabot pull requests of the groups minor-and-patch and security-minor-and-patch (patch and minor updates,
-# see .github/dependabot.yml) with squash once all checks of the pull request have passed; major updates stay open for
-# review. The repository has no required status checks GitHub's auto-merge could wait for, so this workflow runs after
-# every workflow that checks pull requests and merges when the last of them has passed.
+# Handles Dependabot pull requests (see .github/dependabot.yml) after every workflow that checks pull requests:
+# - patch and minor updates (groups minor-and-patch, security-minor-and-patch) are merged with squash once all checks
+#   of the pull request have passed. The repository has no required status checks GitHub's auto-merge could wait for,
+#   so this workflow checks them itself and merges when the last of them has passed.
+# - major updates and pull requests whose checks failed are assigned to the maintainer (ASSIGNEE) for review.
 # A merge made with the GITHUB_TOKEN does not start the push workflows: the weekly scheduled build publishes it.
 name: Dependabot auto-merge
 
@@ -21,7 +22,8 @@ jobs:
   merge:
     if: >-
       github.event.workflow_run.event == 'pull_request'
-      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.conclusion != 'cancelled'
+      && github.event.workflow_run.conclusion != 'skipped'
       && startsWith(github.event.workflow_run.head_branch, 'dependabot/')
     runs-on: ubuntu-latest
     env:
@@ -29,21 +31,29 @@ jobs:
       GH_REPO: ${{ github.repository }}
       BRANCH: ${{ github.event.workflow_run.head_branch }}
       SHA: ${{ github.event.workflow_run.head_sha }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      ASSIGNEE: ma-sch
     steps:
-      - name: Merge the pull request if it is a patch/minor update and all checks have passed
+      - name: Merge a passed patch/minor update, assign everything else that needs attention
         run: |
           PR=$(gh pr list --head "$BRANCH" --author 'app/dependabot' --state open --json number,title,headRefOid --jq '.[0] // empty')
           if [ -z "$PR" ]; then echo "No open Dependabot pull request for $BRANCH"; exit 0; fi
           NUMBER=$(jq -r .number <<<"$PR"); TITLE=$(jq -r .title <<<"$PR")
           if [ "$(jq -r .headRefOid <<<"$PR")" != "$SHA" ]; then echo "#$NUMBER has a newer commit than this run"; exit 0; fi
+          assign() { echo "#$NUMBER: $1, assigned to $ASSIGNEE"; gh pr edit "$NUMBER" --add-assignee "$ASSIGNEE"; }
           case "$TITLE" in
             *"minor-and-patch group"*) ;;
-            *) echo "#$NUMBER is no patch/minor group update, left for review: $TITLE"; exit 0 ;;
+            *) assign "no patch/minor group update, left for review"; exit 0 ;;
           esac
+          if [ "$CONCLUSION" != "success" ]; then assign "a check workflow ended with $CONCLUSION"; exit 0; fi
           # exits non-zero while checks are pending or failed; the JSON is evaluated below
           CHECKS=$(gh pr checks "$NUMBER" --json name,bucket) || true
-          jq -r '.[] | "\(.bucket)\t\(.name)"' <<<"${CHECKS:-[]}"
-          if jq -e 'length == 0 or any(.[]; .bucket != "pass" and .bucket != "skipping")' <<<"${CHECKS:-[]}" >/dev/null; then
-            echo "Not all checks of #$NUMBER have passed yet"; exit 0
+          CHECKS=${CHECKS:-[]}
+          jq -r '.[] | "\(.bucket)\t\(.name)"' <<<"$CHECKS"
+          if jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$CHECKS" >/dev/null; then
+            assign "a check failed"; exit 0
+          fi
+          if jq -e 'length == 0 or any(.[]; .bucket != "pass" and .bucket != "skipping")' <<<"$CHECKS" >/dev/null; then
+            echo "Not all checks of #$NUMBER have finished yet"; exit 0
           fi
           gh pr merge "$NUMBER" --squash --delete-branch --match-head-commit "$SHA"
