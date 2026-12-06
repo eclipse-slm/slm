@@ -9,7 +9,7 @@ abstract class AbstractBaseEntityLong {
     @Id
     @GeneratedValue(strategy=GenerationType.AUTO)
     @Column(name = "id", unique = true, nullable = false)
-    open val id: Long = 0
+    open var id: Long = 0
 
     @Version
     @JsonIgnore
