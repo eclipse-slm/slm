@@ -46,7 +46,7 @@
   "dependencies": {
     "@dsb-norge/vue-keycloak-js": "3.0.8",
     "@soerenmartius/vue3-clipboard": "^0.1.2",
-    "@stomp/stompjs": "^6.1.2",
+    "@stomp/stompjs": "^7.5.0",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vueuse/core": "^12.7.0",
     "@wdns/vue-code-block": "^2.4.1",
