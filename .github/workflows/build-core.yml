@@ -16,6 +16,10 @@ on:
     branches:
       - main
       - develop
+  schedule:
+    # weekly rebuild (Sunday 22:00 Berlin time): picks up updated base images and dependencies
+    - cron: '0 22 * * 0'
+      timezone: Europe/Berlin
 
 jobs:
   prepare:
