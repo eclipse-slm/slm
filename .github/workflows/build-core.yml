@@ -369,7 +369,7 @@ jobs:
         run: ui/scripts/verify-consumer.sh
       - name: Upload verified UI package
         if: needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-package
           path: |
