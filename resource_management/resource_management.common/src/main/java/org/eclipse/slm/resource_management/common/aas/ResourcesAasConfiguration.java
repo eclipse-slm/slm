@@ -11,6 +11,7 @@ import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.Devic
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesAas;
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesShellProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.ResourceTypeSubmodelProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -77,7 +78,7 @@ public class ResourcesAasConfiguration {
 
     /** Registers the resource types shell and submodels in the registries (replaces the former registrar). */
     @Bean
-    public RegistrySynchronizer resourceTypesRegistration(AasEndpoint resourceTypesEndpoint,
+    public RegistrySynchronizer resourceTypesRegistration(@Qualifier("resourceTypesEndpoint") AasEndpoint resourceTypesEndpoint,
                                                           AasRegistryClientFactory aasRegistryClientFactory,
                                                           SubmodelRegistryClientFactory submodelRegistryClientFactory,
                                                           @Value("${deployment.url}") String deploymentUrl) {

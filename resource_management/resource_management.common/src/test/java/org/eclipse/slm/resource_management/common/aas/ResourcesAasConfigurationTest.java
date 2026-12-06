@@ -1,0 +1,39 @@
+package org.eclipse.slm.resource_management.common.aas;
+
+import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
+import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
+import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
+import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodelProvider;
+import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesShellProvider;
+import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.ResourceTypeSubmodelProvider;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+
+/**
+ * The configuration defines two AasEndpoint beans. The classes are compiled without parameter names, so every bean
+ * method that takes one of them must name it with a qualifier, or the context does not start.
+ */
+class ResourcesAasConfigurationTest {
+
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withUserConfiguration(ResourcesAasConfiguration.class)
+            .withBean(ResourceShellProvider.class, () -> mock(ResourceShellProvider.class))
+            .withBean(DeviceInfoSubmodelProvider.class, () -> mock(DeviceInfoSubmodelProvider.class))
+            .withBean(ResourceTypesShellProvider.class, () -> mock(ResourceTypesShellProvider.class))
+            .withBean(ResourceTypeSubmodelProvider.class, () -> mock(ResourceTypeSubmodelProvider.class))
+            .withBean(AasRegistryClientFactory.class, () -> mock(AasRegistryClientFactory.class, RETURNS_DEEP_STUBS))
+            .withBean(SubmodelRegistryClientFactory.class, () -> mock(SubmodelRegistryClientFactory.class, RETURNS_DEEP_STUBS))
+            .withPropertyValues("deployment.url=http://resource-management:9010/resource-management");
+
+    @Test
+    void createsTheRegistrationOfTheResourceTypes() {
+        contextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(RegistrySynchronizer.class);
+        });
+    }
+}
