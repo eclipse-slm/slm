@@ -151,8 +151,7 @@
         <apache.httpcomponents-client5.version>5.6.5</apache.httpcomponents-client5.version>
         <apache.httpcomponents-client5.core.version>5.5</apache.httpcomponents-client5.core.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
-        <aas.aas4j.version>2.0.2</aas.aas4j.version>
-        <aas.sdk.version>1.1.0</aas.sdk.version>
+        <aas.sdk.version>2.0.0-SNAPSHOT</aas.sdk.version>
         <vault.client.version>1.0.0</vault.client.version>
         <ansible.service.version>1.0.0-SNAPSHOT</ansible.service.version>
         <consul.client.version>1.0.0</consul.client.version>
@@ -308,17 +307,6 @@
                 <groupId>org.apache.httpcomponents.core5</groupId>
                 <artifactId>httpcore5</artifactId>
                 <version>${apache.httpcomponents-client5.core.version}</version>
-            </dependency>
-            <!-- AAS !-->
-            <dependency>
-                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
-                <artifactId>aas4j-model</artifactId>
-                <version>${aas.aas4j.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
-                <artifactId>aas4j-dataformat-aasx</artifactId>
-                <version>${aas.aas4j.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

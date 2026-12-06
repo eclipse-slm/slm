@@ -1,7 +1,5 @@
 package org.eclipse.slm.resource_management.features.profiler.jobs;
 
-// Jackson 2 on purpose: the aas4j JsonDeserializer reads Jackson 2 trees (like BaSyx' SerializationExtension)
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.json.JsonDeserializer;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
@@ -13,6 +11,7 @@ import org.eclipse.slm.resource_management.features.profiler.ProfilerService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -43,7 +42,7 @@ public class ProfilerJobEventHandler implements AnsibleJobEventHandler {
 
     private final ResourcesSubmodelManager resourcesSubmodelManager;
     /** Only converts the (already parsed) artifactData entries to JSON trees for the AAS deserializer. */
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper objectMapper = JsonMapper.builder().build();
     private final JsonDeserializer jsonDeserializer = new JsonDeserializer();
 
     public ProfilerJobEventHandler(ResourcesSubmodelManager resourcesSubmodelManager) {
