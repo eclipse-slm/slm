@@ -16,7 +16,7 @@ public class RequirementsSubmodel extends DefaultSubmodel {
     public static final String SUBMODEL_ID_PREFIX = "Requirements";
 
     public static final String SEMANTIC_ID_VALUE = "http://eclipse.dev/slm/aas/sm/Requirements";
-    public static final Reference SEMANTIC_ID = new DefaultReference.Builder().keys(
+    public static final Reference SEMANTIC_ID = new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE).keys(
             new DefaultKey.Builder()
                     .type(KeyTypes.CONCEPT_DESCRIPTION)
                     .value(SEMANTIC_ID_VALUE).build()).build();
