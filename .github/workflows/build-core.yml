@@ -135,7 +135,7 @@ jobs:
           cache: maven
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
-      - uses: s4u/maven-settings-action@v4.0.0
+      - uses: s4u/maven-settings-action@v4.1.0
         if: needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
         with:
           path: ci/ci_maven_settings.xml
@@ -232,7 +232,7 @@ jobs:
           cache: maven
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
-      - uses: s4u/maven-settings-action@v4.0.0
+      - uses: s4u/maven-settings-action@v4.1.0
         if: needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
         with:
           path: ci/ci_maven_settings.xml
@@ -314,7 +314,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           cache: maven
-      - uses: s4u/maven-settings-action@v4.0.0
+      - uses: s4u/maven-settings-action@v4.1.0
         with:
           path: ci/ci_maven_settings.xml
           githubServer: false
