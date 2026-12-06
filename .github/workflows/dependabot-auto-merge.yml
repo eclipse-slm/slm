@@ -14,6 +14,9 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # gh pr checks reads the check runs and commit statuses (needed in private repositories)
+  checks: read
+  statuses: read
 
 concurrency:
   group: dependabot-auto-merge-${{ github.event.workflow_run.head_branch }}
