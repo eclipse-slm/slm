@@ -159,7 +159,7 @@
         <minio.version>9.0.4</minio.version>
         <commons.io.version>2.22.0</commons.io.version>
         <uuid.generator.version>5.2.0</uuid.generator.version>
-        <resteasy.version>6.2.12.Final</resteasy.version>
+        <resteasy.version>7.0.6.Final</resteasy.version>
         <fastexcel.version>0.20.3</fastexcel.version>
         <jakarta.ws.version>4.0.0</jakarta.ws.version>
         <feign.version>13.19</feign.version>
