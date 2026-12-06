@@ -14,7 +14,7 @@ public class SoftwareNameplateSubmodel extends DefaultSubmodel {
 
     public static final String SEMANTIC_ID_VALUE = "https://admin-shell.io/idta/SoftwareNameplate/1/0";
 
-    public static final Reference SEMANTIC_ID = new DefaultReference.Builder().keys(
+    public static final Reference SEMANTIC_ID = new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE).keys(
             new DefaultKey.Builder()
                     .type(KeyTypes.CONCEPT_DESCRIPTION)
                     .value(SEMANTIC_ID_VALUE).build()).build();
