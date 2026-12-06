@@ -21,7 +21,9 @@ Compose files of all components and starts them in the right order.
 
 ::: warning Use a lowercase hostname
 Use lowercase letters for the hostname (`SLM_HOSTNAME`). Mixed case leads to problems with token validation, because
-issuer URLs are compared case-sensitively.
+issuer URLs are compared case-sensitively. `SLM_HOSTNAME` must be a host name, not an IP address: the certificate of
+the SLM names it as DNS name, so services that check it (Vault, for the login with Keycloak) reject an IP address. If
+there is no DNS entry, add the name to `/etc/hosts` of the clients.
 :::
 
 ::: tip Hardware sizing
@@ -73,14 +75,6 @@ export SLM_IP=192.168.1.10
 export SLM_VERSION=1.5.0-SNAPSHOT
 export INSTALL_DIRECTORY=/opt/eclipse-slm
 ```
-
-::: warning Ubuntu 24.04 and newer
-Disable the AppArmor profile of `rsyslogd` first (the script does this automatically):
-```sh
-sudo ln -s /etc/apparmor.d/usr.sbin.rsyslogd /etc/apparmor.d/disable/
-sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.rsyslogd
-```
-:::
 
 Run the installer container:
 
