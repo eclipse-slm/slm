@@ -40,7 +40,7 @@ jobs:
           if [ -z "$PR" ]; then echo "No open Dependabot pull request for $BRANCH"; exit 0; fi
           NUMBER=$(jq -r .number <<<"$PR"); TITLE=$(jq -r .title <<<"$PR")
           if [ "$(jq -r .headRefOid <<<"$PR")" != "$SHA" ]; then echo "#$NUMBER has a newer commit than this run"; exit 0; fi
-          assign() { echo "#$NUMBER: $1, assigned to $ASSIGNEE"; gh pr edit "$NUMBER" --add-assignee "$ASSIGNEE"; }
+          assign() { echo "#$NUMBER: $1, assigned to $ASSIGNEE"; gh api --silent "repos/$GH_REPO/issues/$NUMBER/assignees" -f "assignees[]=$ASSIGNEE"; }
           case "$TITLE" in
             *"minor-and-patch group"*) ;;
             *) assign "no patch/minor group update, left for review"; exit 0 ;;
