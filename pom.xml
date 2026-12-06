@@ -103,7 +103,7 @@
         <revision>1.5.0-SNAPSHOT</revision>
 
         <java.version>21</java.version>
-        <kotlin.version>2.4.21</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <resource.delimiter>^</resource.delimiter>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
@@ -112,23 +112,23 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <maven.plugin.surefire.version>3.5.4</maven.plugin.surefire.version>
-        <maven.plugin.surefire-report.version>3.5.4</maven.plugin.surefire-report.version>
-        <maven.plugin.failsafe.version>3.5.4</maven.plugin.failsafe.version>
-        <maven.plugin.docker.fabric8.version>0.48.1</maven.plugin.docker.fabric8.version>
+        <maven.plugin.surefire.version>3.6.1</maven.plugin.surefire.version>
+        <maven.plugin.surefire-report.version>3.6.1</maven.plugin.surefire-report.version>
+        <maven.plugin.failsafe.version>3.6.1</maven.plugin.failsafe.version>
+        <maven.plugin.docker.fabric8.version>0.49.0</maven.plugin.docker.fabric8.version>
         <maven.plugin.swagger-codegen.version>3.0.24</maven.plugin.swagger-codegen.version>
         <maven.plugin.spring.boot.version>${spring.boot.version}</maven.plugin.spring.boot.version>
-        <maven.plugin.apache.compiler.version>3.13.0</maven.plugin.apache.compiler.version>
-        <maven.plugin.apache.deploy.version>3.1.3</maven.plugin.apache.deploy.version>
-        <maven.plugin.apache.resources.version>3.2.0</maven.plugin.apache.resources.version>
-        <maven.plugin.codehaus.exec.version>3.5.0</maven.plugin.codehaus.exec.version>
-        <maven.plugin.jacoco.version>0.8.14</maven.plugin.jacoco.version>
-        <maven.plugin.coveralls.version>5.0.0</maven.plugin.coveralls.version>
-        <maven.plugin.openapi-generator.version>7.20.0</maven.plugin.openapi-generator.version>
+        <maven.plugin.apache.compiler.version>3.16.0</maven.plugin.apache.compiler.version>
+        <maven.plugin.apache.deploy.version>3.2.0</maven.plugin.apache.deploy.version>
+        <maven.plugin.apache.resources.version>3.5.0</maven.plugin.apache.resources.version>
+        <maven.plugin.codehaus.exec.version>3.8.0</maven.plugin.codehaus.exec.version>
+        <maven.plugin.jacoco.version>0.8.16</maven.plugin.jacoco.version>
+        <maven.plugin.coveralls.version>5.1.0</maven.plugin.coveralls.version>
+        <maven.plugin.openapi-generator.version>7.28.0</maven.plugin.openapi-generator.version>
         <maven.plugin.deploy.version>3.1.3</maven.plugin.deploy.version>
-        <maven.plugin.dokka>2.2.0</maven.plugin.dokka>
-        <maven.plugin.source>3.3.1</maven.plugin.source>
-        <maven.plugin.central-publishing>0.10.0</maven.plugin.central-publishing>
+        <maven.plugin.dokka>2.3.0</maven.plugin.dokka>
+        <maven.plugin.source>3.4.0</maven.plugin.source>
+        <maven.plugin.central-publishing>0.12.0</maven.plugin.central-publishing>
         <maven.plugin.gpg>3.2.8</maven.plugin.gpg>
         <gpg.skip>true</gpg.skip>
         <maven.central.deployment.name>${project.artifactId}-${revision}</maven.central.deployment.name>
@@ -136,35 +136,35 @@
         <spring.boot.version>4.2.0</spring.boot.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <wiremock-spring-boot.version>4.4.3</wiremock-spring-boot.version>
-        <spring.statemachine.version>4.0.0</spring.statemachine.version>
+        <spring.statemachine.version>4.0.2</spring.statemachine.version>
         <springaddons-c4-soft.version>7.8.10</springaddons-c4-soft.version>
         <springdoc.openapi.version>3.2.1</springdoc.openapi.version>
         <swagger.version>3.0.0</swagger.version>
-        <keycloak.version>26.0.8</keycloak.version>
+        <keycloak.version>26.0.13</keycloak.version>
         <migbase.version>2.2</migbase.version>
         <joda-time.version>2.12.7</joda-time.version>
         <mariadb.client.version>3.4.1</mariadb.client.version>
-        <model.mapper.version>3.2.6</model.mapper.version>
+        <model.mapper.version>3.2.8</model.mapper.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <github.docker.java.version>3.2.13</github.docker.java.version>
         <apache.httpcomponents.version>4.5.14</apache.httpcomponents.version>
         <apache.httpcomponents-client5.version>5.6.5</apache.httpcomponents-client5.version>
-        <apache.httpcomponents-client5.core.version>5.4.4</apache.httpcomponents-client5.core.version>
-        <jgit.version>7.3.0.202506031305-r</jgit.version>
+        <apache.httpcomponents-client5.core.version>5.5</apache.httpcomponents-client5.core.version>
+        <jgit.version>7.8.1.202611041320-r</jgit.version>
         <aas.aas4j.version>2.0.2</aas.aas4j.version>
         <aas.sdk.version>1.1.0-SNAPSHOT</aas.sdk.version>
         <vault.client.version>1.0.0-SNAPSHOT</vault.client.version>
         <ansible.service.version>1.0.0-SNAPSHOT</ansible.service.version>
         <consul.client.version>1.0.0-SNAPSHOT</consul.client.version>
         <minio.version>8.5.7</minio.version>
-        <commons.io.version>2.18.0</commons.io.version>
-        <uuid.generator.version>5.0.0</uuid.generator.version>
+        <commons.io.version>2.22.0</commons.io.version>
+        <uuid.generator.version>5.2.0</uuid.generator.version>
         <resteasy.version>6.2.12.Final</resteasy.version>
-        <fastexcel.version>0.19.0</fastexcel.version>
+        <fastexcel.version>0.20.3</fastexcel.version>
         <jakarta.ws.version>4.0.0</jakarta.ws.version>
         <feign.version>13.19</feign.version>
 
-        <grpc.version>1.66.0</grpc.version>
+        <grpc.version>1.86.0</grpc.version>
         <reactor-grpc.version>1.2.4</reactor-grpc.version>
         <protobuf-java.version>3.25.4</protobuf-java.version>
         <protobuf-maven-plugin.version>2.5.0</protobuf-maven-plugin.version>
@@ -174,12 +174,12 @@
         <rest-assured.version>6.3.0</rest-assured.version>
         <docker-java.ansible-service.version>3.7.1</docker-java.ansible-service.version>
         <commons-compress.version>1.27.1</commons-compress.version>
-        <assertj.version>3.26.3</assertj.version>
+        <assertj.version>3.27.7</assertj.version>
         
         <docker.image.registry>ghcr.io/eclipse-slm</docker.image.registry>
         <docker.image.skip>false</docker.image.skip>
 
-        <jacoco.version>0.8.14</jacoco.version>
+        <jacoco.version>0.8.16</jacoco.version>
     </properties>
 
     <dependencyManagement>
@@ -660,7 +660,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-site-plugin</artifactId>
-                <version>3.12.1</version>
+                <version>3.22.0</version>
             </plugin>
             <!-- Code Coverage | Generate using Jacoco -->
             <plugin>
@@ -697,7 +697,7 @@
             <plugin>
                 <groupId>io.github.olamy.maven.plugins</groupId>
                 <artifactId>jacoco-aggregator-maven-plugin</artifactId>
-                <version>1.0.4</version>
+                <version>1.0.5</version>
                 <configuration>
                     <excludes>
                         <exclude>siemens/**</exclude>       <!-- Exclude code generated from protobuf files in common.driver from coverage report -->
@@ -810,7 +810,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>flatten-maven-plugin</artifactId>
-                <version>1.2.7</version>
+                <version>1.10.1</version>
                 <configuration>
                     <updatePomFile>true</updatePomFile>
                 </configuration>
