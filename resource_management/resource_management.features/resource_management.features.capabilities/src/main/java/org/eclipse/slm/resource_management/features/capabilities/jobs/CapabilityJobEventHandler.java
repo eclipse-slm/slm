@@ -205,7 +205,11 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
         return message.toString();
     }
 
-    /** The value of {@code key} as map of strings; empty if absent. */
+    /**
+     * The value of {@code key} as map of strings; empty if absent. Numbers and booleans are accepted and converted to
+     * strings: ansible-core >= 2.19 renders templates natively, so {@code "{{ port }}"} arrives as a number when the
+     * variable is one. Nested objects, lists and {@code null} values are rejected.
+     */
     static Map<String, String> stringMap(Map<String, Object> artifactData, String key) throws InvalidArtifactDataException {
         if (artifactData == null || artifactData.get(key) == null) {
             return Map.of();
@@ -215,10 +219,15 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
         }
         var result = new HashMap<String, String>();
         for (var entry : map.entrySet()) {
-            if (!(entry.getKey() instanceof String name) || !(entry.getValue() instanceof String value)) {
+            if (!(entry.getKey() instanceof String name)) {
                 throw new InvalidArtifactDataException("Invalid artifactData '" + key + "': expected an object with string values");
             }
-            result.put(name, value);
+            var value = entry.getValue();
+            if (value instanceof String || value instanceof Number || value instanceof Boolean) {
+                result.put(name, String.valueOf(value));
+            } else {
+                throw new InvalidArtifactDataException("Invalid artifactData '" + key + "': expected an object with string values");
+            }
         }
         return result;
     }
