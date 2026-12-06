@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.common.aas;
 
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
+import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
@@ -17,6 +18,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.net.URI;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 
 /**
  * The AAS API of the Resource Management: one endpoint for the resources and one for the resource types. Both speak
@@ -59,21 +62,38 @@ public class ResourcesAasConfiguration {
     }
 
     /**
-     * Reads the submodels of other servers that the AAS Registry lists for a resource shell. The caller's token is
-     * only forwarded to the trusted hosts (comma-separated {@code host} or {@code host:port}); the stack runs
+     * Reads the submodels of other servers that belong to a resource shell: those the AAS Registry lists for it and
+     * those the shell in the AAS Repository references (the SLM registers submodels only in the Submodel Registry
+     * and references them from the shell there). The caller's token is only forwarded to the trusted hosts
+     * (comma-separated {@code host} or {@code host:port}): the configured ones and the host of the external URL of
+     * the Resource Management, under which the services of the stack register their submodels. The stack runs
      * internally over http.
      */
     @Bean
     public RemoteSubmodelProvider remoteSubmodels(AasRegistryClientFactory aasRegistryClientFactory,
+                                                  AasRepositoryClientFactory aasRepositoryClientFactory,
                                                   SubmodelRegistryClientFactory submodelRegistryClientFactory,
                                                   @Value("${slm.aas.remote.trusted-hosts:aas-environment,resource-self-description-service}")
-                                                  String[] trustedHosts) {
+                                                  String[] trustedHosts,
+                                                  @Value("${deployment.url}") String deploymentUrl) {
+        var deployment = URI.create(deploymentUrl);
         return RemoteSubmodelProvider.builder()
                 .aasRegistry(AasClientSupport.aasRegistryClient(aasRegistryClientFactory))
+                .shellRepository(AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory))
                 .submodelRegistry(AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory))
-                .trustedHosts(trustedHosts)
+                .trustedHosts(withHostOf(deployment, trustedHosts))
+                .selfUrls(deployment)
                 .allowInsecureHttp()
                 .build();
+    }
+
+    /** The trusted hosts plus the host of the URL, if it has one. */
+    static String[] withHostOf(URI url, String[] trustedHosts) {
+        var hosts = new LinkedHashSet<>(Arrays.asList(trustedHosts));
+        if (url.getHost() != null) {
+            hosts.add(url.getHost());
+        }
+        return hosts.toArray(String[]::new);
     }
 
     /** Registers the resource types shell and submodels in the registries (replaces the former registrar). */

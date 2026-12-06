@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.common.aas;
 
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
+import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
 import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodelProvider;
@@ -8,6 +9,8 @@ import org.eclipse.slm.resource_management.common.resource_types.aas.shells.Reso
 import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.ResourceTypeSubmodelProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import java.net.URI;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -26,6 +29,7 @@ class ResourcesAasConfigurationTest {
             .withBean(ResourceTypesShellProvider.class, () -> mock(ResourceTypesShellProvider.class))
             .withBean(ResourceTypeSubmodelProvider.class, () -> mock(ResourceTypeSubmodelProvider.class))
             .withBean(AasRegistryClientFactory.class, () -> mock(AasRegistryClientFactory.class, RETURNS_DEEP_STUBS))
+            .withBean(AasRepositoryClientFactory.class, () -> mock(AasRepositoryClientFactory.class, RETURNS_DEEP_STUBS))
             .withBean(SubmodelRegistryClientFactory.class, () -> mock(SubmodelRegistryClientFactory.class, RETURNS_DEEP_STUBS))
             .withPropertyValues("deployment.url=http://resource-management:9010/resource-management");
 
@@ -35,5 +39,14 @@ class ResourcesAasConfigurationTest {
             assertThat(context).hasNotFailed();
             assertThat(context).hasSingleBean(RegistrySynchronizer.class);
         });
+    }
+
+    /** The services of the stack register their submodels under the external host name of the SLM. */
+    @Test
+    void trustsTheHostOfTheExternalUrl() {
+        var hosts = ResourcesAasConfiguration.withHostOf(URI.create("https://slm.example:443/resource-management"),
+                new String[] {"aas-environment", "resource-self-description-service"});
+
+        assertThat(hosts).containsExactly("aas-environment", "resource-self-description-service", "slm.example");
     }
 }
