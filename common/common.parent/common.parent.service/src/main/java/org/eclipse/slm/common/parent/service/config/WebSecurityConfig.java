@@ -49,7 +49,10 @@ public class WebSecurityConfig {
             "/v3/api-docs/**",
             "/swagger-ui.html",
             "/swagger-ui/**",
-            "/actuator/health"
+            "/actuator/health",
+            // -- Error dispatch of the servlet container: the real status of a failed request (e.g. 404 or 400) is
+            // reported through /error. If the path required authentication, the client would see 401 instead.
+            "/error"
     };
 
     public WebSecurityConfig(MultiTenantKeycloakRegistration multiTenantKeycloakRegistration, ApiKeyAuthFilter apiKeyAuthFilter) {
