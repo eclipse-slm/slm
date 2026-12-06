@@ -171,7 +171,7 @@
 
         <testcontainers.version>2.0.5</testcontainers.version>
         <testcontainers.keycloak.version>4.4.1</testcontainers.keycloak.version>
-        <rest-assured.version>6.3.0</rest-assured.version>
+        <rest-assured.version>7.0.0</rest-assured.version>
         <docker-java.ansible-service.version>3.7.1</docker-java.ansible-service.version>
         <commons-compress.version>1.27.1</commons-compress.version>
         <assertj.version>3.26.3</assertj.version>
