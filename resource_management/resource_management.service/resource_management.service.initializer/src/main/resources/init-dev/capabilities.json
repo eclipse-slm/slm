@@ -127,14 +127,14 @@
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker-swarm",
-    "ref": "1.1.1"
+    "ref": "2.0.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k3s",
-    "ref": "1.1.0"
+    "ref": "2.0.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k8s",
-    "ref": "1.2.1"
+    "ref": "2.0.0"
   }
 ]

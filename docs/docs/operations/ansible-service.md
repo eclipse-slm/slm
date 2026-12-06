@@ -48,7 +48,7 @@ The REST API is available under `https://<host>{{ $slm.basePaths.ansibleService 
 Jobs install nothing at start. A capability or profiler runs in its own image
 `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` (the `image` of its actions, built in its repository with the same tag as
 the playbook `ref`). Actions without `image` run in the default image
-`ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0` (`ansible-service.jobs.default-image`). The base image has its own version
+`ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1` (`ansible-service.jobs.default-image`). The base image has its own version
 (`ee/base/VERSION` in [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service), where the service and the base image are built), independent of
 the SLM version.
 
@@ -145,7 +145,7 @@ also be passed as environment variables via `ANSIBLE_SERVICE.ADDITIONAL_ENVIRONM
 | `ansible-service.jobs.max-queued` | `100` | Jobs waiting for a free slot |
 | `ansible-service.jobs.default-timeout-minutes` / `max-timeout-minutes` | `20` / `240` | Job timeout |
 | `ansible-service.jobs.default-cpus` / `default-memory-mb` | `1.0` / `1024` | Resource limits of a job container (maximum `max-cpus` `4.0` / `max-memory-mb` `8192`) |
-| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0` | Image for actions without `image` |
+| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1` | Image for actions without `image` |
 | `ansible-service.jobs.allowed-image-prefixes` | `ghcr.io/eclipse-slm/` | Allowed job images |
 | `ansible-service.jobs.log-retention.*` | see [above](#job-log-retention) | Job log retention |
 | `ansible-service.docker.host` / `job-network` | `tcp://docker-socket-proxy:2375` / `slm-jobs` | Docker access |
