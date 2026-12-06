@@ -11,4 +11,7 @@ import java.util.UUID;
 public interface ResourceJpaRepository extends JpaRepository<BasicResource, UUID> {
 
     List<BasicResource> findByIdIn(Set<UUID> ids);
+
+    /** Whether a resource has this IP address, or this host name (in any case). */
+    boolean existsByIpOrHostnameIgnoreCase(String ip, String hostname);
 }

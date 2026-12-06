@@ -12,6 +12,7 @@ import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.Devic
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesAas;
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesShellProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.ResourceTypeSubmodelProvider;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -19,6 +20,9 @@ import org.springframework.context.annotation.Configuration;
 
 import java.net.URI;
 import java.util.Arrays;
+import java.util.Set;
+import java.time.Duration;
+import java.time.Clock;
 import java.util.LinkedHashSet;
 
 /**
@@ -67,7 +71,9 @@ public class ResourcesAasConfiguration {
      * and references them from the shell there). The caller's token is only forwarded to the trusted hosts
      * (comma-separated {@code host} or {@code host:port}): the configured ones and the host of the external URL of
      * the Resource Management, under which the services of the stack register their submodels. The stack runs
-     * internally over http.
+     * internally over http. It is also forwarded to the submodels the resources serve themselves (the
+     * self-description service): URLs on a port of {@code slm.aas.remote.resource-ports} (default 48048) whose host
+     * is the IP address or host name of a resource.
      */
     @Bean
     public RemoteSubmodelProvider remoteSubmodels(AasRegistryClientFactory aasRegistryClientFactory,
@@ -75,13 +81,16 @@ public class ResourcesAasConfiguration {
                                                   SubmodelRegistryClientFactory submodelRegistryClientFactory,
                                                   @Value("${slm.aas.remote.trusted-hosts:aas-environment,resource-self-description-service}")
                                                   String[] trustedHosts,
-                                                  @Value("${deployment.url}") String deploymentUrl) {
+                                                  @Value("${deployment.url}") String deploymentUrl,
+                                                  ResourceJpaRepository resources,
+                                                  @Value("${slm.aas.remote.resource-ports:48048}") Set<Integer> resourcePorts) {
         var deployment = URI.create(deploymentUrl);
         return RemoteSubmodelProvider.builder()
                 .aasRegistry(AasClientSupport.aasRegistryClient(aasRegistryClientFactory))
                 .shellRepository(AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory))
                 .submodelRegistry(AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory))
                 .trustedHosts(withHostOf(deployment, trustedHosts))
+                .trustedHref(new ResourceHostTrust(resources, resourcePorts, Duration.ofSeconds(30), Clock.systemUTC()))
                 .selfUrls(deployment)
                 .allowInsecureHttp()
                 .build();
