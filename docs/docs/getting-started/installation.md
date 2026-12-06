@@ -21,9 +21,8 @@ Compose files of all components and starts them in the right order.
 
 ::: warning Use a lowercase hostname
 Use lowercase letters for the hostname (`SLM_HOSTNAME`). Mixed case leads to problems with token validation, because
-issuer URLs are compared case-sensitively. `SLM_HOSTNAME` must be a host name, not an IP address: the certificate of
-the SLM names it as DNS name, so services that check it (Vault, for the login with Keycloak) reject an IP address. If
-there is no DNS entry, add the name to `/etc/hosts` of the clients.
+issuer URLs are compared case-sensitively. `SLM_HOSTNAME` may also be an IP address. The certificate of the SLM names
+`SLM_HOSTNAME` and `SLM_IP` (as IP address), so the SLM is reachable by its IP address as well.
 :::
 
 ::: tip Hardware sizing
