@@ -7,6 +7,7 @@ import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
 import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodelProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesShellProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.ResourceTypeSubmodelProvider;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -31,6 +32,7 @@ class ResourcesAasConfigurationTest {
             .withBean(AasRegistryClientFactory.class, () -> mock(AasRegistryClientFactory.class, RETURNS_DEEP_STUBS))
             .withBean(AasRepositoryClientFactory.class, () -> mock(AasRepositoryClientFactory.class, RETURNS_DEEP_STUBS))
             .withBean(SubmodelRegistryClientFactory.class, () -> mock(SubmodelRegistryClientFactory.class, RETURNS_DEEP_STUBS))
+            .withBean(ResourceJpaRepository.class, () -> mock(ResourceJpaRepository.class))
             .withPropertyValues("deployment.url=http://resource-management:9010/resource-management");
 
     @Test
