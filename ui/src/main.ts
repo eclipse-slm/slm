@@ -1,7 +1,6 @@
 import {app} from '@/app/appInstance';
 
 import router from './pages/router';
-import 'chartist/dist/chartist.min.css';
 import 'material-design-icons-iconfont/dist/material-design-icons.css';
 import setupTokenInterceptor from '@/utils/tokenInterceptor';
 import VueKeycloakJs from '@dsb-norge/vue-keycloak-js'
