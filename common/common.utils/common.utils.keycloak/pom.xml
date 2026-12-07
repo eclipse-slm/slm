@@ -53,12 +53,6 @@
             <artifactId>httpclient5</artifactId>
         </dependency>
         <!-- Shared Modules !-->
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.keycloak.model</artifactId>
-            <version>${project.version}</version>
-            <scope>compile</scope>
-        </dependency>
     </dependencies>
 
 </project>

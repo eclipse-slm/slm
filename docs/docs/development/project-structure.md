@@ -52,7 +52,6 @@ Not every service uses every module type. Resource Management, for example, orga
 | `common.credentials` | Credential model used by all services |
 | `common.messaging` | RabbitMQ events and exchanges |
 | `common.database` | Database support |
-| `common.driver` | gRPC/protobuf definitions for device drivers (discovery, firmware update) |
 | `common.restclient`, `common.restserver` | REST client and server support |
 | `common.utils` | Utilities |
 | `common.openapi-spec-test-support` | Support for generating OpenAPI specifications in tests |

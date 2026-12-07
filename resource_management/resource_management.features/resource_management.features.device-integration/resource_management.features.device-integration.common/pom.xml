@@ -28,7 +28,7 @@
         <!-- Driver Client !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.driver</artifactId>
+            <artifactId>resource_management.features.device-integration.driver</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>

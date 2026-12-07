@@ -6,11 +6,13 @@
 
     <parent>
         <groupId>org.eclipse.slm</groupId>
-        <artifactId>common</artifactId>
+        <artifactId>resource_management.features.device-integration</artifactId>
         <version>${revision}</version>
     </parent>
 
-    <artifactId>common.driver</artifactId>
+    <artifactId>resource_management.features.device-integration.driver</artifactId>
+    <name>Eclipse SLM - Resource Management - device integration - driver API</name>
+    <description>gRPC/protobuf definitions of the device driver interface (discovery, firmware update), and the code generated from them.</description>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
