@@ -32,7 +32,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.openapi-spec-test-support</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- Jackson !-->
@@ -92,7 +92,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.service</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
@@ -128,31 +128,31 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.messaging</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.minio.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.keycloak</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.objectmapper</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Testing | Common !-->

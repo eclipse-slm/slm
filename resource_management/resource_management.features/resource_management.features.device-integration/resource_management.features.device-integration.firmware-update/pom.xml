@@ -43,7 +43,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.minio.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- AAS !-->
@@ -63,7 +63,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.model</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
@@ -81,25 +81,25 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.messaging</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.files</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.keycloak</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
     </dependencies>

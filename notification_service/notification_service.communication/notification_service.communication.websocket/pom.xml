@@ -45,13 +45,13 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.service</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.keycloak</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
     </dependencies>

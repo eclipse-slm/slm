@@ -32,14 +32,14 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.openapi-spec-test-support</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- Shared Modules !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.service</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- JDBC driver of the platform management database; it used to come transitively through common.parent.service -->
@@ -51,7 +51,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.restserver</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Vault !-->

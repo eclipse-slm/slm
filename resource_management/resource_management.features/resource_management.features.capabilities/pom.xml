@@ -52,7 +52,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.model</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- ansible_service !-->
@@ -77,7 +77,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.config</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- State Machine !-->
