@@ -61,8 +61,8 @@
         <!-- Step 1 - Common -->
         <template #item.1>
           <service-offering-version-wizard-step1-common
+            v-model:service-offering-version="newServiceOfferingVersion"
             :edit-mode="editMode"
-            :service-offering-version="newServiceOfferingVersion"
             :service-vendor-id="serviceVendorId"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
@@ -73,8 +73,8 @@
           <!-- Docker Container -->
           <service-offering-version-wizard-step2-deployment-definition-docker-container
             v-if="newServiceOfferingVersion.deploymentDefinition.deploymentType === 'DOCKER_CONTAINER'"
+            v-model:service-offering-version="newServiceOfferingVersion"
             :edit-mode="editMode"
-            :service-offering-version="newServiceOfferingVersion"
             :service-vendor-id="serviceVendorId"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
@@ -82,8 +82,8 @@
           <!-- Docker Compose -->
           <service-offering-version-wizard-step2-deployment-definition-docker-compose
             v-if="newServiceOfferingVersion.deploymentDefinition.deploymentType === 'DOCKER_COMPOSE'"
+            v-model:service-offering-version="newServiceOfferingVersion"
             :edit-mode="editMode"
-            :service-offering-version="newServiceOfferingVersion"
             :service-vendor-id="serviceVendorId"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
@@ -91,8 +91,8 @@
           <!-- Kubernetes -->
           <service-offering-version-wizard-step2-deployment-definition-kubernetes
             v-if="newServiceOfferingVersion.deploymentDefinition.deploymentType === 'KUBERNETES'"
+            v-model:service-offering-version="newServiceOfferingVersion"
             :edit-mode="editMode"
-            :service-offering-version="newServiceOfferingVersion"
             :service-vendor-id="serviceVendorId"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
@@ -100,8 +100,8 @@
           <!-- Codesys -->
           <service-offering-version-wizard-step2-deployment-definition-codesys
             v-if="newServiceOfferingVersion.deploymentDefinition.deploymentType === 'CODESYS'"
+            v-model:service-offering-version="newServiceOfferingVersion"
             :edit-mode="editMode"
-            :service-offering-version="newServiceOfferingVersion"
             :service-vendor-id="serviceVendorId"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
@@ -110,8 +110,8 @@
         <!-- Step 3 - Service Options -->
         <template #item.3>
           <service-offering-version-wizard-step3-service-options
+            v-model:service-offering-version="newServiceOfferingVersion"
             :edit-mode="editMode"
-            :service-offering-version="newServiceOfferingVersion"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
           />
@@ -120,8 +120,8 @@
         <!--- Step 4 - Service Requirements -->
         <template #item.4>
           <service-offering-version-wizard-step4-requirements
+            v-model:service-offering-version="newServiceOfferingVersion"
             :edit-mode="editMode"
-            :service-offering-version="newServiceOfferingVersion"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
           />
@@ -360,7 +360,7 @@ export default {
                           response.data.serviceOfferingId,
                           response.data.serviceOfferingVersionId,
                           this.newServiceOfferingVersion.deploymentDefinition.codesysFile
-                      ).then(uploadFileResponse => {
+                      ).then(() => {
                         this.$toast.info('Successfully uploaded file for offering')
                       }).catch(error => console.log(error));
                     }
@@ -402,7 +402,7 @@ export default {
                           response.data.serviceOfferingId,
                           response.data.serviceOfferingVersionId,
                           this.newServiceOfferingVersion.deploymentDefinition.codesysFile
-                      ).then(uploadFileResponse => {
+                      ).then(() => {
                         this.$toast.info('Successfully uploaded file for offering')
                       }).catch(error => console.log(error));
                     }

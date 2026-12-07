@@ -45,8 +45,8 @@ const onConfirmClicked = async () => {
       await addRemoteAccess(props.resourceId, userStore.fullPathUserGroupId, remoteAccessFormData.value);
       $toast.info("Remote access successfully added");
       emit('confirmed');
-    } catch (e: any) {
-      $toast.error(e.message || 'Error creating remote access');
+    } catch (e: unknown) {
+      $toast.error((e instanceof Error ? e.message : '') || 'Error creating remote access');
     }
   } catch (e) {
     $toast.error("Error adding remote access");

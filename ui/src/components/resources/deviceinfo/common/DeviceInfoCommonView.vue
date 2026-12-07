@@ -5,7 +5,7 @@ import { SectionState, type SectionStateChangeEvent } from "@/components/resourc
 import DeviceInfoCommonBasicsSection from "@/components/resources/deviceinfo/common/DeviceInfoCommonBasicsSection.vue";
 import DeviceInfoCommonRemoteAccessSection from "@/components/resources/deviceinfo/common/DeviceInfoCommonRemoteAccessSection.vue";
 
-const props = defineProps({
+defineProps({
   resourceId: {
     type: String,
     default: "",

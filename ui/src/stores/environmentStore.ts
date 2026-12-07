@@ -47,6 +47,7 @@ export const useEnvStore = defineStore('envStore', () => {
         i18nLocale,
         i18nLocaleFallback,
         notificationServiceUrl,
+        platformManagementUrl,
         resourceManagementUrl,
         serviceManagementUrl,
         ansibleServiceUrl,

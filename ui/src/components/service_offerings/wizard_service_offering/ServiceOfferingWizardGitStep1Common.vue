@@ -154,6 +154,7 @@
         default: null
       }
     },
+    emits: ['step-canceled'],
     setup(){
       const required = yup.string().required();
       const serviceOfferingsStore = useServiceOfferingsStore();

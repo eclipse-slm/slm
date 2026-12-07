@@ -6,7 +6,7 @@ import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {storeToRefs} from "pinia";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 
-const emit = defineEmits(['click']);
+defineEmits(['click']);
 
 const props = defineProps({
   resourceId: {

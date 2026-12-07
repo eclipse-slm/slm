@@ -15,7 +15,7 @@
           icon="mdi-desktop-classic"
           title="Resources"
           :value="resources.length.toString()"
-          @click.native="onResourcesCardClicked"
+          @click="onResourcesCardClicked"
         />
       </v-col>
 
@@ -29,7 +29,7 @@
           icon="mdi-server"
           title="Cluster"
           :value="clusters.length.toString()"
-          @click.native="onResourcesCardClicked"
+          @click="onResourcesCardClicked"
         />
       </v-col>
 
@@ -43,7 +43,7 @@
           icon="mdi-account-hard-hat"
           title="Jobs"
           :value="jobs.length.toString()"
-          @click.native="onResourcesCardClicked"
+          @click="onResourcesCardClicked"
         />
       </v-col>-->
 
@@ -57,7 +57,7 @@
           icon="mdi-offer"
           title="Service Offerings"
           :value="serviceOfferings.length.toString()"
-          @click.native="onServicesCardClicked"
+          @click="onServicesCardClicked"
         />
       </v-col>
 
@@ -71,7 +71,7 @@
           icon="mdi-apps"
           title="Services"
           :value="services.length.toString()"
-          @click.native="onServicesCardClicked"
+          @click="onServicesCardClicked"
         />
       </v-col>
     </v-row>

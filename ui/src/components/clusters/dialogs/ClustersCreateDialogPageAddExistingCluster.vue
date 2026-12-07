@@ -166,18 +166,16 @@
 <script>
 
 import ClustersCreateDialogPage from "@/components/clusters/dialogs/ClustersCreateDialogPage";
-import {ref} from "vue";
 import {Field, Form as ValidationForm} from "vee-validate";
 import * as yup from 'yup';
 import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 
-const textAreaFileContentComponentKey = ref(0);
-
   export default {
     name: 'ClustersCreateDialogPageAddExistingCluster',
     components: {Field, ValidationForm},
+    emits: ['title-changed', 'page-changed', 'canceled', 'confirmed'],
     enums: {
       ClustersCreateDialogPage,
     },

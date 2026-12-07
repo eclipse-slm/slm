@@ -291,6 +291,7 @@ export default {
         default: null
       }
     },
+    emits: ['closed'],
     setup(){
       const envStore = useEnvStore();
       const serviceInstancesStore = useServiceInstancesStore();
@@ -329,7 +330,7 @@ export default {
     watch: {
       serviceInstance: {
         immediate: true,
-        handler (val, oldVal) {
+        handler (val) {
           if (val != null) {
             ServiceManagementClient.serviceInstancesApi.getServiceInstanceDetails(this.serviceInstance.id).then(response => {
               this.serviceInstanceDetails = response.data

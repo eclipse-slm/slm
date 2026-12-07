@@ -63,7 +63,7 @@ import CustomDialog from "@/components/base/CustomDialog.vue";
 
 const emit = defineEmits(['confirmed', 'canceled']);
 
-const props = defineProps({
+defineProps({
   show: {
     type: Boolean,
     default: false

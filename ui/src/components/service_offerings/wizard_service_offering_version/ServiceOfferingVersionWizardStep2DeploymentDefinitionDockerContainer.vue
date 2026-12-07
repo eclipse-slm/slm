@@ -17,32 +17,32 @@
 
           <div v-if="config_Container">
             <docker-container-image-name
-              :new-service-offering="serviceOfferingVersion"
+              v-model:new-service-offering="localVersion"
             />
 
             <service-repository-select
-              v-model="serviceOfferingVersion.serviceRepositories"
+              v-model="localVersion.serviceRepositories"
               label="Docker Registry Credentials"
               :service-vendor-id="serviceVendorId"
               :multiple="false"
             />
 
             <docker-container-restart-policy
-              :new-service-offering="serviceOfferingVersion"
+              v-model:new-service-offering="localVersion"
             />
 
             <docker-container-port-mapping
-              :port-mappings="serviceOfferingVersion.deploymentDefinition.portMappings"
+              v-model:port-mappings="localVersion.deploymentDefinition.portMappings"
               :editable="true"
             />
 
             <docker-container-volume-mapping
-              :volumes="serviceOfferingVersion.deploymentDefinition.volumes"
+              v-model:volumes="localVersion.deploymentDefinition.volumes"
               :editable="true"
             />
 
             <docker-container-labels
-              :labels="serviceOfferingVersion.deploymentDefinition.labels"
+              v-model:labels="localVersion.deploymentDefinition.labels"
               :editable="true"
             />
           </div>
@@ -58,7 +58,7 @@
 
           <docker-container-environment-variables
             v-if="config_Environment"
-            :environment-variables="serviceOfferingVersion.deploymentDefinition.environmentVariables"
+            v-model:environment-variables="localVersion.deploymentDefinition.environmentVariables"
             :editable="true"
             :addable="true"
           />
@@ -91,6 +91,8 @@
 </template>
 
 <script>
+import serviceOfferingVersionStepMixin
+  from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import DockerContainerEnvironmentVariables from './Docker/DockerEnvironmentVariables'
 import {deleteServiceOption, isEnvVarExisting, isServiceOptionExisting} from '@/utils/serviceOptionUtil'
 import DockerContainerRestartPolicy
@@ -119,6 +121,7 @@ export default {
       ServiceRepositorySelect,
       ValidationForm
     },
+    mixins: [serviceOfferingVersionStepMixin],
     props: {
       editMode: {
         type: Boolean,
@@ -133,6 +136,7 @@ export default {
         default: null
       },
     },
+    emits: ['step-canceled', 'step-completed', 'update:serviceOfferingVersion'],
 
     data () {
       return {
@@ -152,25 +156,25 @@ export default {
       async onNextButtonClicked () {
         if (this.editMode) {
           // Check for Service Options without related Environment Variable
-          for (const serviceOptionCategory of this.serviceOfferingVersion.serviceOptionCategories) {
+          for (const serviceOptionCategory of this.localVersion.serviceOptionCategories) {
             for (const serviceOption of serviceOptionCategory.serviceOptions) {
               // Remove Service Option without Environment Variable
-              if (!isEnvVarExisting(serviceOption.key, this.serviceOfferingVersion.deploymentDefinition.environmentVariables)) {
-                this.serviceOfferingVersion.serviceOptionCategories = deleteServiceOption(serviceOption.key, this.serviceOfferingVersion.serviceOptionCategories)
+              if (!isEnvVarExisting(serviceOption.key, this.localVersion.deploymentDefinition.environmentVariables)) {
+                this.localVersion.serviceOptionCategories = deleteServiceOption(serviceOption.key, this.localVersion.serviceOptionCategories)
               }
             }
           }
           // Check for Environment Variables for Service Options
-          for (const envVar of this.serviceOfferingVersion.deploymentDefinition.environmentVariables) {
-            if (isServiceOptionExisting(envVar.key, this.serviceOfferingVersion.serviceOptionCategories)) {
+          for (const envVar of this.localVersion.deploymentDefinition.environmentVariables) {
+            if (isServiceOptionExisting(envVar.key, this.localVersion.serviceOptionCategories)) {
               // Remove Service Option if it is disabled for this Environment Variable
               if (!envVar.serviceOption) {
-                this.serviceOfferingVersion.serviceOptionCategories = deleteServiceOption(envVar.key, this.serviceOfferingVersion.serviceOptionCategories)
+                this.localVersion.serviceOptionCategories = deleteServiceOption(envVar.key, this.localVersion.serviceOptionCategories)
               }
             } else {
               // Add Service Option if it is enabled for this Environment Variable
               if (envVar.serviceOption) {
-                this.serviceOfferingVersion.serviceOptionCategories[0].serviceOptions.push({
+                this.localVersion.serviceOptionCategories[0].serviceOptions.push({
                   key: envVar.key,
                   relation: '',
                   name: envVar.key,
@@ -186,11 +190,11 @@ export default {
             }
           }
         } else {
-          this.serviceOfferingVersion.serviceOptionCategories = []
+          this.localVersion.serviceOptionCategories = []
 
-          if (this.serviceOfferingVersion.deploymentDefinition.environmentVariables.length > 0) {
+          if (this.localVersion.deploymentDefinition.environmentVariables.length > 0) {
             const envVarServiceOptions = []
-            for (const envVar of this.serviceOfferingVersion.deploymentDefinition.environmentVariables) {
+            for (const envVar of this.localVersion.deploymentDefinition.environmentVariables) {
               envVarServiceOptions.push({
                 key: envVar.key,
                 relation: '',
@@ -205,16 +209,16 @@ export default {
               })
             }
 
-            this.serviceOfferingVersion.serviceOptionCategories.push({
-              id: this.serviceOfferingVersion.serviceOptionCategories.length + 1,
+            this.localVersion.serviceOptionCategories.push({
+              id: this.localVersion.serviceOptionCategories.length + 1,
               name: 'Environment',
               serviceOptions: envVarServiceOptions,
             })
           }
 
-          if (this.serviceOfferingVersion.deploymentDefinition.labels.length > 0) {
+          if (this.localVersion.deploymentDefinition.labels.length > 0) {
             const labelServiceOptions = []
-            for (const label of this.serviceOfferingVersion.deploymentDefinition.labels) {
+            for (const label of this.localVersion.deploymentDefinition.labels) {
               labelServiceOptions.push({
                 key: label.name,
                 relation: '',
@@ -229,16 +233,16 @@ export default {
               })
             }
 
-            this.serviceOfferingVersion.serviceOptionCategories.push({
-              id: this.serviceOfferingVersion.serviceOptionCategories.length + 1,
+            this.localVersion.serviceOptionCategories.push({
+              id: this.localVersion.serviceOptionCategories.length + 1,
               name: 'Labels',
               serviceOptions: labelServiceOptions,
             })
           }
 
-          if (this.serviceOfferingVersion.deploymentDefinition.volumes.length > 0) {
+          if (this.localVersion.deploymentDefinition.volumes.length > 0) {
             const volumeServiceOptions = []
-            for (const volume of this.serviceOfferingVersion.deploymentDefinition.volumes) {
+            for (const volume of this.localVersion.deploymentDefinition.volumes) {
               volumeServiceOptions.push({
                 key: volume.containerPath,
                 relation: '',
@@ -253,16 +257,16 @@ export default {
               })
             }
 
-            this.serviceOfferingVersion.serviceOptionCategories.push({
-              id: this.serviceOfferingVersion.serviceOptionCategories.length + 1,
+            this.localVersion.serviceOptionCategories.push({
+              id: this.localVersion.serviceOptionCategories.length + 1,
               name: 'Volumes',
               serviceOptions: volumeServiceOptions,
             })
           }
 
-          if (this.serviceOfferingVersion.deploymentDefinition.portMappings.length > 0) {
+          if (this.localVersion.deploymentDefinition.portMappings.length > 0) {
             const portMappingServiceOptions = []
-            for (const portMapping of this.serviceOfferingVersion.deploymentDefinition.portMappings) {
+            for (const portMapping of this.localVersion.deploymentDefinition.portMappings) {
               portMappingServiceOptions.push({
                 key: portMapping.containerPort,
                 relation: '',
@@ -277,13 +281,15 @@ export default {
               })
             }
 
-            this.serviceOfferingVersion.serviceOptionCategories.push({
-              id: this.serviceOfferingVersion.serviceOptionCategories.length + 1,
+            this.localVersion.serviceOptionCategories.push({
+              id: this.localVersion.serviceOptionCategories.length + 1,
               name: 'Port Mappings',
               serviceOptions: portMappingServiceOptions,
             })
           }
         }
+
+        this.emitVersionUpdate()
 
         this.$emit('step-completed', this.stepNumber)
       },

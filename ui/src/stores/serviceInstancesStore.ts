@@ -2,13 +2,16 @@ import ApiState from '@/api/apiState.js'
 import {defineStore} from "pinia";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
+import type {ServiceInstance, ServiceInstanceGroup} from "@/api/service-management/client";
 
+/** Service instance as held in the store; markedForDelete is a UI-only flag. */
+type StoredServiceInstance = ServiceInstance & { markedForDelete?: boolean };
 
 interface ServiceInstancesStoreState{
     apiState: number,
-    services: any[],
-    servicesMarkedForDelete: any[],
-    serviceInstanceGroups: any[],
+    services: StoredServiceInstance[],
+    servicesMarkedForDelete: StoredServiceInstance[],
+    serviceInstanceGroups: ServiceInstanceGroup[],
 }
 
 export const useServiceInstancesStore = defineStore('serviceInstancesStore', {

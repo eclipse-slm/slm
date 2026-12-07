@@ -215,6 +215,7 @@ export default {
     },
     components: { ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog },
     mixins: [ serviceInstanceMixin ],
+    emits: ['service-instance-clicked'],
     setup(){
       const serviceInstancesStore = useServiceInstancesStore();
       const serviceOfferingsStore = useServiceOfferingsStore();

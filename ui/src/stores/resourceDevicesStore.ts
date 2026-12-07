@@ -3,21 +3,39 @@ import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 import {JSONPath} from "jsonpath-plus";
-import { Base64 } from "js-base64";
+import type {
+    AssetAdministrationShell,
+    ConnectionTypeDTO,
+    FirmwareUpdateJob,
+    Location as ResourceLocation,
+    Profiler,
+    ResourceDTO,
+    ResourceType,
+    UpdateInformationResource,
+} from "@/api/resource-management/client";
+
+/** Resource as held in the store; markedForDelete is a UI-only flag. */
+type StoredResource = ResourceDTO & { markedForDelete?: boolean };
+
+/**
+ * Submodel values of one resource, keyed by submodel idShort. The API declares the response as string,
+ * but it arrives as parsed JSON (e.g. { Nameplate: { valuesOnlyMap: {...} } }).
+ */
+type ResourceSubmodelValues = Record<string, Record<string, unknown>>;
 
 interface ResourceDevicesStoreState{
     apiState: number,
 
-    resources: any[],
-    resourceTypes: any[],
-    resourceAasDescriptors: any[],
-    resourceAASValues: {}
-    resourceConnectionTypes: any[],
-    locations: any[],
-    profiler: any[],
+    resources: StoredResource[],
+    resourceTypes: ResourceType[],
+    resourceAasDescriptors: AssetAdministrationShell[],
+    resourceAASValues: Record<string, ResourceSubmodelValues>
+    resourceConnectionTypes: ConnectionTypeDTO[],
+    locations: ResourceLocation[],
+    profiler: Profiler[],
 
-    firmwareUpdateInformationOfResources: {}
-    firmwareUpdateJobsOfResources: {}
+    firmwareUpdateInformationOfResources: Record<string, UpdateInformationResource>
+    firmwareUpdateJobsOfResources: Record<string, FirmwareUpdateJob[]>
 }
 
 export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
@@ -156,7 +174,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
             try {
                 const submodel =this.resourceAASValues[resourceId][submodelIdShort]
                 return submodel
-            } catch (e) {
+            } catch {
                 return "N/A"
             }
         },
@@ -168,7 +186,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
                     value = "N/A";
                 }
                 return value
-            } catch (e) {
+            } catch {
                 return "N/A"
             }
         },

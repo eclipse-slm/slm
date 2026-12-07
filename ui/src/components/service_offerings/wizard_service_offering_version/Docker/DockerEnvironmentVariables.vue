@@ -127,6 +127,7 @@ export default {
         type: String
         },
       },
+    emits: ['update:environmentVariables'],
     setup(){
       const required_alpha_dash = yup.string().required().matches(new RegExp(".[a-zA-Z0-9_\/]"))
       const required = yup.string().required()
@@ -148,15 +149,17 @@ export default {
 
     methods: {
       addEnvironmentVariable () {
-        this.environmentVariables.push({
+        this.$emit('update:environmentVariables', [...this.environmentVariables, {
           key: '',
           value: '',
           isServiceOption: false,
-        })
+        }])
       },
       removeEnvironmentVariable (item) {
         const index = this.environmentVariables.indexOf(item)
-        this.environmentVariables.splice(index, 1)
+        const environmentVariables = [...this.environmentVariables]
+        environmentVariables.splice(index, 1)
+        this.$emit('update:environmentVariables', environmentVariables)
       },
     },
   }

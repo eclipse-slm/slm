@@ -109,6 +109,7 @@ import logRequestError from "@/api/restApiHelper";
 
 export default {
     name: 'ClustersCreateDialogPageCreateNewCluster',
+    emits: ['title-changed', 'page-changed', 'canceled', 'confirmed'],
     enums: {
       ClustersCreateDialogPage,
     },
@@ -173,7 +174,7 @@ export default {
           this.errorMessageByMemberType[memberType.name] = `At least ${memberType.minNumber} members are required`
         })
       },
-      onSelectedClusterMembersChanged (selectedValues) {
+      onSelectedClusterMembersChanged (_selectedValues) {
         for (const availableClusterMemberType in this.availableClusterResourcesByMemberType) {
           this.availableClusterResourcesByMemberType[availableClusterMemberType] = this.resources
         }
@@ -192,7 +193,7 @@ export default {
         }
 
       },
-      limiter (e) {
+      limiter (_e) {
         this.validInput = true
         for (const clusterMemberType in this.clusterMembersByMemberType) {
           const clusterMemberResourcesOfType = this.clusterMembersByMemberType[clusterMemberType]

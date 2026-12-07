@@ -68,6 +68,7 @@ import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 export default {
     name: 'ServiceOfferingOverviewToolbar',
     props: [],
+    emits: ['service-offerings-filtered'],
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       return {serviceOfferingsStore};

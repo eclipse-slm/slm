@@ -13,7 +13,7 @@ export class CapabilityInUseError extends Error {
 interface CapabilitiesStoreState{
     apiState: number,
 
-    capabilities: any[],
+    capabilities: GetCapabilities200ResponseInner[],
     capabilityServices: CapabilityServiceDTO[],
 }
 

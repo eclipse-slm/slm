@@ -147,7 +147,7 @@ async function handleCredentialSubmission() {
         }],
         fullPathOwnerGroupId: userStore.fullPathUserGroupId
       } as CredentialCreateRequest;
-      const response = await PlatformManagementClient.credentialsApi.createOrUpdateCredential(credentialId, credentialCreateRequest);
+      await PlatformManagementClient.credentialsApi.createOrUpdateCredential(credentialId, credentialCreateRequest);
       await assignFirmwareUpdateCredential(credentialId);
     }
     $toast.success("Credential for firmware update successfully added.");

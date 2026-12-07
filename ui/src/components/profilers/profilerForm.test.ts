@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { Profiler } from '@/api/resource-management/client'
+import type { AnsibleAction, Profiler } from '@/api/resource-management/client'
 import {
   buildProfilerRequest,
   isNameTaken,
@@ -10,6 +10,7 @@ import {
 const profiler: Profiler = {
   id: 'p1',
   name: 'Prof',
+  // shape as received from the backend (JSON): connectionTypes is an array, not the generated Set type
   action: {
     actionClass: 'AnsibleAction',
     actionType: 'RUN',
@@ -20,7 +21,7 @@ const profiler: Profiler = {
     skipable: true,
     configParameters: [{ name: 'x' }],
     parameter: [{ name: 'survey' }],
-  } as any,
+  } as unknown as AnsibleAction,
 }
 
 describe('profilerForm', () => {
@@ -43,7 +44,7 @@ describe('profilerForm', () => {
 
   test('buildProfilerRequest keeps fields the form does not show', () => {
     const form = { ...profilerToFormData(profiler), repo: 'https://new' }
-    const action: any = buildProfilerRequest(form, 'p1', profiler).action
+    const action = buildProfilerRequest(form, 'p1', profiler).action!
     expect(action.parameter).toEqual([{ name: 'survey' }])
     expect(action.connectionTypes).toEqual(['ssh'])
     expect(action.configParameters).toEqual([{ name: 'x' }])
@@ -52,14 +53,14 @@ describe('profilerForm', () => {
   })
 
   test('buildProfilerRequest keeps the playbook contract of an existing profiler', () => {
-    const body: any = buildProfilerRequest(profilerToFormData(profiler), 'p1', { ...profiler, playbookContract: '1.0' } as any)
+    const body = buildProfilerRequest(profilerToFormData(profiler), 'p1', { ...profiler, playbookContract: '1.0' })
     expect(body.playbookContract).toBe('1.0')
   })
 
   test('buildProfilerRequest gives a new profiler the default contract and connection types', () => {
-    const body: any = buildProfilerRequest({ ...newProfilerFormData(), name: 'Prof' }, 'id-1')
+    const body = buildProfilerRequest({ ...newProfilerFormData(), name: 'Prof' }, 'id-1')
     expect(body.playbookContract).toBe('1.0')
-    expect(body.action.connectionTypes).toEqual(['ssh'])
+    expect(body.action!.connectionTypes).toEqual(['ssh'])
   })
 
   test('isNameTaken trims, ignores case and skips own id', () => {

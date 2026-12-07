@@ -123,6 +123,7 @@ export default {
         default: false
       },
     },
+    emits: ['update:labels'],
     setup(){
       const required = yup.number().required()
       const required_string = yup.string().required()
@@ -142,16 +143,18 @@ export default {
     },
     methods: {
       addLabel () {
-        this.labels.push({
+        this.$emit('update:labels', [...this.labels, {
           name: '',
           value: '',
           isServiceOption: false,
-        })
+        }])
       },
 
       removeLabel (item) {
         const index = this.labels.indexOf(item)
-        this.labels.splice(index, 1)
+        const labels = [...this.labels]
+        labels.splice(index, 1)
+        this.$emit('update:labels', labels)
       },
     },
   }

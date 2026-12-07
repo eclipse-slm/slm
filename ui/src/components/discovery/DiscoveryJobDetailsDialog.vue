@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {toRef, computed, ref} from "vue";
+import {toRef, computed} from "vue";
 import {useDiscoveryStore} from "@/stores/discoveryStore";
 import {storeToRefs} from "pinia";
 import CustomDialog from "@/components/base/CustomDialog.vue";
@@ -12,6 +12,7 @@ const props = defineProps({
   },
   discoveryJobId: {
     type: String,
+    default: undefined
   }
 });
 

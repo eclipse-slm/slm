@@ -81,6 +81,7 @@ import ServiceManagementClient from "@/api/service-management/service-management
 export default {
     name: 'ServiceVendorTable',
     components: {NoItemAvailableNote, OverviewHeading, ServiceVendorCreateOrEditDialog },
+    emits: ['serviceVendorClicked'],
     setup(){
       const servicesOfferingsStore = useServiceOfferingsStore();
       return {servicesOfferingsStore};
@@ -118,7 +119,7 @@ export default {
         this.selectedServiceVendor = null
         this.editServiceVendor = false
         ServiceManagementClient.serviceVendorsApi.deleteServiceVendor(serviceVendor.id).then(
-          response => {
+          () => {
             this.$toast.info('Service vendor successfully deleted')
             this.servicesOfferingsStore.getServiceVendors();
           })

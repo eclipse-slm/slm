@@ -26,7 +26,7 @@ class NotificationServiceWebsocketClient {
 
       this.stompClient.reconnect_delay = 5000;
       // remove for stump debug messages
-      this.stompClient.debug = (message) => {
+      this.stompClient.debug = (_message) => {
           // console.log(message)
       };
       const userId = NotificationServiceWebsocketClient.resolveUserId()

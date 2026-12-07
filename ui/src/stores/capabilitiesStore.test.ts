@@ -13,6 +13,7 @@ vi.mock('@/api/resource-management/resource-management-client', () => ({
 }))
 
 import {CapabilityInUseError, useCapabilitiesStore} from '@/stores/capabilitiesStore'
+import type {GetCapabilities200ResponseInner} from '@/api/resource-management/client'
 
 describe('capabilitiesStore', () => {
     beforeEach(() => {
@@ -21,7 +22,7 @@ describe('capabilitiesStore', () => {
     })
 
     it('createCapability calls API then reloads list', async () => {
-        const body: any = {id: 'c1', name: 'Cap'}
+        const body: GetCapabilities200ResponseInner = {id: 'c1', name: 'Cap'}
         const list = [{id: 'c1', name: 'Cap'}]
         api.createCapability.mockResolvedValue({})
         api.getCapabilities.mockResolvedValue({data: list})
@@ -58,7 +59,7 @@ describe('capabilitiesStore', () => {
         api.getCapabilities.mockRejectedValue(new Error('reload failed'))
         const store = useCapabilitiesStore()
 
-        await expect(store.createCapability({id: 'c1', name: 'Cap'} as any)).resolves.toBeUndefined()
+        await expect(store.createCapability({id: 'c1', name: 'Cap'})).resolves.toBeUndefined()
         expect(api.createCapability).toHaveBeenCalled()
     })
 
@@ -108,7 +109,7 @@ describe('capabilitiesStore', () => {
         const store = useCapabilitiesStore()
         store.capabilityServices = [
             {capabilityId: 'a'}, {capabilityId: 'a'}, {capabilityId: 'b'},
-        ] as any
+        ]
 
         expect(store.installCountOfCapability('a')).toBe(2)
         expect(store.installCountOfCapability('c')).toBe(0)

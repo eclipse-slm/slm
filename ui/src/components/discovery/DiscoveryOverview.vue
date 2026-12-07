@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import DiscoveredResourcesTable from "@/components/discovery/DiscoveredResourcesTable.vue";
@@ -9,6 +9,7 @@ import ResourceManagementClient from "@/api/resource-management/resource-managem
 import OnboardingDialog from "@/components/discovery/OnboardingDialog.vue";
 import {storeToRefs} from "pinia";
 import {useToast} from "vue-toast-notification";
+import type { DiscoveryRequest } from "@/api/resource-management/client";
 
 const $toast = useToast();
 
@@ -19,9 +20,9 @@ const showDiscoverDialog = ref(false);
 const showOnboardingDialog = ref(false);
 const selectedDiscoveredResourceIds = ref<string[]>([]);
 
-function triggerDiscovery(driver, filterValues: any, optionValues: any) {
+function triggerDiscovery(driver, filterValues: DiscoveryRequest['filterValues'], optionValues: DiscoveryRequest['optionValues']) {
   showDiscoverDialog.value = false;
-  const discoveryRequest = {
+  const discoveryRequest: DiscoveryRequest = {
     filterValues,
     optionValues
   };

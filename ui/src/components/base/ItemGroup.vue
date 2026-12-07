@@ -112,7 +112,7 @@ export default {
             return group
           }).join('|')
       },
-      onParentClicked (item) {
+      onParentClicked (_item) {
       }
     },
   }

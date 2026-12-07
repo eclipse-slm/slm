@@ -31,15 +31,15 @@
         >
           <service-offering-wizard-manual-step1-common
             v-if="creationType === 'manual'"
+            v-model:new-service-offering="newServiceOffering"
             :edit-mode="editMode"
-            :new-service-offering="newServiceOffering"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
           />
         </template>
 
         <template
-          v-if="creationType === 'git'"
+          v-else-if="creationType === 'git'"
           #item.1
         >
           <service-offering-wizard-git-step1-common

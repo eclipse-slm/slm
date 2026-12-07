@@ -43,7 +43,7 @@
             v-else
             v-model="selectedServiceOfferingVersion"
             label="Versions"
-            :items="serviceOffering.versions"
+            :items="sortedVersions"
             item-title="version"
             item-value="id"
             @update:model-value="onServiceOfferingVersionSelected"
@@ -90,7 +90,14 @@ import {storeToRefs} from "pinia";
 export default {
     name: 'ServiceOfferingCardGrid',
     components: {ProgressCircular, TextWithLabel },
-    props: ['serviceOffering', 'imgWidth', 'passive', 'createOrEditMode', "showOnlyLatestVersion"],
+    props: {
+      serviceOffering: { type: Object, required: true },
+      imgWidth: { type: [String, Number], default: null },
+      passive: { type: Boolean, default: false },
+      createOrEditMode: { type: Boolean, default: false },
+      showOnlyLatestVersion: { type: Boolean, default: false },
+    },
+    emits: ['click', 'service-offering-version-selected'],
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       const {serviceVendorById, serviceOfferingCategoryNameById, serviceOfferingDeploymentTypePrettyName} = storeToRefs(serviceOfferingsStore);
@@ -105,7 +112,15 @@ export default {
       }
     },
     computed: {
-
+      sortedVersions() {
+        const versions = this.serviceOffering.versions
+        if (!(versions?.length > 0)) {
+          return versions
+        }
+        return [...versions].sort(function (a, b) {
+          return new Date(b.created) - new Date(a.created);
+        })
+      },
       latestVersion() {
         let latestVersionFound = {}
         if (this.serviceOffering.versions?.length > 0) {
@@ -131,11 +146,6 @@ export default {
         });
       }
 
-      if (this.serviceOffering.versions?.length > 0) {
-        this.serviceOffering.versions.sort(function (a, b) {
-          return new Date(b.created) - new Date(a.created);
-        })
-      }
       this.selectedServiceOfferingVersion = this.latestVersion
       if (this.serviceOffering.versions?.length > 0) {
         this.$emit('service-offering-version-selected', this.selectedServiceOfferingVersion.id)

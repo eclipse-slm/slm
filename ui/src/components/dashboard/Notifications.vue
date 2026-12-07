@@ -63,16 +63,16 @@
             <base-subheading subheading="Notification states" />
 
             <base-material-alert
-              v-for="color in colors"
-              :key="color"
-              :color="color"
+              v-for="alertColor in colors"
+              :key="alertColor"
+              :color="alertColor"
               theme="dark"
               dismissible
             >
               <span
                 class="text-uppercase"
-                v-text="color"
-              /> — This is a regular alert made with the color of "{{ color }}"
+                v-text="alertColor"
+              /> — This is a regular alert made with the color of "{{ alertColor }}"
             </base-material-alert>
 
             <base-material-alert

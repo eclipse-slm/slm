@@ -23,10 +23,10 @@
 
             <base-material-tabs color="warning">
               <v-tab
-                v-for="(tab, i) in tabs"
+                v-for="(tabItem, i) in tabs"
                 :key="i"
               >
-                {{ tab }}
+                {{ tabItem }}
               </v-tab>
 
               <v-window-item>
@@ -102,11 +102,11 @@
               vertical
             >
               <v-tab
-                v-for="(tab, i) in tabs"
+                v-for="(tabItem, i) in tabs"
                 :key="i"
                 class="mb-1"
               >
-                {{ tab }}
+                {{ tabItem }}
               </v-tab>
 
               <v-window-item>
@@ -210,12 +210,14 @@
               vertical
             >
               <v-tab
-                v-for="(tab, i) in tabs2"
+                v-for="(tabItem, i) in tabs2"
                 :key="i"
                 class="mb-5"
               >
-                {{ tab.text }}
-                <v-icon v-text="tab.icon" />
+                {{ tabItem.text }}
+                <v-icon>
+                  {{ tabItem.icon }}
+                </v-icon>
               </v-tab>
 
               <v-window-item>
@@ -277,11 +279,13 @@
           icons-and-text
         >
           <v-tab
-            v-for="(tab, i) in tabs3"
+            v-for="(tabItem, i) in tabs3"
             :key="i"
           >
-            {{ tab.text }}
-            <v-icon v-text="tab.icon" />
+            {{ tabItem.text }}
+            <v-icon>
+              {{ tabItem.icon }}
+            </v-icon>
           </v-tab>
 
           <v-window-item

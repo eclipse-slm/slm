@@ -9,9 +9,10 @@
           <!-- Name !-->
           <Field
             v-slot="{ field, errors }"
-            v-model="newServiceOffering.name"
+            :model-value="newServiceOffering.name"
             name="Service Name"
             :rules="required"
+            @update:model-value="updateServiceOffering('name', $event)"
           >
             <v-text-field
               id="serviceNameInput"
@@ -28,9 +29,10 @@
           <!-- Category !-->
           <Field
             v-slot="{ field, errors }"
-            v-model="newServiceOffering.serviceCategoryId"
+            :model-value="newServiceOffering.serviceCategoryId"
             name="Category"
             :rules="required"
+            @update:model-value="updateServiceOffering('serviceCategoryId', $event)"
           >
             <v-select
               v-bind="field"
@@ -50,9 +52,10 @@
           <Field
             id="shortDescriptionInput2"
             v-slot="{ field, errors }"
-            v-model="newServiceOffering.shortDescription"
+            :model-value="newServiceOffering.shortDescription"
             name="Short Description"
             :rules="required"
+            @update:model-value="updateServiceOffering('shortDescription', $event)"
           >
             <v-text-field
               id="shortDescriptionInput"
@@ -68,9 +71,10 @@
           <!-- Description !-->
           <Field
             v-slot="{ field, errors }"
-            v-model="newServiceOffering.description"
+            :model-value="newServiceOffering.description"
             name="Description"
             :rules="required"
+            @update:model-value="updateServiceOffering('description', $event)"
           >
             <v-text-field
               id="descriptionInput"
@@ -155,6 +159,7 @@ export default {
       default: null
     }
   },
+  emits: ["step-canceled", "step-completed", "update:newServiceOffering"],
   setup(){
     const required = yup.string().required();
     const serviceOfferingsStore = useServiceOfferingsStore();
@@ -177,14 +182,17 @@ export default {
     },
   },
   methods: {
-    loadServiceOfferingImage(files) {
+    updateServiceOffering(key, value) {
+      this.$emit("update:newServiceOffering", { ...this.newServiceOffering, [key]: value });
+    },
+    loadServiceOfferingImage() {
       if (!this.uploadedServiceOfferingImage) {
         console.log("No File Chosen");
       } else {
         const reader = new FileReader();
         reader.readAsDataURL(this.uploadedServiceOfferingImage);
         reader.onload = () => {
-          this.newServiceOffering.coverImage = reader.result;
+          this.updateServiceOffering("coverImage", reader.result);
         };
       }
     },

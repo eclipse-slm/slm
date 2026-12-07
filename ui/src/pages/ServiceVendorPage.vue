@@ -339,7 +339,7 @@ export default {
         this.serviceOfferingDeleteDialog = true
       },
       onDeleteServiceOfferingConfirmed () {
-        ServiceManagementClient.serviceOfferingsApi.deleteServiceOffering(this.serviceOfferingToDelete.id).then(response => {
+        ServiceManagementClient.serviceOfferingsApi.deleteServiceOffering(this.serviceOfferingToDelete.id).then(() => {
           this.$toast.info(`Successfully delete service offering '${this.serviceOfferingToDelete.name}'`)
           this.serviceOfferingDeleteDialog = false
           this.serviceOfferingsStore.getServiceOfferings();
@@ -360,7 +360,7 @@ export default {
       onDeleteServiceOfferingVersionConfirmed () {
         ServiceManagementClient.serviceOfferingVersionsApi.deleteServiceOfferingVersion(
             this.serviceOfferingVersionToDelete.serviceOfferingId, this.serviceOfferingVersionToDelete.id)
-        .then(response => {
+        .then(() => {
           this.$toast.info(`Successfully delete service offering version '${this.serviceOfferingVersionToDelete.version}'`)
           this.serviceOfferingVersionDeleteDialog = false
           this.serviceOfferingVersionToDelete = undefined
@@ -389,7 +389,7 @@ export default {
           api = ServiceManagementClient.serviceRepositoriesApi.createOrUpdateRepository(this.selectedServiceVendor.id, repository.id, repository);
         }
 
-        api.then(response => {
+        api.then(() => {
           this.loadRepositories()
           this.$toast.info(`Successfully created repository '${repository.address}'`)
           this.serviceRepositoryCreateDialog = false

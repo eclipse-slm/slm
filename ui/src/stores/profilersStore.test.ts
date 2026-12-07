@@ -14,6 +14,7 @@ vi.mock('@/api/resource-management/resource-management-client', () => ({
 }))
 
 import {useProfilersStore} from '@/stores/profilersStore'
+import type {ProfilerDTOApi} from '@/api/resource-management/client'
 
 describe('profilersStore', () => {
     beforeEach(() => {
@@ -22,7 +23,7 @@ describe('profilersStore', () => {
     })
 
     it('createProfiler calls API then reloads list', async () => {
-        const body: any = {id: 'p1', name: 'Prof'}
+        const body: ProfilerDTOApi = {id: 'p1', name: 'Prof'}
         const list = [{id: 'p1', name: 'Prof'}]
         api.createProfiler.mockResolvedValue({})
         api.getProfiler.mockResolvedValue({data: list})
@@ -38,7 +39,7 @@ describe('profilersStore', () => {
     })
 
     it('updateProfiler calls API with id and body then reloads list', async () => {
-        const body: any = {id: 'p1', name: 'Renamed'}
+        const body: ProfilerDTOApi = {id: 'p1', name: 'Renamed'}
         const list = [{id: 'p1', name: 'Renamed'}]
         api.updateProfiler.mockResolvedValue({})
         api.getProfiler.mockResolvedValue({data: list})

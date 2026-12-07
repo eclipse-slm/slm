@@ -75,6 +75,7 @@ export default {
         default: false
       }
     },
+    emits: ['canceled'],
     setup(props){
       const active = toRef(props, 'show')
       return{

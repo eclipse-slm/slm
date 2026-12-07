@@ -104,7 +104,6 @@ const { t } = useI18n()
 const notificationStore = useNotificationStore()
 
 const sortBy = ref([{ key: 'id', order: 'desc' }])
-const sortDesc = ref(true)
 const filterRead = ref(null)
 
 const notifications = computed(() => notificationStore.notifications)

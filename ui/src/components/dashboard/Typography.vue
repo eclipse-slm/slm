@@ -80,6 +80,7 @@
   const small = 'Header with small subtitle'
 
   export default {
+    name: 'DashboardTypography',
     data: () => ({
       typography: {
         'display-4': ['Display 4', material, 'h1'],

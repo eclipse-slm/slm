@@ -14,11 +14,11 @@ const $toast = useToast();
 const props = defineProps({
   show: { type: Boolean, default: false },
   // list of scopes for this dialog (injected by parent)
-  scopes: { type: Array as PropType<string[]>, required: false },
+  scopes: { type: Array as PropType<string[]>, required: false, default: undefined },
   // entity links to associate with the credential
-  entityLinks: { type: Array as PropType<Array<{ entityType: string; entityId: string }>>, required: false },
+  entityLinks: { type: Array as PropType<Array<{ entityType: string; entityId: string }>>, required: false, default: undefined },
   // optional credential id; if not provided, a UUID will be generated
-  credentialId: { type: String, required: false }
+  credentialId: { type: String, required: false, default: undefined }
 });
 
 const emit = defineEmits(['created', 'canceled']);

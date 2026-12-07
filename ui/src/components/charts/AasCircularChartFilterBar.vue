@@ -45,6 +45,7 @@
       },
       showFilterSelector: Boolean,
     },
+    emits: ['selectedFilterValuesChanged'],
     data() {
       return {
         selectedFilterValues: [],

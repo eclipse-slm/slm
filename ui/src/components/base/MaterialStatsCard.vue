@@ -83,9 +83,6 @@ export default {
         default: undefined,
       },
     },
-
-    setup(props){
-    },
   }
 </script>
 

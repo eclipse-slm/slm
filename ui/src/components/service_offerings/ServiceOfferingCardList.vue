@@ -64,7 +64,11 @@ import getImageUrl from "@/utils/imageUtil";
 
 export default {
     name: 'ServiceOfferingCardList',
-    props: ['service', 'imgWidth', 'passive'],
+    props: {
+      service: { type: Object, required: true },
+      imgWidth: { type: [String, Number], default: null },
+      passive: { type: Boolean, default: false },
+    },
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       const {serviceVendorById} = storeToRefs(serviceOfferingsStore)

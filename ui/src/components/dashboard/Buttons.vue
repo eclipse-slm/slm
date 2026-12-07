@@ -57,8 +57,9 @@
                   :start="dir === 'left'"
                   :end="dir === 'right'"
                   :class="dir === 'right' && 'order-last'"
-                  v-text="icons[dir]"
-                />
+                >
+                  {{ icons[dir] }}
+                </v-icon>
                 {{ dir }}
               </v-btn>
 
@@ -71,8 +72,9 @@
               >
                 <v-icon
                   start
-                  v-text="icons[color]"
-                />
+                >
+                  {{ icons[color] }}
+                </v-icon>
                 {{ color }}
               </v-btn>
             </div>
@@ -236,9 +238,11 @@
             </v-btn-toggle>
           </v-col>
 
-          <template v-for="(s, i) in social">
+          <template
+            v-for="(s, i) in social"
+            :key="i"
+          >
             <v-col
-              :key="i"
               cols="12"
               class="py-1"
             >
@@ -264,8 +268,9 @@
                   >
                     <v-icon
                       start
-                      v-text="s.icon"
-                    />
+                    >
+                      {{ s.icon }}
+                    </v-icon>
                     {{ s.text }}
                   </v-btn>
                 </v-col>
@@ -282,7 +287,9 @@
                     min-width="0"
                     max-width="41"
                   >
-                    <v-icon v-text="s.icon" />
+                    <v-icon>
+                      {{ s.icon }}
+                    </v-icon>
                   </v-btn>
                 </v-col>
 
@@ -299,7 +306,9 @@
                     min-width="0"
                     size="small"
                   >
-                    <v-icon v-text="s.icon" />
+                    <v-icon>
+                      {{ s.icon }}
+                    </v-icon>
                   </v-btn>
                 </v-col>
 
@@ -316,8 +325,9 @@
                   >
                     <v-icon
                       :color="s.color"
-                      v-text="s.icon"
-                    />
+                    >
+                      {{ s.icon }}
+                    </v-icon>
                   </v-btn>
                 </v-col>
 
@@ -334,8 +344,9 @@
                     <v-icon
                       start
                       :color="s.color"
-                      v-text="s.icon"
-                    />
+                    >
+                      {{ s.icon }}
+                    </v-icon>
                     {{ s.text }}
                   </v-btn>
                 </v-col>

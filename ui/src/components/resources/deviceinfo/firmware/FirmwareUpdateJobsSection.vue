@@ -6,14 +6,15 @@ import { formatDateTime } from "@/utils/dateUtils";
 import { getVersionTextOfSoftwareNameplate } from "@/utils/firmwareUtils";
 import { SectionState, type SectionStateChangeEvent } from "@/components/resources/deviceinfo/firmware/sectionState";
 import type { PropType } from "vue";
+import type { FirmwareUpdateJob, FirmwareVersionDetails } from "@/api/resource-management/client";
 
 const props = defineProps({
   firmwareUpdateJobs: {
-    type: Array as PropType<any[]>,
+    type: Array as PropType<FirmwareUpdateJob[]>,
     required: true,
   },
   availableFirmwareVersions: {
-    type: Array as PropType<any[]>,
+    type: Array as PropType<FirmwareVersionDetails[]>,
     required: true,
   },
 });

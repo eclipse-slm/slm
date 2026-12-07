@@ -92,10 +92,6 @@ function triggerFileDownloadFromVendor (firmwareVersion) {
 
 const selectedFile = ref<File | null>(null);
 
-function onFileSelected(file: File) {
-  selectedFile.value = file;
-}
-
 async function uploadFile(softwareNameplateId) {
   if (!selectedFile.value) return;
   const formData = new FormData();

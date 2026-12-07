@@ -292,8 +292,7 @@ export default {
       userIconMenuItemClick (index) {
         this.userIconMenuItems[index].click.call(this)
       },
-      removeNotification (index) {
-        const notificationStore = useNotificationStore();
+      removeNotification (_index) {
         // this.$store.commit('REMOVE_NOTIFICATION', index)
       },
     },

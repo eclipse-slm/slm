@@ -25,9 +25,10 @@
         <v-col cols="9">
           <Field
             v-slot="{ field, errors }"
-            v-model="newServiceOffering.deploymentDefinition.imageRepository"
+            :model-value="newServiceOffering.deploymentDefinition.imageRepository"
             name="Image Repository"
             :rules="required"
+            @update:model-value="updateDeploymentDefinition('imageRepository', $event)"
           >
             <v-text-field
               v-bind="field"
@@ -66,9 +67,10 @@
         <v-col cols="9">
           <Field
             v-slot="{ field, errors }"
-            v-model="newServiceOffering.deploymentDefinition.imageTag"
+            :model-value="newServiceOffering.deploymentDefinition.imageTag"
             name="Image Tag"
             :rules="required"
+            @update:model-value="updateDeploymentDefinition('imageTag', $event)"
           >
             <v-text-field
               v-bind="field"
@@ -102,11 +104,20 @@ export default {
         default: null
       }
     },
+    emits: ['update:newServiceOffering'],
     setup(){
       const required = yup.string().required()
       return {
         required
       }
+    },
+    methods: {
+      updateDeploymentDefinition (key, value) {
+        this.$emit('update:newServiceOffering', {
+          ...this.newServiceOffering,
+          deploymentDefinition: { ...this.newServiceOffering.deploymentDefinition, [key]: value },
+        })
+      },
     },
   }
 </script>

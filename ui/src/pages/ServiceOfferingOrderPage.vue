@@ -257,6 +257,7 @@ onMounted(() => {
                   <v-col cols="9">
                     <ServiceOptionValue
                       :service-option="serviceOption"
+                      @update:service-option="Object.assign(serviceOption, $event)"
                     />
                   </v-col>
                 </v-row>

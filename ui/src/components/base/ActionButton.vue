@@ -16,7 +16,7 @@
 import {ActionButtonType} from "@/components/base/ActionButtonType";
 import {ref} from "vue";
 
-const emit = defineEmits(['click'])
+defineEmits(['click'])
 
 const props = defineProps({
   type: {

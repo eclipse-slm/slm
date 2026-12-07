@@ -116,7 +116,7 @@ export default {
         this.selectedServiceCategory = null
         this.editServiceCategory = false
         ServiceManagementClient.serviceCategoriesApi.deleteServiceCategories(serviceVendor.id).then(
-          response => {
+          () => {
             this.$toast.info('Service category successfully deleted')
 
             this.serviceOfferingsStore.getServiceOfferingCategories();

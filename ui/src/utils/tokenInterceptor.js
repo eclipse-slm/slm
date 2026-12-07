@@ -9,7 +9,7 @@ export default function setup () {
     axios.interceptors.request.use( async (config) => {
         if (globals.$keycloak.authenticated) {
             // Refresh token before call
-            return new Promise((resolve, reject) => {
+            return new Promise((resolve) => {
                 updateToken().then(() => {
                         config.headers.Authorization = `Bearer ${globals.$keycloak.token}`;
                         config.headers.RefreshToken = globals.$keycloak.refreshToken;

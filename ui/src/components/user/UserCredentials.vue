@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import PlatformManagementClient from '@/api/platform-management/platform-management-client'
-import type { CredentialReadDTO } from '@/api/platform-management/client'
+import type { CredentialEntityLinkReadDTO, CredentialReadDTO } from '@/api/platform-management/client'
 import CredentialDisplay from '@/components/credentials/CredentialDisplay.vue'
 import { useToast } from 'vue-toast-notification'
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue'
@@ -62,10 +62,10 @@ const filteredCredentials = computed(() => {
   if (!query) return byScope
   return byScope.filter((c) => {
     const scopes = (c.scopesRaw ?? []).join(' ').toLowerCase()
-    const type = (c.data as any)?.credentialDataType?.toString().toLowerCase() ?? ''
-    const username = (c.data as any)?.username?.toString().toLowerCase() ?? ''
+    const type = c.data?.credentialDataType?.toString().toLowerCase() ?? ''
+    const username = (c.data && 'username' in c.data ? c.data.username : undefined)?.toString().toLowerCase() ?? ''
     const id = c.id?.toString().toLowerCase() ?? ''
-    const name = (c.name as any)?.toString().toLowerCase() ?? ''
+    const name = c.name?.toString().toLowerCase() ?? ''
     return [scopes, type, username, id, name].some((value) => value.includes(query))
   })
 })
@@ -76,8 +76,8 @@ const createEntityLinks = computed(() => (userStore.fullPathUserGroupId
   : []
 ))
 
-function getEntityLinks(credential: CredentialReadDTO) {
-  return ((credential as any).entityLinks ?? []) as Array<{ entityType: string; entityId: string }>
+function getEntityLinks(credential: CredentialReadDTO): CredentialEntityLinkReadDTO[] {
+  return credential.entityLinks ?? []
 }
 
 function isDeleteDisabled(credential: CredentialReadDTO) {

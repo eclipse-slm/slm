@@ -49,12 +49,10 @@
 <script setup lang="ts">
 import {toRef, computed, ref} from "vue";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
-import {useDiscoveryStore} from "@/stores/discoveryStore";
 import {storeToRefs} from "pinia";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import DeviceUtils from "@/utils/deviceUtils";
-import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import logRequestError from "@/api/restApiHelper";
 
 const props = defineProps({

@@ -13,14 +13,14 @@ const $toast = useToast();
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: CredentialFormData): void }>();
 const props = defineProps({
-  modelValue: { type: Object as () => CredentialFormData, required: false },
+  modelValue: { type: Object as () => CredentialFormData, required: false, default: undefined },
   allowExisting: { type: Boolean, default: false },
 });
 
 // vee-validate form + fields
 const { validate } = useForm();
 
-const credentialNameRule = (v: any) => {
+const credentialNameRule = (v: string | undefined) => {
   if (credentialDataTypeVal.value && credentialDataTypeVal.value !== USE_EXISTING_VALUE) {
     return v ? true : 'Credential Name is required';
   }
@@ -30,25 +30,25 @@ const { value: credentialNameVal, errorMessage: credentialNameError } = useField
 
 const USE_EXISTING_VALUE = 'USE_EXISTING';
 type CredentialTypeOption = { title: string, value: string };
-const { value: credentialDataTypeVal, errorMessage: credentialDataTypeError } = useField<string | undefined>('credentialDataType', (v: any) => v ? true : 'Credential Type is required');
+const { value: credentialDataTypeVal, errorMessage: credentialDataTypeError } = useField<string | undefined>('credentialDataType', (v: string | undefined) => v ? true : 'Credential Type is required');
 
-const { value: usernameVal, errorMessage: usernameError } = useField<string>('username', (v: any) => {
+const { value: usernameVal, errorMessage: usernameError } = useField<string>('username', (v: string | undefined) => {
   if (credentialDataTypeVal.value === CredentialDataType.UsernamePassword) return v ? true : 'Username is required';
   return true;
 });
-const { value: passwordVal, errorMessage: passwordError } = useField<string>('password', (v: any) => {
+const { value: passwordVal, errorMessage: passwordError } = useField<string>('password', (v: string | undefined) => {
   if (credentialDataTypeVal.value === CredentialDataType.UsernamePassword) return v ? true : 'Password is required';
   return true;
 });
-const { value: publicKeyVal, errorMessage: publicKeyError } = useField<string>('publicKey', (v: any) => {
+const { value: publicKeyVal, errorMessage: publicKeyError } = useField<string>('publicKey', (v: string | undefined) => {
   if (credentialDataTypeVal.value === CredentialDataType.KeyPair) return v ? true : 'Public key is required';
   return true;
 });
-const { value: privateKeyVal, errorMessage: privateKeyError } = useField<string>('privateKey', (v: any) => {
+const { value: privateKeyVal, errorMessage: privateKeyError } = useField<string>('privateKey', (v: string | undefined) => {
   if (credentialDataTypeVal.value === CredentialDataType.KeyPair) return v ? true : 'Private key is required';
   return true;
 });
-const { value: existingCredentialIdVal, errorMessage: existingCredentialIdError } = useField<string>('existingCredentialId', (v: any) => {
+const { value: existingCredentialIdVal, errorMessage: existingCredentialIdError } = useField<string>('existingCredentialId', (v: string | undefined) => {
   if (credentialDataTypeVal.value === USE_EXISTING_VALUE) return v ? true : 'Existing credential is required';
   return true;
 });
@@ -81,10 +81,15 @@ const existingCredentials = ref<CredentialReadDTO[]>([])
 const existingCredentialsLoading = ref(false);
 const existingCredentialsError = ref<string | null>(null);
 
+function usernameOf(credential: CredentialReadDTO): string | undefined {
+  const data = credential.data;
+  return data && 'username' in data ? data.username : undefined;
+}
+
 const existingCredentialOptions = computed(() => {
   return existingCredentials.value.map((credential) => {
     const type = credential.data?.credentialDataType;
-    const username = (credential.data as any)?.username;
+    const username = usernameOf(credential);
     const name = credential.name;
     const typeLabel = type === CredentialDataType.UsernamePassword ? 'Username / Password' : 'Key Pair';
     const detail = username ? ` - ${username}` : '';
@@ -189,8 +194,8 @@ async function loadExistingCredentials() {
   try {
     const response = await PlatformManagementClient.credentialsApi.getCredentialsOfUser();
     existingCredentials.value = response.data ?? [];
-  } catch (err: any) {
-    existingCredentialsError.value = err?.message ?? 'Error loading credentials';
+  } catch (err: unknown) {
+    existingCredentialsError.value = (err instanceof Error ? err.message : undefined) ?? 'Error loading credentials';
   } finally {
     existingCredentialsLoading.value = false;
   }
@@ -253,7 +258,7 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
   if (!credential) return false;
   const name = credential.name?.toLowerCase() || '';
   const type = (credential.data?.credentialDataType || '').toLowerCase();
-  const username = (credential.data as any)?.username?.toLowerCase() || '';
+  const username = usernameOf(credential)?.toLowerCase() || '';
   const id = credential.id?.toLowerCase() || '';
   return (
     name.includes(lowerQuery) ||

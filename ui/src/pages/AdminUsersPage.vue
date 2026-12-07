@@ -284,7 +284,7 @@ export default {
     async loadUsers() {
       try {
         this.users = await PlatformManagementClient.getUsers();
-      } catch (error) {
+      } catch {
         this.$toast.error('Failed to load users');
       }
     },
@@ -360,7 +360,7 @@ export default {
         this.$toast.info(`User '${sanitizedUserForm.username}' created`);
         this.onCancelCreateUser();
         await this.loadUsers();
-      } catch (error) {
+      } catch {
         this.$toast.error('Failed to create user');
       } finally {
         this.createUserInProgress = false;

@@ -87,7 +87,8 @@ const filteredCredentials = computed(() => {
   if (!selectedScope.value) return credentials.value;
   const sel = String(selectedScope.value);
   return credentials.value.filter((c) => {
-    const scopesArr: string[] = (c as any).scopesRaw ?? (c as any).scopes ?? [];
+    const credential: ResourceCredentialReadDTO & { scopesRaw?: string[] } = c;
+    const scopesArr: string[] = credential.scopesRaw ?? credential.scopes ?? [];
     return Array.isArray(scopesArr) && scopesArr.includes(sel);
   });
 });

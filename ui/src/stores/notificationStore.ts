@@ -1,7 +1,5 @@
 import {defineStore} from "pinia";
-import {useJobsStore} from "@/stores/jobsStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
-import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import NotificationServiceClient from "@/api/notification-service/notification-service-client";
 import logRequestError from "@/api/restApiHelper";
@@ -11,20 +9,18 @@ import {useToast} from "vue-toast-notification";
 import {
   CapabilityJobEventNotification,
   EventNotification,
-  EventType, FirmwareUpdateJobEventNotification,
+  FirmwareUpdateJobEventNotification,
   Notification,
-  NotificationCategory,
-  NotificationSubCategory, EVENTCLASS, ResourceEventNotification, ResourceEventType,
+  EVENTCLASS, ResourceEventNotification, ResourceEventType,
   AasEventNotification, AasEventType, AasElementKind
 } from "@/api/notification-service/client";
 import NotificationTextGenerator from "@/utils/notificationTextGenerator";
 import i18n from '@/utils/i18n';
-import {Resource} from "@/api/resource-management/client";
 import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
 
 export interface NotificationStoreState {
   apiState: number,
-  notifications: any[],
+  notifications: Notification[],
 }
 
 export const useNotificationStore = defineStore('notificationStore', {
@@ -143,7 +139,7 @@ export const useNotificationStore = defineStore('notificationStore', {
     markAllAsRead () {
       const unreadNotificationIds = this.notifications_unread.map((note) => note.id);
       NotificationServiceClient.api.setReadOfNotifications(true, unreadNotificationIds)
-          .then(response => {
+          .then(() => {
         this.updateStore();
       }).catch(logRequestError)
     },

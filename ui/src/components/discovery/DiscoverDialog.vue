@@ -148,6 +148,7 @@ export default {
       }
 
     },
+    emits: ['canceled', 'completed'],
     setup(props){
       const active = toRef(props, 'show')
       const required = yup.object().shape({

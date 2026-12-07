@@ -35,14 +35,14 @@ export function remoteAccessHandler() {
     return credentialId;
   }
 
-  async function addRemoteAccessWithExistingCredential(resourceId: string, fullPathUserGroupId: string, remoteAccessFormData: any, credentialId: string) {
-    const remoteAccessCreateDTO = {
+  async function addRemoteAccessWithExistingCredential(resourceId: string, fullPathUserGroupId: string, remoteAccessFormData: RemoteAccessFormData['formData'], credentialId: string) {
+    const remoteAccessCreateDTO: RemoteAccessCreateDTO = {
       fullPathOwnerGroupId: fullPathUserGroupId,
       credentialId: credentialId,
       username: remoteAccessFormData.remoteAccessUsername || undefined,
       connectionType: remoteAccessFormData.connectionTypeName as ConnectionType,
       connectionPort: remoteAccessFormData.connectionPort as number,
-    } as RemoteAccessCreateDTO as any;
+    };
     return ResourceManagementClient.resourcesApi.addRemoteAccessForResource(
       resourceId,
       remoteAccessCreateDTO
