@@ -51,7 +51,6 @@ export function slmUi(options: SlmUiOptions = {}): PluginOption[] {
         build: {
           outDir: path.resolve(consumerRoot, userConfig.build?.outDir ?? 'dist'),
           emptyOutDir: userConfig.build?.emptyOutDir ?? true,
-          commonjsOptions: { transformMixedEsModules: true },
         },
         resolve: {
           alias: { '@': packageSrc },

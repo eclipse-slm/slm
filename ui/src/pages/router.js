@@ -10,24 +10,19 @@ export const router = createRouter({
   routes: customizeRoutes(defaultRoutes),
 });
 
-router.beforeEach(async (to, from, next) => {
+// Return-value guard: the next() callback is deprecated since vue-router 5.
+router.beforeEach(async (to) => {
   const userStore = useUserStore();
   await userStore.updateStore();
 
   if (to.meta.developerPermissionRequired) {
-    if (userStore.isUserDeveloper) {
-      next();
-    } else {
-      next('/access_denied');
+    if (!userStore.isUserDeveloper) {
+      return '/access_denied';
     }
   } else if (to.meta.adminPermissionRequired) {
-    if (userStore.userRoles.includes('slm-admin')) {
-      next();
-    } else {
-      next('/access_denied');
+    if (!userStore.userRoles.includes('slm-admin')) {
+      return '/access_denied';
     }
-  } else {
-    next();
   }
 });
 
