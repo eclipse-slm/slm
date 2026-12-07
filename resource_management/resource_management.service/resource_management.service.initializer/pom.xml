@@ -20,6 +20,15 @@
     </properties>
 
     <dependencies>
+        <!-- Consul service discovery and configuration (spring.cloud.consul in application.yml) -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-consul-discovery</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-consul-config</artifactId>
+        </dependency>
         <!-- File !-->
         <dependency>
             <groupId>commons-io</groupId>

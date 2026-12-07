@@ -18,6 +18,7 @@ import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -70,10 +71,12 @@ public class MultiTenantKeycloakRegistration {
     /**
      * Instantiates a new Multi tenant keycloak registration.
      *
-     * @param consulClientFactory
+     * @param consulClientFactoryProvider the Consul client factory, if the service has one; it is only needed
+     *                                    when the tenant configuration is loaded from Consul KV ("consul:" path)
      */
     @Autowired
-    public MultiTenantKeycloakRegistration(ConsulClientFactory consulClientFactory) {
+    public MultiTenantKeycloakRegistration(ObjectProvider<ConsulClientFactory> consulClientFactoryProvider) {
+        var consulClientFactory = consulClientFactoryProvider.getIfAvailable();
         if (consulClientFactory == null) {
             this.consulClient = Optional.empty();
         }
