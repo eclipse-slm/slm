@@ -9,19 +9,19 @@
   .v-card--material__heading
     top: -30px
 
-    .text-subtitle-1
+    .text-body-large
       color: hsla(0,0%,100%,.8)
 
-    .text-h3
+    .text-display-small
       font-size: 18px !important
 
-  .text-caption
+  .text-body-small
     font-size: 12px !important
     letter-spacing: 0 !important
 
   .v-card__actions
     padding-top: 15px
-    .text-h3
+    .text-display-small
       font-size: 18px !important
 
   .v-divider
@@ -78,7 +78,7 @@
     letter-spacing: 0 !important
     margin-top: 10px
     margin-bottom: 8px
-  .text-h3
+  .text-display-small
     margin-top: 30px
 
   .v-card__text
@@ -93,7 +93,7 @@
   .v-card__text
     color: #999 !important
 
-  .text-h3
+  .text-display-small
     font-size: 18px !important
 
   .body-2
@@ -105,3 +105,10 @@
 
 .ct-square:before
   float: none
+
+// Vuetify 4 rows have no negative margins and columns no padding: let the coloured row of a
+// material card heading cover the heading padding as with Vuetify 3
+.v-card--material__heading > .v-container > .v-row
+  margin: -12px
+  > .v-col
+    padding: 12px

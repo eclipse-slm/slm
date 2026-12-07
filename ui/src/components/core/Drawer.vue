@@ -8,7 +8,7 @@
     :expand-on-hover="expandOnHover"
     :location="'left'"
 
-    mobile-breakpoint="960"
+    :mobile-breakpoint="960"
     width="260"
     v-bind="$attrs"
   >

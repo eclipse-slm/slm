@@ -159,7 +159,7 @@ export default {
     transition: .3s ease
     z-index: 1
 
-.v-application .text-h3
+.v-application .text-display-small
   font-size: 3rem!important
   line-height: 3.125rem
   letter-spacing: normal!important
