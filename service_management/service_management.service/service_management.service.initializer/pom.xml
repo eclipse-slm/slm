@@ -24,7 +24,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.restclient</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <!-- Spring !-->
         <dependency>
@@ -57,19 +57,19 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.files</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.objectmapper</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.keycloak</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>

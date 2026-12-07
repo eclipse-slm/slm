@@ -66,12 +66,12 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.config</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.access</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>

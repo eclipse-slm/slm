@@ -19,13 +19,13 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.restclient</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <!-- Parent !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>

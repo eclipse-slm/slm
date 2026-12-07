@@ -7,13 +7,13 @@ Spring Boot; the UI is a Vue 3 application.
 
 ```text
 slm/
-├── common/                  # shared libraries used by all services
 ├── platform_management/     # users and credentials
 ├── resource_management/     # devices, capabilities, discovery, firmware, profilers
 ├── service_management/      # service offerings, orders, deployments
 ├── notification_service/    # notifications (REST + WebSocket)
 ├── information_service/     # enrichment of device twins from the IRS
 ├── ui/                      # Vue 3 / Vuetify web UI (also published as npm package @eclipse-slm/ui)
+├── docker/service/          # Dockerfile and start scripts of the service images
 ├── docs/                    # this documentation (VitePress)
 ├── ci/                      # Maven settings used in CI
 └── .github/workflows/       # CI/CD pipelines
@@ -41,7 +41,10 @@ Each service follows the same structure:
 Not every service uses every module type. Resource Management, for example, organizes its features
 (`capabilities`, `device-integration.*`, `importer`, `metrics`, `profiler`) without the api/impl split.
 
-## Shared libraries (`common/`)
+## Shared libraries (`common.*`)
+
+The services build on the shared modules of [slm-common](https://github.com/eclipse-slm/slm-common), versioned
+separately (property `slm.common.version` in the root POM):
 
 | Module | Purpose |
 |---|---|
@@ -64,6 +67,7 @@ artifacts (snapshots from the Central snapshot repository) and as container imag
 
 | Repository | Content | Versioning |
 |---|---|---|
+| [slm-common](https://github.com/eclipse-slm/slm-common) | Shared modules of the services (`org.eclipse.slm:common.*`, see above) | own, from 1.0.0 |
 | [vault-client](https://github.com/eclipse-slm/vault-client) | Vault client (`org.eclipse.slm:vault.client`, `vault.model`, `vault.testing`) | own, from 1.0.0 |
 | [consul-client](https://github.com/eclipse-slm/consul-client) | Consul client (`org.eclipse.slm:consul.client`, `consul.model`, `consul.testing`) | own, from 1.0.0 |
 | [aas-sdk](https://github.com/eclipse-slm/aas-sdk) | AAS clients (`org.eclipse.slm:aas.*`) | own |

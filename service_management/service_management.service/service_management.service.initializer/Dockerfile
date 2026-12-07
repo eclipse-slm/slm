@@ -14,7 +14,7 @@ ENV SERVICEMANAGEMENT_URL="http://service-management:9020"\
 COPY --from=ghcr.io/jqlang/jq:1.7.1 /jq /usr/local/bin/jq
 
 COPY target/*-exec.jar /app/app.jar
-# common.sh is copied from common/common.parent/common.parent.service/src/docker/common.sh to target/copied-sources via maven resources plugin
+# common.sh is copied from docker/service/common.sh to target/copied-sources via maven resources plugin
 COPY target/copied-sources/common.sh /app/common.sh
 COPY src/main/docker/startup.sh /app/startup.sh
 RUN chmod +x /app/startup.sh
