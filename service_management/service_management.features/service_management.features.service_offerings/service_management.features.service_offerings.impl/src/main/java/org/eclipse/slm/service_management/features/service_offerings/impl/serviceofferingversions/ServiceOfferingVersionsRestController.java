@@ -78,9 +78,8 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
             UUID serviceOfferingId,
             UUID serviceOfferingVersionId,
             List<ServiceRequirement> requirements) throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
-        var serviceOfferingVersion = this.serviceOfferingVersionHandler
-                .getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
-        serviceOfferingVersion.setServiceRequirements(requirements);
+        this.serviceOfferingVersionHandler
+                .updateServiceRequirements(serviceOfferingId, serviceOfferingVersionId, requirements);
 
         return new ResponseEntity<>(HttpStatus.OK);
     }
