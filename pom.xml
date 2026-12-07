@@ -511,7 +511,7 @@
                                 <outputDirectory>${project.basedir}/target/copied-sources</outputDirectory>
                                 <resources>
                                     <resource>
-                                        <directory>${project.basedir}/../../../common/common.parent/common.parent.service/src/docker</directory>
+                                        <directory>${project.basedir}/../../../docker/service</directory>
                                         <includes>
                                             <include>common.sh</include>
                                             <include>startup.sh</include>
