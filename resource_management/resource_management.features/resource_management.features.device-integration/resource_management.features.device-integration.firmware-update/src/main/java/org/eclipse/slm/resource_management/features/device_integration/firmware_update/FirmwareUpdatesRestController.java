@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.io.IOUtils;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.common.minio.model.exceptions.*;
-import org.eclipse.slm.common.utils.general.Base64Util;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceTypeNotFoundException;
 import org.eclipse.slm.resource_management.features.device_integration.firmware_update.model.UpdateInformationResource;
@@ -62,7 +61,7 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     public ResponseEntity<byte[]> getUpdateFileOfSoftwareNameplate(String softwareNameplateIdBase64Encoded, String fileName) throws IOException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
 
-        var softwareNameplateId = Base64Util.decodeFromBase64(softwareNameplateIdBase64Encoded);
+        var softwareNameplateId = new String(Base64.getDecoder().decode(softwareNameplateIdBase64Encoded));
         var fileInputStream = this.firmwareUpdateManager.getUpdateFileOfSoftwareNameplateByFileName(
                 softwareNameplateId,
                 fileName,

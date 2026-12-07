@@ -15,6 +15,7 @@
     </parent>
 
     <modules>
+        <module>resource_management.features.device-integration.driver</module>
         <module>resource_management.features.device-integration.common</module>
         <module>resource_management.features.device-integration.discovery</module>
         <module>resource_management.features.device-integration.firmware-update</module>
