@@ -35,7 +35,6 @@
         <dependency>
             <groupId>org.eclipse.digitaltwin.aas4j</groupId>
             <artifactId>aas4j-model</artifactId>
-            <version>${aas.aas4j.version}</version>
         </dependency>
         <!-- Shared Modules !-->
         <dependency>
