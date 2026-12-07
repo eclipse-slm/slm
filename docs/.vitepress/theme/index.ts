@@ -38,7 +38,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$consul = {
             version: {
-                full: '1.22.3'
+                full: '2.1.1'
             },
             ports: {
                 http: '8500'
@@ -63,7 +63,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$prometheus = {
             version: {
-                full: 'v2.43.0'
+                full: 'v3.16.0'
             },
             ports: {
                 http: '9090',
@@ -79,7 +79,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$traefik = {
             version: {
-                full: 'v3.3.4'
+                full: 'v3.8.0'
             },
             ports: {
                 dashboard: '7071'
@@ -87,7 +87,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$vault = {
             version: {
-                full: '1.21.2'
+                full: '2.2.2'
             },
             ports: {
                 http: '8200'
