@@ -33,6 +33,12 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
+        <!-- JDBC driver of the platform management database; it used to come transitively through common.parent.service -->
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.restserver</artifactId>
