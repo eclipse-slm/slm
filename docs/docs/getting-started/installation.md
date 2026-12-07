@@ -197,11 +197,10 @@ To keep the images (e.g. for a fast reinstallation), set `SLM_UNINSTALL_REMOVE_I
 Uninstalling deletes all data of the SLM instance (resources, service offerings, credentials, users).
 :::
 
-## Kubernetes / Helm
+## Kubernetes
 
-The repository contains an experimental Helm chart in [`.helm/slm`](https://github.com/eclipse-slm/slm/tree/develop/.helm/slm).
-It is **not maintained** at the moment and lacks several components of the Docker based stack. Use the Docker based
-installation for all productive and evaluation setups.
+Running the SLM itself on Kubernetes is not supported at the moment; there is no Helm chart. Use the Docker based
+installation. Kubernetes clusters can still be managed by the SLM as deployment targets for services.
 
 ## Next steps
 
