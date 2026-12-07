@@ -5,7 +5,7 @@
         fluid
         class="ma-0 pa-0"
       >
-        <v-row class="warn text-h3 font-weight-light">
+        <v-row class="warn text-display-small font-weight-light">
           <v-col>
             <v-icon
               icon="mdi-chart-arc"

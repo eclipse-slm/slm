@@ -100,7 +100,7 @@ const filteredCredentials = computed(() => {
       <v-col cols="10">
       </v-col>
       <v-col cols="2" class="d-flex align-center justify-end ga-2">
-        <v-btn small  color="secondary"  :disabled="!selectedCredentialIds.length || deleting" @click="onDeleteClicked">
+        <v-btn size="small"  color="secondary"  :disabled="!selectedCredentialIds.length || deleting" @click="onDeleteClicked">
           <v-icon color="white">mdi-delete</v-icon>
         </v-btn>
       </v-col>

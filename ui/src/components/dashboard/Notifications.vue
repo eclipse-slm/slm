@@ -103,8 +103,7 @@
             />
 
             <v-row
-              class="mt-n12"
-              justify="center"
+              class="mt-n12 justify-center"
             >
               <v-col
                 cols="10"
@@ -135,8 +134,7 @@
             />
 
             <v-row
-              class="mt-n12"
-              justify="center"
+              class="mt-n12 justify-center"
             >
               <v-col
                 cols="10"
@@ -247,7 +245,7 @@
           </v-icon>
         </v-card-title>
 
-        <v-card-text class="text-body-1 text-center">
+        <v-card-text class="text-body-large text-center">
           <v-row>
             <v-col
               cols="12"

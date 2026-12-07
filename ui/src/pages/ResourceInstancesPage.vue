@@ -70,7 +70,7 @@
           :active="!showCreateButton"
           icon
           class="mx-4"
-          elevation="15"
+          elevation="5"
           color="primary"
           location="right bottom"
           :app="true"
@@ -119,7 +119,7 @@
           :active="!showCreateButton"
           icon="mdi-plus"
           class="mx-4"
-          elevation="15"
+          elevation="5"
           color="primary"
           location="right bottom"
           :app="true"

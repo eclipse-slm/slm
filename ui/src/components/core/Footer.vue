@@ -2,8 +2,7 @@
   <v-footer
     id="core-footer"
   >
-    <v-row
-      align="center"
+    <v-row class="align-center"
       no-gutters
     >
       <v-spacer class="hidden-sm-and-down" />
@@ -12,7 +11,7 @@
         cols="12"
         md="auto"
       >
-        <div class="text-body-1 font-weight-light pt-6 pt-md-0 text-center" />
+        <div class="text-body-large font-weight-light pt-6 pt-md-0 text-center" />
       </v-col>
     </v-row>
   </v-footer>

@@ -18,6 +18,6 @@ spring:
           preferred_uuid_jdbc_type: CHAR
   datasource:
     driver-class-name: 'org.testcontainers.jdbc.ContainerDatabaseDriver'
-    url: jdbc:tc:mariadb:10.5:///mariadb://${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC
+    url: jdbc:tc:mariadb:11.8:///mariadb://${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC&sslMode=disable
     username: ${database.username}
     password: ${database.password}

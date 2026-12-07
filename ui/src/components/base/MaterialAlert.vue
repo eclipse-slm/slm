@@ -10,7 +10,7 @@
       #prepend
     >
       <v-icon
-        class="v-alert__icon elevation-6 bg-white"
+        class="v-alert__icon elevation-5 bg-white"
         theme="light"
         :color="$attrs.color"
       >

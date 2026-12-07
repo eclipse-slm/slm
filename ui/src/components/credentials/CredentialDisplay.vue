@@ -57,11 +57,11 @@ const copyToClipboard = (content) => {
             <v-col cols="11">
               <v-textarea
                 readonly
-                :value="credential?.data?.publicKey ?? ''"
+                :model-value="credential?.data?.publicKey ?? ''"
                 auto-grow
                 rows="1"
                 max-rows="6"
-                outlined
+                variant="outlined"
                 class="public-key-textarea"
               />
             </v-col>

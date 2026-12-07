@@ -2,9 +2,7 @@
   <div>
     <v-row
       v-if="apiState === ApiState.INIT || apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
-      align="center"
-      justify="center"
-      class="text-center"
+      class="text-center align-center justify-center"
     >
       <progress-circular />
     </v-row>
@@ -14,10 +12,8 @@
     </div>
 
     <div v-if="apiState === ApiState.LOADED">
-      <v-row
+      <v-row class="align-center justify-center"
         v-if="editMode == true && !newServiceOffering"
-        align="center"
-        justify="center"
       >
         <progress-circular />
       </v-row>

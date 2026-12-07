@@ -119,9 +119,8 @@ const colorRowItem = (row) => {
 <template>
   <v-container fluid>
     <v-row
-      dense
-      class="ml-8 mb-8"
-      align="center"
+      density="compact"
+      class="ml-8 mb-8 align-center"
     >
       <v-col cols="4">
         <v-text-field
@@ -181,7 +180,7 @@ const colorRowItem = (row) => {
         <v-spacer />
       </v-col>
       <v-col cols="3">
-        <v-row justify="end">
+        <v-row class="justify-end">
           <v-btn
             class="mx-4"
             color="secondary"

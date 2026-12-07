@@ -251,7 +251,7 @@
                 </h5>
               </base-subheading>
 
-              <v-row dense>
+              <v-row density="compact">
                 <v-col
                   cols="auto"
                   md="4"

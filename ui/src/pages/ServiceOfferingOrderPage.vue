@@ -181,24 +181,24 @@ onMounted(() => {
                     >
                       <template #selection="{ item, props }">
                         <v-list-item-title v-bind="props">
-                          <div v-if="item.raw.isCluster">
-                            Cluster <strong>{{ clusterById(item.raw.resourceId).metaData.cluster_user }} @ {{ clusterById(item.raw.resourceId).metaData.cluster_name }}</strong>
-                            {{ ` | ${clusterById(item.raw.resourceId).clusterType} ${clusterById(item.raw.resourceId).isManaged? 'managed': 'with '+clusterById(item.raw.resourceId).nodes.length+' nodes' } | ${item.raw.resourceId}` }}
+                          <div v-if="item.isCluster">
+                            Cluster <strong>{{ clusterById(item.resourceId).metaData.cluster_user }} @ {{ clusterById(item.resourceId).metaData.cluster_name }}</strong>
+                            {{ ` | ${clusterById(item.resourceId).clusterType} ${clusterById(item.resourceId).isManaged? 'managed': 'with '+clusterById(item.resourceId).nodes.length+' nodes' } | ${item.resourceId}` }}
                           </div>
                           <div>
-                            <strong>{{ resourceById(item.raw.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.raw.resourceId).ip}` }}
+                            <strong>{{ resourceById(item.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.resourceId).ip}` }}
                           </div>
                         </v-list-item-title>
                       </template>
                       <template #item="{ item, props: { onClick } }">
                         <v-list-item @click="onClick">
                           <v-list-item-title>
-                            <div v-if="item.raw.isCluster">
-                              Cluster <strong>{{ clusterById(item.raw.resourceId).metaData.cluster_user }} @ {{ clusterById(item.raw.resourceId).metaData.cluster_name }}</strong>
-                              {{ ` | ${clusterById(item.raw.resourceId).clusterType} ${clusterById(item.raw.resourceId).isManaged? 'managed': 'with '+clusterById(item.raw.resourceId).nodes.length+' nodes' } | ${item.raw.resourceId}` }}
+                            <div v-if="item.isCluster">
+                              Cluster <strong>{{ clusterById(item.resourceId).metaData.cluster_user }} @ {{ clusterById(item.resourceId).metaData.cluster_name }}</strong>
+                              {{ ` | ${clusterById(item.resourceId).clusterType} ${clusterById(item.resourceId).isManaged? 'managed': 'with '+clusterById(item.resourceId).nodes.length+' nodes' } | ${item.resourceId}` }}
                             </div>
                             <div v-else>
-                              <strong>{{ resourceById(item.raw.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.raw.resourceId).ip}` }}
+                              <strong>{{ resourceById(item.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.resourceId).ip}` }}
                             </div>
                           </v-list-item-title>
                         </v-list-item>
@@ -230,11 +230,9 @@ onMounted(() => {
             </template>
             <v-card-text>
               <v-container fluid>
-                <v-row
+                <v-row class="align-center justify-center"
                   v-for="serviceOption in serviceOptionCategory.serviceOptions"
                   :key="serviceOption.key"
-                  align="center"
-                  justify="center"
                 >
                   <v-col cols="3">
                     {{ serviceOption.name }}

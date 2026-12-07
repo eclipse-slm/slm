@@ -41,17 +41,16 @@
     "vue": "^3.5.47",
     "vue-i18n": "^11.4.25",
     "vue-router": "^4.3.2",
-    "vuetify": "^3.6.9"
+    "vuetify": "^4.3.6"
   },
   "dependencies": {
     "@dsb-norge/vue-keycloak-js": "3.0.8",
     "@soerenmartius/vue3-clipboard": "^0.1.2",
     "@vitejs/plugin-vue": "^6.1.1",
-    "@vueuse/core": "^12.7.0",
+    "@vueuse/core": "^15.1.0",
     "@wdns/vue-code-block": "^2.4.1",
     "axios": "^1.22.0",
     "chart.js": "^4.6.2",
-    "chartist": "^0.11.4",
     "core-js": "^3.51.0",
     "cors": "^2.8.6",
     "dot-properties": "^1.1.2",
@@ -70,7 +69,6 @@
     "vite-plugin-commonjs": "^0.10.4",
     "vite-plugin-vuetify": "^2.1.0",
     "vue-axios": "^3.6.0",
-    "vue-chartist": "^3.0.0",
     "vue-chartjs": "^5.3.7",
     "vue-draggable-next": "^2.2.1",
     "vue-enums": "^1.0.0",
@@ -82,16 +80,10 @@
   },
   "devDependencies": {
     "@types/node": "^22.13.5",
-    "@typescript-eslint/parser": "^8.16.0",
     "@vue/compiler-sfc": "^3.5.47",
     "@vue/eslint-config-typescript": "^14.9.0",
-    "eslint": "^9.33.0",
-    "eslint-config-vuetify": "^2.0.5",
-    "eslint-import-resolver-typescript": "^3.7.0",
-    "eslint-plugin-import": "^2.31.0",
-    "eslint-plugin-node": "^11.1.0",
-    "eslint-plugin-promise": "^4.3.1",
-    "eslint-plugin-vue": "^9.32.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-vue": "^10.13.0",
     "eslint-plugin-vuetify": "^2.7.3",
     "pinia": "^2.1.4",
     "playwright": "^1.65.2",
@@ -100,6 +92,6 @@
     "vue": "^3.5.47",
     "vue-i18n": "^11.4.25",
     "vue-router": "^4.3.2",
-    "vuetify": "^3.6.9"
+    "vuetify": "^4.3.6"
   }
 }

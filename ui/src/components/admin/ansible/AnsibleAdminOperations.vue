@@ -12,10 +12,10 @@
           :variant="card.highlight ? 'tonal' : 'outlined'"
         >
           <v-card-text>
-            <div class="text-caption">
+            <div class="text-body-small">
               {{ card.title }}
             </div>
-            <div class="text-h4">
+            <div class="text-headline-large">
               {{ card.value }}
             </div>
           </v-card-text>

@@ -1,11 +1,11 @@
 <template>
-  <VPNavBarMenuGroup @change="onChange" @click="updateSelected" :item=item v-if="options.length > 0">
-  </VPNavBarMenuGroup>
+  <VPNavMenuGroup @change="onChange" @click="updateSelected" :item=item v-if="options.length > 0">
+  </VPNavMenuGroup>
 </template>
 
 
 <script setup>
-import VPNavBarMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavBarMenuGroup.vue';
+import VPNavMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavMenuGroup.vue';
 import { onMounted, ref } from 'vue';
 
 const basePath = "/slm"

@@ -45,7 +45,7 @@
         <template #expanded-row="{ columns, item}">
           <td :colspan="columns.length">
             <v-table
-              dense
+              density="compact"
               class="my-5"
             >
               <template #default>

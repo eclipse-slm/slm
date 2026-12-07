@@ -235,7 +235,7 @@ function refreshUpdateInformation() {
                   </template>
                 </v-data-table>
                 <div v-else>
-                    <v-row align="center">
+                    <v-row class="align-center">
                       <v-col>
                         <v-file-input
                             v-model="selectedFile"

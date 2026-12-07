@@ -112,7 +112,7 @@
       <template
         #item.actions="{ item : serviceInstance }"
       >
-        <v-row align="center">
+        <v-row class="align-center">
           <v-btn
             :disabled="serviceInstance.markedForDelete"
             class="ml-4"

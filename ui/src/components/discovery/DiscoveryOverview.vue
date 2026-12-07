@@ -62,7 +62,7 @@ function onSelectedDiscoveredResourcesChanged(ids: string[]) {
         </v-row>
         <v-fab
             icon="mdi-magnify"
-            elevation="15"
+            elevation="5"
             color="primary"
             location="right bottom"
             absolute

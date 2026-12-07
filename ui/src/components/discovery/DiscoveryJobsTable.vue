@@ -54,9 +54,8 @@ const colorRowItem = (row) => {
 
         <v-card-text v-else>
           <v-row
-              dense
-              class="ml-8 mb-8"
-              align="center"
+              density="compact"
+              class="ml-8 mb-8 align-center"
           >
             <v-col cols="11">
             </v-col>

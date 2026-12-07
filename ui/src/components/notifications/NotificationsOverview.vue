@@ -8,7 +8,7 @@
         >
           <v-row>
             <v-col
-              class="bg-secondary text-h3 font-weight-light"
+              class="bg-secondary text-display-small font-weight-light"
             >
               Notifications
             </v-col>

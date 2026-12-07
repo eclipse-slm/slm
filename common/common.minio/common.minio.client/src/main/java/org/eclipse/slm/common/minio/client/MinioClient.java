@@ -13,11 +13,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
-import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.InvalidKeyException;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -81,7 +78,7 @@ public class MinioClient {
     public boolean bucketExist(String name) {
         try {
             return minioClient.bucketExists(BucketExistsArgs.builder().bucket(name).build());
-        } catch (MinioException | InvalidKeyException | IOException | NoSuchAlgorithmException e) {
+        } catch (MinioException e) {
             LOG.debug("Bucket with name '" + name + "' not found: ", e);
             return false;
         }
@@ -94,7 +91,7 @@ public class MinioClient {
     public void createBucket(BucketName bucketName) throws MinioBucketCreateException {
         try {
             minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucketName.getName()).build());
-        } catch (MinioException | InvalidKeyException | IOException | NoSuchAlgorithmException e) {
+        } catch (MinioException e) {
             LOG.error("Bucket with name '" + bucketName + "' could not be created: ", e);
             throw new MinioBucketCreateException(bucketName.getName());
         }
@@ -113,7 +110,7 @@ public class MinioClient {
                     .object(objectName.getName())
                     .filename(file.getAbsolutePath())
                     .build());
-        } catch (MinioException | IOException | NoSuchAlgorithmException | InvalidKeyException e) {
+        } catch (MinioException e) {
             LOG.debug("Object with name '" + objectName + "' could not be uploaded to bucket '" + bucketName + "': ", e);
             throw new MinioUploadException(bucketName.getName(), objectName.getName());
         }
@@ -133,11 +130,11 @@ public class MinioClient {
             minioClient.putObject(PutObjectArgs.builder()
                     .bucket(bucketName.getName())
                     .object(objectName.getName())
-                    .stream(stream, size, -1)
+                    .stream(stream, size, null)
                     .contentType(contentType)
                     .build()
             );
-        } catch (MinioException | IOException | NoSuchAlgorithmException | InvalidKeyException e) {
+        } catch (MinioException e) {
             LOG.error("Object with name '" + objectName + "' could not be uploaded to bucket '" + bucketName + "' ",e);
             throw new MinioUploadException(bucketName.getName(), objectName.getName());
         }
@@ -214,7 +211,7 @@ public class MinioClient {
     public String getPresignedGetUrl(String bucketName, String objectName, java.time.Duration validity) {
         try {
             return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
-                    .method(io.minio.http.Method.GET)
+                    .method(io.minio.Http.Method.GET)
                     .bucket(bucketName)
                     .object(objectName)
                     .expiry((int) validity.toSeconds())

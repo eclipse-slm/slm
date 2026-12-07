@@ -84,6 +84,12 @@
             <artifactId>spring-mock-mvc</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <!-- REST Assured 7 ships the JSON path engines separately; GPath keeps the syntax of REST Assured 6 -->
+            <groupId>io.rest-assured</groupId>
+            <artifactId>json-path-gpath</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Testing | Test Containers !-->
         <dependency>
             <groupId>org.testcontainers</groupId>

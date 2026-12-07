@@ -72,7 +72,7 @@ spring:
     platform: mysql
     initialization-mode: always
     driver-class-name=org: 'mariadb.jdbc.Driver'
-    url: jdbc:mariadb://${database.host}:${database.port}/${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC
+    url: jdbc:mariadb://${database.host}:${database.port}/${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC&sslMode=disable
     username: ${database.username}
     password: ${database.password}
 

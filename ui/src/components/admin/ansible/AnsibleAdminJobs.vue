@@ -1,6 +1,6 @@
 <template>
   <div id="ansible-admin-jobs">
-    <v-row dense>
+    <v-row density="compact">
       <v-col
         cols="12"
         md="3"
@@ -65,7 +65,7 @@
       </template>
       <template #item.playbook="{ item }">
         <span v-if="item.repo">{{ item.repo }}<span v-if="item.ref">@{{ item.ref }}</span></span>
-        <div class="text-caption">
+        <div class="text-body-small">
           {{ item.playbook }}
         </div>
       </template>

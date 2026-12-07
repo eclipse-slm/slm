@@ -137,13 +137,13 @@
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <wiremock-spring-boot.version>4.4.3</wiremock-spring-boot.version>
         <spring.statemachine.version>4.0.2</spring.statemachine.version>
-        <springaddons-c4-soft.version>7.8.10</springaddons-c4-soft.version>
+        <springaddons-c4-soft.version>9.7.1</springaddons-c4-soft.version>
         <springdoc.openapi.version>3.2.1</springdoc.openapi.version>
         <swagger.version>3.0.0</swagger.version>
         <keycloak.version>26.0.13</keycloak.version>
         <migbase.version>2.2</migbase.version>
         <joda-time.version>2.12.7</joda-time.version>
-        <mariadb.client.version>3.4.1</mariadb.client.version>
+        <mariadb.client.version>4.0.0</mariadb.client.version>
         <model.mapper.version>3.2.8</model.mapper.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <github.docker.java.version>3.2.13</github.docker.java.version>
@@ -155,10 +155,10 @@
         <vault.client.version>1.0.0</vault.client.version>
         <ansible.service.version>1.0.0-SNAPSHOT</ansible.service.version>
         <consul.client.version>1.0.0</consul.client.version>
-        <minio.version>8.5.7</minio.version>
+        <minio.version>9.0.4</minio.version>
         <commons.io.version>2.22.0</commons.io.version>
         <uuid.generator.version>5.2.0</uuid.generator.version>
-        <resteasy.version>6.2.12.Final</resteasy.version>
+        <resteasy.version>7.0.6.Final</resteasy.version>
         <fastexcel.version>0.20.3</fastexcel.version>
         <jakarta.ws.version>4.0.0</jakarta.ws.version>
         <feign.version>13.19</feign.version>
@@ -166,11 +166,11 @@
         <grpc.version>1.86.0</grpc.version>
         <reactor-grpc.version>1.2.4</reactor-grpc.version>
         <protobuf-java.version>3.25.4</protobuf-java.version>
-        <protobuf-maven-plugin.version>2.5.0</protobuf-maven-plugin.version>
+        <protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
 
         <testcontainers.version>2.0.5</testcontainers.version>
         <testcontainers.keycloak.version>4.4.1</testcontainers.keycloak.version>
-        <rest-assured.version>6.3.0</rest-assured.version>
+        <rest-assured.version>7.0.0</rest-assured.version>
         <docker-java.ansible-service.version>3.7.1</docker-java.ansible-service.version>
         <commons-compress.version>1.27.1</commons-compress.version>
         <assertj.version>3.27.7</assertj.version>

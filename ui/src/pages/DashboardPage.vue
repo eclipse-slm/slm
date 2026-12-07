@@ -86,7 +86,7 @@
               fluid
               class="ma-0 pa-0"
             >
-              <v-row class="bg-info text-h3 font-weight-light">
+              <v-row class="bg-info text-display-small font-weight-light">
                 <v-col>
                   <v-icon
                     size="large"

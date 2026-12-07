@@ -1,9 +1,8 @@
 <template>
   <v-container fluid>
     <v-row
-      dense
-      class="ml-8 mb-8"
-      align="center"
+      density="compact"
+      class="ml-8 mb-8 align-center"
     >
       <v-text-field
         v-model="searchDiscoveredResources"

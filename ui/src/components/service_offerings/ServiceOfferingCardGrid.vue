@@ -5,7 +5,7 @@
     style="border: thin solid rgba(0,0,0,.12) !important;"
     :elevation="hovered"
     height="100%"
-    @mouseenter="passive ? hovered = 0 : hovered = 24"
+    @mouseenter="passive ? hovered = 0 : hovered = 5"
     @mouseleave="hovered = 0"
     @click="$emit('click', serviceOffering)"
   >
@@ -16,7 +16,7 @@
       <v-row no-gutters>
         <v-col>
           <v-list-item :prepend-avatar="getImageUrl(serviceVendorById(serviceOffering.serviceVendorId)?.logo)">
-            <v-list-item-title class="text-h5">
+            <v-list-item-title class="text-headline-medium">
               {{ serviceOffering.name }}
             </v-list-item-title>
             <v-list-item-subtitle>{{ serviceVendorById(serviceOffering.serviceVendorId)?.name }}</v-list-item-subtitle>
@@ -62,9 +62,7 @@
             #placeholder
           >
             <v-row
-              class="fill-height ma-0"
-              align="center"
-              justify="center"
+              class="fill-height ma-0 align-center justify-center"
             >
               <progress-circular />
             </v-row>
