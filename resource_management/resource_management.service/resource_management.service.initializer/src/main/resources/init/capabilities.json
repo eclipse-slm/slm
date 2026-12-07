@@ -1,26 +1,26 @@
 [
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker",
-    "ref": "1.1.1"
+    "ref": "2.0.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
-    "ref": "1.1.1"
+    "ref": "2.0.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-cc-base",
-    "ref": "1.1.0"
+    "ref": "2.0.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k3s-single",
-    "ref": "1.1.0"
+    "ref": "2.0.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-codesys",
-    "ref": "1.1.0"
+    "ref": "2.0.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
-    "ref": "1.2.0"
+    "ref": "2.0.0"
   }
 ]

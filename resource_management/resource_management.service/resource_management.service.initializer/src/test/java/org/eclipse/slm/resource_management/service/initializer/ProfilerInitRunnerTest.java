@@ -128,8 +128,8 @@ class ProfilerInitRunnerTest {
         var entries = ProfilerInitFile.parse(content, Map.of(), new ObjectMapper());
 
         assertThat(entries).containsExactly(
-                new ProfilerInitEntry.Reference(FACTS_REPO, "1.2.0", null),
-                new ProfilerInitEntry.Reference(WEBCAMS_REPO, "1.1.0", null));
+                new ProfilerInitEntry.Reference(FACTS_REPO, "2.0.0", null),
+                new ProfilerInitEntry.Reference(WEBCAMS_REPO, "2.0.0", null));
     }
 
     @Test

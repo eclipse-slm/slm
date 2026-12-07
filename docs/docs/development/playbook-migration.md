@@ -32,7 +32,7 @@ A capability repository contains its definition as `capability.json` in the repo
 * **`id`** (required): fixed UUID of the capability. A new tag keeps the id, so importing it updates the existing capability instead of creating a second one. An import without `id` is rejected.
 * **`playbookContract`** (required if the capability has Ansible actions): see [Contract version](#contract-version).
 * **no `repo` / `ref`** in the actions: the import sets them to the imported repository URL and tag. Explicit values are kept (e.g. an action that runs a playbook of another repository).
-* **`${capability.version}`** in `image` is replaced with the imported tag, e.g. `"image": "ghcr.io/eclipse-slm/ansible-ee-docker:${capability.version}"` becomes `...:1.1.0` for tag `1.1.0`.
+* **`${capability.version}`** in `image` is replaced with the imported tag, e.g. `"image": "ghcr.io/eclipse-slm/ansible-ee-docker:${capability.version}"` becomes `...:2.0.0` for tag `2.0.0`.
 
 ```json
 {
@@ -145,13 +145,13 @@ The service runs `ansible-runner run /runner -p <playbook>` and **installs nothi
 ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>
 ```
 
-It is built on a fixed version of `ghcr.io/eclipse-slm/slm-ansible-service/ee-base`, e.g. `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0` (Python 3.12, ansible-core 2.17, ansible-runner, ssh, git, user `1000:0`) and contains exactly the collections, roles and Python packages of the playbooks. The roles directory of the playbook repository still takes precedence over the baked-in roles. The previous AWX image `awx-execution-environment` is not used anymore; it contained the role `inventory_helper` that is not needed anymore.
+It is built on a fixed version of `ghcr.io/eclipse-slm/slm-ansible-service/ee-base`, e.g. `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1` (Python 3.13, ansible-core 2.22, ansible-runner, ssh, git, user `1000:0`) and contains exactly the collections, roles and Python packages of the playbooks. The roles directory of the playbook repository still takes precedence over the baked-in roles. The previous AWX image `awx-execution-environment` is not used anymore; it contained the role `inventory_helper` that is not needed anymore.
 
-Actions without `image` run in the default image (`ansible-service.jobs.default-image`, `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`), the bare base image without collections or roles; that is enough for playbooks that only use `ansible.builtin`.
+Actions without `image` run in the default image (`ansible-service.jobs.default-image`, `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1`), the bare base image without collections or roles; that is enough for playbooks that only use `ansible.builtin`.
 
 ### Add a capability image
 1. Create `execution-environment/` in the capability repository with
-   * `Dockerfile` - pins the base version (`ARG BASE_IMAGE=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`, `FROM ${BASE_IMAGE}`) and installs the files below. The base image has its own version, independent of the SLM version; a published base version never changes, so the image of a capability tag is reproducible. Move to a newer base version deliberately (new capability tag),
+   * `Dockerfile` - pins the base version (`ARG BASE_IMAGE=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1`, `FROM ${BASE_IMAGE}`) and installs the files below. The base image has its own version, independent of the SLM version; a published base version never changes, so the image of a capability tag is reproducible. Move to a newer base version deliberately (new capability tag),
    * `requirements.yml` - collections (ansible-galaxy format),
    * `roles.yml` - roles,
    * `requirements.txt` - Python packages.
@@ -186,7 +186,7 @@ The workflow also builds the test variant `ghcr.io/eclipse-slm/ansible-ee-<name>
 8. Update `capability.json`: fixed `id`, `"playbookContract": "1.0"`, no `repo` / `ref` in the actions, image tag `${capability.version}` (see [Capability definition](#capability-definition-capability-json)).
 
 ## Migration status of the official playbooks
-The playbooks of the capabilities Docker, Portainer, Base-Config, K3s-single, CODESYS and Self Description Service are migrated (repositories at the tags referenced in `init/capabilities.json`, playbook contract 1.0; CODESYS runs in the default image). The cluster playbooks `slm-dc-k3s`, `slm-dc-docker-swarm` and `slm-dc-k8s` are migrated as well (tags `slm-dc-k3s` `1.1.0`, `slm-dc-docker-swarm` `1.1.1`, `slm-dc-k8s` `1.2.1` with Kubernetes 1.36 and Flannel, referenced in `init-dev/capabilities.json`, images `ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). The profilers `slm-pr-ansible-facts` (tag `1.2.0`, image `ansible-ee-pr-ansible-facts`) and `slm-pr-webcams` (tag `1.1.0`, default image) are migrated and referenced in `init/profiler.json`; they define themselves in `profiler.json` and return AAS submodels with `set_stats` (`profiler_submodels`, see [How profilers are executed](/docs/usage/resource-management/profiler#how-profilers-are-executed)).
+All capabilities and profilers are at tag `2.0.0`: ansible-core 2.22 (`ee-base:2.22-1`), which needs Python 3.9 or newer on the target hosts; tags up to 1.x stay on ansible-core 2.17 (`ee-base:1.0.0`). The playbooks of the capabilities Docker, Portainer, Base-Config, K3s-single, CODESYS and Self Description Service are migrated (repositories at the tags referenced in `init/capabilities.json`, playbook contract 1.0; CODESYS runs in the default image). The cluster playbooks `slm-dc-k3s`, `slm-dc-docker-swarm` and `slm-dc-k8s` are migrated as well (tag `2.0.0` each, `slm-dc-k8s` with Kubernetes 1.36 and Flannel, referenced in `init-dev/capabilities.json`, images `ansible-ee-k3s`, `ansible-ee-docker-swarm`, `ansible-ee-k8s`). The profilers `slm-pr-ansible-facts` (image `ansible-ee-pr-ansible-facts`) and `slm-pr-webcams` (default image), both at tag `2.0.0`, are migrated and referenced in `init/profiler.json`; they define themselves in `profiler.json` and return AAS submodels with `set_stats` (`profiler_submodels`, see [How profilers are executed](/docs/usage/resource-management/profiler#how-profilers-are-executed)).
 
 Conventions of the cluster playbooks (see also [How clusters are executed](/docs/usage/resource-management/clusters#how-clusters-are-executed)):
 * A cluster job targets all member resources (`slm.resource_ids`). Each host is in the group of its member type (`k3s_server`, `k3s_agent`, `docker_manager`, `docker_worker`, `k8s_master`, `k8s_node`, `haproxy`) and in `ssh`; scale jobs additionally put the resource to add or remove in `scale_target`.
