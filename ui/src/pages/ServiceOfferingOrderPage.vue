@@ -101,10 +101,10 @@ onMounted(() => {
         apiState.value.matchingResources = ApiState.LOADED;
 
         if (response.data.length > 0) {
-          let matchingNodeResources = response.data.filter(matchingResource => !matchingResource.isCluster);
+          const matchingNodeResources = response.data.filter(matchingResource => !matchingResource.isCluster);
           matchingResources.value.push(...matchingNodeResources);
 
-          let matchingClusterResources = response.data.filter(matchingResource => matchingResource.isCluster);
+          const matchingClusterResources = response.data.filter(matchingResource => matchingResource.isCluster);
           matchingResources.value.push(...matchingClusterResources);
 
           selectedResourceId.value = matchingResources.value.filter(obj => obj.hasOwnProperty('resourceId'))[0].resourceId;
@@ -230,9 +230,10 @@ onMounted(() => {
             </template>
             <v-card-text>
               <v-container fluid>
-                <v-row class="align-center justify-center"
+                <v-row
                   v-for="serviceOption in serviceOptionCategory.serviceOptions"
                   :key="serviceOption.key"
+                  class="align-center justify-center"
                 >
                   <v-col cols="3">
                     {{ serviceOption.name }}

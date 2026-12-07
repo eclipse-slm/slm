@@ -82,7 +82,7 @@
                 serviceOption.optionType === 'VOLUME' ||
                   serviceOption.optionType === 'PORT_MAPPING'
               "
-              @update:modelValue="
+              @update:model-value="
                 onValueTypeChanged(serviceOption, serviceOption.valueType)
               "
             />

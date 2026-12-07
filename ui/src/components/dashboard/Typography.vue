@@ -9,8 +9,7 @@
       link="styles/typography"
     />
 
-    <v-row class="align-center justify-center"
-    >
+    <v-row class="align-center justify-center">
       <v-col cols="12">
         <base-material-card
           color="green"
@@ -30,9 +29,10 @@
               class="pa-0"
               fluid
             >
-              <v-row class="align-center"
+              <v-row
                 v-for="(t, i) in typography"
                 :key="i"
+                class="align-center"
               >
                 <v-col
                   cols="1"

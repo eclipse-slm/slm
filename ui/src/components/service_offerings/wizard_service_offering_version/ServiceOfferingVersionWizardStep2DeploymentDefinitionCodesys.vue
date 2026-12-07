@@ -21,7 +21,7 @@
                 auto-grow
                 density="compact"
                 variant="outlined"
-                @update:modelValue="onLoadCodesysApplicationFileClicked($event)"
+                @update:model-value="onLoadCodesysApplicationFileClicked($event)"
               />
             </v-col>
             <v-spacer />

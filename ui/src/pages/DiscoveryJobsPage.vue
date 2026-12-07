@@ -9,7 +9,7 @@
     </div>
 
     <div v-else>
-      <DiscoveryJobsTable/>
+      <DiscoveryJobsTable />
     </div>
   </v-container>
 </template>

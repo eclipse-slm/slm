@@ -16,8 +16,7 @@
       fluid
       tag="section"
     >
-      <v-row class="justify-center"
-      >
+      <v-row class="justify-center">
         <v-col
           cols="12"
           md="8"
@@ -29,13 +28,14 @@
             return-object
             label="Select Service Vendor"
             autofocus
-            @update:modelValue="onServiceVendorSelected"
+            @update:model-value="onServiceVendorSelected"
           />
         </v-col>
       </v-row>
 
-      <v-row class="justify-center"
+      <v-row
         v-if="selectedServiceVendor != null"
+        class="justify-center"
       >
         <v-col
           cols="12"

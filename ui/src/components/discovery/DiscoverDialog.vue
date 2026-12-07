@@ -9,8 +9,7 @@
         color="primary"
         theme="dark"
       >
-        <v-row class="align-center justify-center"
-        >
+        <v-row class="align-center justify-center">
           <v-col>
             Discover resources
           </v-col>

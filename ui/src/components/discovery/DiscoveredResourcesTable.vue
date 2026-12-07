@@ -62,7 +62,6 @@
     <v-data-table
       id="table-discovered-resources"
       :model-value="props.selectedDiscoveredResourceIds"
-      @update:model-value="val => emit('selectedDiscoveredResourcesChanged', val)"
       :headers="tableHeaders"
       :items="discoveredResources"
       :search="searchDiscoveredResources"
@@ -71,6 +70,7 @@
       show-select
       :row-props="colorRowItem"
       :loading="apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
+      @update:model-value="val => emit('selectedDiscoveredResourcesChanged', val)"
       @click:row="onRowClick"
     >
       <template

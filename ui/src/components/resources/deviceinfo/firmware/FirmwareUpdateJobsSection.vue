@@ -105,12 +105,12 @@ const firmwareUpdateJobLogMessages = computed(() => (firmwareUpdateJobId: string
                 </v-timeline-item>
               </v-timeline>
 
-              <v-divider></v-divider>
+              <v-divider />
               <RowWithLabel
-                  v-if="item.failureReason"
+                v-if="item.failureReason"
                 label="Failure Reason"
                 :text="item.failureReason || 'N/A'"
-              ></RowWithLabel>
+              />
 
               <RowWithLabel
                 label="Driver Log"
@@ -120,21 +120,21 @@ const firmwareUpdateJobLogMessages = computed(() => (firmwareUpdateJobId: string
                   <span v-else>Hide</span>
                   <v-icon
                     style="cursor: pointer;"
-                    @click="toggleLogCollapse(item.id)"
                     size="small"
+                    @click="toggleLogCollapse(item.id)"
                   >
                     {{ !logCollapsedStates[item.id] ? "mdi-chevron-down" : "mdi-chevron-up" }}
                   </v-icon>
-                <v-expand-transition>
-                  <div v-show="logCollapsedStates[item.id]">
-                    <VCodeBlock
-                      :code="firmwareUpdateJobLogMessages(item.id)"
-                      prismjs
-                      lang="html"
-                      theme="coy"
-                    />
-                  </div>
-              </v-expand-transition>
+                  <v-expand-transition>
+                    <div v-show="logCollapsedStates[item.id]">
+                      <VCodeBlock
+                        :code="firmwareUpdateJobLogMessages(item.id)"
+                        prismjs
+                        lang="html"
+                        theme="coy"
+                      />
+                    </div>
+                  </v-expand-transition>
                 </template>
               </RowWithLabel>
             </div>

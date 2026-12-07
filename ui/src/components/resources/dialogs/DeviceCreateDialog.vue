@@ -174,28 +174,34 @@ function onNextButtonClicked() {
     @confirmed="onNextButtonClicked()"
   >
     <template #content>
-        <v-stepper
-            flat
-        >
-          <template v-slot:default>
-            <v-stepper-header elevation="0">
-              <template v-for="stepperItem in stepperItems" :key="`step-${stepperItem.value}`">
-                <v-stepper-item
-                    :complete="currentStepNumber > stepperItem.value"
-                    :step="`Step {{ n }}`"
-                    :value="stepperItem.value"
-                >
-                  {{ stepperItem.title }}
-                </v-stepper-item>
+      <v-stepper
+        flat
+      >
+        <template #default>
+          <v-stepper-header elevation="0">
+            <template
+              v-for="stepperItem in stepperItems"
+              :key="`step-${stepperItem.value}`"
+            >
+              <v-stepper-item
+                :complete="currentStepNumber > stepperItem.value"
+                :step="`Step {{ n }}`"
+                :value="stepperItem.value"
+              >
+                {{ stepperItem.title }}
+              </v-stepper-item>
 
-                <v-divider
-                    v-if="stepperItem.value !== stepperItems.length"
-                    :key="stepperItem.value"
-                ></v-divider>
-              </template>
-            </v-stepper-header>
+              <v-divider
+                v-if="stepperItem.value !== stepperItems.length"
+                :key="stepperItem.value"
+              />
+            </template>
+          </v-stepper-header>
 
-          <v-stepper-window v-model="currentStepNumber" elevation="0">
+          <v-stepper-window
+            v-model="currentStepNumber"
+            elevation="0"
+          >
             <v-stepper-window-item :value="1">
               <DeviceCreateDeviceDetailsForm
                 v-model="deviceDetailsForm"
@@ -204,12 +210,12 @@ function onNextButtonClicked() {
 
             <v-stepper-window-item :value="2">
               <RemoteAccessForm
-                  v-model="remoteAccessFormData"
+                v-model="remoteAccessFormData"
               />
             </v-stepper-window-item>
           </v-stepper-window>
-          </template>
-        </v-stepper>
+        </template>
+      </v-stepper>
     </template>
   </ConfirmDialog>
 </template>

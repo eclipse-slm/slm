@@ -98,7 +98,12 @@
           <tr v-if="job.resourceIds && job.resourceIds.length">
             <th>{{ job.resourceIds.length > 1 ? 'Resources' : 'Resource' }}</th>
             <td>
-              <div v-for="resourceId in job.resourceIds" :key="resourceId">{{ resourceId }}</div>
+              <div
+                v-for="resourceId in job.resourceIds"
+                :key="resourceId"
+              >
+                {{ resourceId }}
+              </div>
             </td>
           </tr>
           <tr>

@@ -2,7 +2,8 @@
   <v-footer
     id="core-footer"
   >
-    <v-row class="align-center"
+    <v-row
+      class="align-center"
       no-gutters
     >
       <v-spacer class="hidden-sm-and-down" />

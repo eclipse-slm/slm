@@ -32,7 +32,7 @@
               label="Cluster Type"
               required
               return-object
-              @update:modelValue="onClusterTypeSelected"
+              @update:model-value="onClusterTypeSelected"
             />
           </v-row>
           <div v-if="selectedClusterType">
@@ -59,9 +59,9 @@
                   multiple
                   variant="outlined"
                   :error-messages="errorMessageByMemberType[clusterMemberType.name]"
-                  @update:modelValue="limiter();onSelectedClusterMembersChanged($event)"
+                  @update:model-value="limiter();onSelectedClusterMembersChanged($event)"
                 >
-                  <template slot="no-data">
+                  <template #no-data>
                     No resources available
                   </template>
                 </v-select>

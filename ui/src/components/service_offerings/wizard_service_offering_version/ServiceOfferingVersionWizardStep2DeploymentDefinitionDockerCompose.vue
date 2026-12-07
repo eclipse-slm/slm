@@ -23,7 +23,7 @@
                 auto-grow
                 density="compact"
                 variant="outlined"
-                @update:modelValue="onLoadComposeFileClicked"
+                @update:model-value="onLoadComposeFileClicked"
               />
             </v-col>
             <v-spacer />
@@ -57,7 +57,7 @@
                 label="Click here to select .env file"
                 variant="outlined"
                 density="compact"
-                @update:modelValue="onLoadDotEnvFileClicked"
+                @update:model-value="onLoadDotEnvFileClicked"
               />
             </v-col>
             <v-spacer />
@@ -109,7 +109,7 @@
                     :label="'Click here to select ' + environmentVariableFile.fileName"
                     density="compact"
                     variant="outlined"
-                    @update:modelValue="onLoadEnvFileClicked(environmentVariableFile.fileName)"
+                    @update:model-value="onLoadEnvFileClicked(environmentVariableFile.fileName)"
                   />
                 </v-col>
               </v-row>
@@ -222,9 +222,9 @@ import ServiceRepositorySelect
         this.serviceOfferingVersion.serviceOptionCategories.forEach(serviceOptionCategory => {
           serviceOptionCategory.serviceOptions.forEach(serviceOption => {
             if (serviceOption.optionType === "ENVIRONMENT_VARIABLE") {
-              let serviceName = serviceOption.relation.split("|")[0]
-              let envVarKey = serviceOption.relation.split("|")[1]
-              let envVar = this.serviceOfferingVersion.deploymentDefinition.environmentVariables
+              const serviceName = serviceOption.relation.split("|")[0]
+              const envVarKey = serviceOption.relation.split("|")[1]
+              const envVar = this.serviceOfferingVersion.deploymentDefinition.environmentVariables
                   .find(envVar => envVar.key === envVarKey && envVar.serviceName === serviceName);
               envVar.isServiceOption = true
             }

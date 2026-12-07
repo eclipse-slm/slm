@@ -11,11 +11,11 @@
 
     <v-data-table
       v-else
+      v-model:expanded="expanded"
       :headers="headers"
       :items="capabilities"
       item-value="id"
       show-expand
-      v-model:expanded="expanded"
       @click:row="onRowClick"
     >
       <template #item.logo="{ item }">

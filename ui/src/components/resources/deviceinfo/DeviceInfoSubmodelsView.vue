@@ -146,7 +146,7 @@ const loadData = () => {
 }
 
 const deleteSubmodel = (submodel) => {
-  let submodelIdBase64Encoded = btoa(submodel.id);
+  const submodelIdBase64Encoded = btoa(submodel.id);
   ResourceManagementClient.submodelsApi.deleteSubmodel(props.resourceId, submodelIdBase64Encoded).then(response => {
     loadData()
     submodelToDelete.value = undefined

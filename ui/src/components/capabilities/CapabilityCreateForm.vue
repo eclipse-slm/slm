@@ -191,7 +191,9 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
       @canceled="showImportDialog = false"
     />
 
-    <div class="text-label-large mb-2">Icon &amp; Capability Name</div>
+    <div class="text-label-large mb-2">
+      Icon &amp; Capability Name
+    </div>
     <v-text-field
       v-model="name"
       label="Name"
@@ -209,15 +211,29 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
     />
 
     <div class="mb-4">
-      <div class="text-label-large">Capability class</div>
-      <v-radio-group v-model="capabilityClass" inline hide-details>
-        <v-radio label="Deployment" value="DeploymentCapability" />
-        <v-radio label="Base configuration" value="BaseConfigurationCapability" />
+      <div class="text-label-large">
+        Capability class
+      </div>
+      <v-radio-group
+        v-model="capabilityClass"
+        inline
+        hide-details
+      >
+        <v-radio
+          label="Deployment"
+          value="DeploymentCapability"
+        />
+        <v-radio
+          label="Base configuration"
+          value="BaseConfigurationCapability"
+        />
       </v-radio-group>
     </div>
 
     <div class="mb-4">
-      <div class="text-label-large">Capability types</div>
+      <div class="text-label-large">
+        Capability types
+      </div>
       <div class="d-flex align-center flex-wrap">
         <template v-if="isDeployment">
           <v-checkbox
@@ -243,11 +259,21 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
           inline
         />
       </div>
-      <div v-if="typesError" class="text-body-small text-error">{{ typesError }}</div>
+      <div
+        v-if="typesError"
+        class="text-body-small text-error"
+      >
+        {{ typesError }}
+      </div>
     </div>
 
-    <div v-if="actionTypes.length" class="mt-2">
-      <div class="text-label-large mb-2">Action types</div>
+    <div
+      v-if="actionTypes.length"
+      class="mt-2"
+    >
+      <div class="text-label-large mb-2">
+        Action types
+      </div>
 
       <v-tabs
         v-model="activeActionTab"
@@ -292,8 +318,13 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
       :error-messages="playbookContractError"
     />
 
-    <div v-if="isDeployTypeSelected" class="mb-2">
-      <div class="text-label-large mb-2">Supported deployment types</div>
+    <div
+      v-if="isDeployTypeSelected"
+      class="mb-2"
+    >
+      <div class="text-label-large mb-2">
+        Supported deployment types
+      </div>
       <v-select
         v-model="deploymentTypes"
         multiple

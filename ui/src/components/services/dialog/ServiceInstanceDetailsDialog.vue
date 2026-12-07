@@ -21,7 +21,10 @@
             <progress-circular />
           </div>
 
-          <div v-else-if="apiStateError" class="mt-8">
+          <div
+            v-else-if="apiStateError"
+            class="mt-8"
+          >
             Error loading service details
           </div>
 
@@ -336,10 +339,10 @@ export default {
                 if (serviceOption.valueType === "AAS_SM_TEMPLATE") {
                   ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(serviceOption.defaultValue, serviceOption.currentValue)
                       .then(res => {
-                        let response = res.data;
-                    let aasGuiBaseUrl = this.envStore.basyxAasGuiUrl
-                    let smEndpoint = response[0].smEndpoint
-                    let aasGuiUrl = `${aasGuiBaseUrl}/?aas=${smEndpoint.replace('aas/submodels', 'aas&path=submodels')}`
+                        const response = res.data;
+                    const aasGuiBaseUrl = this.envStore.basyxAasGuiUrl
+                    const smEndpoint = response[0].smEndpoint
+                    const aasGuiUrl = `${aasGuiBaseUrl}/?aas=${smEndpoint.replace('aas/submodels', 'aas&path=submodels')}`
                     console.log(response)
                     this.aasGuiUrls[serviceOption.relation + '|' + serviceOption.key] = {
                       name: response[0].name,

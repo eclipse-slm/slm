@@ -119,13 +119,24 @@ const confirmDeleteLoading = computed(() => deletingId.value !== null)
       </div>
     </template>
     <div>
-      <v-alert v-if="error" type="error" variant="tonal" density="comfortable">
+      <v-alert
+        v-if="error"
+        type="error"
+        variant="tonal"
+        density="comfortable"
+      >
         {{ error }}
       </v-alert>
 
       <div v-else>
-        <div class="d-flex justify-center my-6" v-if="loading">
-          <v-progress-circular indeterminate color="primary" />
+        <div
+          v-if="loading"
+          class="d-flex justify-center my-6"
+        >
+          <v-progress-circular
+            indeterminate
+            color="primary"
+          />
         </div>
 
         <div v-else>
@@ -150,17 +161,27 @@ const confirmDeleteLoading = computed(() => deletingId.value !== null)
                 placeholder="No filter (show all)"
               />
             </v-col>
-            <v-col cols="2" class="d-flex justify-end pl-8">
+            <v-col
+              cols="2"
+              class="d-flex justify-end pl-8"
+            >
               <v-btn
                 color="secondary"
                 @click="showCreateDialog = true"
               >
-                <v-icon color="white">mdi-plus</v-icon>
+                <v-icon color="white">
+                  mdi-plus
+                </v-icon>
               </v-btn>
             </v-col>
           </v-row>
 
-          <v-alert v-if="!filteredCredentials.length" type="info" variant="tonal" density="comfortable">
+          <v-alert
+            v-if="!filteredCredentials.length"
+            type="info"
+            variant="tonal"
+            density="comfortable"
+          >
             No credentials found.
           </v-alert>
 
@@ -197,16 +218,25 @@ const confirmDeleteLoading = computed(() => deletingId.value !== null)
                   <v-card flat>
                     <v-card-text>
                       <div class="d-flex justify-end mb-4">
-                        <v-tooltip v-if="isDeleteDisabled(item as any)" location="top">
+                        <v-tooltip
+                          v-if="isDeleteDisabled(item as any)"
+                          location="top"
+                        >
                           <template #activator="{ props: tp }">
-                            <span v-bind="tp" class="d-inline-flex">
+                            <span
+                              v-bind="tp"
+                              class="d-inline-flex"
+                            >
                               <v-btn
                                 color="secondary"
                                 size="small"
                                 :loading="deletingId === (item as any).id"
                                 :disabled="true"
                               >
-                                <v-icon icon="mdi-delete" color="white" />
+                                <v-icon
+                                  icon="mdi-delete"
+                                  color="white"
+                                />
                               </v-btn>
                             </span>
                           </template>
@@ -221,13 +251,19 @@ const confirmDeleteLoading = computed(() => deletingId.value !== null)
                           :disabled="deletingId !== null"
                           @click="requestDeleteCredential(item as any)"
                         >
-                          <v-icon icon="mdi-delete" color="white" />
+                          <v-icon
+                            icon="mdi-delete"
+                            color="white"
+                          />
                         </v-btn>
                       </div>
 
                       <credential-display :credential="item" />
 
-                      <RowWithLabel label="Entity Links" :divider="false">
+                      <RowWithLabel
+                        label="Entity Links"
+                        :divider="false"
+                      >
                         <template #content>
                           <div v-if="getEntityLinks(item as any).length">
                             <v-chip

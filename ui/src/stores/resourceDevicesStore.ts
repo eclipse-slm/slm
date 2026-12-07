@@ -154,7 +154,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
 
         getResourceSubmodelByIdShort (resourceId, submodelIdShort) {
             try {
-                var submodel =this.resourceAASValues[resourceId][submodelIdShort]
+                const submodel =this.resourceAASValues[resourceId][submodelIdShort]
                 return submodel
             } catch (e) {
                 return "N/A"
@@ -163,7 +163,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
 
         getSubmodelElementValueOfResourceSubmodel (resourceId, submodelIdShort, submodelElementJsonPath) {
             try {
-                var value = JSONPath({path: submodelElementJsonPath, json: this.resourceAASValues[resourceId][submodelIdShort]["valuesOnlyMap"], wrap: true})[0];
+                let value = JSONPath({path: submodelElementJsonPath, json: this.resourceAASValues[resourceId][submodelIdShort]["valuesOnlyMap"], wrap: true})[0];
                 if (value == undefined) {
                     value = "N/A";
                 }

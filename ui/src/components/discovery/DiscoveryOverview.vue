@@ -1,4 +1,4 @@
-<script setup lang="ts" >
+<script setup lang="ts">
 import { ref, computed } from 'vue';
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
@@ -48,52 +48,52 @@ function onSelectedDiscoveredResourcesChanged(ids: string[]) {
       </template>
       <v-card-text>
         <no-item-available-note
-            v-if="!discoveredResources.length"
-            item="discovered resources"
+          v-if="!discoveredResources.length"
+          item="discovered resources"
         />
 
         <v-row v-else>
           <discovered-resources-table
-              v-if="discoveredResources.length > 0"
-              :selected-discovered-resource-ids="selectedDiscoveredResourceIds"
-              class="mt-0 flex"
-              @selected-discovered-resources-changed="onSelectedDiscoveredResourcesChanged"
+            v-if="discoveredResources.length > 0"
+            :selected-discovered-resource-ids="selectedDiscoveredResourceIds"
+            class="mt-0 flex"
+            @selected-discovered-resources-changed="onSelectedDiscoveredResourcesChanged"
           />
         </v-row>
         <v-fab
-            icon="mdi-magnify"
-            elevation="5"
-            color="primary"
-            location="right bottom"
-            absolute
-            offset
-            @click="showDiscoverDialog = true"
+          icon="mdi-magnify"
+          elevation="5"
+          color="primary"
+          location="right bottom"
+          absolute
+          offset
+          @click="showDiscoverDialog = true"
         />
         <v-fab
-            icon="mdi-database-plus"
-            class="mx-16"
-            color="primary"
-            location="right bottom"
-            absolute
-            offset
-            appear
-            :active="selectedDiscoveredResourceIds.length > 0"
-            @click="showOnboardingDialog = true"
+          icon="mdi-database-plus"
+          class="mx-16"
+          color="primary"
+          location="right bottom"
+          absolute
+          offset
+          appear
+          :active="selectedDiscoveredResourceIds.length > 0"
+          @click="showOnboardingDialog = true"
         />
       </v-card-text>
     </base-material-card>
 
     <discover-dialog
-        :show="showDiscoverDialog"
-        :drivers="drivers"
-        @canceled="showDiscoverDialog = false"
-        @completed="triggerDiscovery"
+      :show="showDiscoverDialog"
+      :drivers="drivers"
+      @canceled="showDiscoverDialog = false"
+      @completed="triggerDiscovery"
     />
     <onboarding-dialog
-        :show="showOnboardingDialog"
-        :discovered-resources-result-ids="selectedDiscoveredResourceIds"
-        @canceled="showOnboardingDialog = false"
-        @completed="triggerOnboarding"
+      :show="showOnboardingDialog"
+      :discovered-resources-result-ids="selectedDiscoveredResourceIds"
+      @canceled="showOnboardingDialog = false"
+      @completed="triggerOnboarding"
     />
   </div>
 </template>

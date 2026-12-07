@@ -21,7 +21,7 @@
                 auto-grow
                 density="compact"
                 variant="outlined"
-                @update:modelValue="onLoadManifestFileClicked"
+                @update:model-value="onLoadManifestFileClicked"
               />
             </v-col>
             <v-spacer />
@@ -145,15 +145,15 @@ export default {
         this.serviceOfferingVersion.serviceOptionCategories.forEach(serviceOptionCategory => {
           serviceOptionCategory.serviceOptions.forEach(serviceOption => {
             if (serviceOption.optionType === "ENVIRONMENT_VARIABLE") {
-              let envVar = this.serviceOfferingVersion.deploymentDefinition.environmentVariables
+              const envVar = this.serviceOfferingVersion.deploymentDefinition.environmentVariables
                   .find(envVar => envVar.key === serviceOption.key && envVar.serviceName === serviceOption.relation);
               if (typeof envVar !== "undefined"){
                 envVar.isServiceOption = true
               }
             }
             if (serviceOption.optionType === "STRING_REPLACE") {
-              let envVarKey = serviceOption.key
-              let envVar = this.serviceOfferingVersion.deploymentDefinition.stringReplacements.find(envVar => envVar.key === envVarKey);
+              const envVarKey = serviceOption.key
+              const envVar = this.serviceOfferingVersion.deploymentDefinition.stringReplacements.find(envVar => envVar.key === envVarKey);
               if (typeof envVar !== "undefined"){
                 envVar.isServiceOption = true
               }
@@ -173,9 +173,9 @@ export default {
         let serviceOptions = []
 
         // cache previously saved options, if available
-        let envVarServiceOptions = this.serviceOfferingVersion.serviceOptionCategories
+        const envVarServiceOptions = this.serviceOfferingVersion.serviceOptionCategories
             .map(soc => soc.serviceOptions).flat().filter((option) => option.optionType === 'ENVIRONMENT_VARIABLE')
-        let stringReplacementServiceOptions = this.serviceOfferingVersion.serviceOptionCategories
+        const stringReplacementServiceOptions = this.serviceOfferingVersion.serviceOptionCategories
             .map(soc => soc.serviceOptions).flat().filter((option) => option.optionType === 'STRING_REPLACE')
         // console.log(this.serviceOfferingVersion.serviceOptionCategories)
         // console.log({envVarServiceOptions})
@@ -186,7 +186,7 @@ export default {
           if (envVar.isServiceOption === true) {
 
             // load data from previously saved option, if available. Else create new option item with defaults
-            let previousOption = envVarServiceOptions?.find(option => option.relation === envVar.serviceName && option.key === envVar.key)
+            const previousOption = envVarServiceOptions?.find(option => option.relation === envVar.serviceName && option.key === envVar.key)
             if (typeof previousOption !== "undefined"){
               serviceOptions.push(previousOption)
             } else {
@@ -221,7 +221,7 @@ export default {
           if (envVar.isServiceOption === true) {
 
             // load data from previously saved option, if available. Else create new option item with defaults
-            let previousOption = stringReplacementServiceOptions?.find(option => option.relation === envVar.serviceName && option.key === envVar.key)
+            const previousOption = stringReplacementServiceOptions?.find(option => option.relation === envVar.serviceName && option.key === envVar.key)
             if (typeof previousOption !== "undefined"){
               serviceOptions.push(previousOption)
             } else {
@@ -296,7 +296,7 @@ export default {
                     for (const envVar of container.env) {
 
                       // create env var item for later use
-                      let item = {
+                      const item = {
                         key: envVar.name,
                         value: envVar.value,
                         serviceName: parsedDefinition.metadata.name + "|" + container.name,
@@ -317,7 +317,7 @@ export default {
                     for (const envVar of container.env) {
 
                       // create env var item for later use
-                      let item = {
+                      const item = {
                         key: envVar.name,
                         value: envVar.value,
                         serviceName: parsedDefinition.metadata.name + "|" + container.name,
@@ -363,7 +363,7 @@ export default {
           for (const regexMatch of uniqueRegexMatches) {
 
             // create item for later use
-            let item = {
+            const item = {
               key: regexMatch,
               value: regexMatch,
               serviceName: "$",

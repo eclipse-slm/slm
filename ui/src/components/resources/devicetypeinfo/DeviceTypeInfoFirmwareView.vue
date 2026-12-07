@@ -45,7 +45,7 @@ const tableHeadersFiles = [
 ];
 
 function humanFileSize(size) {
-  var i = size == 0 ? 0 : Math.floor(Math.log(size) / Math.log(1024));
+  const i = size == 0 ? 0 : Math.floor(Math.log(size) / Math.log(1024));
   return +((size / Math.pow(1024, i)).toFixed(2)) * 1 + ' ' + ['B', 'kB', 'MB', 'GB', 'TB'][i];
 }
 
@@ -71,7 +71,7 @@ function triggerFileDownloadFromVendor (firmwareVersion) {
     return;
   }
 
-  let softwareNameplateIdBase64Encoded = btoa(firmwareVersion.softwareNameplateSubmodelId)
+  const softwareNameplateIdBase64Encoded = btoa(firmwareVersion.softwareNameplateSubmodelId)
   firmwareDownloadFromVendorActive.value = true;
   ResourceManagementClient.resourcesUpdatesApi.downloadFirmwareUpdateFileFromVendor(softwareNameplateIdBase64Encoded)
       .then(() => {
@@ -102,7 +102,7 @@ async function uploadFile(softwareNameplateId) {
   formData.append("file", selectedFile.value);
 
   try {
-    let softwareNameplateIdBase64Encoded = btoa(softwareNameplateId)
+    const softwareNameplateIdBase64Encoded = btoa(softwareNameplateId)
     ResourceManagementClient.resourcesUpdatesApi.addOrUpdateFirmwareUpdateFile(softwareNameplateIdBase64Encoded, selectedFile.value)
         .then(() => {
           $toast.info("File uploaded successfully");
@@ -116,7 +116,7 @@ async function uploadFile(softwareNameplateId) {
 }
 
 function deleteItem (softwareNameplateSubmodelId) {
-  let softwareNameplateIdBase64Encoded = btoa(softwareNameplateSubmodelId)
+  const softwareNameplateIdBase64Encoded = btoa(softwareNameplateSubmodelId)
   ResourceManagementClient.resourcesUpdatesApi.deleteFirmwareUpdateFile(softwareNameplateIdBase64Encoded).then(
       () => {
         refreshUpdateInformation();   // Refresh the update information after deletion
@@ -173,26 +173,27 @@ function refreshUpdateInformation() {
                 >{{ firmwareVersion.installationUri }}</a>
 
                 <v-icon
-                    v-if="!firmwareDownloadFromVendorActive"
-                    class="ml-4"
-                    color="secondary"
-                    @click.prevent="triggerFileDownloadFromVendor(firmwareVersion)"
+                  v-if="!firmwareDownloadFromVendorActive"
+                  class="ml-4"
+                  color="secondary"
+                  @click.prevent="triggerFileDownloadFromVendor(firmwareVersion)"
                 >
                   mdi-download
                 </v-icon>
                 <v-progress-circular
-                    v-if="firmwareDownloadFromVendorActive"
-                    indeterminate
-                    class="mx-5"
-                    color="secondary"
-                    size="16"
-                    width="2"/>
+                  v-if="firmwareDownloadFromVendorActive"
+                  indeterminate
+                  class="mx-5"
+                  color="secondary"
+                  size="16"
+                  width="2"
+                />
                 <ConfirmDialog
-                    :show="showConfirmFirmwareUpdateDownloadFromVendorDialog"
-                    title="Firmware update file already exists"
-                    text="Do you want to replace the existing firmware update file?"
-                    @confirmed="showConfirmFirmwareUpdateDownloadFromVendorDialog = false; firmwareUpdateDownloadFromVendorConfirmed = true; triggerFileDownloadFromVendor(firmwareVersion)"
-                    @canceled="showConfirmFirmwareUpdateDownloadFromVendorDialog = false; firmwareUpdateDownloadFromVendorConfirmed = false;"
+                  :show="showConfirmFirmwareUpdateDownloadFromVendorDialog"
+                  title="Firmware update file already exists"
+                  text="Do you want to replace the existing firmware update file?"
+                  @confirmed="showConfirmFirmwareUpdateDownloadFromVendorDialog = false; firmwareUpdateDownloadFromVendorConfirmed = true; triggerFileDownloadFromVendor(firmwareVersion)"
+                  @canceled="showConfirmFirmwareUpdateDownloadFromVendorDialog = false; firmwareUpdateDownloadFromVendorConfirmed = false;"
                 />
               </template>
             </RowWithLabel>
@@ -235,27 +236,27 @@ function refreshUpdateInformation() {
                   </template>
                 </v-data-table>
                 <div v-else>
-                    <v-row class="align-center">
-                      <v-col>
-                        <v-file-input
-                            v-model="selectedFile"
-                            label="Upload firmware update file"
-                            variant="underlined"
+                  <v-row class="align-center">
+                    <v-col>
+                      <v-file-input
+                        v-model="selectedFile"
+                        label="Upload firmware update file"
+                        variant="underlined"
+                      />
+                    </v-col>
+                    <v-col>
+                      <v-btn
+                        color="info"
+                        :disabled="!selectedFile"
+                        @click="uploadFile(firmwareVersion.softwareNameplateSubmodelId)"
+                      >
+                        <v-icon
+                          icon="mdi-upload"
+                          color="white"
                         />
-                      </v-col>
-                      <v-col>
-                        <v-btn
-                            color="info"
-                            :disabled="!selectedFile"
-                            @click="uploadFile(firmwareVersion.softwareNameplateSubmodelId)"
-                        >
-                          <v-icon
-                              icon="mdi-upload"
-                              color="white"
-                          />
-                        </v-btn>
-                      </v-col>
-                    </v-row>
+                      </v-btn>
+                    </v-col>
+                  </v-row>
                 </div>
               </template>
             </RowWithLabel>

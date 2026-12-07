@@ -140,8 +140,8 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
   />
 
   <CredentialForm
-      v-model="credentialFormData"
-      :allow-existing="true"
+    v-model="credentialFormData"
+    :allow-existing="true"
   />
 </template>
 

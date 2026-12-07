@@ -70,7 +70,11 @@ async function createCapability() {
     @confirmed="createCapability"
   >
     <template #content>
-      <CapabilityCreateForm ref="formRef" :key="formKey" v-model="form" />
+      <CapabilityCreateForm
+        ref="formRef"
+        :key="formKey"
+        v-model="form"
+      />
     </template>
     <template #actions-center>
       <v-btn

@@ -13,15 +13,15 @@
 
         <v-card-text v-else>
           <v-row
-              density="compact"
-              class="ml-8 mb-8 align-center"
+            density="compact"
+            class="ml-8 mb-8 align-center"
           >
             <v-text-field
-                v-model="searchDrivers"
-                label="Search drivers"
-                append-inner-icon="mdi-magnify"
-                clearable
-                variant="underlined"
+              v-model="searchDrivers"
+              label="Search drivers"
+              append-inner-icon="mdi-magnify"
+              clearable
+              variant="underlined"
             />
             <v-spacer />
           </v-row>

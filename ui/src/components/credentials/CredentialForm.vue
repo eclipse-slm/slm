@@ -174,11 +174,11 @@ function onPrivateKeyFileChange(file: File | null) {
 }
 
 function onPublicKeyFileChangeWrapper(files: File | File[] | null) {
-  let file: File | null = files && Array.isArray(files) ? files[0] ?? null : (files as File | null);
+  const file: File | null = files && Array.isArray(files) ? files[0] ?? null : (files as File | null);
   onPublicKeyFileChange(file);
 }
 function onPrivateKeyFileChangeWrapper(files: File | File[] | null) {
-  let file: File | null = files && Array.isArray(files) ? files[0] ?? null : (files as File | null);
+  const file: File | null = files && Array.isArray(files) ? files[0] ?? null : (files as File | null);
   onPrivateKeyFileChange(file);
 }
 
@@ -212,7 +212,7 @@ function clearForm() {
 defineExpose({ clearForm, createFormData });
 
 function createFormData(isFormValid: boolean): CredentialFormData {
-  let formData = {
+  const formData = {
     credentialName: credentialNameVal.value,
   } as CredentialFormData['formData'];
 
@@ -296,7 +296,12 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
     </div>
 
     <div v-if="credentialDataTypeVal === USE_EXISTING_VALUE">
-      <v-alert v-if="existingCredentialsError" type="error" variant="tonal" class="mb-2">
+      <v-alert
+        v-if="existingCredentialsError"
+        type="error"
+        variant="tonal"
+        class="mb-2"
+      >
         {{ existingCredentialsError }}
       </v-alert>
 
@@ -315,7 +320,10 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
         clearable
       />
 
-      <div v-if="selectedExistingCredential" class="mt-2">
+      <div
+        v-if="selectedExistingCredential"
+        class="mt-2"
+      >
         <CredentialDisplay :credential="selectedExistingCredential" />
       </div>
     </div>
@@ -324,27 +332,31 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
     <!-- STEP 2: Username/Password -->
     <div v-else-if="credentialDataTypeVal === CredentialDataType.UsernamePassword">
       <v-text-field
-          v-model="usernameVal"
-          label="Username"
-          :error="!!usernameError"
-          :error-messages="usernameError"
+        v-model="usernameVal"
+        label="Username"
+        :error="!!usernameError"
+        :error-messages="usernameError"
       />
       <v-text-field
-          v-model="passwordVal"
-          label="Password"
-          :type="showPassword ? 'text' : 'password'"
-          :append-inner-icon="showPassword ? 'mdi-eye' : 'mdi-eye-off'"
-          @click:append-inner="showPassword = !showPassword"
-          :error="!!passwordError"
-          :error-messages="passwordError"
+        v-model="passwordVal"
+        label="Password"
+        :type="showPassword ? 'text' : 'password'"
+        :append-inner-icon="showPassword ? 'mdi-eye' : 'mdi-eye-off'"
+        :error="!!passwordError"
+        :error-messages="passwordError"
+        @click:append-inner="showPassword = !showPassword"
       />
     </div>
 
     <!-- STEP 2: Key Pair -->
     <div v-else-if="credentialDataTypeVal === CredentialDataType.KeyPair">
       <div class="mt-2 mb-2">
-        <div class="text-label-large">Public Key</div>
-        <div class="text-body-small">Enter public key or upload key file</div>
+        <div class="text-label-large">
+          Public Key
+        </div>
+        <div class="text-body-small">
+          Enter public key or upload key file
+        </div>
       </div>
       <div>
         <v-file-input
@@ -353,21 +365,25 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
           density="compact"
           clearable
           @click:clear="clearPublicKeyFile"
-          @update:modelValue="onPublicKeyFileChangeWrapper"
+          @update:model-value="onPublicKeyFileChangeWrapper"
         />
         <v-textarea
-            v-model="publicKeyVal"
-            auto-grow
-            rows="1"
-            max-rows="6"
-            :error="!!publicKeyError"
-            :error-messages="publicKeyError"
+          v-model="publicKeyVal"
+          auto-grow
+          rows="1"
+          max-rows="6"
+          :error="!!publicKeyError"
+          :error-messages="publicKeyError"
         />
       </div>
 
       <div class="mt-2 mb-2">
-          <div class="text-label-large">Private Key</div>
-          <div class="text-body-small">Enter private key or upload key file</div>
+        <div class="text-label-large">
+          Private Key
+        </div>
+        <div class="text-body-small">
+          Enter private key or upload key file
+        </div>
       </div>
       <div>
         <v-file-input
@@ -376,15 +392,15 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
           density="compact"
           no-resize
           @click:clear="clearPrivateKeyFile"
-          @update:modelValue="onPrivateKeyFileChangeWrapper"
+          @update:model-value="onPrivateKeyFileChangeWrapper"
         />
         <v-textarea
-            v-model="privateKeyVal"
-            rows="6"
-            no-resize
-            :auto-grow="false"
-            :error="!!privateKeyError"
-            :error-messages="privateKeyError"
+          v-model="privateKeyVal"
+          rows="6"
+          no-resize
+          :auto-grow="false"
+          :error="!!privateKeyError"
+          :error-messages="privateKeyError"
         />
       </div>
     </div>

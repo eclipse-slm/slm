@@ -59,15 +59,15 @@ const onConfirmClicked = async () => {
 
 <template>
   <confirm-dialog
-      :show="active"
-      title="Add remote access"
-      cancel-button-label="Cancel"
-      confirm-button-label="Add"
-      width="30%"
-      :confirmButtonDisabled="!remoteAccessFormData.isFormValid"
-      :confirm-loading="confirmLoading"
-      @canceled="$emit('canceled');"
-      @confirmed="onConfirmClicked"
+    :show="active"
+    title="Add remote access"
+    cancel-button-label="Cancel"
+    confirm-button-label="Add"
+    width="30%"
+    :confirm-button-disabled="!remoteAccessFormData.isFormValid"
+    :confirm-loading="confirmLoading"
+    @canceled="$emit('canceled');"
+    @confirmed="onConfirmClicked"
   >
     <template #content>
       <RemoteAccessForm

@@ -18,7 +18,7 @@ const props = defineProps({
 const resourceDevicesStore = useResourceDevicesStore();
 const {firmwareUpdateInformationOfResource} = storeToRefs(resourceDevicesStore)
 
-var loading = ref(false);
+const loading = ref(false);
 
 onMounted(() => {
   if (!firmwareUpdateInformationOfResource.value(props.resourceId)) {

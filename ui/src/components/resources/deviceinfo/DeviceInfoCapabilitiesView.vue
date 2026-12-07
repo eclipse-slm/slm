@@ -104,15 +104,18 @@ const onCapabilityDeletedConfirmed = () => {
           </div>
 
           <v-data-table
-              v-else
-              :headers="capabilityServicesTableHeaders"
-              :items="resourceById(resourceId)?.capabilityServiceIds as string[]"
-              hide-default-footer
-              items-per-page="-1"
-              class="elevation-0"
+            v-else
+            :headers="capabilityServicesTableHeaders"
+            :items="resourceById(resourceId)?.capabilityServiceIds as string[]"
+            hide-default-footer
+            items-per-page="-1"
+            class="elevation-0"
           >
             <template #item.capabilityName="{ item }">
-              <v-icon color="black" class="mr-3">
+              <v-icon
+                color="black"
+                class="mr-3"
+              >
                 {{ capabilityById(capabilityServiceById(item)?.capabilityId)?.logo }}
               </v-icon>
               <span>{{ capabilityById(capabilityServiceById(item)?.capabilityId)?.name }}</span>
@@ -128,24 +131,24 @@ const onCapabilityDeletedConfirmed = () => {
             </template>
             <template #item.actions="{ item }">
               <v-btn
-                  color="error"
-                  @click.stop="showConfirmCapabilityDeleteDialog = true; capabilityServiceIdToDelete = item;"
-                  class="ma-2"
-                  size="small"
+                color="error"
+                class="ma-2"
+                size="small"
+                @click.stop="showConfirmCapabilityDeleteDialog = true; capabilityServiceIdToDelete = item;"
               >
                 <v-icon
-                    icon="mdi-trash-can"
-                    color="white"
+                  icon="mdi-trash-can"
+                  color="white"
                 />
               </v-btn>
               <confirm-dialog
-                  :show="showConfirmCapabilityDeleteDialog"
-                  title="Remove capability"
-                  :text="`Do you want to remove the capability '${capabilityById(capabilityServiceById(capabilityServiceIdToDelete)?.capabilityId)?.name}'?`"
-                  confirm-button-label="Remove"
-                  @canceled="showConfirmCapabilityDeleteDialog = false"
-                  @confirmed="onCapabilityDeletedConfirmed"
-              ></confirm-dialog>
+                :show="showConfirmCapabilityDeleteDialog"
+                title="Remove capability"
+                :text="`Do you want to remove the capability '${capabilityById(capabilityServiceById(capabilityServiceIdToDelete)?.capabilityId)?.name}'?`"
+                confirm-button-label="Remove"
+                @canceled="showConfirmCapabilityDeleteDialog = false"
+                @confirmed="onCapabilityDeletedConfirmed"
+              />
             </template>
           </v-data-table>
         </template>
@@ -202,21 +205,21 @@ const onCapabilityDeletedConfirmed = () => {
                   <v-row class="align-center mb-2">
                     <span class="mr-2">Log</span>
                     <v-icon
-                        style="cursor: pointer;"
-                        @click="toggleLogCollapse(item.id)"
-                        size="small"
+                      style="cursor: pointer;"
+                      size="small"
+                      @click="toggleLogCollapse(item.id)"
                     >
                       {{ !logCollapsedStates[item.id] ? 'mdi-chevron-down' : 'mdi-chevron-up' }}
                     </v-icon>
                   </v-row>
                   <v-expand-transition>
                     <div v-show="logCollapsedStates[item.id]">
-                  <VCodeBlock
-                    :code="capabilityJobLogMessages(item.id)"
-                    prismjs
-                    lang="html"
-                    theme="coy"
-                  />
+                      <VCodeBlock
+                        :code="capabilityJobLogMessages(item.id)"
+                        prismjs
+                        lang="html"
+                        theme="coy"
+                      />
                     </div>
                   </v-expand-transition>
                 </div>

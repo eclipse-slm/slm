@@ -36,7 +36,7 @@
               <ResourcesTableDevices
                 v-if="resources.length > 0"
                 class="mt-0 flex"
-                @resourceClicked="onResourceClicked"
+                @resource-clicked="onResourceClicked"
               />
             </v-row>
           </v-card-text>

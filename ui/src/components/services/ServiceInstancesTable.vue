@@ -15,7 +15,7 @@
         class="px-2 py-2"
         mandatory
         base-color="disable"
-        @update:modelValue="onGroupByServiceInstanceGroupsClicked"
+        @update:model-value="onGroupByServiceInstanceGroupsClicked"
       >
         <v-btn
           :color="groupByServiceInstanceGroups === 0 ? 'secondary' : 'disable'"
@@ -278,13 +278,13 @@ export default {
           this.groupedServices = []
           this.services.forEach(service => {
             if (service.groupIds.length === 0) {
-              let serviceWithGroup = JSON.parse(JSON.stringify(service))
+              const serviceWithGroup = JSON.parse(JSON.stringify(service))
               serviceWithGroup.groupName = 'No group'
               serviceWithGroup.rowId = service.id + "_ungrouped"
               this.groupedServices.push(serviceWithGroup)
             } else {
               service.groupIds.forEach(groupId => {
-                let serviceWithGroup = JSON.parse(JSON.stringify(service))
+                const serviceWithGroup = JSON.parse(JSON.stringify(service))
                 serviceWithGroup.groupName = this.serviceInstanceGroupById(groupId).name
                 serviceWithGroup.rowId = service.id + "_" + serviceWithGroup.groupName
                 this.groupedServices.push(serviceWithGroup)

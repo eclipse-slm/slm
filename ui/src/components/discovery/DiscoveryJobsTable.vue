@@ -54,36 +54,35 @@ const colorRowItem = (row) => {
 
         <v-card-text v-else>
           <v-row
-              density="compact"
-              class="ml-8 mb-8 align-center"
+            density="compact"
+            class="ml-8 mb-8 align-center"
           >
-            <v-col cols="11">
-            </v-col>
+            <v-col cols="11" />
             <v-col cols="1">
-            <v-btn
+              <v-btn
                 :disabled="selectedDiscoveryJobIds.length === 0"
                 class="mx-4"
                 color="secondary"
                 @click="showDiscoveryJobsDeleteDialog = true"
-            >
-              <v-icon
+              >
+                <v-icon
                   icon="mdi-delete"
                   color="white"
-              />
-              <DiscoveryJobsDeleteDialog
+                />
+                <DiscoveryJobsDeleteDialog
                   :show="showDiscoveryJobsDeleteDialog"
                   :discovery-job-ids="selectedDiscoveryJobIds"
                   @completed="showDiscoveryJobsDeleteDialog = false; selectedDiscoveryJobIds = [];"
                   @canceled="showDiscoveryJobsDeleteDialog = false"
-              ></DiscoveryJobsDeleteDialog>
-            </v-btn>
+                />
+              </v-btn>
             </v-col>
           </v-row>
           <v-row>
             <v-data-table
               id="table-discovery-jobs"
-              :model-value="selectedDiscoveryJobIds"
               v-model="selectedDiscoveryJobIds"
+              :model-value="selectedDiscoveryJobIds"
               :headers="tableHeaders"
               :items="discoveryJobs"
               show-select
@@ -105,17 +104,17 @@ const colorRowItem = (row) => {
               <template #item.discoveredResources="{ item }">
                 <v-icon v-if="item.state === 'CREATED'">
                   mdi-progress-clock
-                  </v-icon>
+                </v-icon>
                 <div v-else>
                   {{ item.discoveryResult.length }}
                 </div>
               </template>
             </v-data-table>
             <DiscoveryJobDetailsDialog
-                :show="showDiscoveryJobDetailsDialog"
-                :discovery-job-id="clickedDiscoveryJobId"
-                @canceled="showDiscoveryJobDetailsDialog = false; clickedDiscoveryJobId = undefined"
-            ></DiscoveryJobDetailsDialog>
+              :show="showDiscoveryJobDetailsDialog"
+              :discovery-job-id="clickedDiscoveryJobId"
+              @canceled="showDiscoveryJobDetailsDialog = false; clickedDiscoveryJobId = undefined"
+            />
           </v-row>
         </v-card-text>
       </base-material-card>

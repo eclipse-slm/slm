@@ -212,21 +212,21 @@ const colorRowItem = (row) => {
             <span>Run all available <a href="https://eclipse-slm.github.io/slm/docs/usage/profiler/">profilers</a> on all devices</span>
           </v-tooltip>
           <v-btn
-              :disabled="selectedResourcesIds.length === 0"
-              class="mx-4"
-              color="secondary"
-              @click="showResourcesDeleteDialog = true"
+            :disabled="selectedResourcesIds.length === 0"
+            class="mx-4"
+            color="secondary"
+            @click="showResourcesDeleteDialog = true"
           >
             <v-icon
-                icon="mdi-delete"
-                color="white"
+              icon="mdi-delete"
+              color="white"
             />
             <ResourcesDeleteDialog
               :show="showResourcesDeleteDialog"
               :resource-ids="selectedResourcesIds"
               @completed="showResourcesDeleteDialog = false; selectedResourcesIds = [];"
               @canceled="showResourcesDeleteDialog = false"
-            ></ResourcesDeleteDialog>
+            />
           </v-btn>
         </v-row>
       </v-col>
@@ -234,17 +234,17 @@ const colorRowItem = (row) => {
 
     <v-data-table
       id="resource-table-devices"
+      v-model:sort-by="sortBy"
       :model-value="selectedResourcesIds"
-      @update:model-value="val => selectedResourcesIds = val"
       :headers="tableHeaders"
       :items="tableItems"
       :search="searchResources"
-      v-model:sort-by="sortBy"
       item-key="id"
       :items-per-page="25"
       :loading="apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
       show-select
       :row-props="colorRowItem"
+      @update:model-value="val => selectedResourcesIds = val"
       @click:row="setSelectedResource"
     >
       <template #group.header="{items, isOpen, toggle}">
@@ -279,9 +279,9 @@ const colorRowItem = (row) => {
           >
             <template #activator="{ props }">
               <CapabilityIcon
-                  v-if="capabilityServiceById(capabilityServiceId)"
-                  v-bind="props"
-                  :capability-service="capabilityServiceById(capabilityServiceId)"
+                v-if="capabilityServiceById(capabilityServiceId)"
+                v-bind="props"
+                :capability-service="capabilityServiceById(capabilityServiceId)"
               />
             </template>
             <span>Status: {{ capabilityServiceById(capabilityServiceId)?.status }}</span>
@@ -290,23 +290,23 @@ const colorRowItem = (row) => {
       </template>
 
       <template #item.configurationCapabilityServices="{ item }">
-      <div>
-        <v-tooltip
+        <div>
+          <v-tooltip
             v-for="capabilityServiceId in capabilityUtils.filterConfigurationCapabilityServices(item.capabilityServiceIds)"
             :key="capabilityServiceId"
             location="top"
-        >
-          <template #activator="{ props }">
-            <CapabilityIcon
+          >
+            <template #activator="{ props }">
+              <CapabilityIcon
                 v-if="capabilityServiceById(capabilityServiceId)"
                 v-bind="props"
                 :capability-service="capabilityServiceById(capabilityServiceId)"
-            />
-          </template>
-          <span>Status: {{ capabilityServiceById(capabilityServiceId)?.status }}</span>
-        </v-tooltip>
-      </div>
-    </template>
+              />
+            </template>
+            <span>Status: {{ capabilityServiceById(capabilityServiceId)?.status }}</span>
+          </v-tooltip>
+        </div>
+      </template>
 
       <template #item.firmware="{ item }">
         <FirmwareUpdateVersion
@@ -322,11 +322,10 @@ const colorRowItem = (row) => {
         <v-row
           class="ma-2"
         >
-          <CapabilitiesButton :resourceId="item.id" />
+          <CapabilitiesButton :resource-id="item.id" />
         </v-row>
       </template>
     </v-data-table>
-
   </v-container>
 </template>
 

@@ -101,10 +101,10 @@
 
             <!-- Credentials -->
             <v-tabs-window-item
-                :value="4"
+              :value="4"
             >
               <DeviceInfoCredentialsView
-                  :resource-id="resource.id"
+                :resource-id="resource.id"
               />
             </v-tabs-window-item>
 
@@ -119,10 +119,10 @@
 
             <!-- Capabilities -->
             <v-tabs-window-item
-                :value="6"
+              :value="6"
             >
               <DeviceInfoCapabilitiesView
-                  :resource-id="resource.id"
+                :resource-id="resource.id"
               />
             </v-tabs-window-item>
 

@@ -264,13 +264,13 @@ export default {
         ServiceManagementClient.serviceOfferingVersionsApi.getServiceOfferingVersionById(this.serviceOfferingId, this.serviceOfferingVersionId)
             .then(result => {
               const serviceOfferingVersion = result.data;
-              var requirements = serviceOfferingVersion.serviceRequirements
+              const requirements = serviceOfferingVersion.serviceRequirements
               for(let requirementId = 0; requirementId < requirements.length; requirementId++) {
-                var requirement = requirements[requirementId]
+                const requirement = requirements[requirementId]
                 requirement.id = requirementId
                 requirement.activeLogic = null
                 for(let logicId = 0; logicId < requirement.logics.length; logicId++) {
-                  var logic = requirement.logics[logicId]
+                  const logic = requirement.logics[logicId]
                   logic.id = logicId
                   for(let propertyId = 0; propertyId < logic.properties.length; propertyId++) {
                     logic.properties[propertyId].id = propertyId
@@ -302,7 +302,7 @@ export default {
       onStepCompleted (stepNumber) {
         switch (stepNumber) {
           case 4:
-            let serviceOfferingVersionDTO = JSON.parse(JSON.stringify(this.newServiceOfferingVersion))
+            const serviceOfferingVersionDTO = JSON.parse(JSON.stringify(this.newServiceOfferingVersion))
 
             // Delete all port mappings, volumes, labels and environment variables which are service options
             if (serviceOfferingVersionDTO.deploymentDefinition.deploymentType === 'DOCKER_CONTAINER') {

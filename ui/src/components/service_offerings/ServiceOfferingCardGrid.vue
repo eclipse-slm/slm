@@ -46,7 +46,7 @@
             :items="serviceOffering.versions"
             item-title="version"
             item-value="id"
-            @update:modelValue="onServiceOfferingVersionSelected"
+            @update:model-value="onServiceOfferingVersionSelected"
           />
         </v-col>
       </v-row>
@@ -111,8 +111,8 @@ export default {
         if (this.serviceOffering.versions?.length > 0) {
           latestVersionFound = this.serviceOffering.versions[0]
           this.serviceOffering.versions.forEach(version => {
-            let createdDateLatest = new Date(latestVersionFound.created)
-            let createdDateCurrent = new Date(version.created)
+            const createdDateLatest = new Date(latestVersionFound.created)
+            const createdDateCurrent = new Date(version.created)
             if (createdDateCurrent > createdDateLatest) {
               latestVersionFound = version
             }
@@ -144,7 +144,7 @@ export default {
     },
     methods: {
       getImageUrl (imageData) {
-        let imageUrl = getImageUrl(imageData)
+        const imageUrl = getImageUrl(imageData)
         return imageUrl
       },
       limitShortDescriptionLength (shortDescription) {

@@ -129,12 +129,12 @@ function copyDisplayValue() {
             <div v-if="!isEditing">
               <span>{{ displayValue }}</span>
               <v-btn
-                  v-if="props.copyable && isSupported"
-                  class="copy-icon"
-                  icon
-                  size="x-small"
-                  variant="text"
-                  @click.stop="copyDisplayValue"
+                v-if="props.copyable && isSupported"
+                class="copy-icon"
+                icon
+                size="x-small"
+                variant="text"
+                @click.stop="copyDisplayValue"
               >
                 <v-icon icon="mdi-content-copy" />
               </v-btn>
@@ -149,7 +149,10 @@ function copyDisplayValue() {
                 <v-icon icon="mdi-pencil" />
               </v-btn>
             </div>
-            <div v-else class="edit-row">
+            <div
+              v-else
+              class="edit-row"
+            >
               <v-text-field
                 v-model="fieldValue"
                 density="compact"

@@ -202,7 +202,7 @@ export default {
       })
     },
     onNewLogicClicked(requirement) {
-      var newId = requirement.logics.length
+      const newId = requirement.logics.length
       requirement.logics.push({
         id: newId,
         type: 'ANY',

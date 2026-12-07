@@ -1,22 +1,22 @@
 <template>
   <confirm-dialog
-      :show="active"
-      title="Delete resources"
-      cancel-button-label="Cancel"
-      confirm-button-label="Delete"
-      width="35%"
-      :attention="true"
-      @canceled="closeDialog"
-      @confirmed="onConfirmButtonClicked"
+    :show="active"
+    title="Delete resources"
+    cancel-button-label="Cancel"
+    confirm-button-label="Delete"
+    width="35%"
+    :attention="true"
+    @canceled="closeDialog"
+    @confirmed="onConfirmButtonClicked"
   >
     <template #content>
       <v-container>
         Do you want to delete the selected resources?
         <v-data-table
-            :headers="tableHeaders"
-            :items="resources"
-            hide-default-footer
-            items-per-page="-1"
+          :headers="tableHeaders"
+          :items="resources"
+          hide-default-footer
+          items-per-page="-1"
         >
           <template #item.product="{ item }">
             <div>
@@ -31,10 +31,15 @@
           </template>
         </v-data-table>
         <div
-            v-if="loading"
-            style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.7); display: flex; align-items: center; justify-content: center; z-index: 10;"
+          v-if="loading"
+          style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.7); display: flex; align-items: center; justify-content: center; z-index: 10;"
         >
-          <v-progress-circular v-if="loading" indeterminate color="primary" size="64" />
+          <v-progress-circular
+            v-if="loading"
+            indeterminate
+            color="primary"
+            size="64"
+          />
         </div>
       </v-container>
     </template>

@@ -43,22 +43,21 @@ function closeDialog() {
 
 <template>
   <CustomDialog
-      :show="active"
-      title="Discovery job details"
-      cancel-button-label="Cancel"
-      width="50%"
-      @canceled="closeDialog"
+    :show="active"
+    title="Discovery job details"
+    cancel-button-label="Cancel"
+    width="50%"
+    @canceled="closeDialog"
   >
     <template #content>
       <v-container v-if="active">
-        <RowWithLabel label="Discovered resources"></RowWithLabel>
+        <RowWithLabel label="Discovered resources" />
         <v-data-table
-            :headers="tableHeaders"
-            :items="discoveryJob.discoveryResult"
-            hide-default-footer
-            items-per-page="-1"
-        >
-        </v-data-table>
+          :headers="tableHeaders"
+          :items="discoveryJob.discoveryResult"
+          hide-default-footer
+          items-per-page="-1"
+        />
       </v-container>
     </template>
   </CustomDialog>

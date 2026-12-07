@@ -37,7 +37,7 @@
               auto-grow
               density="compact"
               variant="outlined"
-              @update:modelValue="loadServiceVendorLogo"
+              @update:model-value="loadServiceVendorLogo"
             />
 
             <v-row>

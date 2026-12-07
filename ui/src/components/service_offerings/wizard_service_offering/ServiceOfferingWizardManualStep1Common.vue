@@ -91,7 +91,7 @@
             auto-grow
             density="compact"
             variant="outlined"
-            @update:modelValue="loadServiceOfferingImage"
+            @update:model-value="loadServiceOfferingImage"
           />
         </v-col>
         <v-col cols="4">
