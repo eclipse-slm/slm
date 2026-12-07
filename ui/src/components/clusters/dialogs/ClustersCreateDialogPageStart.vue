@@ -63,6 +63,7 @@ export default {
         default: false
       }
     },
+    emits: ['page-changed', 'canceled', 'title-changed'],
     enums: {
       ClusterCreateDialogPage,
     },

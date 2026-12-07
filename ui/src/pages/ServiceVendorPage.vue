@@ -16,8 +16,7 @@
       fluid
       tag="section"
     >
-      <v-row class="justify-center"
-      >
+      <v-row class="justify-center">
         <v-col
           cols="12"
           md="8"
@@ -29,13 +28,14 @@
             return-object
             label="Select Service Vendor"
             autofocus
-            @update:modelValue="onServiceVendorSelected"
+            @update:model-value="onServiceVendorSelected"
           />
         </v-col>
       </v-row>
 
-      <v-row class="justify-center"
+      <v-row
         v-if="selectedServiceVendor != null"
+        class="justify-center"
       >
         <v-col
           cols="12"
@@ -339,7 +339,7 @@ export default {
         this.serviceOfferingDeleteDialog = true
       },
       onDeleteServiceOfferingConfirmed () {
-        ServiceManagementClient.serviceOfferingsApi.deleteServiceOffering(this.serviceOfferingToDelete.id).then(response => {
+        ServiceManagementClient.serviceOfferingsApi.deleteServiceOffering(this.serviceOfferingToDelete.id).then(() => {
           this.$toast.info(`Successfully delete service offering '${this.serviceOfferingToDelete.name}'`)
           this.serviceOfferingDeleteDialog = false
           this.serviceOfferingsStore.getServiceOfferings();
@@ -360,7 +360,7 @@ export default {
       onDeleteServiceOfferingVersionConfirmed () {
         ServiceManagementClient.serviceOfferingVersionsApi.deleteServiceOfferingVersion(
             this.serviceOfferingVersionToDelete.serviceOfferingId, this.serviceOfferingVersionToDelete.id)
-        .then(response => {
+        .then(() => {
           this.$toast.info(`Successfully delete service offering version '${this.serviceOfferingVersionToDelete.version}'`)
           this.serviceOfferingVersionDeleteDialog = false
           this.serviceOfferingVersionToDelete = undefined
@@ -389,7 +389,7 @@ export default {
           api = ServiceManagementClient.serviceRepositoriesApi.createOrUpdateRepository(this.selectedServiceVendor.id, repository.id, repository);
         }
 
-        api.then(response => {
+        api.then(() => {
           this.loadRepositories()
           this.$toast.info(`Successfully created repository '${repository.address}'`)
           this.serviceRepositoryCreateDialog = false

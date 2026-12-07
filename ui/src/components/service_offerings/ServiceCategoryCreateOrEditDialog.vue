@@ -26,7 +26,7 @@
           <v-btn
             variant="elevated"
             color="error"
-            @click.native="$emit('canceled')"
+            @click="$emit('canceled')"
           >
             Cancel
           </v-btn>
@@ -71,6 +71,7 @@ export default {
         default: null
       }
     },
+    emits: ['canceled', 'confirmed'],
     setup(props){
       const active = toRef(props, 'show')
       return{

@@ -91,7 +91,7 @@
 import {ref, onMounted, computed} from 'vue'
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue'
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
-import {AssetAdministrationShellDescriptor} from "@/api/resource-management/client";
+import {AssetAdministrationShellDescriptor, SubmodelDescriptor} from "@/api/resource-management/client";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import {useEnvStore} from "@/stores/environmentStore";
 
@@ -105,7 +105,7 @@ const props = defineProps({
 const envStore = useEnvStore();
 
 const aasDescriptor = ref<AssetAdministrationShellDescriptor>({})
-const submodels = ref<any>([]);
+const submodels = ref<SubmodelDescriptor[]>([]);
 const submodelToDelete = ref<string|undefined>(undefined)
 const file = ref<File|undefined>(undefined)
 const aasGuiUrl = envStore.basyxAasGuiUrl;
@@ -123,7 +123,7 @@ const loadData = () => {
   // Get aas descriptor
   ResourceManagementClient.aasApi.getResourceAasDescriptor(props.resourceId).then(response => {
     aasDescriptor.value = response.data
-  }).catch((e) => {
+  }).catch(() => {
     aasDescriptor.value = {};
 
   }).finally(() => {
@@ -135,7 +135,8 @@ const loadData = () => {
     if (response.data && response.data.length === 1 && Object.keys(response.data).length === 0) {
       return
     }
-    submodels.value = response.data
+    // the generated client declares the response as string, the endpoint returns a list of submodel descriptors
+    submodels.value = response.data as unknown as SubmodelDescriptor[]
 
   }).catch((e) => {
     console.log(e)
@@ -146,8 +147,8 @@ const loadData = () => {
 }
 
 const deleteSubmodel = (submodel) => {
-  let submodelIdBase64Encoded = btoa(submodel.id);
-  ResourceManagementClient.submodelsApi.deleteSubmodel(props.resourceId, submodelIdBase64Encoded).then(response => {
+  const submodelIdBase64Encoded = btoa(submodel.id);
+  ResourceManagementClient.submodelsApi.deleteSubmodel(props.resourceId, submodelIdBase64Encoded).then(() => {
     loadData()
     submodelToDelete.value = undefined
   }).catch((e) => {
@@ -159,7 +160,7 @@ const addSubmodels = () => {
   if (file.value == undefined) {
     return
   }
-  ResourceManagementClient.submodelsApi.addSubmodels(props.resourceId, file.value).then(response => {
+  ResourceManagementClient.submodelsApi.addSubmodels(props.resourceId, file.value).then(() => {
     file.value = undefined
     loadData()
   }).catch((e) => {

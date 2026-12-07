@@ -1,4 +1,5 @@
 import {defineStore} from "pinia";
+import type {AxiosError} from "axios";
 import AnsibleServiceClient from "@/api/ansible-service/ansible-service-client";
 import type {
     AnsibleImageDTO,
@@ -151,15 +152,16 @@ export const useAnsibleAdminStore = defineStore('ansibleAdminStore', {
         async pullImage(image: string) {
             try {
                 await AnsibleServiceClient.adminApi.pullImage({image});
-            } catch (e: any) {
+            } catch (e) {
                 logRequestError(e);
-                const code = e?.response?.status;
+                const response = (e as AxiosError<{message?: string}> | undefined)?.response;
+                const code = response?.status;
                 const kind: AdminNoticeKind =
                     code === 409 ? 'pull-conflict'
                         : code === 400 ? 'pull-not-allowed'
                             : code === 503 ? 'pull-unavailable'
                                 : 'pull-error';
-                this.pushNotice(kind, image, e?.response?.data?.message);
+                this.pushNotice(kind, image, response?.data?.message);
                 if (code === 409) {
                     this.watchPull(image);
                 }

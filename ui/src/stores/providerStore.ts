@@ -2,11 +2,13 @@ import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 import ApiState from "@/api/apiState";
+import type {ServiceHoster} from "@/api/resource-management/client";
 
 interface ProviderStoreState{
   apiState: number,
-  virtualResourceProviders: any[],
-  serviceHosters: any[]
+  // Not loaded by any action, consumers only show or count it
+  virtualResourceProviders: unknown[],
+  serviceHosters: ServiceHoster[]
 }
 
 export const useProviderStore = defineStore('providerStore', {

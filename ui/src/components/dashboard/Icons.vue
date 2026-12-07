@@ -29,8 +29,7 @@
             </div>
           </template>
 
-          <v-row class="align-center justify-center"
-          >
+          <v-row class="align-center justify-center">
             <v-col
               v-for="icon in icons"
               :key="icon"

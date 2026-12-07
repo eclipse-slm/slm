@@ -2,12 +2,12 @@ import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import {DiscoveryJob} from "@/api/resource-management/client";
+import {DiscoveredResourceDTO, DiscoveryJob, DriverInfo} from "@/api/resource-management/client";
 
 interface DiscoveryStoreState{
     apiState: number,
-    drivers: any[],
-    discoveredResources: any[],
+    drivers: DriverInfo[],
+    discoveredResources: DiscoveredResourceDTO[],
     discoveryJobs: DiscoveryJob[],
 }
 

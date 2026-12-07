@@ -48,36 +48,42 @@ watch(dialogActive, (active) => {
 
 <template>
   <v-dialog
-      v-model="dialogActive"
-      :width="width"
+    v-model="dialogActive"
+    :width="width"
   >
     <template #default="{}">
       <v-card
         v-if="dialogActive"
         class="custom-dialog-card"
       >
-        <v-toolbar color="primary" theme="dark">
+        <v-toolbar
+          color="primary"
+          theme="dark"
+        >
           <slot name="header">
             <div class="dialog-toolbar">
               <div class="font-weight-light">
                 {{ title }}
               </div>
               <v-btn
-                  v-if="closeButtonVisible"
-                  @click="emit('canceled')"
-                  icon="mdi-close"
-                  class="close-btn"
+                v-if="closeButtonVisible"
+                icon="mdi-close"
+                class="close-btn"
+                @click="emit('canceled')"
               />
             </div>
           </slot>
         </v-toolbar>
         <v-card-text class="custom-dialog-content mt-8 mx-4">
-            <slot name="content">
-              {{ text }}
-            </slot>
+          <slot name="content">
+            {{ text }}
+          </slot>
         </v-card-text>
-        <v-card-actions class="justify-center ma-4" v-if="!hideActions">
-          <slot name="actions"></slot>
+        <v-card-actions
+          v-if="!hideActions"
+          class="justify-center ma-4"
+        >
+          <slot name="actions" />
         </v-card-actions>
       </v-card>
     </template>

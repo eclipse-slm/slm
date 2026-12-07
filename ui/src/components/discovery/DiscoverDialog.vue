@@ -9,8 +9,7 @@
         color="primary"
         theme="dark"
       >
-        <v-row class="align-center justify-center"
-        >
+        <v-row class="align-center justify-center">
           <v-col>
             Discover resources
           </v-col>
@@ -149,6 +148,7 @@ export default {
       }
 
     },
+    emits: ['canceled', 'completed'],
     setup(props){
       const active = toRef(props, 'show')
       const required = yup.object().shape({

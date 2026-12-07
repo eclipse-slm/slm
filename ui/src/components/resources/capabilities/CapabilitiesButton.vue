@@ -4,14 +4,14 @@ import ResourceManagementClient from "@/api/resource-management/resource-managem
 import logRequestError from "@/api/restApiHelper";
 import {useCapabilityUtils} from "@/utils/capabilityUtils";
 import CapabilityParamsDialog from "@/components/resources/capabilities/CapabilityParamsDialog.vue";
-import {onMounted, ref} from "vue";
+import {ref} from "vue";
 import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
 import {storeToRefs} from "pinia";
 import {useToast} from "vue-toast-notification";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {useUserStore} from "@/stores/userStore";
 
-const emit = defineEmits(['closed']);
+defineEmits(['closed']);
 
 const props = defineProps({
   resourceId: {
@@ -81,13 +81,13 @@ const onCapabilityParamsDialogConfirmed = (capabilityParametersMap) => {
 <template>
   <div>
     <v-menu>
-      <template #activator="{ props }">
+      <template #activator="{ props: menuProps }">
         <v-btn
           id="mushroom-button"
           color="info"
           size="small"
-          v-bind="props"
-          :disabled="resourceById(props.resourceId)?.clusterMember || availableSingleHostCapabilities.length === 0"
+          v-bind="menuProps"
+          :disabled="availableSingleHostCapabilities.length === 0"
         >
           <v-icon
             color="white"

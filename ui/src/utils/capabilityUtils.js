@@ -8,7 +8,7 @@ export function useCapabilityUtils() {
       return capabilitiesStore.availableSingleHostCapabilities.find(
           cap => cap.id === capabilityId
       );
-    } catch (e) {
+    } catch {
       return null;
     }
   };
@@ -21,7 +21,7 @@ export function useCapabilityUtils() {
       } else {
         return capability.actions["INSTALL"].configParameters;
       }
-    } catch (e) {
+    } catch {
       return [];
     }
   };

@@ -29,7 +29,7 @@
             :item-title="item => `${item.address} (Username: ${item.username})`"
             :chips="multiple"
             :closable-chips="multiple"
-            @update:modelValue="onSelectedRepositoriesChanged"
+            @update:model-value="onSelectedRepositoriesChanged"
           />
         </v-col>
       </v-row>
@@ -61,6 +61,7 @@ export default {
         default: false,
       },
     },
+    emits: ['input'],
     data () {
       return {
         availableRepositories: [],

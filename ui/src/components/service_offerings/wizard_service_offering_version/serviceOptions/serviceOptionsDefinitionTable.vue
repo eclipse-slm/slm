@@ -9,14 +9,14 @@
     class="page__table"
     hide-default-body
   >
-    <template #tbody="props">
+    <template #tbody="tbodyProps">
       <draggable
         :list="serviceOptionCategory.serviceOptions"
         tag="tbody"
         group="a"
       >
         <tr
-          v-for="(serviceOption, index) in props.items"
+          v-for="(serviceOption, index) in tbodyProps.items"
           :key="index"
         >
           <td>
@@ -68,6 +68,7 @@
                     :disabled="serviceOption.required &&
                       serviceOption.valueType !== 'AAS_SM_TEMPLATE'"
                     :definition-mode="true"
+                    @update:service-option="Object.assign(serviceOption, $event)"
                   />
                 </div>
               </template>
@@ -82,7 +83,7 @@
                 serviceOption.optionType === 'VOLUME' ||
                   serviceOption.optionType === 'PORT_MAPPING'
               "
-              @update:modelValue="
+              @update:model-value="
                 onValueTypeChanged(serviceOption, serviceOption.valueType)
               "
             />

@@ -98,7 +98,12 @@
           <tr v-if="job.resourceIds && job.resourceIds.length">
             <th>{{ job.resourceIds.length > 1 ? 'Resources' : 'Resource' }}</th>
             <td>
-              <div v-for="resourceId in job.resourceIds" :key="resourceId">{{ resourceId }}</div>
+              <div
+                v-for="resourceId in job.resourceIds"
+                :key="resourceId"
+              >
+                {{ resourceId }}
+              </div>
             </td>
           </tr>
           <tr>
@@ -237,6 +242,7 @@
 
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {isAxiosError} from "axios";
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import JobStatusChip from "@/components/jobs/JobStatusChip.vue";
@@ -296,8 +302,8 @@ const recapItems = computed(() =>
 async function loadJob() {
   try {
     job.value = (await AnsibleServiceClient.jobsApi.getJob(props.jobId)).data;
-  } catch (e: any) {
-    if (e?.response?.status === 404) notFound.value = true;
+  } catch (e: unknown) {
+    if (isAxiosError(e) && e.response?.status === 404) notFound.value = true;
     else console.error(e);
   }
 }
@@ -352,8 +358,8 @@ async function cancelJob() {
   try {
     await AnsibleServiceClient.jobsApi.cancelJob(props.jobId);
     await loadJob();
-  } catch (e: any) {
-    cancelError.value = e?.response?.status === 409
+  } catch (e: unknown) {
+    cancelError.value = isAxiosError<{ detail?: string }>(e) && e.response?.status === 409
       ? (e.response.data?.detail ?? 'Job cannot be canceled any more')
       : 'Cancel failed';
     await loadJob();

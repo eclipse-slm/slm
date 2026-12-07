@@ -6,7 +6,7 @@ import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {storeToRefs} from "pinia";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 
-const emit = defineEmits(['click']);
+defineEmits(['click']);
 
 const props = defineProps({
   resourceId: {
@@ -18,7 +18,7 @@ const props = defineProps({
 const resourceDevicesStore = useResourceDevicesStore();
 const {firmwareUpdateInformationOfResource} = storeToRefs(resourceDevicesStore)
 
-var loading = ref(false);
+const loading = ref(false);
 
 onMounted(() => {
   if (!firmwareUpdateInformationOfResource.value(props.resourceId)) {

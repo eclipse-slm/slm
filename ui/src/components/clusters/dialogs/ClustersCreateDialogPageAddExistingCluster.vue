@@ -31,7 +31,7 @@
               :error-messages="errors"
               :model-value="selectedClusterType"
 
-              @update:modelValue="onSelectedClusterTypeChanged"
+              @update:model-value="onSelectedClusterTypeChanged"
             />
           </v-row>
         </Field>
@@ -71,7 +71,7 @@
                 auto-grow
                 density="compact"
                 variant="outlined"
-                @update:modelValue="onFileChanged(configParameter.name)"
+                @update:model-value="onFileChanged(configParameter.name)"
               />
             </v-col>
             <v-col
@@ -95,7 +95,7 @@
                 auto-grow
                 density="compact"
                 variant="outlined"
-                @update:modelValue="onFileChanged(configParameter.name)"
+                @update:model-value="onFileChanged(configParameter.name)"
               />
             </v-col>
           </v-row>
@@ -166,18 +166,16 @@
 <script>
 
 import ClustersCreateDialogPage from "@/components/clusters/dialogs/ClustersCreateDialogPage";
-import {ref} from "vue";
 import {Field, Form as ValidationForm} from "vee-validate";
 import * as yup from 'yup';
 import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 
-const textAreaFileContentComponentKey = ref(0);
-
   export default {
     name: 'ClustersCreateDialogPageAddExistingCluster',
     components: {Field, ValidationForm},
+    emits: ['title-changed', 'page-changed', 'canceled', 'confirmed'],
     enums: {
       ClustersCreateDialogPage,
     },
@@ -204,7 +202,7 @@ const textAreaFileContentComponentKey = ref(0);
         return this.resourceClustersStore.availableClusterTypes;
       },
       availableClusterTypesWithSkipInstall () {
-        let clusterTypes = []
+        const clusterTypes = []
         console.log('sdfsadfsadf', this.availableClusterTypes);
         this.availableClusterTypes.forEach(clusterType => {
           if ('INSTALL' in clusterType.actions) {

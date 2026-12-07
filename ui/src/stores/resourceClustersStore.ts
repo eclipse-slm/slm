@@ -1,16 +1,37 @@
 import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
-import {useProviderStore} from "@/stores/providerStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
+import type {
+    CapabilityServiceStatus,
+    ClusterMemberType,
+    GetCapabilities200ResponseInner,
+} from "@/api/resource-management/client";
+
+/** Cluster as shown in the UI, flattened from the Cluster model of the resource management API. */
+interface ResourceCluster {
+    id: string,
+    name: string,
+    project: string,
+    clusterType: string,
+    clusterMemberTypes: ClusterMemberType[],
+    nodeCount: number | string,
+    nodes: Record<string, unknown>[],
+    memberMapping: Record<string, string>,
+    isManaged: boolean,
+    metaData: Record<string, string>,
+    namespace: string,
+    username: string,
+    status: CapabilityServiceStatus,
+}
 
 interface ResourcesClustersStoreState{
     apiState: number,
 
-    clusters: any[],
-    selectedClusterForDelete: any,
-    selectedClusterForScale: any,
-    availableClusterTypes: any[],
+    clusters: ResourceCluster[],
+    selectedClusterForDelete: ResourceCluster | null,
+    selectedClusterForScale: ResourceCluster | null,
+    availableClusterTypes: GetCapabilities200ResponseInner[],
 }
 
 export const useResourceClustersStore = defineStore('resourcesClustersStore', {
@@ -36,7 +57,7 @@ export const useResourceClustersStore = defineStore('resourcesClustersStore', {
         async getCluster () {
             try{
                 const response = await ResourceManagementClient.clusterApi.getClusterResources();
-                const receivedClusters: any[] = []
+                const receivedClusters: ResourceCluster[] = []
                 if (response.data && response.data.length > 0) {
                     for (const i in response.data) {
                         receivedClusters.push({
@@ -80,8 +101,6 @@ export const useResourceClustersStore = defineStore('resourcesClustersStore', {
         },
 
         async updateStore () {
-            const providerStore = useProviderStore();
-
             return Promise.all([
                 this.getCluster(),
                 this.getClusterTypes()

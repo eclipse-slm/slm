@@ -3,7 +3,6 @@
     v-bind="$attrs"
     class="v-alert--material"
     theme="dark"
-    v-on="$listeners"
   >
     <template
       v-if="$attrs.icon"

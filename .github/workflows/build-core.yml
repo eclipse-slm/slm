@@ -358,6 +358,10 @@ jobs:
         run: mvn -q generate-sources -pl ui
       - name: Install dependencies
         run: npm --prefix ui ci
+      - name: Lint UI
+        run: npm --prefix ui run lint
+      - name: Unit tests
+        run: npm --prefix ui run test:unit
       - name: Test Vite plugin
         run: npm --prefix ui run test:plugin
       - name: Build UI

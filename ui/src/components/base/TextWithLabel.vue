@@ -4,8 +4,8 @@
     :disabled="tooltip === ''"
     :open-delay="tooltipDelay"
   >
-    <template #activator="{ props }">
-      <div v-bind="props">
+    <template #activator="{ props: activatorProps }">
+      <div v-bind="activatorProps">
         <div class="text-grey mb-0 text-body-small">
           {{ label }}
         </div>
@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps({
+defineProps({
   label: {
     type: String,
     required: true,

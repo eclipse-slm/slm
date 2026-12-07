@@ -21,7 +21,7 @@
                 auto-grow
                 density="compact"
                 variant="outlined"
-                @update:modelValue="onLoadCodesysApplicationFileClicked($event)"
+                @update:model-value="onLoadCodesysApplicationFileClicked($event)"
               />
             </v-col>
             <v-spacer />
@@ -63,6 +63,8 @@
 </template>
 
 <script>
+import serviceOfferingVersionStepMixin
+  from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import 'vue-json-pretty/lib/styles.css'
 import axios from 'axios'
 
@@ -70,6 +72,7 @@ export default {
     name: 'ServiceOfferingVersionWizardStep2DeploymentDefinitionCodesys',
     components: {
     },
+    mixins: [serviceOfferingVersionStepMixin],
     props: {
       editMode: {
         type: Boolean,
@@ -84,6 +87,7 @@ export default {
         default: null
       },
     },
+    emits: ['step-canceled', 'step-completed', 'update:serviceOfferingVersion'],
 
     data () {
       return {
@@ -94,7 +98,7 @@ export default {
     },
     computed: {
       isApplicationEmpty(){
-        return this.serviceOfferingVersion.deploymentDefinition.applicationPath && this.serviceOfferingVersion.deploymentDefinition.applicationPath.length > 0;
+        return this.localVersion.deploymentDefinition.applicationPath && this.localVersion.deploymentDefinition.applicationPath.length > 0;
       }
     },
     mounted() {
@@ -108,20 +112,22 @@ export default {
       },
       onNextButtonClicked () {
 
+        this.emitVersionUpdate()
+
         this.$emit('step-completed', this.stepNumber)
       },
       onLoadCodesysApplicationFileClicked (files) {
         if (!files) {
-          this.serviceOfferingVersion.deploymentDefinition.codesysFile = 'No file chosen'
+          this.localVersion.deploymentDefinition.codesysFile = 'No file chosen'
         } else {
-          this.serviceOfferingVersion.deploymentDefinition.codesysFile = files;
+          this.localVersion.deploymentDefinition.codesysFile = files;
           this.uploadedCodesysFile = files;
         }
       },
       onDownloadCodesysApplicationClick(){
 
-        const serviceOfferingId = this.serviceOfferingVersion.serviceOfferingId;
-        const serviceOfferingVersionId = this.serviceOfferingVersion.id;
+        const serviceOfferingId = this.localVersion.serviceOfferingId;
+        const serviceOfferingVersionId = this.localVersion.id;
         const fileName = 'application.zip';
         axios.get(`/service-management/services/offerings/${serviceOfferingId}/versions/${serviceOfferingVersionId}/file/${fileName}`,
             {responseType: 'blob'}).then(response => {

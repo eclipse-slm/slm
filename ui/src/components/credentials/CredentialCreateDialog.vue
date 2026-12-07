@@ -14,11 +14,11 @@ const $toast = useToast();
 const props = defineProps({
   show: { type: Boolean, default: false },
   // list of scopes for this dialog (injected by parent)
-  scopes: { type: Array as PropType<string[]>, required: false },
+  scopes: { type: Array as PropType<string[]>, required: false, default: undefined },
   // entity links to associate with the credential
-  entityLinks: { type: Array as PropType<Array<{ entityType: string; entityId: string }>>, required: false },
+  entityLinks: { type: Array as PropType<Array<{ entityType: string; entityId: string }>>, required: false, default: undefined },
   // optional credential id; if not provided, a UUID will be generated
-  credentialId: { type: String, required: false }
+  credentialId: { type: String, required: false, default: undefined }
 });
 
 const emit = defineEmits(['created', 'canceled']);
@@ -87,10 +87,21 @@ function onCancel() {
 </script>
 
 <template>
-  <CustomDialog :show="dialogActive" title="Create credential" :width="'30%'" @canceled="onCancel">
+  <CustomDialog
+    :show="dialogActive"
+    title="Create credential"
+    :width="'30%'"
+    @canceled="onCancel"
+  >
     <template #content>
       <div>
-        <v-alert v-if="apiError" type="error" variant="tonal">{{ apiError }}</v-alert>
+        <v-alert
+          v-if="apiError"
+          type="error"
+          variant="tonal"
+        >
+          {{ apiError }}
+        </v-alert>
 
         <!-- Credential input -->
         <CredentialForm
@@ -103,12 +114,26 @@ function onCancel() {
     <template #actions>
       <v-row class="justify-end">
         <v-col cols="2">
-          <v-btn variant="text" @click="onCancel">Cancel</v-btn>
+          <v-btn
+            variant="text"
+            @click="onCancel"
+          >
+            Cancel
+          </v-btn>
         </v-col>
-        <v-col cols="8"></v-col>
+        <v-col cols="8" />
         <v-col cols="2">
-          <v-btn :disabled="!canSubmit" color="primary" @click="onSubmit">
-            <v-progress-circular v-if="submitting" indeterminate size="16" width="2" />
+          <v-btn
+            :disabled="!canSubmit"
+            color="primary"
+            @click="onSubmit"
+          >
+            <v-progress-circular
+              v-if="submitting"
+              indeterminate
+              size="16"
+              width="2"
+            />
             <span v-else>Create</span>
           </v-btn>
         </v-col>

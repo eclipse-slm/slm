@@ -11,11 +11,11 @@
 
     <v-data-table
       v-else
+      v-model:expanded="expanded"
       :headers="headers"
       :items="capabilities"
       item-value="id"
       show-expand
-      v-model:expanded="expanded"
       @click:row="onRowClick"
     >
       <template #item.logo="{ item }">
@@ -133,11 +133,12 @@ import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import NoItemAvailableNote from '@/components/base/NoItemAvailableNote.vue';
 import OverviewHeading from '@/components/base/OverviewHeading.vue';
 import { CapabilityInUseError, useCapabilitiesStore } from '@/stores/capabilitiesStore';
+import type { GetCapabilities200ResponseInner } from '@/api/resource-management/client';
 
 const $toast = useToast();
 const capabilitiesStore = useCapabilitiesStore();
 
-const capabilityToDelete = ref<any>(null);
+const capabilityToDelete = ref<GetCapabilities200ResponseInner | null>(null);
 const deleting = ref(false);
 const expanded = ref<Array<string | number>>([]);
 
@@ -167,7 +168,7 @@ async function onDeleteConfirmed() {
   }
   deleting.value = true;
   try {
-    await capabilitiesStore.deleteCapability(capability.id);
+    await capabilitiesStore.deleteCapability(capability.id as string);
     $toast.success('Capability deleted');
   } catch (e) {
     if (e instanceof CapabilityInUseError) {

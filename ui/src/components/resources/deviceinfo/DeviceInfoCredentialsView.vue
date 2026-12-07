@@ -87,7 +87,8 @@ const filteredCredentials = computed(() => {
   if (!selectedScope.value) return credentials.value;
   const sel = String(selectedScope.value);
   return credentials.value.filter((c) => {
-    const scopesArr: string[] = (c as any).scopesRaw ?? (c as any).scopes ?? [];
+    const credential: ResourceCredentialReadDTO & { scopesRaw?: string[] } = c;
+    const scopesArr: string[] = credential.scopesRaw ?? credential.scopes ?? [];
     return Array.isArray(scopesArr) && scopesArr.includes(sel);
   });
 });
@@ -97,36 +98,61 @@ const filteredCredentials = computed(() => {
 <template>
   <div>
     <v-row>
-      <v-col cols="10">
-      </v-col>
-      <v-col cols="2" class="d-flex align-center justify-end ga-2">
-        <v-btn size="small"  color="secondary"  :disabled="!selectedCredentialIds.length || deleting" @click="onDeleteClicked">
-          <v-icon color="white">mdi-delete</v-icon>
+      <v-col cols="10" />
+      <v-col
+        cols="2"
+        class="d-flex align-center justify-end ga-2"
+      >
+        <v-btn
+          size="small"
+          color="secondary"
+          :disabled="!selectedCredentialIds.length || deleting"
+          @click="onDeleteClicked"
+        >
+          <v-icon color="white">
+            mdi-delete
+          </v-icon>
         </v-btn>
       </v-col>
     </v-row>
 
-    <v-alert v-if="error" type="error" variant="tonal" density="comfortable">
+    <v-alert
+      v-if="error"
+      type="error"
+      variant="tonal"
+      density="comfortable"
+    >
       {{ error }}
     </v-alert>
 
     <div v-else>
       <v-select
-          v-model="selectedScope"
-          :items="scopeOptions"
-          label="Credential Scope"
-          class="my-8"
-          density="comfortable"
-          clearable
-          hide-details
-          placeholder="Keinen Filter (alle)"
+        v-model="selectedScope"
+        :items="scopeOptions"
+        label="Credential Scope"
+        class="my-8"
+        density="comfortable"
+        clearable
+        hide-details
+        placeholder="Keinen Filter (alle)"
       />
 
-      <div class="d-flex justify-center my-6" v-if="loading">
-        <v-progress-circular indeterminate color="primary" />
+      <div
+        v-if="loading"
+        class="d-flex justify-center my-6"
+      >
+        <v-progress-circular
+          indeterminate
+          color="primary"
+        />
       </div>
 
-      <v-alert v-else-if="!filteredCredentials.length" type="info" variant="tonal" density="comfortable">
+      <v-alert
+        v-else-if="!filteredCredentials.length"
+        type="info"
+        variant="tonal"
+        density="comfortable"
+      >
         No credentials found for this resource.
       </v-alert>
 
@@ -140,8 +166,8 @@ const filteredCredentials = computed(() => {
           show-expand
           class="elevation-1"
           :model-value="selectedCredentialIds"
-          @update:model-value="val => selectedCredentialIds = val"
           show-select
+          @update:model-value="val => selectedCredentialIds = val"
         >
           <template #item.name="{ item }">
             <span>{{ item.name || '-' }}</span>
@@ -164,18 +190,18 @@ const filteredCredentials = computed(() => {
           <template #expanded-row="{ item }">
             <tr>
               <td colspan="3">
-                 <v-card flat>
-                   <v-card-text>
+                <v-card flat>
+                  <v-card-text>
                     <credential-display
                       :credential="item"
                       hide-name
                     />
-                   </v-card-text>
-                 </v-card>
-               </td>
-             </tr>
-           </template>
-         </v-data-table>
+                  </v-card-text>
+                </v-card>
+              </td>
+            </tr>
+          </template>
+        </v-data-table>
       </div>
     </div>
 

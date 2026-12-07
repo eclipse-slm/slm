@@ -5,7 +5,7 @@
       v-slot="{ meta, handleSubmit, validate }"
     >
       <div
-        v-for="requirement in serviceOfferingVersion.serviceRequirements"
+        v-for="requirement in localVersion.serviceRequirements"
         :key="requirement.id"
       >
         <base-material-card color="secondary">
@@ -167,12 +167,15 @@
 </template>
 
 <script>
+import serviceOfferingVersionStepMixin
+  from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import 'vue-json-pretty/lib/styles.css'
 import {Form as ValidationForm} from "vee-validate";
 
 export default {
   name: 'ServiceOfferingVersionWizardStep4Requirements',
   components: {ValidationForm},
+  mixins: [serviceOfferingVersionStepMixin],
   props: {
     editMode: {
       type: Boolean,
@@ -183,6 +186,7 @@ export default {
       default: null
     },
   },
+  emits: ['step-canceled', 'step-completed', 'update:serviceOfferingVersion'],
   data() {
     return {
       stepNumber: 4,
@@ -194,15 +198,15 @@ export default {
   },
   methods: {
     onNewRequirementClicked() {
-      this.serviceOfferingVersion.serviceRequirements.push({
-        id: this.serviceOfferingVersion.serviceRequirements.length,
-        name: 'NewRequirement' + (this.serviceOfferingVersion.serviceRequirements.length + 1),
+      this.localVersion.serviceRequirements.push({
+        id: this.localVersion.serviceRequirements.length,
+        name: 'NewRequirement' + (this.localVersion.serviceRequirements.length + 1),
         logics: [],
         activeLogic: null
       })
     },
     onNewLogicClicked(requirement) {
-      var newId = requirement.logics.length
+      const newId = requirement.logics.length
       requirement.logics.push({
         id: newId,
         type: 'ANY',
@@ -220,7 +224,7 @@ export default {
       })
     },
     onRequirementDeleteClicked(requirement) {
-      this.serviceOfferingVersion.serviceRequirements = this.serviceOfferingVersion.serviceRequirements.filter((r) => r !== requirement)
+      this.localVersion.serviceRequirements = this.localVersion.serviceRequirements.filter((r) => r !== requirement)
     },
     onLogicDeleteClicked(requirement, logic) {
       requirement.logics = requirement.logics.filter((l) => l !== logic)
@@ -229,7 +233,8 @@ export default {
       logic.properties = logic.properties.filter((p) => p !== property)
     },
     emitStepCompleted () {
-      console.log(this.serviceOfferingVersion.serviceRequirements)
+      console.log(this.localVersion.serviceRequirements)
+      this.emitVersionUpdate()
       this.$emit('step-completed', this.stepNumber)
     },
 

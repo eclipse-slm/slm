@@ -2,9 +2,19 @@ import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
 import {globals} from "@/app/appInstance";
 
+/** OpenID Connect user info claims as returned by Keycloak's userinfo endpoint. */
+interface UserInfo {
+    sub: string,
+    preferred_username?: string,
+    email?: string,
+    given_name?: string,
+    family_name?: string,
+    [claim: string]: unknown,
+}
+
 interface KeycloakLike {
     authenticated?: boolean,
-    loadUserInfo?: () => Promise<any>,
+    loadUserInfo?: () => Promise<UserInfo>,
 }
 
 const KEYCLOAK_WAIT_INTERVAL_MS = 100;
@@ -32,7 +42,7 @@ async function waitForKeycloak (timeoutMs = KEYCLOAK_WAIT_TIMEOUT_MS): Promise<K
 
 interface UserStoreState {
     apiState: number,
-    userInfo: null | any,
+    userInfo: null | UserInfo,
 }
 
 export const useUserStore = defineStore('userStore', {
@@ -73,7 +83,7 @@ export const useUserStore = defineStore('userStore', {
 
             return isDeveloper
         },
-        userGroups(): any[]{
+        userGroups(): string[]{
             const groups = globals.$keycloak?.tokenParsed?.groups
             if (groups === undefined) {
                 return []

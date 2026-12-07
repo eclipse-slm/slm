@@ -4,7 +4,6 @@ import {
     ResourceEventNotification,
     ResourceEventType,
     FirmwareUpdateJobEventNotification,
-    DiscoveryJobEventNotification,
     CapabilityJobEventNotification,
     ServiceInstanceEventNotification, ServiceInstanceEventType,
     AasEventNotification, AasEventType, AasElementKind
@@ -14,7 +13,7 @@ import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 
 class NotificationTextGenerator {
 
-    static generateLocalizedText(eventNotification: EventNotification, t) {
+    static generateLocalizedText(eventNotification: EventNotification, _t) {
         switch (eventNotification.type) {
 
             case EVENTCLASS.ResourceEvent: {
@@ -46,7 +45,6 @@ class NotificationTextGenerator {
             }
 
             case EVENTCLASS.DiscoveryEvent: {
-                const discoveryEventNotification = eventNotification  as unknown as DiscoveryJobEventNotification;
                 return `Discovery job finished`
             }
 

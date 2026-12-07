@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useToast } from "vue-toast-notification";
-import { useClipboard } from "@vueuse/core";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import RemoteAccessDialog from "@/components/resources/remoteaccess/RemoteAccessDialog.vue";
@@ -22,7 +21,6 @@ const props = defineProps({
 const emit = defineEmits(["stateChanged"]);
 
 const $toast = useToast();
-const { copy, isSupported } = useClipboard();
 
 const resource = ref<ResourceDTO | undefined>(undefined);
 const remoteAccesses = ref<RemoteAccessDTOReadFull[]>([]);
@@ -119,7 +117,10 @@ loadData();
       </div>
       <div v-else>
         <div v-if="!resource?.remoteAccessAvailable">
-          <v-btn color="primary" @click="createDialog.open = true">
+          <v-btn
+            color="primary"
+            @click="createDialog.open = true"
+          >
             <v-icon color="white">
               mdi-plus
             </v-icon>
@@ -145,7 +146,10 @@ loadData();
               expand
             >
               <template #title>
-                <v-row class="align-center" no-gutters>
+                <v-row
+                  class="align-center"
+                  no-gutters
+                >
                   <v-col cols="11">
                     <span class="ml-2">{{ item.connectionType }}</span>
                   </v-col>
@@ -171,7 +175,9 @@ loadData();
                     >
                       <template #content>
                         <div>
-                          <div class="mb-4">Do you want to delete remote access '{{ item.connectionType }}'?</div>
+                          <div class="mb-4">
+                            Do you want to delete remote access '{{ item.connectionType }}'?
+                          </div>
                           <v-checkbox
                             v-model="deleteDialog.deleteCredentialIfOrphaned"
                             label="Delete credential if it becomes orphaned"

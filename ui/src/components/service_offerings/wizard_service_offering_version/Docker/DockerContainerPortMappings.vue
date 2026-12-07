@@ -142,6 +142,7 @@ export default {
         default: false
       },
     },
+    emits: ['update:portMappings'],
     setup(){
       const required = yup.number().required().min(1).max(65536).typeError("Number needs to be between 1 and 65536");
       return {
@@ -161,16 +162,18 @@ export default {
     },
     methods: {
       addPortMapping () {
-        this.portMappings.push({
+        this.$emit('update:portMappings', [...this.portMappings, {
           hostPort: '',
           containerPort: '',
           protocol: '',
           isServiceOption: false,
-        })
+        }])
       },
 
       removePortMapping (index) {
-        this.portMappings.splice(index, 1)
+        const portMappings = [...this.portMappings]
+        portMappings.splice(index, 1)
+        this.$emit('update:portMappings', portMappings)
       },
     },
   }

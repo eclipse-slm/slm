@@ -9,7 +9,7 @@
     </div>
 
     <div v-else>
-      <DiscoveryJobsTable/>
+      <DiscoveryJobsTable />
     </div>
   </v-container>
 </template>
@@ -19,12 +19,10 @@ import { onMounted } from 'vue';
 import {storeToRefs} from "pinia";
 import { useDiscoveryStore } from "@/stores/discoveryStore";
 import ApiState from '@/api/apiState';
-import ProgressCircular from "@/components/base/ProgressCircular.vue";
-import DriversTable from "@/components/discovery/DriversTable.vue";
 import DiscoveryJobsTable from "@/components/discovery/DiscoveryJobsTable.vue";
 
 const discoveryStore = useDiscoveryStore();
-const {apiState, drivers} = storeToRefs(discoveryStore);
+const {apiState} = storeToRefs(discoveryStore);
 
 onMounted(() => {
   discoveryStore.updateStore();

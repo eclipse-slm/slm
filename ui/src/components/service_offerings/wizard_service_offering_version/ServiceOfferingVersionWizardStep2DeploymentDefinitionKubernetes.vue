@@ -21,13 +21,13 @@
                 auto-grow
                 density="compact"
                 variant="outlined"
-                @update:modelValue="onLoadManifestFileClicked"
+                @update:model-value="onLoadManifestFileClicked"
               />
             </v-col>
             <v-spacer />
           </v-row>
           <v-textarea
-            v-model="serviceOfferingVersion.deploymentDefinition.manifestFile"
+            v-model="localVersion.deploymentDefinition.manifestFile"
             class="full-width"
             variant="outlined"
             density="compact"
@@ -46,8 +46,8 @@
             />
           </template>
           <docker-container-environment-variables
+            v-model:environment-variables="localVersion.deploymentDefinition.environmentVariables"
             subheader="Environment Variables"
-            :environment-variables="serviceOfferingVersion.deploymentDefinition.environmentVariables"
             :addable="false"
           />
         </v-list-group>
@@ -64,15 +64,15 @@
             />
           </template>
           <docker-container-environment-variables
+            v-model:environment-variables="localVersion.deploymentDefinition.stringReplacements"
             subheader="String Replacement Variables"
-            :environment-variables="serviceOfferingVersion.deploymentDefinition.stringReplacements"
             :addable="false"
           />
         </v-list-group>
       </v-list>
 
       <service-repository-select
-        v-model="serviceOfferingVersion.serviceRepositories"
+        v-model="localVersion.serviceRepositories"
         label="Private Container Registries Credentials"
         :service-vendor-id="serviceVendorId"
         :multiple="true"
@@ -101,9 +101,10 @@
 </template>
 
 <script>
+import serviceOfferingVersionStepMixin
+  from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import 'vue-json-pretty/lib/styles.css'
 import YAML from 'yaml'
-import { parse } from 'dot-properties'
 import DockerContainerEnvironmentVariables
   from '@/components/service_offerings/wizard_service_offering_version/Docker/DockerEnvironmentVariables'
 import ServiceRepositorySelect
@@ -112,6 +113,7 @@ import ServiceRepositorySelect
 export default {
     name: 'ServiceOfferingVersionWizardStep2DeploymentDefinitionKubernetes',
     components: {ServiceRepositorySelect, DockerContainerEnvironmentVariables},
+    mixins: [serviceOfferingVersionStepMixin],
   props: {
     editMode: {
       type: Boolean,
@@ -126,6 +128,7 @@ export default {
       default: null
     },
   },
+  emits: ['step-canceled', 'step-completed', 'update:serviceOfferingVersion'],
     data () {
       return {
         stepNumber: 2,
@@ -141,19 +144,19 @@ export default {
 
     mounted() {
       if (this.editMode) {
-        this.parseManifestFile(this.serviceOfferingVersion.deploymentDefinition.manifestFile)
-        this.serviceOfferingVersion.serviceOptionCategories.forEach(serviceOptionCategory => {
+        this.parseManifestFile(this.localVersion.deploymentDefinition.manifestFile)
+        this.localVersion.serviceOptionCategories.forEach(serviceOptionCategory => {
           serviceOptionCategory.serviceOptions.forEach(serviceOption => {
             if (serviceOption.optionType === "ENVIRONMENT_VARIABLE") {
-              let envVar = this.serviceOfferingVersion.deploymentDefinition.environmentVariables
+              const envVar = this.localVersion.deploymentDefinition.environmentVariables
                   .find(envVar => envVar.key === serviceOption.key && envVar.serviceName === serviceOption.relation);
               if (typeof envVar !== "undefined"){
                 envVar.isServiceOption = true
               }
             }
             if (serviceOption.optionType === "STRING_REPLACE") {
-              let envVarKey = serviceOption.key
-              let envVar = this.serviceOfferingVersion.deploymentDefinition.stringReplacements.find(envVar => envVar.key === envVarKey);
+              const envVarKey = serviceOption.key
+              const envVar = this.localVersion.deploymentDefinition.stringReplacements.find(envVar => envVar.key === envVarKey);
               if (typeof envVar !== "undefined"){
                 envVar.isServiceOption = true
               }
@@ -173,20 +176,20 @@ export default {
         let serviceOptions = []
 
         // cache previously saved options, if available
-        let envVarServiceOptions = this.serviceOfferingVersion.serviceOptionCategories
+        const envVarServiceOptions = this.localVersion.serviceOptionCategories
             .map(soc => soc.serviceOptions).flat().filter((option) => option.optionType === 'ENVIRONMENT_VARIABLE')
-        let stringReplacementServiceOptions = this.serviceOfferingVersion.serviceOptionCategories
+        const stringReplacementServiceOptions = this.localVersion.serviceOptionCategories
             .map(soc => soc.serviceOptions).flat().filter((option) => option.optionType === 'STRING_REPLACE')
-        // console.log(this.serviceOfferingVersion.serviceOptionCategories)
+        // console.log(this.localVersion.serviceOptionCategories)
         // console.log({envVarServiceOptions})
         // console.log({stringReplacementServiceOptions})
 
         // add chosen environment variables (checkbox in ui)
-        this.serviceOfferingVersion.deploymentDefinition.environmentVariables?.forEach((envVar) => {
+        this.localVersion.deploymentDefinition.environmentVariables?.forEach((envVar) => {
           if (envVar.isServiceOption === true) {
 
             // load data from previously saved option, if available. Else create new option item with defaults
-            let previousOption = envVarServiceOptions?.find(option => option.relation === envVar.serviceName && option.key === envVar.key)
+            const previousOption = envVarServiceOptions?.find(option => option.relation === envVar.serviceName && option.key === envVar.key)
             if (typeof previousOption !== "undefined"){
               serviceOptions.push(previousOption)
             } else {
@@ -206,9 +209,9 @@ export default {
         })
 
         // add service category (env vars), and clear arry
-        this.serviceOfferingVersion.serviceOptionCategories = []
+        this.localVersion.serviceOptionCategories = []
         if(serviceOptions.length > 0){
-          this.serviceOfferingVersion.serviceOptionCategories.push({
+          this.localVersion.serviceOptionCategories.push({
             id: 1,
             name: 'Environment Variables (common)',
             serviceOptions: serviceOptions,
@@ -217,11 +220,11 @@ export default {
         }
 
         // add chosen string replacement variables (checkbox in ui)
-        this.serviceOfferingVersion.deploymentDefinition.stringReplacements?.forEach((envVar) => {
+        this.localVersion.deploymentDefinition.stringReplacements?.forEach((envVar) => {
           if (envVar.isServiceOption === true) {
 
             // load data from previously saved option, if available. Else create new option item with defaults
-            let previousOption = stringReplacementServiceOptions?.find(option => option.relation === envVar.serviceName && option.key === envVar.key)
+            const previousOption = stringReplacementServiceOptions?.find(option => option.relation === envVar.serviceName && option.key === envVar.key)
             if (typeof previousOption !== "undefined"){
               serviceOptions.push(previousOption)
             } else {
@@ -242,12 +245,14 @@ export default {
 
         // add service category (env vars)
         if(serviceOptions.length > 0){
-          this.serviceOfferingVersion.serviceOptionCategories.push({
+          this.localVersion.serviceOptionCategories.push({
             id: 2,
             name: 'Environment Variables (string replacement)',
             serviceOptions: serviceOptions,
           })
         }
+
+        this.emitVersionUpdate()
 
         this.$emit('step-completed', this.stepNumber)
       },
@@ -255,13 +260,13 @@ export default {
 
       onLoadManifestFileClicked () {
         if (!this.uploadedManifestFile) {
-          this.serviceOfferingVersion.deploymentDefinition.manifestFile = 'No file chosen'
+          this.localVersion.deploymentDefinition.manifestFile = 'No file chosen'
         } else {
           const reader = new FileReader()
           reader.readAsText(this.uploadedManifestFile)
           reader.onload = () => {
-            this.serviceOfferingVersion.deploymentDefinition.manifestFile = reader.result
-            this.parseManifestFile(this.serviceOfferingVersion.deploymentDefinition.manifestFile)
+            this.localVersion.deploymentDefinition.manifestFile = reader.result
+            this.parseManifestFile(this.localVersion.deploymentDefinition.manifestFile)
           }
         }
       },
@@ -270,11 +275,11 @@ export default {
       parseManifestFile(manifestYamlContent) {
 
         // define defaults, if not previously defined
-        if (typeof this.serviceOfferingVersion.deploymentDefinition.stringReplacements === "undefined"){
-          this.serviceOfferingVersion.deploymentDefinition.stringReplacements = []
+        if (typeof this.localVersion.deploymentDefinition.stringReplacements === "undefined"){
+          this.localVersion.deploymentDefinition.stringReplacements = []
         }
-        if (typeof this.serviceOfferingVersion.deploymentDefinition.environmentVariables === "undefined"){
-          this.serviceOfferingVersion.deploymentDefinition.environmentVariables = []
+        if (typeof this.localVersion.deploymentDefinition.environmentVariables === "undefined"){
+          this.localVersion.deploymentDefinition.environmentVariables = []
         }
         let stringReplacementsDefined = false;
         let envVarsDefined = false;
@@ -296,12 +301,12 @@ export default {
                     for (const envVar of container.env) {
 
                       // create env var item for later use
-                      let item = {
+                      const item = {
                         key: envVar.name,
                         value: envVar.value,
                         serviceName: parsedDefinition.metadata.name + "|" + container.name,
                       }
-                      this.serviceOfferingVersion.deploymentDefinition.environmentVariables.push(item)
+                      this.localVersion.deploymentDefinition.environmentVariables.push(item)
                     }
                     envVarsDefined = true;
                   }
@@ -317,12 +322,12 @@ export default {
                     for (const envVar of container.env) {
 
                       // create env var item for later use
-                      let item = {
+                      const item = {
                         key: envVar.name,
                         value: envVar.value,
                         serviceName: parsedDefinition.metadata.name + "|" + container.name,
                       }
-                      this.serviceOfferingVersion.deploymentDefinition.environmentVariables.push(item)
+                      this.localVersion.deploymentDefinition.environmentVariables.push(item)
                     }
                     envVarsDefined = true;
                   }
@@ -350,8 +355,8 @@ export default {
 
         // sort out duplicated env vars by key, for each deployment-container combination
         const uniqueEnvVars = [];
-        if (typeof this.serviceOfferingVersion.deploymentDefinition.environmentVariables !== "undefined" && this.serviceOfferingVersion.deploymentDefinition.environmentVariables.length > 0){
-          this.serviceOfferingVersion.deploymentDefinition.environmentVariables.map(x => uniqueEnvVars.filter(a => a.key === x.key && a.serviceName === x.serviceName).length > 0 ? null : uniqueEnvVars.push(x));
+        if (typeof this.localVersion.deploymentDefinition.environmentVariables !== "undefined" && this.localVersion.deploymentDefinition.environmentVariables.length > 0){
+          this.localVersion.deploymentDefinition.environmentVariables.map(x => uniqueEnvVars.filter(a => a.key === x.key && a.serviceName === x.serviceName).length > 0 ? null : uniqueEnvVars.push(x));
         }
 
         // try to find defined string replacements
@@ -363,12 +368,12 @@ export default {
           for (const regexMatch of uniqueRegexMatches) {
 
             // create item for later use
-            let item = {
+            const item = {
               key: regexMatch,
               value: regexMatch,
               serviceName: "$",
             }
-            this.serviceOfferingVersion.deploymentDefinition.stringReplacements.push(item)
+            this.localVersion.deploymentDefinition.stringReplacements.push(item)
             stringReplacementsDefined = true
           }
         }

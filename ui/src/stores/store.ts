@@ -1,12 +1,14 @@
 import axios from 'axios'
+import type {RawAxiosRequestHeaders} from 'axios'
 import {defineStore} from "pinia";
 
 interface StoreState{
   barColor: string,
   themeColorMain_: string,
-  drawer: null | any,
-  allInstances: any[],
-  Header: any,
+  drawer: null | boolean,
+  // Never filled: loadInstances resets it and getInstance does not store anything
+  allInstances: unknown[],
+  Header: RawAxiosRequestHeaders | null,
   applicationUrl: string
 }
 
@@ -39,12 +41,10 @@ export const useStore = defineStore('store', {
 
     // All sites
     async getInstance (instanceURL) {
-      const res = await axios.get(instanceURL)
+      await axios.get(instanceURL)
       console.log(instanceURL)
 
-      const appName = res.data[0].app
-
-      const onlineStatus = await this.onlineStatus(instanceURL)
+      await this.onlineStatus(instanceURL)
       // context.commit('SET_ONLINE_STATUS', { appName, onlineStatus })
     },
     async onlineStatus (url) {

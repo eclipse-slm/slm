@@ -4,7 +4,7 @@ import { useToast } from "vue-toast-notification";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import FirmwareUpdateStatusIcon from "@/components/updates/FirmwareUpdateStatusIcon.vue";
-import { FirmwareUpdateJobState } from "@/api/resource-management/client";
+import { FirmwareUpdateJobState, type FirmwareUpdateJob, type UpdateInformationResource } from "@/api/resource-management/client";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import { getVersionTextOfSoftwareNameplate } from "@/utils/firmwareUtils";
 import type { PropType } from "vue";
@@ -18,11 +18,11 @@ const props = defineProps({
     required: true,
   },
   firmwareUpdateInformation: {
-    type: Object as PropType<any>,
+    type: Object as PropType<UpdateInformationResource>,
     required: true,
   },
   firmwareUpdateJobs: {
-    type: Array as PropType<any[]>,
+    type: Array as PropType<FirmwareUpdateJob[]>,
     required: true,
   },
 });

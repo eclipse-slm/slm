@@ -16,10 +16,10 @@
         text="Show ignored resources"
         open-delay="1000"
       >
-        <template #activator="{ props }">
+        <template #activator="{ props: tooltipProps }">
           <v-switch
             v-model="showIgnoredResources"
-            v-bind="props"
+            v-bind="tooltipProps"
             class="mx-8"
             color="primary"
             prepend-icon="mdi-eye-off-outline"
@@ -32,10 +32,10 @@
         text="Show only latest jobs of drivers"
         open-delay="1000"
       >
-        <template #activator="{ props }">
+        <template #activator="{ props: tooltipProps }">
           <v-switch
             v-model="showOnlyLatestJobsOfDrivers"
-            v-bind="props"
+            v-bind="tooltipProps"
             class="mx-8"
             color="primary"
             prepend-icon="mdi-history"
@@ -47,10 +47,10 @@
         text="Remove duplicates"
         open-delay="1000"
       >
-        <template #activator="{ props }">
+        <template #activator="{ props: tooltipProps }">
           <v-switch
             v-model="removeDuplicates"
-            v-bind="props"
+            v-bind="tooltipProps"
             class="mx-8"
             color="primary"
             prepend-icon="mdi-content-duplicate"
@@ -62,7 +62,6 @@
     <v-data-table
       id="table-discovered-resources"
       :model-value="props.selectedDiscoveredResourceIds"
-      @update:model-value="val => emit('selectedDiscoveredResourcesChanged', val)"
       :headers="tableHeaders"
       :items="discoveredResources"
       :search="searchDiscoveredResources"
@@ -71,6 +70,7 @@
       show-select
       :row-props="colorRowItem"
       :loading="apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
+      @update:model-value="val => emit('selectedDiscoveredResourcesChanged', val)"
       @click:row="onRowClick"
     >
       <template
@@ -97,7 +97,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref } from 'vue';
 import { useDiscoveryStore } from "@/stores/discoveryStore";
 import {storeToRefs} from "pinia";
 import ApiState from "@/api/apiState";
@@ -107,7 +107,7 @@ import ResourceManagementClient from "@/api/resource-management/resource-managem
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 
 const props = defineProps({
-  selectedDiscoveredResourceIds: Array
+  selectedDiscoveredResourceIds: { type: Array, default: undefined }
 });
 
 const emit = defineEmits(['selectedDiscoveredResourcesChanged'])

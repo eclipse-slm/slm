@@ -9,9 +9,10 @@
     <v-col cols="9">
       <Field
         v-slot="{ field, errors }"
-        v-model="newServiceOffering.deploymentDefinition.restartPolicy"
+        :model-value="newServiceOffering.deploymentDefinition.restartPolicy"
         name="Restart Policy"
         :rules="required"
+        @update:model-value="updateDeploymentDefinition('restartPolicy', $event)"
       >
         <v-select
           v-bind="field"
@@ -43,6 +44,7 @@ export default {
         default: null
       }
     },
+    emits: ['update:newServiceOffering'],
     setup(){
       const required = yup.string().required()
       return {
@@ -58,6 +60,14 @@ export default {
           { value: 'NONE', prettyName: 'None' }
         ],
       }
+    },
+    methods: {
+      updateDeploymentDefinition (key, value) {
+        this.$emit('update:newServiceOffering', {
+          ...this.newServiceOffering,
+          deploymentDefinition: { ...this.newServiceOffering.deploymentDefinition, [key]: value },
+        })
+      },
     },
   }
 </script>

@@ -48,7 +48,10 @@
       <template #content>
         <ValidationForm ref="createUserValidationForm">
           <v-row>
-            <v-col cols="12" md="6">
+            <v-col
+              cols="12"
+              md="6"
+            >
               <Field
                 v-slot="{ field, errors }"
                 v-model="createUserForm.username"
@@ -63,7 +66,10 @@
                 />
               </Field>
             </v-col>
-            <v-col cols="12" md="6">
+            <v-col
+              cols="12"
+              md="6"
+            >
               <Field
                 v-slot="{ field, errors }"
                 v-model="createUserForm.email"
@@ -78,7 +84,10 @@
                 />
               </Field>
             </v-col>
-            <v-col cols="12" md="6">
+            <v-col
+              cols="12"
+              md="6"
+            >
               <Field
                 v-slot="{ field, errors }"
                 v-model="createUserForm.firstName"
@@ -93,7 +102,10 @@
                 />
               </Field>
             </v-col>
-            <v-col cols="12" md="6">
+            <v-col
+              cols="12"
+              md="6"
+            >
               <Field
                 v-slot="{ field, errors }"
                 v-model="createUserForm.lastName"
@@ -140,7 +152,9 @@
 
       <template #actions>
         <v-spacer />
-        <v-btn @click="onCancelCreateUser">Cancel</v-btn>
+        <v-btn @click="onCancelCreateUser">
+          Cancel
+        </v-btn>
         <v-btn
           color="primary"
           :loading="createUserInProgress"
@@ -270,7 +284,7 @@ export default {
     async loadUsers() {
       try {
         this.users = await PlatformManagementClient.getUsers();
-      } catch (error) {
+      } catch {
         this.$toast.error('Failed to load users');
       }
     },
@@ -346,7 +360,7 @@ export default {
         this.$toast.info(`User '${sanitizedUserForm.username}' created`);
         this.onCancelCreateUser();
         await this.loadUsers();
-      } catch (error) {
+      } catch {
         this.$toast.error('Failed to create user');
       } finally {
         this.createUserInProgress = false;

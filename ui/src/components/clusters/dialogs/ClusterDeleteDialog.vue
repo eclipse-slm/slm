@@ -94,6 +94,7 @@ export default {
         default: null
       }
     },
+    emits: ['canceled', 'confirmed'],
     setup(props){
       const active = toRef(props, 'showDialog')
       const serviceInstancesStore = useServiceInstancesStore();

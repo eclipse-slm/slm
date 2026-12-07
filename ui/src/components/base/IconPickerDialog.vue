@@ -87,11 +87,21 @@ function useManualName() {
     @canceled="emit('canceled')"
   >
     <template #content>
-      <div v-if="loading" class="d-flex justify-center pa-8">
-        <v-progress-circular indeterminate color="primary" />
+      <div
+        v-if="loading"
+        class="d-flex justify-center pa-8"
+      >
+        <v-progress-circular
+          indeterminate
+          color="primary"
+        />
       </div>
       <div v-else-if="loadFailed">
-        <v-alert type="warning" variant="tonal" class="mb-4">
+        <v-alert
+          type="warning"
+          variant="tonal"
+          class="mb-4"
+        >
           Icon list could not be loaded. Enter an icon name instead.
         </v-alert>
         <div class="d-flex align-center ga-2">
@@ -103,7 +113,13 @@ function useManualName() {
             hide-details
             @keyup.enter="useManualName"
           />
-          <v-btn color="primary" :disabled="!manualName.trim()" @click="useManualName">Use</v-btn>
+          <v-btn
+            color="primary"
+            :disabled="!manualName.trim()"
+            @click="useManualName"
+          >
+            Use
+          </v-btn>
         </div>
       </div>
       <div v-else>
@@ -119,7 +135,12 @@ function useManualName() {
           hide-details
           class="mb-4"
         />
-        <v-virtual-scroll :items="rows" :height="320" :item-height="48" item-key="id">
+        <v-virtual-scroll
+          :items="rows"
+          :height="320"
+          :item-height="48"
+          item-key="id"
+        >
           <template #default="{ item }">
             <div class="icon-row">
               <v-btn
@@ -131,12 +152,20 @@ function useManualName() {
                 @click="select(icon.name)"
               >
                 <v-icon :icon="`mdi-${icon.name}`" />
-                <v-tooltip activator="parent" location="top">mdi-{{ icon.name }}</v-tooltip>
+                <v-tooltip
+                  activator="parent"
+                  location="top"
+                >
+                  mdi-{{ icon.name }}
+                </v-tooltip>
               </v-btn>
             </div>
           </template>
         </v-virtual-scroll>
-        <div v-if="rows.length === 0" class="text-center text-medium-emphasis pa-4">
+        <div
+          v-if="rows.length === 0"
+          class="text-center text-medium-emphasis pa-4"
+        >
           No icons found
         </div>
       </div>

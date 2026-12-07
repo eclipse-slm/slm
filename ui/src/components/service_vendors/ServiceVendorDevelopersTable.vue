@@ -94,7 +94,6 @@ import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
 import updateToken from "@/utils/updateToken";
-import {globals} from "@/app/appInstance";
 
 export default {
     name: 'ServiceVendorDevelopersTable',
@@ -146,7 +145,7 @@ export default {
     watch: {
       serviceVendor: {
         immediate: true,
-        handler (newValue, oldValue) {
+        handler () {
           if (this.serviceVendor != null) {
             this.loadDevelopersOfServiceVendor()
             this.loadUsers()

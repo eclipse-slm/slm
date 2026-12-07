@@ -90,7 +90,10 @@ async function importCapability() {
         hint="Version of the capability, e.g. 1.1.0"
         persistent-hint
       />
-      <v-expansion-panels variant="accordion" class="mt-4">
+      <v-expansion-panels
+        variant="accordion"
+        class="mt-4"
+      >
         <v-expansion-panel title="Advanced">
           <v-expansion-panel-text>
             <v-text-field

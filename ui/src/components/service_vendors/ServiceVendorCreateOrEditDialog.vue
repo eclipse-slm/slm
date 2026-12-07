@@ -37,7 +37,7 @@
               auto-grow
               density="compact"
               variant="outlined"
-              @update:modelValue="loadServiceVendorLogo"
+              @update:model-value="loadServiceVendorLogo"
             />
 
             <v-row>
@@ -59,7 +59,7 @@
           <v-btn
             variant="elevated"
             color="error"
-            @click.native="$emit('canceled')"
+            @click="$emit('canceled')"
           >
             Cancel
           </v-btn>
@@ -105,6 +105,7 @@ export default {
         default: null
       },
     },
+    emits: ['canceled', 'confirmed'],
     setup(props){
       const active = toRef(props, 'show')
       return{
@@ -123,7 +124,7 @@ export default {
     },
     methods: {
       getImageUrl (imageData) { return getImageUrl(imageData) },
-      loadServiceVendorLogo (files) {
+      loadServiceVendorLogo (_files) {
         if (!this.uploadedServiceVendorLogo) {
           console.log('No File Chosen')
         } else {

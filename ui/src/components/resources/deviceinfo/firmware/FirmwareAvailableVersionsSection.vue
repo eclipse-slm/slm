@@ -7,6 +7,7 @@ import ResourceManagementClient from "@/api/resource-management/resource-managem
 import formatDate from "@/utils/dateUtils";
 import { downloadItem, humanFileSize } from "@/utils/firmwareUtils";
 import type { PropType } from "vue";
+import type { FirmwareVersionDetails, UpdateInformationResource } from "@/api/resource-management/client";
 import { SectionState, type SectionStateChangeEvent } from "@/components/resources/deviceinfo/firmware/sectionState";
 
 const $toast = useToast();
@@ -17,7 +18,7 @@ const props = defineProps({
     required: true,
   },
   firmwareUpdateInformation: {
-    type: Object as PropType<any>,
+    type: Object as PropType<UpdateInformationResource>,
     required: true,
   },
 });
@@ -50,7 +51,7 @@ const availableVersions = computed(
   () => props.firmwareUpdateInformation?.availableFirmwareVersions ?? []
 );
 
-const selectedFirmwareVersion = ref<any | null>(null);
+const selectedFirmwareVersion = ref<FirmwareVersionDetails | null>(null);
 const showConfirmFirmwareUpdateInstallation = ref(false);
 
 function installFirmwareUpdate() {

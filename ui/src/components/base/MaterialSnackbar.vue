@@ -35,6 +35,8 @@
       value: Boolean,
     },
 
+    emits: ['input'],
+
     data () {
       return {
         internalValue: this.value,

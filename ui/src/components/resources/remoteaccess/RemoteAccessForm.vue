@@ -49,8 +49,8 @@ const { validate } = useForm({
     credentialFormData: undefined
   }
 });
-const { value: connectionTypeField, errorMessage: connectionTypeError } = useField<string>('connectionTypeName', (v: any) => v ? true : 'Connection Type is required');
-const { value: connectionPortField, errorMessage: connectionPortError } = useField<number | string>('connectionPort', (v: any) => {
+const { value: connectionTypeField, errorMessage: connectionTypeError } = useField<string>('connectionTypeName', (v: string | undefined) => v ? true : 'Connection Type is required');
+const { value: connectionPortField, errorMessage: connectionPortError } = useField<number | string>('connectionPort', (v: number | string | null | undefined) => {
    if (v === undefined || v === null || v === '') return 'Connection Port is required';
    const n = Number(v);
    if (isNaN(n) || n < 1 || n > 65535) return 'Port must be a number between 1 and 65535';
@@ -58,7 +58,7 @@ const { value: connectionPortField, errorMessage: connectionPortError } = useFie
  });
 const { value: remoteAccessUsernameField, errorMessage: remoteAccessUsernameError } = useField<string>(
   'remoteAccessUsername',
-  (v: any) => {
+  (v: string | undefined) => {
     if (!showRemoteAccessUsername.value) return true;
     return v ? true : 'Username is required';
   }
@@ -140,8 +140,8 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
   />
 
   <CredentialForm
-      v-model="credentialFormData"
-      :allow-existing="true"
+    v-model="credentialFormData"
+    :allow-existing="true"
   />
 </template>
 

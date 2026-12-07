@@ -74,7 +74,7 @@ app.use(VueKeycloakJs, {
     onInitError(error, keycloakError) {
         console.error('Keycloak init error', error, keycloakError);
     },
-    onReady (keycloak) {
+    onReady () {
         updateToken();
         setupTokenInterceptor();
 

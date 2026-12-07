@@ -72,7 +72,8 @@
 
           <!--          <v-divider class="my-4 secondary" />-->
 
-          <v-row class="align-center"
+          <v-row
+            class="align-center"
             no-gutters
           >
             <v-col cols="auto">
@@ -291,8 +292,7 @@ export default {
       userIconMenuItemClick (index) {
         this.userIconMenuItems[index].click.call(this)
       },
-      removeNotification (index) {
-        const notificationStore = useNotificationStore();
+      removeNotification (_index) {
         // this.$store.commit('REMOVE_NOTIFICATION', index)
       },
     },

@@ -61,8 +61,8 @@ describe('capabilityForm', () => {
     expect(isNameTaken('Docker', existing, 'b')).toBe(true)
   })
   test('buildCapabilityRequest sends the playbook contract, default for new capabilities', () => {
-    expect((buildCapabilityRequest(base(), 'x') as any).playbookContract).toBe(DEFAULT_PLAYBOOK_CONTRACT)
-    expect((buildCapabilityRequest(base({ playbookContract: ' 1.0 ' }), 'x') as any).playbookContract).toBe('1.0')
+    expect(buildCapabilityRequest(base(), 'x').playbookContract).toBe(DEFAULT_PLAYBOOK_CONTRACT)
+    expect(buildCapabilityRequest(base({ playbookContract: ' 1.0 ' }), 'x').playbookContract).toBe('1.0')
   })
   test('requiredActions follows types and class', () => {
     expect(requiredActions(base())).toEqual(['INSTALL', 'UNINSTALL', 'DEPLOY', 'UNDEPLOY'])
@@ -77,34 +77,34 @@ describe('capabilityForm', () => {
     expect(newActionFormData('UNDEPLOY').playbook).toBe('undeploy.yml')
   })
   test('buildCapabilityRequest: deployment capability', () => {
-    const body: any = buildCapabilityRequest(base({ name: ' Docker ', logo: 'mdi-docker' }), 'id-1')
+    const body = buildCapabilityRequest(base({ name: ' Docker ', logo: 'mdi-docker' }), 'id-1')
     expect(body).toMatchObject({ id: 'id-1', capabilityClass: 'DeploymentCapability', name: 'Docker',
       logo: 'mdi-docker', type: ['SETUP', 'DEPLOY'], supportedDeploymentTypes: ['DOCKER_CONTAINER'] })
-    expect(Object.keys(body.actions)).toEqual(['INSTALL', 'UNINSTALL', 'DEPLOY', 'UNDEPLOY'])
-    expect(body.actions.INSTALL).toEqual({ actionClass: 'AnsibleAction', actionType: 'INSTALL', repo: 'https://r',
+    expect(Object.keys(body.actions!)).toEqual(['INSTALL', 'UNINSTALL', 'DEPLOY', 'UNDEPLOY'])
+    expect(body.actions!.INSTALL).toEqual({ actionClass: 'AnsibleAction', actionType: 'INSTALL', repo: 'https://r',
       ref: 'main', playbook: 'install.yml', connectionTypes: ['ssh'], skipable: false, configParameters: [] })
   })
   test('buildCapabilityRequest: omits id when undefined', () => {
     expect(buildCapabilityRequest(base(), undefined)).not.toHaveProperty('id')
   })
   test('buildCapabilityRequest: empty logo uses fallback', () => {
-    expect((buildCapabilityRequest(base({ logo: '' }), 'x') as any).logo).toBe('mdi-alpha-d-box')
+    expect(buildCapabilityRequest(base({ logo: '' }), 'x').logo).toBe('mdi-alpha-d-box')
   })
   test('buildCapabilityRequest: unticked type drops stale actions', () => {
-    const body: any = buildCapabilityRequest(base({ types: ['SETUP'] }), 'x')
-    expect(Object.keys(body.actions)).toEqual(['INSTALL', 'UNINSTALL'])
+    const body = buildCapabilityRequest(base({ types: ['SETUP'] }), 'x')
+    expect(Object.keys(body.actions!)).toEqual(['INSTALL', 'UNINSTALL'])
     expect(body.type).toEqual(['SETUP'])
   })
   test('buildCapabilityRequest: switched to base configuration', () => {
-    const body: any = buildCapabilityRequest(base({ capabilityClass: 'BaseConfigurationCapability' }), 'x')
+    const body = buildCapabilityRequest(base({ capabilityClass: 'BaseConfigurationCapability' }), 'x')
     expect(body.capabilityClass).toBe('BaseConfigurationCapability')
     expect(body.type).toEqual(['SETUP'])
-    expect(Object.keys(body.actions)).toEqual(['INSTALL', 'UNINSTALL'])
+    expect(Object.keys(body.actions!)).toEqual(['INSTALL', 'UNINSTALL'])
     expect(body).not.toHaveProperty('supportedDeploymentTypes')
   })
   test('buildCapabilityRequest trims action fields', () => {
     const f = base(); f.actions.INSTALL = { repo: ' https://r ', ref: ' dev ', playbook: ' i.yml ' }
-    expect((buildCapabilityRequest(f, 'x') as any).actions.INSTALL)
+    expect(buildCapabilityRequest(f, 'x').actions!.INSTALL)
       .toMatchObject({ repo: 'https://r', ref: 'dev', playbook: 'i.yml' })
   })
   test('prefillUntouchedActions fills only untouched cards', () => {
@@ -167,11 +167,11 @@ describe('capabilityToFormData', () => {
     expect(f.extra).toEqual({ clusterMemberTypes: [{ name: 'server' }] })
     expect(f.actions.INSTALL!.extra).toEqual({ image: 'ghcr.io/eclipse-slm/ansible-ee-k3s:1.1.0', connectionTypes: ['ssh', 'WinSsh'] })
 
-    const body: any = buildCapabilityRequest(f, 'random-id')
+    const body = buildCapabilityRequest(f, 'random-id')
     expect(body.id).toBe('cap-1')
     expect(body.playbookContract).toBe('1.0')
-    expect(body.clusterMemberTypes).toEqual([{ name: 'server' }])
-    expect(body.actions.INSTALL).toMatchObject({ actionClass: 'AnsibleAction', actionType: 'INSTALL', repo,
+    expect(body).toHaveProperty('clusterMemberTypes', [{ name: 'server' }])
+    expect(body.actions!.INSTALL).toMatchObject({ actionClass: 'AnsibleAction', actionType: 'INSTALL', repo,
       ref: '1.0.3', image: 'ghcr.io/eclipse-slm/ansible-ee-k3s:1.1.0', connectionTypes: ['ssh', 'WinSsh'] })
   })
 

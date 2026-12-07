@@ -122,6 +122,7 @@ export default {
         default: false
       },
     },
+    emits: ['update:volumes'],
     setup(){
       const required_alpha_dash = yup.string().required().matches(new RegExp(".[a-zA-Z0-9_\/]"))
           .typeError("Only letters, numbers and slash are allowed (a-zA-Z0-9_\/)");
@@ -142,15 +143,17 @@ export default {
     },
     methods: {
       addVolume () {
-        this.volumes.push({
+        this.$emit('update:volumes', [...this.volumes, {
           name: '',
           containerPath: '',
-        })
+        }])
       },
 
       removeVolume (item) {
         const index = this.volumes.indexOf(item)
-        this.volumes.splice(index, 1)
+        const volumes = [...this.volumes]
+        volumes.splice(index, 1)
+        this.$emit('update:volumes', volumes)
       },
     },
   }

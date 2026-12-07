@@ -45,7 +45,10 @@ watch([repo, gitRef, playbook], () => {
 </script>
 
 <template>
-  <v-card variant="outlined" class="mt-4 mb-4">
+  <v-card
+    variant="outlined"
+    class="mt-4 mb-4"
+  >
     <v-card-text>
       <v-text-field
         v-model="repo"

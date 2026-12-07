@@ -8,9 +8,10 @@
     <Field
       v-else
       v-slot="{ field, errors }"
-      v-model="serviceOption.defaultValue"
+      :model-value="serviceOption.defaultValue"
       :name="serviceOption.name + '_DEFAULT_VALUE'"
       :rules="getValidationRulesForServiceOption(serviceOption)"
+      @update:model-value="onDefaultValueChanged"
     >
       <v-text-field
         v-if="serviceOption.valueType === 'STRING' ||
@@ -33,9 +34,10 @@
 
       <v-select
         v-if="serviceOption.valueType.startsWith('ENUM') && !definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         :items="serviceOption.valueOptions"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <v-text-field
@@ -52,41 +54,45 @@
 
       <v-checkbox
         v-if="serviceOption.valueType === 'BOOLEAN'"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         :readonly="!serviceOption.editable && !definitionMode"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <!-- AAS !-->
       <v-select
         v-if="serviceOption.valueType === 'AAS_SM_TEMPLATE' && definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         placeholder="Select required submodel template"
         item-value="semanticId"
         item-title="name"
         :items="aasSubmodelTemplates"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <v-select
         v-if="serviceOption.valueType === 'AAS_SM_TEMPLATE' && !definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         placeholder="Select AAS"
         item-value="id"
         item-title="name"
         :items="aasSubmodelTemplateInstances"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <!-- System Variables !-->
       <v-select
         v-if="serviceOption.valueType === 'SYSTEM_VARIABLE' && definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         placeholder="Select system variable"
         item-value="key"
         item-title="name"
         :items="serviceManagementSystemVariables"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <v-tooltip
@@ -110,12 +116,13 @@
       <!-- Deployment Variables !-->
       <v-select
         v-if="serviceOption.valueType === 'DEPLOYMENT_VARIABLE' && definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         placeholder="Select deployment variable"
         item-value="key"
         item-title="prettyName"
         :items="serviceManagementDeploymentVariables"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <v-tooltip
@@ -168,6 +175,7 @@ export default {
         default: false
       }
     },
+    emits: ['update:serviceOption'],
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       const resourceDevicesStore = useResourceDevicesStore();
@@ -205,6 +213,9 @@ export default {
       }
     },
     methods: {
+      onDefaultValueChanged (defaultValue) {
+        this.$emit('update:serviceOption', { ...this.serviceOption, defaultValue })
+      },
       ipValueChanged (value) {
         console.log(value)
       },
