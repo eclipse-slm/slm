@@ -18,6 +18,8 @@ export default defineConfigWithVueTs(
       'no-console': 'off',
       'vue/valid-v-slot': 'warn',
       'vue/no-mutating-props': 'warn',
+      // Parameters required by a signature but not used are marked with a leading underscore
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
     },
   },
 )
