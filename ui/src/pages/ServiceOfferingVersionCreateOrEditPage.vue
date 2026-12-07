@@ -152,6 +152,8 @@ import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
+import {toApiComposeDeploymentDefinition}
+  from "@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionWizard";
 
 export default {
     name: 'ServiceOfferingCreatePage',
@@ -330,12 +332,9 @@ export default {
                 }
               }
             } else if (serviceOfferingVersionDTO.deploymentDefinition.deploymentType === 'DOCKER_COMPOSE') {
-              serviceOfferingVersionDTO.deploymentDefinition.composeFile = this.newServiceOfferingVersion.deploymentDefinition.composeFile
-              serviceOfferingVersionDTO.deploymentDefinition.dotEnvFile = this.newServiceOfferingVersion.deploymentDefinition.dotEnvFile.content
-              serviceOfferingVersionDTO.deploymentDefinition.envFiles = {}
-              for (const [key, value] of Object.entries(this.newServiceOfferingVersion.deploymentDefinition.envFiles)) {
-                serviceOfferingVersionDTO.deploymentDefinition.envFiles[key] = value.content
-              }
+              // The wizard keeps the .env file and the env files parsed, the API expects their content strings
+              serviceOfferingVersionDTO.deploymentDefinition = toApiComposeDeploymentDefinition(
+                serviceOfferingVersionDTO.deploymentDefinition)
             }
 
             if (this.editMode) {

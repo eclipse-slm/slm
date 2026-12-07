@@ -280,6 +280,7 @@ import ResourceManagementClient from "@/api/resource-management/resource-managem
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import {useEnvStore} from "@/stores/environmentStore";
+import {encodeAasId} from "@/utils/aasId";
 
 export default {
     name: 'ServiceInstanceDetailsDialog',
@@ -338,7 +339,7 @@ export default {
 
               response.data.serviceOptions.forEach(serviceOption => {
                 if (serviceOption.valueType === "AAS_SM_TEMPLATE") {
-                  ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(serviceOption.defaultValue, serviceOption.currentValue)
+                  ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(encodeAasId(serviceOption.defaultValue), serviceOption.currentValue)
                       .then(res => {
                         const response = res.data;
                     const aasGuiBaseUrl = this.envStore.basyxAasGuiUrl

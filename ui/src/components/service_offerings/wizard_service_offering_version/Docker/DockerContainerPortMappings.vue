@@ -31,6 +31,7 @@
           v-if="portMappings.length > 0"
           :headers="tableHeaders"
           :items="portMappings"
+          :item-value="rowKey"
           class="elevation-1"
           disable-sort
           :hide-default-footer="portMappings.length < 5"
@@ -42,7 +43,8 @@
             <Field
               v-slot="{ field, errors }"
               v-model="item.hostPort"
-              name="Host Port"
+              :name="`${rowKey(item)}-host-port`"
+              label="Host Port"
               :rules="required"
             >
               <v-text-field
@@ -54,7 +56,7 @@
               <div
                 v-else
               >
-                {{ item.key }}
+                {{ item.hostPort }}
               </div>
             </Field>
           </template>
@@ -63,7 +65,8 @@
             <Field
               v-slot="{ field, errors }"
               v-model="item.containerPort"
-              name="Container Port"
+              :name="`${rowKey(item)}-container-port`"
+              label="Container Port"
               :rules="required"
             >
               <v-text-field
@@ -75,7 +78,7 @@
               <div
                 v-else
               >
-                {{ item.value }}
+                {{ item.containerPort }}
               </div>
             </Field>
           </template>
@@ -128,6 +131,10 @@
 <script>
 import {Field} from "vee-validate";
 import * as yup from 'yup';
+import {
+  createRowKeyGenerator,
+  removeRow
+} from '@/components/service_offerings/wizard_service_offering_version/listEditors'
 
 export default {
     name: 'DockerContainerPortMappings',
@@ -146,7 +153,8 @@ export default {
     setup(){
       const required = yup.number().required().min(1).max(65536).typeError("Number needs to be between 1 and 65536");
       return {
-        required
+        required,
+        rowKey: createRowKeyGenerator('port-mapping'),
       }
     },
     data () {
@@ -170,10 +178,8 @@ export default {
         }])
       },
 
-      removePortMapping (index) {
-        const portMappings = [...this.portMappings]
-        portMappings.splice(index, 1)
-        this.$emit('update:portMappings', portMappings)
+      removePortMapping (portMapping) {
+        this.$emit('update:portMappings', removeRow(this.portMappings, portMapping))
       },
     },
   }

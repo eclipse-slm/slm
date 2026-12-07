@@ -94,7 +94,10 @@
 import serviceOfferingVersionStepMixin
   from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import DockerContainerEnvironmentVariables from './Docker/DockerEnvironmentVariables'
-import {deleteServiceOption, isEnvVarExisting, isServiceOptionExisting} from '@/utils/serviceOptionUtil'
+import {
+  reconcileDockerContainerServiceOptions,
+  snapshotDockerContainerEntries
+} from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionWizard'
 import DockerContainerRestartPolicy
   from '@/components/service_offerings/wizard_service_offering_version/Docker/DockerContainerRestartPolicy'
 import DockerContainerLabels
@@ -147,6 +150,8 @@ export default {
     },
 
     created () {
+      // Entries of the deployment definition as loaded, to detect entries removed or changed in this step
+      this.initialEntries = this.editMode ? snapshotDockerContainerEntries(this.localVersion.deploymentDefinition) : {}
     },
 
     methods: {
@@ -155,40 +160,10 @@ export default {
       },
       async onNextButtonClicked () {
         if (this.editMode) {
-          // Check for Service Options without related Environment Variable
-          for (const serviceOptionCategory of this.localVersion.serviceOptionCategories) {
-            for (const serviceOption of serviceOptionCategory.serviceOptions) {
-              // Remove Service Option without Environment Variable
-              if (!isEnvVarExisting(serviceOption.key, this.localVersion.deploymentDefinition.environmentVariables)) {
-                this.localVersion.serviceOptionCategories = deleteServiceOption(serviceOption.key, this.localVersion.serviceOptionCategories)
-              }
-            }
-          }
-          // Check for Environment Variables for Service Options
-          for (const envVar of this.localVersion.deploymentDefinition.environmentVariables) {
-            if (isServiceOptionExisting(envVar.key, this.localVersion.serviceOptionCategories)) {
-              // Remove Service Option if it is disabled for this Environment Variable
-              if (!envVar.serviceOption) {
-                this.localVersion.serviceOptionCategories = deleteServiceOption(envVar.key, this.localVersion.serviceOptionCategories)
-              }
-            } else {
-              // Add Service Option if it is enabled for this Environment Variable
-              if (envVar.serviceOption) {
-                this.localVersion.serviceOptionCategories[0].serviceOptions.push({
-                  key: envVar.key,
-                  relation: '',
-                  name: envVar.key,
-                  description: '',
-                  optionType: 'ENVIRONMENT_VARIABLE',
-                  defaultValue: envVar.value,
-                  valueType: 'STRING',
-                  valueOptions: [],
-                  required: false,
-                  editable: false,
-                })
-              }
-            }
-          }
+          // Keep the service options of the loaded version, only add / remove / update the options of entries that
+          // were added / removed / changed in this step
+          this.localVersion.serviceOptionCategories = reconcileDockerContainerServiceOptions(
+            this.localVersion.deploymentDefinition, this.localVersion.serviceOptionCategories, this.initialEntries)
         } else {
           this.localVersion.serviceOptionCategories = []
 

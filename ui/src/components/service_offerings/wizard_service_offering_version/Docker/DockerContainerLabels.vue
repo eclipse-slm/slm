@@ -31,6 +31,7 @@
           v-if="labels.length > 0"
           :headers="tableHeaders"
           :items="labels"
+          :item-value="rowKey"
           :hide-default-footer="labels.length < 5"
           class="elevation-1"
           disable-sort
@@ -42,7 +43,8 @@
             <Field
               v-slot="{ field, errors }"
               v-model="item.name"
-              name="Label"
+              :name="`${rowKey(item)}-name`"
+              label="Label"
               :rules="required_string"
             >
               <v-text-field
@@ -55,7 +57,7 @@
               <div
                 v-else
               >
-                {{ item.key }}
+                {{ item.name }}
               </div>
             </Field>
           </template>
@@ -64,7 +66,8 @@
             <Field
               v-slot="{ field, errors }"
               v-model="item.value"
-              name="Value"
+              :name="`${rowKey(item)}-value`"
+              label="Value"
               :rules="required_string"
             >
               <v-text-field
@@ -108,6 +111,10 @@
 <script>
 import {Field} from "vee-validate";
 import * as yup from "yup";
+import {
+  createRowKeyGenerator,
+  removeRow
+} from '@/components/service_offerings/wizard_service_offering_version/listEditors'
 
 
 export default {
@@ -128,7 +135,8 @@ export default {
       const required = yup.number().required()
       const required_string = yup.string().required()
       return {
-        required, required_string
+        required, required_string,
+        rowKey: createRowKeyGenerator('label'),
       }
     },
     data () {
@@ -151,10 +159,7 @@ export default {
       },
 
       removeLabel (item) {
-        const index = this.labels.indexOf(item)
-        const labels = [...this.labels]
-        labels.splice(index, 1)
-        this.$emit('update:labels', labels)
+        this.$emit('update:labels', removeRow(this.labels, item))
       },
     },
   }

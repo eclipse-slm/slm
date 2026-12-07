@@ -31,6 +31,7 @@
           v-if="volumes.length > 0"
           :headers="tableHeaders"
           :items="volumes"
+          :item-value="rowKey"
           class="elevation-1"
           :hide-default-footer="volumes.length < 5"
           disable-sort
@@ -42,7 +43,8 @@
             <Field
               v-slot="{ field, errors }"
               v-model="item.name"
-              name="Volume Name"
+              :name="`${rowKey(item)}-name`"
+              label="Volume Name"
               :rules="required_alpha_dash"
             >
               <v-text-field
@@ -55,7 +57,7 @@
               <div
                 v-else
               >
-                {{ item.key }}
+                {{ item.name }}
               </div>
             </Field>
           </template>
@@ -64,7 +66,8 @@
             <Field
               v-slot="{ field, errors }"
               v-model="item.containerPath"
-              name="Container Path"
+              :name="`${rowKey(item)}-container-path`"
+              label="Container Path"
               :rules="required"
             >
               <v-text-field
@@ -77,7 +80,7 @@
               <div
                 v-else
               >
-                {{ item.value }}
+                {{ item.containerPath }}
               </div>
             </Field>
           </template>
@@ -108,6 +111,10 @@
 <script>
 import {Field} from "vee-validate";
 import * as yup from 'yup';
+import {
+  createRowKeyGenerator,
+  removeRow
+} from '@/components/service_offerings/wizard_service_offering_version/listEditors'
 
 export default {
     name: 'DockerContainerVolumeMappings',
@@ -128,7 +135,8 @@ export default {
           .typeError("Only letters, numbers and slash are allowed (a-zA-Z0-9_\/)");
       const required = yup.string().required()
       return {
-        required,required_alpha_dash
+        required,required_alpha_dash,
+        rowKey: createRowKeyGenerator('volume'),
       }
     },
     data () {
@@ -150,10 +158,7 @@ export default {
       },
 
       removeVolume (item) {
-        const index = this.volumes.indexOf(item)
-        const volumes = [...this.volumes]
-        volumes.splice(index, 1)
-        this.$emit('update:volumes', volumes)
+        this.$emit('update:volumes', removeRow(this.volumes, item))
       },
     },
   }

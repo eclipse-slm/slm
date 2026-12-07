@@ -40,7 +40,7 @@
 
       <!-- .env File !-->
       <v-list-group
-        v-if="uploadedComposeFile"
+        v-if="uploadedComposeFile || (editMode && localVersion.deploymentDefinition.composeFile)"
         value=".env File (Optional)"
       >
         <template #activator="{props}">
@@ -181,8 +181,12 @@ import serviceOfferingVersionStepMixin
 import DockerContainerEnvironmentVariables
   from '@/components/service_offerings/wizard_service_offering_version/Docker/DockerEnvironmentVariables'
 import 'vue-json-pretty/lib/styles.css'
-import { parse as parseYaml } from 'yaml'
-import { parse } from 'dot-properties'
+import {
+  parseComposeFile,
+  parseEnvFileContent,
+  reconcileComposeServiceOptions,
+  toWizardComposeDeploymentDefinition
+} from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionWizard'
 import ServiceRepositorySelect
   from '@/components/service_offerings/wizard_service_offering_version/ServiceRepositorySelect'
 
@@ -220,20 +224,13 @@ import ServiceRepositorySelect
         envFilesDefined: false,
       }
     },
-    mounted() {
+    created () {
       if (this.editMode) {
-        this.parseComposeFile(this.localVersion.deploymentDefinition.composeFile)
-        this.localVersion.serviceOptionCategories.forEach(serviceOptionCategory => {
-          serviceOptionCategory.serviceOptions.forEach(serviceOption => {
-            if (serviceOption.optionType === "ENVIRONMENT_VARIABLE") {
-              const serviceName = serviceOption.relation.split("|")[0]
-              const envVarKey = serviceOption.relation.split("|")[1]
-              const envVar = this.localVersion.deploymentDefinition.environmentVariables
-                  .find(envVar => envVar.key === envVarKey && envVar.serviceName === serviceName);
-              envVar.isServiceOption = true
-            }
-          })
-        })
+        // The API returns the .env file and the env files as content strings: parse them and the compose file and mark
+        // the variables that have a service option
+        this.localVersion.deploymentDefinition = toWizardComposeDeploymentDefinition(
+          this.localVersion.deploymentDefinition, this.localVersion.serviceOptionCategories)
+        this.updateDefinedSections()
       }
     },
     methods: {
@@ -241,132 +238,29 @@ import ServiceRepositorySelect
         this.$emit('step-canceled', this.stepNumber)
       },
       onNextButtonClicked () {
-        const serviceOptions = []
-        this.localVersion.deploymentDefinition.environmentVariables.forEach((envVar) => {
-          if (envVar.isServiceOption === true) {
-            serviceOptions.push({
-              relation: `${envVar.serviceName}`,
-              key: envVar.key,
-              name: envVar.key,
-              description: '',
-              optionType: 'ENVIRONMENT_VARIABLE',
-              valueType: 'STRING',
-              value: envVar.value,
-              required: false,
-              editable: false,
-            })
-          }
-        })
-
-        this.localVersion.serviceOptionCategories = []
-        this.localVersion.serviceOptionCategories.push({
-          id: 1,
-          name: 'Common',
-          serviceOptions: serviceOptions,
-        })
-
-        // Generate service options from .env file
-        const serviceOptionsOfDotEnvFile = []
-        if (this.localVersion.deploymentDefinition.dotEnvFile) {
-          this.localVersion.deploymentDefinition.dotEnvFile.environmentVariables.forEach((envVarOfDotEnvFile) => {
-            if (envVarOfDotEnvFile.isServiceOption === true) {
-              serviceOptionsOfDotEnvFile.push({
-                relation: '.env',
-                key: envVarOfDotEnvFile.key,
-                name: envVarOfDotEnvFile.key,
-                description: '',
-                optionType: 'ENVIRONMENT_VARIABLE',
-                valueType: 'string',
-                value: envVarOfDotEnvFile.value,
-                required: false,
-                editable: false,
-              })
-            }
-          })
-
-          if (serviceOptionsOfDotEnvFile.length > 0) {
-            this.localVersion.serviceOptionCategories.push({
-              id: this.localVersion.serviceOptionCategories.length + 1,
-              name: '.env',
-              serviceOptions: serviceOptionsOfDotEnvFile,
-            })
-          }
-        }
-
-        // Generate service options from env files
-        for (const envFileName in this.localVersion.deploymentDefinition.envFiles) {
-          const serviceOptionsOfEnvFile = []
-          this.localVersion.deploymentDefinition.envFiles[envFileName].environmentVariables.forEach((envVarOfEnvFile) => {
-            if (envVarOfEnvFile.isServiceOption === true) {
-              serviceOptionsOfEnvFile.push({
-                relation: envFileName,
-                key: envVarOfEnvFile.key,
-                name: envVarOfEnvFile.key,
-                description: '',
-                optionType: 'ENVIRONMENT_VARIABLE',
-                valueType: 'STRING',
-                value: envVarOfEnvFile.value,
-                required: false,
-                editable: false,
-              })
-            }
-          })
-          this.localVersion.serviceOptionCategories.push({
-            id: this.localVersion.serviceOptionCategories.length + 1,
-            name: envFileName,
-            serviceOptions: serviceOptionsOfEnvFile,
-          })
-        }
+        this.localVersion.serviceOptionCategories = reconcileComposeServiceOptions(
+          this.localVersion.deploymentDefinition, this.localVersion.serviceOptionCategories)
 
         this.emitVersionUpdate()
 
         this.$emit('step-completed', this.stepNumber)
       },
       parseComposeFile (composeFileContent) {
-        const parsedComposeFile = parseYaml(composeFileContent)
-        let envFilesDefined = false
-        let envVarsDefined = false
+        const { environmentVariables, envFileNames } = parseComposeFile(composeFileContent)
+        this.localVersion.deploymentDefinition.environmentVariables = environmentVariables
         this.localVersion.deploymentDefinition.envFiles = {}
-        this.localVersion.deploymentDefinition.environmentVariables = []
-        for (const serviceName in parsedComposeFile.services) {
-          const service = parsedComposeFile.services[serviceName]
-          // Check if environment files are defined
-          if ('env_file' in service) {
-            service.env_file.forEach((envFileName) => {
-
-              this.localVersion.deploymentDefinition.envFiles[envFileName] = {
-                fileName: envFileName,
-                content: '',
-                environmentVariables: [],
-              }
-
-              envFilesDefined = true
-            })
-          }
-          // Check if environment variables are defined
-          if ('environment' in service) {
-            for (const envVar in service.environment) {
-              if (Array.isArray(service.environment)) {
-                const envVarKey = service.environment[envVar].split('=')[0]
-                const envVarValue = service.environment[envVar].split('=')[1]
-                this.localVersion.deploymentDefinition.environmentVariables.push({
-                  key: envVarKey,
-                  value: envVarValue,
-                  serviceName: serviceName,
-                })
-              } else {
-                this.localVersion.deploymentDefinition.environmentVariables.push({
-                  key: envVar,
-                  value: service.environment[envVar],
-                  serviceName: serviceName,
-                })
-              }
-              envVarsDefined = true
-            }
+        for (const envFileName of envFileNames) {
+          this.localVersion.deploymentDefinition.envFiles[envFileName] = {
+            fileName: envFileName,
+            content: '',
+            environmentVariables: [],
           }
         }
-        this.envFilesDefined = envFilesDefined
-        this.envVarsDefined = envVarsDefined
+        this.updateDefinedSections()
+      },
+      updateDefinedSections () {
+        this.envFilesDefined = Object.keys(this.localVersion.deploymentDefinition.envFiles ?? {}).length > 0
+        this.envVarsDefined = (this.localVersion.deploymentDefinition.environmentVariables ?? []).length > 0
       },
       onLoadComposeFileClicked () {
         if (!this.uploadedComposeFile) {
@@ -388,14 +282,7 @@ import ServiceRepositorySelect
           reader.readAsText(this.uploadedDotEnvFile)
           reader.onload = () => {
             this.localVersion.deploymentDefinition.dotEnvFile.content = reader.result
-            const parsedVariables = parse(reader.result)
-            this.localVersion.deploymentDefinition.dotEnvFile.environmentVariables = []
-            for (const envVar in parsedVariables) {
-              this.localVersion.deploymentDefinition.dotEnvFile.environmentVariables.push({
-                key: envVar,
-                value: parsedVariables[envVar],
-              })
-            }
+            this.localVersion.deploymentDefinition.dotEnvFile.environmentVariables = parseEnvFileContent(reader.result)
           }
         }
       },
@@ -408,17 +295,7 @@ import ServiceRepositorySelect
           reader.readAsText(this.uploadedEnvFiles[envFileName])
           reader.onload = () => {
             this.localVersion.deploymentDefinition.envFiles[envFileName].content = reader.result
-            const parsedVariables = parse(reader.result)
-            this.localVersion.deploymentDefinition.envFiles[envFileName].environmentVariables = []
-            for (const envVar in parsedVariables) {
-              if (this.localVersion.deploymentDefinition.envFiles[envFileName].environmentVariables
-                  .filter(ev => ev.key === envVar).length === 0) {
-                this.localVersion.deploymentDefinition.envFiles[envFileName].environmentVariables.push({
-                  key: envVar,
-                  value: parsedVariables[envVar],
-                })
-              }
-            }
+            this.localVersion.deploymentDefinition.envFiles[envFileName].environmentVariables = parseEnvFileContent(reader.result)
           }
           console.log(this.localVersion.deploymentDefinition.envFiles[envFileName])
         }
