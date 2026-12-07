@@ -16,8 +16,7 @@ slm/
 ├── ui/                      # Vue 3 / Vuetify web UI (also published as npm package @eclipse-slm/ui)
 ├── docs/                    # this documentation (VitePress)
 ├── ci/                      # Maven settings used in CI
-├── .github/workflows/       # CI/CD pipelines
-└── .helm/                   # experimental Helm chart (unmaintained)
+└── .github/workflows/       # CI/CD pipelines
 ```
 
 ## Module conventions
