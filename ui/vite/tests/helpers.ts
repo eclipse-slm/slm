@@ -1,7 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build, type PluginOption } from 'vite'
-import type { OutputAsset, OutputChunk, RollupOutput } from 'rollup'
+import { build, type PluginOption, type Rolldown } from 'vite'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const fixturesDir = path.join(here, 'fixtures')
@@ -18,11 +17,11 @@ export async function buildFixture(opts: { fixture: string; plugins: PluginOptio
       write: false,
       minify: false,
       cssCodeSplit: false,
-      rollupOptions: { input: path.resolve(root, opts.entry), external: ['vue'] },
+      rolldownOptions: { input: path.resolve(root, opts.entry), external: ['vue'] },
     },
   })
-  const outputs = (Array.isArray(result) ? result : [result as RollupOutput]).flatMap((r) => r.output)
+  const outputs = (Array.isArray(result) ? result : [result as Rolldown.RolldownOutput]).flatMap((r) => r.output)
   return outputs
-    .map((o) => (o.type === 'chunk' ? (o as OutputChunk).code : String((o as OutputAsset).source)))
+    .map((o) => (o.type === 'chunk' ? (o as Rolldown.OutputChunk).code : String((o as Rolldown.OutputAsset).source)))
     .join('\n')
 }

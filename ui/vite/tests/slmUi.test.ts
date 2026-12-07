@@ -18,7 +18,7 @@ describe('slmUi', () => {
       configFile: false,
       logLevel: 'silent',
       plugins: slmUi(options),
-      build: { minify: false, rollupOptions: { input: path.join(pkg, 'src/main.ts'), external: ['vue'] } },
+      build: { minify: false, rolldownOptions: { input: path.join(pkg, 'src/main.ts'), external: ['vue'] } },
     })
     const files = fs.readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.js'))
     const code = files.map((f) => fs.readFileSync(path.join(dist, f), 'utf8')).join('\n')

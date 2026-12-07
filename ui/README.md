@@ -121,12 +121,12 @@ consumer project builds the SLM UI itself and can shadow individual files, so a 
   "scripts": { "dev": "vite", "build": "vite build" },
   "dependencies": {
     "@eclipse-slm/ui": "^1.5.0",
-    "pinia": "^2.1.4",
-    "vite": "^7.3.1",
+    "pinia": "^4.1.0",
+    "vite": "^8.4.1",
     "vue": "^3.4.27",
     "vue-i18n": "^11.2.8",
-    "vue-router": "^4.3.2",
-    "vuetify": "^3.6.9"
+    "vue-router": "^5.6.1",
+    "vuetify": "^4.3.6"
   }
 }
 ```
