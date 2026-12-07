@@ -13,7 +13,7 @@ ui_port: 8080
 
 notification_service:
   port: 9002
-  database_version: 10.5
+  database_version: 11.8
   database_port: 3301
 
 monitoring:
@@ -23,12 +23,12 @@ monitoring:
 
 resource_management:
   port: 9010
-  database_version: 10.5
+  database_version: 11.8
   database_port: 3310
 
 service_management:
   port: 9020
-  database_version: 10.5
+  database_version: 11.8
   database_port: 3320
   initialization_local_directories: ""
   initialization_git_repos: https://github.com/FabOS-AI/fabos-slm-service-registry-content.git
