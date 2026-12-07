@@ -5,7 +5,7 @@
   >
     <v-row class="bg-secondary">
       <v-col
-        class="text-h3 font-weight-light"
+        class="text-display-small font-weight-light"
       >
         {{ text }}
       </v-col>

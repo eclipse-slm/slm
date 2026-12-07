@@ -47,8 +47,7 @@
       >
         <!-- Displays the Buttons to switch between "Overview" and "Service Requirements" -->
         <v-row
-          class="mx-3"
-          justify="space-around"
+          class="mx-3 justify-space-around"
         >
           <v-btn
             variant="text"

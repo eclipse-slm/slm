@@ -246,9 +246,10 @@ function createFormData(isFormValid: boolean): CredentialFormData {
   };
 }
 
-function customCredentialFilter(item: any, queryText: string, itemText: string) {
+// Vuetify custom-filter signature: (value, query, item); item.value is the credential id
+function customCredentialFilter(_value: string, queryText: string, item?: { value: unknown }) {
   const lowerQuery = queryText.toLowerCase();
-  const credential = existingCredentials.value.find(c => c.id === item.value);
+  const credential = existingCredentials.value.find(c => c.id === item?.value);
   if (!credential) return false;
   const name = credential.name?.toLowerCase() || '';
   const type = (credential.data?.credentialDataType || '').toLowerCase();
@@ -289,7 +290,7 @@ function customCredentialFilter(item: any, queryText: string, itemText: string) 
 
     <div v-if="credentialDataTypeVal === USE_EXISTING_VALUE && selectedExistingCredential">
       <div class="mb-2">
-        <span class="text-caption">Credential Name:</span>
+        <span class="text-body-small">Credential Name:</span>
         <span class="font-weight-bold ml-1">{{ (selectedExistingCredential.data as any)?.name ?? '-' }}</span>
       </div>
     </div>
@@ -310,7 +311,7 @@ function customCredentialFilter(item: any, queryText: string, itemText: string) 
         :loading="existingCredentialsLoading"
         :error="!!existingCredentialIdError"
         :error-messages="existingCredentialIdError"
-        :filter="customCredentialFilter"
+        :custom-filter="customCredentialFilter"
         clearable
       />
 
@@ -342,8 +343,8 @@ function customCredentialFilter(item: any, queryText: string, itemText: string) 
     <!-- STEP 2: Key Pair -->
     <div v-else-if="credentialDataTypeVal === CredentialDataType.KeyPair">
       <div class="mt-2 mb-2">
-        <div class="text-subtitle-2">Public Key</div>
-        <div class="text-caption">Enter public key or upload key file</div>
+        <div class="text-label-large">Public Key</div>
+        <div class="text-body-small">Enter public key or upload key file</div>
       </div>
       <div>
         <v-file-input
@@ -365,8 +366,8 @@ function customCredentialFilter(item: any, queryText: string, itemText: string) 
       </div>
 
       <div class="mt-2 mb-2">
-          <div class="text-subtitle-2">Private Key</div>
-          <div class="text-caption">Enter private key or upload key file</div>
+          <div class="text-label-large">Private Key</div>
+          <div class="text-body-small">Enter private key or upload key file</div>
       </div>
       <div>
         <v-file-input

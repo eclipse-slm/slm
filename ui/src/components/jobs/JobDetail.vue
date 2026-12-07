@@ -24,8 +24,7 @@
       </template>
 
       <v-row
-        align="center"
-        class="mb-2"
+        class="mb-2 align-center"
       >
         <v-col cols="auto">
           <v-btn

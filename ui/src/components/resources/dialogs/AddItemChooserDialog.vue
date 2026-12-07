@@ -31,10 +31,10 @@ const emit = defineEmits(['device', 'capability', 'canceled']);
             size="48"
             color="primary"
           />
-          <div class="text-h6 mt-2">
+          <div class="text-headline-small mt-2">
             Device
           </div>
-          <div class="text-caption">
+          <div class="text-body-small">
             Register a new device
           </div>
         </v-card>
@@ -49,10 +49,10 @@ const emit = defineEmits(['device', 'capability', 'canceled']);
             size="48"
             color="primary"
           />
-          <div class="text-h6 mt-2">
+          <div class="text-headline-small mt-2">
             Capability
           </div>
-          <div class="text-caption">
+          <div class="text-body-small">
             Define a new capability
           </div>
         </v-card>

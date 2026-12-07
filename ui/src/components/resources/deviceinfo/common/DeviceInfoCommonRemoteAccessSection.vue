@@ -145,7 +145,7 @@ loadData();
               expand
             >
               <template #title>
-                <v-row align="center" no-gutters>
+                <v-row class="align-center" no-gutters>
                   <v-col cols="11">
                     <span class="ml-2">{{ item.connectionType }}</span>
                   </v-col>

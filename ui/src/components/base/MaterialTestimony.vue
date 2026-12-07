@@ -10,25 +10,25 @@
     </div>
 
     <v-card-text
-      class="text-h4 font-weight-light font-italic mb-3"
+      class="text-headline-large font-weight-light font-italic mb-3"
     >
       {{ blurb }}
     </v-card-text>
 
     <div
-      class="text-h3 font-weight-light mb-2"
+      class="text-display-small font-weight-light mb-2"
     >
       {{ author }}
     </div>
 
     <div
-      class="text-body-2 text-uppercase text-grey"
+      class="text-body-medium text-uppercase text-grey"
     >
       {{ handle }}
     </div>
 
     <v-avatar
-      class="elevation-12"
+      class="elevation-5"
       color="grey"
       size="100"
     >

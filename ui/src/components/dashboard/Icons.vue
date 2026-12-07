@@ -13,11 +13,11 @@
       <v-col cols="12">
         <base-material-card color="green">
           <template #heading>
-            <div class="text-h3 font-weight-light">
+            <div class="text-display-small font-weight-light">
               Material Design Icons
             </div>
 
-            <div class="text-subtitle-1 font-weight-light">
+            <div class="text-body-large font-weight-light">
               See all available
               <a
                 class="text-white"
@@ -29,9 +29,7 @@
             </div>
           </template>
 
-          <v-row
-            align="center"
-            justify="center"
+          <v-row class="align-center justify-center"
           >
             <v-col
               v-for="icon in icons"

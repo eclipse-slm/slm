@@ -88,7 +88,7 @@ watch([name, repo, gitRef, playbook], async () => {
     />
 
     <div v-if="parameterNames.length" class="mt-2">
-      <div class="text-subtitle-2 mb-1">Parameters</div>
+      <div class="text-label-large mb-1">Parameters</div>
       <v-chip
         v-for="variable in parameterNames"
         :key="variable"

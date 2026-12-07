@@ -7,9 +7,7 @@
     height="100%"
   >
     <v-container class="fill-height">
-      <v-row
-        align="center"
-        justify="center"
+      <v-row class="align-center justify-center"
       >
         <v-col cols="auto">
           <!-- Your content here -->

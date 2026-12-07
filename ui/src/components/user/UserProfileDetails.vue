@@ -1,7 +1,7 @@
 <template>
   <base-material-card color="secondary">
     <template #heading>
-      <div class="text-h3 font-weight-light">
+      <div class="text-display-small font-weight-light">
         User Profile
       </div>
     </template>

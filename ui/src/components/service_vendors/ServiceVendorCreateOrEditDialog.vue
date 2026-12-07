@@ -44,7 +44,7 @@
               <v-avatar
                 ref="serviceVendorAvatar"
                 size="64"
-                class="mx-auto elevation-6"
+                class="mx-auto elevation-5"
               >
                 <v-img
                   ref="serviceVendorLogo"

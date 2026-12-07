@@ -40,8 +40,7 @@
           :key="configParameter.name"
         >
           <v-row
-            class="lign"
-            justify="center"
+            class="lign justify-center"
           >
             <v-col cols="3">
               {{ configParameter.prettyName }}

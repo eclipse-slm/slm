@@ -72,8 +72,7 @@
 
           <!--          <v-divider class="my-4 secondary" />-->
 
-          <v-row
-            align="center"
+          <v-row class="align-center"
             no-gutters
           >
             <v-col cols="auto">

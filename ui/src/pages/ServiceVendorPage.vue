@@ -16,8 +16,7 @@
       fluid
       tag="section"
     >
-      <v-row
-        justify="center"
+      <v-row class="justify-center"
       >
         <v-col
           cols="12"
@@ -35,9 +34,8 @@
         </v-col>
       </v-row>
 
-      <v-row
+      <v-row class="justify-center"
         v-if="selectedServiceVendor != null"
-        justify="center"
       >
         <v-col
           cols="12"
@@ -168,7 +166,7 @@
                 :avatar="getImageUrl(selectedServiceVendor.logo)"
               >
                 <v-card-text class="text-center">
-                  <div class="text-h4 font-weight-light mb-3 text-black">
+                  <div class="text-headline-large font-weight-light mb-3 text-black">
                     {{ selectedServiceVendor.name }}
                   </div>
 

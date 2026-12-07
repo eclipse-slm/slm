@@ -9,9 +9,7 @@
         color="primary"
         theme="dark"
       >
-        <v-row
-          align="center"
-          justify="center"
+        <v-row class="align-center justify-center"
         >
           <v-col>
             Discover resources
@@ -52,12 +50,12 @@
                   autofocus
                 >
                   <template #selection="{ item }">
-                    <span>{{ item.raw.name }} (Vendor: {{ item.raw.vendorName }} | Version: {{ item.raw.version }})</span>
+                    <span>{{ item.name }} (Vendor: {{ item.vendorName }} | Version: {{ item.version }})</span>
                   </template>
                   <template #item="{ item, props }">
                     <v-list-item
                       v-bind="props"
-                      :title="item.raw.name + ' (Vendor: ' + item.raw.vendorName + ' | Version: ' + item.raw.version + ')'"
+                      :title="item.name + ' (Vendor: ' + item.vendorName + ' | Version: ' + item.version + ')'"
                     />
                   </template>
                 </v-select>

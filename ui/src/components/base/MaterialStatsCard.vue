@@ -11,7 +11,7 @@
           v-text="title"
         />
 
-        <h3 class="text-h3 font-weight-light text--primary">
+        <h3 class="text-display-small font-weight-light text--primary">
           {{ value }} <small>{{ smallValue }}</small>
         </h3>
       </div>
@@ -34,7 +34,7 @@
 
     <span
       :class="subTextColor"
-      class="text-caption text-grey font-weight-light"
+      class="text-body-small text-grey font-weight-light"
       v-text="subText"
     />
   </base-material-card>

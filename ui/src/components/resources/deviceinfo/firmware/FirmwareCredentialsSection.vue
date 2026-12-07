@@ -180,7 +180,7 @@ function openCredentialDialog() {
         <div v-if="firmwareCredentials.length === 0">
           No credentials defined for firmware updates
           <v-btn
-            small
+            size="small"
             color="secondary"
             class="ml-2"
             @click="openCredentialDialog"
