@@ -87,7 +87,7 @@ const onCapabilityParamsDialogConfirmed = (capabilityParametersMap) => {
           color="info"
           size="small"
           v-bind="menuProps"
-          :disabled="availableSingleHostCapabilities.length === 0"
+          :disabled="resourceById(props.resourceId)?.clusterMember || availableSingleHostCapabilities.length === 0"
         >
           <v-icon
             color="white"

@@ -46,7 +46,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
         resources: [],
         resourceTypes: [],
         resourceAasDescriptors: [],
-        resourceAASValues: [],
+        resourceAASValues: {},
         resourceConnectionTypes: [],
         locations: [],
         profiler: [],
