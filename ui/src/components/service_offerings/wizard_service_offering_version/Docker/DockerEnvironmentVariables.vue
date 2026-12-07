@@ -30,6 +30,7 @@
       v-if="environmentVariables.length > 0"
       :headers="tableHeaders"
       :items="environmentVariables"
+      :item-value="rowKey"
       :hide-default-footer="environmentVariables.length < 5"
       class="elevation-1"
       disable-sort
@@ -41,7 +42,8 @@
         <Field
           v-slot="{ field, errors }"
           v-model="item.key"
-          name="Key"
+          :name="`${rowKey(item)}-key`"
+          label="Key"
           :rules="required_alpha_dash"
         >
           <v-text-field
@@ -54,7 +56,9 @@
           <div
             v-else
           >
-            {{ item.key }} ({{ item.serviceName }})
+            {{ item.key }}<template v-if="item.serviceName">
+              ({{ item.serviceName }})
+            </template>
           </div>
         </Field>
       </template>
@@ -63,7 +67,8 @@
         <Field
           v-slot="{ field, errors }"
           v-model="item.value"
-          name="Value"
+          :name="`${rowKey(item)}-value`"
+          label="Value"
           :rules="required"
         >
           <v-text-field
@@ -105,6 +110,10 @@
 <script>
 import {Field} from "vee-validate";
 import * as yup from 'yup';
+import {
+  createRowKeyGenerator,
+  removeRow
+} from '@/components/service_offerings/wizard_service_offering_version/listEditors'
 
 export default {
     name: 'DockerContainerConfigEnvironment',
@@ -132,7 +141,8 @@ export default {
       const required_alpha_dash = yup.string().required().matches(new RegExp(".[a-zA-Z0-9_\/]"))
       const required = yup.string().required()
       return {
-        required,required_alpha_dash
+        required,required_alpha_dash,
+        rowKey: createRowKeyGenerator('environment-variable'),
       }
     },
 
@@ -156,10 +166,7 @@ export default {
         }])
       },
       removeEnvironmentVariable (item) {
-        const index = this.environmentVariables.indexOf(item)
-        const environmentVariables = [...this.environmentVariables]
-        environmentVariables.splice(index, 1)
-        this.$emit('update:environmentVariables', environmentVariables)
+        this.$emit('update:environmentVariables', removeRow(this.environmentVariables, item))
       },
     },
   }

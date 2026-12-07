@@ -60,7 +60,7 @@
                 <tbody>
                   <tr
                     v-for="node in item.nodes"
-                    :key="node.node"
+                    :key="node.ID"
                   >
                     <td>{{ node.Node }}</td>
                     <td>{{ node.Address }}</td>

@@ -9,7 +9,7 @@
       v-else
       v-slot="{ field, errors }"
       :model-value="serviceOption.defaultValue"
-      :name="serviceOption.name + '_DEFAULT_VALUE'"
+      :name="serviceOptionFieldName(serviceOption, '_DEFAULT_VALUE')"
       :rules="getValidationRulesForServiceOption(serviceOption)"
       @update:model-value="onDefaultValueChanged"
     >
@@ -150,10 +150,12 @@
 import {serviceOptionMixin} from '@/utils/serviceOptionUtil'
 
 import {Field} from "vee-validate";
+import {serviceOptionFieldName} from "@/components/service_offerings/wizard_service_offering_version/listEditors";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
+import {encodeAasId} from "@/utils/aasId";
 
 export default {
     name: 'ServiceOptionValue',
@@ -203,8 +205,11 @@ export default {
               this.aasSubmodelTemplates = response.data ?? [];
             }).catch(logRequestError)
       }
-      if (this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode) {
-        ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(this.serviceOption.defautlValue)
+      // When ordering, the default value of an AAS_SM_TEMPLATE option is the semantic id of the submodel template that
+      // was selected in the definition, the user selects one of its instances. The endpoint expects the semantic id
+      // Base64URL-encoded.
+      if (this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode && this.serviceOption.defaultValue) {
+        ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(encodeAasId(this.serviceOption.defaultValue))
             .then(response => {
               if(response.data){
                 this.aasSubmodelTemplateInstances = response.data;
@@ -213,6 +218,7 @@ export default {
       }
     },
     methods: {
+      serviceOptionFieldName,
       onDefaultValueChanged (defaultValue) {
         this.$emit('update:serviceOption', { ...this.serviceOption, defaultValue })
       },

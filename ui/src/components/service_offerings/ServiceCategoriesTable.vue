@@ -136,7 +136,7 @@ export default {
       },
       onCreateOrEditDialogCanceled () {
         this.showCreateOrEditServiceCategoryDialog = false
-        this.selectedServiceVendor = null
+        this.selectedServiceCategory = null
         this.editServiceCategory = false
       },
       onCreateOrEditDialogConfirmed () {

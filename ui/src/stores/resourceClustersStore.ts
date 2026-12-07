@@ -2,8 +2,10 @@ import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
+import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import type {
     CapabilityServiceStatus,
+    Cluster,
     ClusterMemberType,
     GetCapabilities200ResponseInner,
 } from "@/api/resource-management/client";
@@ -16,13 +18,20 @@ interface ResourceCluster {
     clusterType: string,
     clusterMemberTypes: ClusterMemberType[],
     nodeCount: number | string,
-    nodes: Record<string, unknown>[],
+    /** Member resources in the shape of the former Consul nodes (Node = hostname, Address = IP, ID = resource id) */
+    nodes: ClusterNode[],
     memberMapping: Record<string, string>,
     isManaged: boolean,
     metaData: Record<string, string>,
     namespace: string,
     username: string,
     status: CapabilityServiceStatus,
+}
+
+interface ClusterNode {
+    ID: string,
+    Node: string,
+    Address: string,
 }
 
 interface ResourcesClustersStoreState{
@@ -57,28 +66,30 @@ export const useResourceClustersStore = defineStore('resourcesClustersStore', {
         async getCluster () {
             try{
                 const response = await ResourceManagementClient.clusterApi.getClusterResources();
-                const receivedClusters: ResourceCluster[] = []
-                if (response.data && response.data.length > 0) {
-                    for (const i in response.data) {
-                        receivedClusters.push({
-                            id: response[i].id,
-                            name: response[i].metaData['cluster_name'] ? response[i].metaData['cluster_name'] : response[i].name,
-                            project: 'fabos',
-                            clusterType: response[i].clusterType,
-                            clusterMemberTypes: response[i].clusterMemberTypes,
-                            nodeCount: response[i].nodes.length > 0? response[i].nodes.length: 'externally managed',
-                            nodes: response[i].nodes,
-                            memberMapping: response[i].memberMapping,
-                            isManaged: response[i].managed,
-                            metaData: response[i].metaData,
-                            namespace: response[i].metaData['namespace'] ? response[i].metaData['namespace'] : '-',
-                            username: response[i].metaData['cluster_user'] ? response[i].metaData['cluster_user'] : '-',
-                            status: response[i].capabilityService.status
-                        })
+                const resources = useResourceDevicesStore().resources
+                const receivedClusters: ResourceCluster[] = (response.data ?? []).map((cluster: Cluster) => {
+                    const metaData = cluster.metaData ?? {}
+                    const nodes: ClusterNode[] = (cluster.memberResourceIds ?? []).map(resourceId => {
+                        const resource = resources.find(r => r.id === resourceId)
+                        return {ID: resourceId, Node: resource?.hostname ?? resourceId, Address: resource?.ip ?? ''}
+                    })
+                    return {
+                        id: cluster.id ?? '',
+                        name: metaData['cluster_name'] ? metaData['cluster_name'] : (cluster.name ?? ''),
+                        project: 'fabos',
+                        clusterType: cluster.clusterType ?? '',
+                        clusterMemberTypes: cluster.clusterMemberTypes ?? [],
+                        nodeCount: nodes.length > 0 ? nodes.length : 'externally managed',
+                        nodes: nodes,
+                        memberMapping: cluster.memberMapping ?? {},
+                        isManaged: cluster.managed ?? false,
+                        metaData: metaData,
+                        namespace: metaData['namespace'] ? metaData['namespace'] : '-',
+                        username: metaData['cluster_user'] ? metaData['cluster_user'] : '-',
+                        status: cluster.capabilityService?.status as CapabilityServiceStatus,
                     }
-
-                    this.clusters = receivedClusters
-                }
+                })
+                this.clusters = receivedClusters
             } catch (e) {
                 logRequestError(e)
                 return [];

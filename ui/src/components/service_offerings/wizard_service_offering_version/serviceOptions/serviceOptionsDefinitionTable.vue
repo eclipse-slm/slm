@@ -32,7 +32,7 @@
             <Field
               v-slot="{ field, errors }"
               v-model="serviceOption.name"
-              :name="serviceOption.key + '_DisplayName_'"
+              :name="serviceOptionFieldName(serviceOption, '_DisplayName_')"
               :rules="required"
             >
               <v-text-field
@@ -46,7 +46,7 @@
             <Field
               v-slot="{ field, errors }"
               v-model="serviceOption.description"
-              :name="serviceOption.key + '_Desc'"
+              :name="serviceOptionFieldName(serviceOption, '_Desc')"
               :rules="required"
             >
               <v-text-field
@@ -133,6 +133,7 @@ import {VueDraggableNext} from 'vue-draggable-next'
 import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
 import {Field} from "vee-validate";
 import * as yup from 'yup';
+import {serviceOptionFieldName} from "@/components/service_offerings/wizard_service_offering_version/listEditors";
 
 export default {
   name: "ServiceOptionsDefinitionTable",
@@ -185,6 +186,7 @@ export default {
     };
   },
   methods: {
+    serviceOptionFieldName,
     onServiceOptionRequiredChanged(serviceOption) {
       if (serviceOption.required) {
         serviceOption.editable = true;
