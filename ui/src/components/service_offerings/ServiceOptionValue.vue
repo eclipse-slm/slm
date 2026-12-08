@@ -10,7 +10,7 @@
       v-slot="{ field, errors }"
       :model-value="serviceOption.defaultValue"
       :name="serviceOptionFieldName(serviceOption, '_DEFAULT_VALUE')"
-      :rules="getValidationRulesForServiceOption(serviceOption)"
+      :rules="validationRules"
       @update:model-value="onDefaultValueChanged"
     >
       <v-text-field
@@ -74,7 +74,7 @@
 
       <v-select
         v-if="serviceOption.valueType === 'AAS_SM_TEMPLATE' && !definitionMode"
-        :model-value="serviceOption.defaultValue"
+        :model-value="selectedAasSubmodelTemplateInstance"
         placeholder="Select AAS"
         item-value="id"
         item-title="name"
@@ -148,6 +148,7 @@
 
 <script>
 import {serviceOptionMixin} from '@/utils/serviceOptionUtil'
+import * as yup from 'yup'
 
 import {Field} from "vee-validate";
 import {serviceOptionFieldName} from "@/components/service_offerings/wizard_service_offering_version/listEditors";
@@ -190,6 +191,21 @@ export default {
       }
     },
     computed: {
+      isAasSubmodelTemplateOrder() {
+        return this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode
+      },
+      // When ordering, the value starts as the semantic id of the template: show it as empty until an instance is chosen
+      selectedAasSubmodelTemplateInstance() {
+        const value = this.serviceOption.defaultValue
+        return this.aasSubmodelTemplateInstances.some(instance => instance.id === value) ? value : null
+      },
+      validationRules() {
+        if (this.isAasSubmodelTemplateOrder) {
+          return yup.string().nullable().test('aas-instance', 'Select an AAS',
+              value => this.aasSubmodelTemplateInstances.some(instance => instance.id === value))
+        }
+        return this.getValidationRulesForServiceOption(this.serviceOption, this.definitionMode)
+      },
       serviceManagementSystemVariables() {
         return this.serviceOfferingsStore.serviceManagementSystemVariables
       },
