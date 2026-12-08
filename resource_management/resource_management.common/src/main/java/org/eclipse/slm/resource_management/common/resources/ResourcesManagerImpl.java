@@ -24,6 +24,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedListener {
@@ -119,7 +120,15 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             resource.setClusterMember(isClusterMember);
         }
 
+        // Only the remote accesses the user may see (each has its own policy, e.g. with another owner group)
         var remoteAccessServicesIds = this.remoteAccessManager.getRemoteAccessIdsOfResource(resource.getId());
+        var accessibleRemoteAccessIds = this.accessControlService.getAccessibleObjectIds(
+                userContext, AccessControlObjectType.REMOTE_ACCESS);
+        if (accessibleRemoteAccessIds.isPresent()) {
+            remoteAccessServicesIds = remoteAccessServicesIds.stream()
+                    .filter(accessibleRemoteAccessIds.get()::contains)
+                    .collect(Collectors.toList());
+        }
         resource.setRemoteAccessIds(remoteAccessServicesIds);
 
         return resource;

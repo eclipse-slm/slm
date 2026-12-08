@@ -27,6 +27,7 @@ import org.eclipse.slm.common.access.UserContext;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Component
 public class ImporterService {
@@ -118,7 +119,8 @@ public class ImporterService {
                 }
 
                 if (device.locationId != null) {
-                    // TODO(resource-mgmt-db): internal/system flow uses admin access context
+                    // System access on purpose: the resource was created by this import just above, and its owner
+                    // group is the one chosen for the import, which need not be a group of the importing user.
                     this.resourcesManager.setLocationOfResource(addedResource.getId(), device.locationId, new UserContext(java.util.Set.of(), true, userAccessToken));
                 }
             } catch (Exception e) {
@@ -128,8 +130,18 @@ public class ImporterService {
     }
 
     public void importAasxFiles(JwtAuthenticationToken jwtAuthenticationToken, ImportDefinition importDefinition) {
+        // AASX files may only target resources of this import or resources the user has access to
+        var resourceIdsOfImport = importDefinition.getDevices().stream()
+                .map(device -> device.resourceId)
+                .collect(Collectors.toSet());
+        var userContext = UserContext.fromJwt(jwtAuthenticationToken);
         for (var aasxFilesEntry : importDefinition.getAasxFiles().entrySet()) {
             var resourceId = aasxFilesEntry.getKey();
+            if (!resourceIdsOfImport.contains(resourceId)
+                    && this.resourcesManager.getResourceById(resourceId, userContext).isEmpty()) {
+                throw new ResourceManagementImportBadRequestException(
+                        "AASX files for resource '" + resourceId + "', which is neither part of the import nor accessible");
+            }
             for (var aasxFile : aasxFilesEntry.getValue()) {
                 try {
                     this.resourcesSubmodelManager.addSubmodelsFromAASX(ResourceAas.createAasIdFromResourceId(resourceId), aasxFile);
