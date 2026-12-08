@@ -2,6 +2,7 @@ package org.eclipse.slm.resource_management.common.resources;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceDefinitionException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.slf4j.Logger;
@@ -30,10 +31,12 @@ public class ResourcesRestController implements ResourcesRestApi {
         this.resourcesManager = resourcesManager;
     }
 
+    private JwtAuthenticationToken currentJwt() {
+        return (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+    }
+
     private UserContext currentUserContext() {
-        var jwtAuthenticationToken =
-                (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        return UserContext.fromJwt(jwtAuthenticationToken);
+        return UserContext.fromJwt(currentJwt());
     }
 
     @Override
@@ -54,6 +57,7 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     @Override
     public ResponseEntity<UUID> addExistingResource(CreateResourceRequest createResourceRequest) throws ResourceNotFoundException, ResourceDefinitionException {
+        OwnerGroupCheck.checkOwnerGroup(currentJwt(), createResourceRequest.getFullPathOwnerGroupId());
         UUID resourceId = UUID.randomUUID();
         this.resourcesManager.createResource(
                 resourceId,
@@ -71,6 +75,7 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     @Override
     public ResponseEntity<Void> addExistingResourceWithId(UUID resourceId, CreateResourceRequest createResourceRequest) throws ResourceNotFoundException, ResourceDefinitionException {
+        OwnerGroupCheck.checkOwnerGroup(currentJwt(), createResourceRequest.getFullPathOwnerGroupId());
         this.resourcesManager.createResource(
                 resourceId,
                 null,

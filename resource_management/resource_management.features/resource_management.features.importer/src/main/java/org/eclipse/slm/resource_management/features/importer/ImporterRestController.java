@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.importer;
 
+import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUser;
@@ -32,6 +33,7 @@ public class ImporterRestController {
             @RequestParam(name = "fullPathOwnerGroupId") String fullPathOwnerGroupId
     ) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, fullPathOwnerGroupId);
 
         var importDefinition = this.importerService.getImportDefinition(importFile);
         this.importerService.importDevices(jwtAuthenticationToken, importDefinition, fullPathOwnerGroupId);
@@ -48,6 +50,7 @@ public class ImporterRestController {
             @RequestParam(name = "fullPathOwnerGroupId") String fullPathOwnerGroupId
     ) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, fullPathOwnerGroupId);
 
         var importDefinition = this.importerService.getImportDefinition(importFile);
         this.importerService.importCapabilities(jwtAuthenticationToken, importDefinition, forceInstall, fullPathOwnerGroupId);

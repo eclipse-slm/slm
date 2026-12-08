@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.capabilities.jobs;
 
 import io.swagger.v3.oas.annotations.Operation;
+import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +49,7 @@ public class CapabilityJobsRestController {
             @RequestBody Map<String, String> configParameters
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, fullPathOwnerGroupId);
 
         this.capabilityJobService.initCapabilityJob(jwtAuthenticationToken, resourceId, capabilityId, skipInstall, configParameters, forceInstall, fullPathOwnerGroupId);
 

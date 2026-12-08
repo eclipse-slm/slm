@@ -200,7 +200,7 @@ public class ResourcesRestControllerIT {
 
         @Test
         @DisplayName("Add new resource")
-        @WithJwt("default_user.json")
+        @WithJwt("user_in_test_group.json")
         public void addNewResource() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
             var path = ResourcesRestApiConfig.BASE_PATH;
@@ -224,7 +224,7 @@ public class ResourcesRestControllerIT {
 
         @Test
         @DisplayName("Add new resource with invalid definition")
-        @WithJwt("default_user.json")
+        @WithJwt("user_in_test_group.json")
         public void addNewResourceWithInvalidDefinition() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
             var path = ResourcesRestApiConfig.BASE_PATH;
@@ -265,8 +265,30 @@ public class ResourcesRestControllerIT {
         }
 
         @Test
-        @DisplayName("Add existing resource")
+        @DisplayName("Add existing resource for a group the user is not a member of")
         @WithJwt("default_user.json")
+        public void addExistingResourceForForeignGroup() throws Exception {
+            var testResource = ResourcesRestControllerITHelper.getTestResource();
+            var path = ResourcesRestApiConfig.BASE_PATH + "/" + testResource.getId();
+            var resourceCreateRequest = new CreateResourceRequest(
+                    testResource.getHostname(),
+                    testResource.getIp(),
+                    null,
+                    "/test/group"
+            );
+            var jsonBody = JsonMapper.builder().build().writeValueAsString(resourceCreateRequest);
+
+            mockMvc.perform(
+                            put(path).with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(jsonBody))
+                    .andExpect(status().isForbidden());
+            verifyNoInteractions(resourcesManager);
+        }
+
+        @Test
+        @DisplayName("Add existing resource")
+        @WithJwt("user_in_test_group.json")
         public void addExistingResource() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + testResource.getId();

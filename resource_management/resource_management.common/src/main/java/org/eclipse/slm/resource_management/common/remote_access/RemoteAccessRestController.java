@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.common.remote_access;
 
+import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
+
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUser;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -49,6 +51,7 @@ public class RemoteAccessRestController implements RemoteAccessRestApi {
         UUID resourceId,
         RemoteAccessCreateDTO remoteAccessCreateDTO) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, remoteAccessCreateDTO.getFullPathOwnerGroupId());
         var userAccessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
 
         var remoteAccessDto = this.remoteAccessManager.addRemoteAccessForResource(resourceId, remoteAccessCreateDTO, userAccessToken);

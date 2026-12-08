@@ -9,6 +9,8 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.Cluster;
+import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterCreateRequest;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterHandler;
 import io.swagger.v3.oas.annotations.Operation;
@@ -72,6 +74,11 @@ public class ClustersRestController {
     @Operation(summary = "Create a cluster")
     public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        // The UI sends no owner group for clusters: without this default the cluster's policy got an empty subject
+        if (clusterCreateRequest.getFullPathOwnerGroupId() == null || clusterCreateRequest.getFullPathOwnerGroupId().isBlank()) {
+            clusterCreateRequest.setFullPathOwnerGroupId("/users/" + KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+        }
+        OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, clusterCreateRequest.getFullPathOwnerGroupId());
 
         Optional<Capability> clusterCapability = capabilityJpaRepository.findById(clusterCreateRequest.getClusterTypeId());
 
