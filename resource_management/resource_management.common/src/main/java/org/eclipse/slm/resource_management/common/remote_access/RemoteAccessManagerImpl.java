@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.common.remote_access;
 import org.eclipse.slm.common.credentials.model.CredentialDataType;
 import org.eclipse.slm.common.credentials.model.CredentialDataUsernamePasswordReadDTO;
 import org.eclipse.slm.common.credentials.model.CredentialEntityLinkCreateDTO;
+import org.eclipse.slm.common.credentials.exceptions.CredentialRuntimeException;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.common.access.AccessControlService;
@@ -119,7 +120,8 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
                             entity.getCredentialId(), ResourceCredentialEntityType.RESOURCE,
                             resourceId, deleteCredentialIfOrphaned, jwtAccessToken);
                 }
-            } catch (FeignResponseException e) {
+            } catch (FeignResponseException | CredentialRuntimeException e) {
+                // Best effort: a missing or inaccessible credential must not block deleting the remote access
                 LOG.warn("Failed to delete or unlink credential of remote access service '{}': {}", remoteAccessId, e.getMessage());
             }
 
@@ -140,8 +142,16 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
     @Override
     public RemoteAccessDTOReadFull addRemoteAccessForResource(UUID resourceId, RemoteAccessCreateDTO remoteAccess,
                                                                String jwtAccessToken) {
+        // Check the credential before anything is stored, so that a wrong credential leaves nothing behind
         try {
-            var entity = new RemoteAccessEntity();
+            resourceCredentialsManager.getCredentialByIdForUser(remoteAccess.getCredentialId(), jwtAccessToken);
+        } catch (CredentialRuntimeException e) {
+            throw new RemoteAccessCredentialInvalidException(remoteAccess.getCredentialId(), e);
+        }
+
+        RemoteAccessEntity entity = null;
+        try {
+            entity = new RemoteAccessEntity();
             entity.setResourceId(resourceId);
             entity.setConnectionType(remoteAccess.getConnectionType());
             entity.setCredentialId(remoteAccess.getCredentialId());
@@ -171,7 +181,21 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
 
             return getRemoteAccessByIdOrThrow(resourceId, entity.getId(), jwtAccessToken);
         } catch (Exception ex) {
+            removeIncompleteRemoteAccess(entity);
             throw new RemoteAccessRuntimeException("Error while adding remote access service: " + ex.getMessage(), ex);
+        }
+    }
+
+    /** Removes a remote access whose creation failed half way, so that it does not block deleting the resource. */
+    private void removeIncompleteRemoteAccess(RemoteAccessEntity entity) {
+        if (entity == null || entity.getId() == null) {
+            return;
+        }
+        try {
+            remoteAccessJpaRepository.deleteById(entity.getId());
+            accessControlService.removeObjectFromAllPolicies(AccessControlObjectType.REMOTE_ACCESS, entity.getId());
+        } catch (Exception cleanupException) {
+            LOG.error("Failed to remove incomplete remote access '{}'", entity.getId(), cleanupException);
         }
     }
 
