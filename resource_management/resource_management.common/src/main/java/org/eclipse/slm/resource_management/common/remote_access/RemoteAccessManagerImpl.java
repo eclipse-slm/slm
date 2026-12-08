@@ -73,7 +73,9 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
     public RemoteAccessDTOReadFull getRemoteAccessByIdOrThrow(UUID resourceId, UUID remoteAccessId, String jwtAccessToken)
             throws RemoteAccessRuntimeException {
         try {
+            // The remote access has to belong to the resource of the request path
             var entity = remoteAccessJpaRepository.findById(remoteAccessId)
+                    .filter(e -> resourceId == null || resourceId.equals(e.getResourceId()))
                     .orElseThrow(() -> new RemoteAccessNotFoundException(remoteAccessId, resourceId));
 
             var credential = resourceCredentialsManager.getCredentialByIdForUser(entity.getCredentialId(), jwtAccessToken);
@@ -101,7 +103,9 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
     public void deleteRemoteAccessById(UUID resourceId, UUID remoteAccessId, String jwtAccessToken,
                                        boolean deleteCredentialIfOrphaned) {
         try {
+            // The remote access has to belong to the resource of the request path
             var entity = remoteAccessJpaRepository.findById(remoteAccessId)
+                    .filter(e -> resourceId == null || resourceId.equals(e.getResourceId()))
                     .orElseThrow(() -> new RemoteAccessNotFoundException(remoteAccessId, resourceId));
 
             try {

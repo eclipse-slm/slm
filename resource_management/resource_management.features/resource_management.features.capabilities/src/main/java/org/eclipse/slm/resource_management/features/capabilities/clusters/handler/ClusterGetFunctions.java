@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.vault.client.VaultClientFactory;
 import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
@@ -38,10 +40,16 @@ public class ClusterGetFunctions extends AbstractClusterFunctions {
                 remoteAccessManager);
     }
 
-    public List<Cluster> getClusters() {
+    /** Clusters the user has access to (all for admins), with the secrets of the cluster from Vault. */
+    public List<Cluster> getClusters(UserContext userContext) {
         List<Cluster> clusterList = new ArrayList<>();
+        var accessibleIds = this.accessControlService.getAccessibleObjectIds(
+                userContext, AccessControlObjectType.CAPABILITY_SERVICE);
 
         for (MultiHostCapabilityService mhcs : this.multiHostCapabilityServicePersistence.getAll()) {
+            if (accessibleIds.isPresent() && !accessibleIds.get().contains(mhcs.getServiceId())) {
+                continue;
+            }
             List<UUID> memberResourceIds = mhcs.getMemberMapping() == null
                     ? new ArrayList<>() : new ArrayList<>(mhcs.getMemberMapping().keySet());
 

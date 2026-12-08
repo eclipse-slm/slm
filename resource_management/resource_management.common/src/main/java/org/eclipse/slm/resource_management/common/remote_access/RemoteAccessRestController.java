@@ -1,6 +1,10 @@
 package org.eclipse.slm.resource_management.common.remote_access;
 
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
+import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUser;
@@ -28,9 +32,31 @@ public class RemoteAccessRestController implements RemoteAccessRestApi {
 
     private final RemoteAccessManager remoteAccessManager;
 
+    private final AccessControlService accessControlService;
+
     @Autowired
-    public RemoteAccessRestController(RemoteAccessManager remoteAccessManager) {
+    public RemoteAccessRestController(RemoteAccessManager remoteAccessManager, AccessControlService accessControlService) {
         this.remoteAccessManager = remoteAccessManager;
+        this.accessControlService = accessControlService;
+    }
+
+    /** Remote accesses are only added to resources the caller has access to. */
+    private void checkResourceAccess(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        if (!this.accessControlService.hasAccess(
+                AccessControlObjectType.RESOURCE, resourceId, UserContext.fromJwt(jwtAuthenticationToken))) {
+            throw new ResourceNotFoundException(resourceId);
+        }
+    }
+
+    /**
+     * Reading and deleting need access to the remote access itself: deleting does not depend on the credential being
+     * readable (see RemoteAccessManagerImpl#deleteRemoteAccessById), so without this any user could delete it by id.
+     */
+    private void checkRemoteAccessAccess(UUID resourceId, UUID remoteAccessId, JwtAuthenticationToken jwtAuthenticationToken) {
+        if (!this.accessControlService.hasAccess(
+                AccessControlObjectType.REMOTE_ACCESS, remoteAccessId, UserContext.fromJwt(jwtAuthenticationToken))) {
+            throw new RemoteAccessNotFoundException(remoteAccessId, resourceId);
+        }
     }
 
     @Override
@@ -39,6 +65,7 @@ public class RemoteAccessRestController implements RemoteAccessRestApi {
             UUID remoteAccessId) {
 
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        this.checkRemoteAccessAccess(resourceId, remoteAccessId, jwtAuthenticationToken);
         var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
 
         var remoteAccessDto = remoteAccessManager.getRemoteAccessByIdOrThrow(resourceId, remoteAccessId, accessToken);
@@ -51,6 +78,7 @@ public class RemoteAccessRestController implements RemoteAccessRestApi {
         UUID resourceId,
         RemoteAccessCreateDTO remoteAccessCreateDTO) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        this.checkResourceAccess(resourceId, jwtAuthenticationToken);
         OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, remoteAccessCreateDTO.getFullPathOwnerGroupId());
         var userAccessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
 
@@ -65,6 +93,7 @@ public class RemoteAccessRestController implements RemoteAccessRestApi {
             UUID remoteAccessId,
             boolean deleteCredentialIfOrphaned) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        this.checkRemoteAccessAccess(resourceId, remoteAccessId, jwtAuthenticationToken);
         var userAccessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
         remoteAccessManager.deleteRemoteAccessById(resourceId, remoteAccessId, userAccessToken, deleteCredentialIfOrphaned);
 

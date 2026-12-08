@@ -1,5 +1,10 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters;
 
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
@@ -36,12 +41,37 @@ public class ClustersRestController {
 
     private final CapabilityJpaRepository capabilityJpaRepository;
 
+    private final AccessControlService accessControlService;
+
     @Autowired
     public ClustersRestController(
-            ClusterHandler clusterHandler, CapabilityJpaRepository capabilityJpaRepository
+            ClusterHandler clusterHandler, CapabilityJpaRepository capabilityJpaRepository,
+            AccessControlService accessControlService
     ) {
         this.clusterHandler = clusterHandler;
         this.capabilityJpaRepository = capabilityJpaRepository;
+        this.accessControlService = accessControlService;
+    }
+
+    private static JwtAuthenticationToken currentJwt() {
+        return (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+    }
+
+    /** Inaccessible clusters are reported like missing ones, so their ids are not confirmed. */
+    private void checkClusterAccess(UUID clusterServiceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        if (!this.accessControlService.hasAccess(AccessControlObjectType.CAPABILITY_SERVICE, clusterServiceId,
+                UserContext.fromJwt(jwtAuthenticationToken))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cluster '" + clusterServiceId + "' not found");
+        }
+    }
+
+    /** Only resources the caller has access to may become members of a cluster. */
+    private void checkResourceAccess(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken)
+            throws ResourceNotFoundException {
+        if (!this.accessControlService.hasAccess(AccessControlObjectType.RESOURCE, resourceId,
+                UserContext.fromJwt(jwtAuthenticationToken))) {
+            throw new ResourceNotFoundException(resourceId);
+        }
     }
 
     @RequestMapping(value = "/types", method = RequestMethod.GET)
@@ -66,19 +96,24 @@ public class ClustersRestController {
     @Operation(summary = "Get all cluster resources of user")
     public @ResponseBody
     List<Cluster> getClusterResources() throws NotImplementedException {
-        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        return clusterHandler.getClusters();
+        return clusterHandler.getClusters(UserContext.fromJwt(currentJwt()));
     }
 
     @RequestMapping(value = "", method = RequestMethod.POST)
     @Operation(summary = "Create a cluster")
-    public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest) {
+    public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest)
+            throws ResourceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         // The UI sends no owner group for clusters: without this default the cluster's policy got an empty subject
         if (clusterCreateRequest.getFullPathOwnerGroupId() == null || clusterCreateRequest.getFullPathOwnerGroupId().isBlank()) {
             clusterCreateRequest.setFullPathOwnerGroupId("/users/" + KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
         }
         OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, clusterCreateRequest.getFullPathOwnerGroupId());
+        if (clusterCreateRequest.getClusterMembers() != null) {
+            for (var memberResourceId : clusterCreateRequest.getClusterMembers().keySet()) {
+                this.checkResourceAccess(memberResourceId, jwtAuthenticationToken);
+            }
+        }
 
         Optional<Capability> clusterCapability = capabilityJpaRepository.findById(clusterCreateRequest.getClusterTypeId());
 
@@ -106,7 +141,8 @@ public class ClustersRestController {
     public void deleteClusterResource(
             @PathVariable(name = "clusterUuid") UUID clusterServiceId
     ) {
-        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        var jwtAuthenticationToken = currentJwt();
+        this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
         clusterHandler.delete(
                 jwtAuthenticationToken,
                 clusterServiceId
@@ -118,7 +154,7 @@ public class ClustersRestController {
     public List<UUID> getClusterMembers(
             @PathVariable(name = "clusterServiceId") UUID clusterServiceId
     ) {
-        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        this.checkClusterAccess(clusterServiceId, currentJwt());
 
         return this.clusterHandler.getClusterMembers(clusterServiceId);
     }
@@ -129,7 +165,9 @@ public class ClustersRestController {
             @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "resourceId") UUID resourceId
     ) throws ResourceNotFoundException {
-        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        var jwtAuthenticationToken = currentJwt();
+        this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
+        this.checkResourceAccess(resourceId, jwtAuthenticationToken);
         clusterHandler.scaleUp(
                 jwtAuthenticationToken,
                 clusterServiceId,
@@ -144,7 +182,8 @@ public class ClustersRestController {
             @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "resourceId") UUID resourceId
     ) throws ResourceNotFoundException {
-        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        var jwtAuthenticationToken = currentJwt();
+        this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
         clusterHandler.scaleDown(
                 jwtAuthenticationToken,
                 clusterServiceId,
