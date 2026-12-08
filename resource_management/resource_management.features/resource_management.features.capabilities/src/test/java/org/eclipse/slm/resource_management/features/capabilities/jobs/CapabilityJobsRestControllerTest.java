@@ -1,6 +1,8 @@
 package org.eclipse.slm.resource_management.features.capabilities.jobs;
 
+import com.c4_soft.springaddons.security.oauth2.test.annotations.Claims;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.OpenIdClaims;
+import com.c4_soft.springaddons.security.oauth2.test.annotations.StringArrayClaim;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithMockJwtAuth;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,7 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(CapabilityJobsRestController.class)
 @ContextConfiguration(classes = { CapabilityJobsRestController.class })
 @AutoConfigureMockMvc(addFilters = false)
-@WithMockJwtAuth(claims = @OpenIdClaims(iss = "https://localhost/auth/realms/vfk", preferredUsername = "testUser123"))
+@WithMockJwtAuth(claims = @OpenIdClaims(iss = "https://localhost/auth/realms/vfk", preferredUsername = "testUser123",
+        otherClaims = @Claims(stringArrayClaims = @StringArrayClaim(name = "groups", value = { "/users/u" }))))
 @ActiveProfiles("test")
 class CapabilityJobsRestControllerTest {
 
@@ -42,10 +46,14 @@ class CapabilityJobsRestControllerTest {
     private CapabilityJobService capabilityJobService;
 
     private org.springframework.test.web.servlet.ResultActions installCapability() throws Exception {
+        return installCapability("/users/u");
+    }
+
+    private org.springframework.test.web.servlet.ResultActions installCapability(String fullPathOwnerGroupId) throws Exception {
         return mockMvc.perform(put("/resources/" + resourceId + "/capabilities")
                 .with(csrf())
                 .param("capabilityId", capabilityId.toString())
-                .param("fullPathOwnerGroupId", "/users/u")
+                .param("fullPathOwnerGroupId", fullPathOwnerGroupId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"));
     }
@@ -76,5 +84,11 @@ class CapabilityJobsRestControllerTest {
     @Test
     void installOfCapabilityIsAccepted() throws Exception {
         installCapability().andExpect(status().isOk());
+    }
+
+    @Test
+    void installForForeignOwnerGroupIsForbidden() throws Exception {
+        installCapability("/users/someone-else").andExpect(status().isForbidden());
+        verifyNoInteractions(capabilityJobService);
     }
 }
