@@ -24,6 +24,4 @@ repository. In short:
 |---|---|---|
 | `build-core.yml` | Push to `main`, `develop`, `release/*`, `feature/*`, `fix/*`; pull requests | Builds and tests backend and UI; publishes snapshots (`develop`), releases (tags on `main`) and branch images; for `develop` and `main` it calls the staging workflow of [slm-installer](https://github.com/eclipse-slm/slm-installer), which installs the version on a staging VM and runs the end-to-end tests |
 | `build-docs.yml` | Push to `main`, `develop`; published release | Builds and publishes this documentation |
-| `build-execution-environment.yml` | Called by capability and profiler repositories | Reusable workflow: builds and pushes the execution environment image `ghcr.io/eclipse-slm/ansible-ee-<name>` of a repository (and its `-molecule` test variant) |
-| `molecule-container-test.yml` | Called by capability repositories | Reusable workflow: molecule tests of a capability in containers |
 | `cleanup-branch-images.yml` | Deletion of `feature/*` / `fix/*` branches | Deletes the branch images from GHCR |

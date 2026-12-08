@@ -163,17 +163,17 @@ Actions without `image` run in the default image (`ansible-service.jobs.default-
      execution-environment:
        uses: eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
        with:
-         image: ansible-ee-<name>
+         image: ghcr.io/eclipse-slm/ansible-ee-<name>
        permissions:
          contents: read
          packages: write
    ```
-   A tag `X.Y.Z` pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z`, a branch push `:<branch>`, pull requests only build. A capability may use its own workflow instead.
+   `image` is the full image name; its host is the registry (another registry than ghcr.io needs the secrets `registry-username` / `registry-password`). A tag `X.Y.Z` pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z`, a branch push `:<branch>`, pull requests only build. A capability may use its own workflow instead.
 3. Reference it in `capability.json` as `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:${capability.version}"`; the import replaces the placeholder with the tag of the capability.
 
 Images must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`). An image of a private registry also has to match a registered registry, see [Private registries](/docs/operations/ansible-service#private-registries). More details: [`ee/README.md`](https://github.com/eclipse-slm/slm-ansible-service/blob/main/ee/README.md).
 
-The workflow also builds the test variant `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>-molecule` (the image plus molecule). Test the playbooks with molecule in it, so tests run with exactly the collections, roles and Python packages of the runtime image: fast container tests on every pull request with the reusable workflow `molecule-container-test.yml` of [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) (scenario template in `ee/molecule/scenario/` there), VM tests (older distributions, clusters) with Jenkins. Details: `ansible_service/ee/README.md`, section *Molecule tests*.
+The workflow also builds the test variant `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>-molecule` (the image plus molecule). Test the playbooks with molecule in it, so tests run with exactly the collections, roles and Python packages of the runtime image: fast container tests on every pull request with the reusable workflow `molecule-container-test.yml` of [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) (scenario template in `ee/molecule/scenario/` there), VM tests (older distributions, clusters) with Jenkins. Details: [`ee/README.md`](https://github.com/eclipse-slm/slm-ansible-service/blob/main/ee/README.md), section *Molecule tests*.
 
 ## Checklist for migrating a playbook
 1. Remove the inventory helper pre-play (`hosts: localhost` with `inventory_helper`) and the role from `roles/requirements.yml`.
