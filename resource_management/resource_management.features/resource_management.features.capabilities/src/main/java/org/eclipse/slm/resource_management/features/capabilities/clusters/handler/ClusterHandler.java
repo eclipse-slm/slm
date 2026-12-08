@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.capabilities.clusters.handler;
 
 
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.clusters.model.Cluster;
@@ -33,8 +34,8 @@ public class ClusterHandler {
         this.clusterGetFunctions = clusterGetFunctions;
     }
 
-    public List<Cluster> getClusters() {
-        return this.clusterGetFunctions.getClusters();
+    public List<Cluster> getClusters(UserContext userContext) {
+        return this.clusterGetFunctions.getClusters(userContext);
     }
 
     public List<UUID> getClusterMembers(UUID clusterServiceId) {
