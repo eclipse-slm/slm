@@ -1,9 +1,14 @@
 name: Build and deploy docs
+# develop is deployed to / (the live site incl. landing page), every published release to /version/X.Y/.
+# main is not deployed: it would overwrite / with an older state.
 on:
   push:
     branches:
-      - main
       - develop
+  pull_request:
+    paths:
+      - docs/**
+      - .github/workflows/build-docs.yml
   release:
     types:
       - published
@@ -28,14 +33,17 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
 
       - name: Install and Build 🔧
         run: |
           cd docs
-          yarn install
-          yarn build
+          npm ci
+          npm run build
 
       - name: Deploy
+        if: ${{ github.event_name != 'pull_request' }}
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
