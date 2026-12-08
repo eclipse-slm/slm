@@ -54,4 +54,24 @@ public class DTOTest {
             assertThat(serviceOfferingDTOApi).usingRecursiveComparison(compareConfig).isEqualTo(expectedServiceOfferingDTOApi);
         }
     }
+
+    @Nested
+    public class DeploymentDefinitionMapping {
+
+        @Test
+        public void mappingToAbstractDeploymentDefinitionKeepsConcreteType() {
+            var codesys = new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.codesys.CodesysDeploymentDefinition();
+            codesys.setApplicationPath("app.zip");
+            var mappedCodesys = ObjectMapperUtils.map(codesys,
+                    org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.DeploymentDefinition.class);
+            assertThat(mappedCodesys).isInstanceOf(codesys.getClass());
+            assertThat(((org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.codesys.CodesysDeploymentDefinition) mappedCodesys)
+                    .getApplicationPath()).isEqualTo("app.zip");
+
+            var kubernetes = new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.kubernetes.KubernetesDeploymentDefinition();
+            var mappedKubernetes = ObjectMapperUtils.map(kubernetes,
+                    org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.DeploymentDefinition.class);
+            assertThat(mappedKubernetes).isInstanceOf(kubernetes.getClass());
+        }
+    }
 }
