@@ -86,7 +86,8 @@ public class FirmwareUpdateJobServiceImpl implements FirmwareUpdateJobService, F
             throw new FirmwareUpdateAlreadyInProgressException(resourceId);
         }
         // Check if resource exists
-        // TODO(resource-mgmt-db): internal/system flow uses admin access context
+        // System access on purpose: the REST controller checks the user's access to the resource, other callers are
+        // system flows (e.g. rollouts with a service token). The token is passed on for calls to other services.
         var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, new UserContext(java.util.Set.of(), true, accessToken));
         // Get driver to check if it is available
         var driverId = resource.getDriverId();

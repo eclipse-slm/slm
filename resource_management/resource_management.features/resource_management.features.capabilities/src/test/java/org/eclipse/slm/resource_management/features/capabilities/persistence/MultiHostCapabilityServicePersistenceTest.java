@@ -54,6 +54,35 @@ public class MultiHostCapabilityServicePersistenceTest {
     }
 
     @Test
+    public void saveGrantsAccessToGroupsOfMemberResources() {
+        UUID serviceId = UUID.randomUUID();
+        UUID memberA = UUID.randomUUID();
+        MultiHostCapabilityService domain = mhcs(serviceId, UUID.randomUUID(), memberA);
+        when(repository.findById(serviceId)).thenReturn(Optional.empty());
+        when(accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, memberA))
+                .thenReturn(java.util.Set.of("/Org/CustomerA", "/Org/CustomerB"));
+
+        persistence.save(domain, "/Org/CustomerA");
+
+        verify(accessControlService).createSingleObjectPolicy(
+                anyString(), eq("/Org/CustomerA"), eq(AccessControlObjectType.CAPABILITY_SERVICE), eq(serviceId));
+        verify(accessControlService).createSingleObjectPolicy(
+                anyString(), eq("/Org/CustomerB"), eq(AccessControlObjectType.CAPABILITY_SERVICE), eq(serviceId));
+        verify(accessControlService, times(2)).createSingleObjectPolicy(anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    public void saveOfExistingServiceCreatesNoPolicies() {
+        UUID serviceId = UUID.randomUUID();
+        MultiHostCapabilityService domain = mhcs(serviceId, UUID.randomUUID(), UUID.randomUUID());
+        when(repository.findById(serviceId)).thenReturn(Optional.of(mapper.toEntity(domain)));
+
+        persistence.save(domain, "/Org/CustomerA");
+
+        verify(accessControlService, never()).createSingleObjectPolicy(anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
     public void getAllReturnsOnlyMultiHost() {
         UUID serviceId = UUID.randomUUID();
         CapabilityServiceEntity entity = mapper.toEntity(mhcs(serviceId, UUID.randomUUID(), UUID.randomUUID()));

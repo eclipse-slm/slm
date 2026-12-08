@@ -1,6 +1,8 @@
 package org.eclipse.slm.resource_management.common.resources;
 
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.aas.ResourcesAasHandler;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3;
 import org.eclipse.slm.resource_management.common.adapters.ResourcesVaultClient;
@@ -12,12 +14,15 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -30,6 +35,7 @@ class ResourcesManagerImplTest {
     private ResourcesVaultClient resourcesVaultClient;
     private ResourcesAasHandler resourcesAasHandler;
     private ResourceEventMessageSender resourceEventMessageSender;
+    private RemoteAccessManager remoteAccessManager;
     private ResourcesManagerImpl resourcesManager;
 
     @BeforeEach
@@ -39,11 +45,12 @@ class ResourcesManagerImplTest {
         resourcesVaultClient = mock(ResourcesVaultClient.class);
         resourcesAasHandler = mock(ResourcesAasHandler.class);
         resourceEventMessageSender = mock(ResourceEventMessageSender.class);
+        remoteAccessManager = mock(RemoteAccessManager.class);
         when(resourceJpaRepository.save(any(BasicResource.class))).thenAnswer(inv -> inv.getArgument(0));
 
         resourcesManager = new ResourcesManagerImpl(resourceJpaRepository, accessControlService, resourcesVaultClient,
                 Optional.empty(), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class),
-                resourcesAasHandler, resourceEventMessageSender, mock(RemoteAccessManager.class));
+                resourcesAasHandler, resourceEventMessageSender, remoteAccessManager);
     }
 
     private BasicResource createResource(String hostname, String ip, DigitalNameplateV3 digitalNameplateV3,
@@ -99,6 +106,46 @@ class ResourcesManagerImplTest {
         private void assertNothingCreated() {
             verifyNoInteractions(resourceJpaRepository, accessControlService, resourcesVaultClient,
                     resourcesAasHandler, resourceEventMessageSender);
+        }
+    }
+
+    @Nested
+    class RemoteAccessIdsOfResource {
+
+        private final UUID resourceId = UUID.randomUUID();
+        private final UUID visibleRemoteAccess = UUID.randomUUID();
+        private final UUID hiddenRemoteAccess = UUID.randomUUID();
+
+        @BeforeEach
+        void setUp() {
+            when(accessControlService.hasAccess(eq(AccessControlObjectType.RESOURCE), eq(resourceId), any()))
+                    .thenReturn(true);
+            when(resourceJpaRepository.findById(resourceId))
+                    .thenReturn(Optional.of(new BasicResource(resourceId, "host", "10.0.0.1")));
+            when(remoteAccessManager.getRemoteAccessIdsOfResource(resourceId))
+                    .thenReturn(List.of(visibleRemoteAccess, hiddenRemoteAccess));
+        }
+
+        @Test
+        void userSeesOnlyAccessibleRemoteAccesses() {
+            var user = new UserContext(Set.of("/users/u"), false);
+            when(accessControlService.getAccessibleObjectIds(user, AccessControlObjectType.REMOTE_ACCESS))
+                    .thenReturn(Optional.of(Set.of(visibleRemoteAccess)));
+
+            var resource = resourcesManager.getResourceByIdOrThrow(resourceId, user);
+
+            assertThat(resource.getRemoteAccessIds()).containsExactly(visibleRemoteAccess);
+        }
+
+        @Test
+        void adminSeesAllRemoteAccesses() {
+            var admin = new UserContext(Set.of(), true);
+            when(accessControlService.getAccessibleObjectIds(admin, AccessControlObjectType.REMOTE_ACCESS))
+                    .thenReturn(Optional.empty());
+
+            var resource = resourcesManager.getResourceByIdOrThrow(resourceId, admin);
+
+            assertThat(resource.getRemoteAccessIds()).containsExactly(visibleRemoteAccess, hiddenRemoteAccess);
         }
     }
 }

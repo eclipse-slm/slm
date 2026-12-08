@@ -7,12 +7,14 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.UUID;
 
 @Component
 public class MultiHostCapabilityServicePersistence {
 
     public static final String CAPABILITY_SERVICE_POLICY_PREFIX = "capability-service_";
+    static final String MEMBER_POLICY_INFIX = "_member-group_";
 
     private final CapabilityServiceJpaRepository repository;
     private final CapabilityServicePersistenceMapper mapper;
@@ -30,14 +32,43 @@ public class MultiHostCapabilityServicePersistence {
     public MultiHostCapabilityService save(MultiHostCapabilityService service, String fullPathOwnerGroupId) {
         boolean isNew = repository.findById(service.getServiceId()).isEmpty();
         repository.save(mapper.toEntity(service));
-        if (isNew && fullPathOwnerGroupId != null) {
+        if (isNew) {
+            if (fullPathOwnerGroupId != null) {
+                accessControlService.createSingleObjectPolicy(
+                        CAPABILITY_SERVICE_POLICY_PREFIX + service.getServiceId(),
+                        fullPathOwnerGroupId,
+                        AccessControlObjectType.CAPABILITY_SERVICE,
+                        service.getServiceId());
+            }
+            grantAccessToGroupsOfMembers(service, fullPathOwnerGroupId);
+        }
+        return service;
+    }
+
+    /**
+     * Groups with access to a member resource also get access to the cluster, as the read rules on the member
+     * resources did before the access control moved to the database. Without this, a cluster built from the resources
+     * of another group is only visible to the creating group.
+     */
+    private void grantAccessToGroupsOfMembers(MultiHostCapabilityService service, String fullPathOwnerGroupId) {
+        if (service.getMemberMapping() == null) {
+            return;
+        }
+        var memberGroups = new TreeSet<String>();
+        for (var memberResourceId : service.getMemberMapping().keySet()) {
+            memberGroups.addAll(accessControlService.getSubjectsForObject(
+                    AccessControlObjectType.RESOURCE, memberResourceId));
+        }
+        if (fullPathOwnerGroupId != null) {
+            memberGroups.remove(fullPathOwnerGroupId);
+        }
+        for (var group : memberGroups) {
             accessControlService.createSingleObjectPolicy(
-                    CAPABILITY_SERVICE_POLICY_PREFIX + service.getServiceId(),
-                    fullPathOwnerGroupId,
+                    CAPABILITY_SERVICE_POLICY_PREFIX + service.getServiceId() + MEMBER_POLICY_INFIX + group,
+                    group,
                     AccessControlObjectType.CAPABILITY_SERVICE,
                     service.getServiceId());
         }
-        return service;
     }
 
     public void update(MultiHostCapabilityService service) {
