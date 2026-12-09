@@ -16,6 +16,7 @@ class CapabilityServicePersistenceMapper(
         entity.status = service.status
         entity.managed = service.managed
         entity.port = service.port
+        entity.providedServices = service.providedServices
         entity.customMeta = HashMap(service.customMeta)
         entity.serviceClass = CapabilityServiceClass.SINGLE_HOST
         return entity
@@ -28,6 +29,7 @@ class CapabilityServicePersistenceMapper(
         entity.status = service.status
         entity.managed = service.managed
         entity.port = service.port
+        entity.providedServices = service.providedServices
         entity.customMeta = HashMap(service.customMeta)
         entity.serviceClass = CapabilityServiceClass.MULTI_HOST
         entity.memberMapping = service.memberMapping?.let { HashMap(it) } ?: HashMap()
@@ -48,6 +50,7 @@ class CapabilityServicePersistenceMapper(
             HashMap(entity.customMeta)
         )
         service.port = entity.port
+        service.providedServices = entity.providedServices
         return service
     }
 
@@ -65,6 +68,7 @@ class CapabilityServicePersistenceMapper(
             HashMap(entity.customMeta)
         )
         service.port = entity.port
+        service.providedServices = entity.providedServices
         return service
     }
 }

@@ -38,7 +38,6 @@ class CapabilityJobEventHandlerTest {
     private CapabilityJobJpaRepository repository;
     private CapabilityJobExecutorListener listener;
     private SingleHostCapabilityServicePersistence persistence;
-    private PrometheusTargetRegistrar prometheus;
     private CapabilityJobEventHandler handler;
 
     private UUID resourceId;
@@ -51,8 +50,7 @@ class CapabilityJobEventHandlerTest {
         repository = mock(CapabilityJobJpaRepository.class);
         listener = mock(CapabilityJobExecutorListener.class);
         persistence = mock(SingleHostCapabilityServicePersistence.class);
-        prometheus = mock(PrometheusTargetRegistrar.class);
-        handler = new CapabilityJobEventHandler(repository, listener, persistence, prometheus);
+        handler = new CapabilityJobEventHandler(repository, listener, persistence);
 
         var capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();
@@ -144,7 +142,8 @@ class CapabilityJobEventHandlerTest {
         handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta",
                 Map.of("node_exporter_port", 9100, "tls", true))));
 
-        verify(prometheus).register(resourceId, job.getCapabilityId(), "9100");
+        verify(persistence).updateCapabilityService(argThat(service ->
+                ((SingleHostCapabilityService) service).getCustomMeta().equals(Map.of("node_exporter_port", "9100", "tls", "true"))));
         verify(listener).onCapabilityInstalled(eq(job), any());
         verify(listener, never()).onError(any(), any(), any());
     }
@@ -180,66 +179,60 @@ class CapabilityJobEventHandlerTest {
         verify(persistence, never()).updateCapabilityService(any());
     }
 
-    @Test
-    void installRegistersPrometheusTargetFromNodeExporterPort() {
-        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("node_exporter_port", "9100"))));
-
-        verify(prometheus).register(resourceId, job.getCapabilityId(), "9100");
-        verify(listener).onCapabilityInstalled(eq(job), any());
+    private static Map<String, Object> slmServices(String service, String interfaceId, Object port) {
+        var itf = new HashMap<String, Object>();
+        itf.put("id", interfaceId);
+        itf.put("protocol", "http");
+        itf.put("port", port);
+        itf.put("path", "/metrics");
+        itf.put("purposes", List.of("prometheus-metrics"));
+        return Map.of("version", 1, "services", List.of(Map.of("name", service, "interfaces", List.of(itf))));
     }
 
     @Test
-    void installWithoutNodeExporterPortRegistersNothing() {
-        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("a", "b"))));
+    void installStoresTheReportedServicesWithTheCapabilityService() {
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("slm_services", slmServices("node_exporter", "metrics", 9100))));
 
-        verifyNoInteractions(prometheus);
-    }
-
-    @Test
-    void failedPrometheusRegistrationDoesNotFailTheInstall() {
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("bad")).when(prometheus).register(any(), any(), any());
-
-        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("node_exporter_port", "x"))));
-
-        verify(listener).onCapabilityInstalled(eq(job), any());
+        var order = org.mockito.Mockito.inOrder(persistence, listener);
+        order.verify(persistence).updateCapabilityService(argThat(service -> {
+            var provided = ((SingleHostCapabilityService) service).getProvidedServices();
+            return provided != null && provided.services().get(0).interfaces().get(0).port() == 9100;
+        }));
+        order.verify(listener).onCapabilityInstalled(eq(job), any());
         verify(listener, never()).onError(any(), any(), any());
     }
 
     @Test
-    void failedInstallRegistersNoPrometheusTarget() {
-        handler.handle(event(AnsibleJobStatus.FAILED, Map.of("service_meta", Map.of("node_exporter_port", "9100"))));
+    void invalidReportedServicesFailTheInstall() {
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("slm_services", slmServices("node_exporter", "metrics", 70000))));
 
-        verifyNoInteractions(prometheus);
+        assertThat(errorMessage()).contains("slm_services").contains("services[0].interfaces[0].port");
+        verify(listener, never()).onCapabilityInstalled(any(), any());
+        verify(persistence, never()).updateCapabilityService(any());
     }
 
     @Test
-    void successfulUninstallDeregistersPrometheusTarget() {
-        job.setState(CapabilityJobState.UNINSTALLING);
+    void anInterfaceOfAnotherCapabilityOfTheResourceFailsTheInstall() throws Exception {
+        var other = CapabilityJobTestData.capabilityService(CapabilityJobTestData.capability(), resourceId, false);
+        other.setProvidedServices(CapabilityJobEventHandler.providedServices(
+                Map.of("slm_services", slmServices("node_exporter", "metrics", 9100))));
+        when(persistence.getSingleHostCapabilityServicesOfResource(resourceId)).thenReturn(List.of(other, capabilityService));
 
-        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, null));
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("slm_services", slmServices("node_exporter", "metrics", 9101))));
 
-        verify(prometheus).deregister(resourceId, job.getCapabilityId());
-        verify(listener).onCapabilityUninstalled(eq(job), any());
+        assertThat(errorMessage()).contains("already reported by another capability");
+        verify(persistence, never()).updateCapabilityService(any());
     }
 
     @Test
-    void failedUninstallKeepsPrometheusTarget() {
-        job.setState(CapabilityJobState.UNINSTALLING);
+    void nodeExporterPortHasNoSpecialMeaningAnymore() {
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, Map.of("service_meta", Map.of("node_exporter_port", "9100"))));
 
-        handler.handle(event(AnsibleJobStatus.FAILED, null));
-
-        verifyNoInteractions(prometheus);
+        verify(persistence).updateCapabilityService(argThat(service ->
+                ((SingleHostCapabilityService) service).getProvidedServices() == null));
+        verify(listener).onCapabilityInstalled(eq(job), any());
     }
 
-    @Test
-    void failedPrometheusDeregistrationDoesNotFailTheUninstall() {
-        job.setState(CapabilityJobState.UNINSTALLING);
-        org.mockito.Mockito.doThrow(new RuntimeException("consul down")).when(prometheus).deregister(any(), any());
-
-        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, null));
-
-        verify(listener).onCapabilityUninstalled(eq(job), any());
-    }
 
     @ParameterizedTest
     @EnumSource(value = AnsibleJobStatus.class, names = {"FAILED", "CANCELED", "TIMED_OUT"})

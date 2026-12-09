@@ -8,6 +8,7 @@ import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.endpoint.ListErrorPolicy;
 import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
 import org.eclipse.slm.aas.server.remote.RemoteSubmodelProvider;
+import org.eclipse.slm.resource_management.common.aas.submodels.aid.AidSubmodelProvider;
 import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodelProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesAas;
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesShellProvider;
@@ -43,11 +44,12 @@ public class ResourcesAasConfiguration {
     @Bean
     public AasEndpoint resourcesEndpoint(ResourceShellProvider shells,
                                          DeviceInfoSubmodelProvider deviceInfo,
+                                         AidSubmodelProvider aid,
                                          RemoteSubmodelProvider remoteSubmodels) {
         return AasEndpoint.builder(RESOURCES_BASE_PATH)
                 .apiVersion(ApiVersion.V3_0)
                 .shells(shells)
-                .submodels(deviceInfo, remoteSubmodels)   // remote last: it claims every id the others leave
+                .submodels(deviceInfo, aid, remoteSubmodels)   // remote last: it claims every id the others leave
                 .listErrors(ListErrorPolicy.SKIP_AND_LOG)
                 .build();
     }

@@ -5,7 +5,6 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference;
 import feign.RetryableException;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
-import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelElementNotFoundException;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
@@ -57,8 +56,6 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
     private final ResourceJpaRepository resourceJpaRepository;
 
-    private final String monitoringServiceUrl;
-
     private final AasEndpoint resourcesEndpoint;
 
     private final String externalUrl;
@@ -82,14 +79,12 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                                SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
                                ResourceJpaRepository resourceJpaRepository,
                                @Qualifier("resourcesEndpoint") AasEndpoint resourcesEndpoint,
-                               @Value("${monitoring.service.url}") String monitoringServiceUrl,
                                @Value("${deployment.url}") String externalUrl) {
         this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
         this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
         this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
         this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
         this.resourceJpaRepository = resourceJpaRepository;
-        this.monitoringServiceUrl = monitoringServiceUrl;
         this.resourcesEndpoint = resourcesEndpoint;
         this.externalUrl = externalUrl;
     }
@@ -163,15 +158,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                 AasClientSupport.addSubmodelReference(this.aasRepositoryClient, resourceAAS.getId(), digitalNameplateSubmodelId);
             }
 
-            // Create submodel PlatformResources
-            var platformResourcesSubmodelId = SUBMODEL_PLATFORM_RESOURCES_ID_SHORT + "-" + resource.getId();
-            var platformResourcesSubmodelUrl = this.monitoringServiceUrl + "/submodels/" + IdEncoder.encode(platformResourcesSubmodelId);
-            AasClientSupport.addSubmodelReference(this.aasRepositoryClient, resourceAAS.getId(), platformResourcesSubmodelId);
-            AasClientSupport.registerSubmodel(this.submodelRegistryClient,
-                    platformResourcesSubmodelUrl,
-                    platformResourcesSubmodelId,
-                    platformResourcesSubmodelId,
-                    ResourcesAasHandler.SEMANTIC_ID_PLATFORM_RESOURCES);
+            // The submodel PlatformResources is registered by prometheus-aas (it serves it)
 
             // Create submodel DeviceInfo
             var deviceInfoSubmodelId =  DeviceInfoSubmodel.SUBMODEL_ID_SHORT + "-" + resource.getId();

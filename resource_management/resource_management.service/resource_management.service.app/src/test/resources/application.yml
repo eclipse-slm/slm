@@ -148,7 +148,3 @@ aas:
     path:
     url: ${aas.concept-descriptions-repository.scheme}://${aas.concept-descriptions-repository.host}:${aas.concept-descriptions-repository.port}${aas.concept-descriptions-repository.path}
 
-### Monitoring
-monitoring:
-  service:
-    url: http://localhost:9080

@@ -6,6 +6,8 @@ import org.eclipse.slm.resource_management.features.capabilities.exceptions.Capa
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
+import org.eclipse.slm.resource_management.common.aas.submodels.aid.ProvidedServicesChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
@@ -22,16 +24,24 @@ public class SingleHostCapabilityServicePersistence {
     private final CapabilityJpaRepository capabilityJpaRepository;
     private final CapabilityServicePersistenceMapper mapper;
     private final AccessControlService accessControlService;
+    private final ApplicationEventPublisher events;
 
     public SingleHostCapabilityServicePersistence(
             CapabilityServiceJpaRepository repository,
             CapabilityJpaRepository capabilityJpaRepository,
             CapabilityServicePersistenceMapper mapper,
-            AccessControlService accessControlService) {
+            AccessControlService accessControlService,
+            ApplicationEventPublisher events) {
         this.repository = repository;
         this.capabilityJpaRepository = capabilityJpaRepository;
         this.mapper = mapper;
         this.accessControlService = accessControlService;
+        this.events = events;
+    }
+
+    /** The AID of the resource follows the services it reports ({@code slm_services}). */
+    private void providedServicesChanged(UUID resourceId) {
+        events.publishEvent(new ProvidedServicesChangedEvent(resourceId));
     }
 
     public SingleHostCapabilityService addSingleHostCapability(
@@ -49,7 +59,11 @@ public class SingleHostCapabilityServicePersistence {
     }
 
     public void updateCapabilityService(SingleHostCapabilityService service) {
+        var before = repository.findById(service.getServiceId()).map(CapabilityServiceEntity::getProvidedServices).orElse(null);
         repository.save(mapper.toEntity(service));
+        if (!java.util.Objects.equals(before, service.getProvidedServices())) {
+            providedServicesChanged(service.getResourceId());
+        }
     }
 
     public void removeSingleHostCapability(Capability capability, UUID resourceId) {
@@ -58,6 +72,9 @@ public class SingleHostCapabilityServicePersistence {
                     repository.deleteById(entity.getId());
                     accessControlService.removeObjectFromAllPolicies(
                             AccessControlObjectType.CAPABILITY_SERVICE, entity.getId());
+                    if (entity.getProvidedServices() != null) {
+                        providedServicesChanged(resourceId);
+                    }
                 });
     }
 
@@ -68,6 +85,9 @@ public class SingleHostCapabilityServicePersistence {
                     repository.deleteById(e.getId());
                     accessControlService.removeObjectFromAllPolicies(
                             AccessControlObjectType.CAPABILITY_SERVICE, e.getId());
+                    if (e.getProvidedServices() != null && e.getResourceId() != null) {
+                        providedServicesChanged(e.getResourceId());
+                    }
                 });
     }
 
