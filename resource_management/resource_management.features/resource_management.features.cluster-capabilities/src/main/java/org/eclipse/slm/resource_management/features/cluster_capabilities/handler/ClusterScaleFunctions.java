@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
+import org.springframework.http.HttpStatus;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.vault.client.VaultClientFactory;
@@ -64,7 +66,8 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
      * @return the id of the ansible job; {@code null} if the cluster or a scalable member type was not found or the
      * outcome of the submission is unknown
      * @throws ResourceNotFoundException if the resource has no remote access
-     * @throws ResponseStatusException   if the ansible_service rejected the job (see {@link ClusterJobRegistry#submit})
+     * @throws ResponseStatusException   409 if the cluster is not READY, or if the ansible_service rejected the job
+     *                                   (see {@link ClusterJobRegistry#submit})
      */
     //TODO: Make one function for scaleUp/scaleDown because scaleUp/Down almost identical
     public UUID scaleUp(
@@ -82,6 +85,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
         }
 
         ClusterCapabilityService service = serviceOptional.get();
+        checkScalable(service);
         AnsibleAction scaleUpAction = (AnsibleAction) service.getCapability().getActions().get(ActionType.SCALE_UP);
         Optional<ClusterMemberType> clusterMemberTypeOptional = service.getCapability().getClusterMemberTypes()
                 .stream()
@@ -104,7 +108,8 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
      * @return the id of the ansible job; {@code null} if the cluster was not found or the outcome of the submission is
      * unknown
      * @throws ResourceNotFoundException if the resource has no remote access
-     * @throws ResponseStatusException   if the ansible_service rejected the job (see {@link ClusterJobRegistry#submit})
+     * @throws ResponseStatusException   409 if the cluster is not READY, or if the ansible_service rejected the job
+     *                                   (see {@link ClusterJobRegistry#submit})
      */
     public UUID scaleDown(
             JwtAuthenticationToken jwtAuthenticationToken,
@@ -119,11 +124,26 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
             return null;
 
         ClusterCapabilityService service = serviceOptional.get();
+        checkScalable(service);
         AnsibleAction scaleDownAction = (AnsibleAction) service.getCapability().getActions().get(ActionType.SCALE_DOWN);
 
         var clusterJob = this.submitScaleJob(jwtAuthenticationToken, service, resourceId, null, scaleDownAction,
                 new ScaleDownOperation(resourceId), "remove it from");
         return clusterJob.getAnsibleJobId();
+    }
+
+    /**
+     * Only a READY cluster can be scaled: a cluster whose install failed or is still running (INSTALL), which is being
+     * scaled or deleted, has no consistent members to add to or remove from.
+     *
+     * @throws ResponseStatusException 409 if the cluster is not READY
+     */
+    static void checkScalable(ClusterCapabilityService service) {
+        if (service.getStatus() != CapabilityServiceStatus.READY) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cluster '" + service.getServiceId() + "' is in status " + service.getStatus()
+                            + " and can only be scaled in status READY");
+        }
     }
 
     private ClusterJob submitScaleJob(JwtAuthenticationToken jwtAuthenticationToken, ClusterCapabilityService service,

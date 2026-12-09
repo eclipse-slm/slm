@@ -1,5 +1,10 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
@@ -40,6 +45,7 @@ class ClusterScaleFunctionsTest {
         fixture = new ClusterFunctionsFixture();
         functions = fixture.scaleFunctions();
         service = ClusterTestData.clusterService(ClusterTestData.capability());
+        service.setStatus(CapabilityServiceStatus.READY);
         clusterUuid = service.getServiceId();
         resourceId = UUID.randomUUID();
         remoteAccessId = UUID.randomUUID();
@@ -150,6 +156,20 @@ class ClusterScaleFunctionsTest {
 
         assertThatThrownBy(() -> functions.scaleUp(ClusterTestData.jwt(), clusterUuid, otherResource))
                 .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(fixture.submitter);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CapabilityServiceStatus.class, names = "READY", mode = EnumSource.Mode.EXCLUDE)
+    void scaleOfClusterThatIsNotReadyIsRejectedWithoutJob(CapabilityServiceStatus status) {
+        service.setStatus(status);
+
+        assertThatThrownBy(() -> functions.scaleUp(ClusterTestData.jwt(), clusterUuid, resourceId))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThatThrownBy(() -> functions.scaleDown(ClusterTestData.jwt(), clusterUuid, resourceId))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
         verifyNoInteractions(fixture.submitter);
     }
 
