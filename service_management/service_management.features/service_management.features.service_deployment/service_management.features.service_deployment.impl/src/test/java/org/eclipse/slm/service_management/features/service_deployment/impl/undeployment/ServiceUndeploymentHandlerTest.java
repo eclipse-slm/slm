@@ -5,7 +5,6 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
 import org.eclipse.slm.resource_management.service.client.ProvidersApiClient;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClient;
@@ -49,7 +48,6 @@ class ServiceUndeploymentHandlerTest {
 
     private AnsibleJobSubmitter ansibleJobSubmitter;
     private ServiceJobRegistry serviceJobRegistry;
-    private KeycloakAdminClient keycloakAdminClient;
     private ServiceOfferingVersionHandler serviceOfferingVersionHandler;
     private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
@@ -64,7 +62,6 @@ class ServiceUndeploymentHandlerTest {
     void setUp() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
         serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
-        keycloakAdminClient = mock(KeycloakAdminClient.class);
         serviceOfferingVersionHandler = mock(ServiceOfferingVersionHandler.class);
         serviceInstancePersistence = mock(ServiceInstancePersistence.class);
         serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
@@ -86,7 +83,7 @@ class ServiceUndeploymentHandlerTest {
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
                 .thenReturn(job(ansibleJobId));
 
-        serviceUndeploymentHandler = new ServiceUndeploymentHandler(serviceJobRegistry, keycloakAdminClient,
+        serviceUndeploymentHandler = new ServiceUndeploymentHandler(serviceJobRegistry,
                 resourceManagementClientFactory, serviceOfferingVersionHandler, serviceInstancePersistence,
                 serviceInstanceEventMessageSender);
     }
@@ -164,7 +161,6 @@ class ServiceUndeploymentHandlerTest {
         serviceUndeploymentHandler.onUndeploymentJobFinished(run, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
                 ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, serviceInstance.getId()));
 
-        verify(keycloakAdminClient).deleteRealmRole("service_" + serviceInstance.getId());
         verify(serviceInstancePersistence).delete(serviceInstance.getId());
         verify(serviceInstanceEventMessageSender).sendMessage(serviceInstance, ServiceInstanceEventType.DELETED, ownerGroups);
     }
@@ -176,6 +172,6 @@ class ServiceUndeploymentHandlerTest {
         serviceUndeploymentHandler.onUndeploymentJobFinished(run, event(ansibleJobId, AnsibleJobStatus.FAILED,
                 ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, serviceInstance.getId()));
 
-        verifyNoInteractions(keycloakAdminClient, serviceInstancePersistence, serviceInstanceEventMessageSender);
+        verifyNoInteractions(serviceInstancePersistence, serviceInstanceEventMessageSender);
     }
 }
