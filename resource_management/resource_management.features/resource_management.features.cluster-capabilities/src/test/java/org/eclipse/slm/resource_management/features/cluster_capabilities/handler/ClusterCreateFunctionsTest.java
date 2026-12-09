@@ -10,6 +10,7 @@ import org.eclipse.slm.vault.client.exceptions.VaultKvSecretsNotFoundException;
 import org.eclipse.slm.vault.model.kv.KvSecrets;
 import org.eclipse.slm.vault.model.kv.KvSecretsMetadata;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
+import org.eclipse.slm.notification_service.model.NotificationEventType;
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.eclipse.slm.resource_management.features.cluster_capabilities.model.ClusterCreateRequest;
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType;
@@ -159,6 +160,8 @@ class ClusterCreateFunctionsTest {
         var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
         verify(fixture.notificationMessageSender).sendMessage(notification.capture());
         assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);
+        assertThat(notification.getValue().getNotificationEventType()).isEqualTo(NotificationEventType.CREATED);
+        assertThat(notification.getValue().getPayload()).isEqualTo(ClusterNotifications.payload(service));
         verify(fixture.resourcesKv, never()).addSecretsToKvEngine(anyString(), anyMap());
     }
 

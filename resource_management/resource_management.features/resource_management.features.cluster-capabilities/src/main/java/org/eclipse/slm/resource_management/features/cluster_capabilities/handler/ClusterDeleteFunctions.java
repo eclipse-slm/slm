@@ -155,7 +155,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
                 NotificationCategory.RESOURCES,
                 NotificationSubCategory.CLUSTER,
                 NotificationEventType.DELETED,
-                null)
+                ClusterNotifications.payload(clusterCapabilityService))
         );
     }
 }

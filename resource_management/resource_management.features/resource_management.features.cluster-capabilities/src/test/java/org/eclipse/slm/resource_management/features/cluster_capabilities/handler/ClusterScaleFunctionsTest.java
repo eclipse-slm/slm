@@ -194,5 +194,6 @@ class ClusterScaleFunctionsTest {
         verify(fixture.notificationMessageSender).sendMessage(notification.capture());
         assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);
         assertThat(notification.getValue().getNotificationEventType()).isEqualTo(NotificationEventType.MODIFIED);
+        assertThat(notification.getValue().getPayload()).isEqualTo(ClusterNotifications.payload(service));
     }
 }

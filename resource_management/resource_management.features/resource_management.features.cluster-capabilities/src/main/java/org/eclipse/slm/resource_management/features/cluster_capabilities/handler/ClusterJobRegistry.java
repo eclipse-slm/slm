@@ -212,9 +212,12 @@ public class ClusterJobRegistry {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, correlationType + " of cluster [id='"
                         + clusterServiceId + "'] is being started, try again in a moment");
             }
+            // before the cancel: the job event of the canceled job may be handled before this method has removed it
+            clusterJob.setCanceledByDelete(true);
             try {
                 var result = this.ansibleJobSubmitter.cancel(userToken, ansibleJobId);
                 if (result == AnsibleJobCancelResult.NOT_FOUND) {
+                    clusterJob.setCanceledByDelete(false);
                     throw new ResponseStatusException(HttpStatus.CONFLICT, correlationType + " of cluster [id='"
                             + clusterServiceId + "'] was started by another user: only that user or an admin can "
                             + "delete the cluster before it has finished");
@@ -226,6 +229,7 @@ public class ClusterJobRegistry {
                             + clusterServiceId + "'] is being canceled, try again when it has ended");
                 }
             } catch (AnsibleJobRejectedException e) {
+                clusterJob.setCanceledByDelete(false);
                 throw AnsibleJobRejectionStatus.toResponseStatusException(e.getHttpStatus(), correlationType
                         + " of cluster [id='" + clusterServiceId + "'] could not be canceled: " + e.getMessage());
             }

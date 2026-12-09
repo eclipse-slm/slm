@@ -20,6 +20,8 @@ import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessMana
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -194,6 +196,11 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
     public void deleteResource(UUID resourceId, UserContext userContext) throws ResourceNotFoundException, ResourceRuntimeException {
         try {
             var resource = this.getResourceByIdOrThrow(resourceId, userContext);
+            // deleting a cluster member would leave the cluster with a member that no longer exists
+            if (resource.getClusterMember()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Resource [id='" + resourceId
+                        + "'] is a member of a cluster: remove it from the cluster or delete the cluster first");
+            }
 
             for (var remoteAccessServiceId : resource.getRemoteAccessIds()) {
                 this.remoteAccessManager.deleteRemoteAccessById(resourceId, remoteAccessServiceId, userContext.getAccessToken(), false);
@@ -209,6 +216,8 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.DELETED, ownerGroups);
             this.applicationEventPublisher.publishEvent(new ResourceEvent(this, resourceId, ResourceEvent.Operation.DELETE));
         } catch (ShellNotFoundException ignored) {
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             throw new ResourceRuntimeException("Failed to delete resource: " + e.getMessage(), e);
         }

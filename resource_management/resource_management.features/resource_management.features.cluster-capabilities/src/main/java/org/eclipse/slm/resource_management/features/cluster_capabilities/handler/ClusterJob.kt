@@ -35,6 +35,13 @@ class ClusterJob(
     @Volatile
     var timeoutMinutes: Int? = null
 
+    /**
+     * Set when a delete of the cluster cancels this operation (see [ClusterJobRegistry.cancelRunningOperation]): its
+     * end is then not reported as failure.
+     */
+    @Volatile
+    var canceledByDelete: Boolean = false
+
     /** Id of the ansible job returned by the submission; `null` before and if the outcome of the submission is unknown. */
     @Volatile
     var ansibleJobId: UUID? = null

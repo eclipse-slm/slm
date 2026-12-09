@@ -190,7 +190,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
         this.notificationMessageSender.sendMessage(new NotificationEventMessage(
                 clusterJob.getUserUuid(),
                 NotificationCategory.RESOURCES, NotificationSubCategory.CLUSTER, NotificationEventType.MODIFIED,
-                null
+                ClusterNotifications.payload(serviceOptional.orElse(clusterJob.getClusterCapabilityService()))
         ));
     }
 }

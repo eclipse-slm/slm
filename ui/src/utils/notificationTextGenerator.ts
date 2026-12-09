@@ -11,9 +11,21 @@ import {
 import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 
+interface StoredNotification {
+    subCategory?: string,
+    eventType?: string,
+    payload?: Record<string, unknown> | null,
+}
+
 class NotificationTextGenerator {
 
     static generateLocalizedText(eventNotification: EventNotification, _t) {
+        // Stored notifications of the notification service (category / subCategory / eventType / payload)
+        const notification = eventNotification as unknown as StoredNotification
+        if (notification.subCategory === 'CLUSTER') {
+            return NotificationTextGenerator.clusterText(notification)
+        }
+
         switch (eventNotification.type) {
 
             case EVENTCLASS.ResourceEvent: {
@@ -100,6 +112,24 @@ class NotificationTextGenerator {
         }
 
         return `Unhandled notification event of type '${eventNotification.type}`
+    }
+
+    /** The payload carries clusterId, clusterName and clusterType (resource management). */
+    static clusterText(notification: StoredNotification): string {
+        const payload = notification.payload ?? {}
+        const name = (payload['clusterName'] ?? payload['clusterId'] ?? 'unknown') as string
+        switch (notification.eventType) {
+            case 'CREATED':
+                return `Cluster '${name}' created`
+            case 'DELETED':
+                return `Cluster '${name}' deleted`
+            case 'MODIFIED':
+                return `Cluster '${name}' scaled`
+            case 'FAILED':
+                return `Operation on cluster '${name}' failed`
+            default:
+                return `Cluster '${name}': ${notification.eventType}`
+        }
     }
 }
 

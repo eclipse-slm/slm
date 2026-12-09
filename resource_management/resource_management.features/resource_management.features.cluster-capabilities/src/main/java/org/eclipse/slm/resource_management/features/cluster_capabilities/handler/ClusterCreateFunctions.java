@@ -276,7 +276,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         this.notificationMessageSender.sendMessage(new NotificationEventMessage(
                 userUuid,
                 NotificationCategory.RESOURCES, NotificationSubCategory.CLUSTER, NotificationEventType.CREATED,
-                null
+                ClusterNotifications.payload(clusterCapabilityService)
         ));
     }
 
