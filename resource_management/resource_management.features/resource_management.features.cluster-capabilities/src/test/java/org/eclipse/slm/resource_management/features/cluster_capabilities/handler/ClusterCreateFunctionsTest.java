@@ -1,5 +1,10 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.vault.client.exceptions.VaultKvSecretsNotFoundException;
 import org.eclipse.slm.vault.model.kv.KvSecrets;
@@ -105,32 +110,44 @@ class ClusterCreateFunctionsTest {
     }
 
     @Test
-    void createCreatesKeycloakRoleOfTheClusterAndAssignsItToTheCreatingUser() {
+    void createGivesTheOwnerGroupWriteAccessToTheClusterSecretsBeforeSaving() {
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
 
-        verify(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(
-                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
+        var id = service.getServiceId();
+        var acl = fixture.vaultAdminClient.acl();
+        var order = inOrder(acl, fixture.clusterCapabilityServicePersistence, fixture.submitter);
+        order.verify(acl).createOrUpdatePolicy("policy_resource_" + id,
+                "path \"resources/data/" + id + "*\" { capabilities = [\"create\", \"update\", \"read\", \"list\"] }");
+        order.verify(acl).addPolicyToGroup("/owner-group", "policy_resource_" + id);
+        order.verify(fixture.clusterCapabilityServicePersistence).save(service, "/owner-group");
+        order.verify(fixture.submitter).submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any());
+        // no Vault group, group alias or Keycloak role of its own any more
+        verify(acl, never()).createOrUpdateGroup(anyString(), any(), anyList());
+        verify(fixture.vaultAdminClient.auth(), never()).addJwtGroupAlias(anyString(), anyString(), anyString());
     }
 
     @Test
-    void createWithSkipInstallAlsoAssignsTheKeycloakRole() {
-        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
-
-        verify(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(
-                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
-    }
-
-    @Test
-    void createIsRepeatableAndSurvivesAKeycloakFailure() {
-        doThrow(new RuntimeException("keycloak down")).doNothing()
-                .when(fixture.keycloakAdminClient).createRealmRoleAndAssignToUser(anyString(), anyString());
-
+    void createIsRepeatable() {
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
 
-        verify(fixture.keycloakAdminClient, times(2)).createRealmRoleAndAssignToUser(
-                ClusterTestData.USER_UUID, "resource_" + service.getServiceId().toString());
+        verify(fixture.vaultAdminClient.acl(), times(2)).addPolicyToGroup("/owner-group",
+                "policy_resource_" + service.getServiceId());
+    }
+
+    @Test
+    void createForOwnerGroupWithoutVaultGroupFailsBeforeAnythingIsStored() {
+        var acl = fixture.vaultAdminClient.acl();
+        doThrow(new VaultGroupNotFoundException("/owner-group")).when(acl).addPolicyToGroup(anyString(), anyString());
+
+        assertThatThrownBy(() -> functions.create(service, ClusterTestData.jwt(),
+                ClusterTestData.createRequest(capability, false)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+        verify(acl).deletePolicy("policy_resource_" + service.getServiceId());
+        verify(fixture.clusterCapabilityServicePersistence, never()).save(any(), anyString());
+        verifyNoInteractions(fixture.submitter);
     }
 
     @Test
