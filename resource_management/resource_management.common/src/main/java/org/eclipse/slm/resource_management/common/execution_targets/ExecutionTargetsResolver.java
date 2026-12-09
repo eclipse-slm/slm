@@ -30,7 +30,7 @@ import java.util.UUID;
 @Component
 public class ExecutionTargetsResolver {
 
-    /** Capability service secrets engine, see SingleHostCapabilitiesVaultClient.VAULT_SECRETS_ENGINE_NAME. */
+    /** Capability service secrets engine, see DeviceCapabilitiesVaultClient.VAULT_SECRETS_ENGINE_NAME. */
     static final String CAPABILITY_SECRETS_ENGINE = "capabilities";
 
     /** Hard upper bound of {@code targets}; the ansible service enforces its own (lower) limit. */
@@ -73,10 +73,10 @@ public class ExecutionTargetsResolver {
             }
             hosts.addAll(resourceHosts(target.resourceId(), lookups, connectionTypes, true));
         }
-        // Capability secrets are stored per single-host service; they are not resolved for several resources,
+        // Capability secrets are stored per device capability service; they are not resolved for several resources,
         // several service instances or a cluster service.
-        var multiHost = targets.size() > 1 || instances.size() > 1 || instances.stream().anyMatch(ServiceInstance::cluster);
-        var secrets = multiHost ? null : new VaultSecretRefDTO(CAPABILITY_SECRETS_ENGINE, first.serviceId().toString());
+        var cluster = targets.size() > 1 || instances.size() > 1 || instances.stream().anyMatch(ServiceInstance::cluster);
+        var secrets = cluster ? null : new VaultSecretRefDTO(CAPABILITY_SECRETS_ENGINE, first.serviceId().toString());
         return new ExecutionTargetsDTO(first.serviceId(), first.meta(), secrets, withExtraGroups(hosts, targets));
     }
 

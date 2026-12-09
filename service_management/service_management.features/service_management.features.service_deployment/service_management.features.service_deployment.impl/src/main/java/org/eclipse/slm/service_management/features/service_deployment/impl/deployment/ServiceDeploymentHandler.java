@@ -3,7 +3,6 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.depl
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
@@ -50,12 +49,10 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
     private final ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
 
-    private final KeycloakAdminClient keycloakAdminClient;
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
 
     public ServiceDeploymentHandler(ServiceJobRegistry serviceJobRegistry,
-                                    KeycloakAdminClient keycloakAdminClient,
                                     ResourceManagementClientFactory resourceManagementClientFactory,
                                     ServiceOrderJpaRepository serviceOrderJpaRepository,
                                     ServiceInstancePersistence serviceInstancePersistence,
@@ -63,7 +60,6 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                                     MinioClient minioClient) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
         this.minioClient = minioClient;
-        this.keycloakAdminClient = keycloakAdminClient;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
@@ -154,8 +150,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
         var deploymentJobRun = new DeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance, serviceOrder);
-        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction, resourceId,
-                serviceName, vars, secretRefs, secretVars, deploymentJobRun);
+        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                serviceHoster, serviceName, vars, secretRefs, secretVars, deploymentJobRun);
 
         return deploymentJobRun;
     }
@@ -257,7 +253,7 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
     /**
      * Completes the deployment after the final job event of its ansible job (see
      * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}): on
-     * success the Keycloak role and the DB representation of the new service instance are created; any other final
+     * success the DB representation of the new service instance (with the access policy of its owner group) is created; any other final
      * status fails the order. The order is saved in both cases.
      */
     public void onDeploymentJobFinished(DeploymentJobRun jobDetails, AnsibleJobEventMessage event) {
@@ -269,10 +265,6 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
             LOG.info("Service '" + serviceInstance.getId() + "' deployed for user '" + userUuid + "'");
-
-            // Add role for new service instance in Keycloak
-            var serviceKeycloakRoleName = "service_" + serviceInstance.getId();
-            this.keycloakAdminClient.createRealmRoleAndAssignToUser(userUuid, serviceKeycloakRoleName);
 
             this.serviceInstancePersistence.create(serviceInstance, fullPathOwnerGroupId);
 

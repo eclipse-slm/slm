@@ -17,13 +17,19 @@ components:
           format: "uuid"
           type: "string"
         semanticId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         shellId:
           type: "string"
         submodelId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         submodelIdShort:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         timestamp:
           format: "date-time"
           type: "string"
@@ -61,7 +67,9 @@ components:
         skipInstall:
           type: "boolean"
         state:
-          $ref: "#/components/schemas/CapabilityJobState"
+          oneOf:
+          - $ref: "#/components/schemas/CapabilityJobState"
+          - type: "null"
         stateTransitions:
           items:
             $ref: "#/components/schemas/CapabilityJobStateTransition"
@@ -95,7 +103,9 @@ components:
     CapabilityJobStateTransition:
       properties:
         fromState:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         id:
           format: "int64"
           type: "integer"
@@ -103,11 +113,14 @@ components:
           format: "date-time"
           type: "string"
         toState:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
-    DiscoveredResource:
+    DiscoveredResourceDTO:
       properties:
-        connectionParameters:
+        discoveryJobId:
+          format: "uuid"
           type: "string"
         firmwareVersion:
           type: "string"
@@ -123,10 +136,14 @@ components:
           type: "string"
         name:
           type: "string"
+        onboarded:
+          type: "boolean"
         productName:
           type: "string"
         resourceId:
           format: "uuid"
+          type: "string"
+        resultId:
           type: "string"
         serialNumber:
           type: "string"
@@ -135,13 +152,15 @@ components:
       properties:
         discoveryResult:
           items:
-            $ref: "#/components/schemas/DiscoveredResource"
+            $ref: "#/components/schemas/DiscoveredResourceDTO"
           type: "array"
         driverId:
           type: "string"
         finishDate:
           format: "date-time"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         id:
           format: "uuid"
           type: "string"
@@ -186,11 +205,17 @@ components:
     EventNotificationModel:
       properties:
         aasEventNotification:
-          $ref: "#/components/schemas/AasEventNotification"
+          oneOf:
+          - $ref: "#/components/schemas/AasEventNotification"
+          - type: "null"
         capabilityJobEventNotification:
-          $ref: "#/components/schemas/CapabilityJobEventNotification"
+          oneOf:
+          - $ref: "#/components/schemas/CapabilityJobEventNotification"
+          - type: "null"
         discoveryEventNotification:
-          $ref: "#/components/schemas/DiscoveryJobEventNotification"
+          oneOf:
+          - $ref: "#/components/schemas/DiscoveryJobEventNotification"
+          - type: "null"
         eventClass:
           $ref: "#/components/schemas/EVENT_CLASS"
         eventNotification:
@@ -201,12 +226,19 @@ components:
           - $ref: "#/components/schemas/FirmwareUpdateJobEventNotification"
           - $ref: "#/components/schemas/ResourceEventNotification"
           - $ref: "#/components/schemas/ServiceInstanceEventNotification"
+          - type: "null"
         firmwareUpdateJobEventNotification:
-          $ref: "#/components/schemas/FirmwareUpdateJobEventNotification"
+          oneOf:
+          - $ref: "#/components/schemas/FirmwareUpdateJobEventNotification"
+          - type: "null"
         resourceEventNotification:
-          $ref: "#/components/schemas/ResourceEventNotification"
+          oneOf:
+          - $ref: "#/components/schemas/ResourceEventNotification"
+          - type: "null"
         serviceInstanceEventNotification:
-          $ref: "#/components/schemas/ServiceInstanceEventNotification"
+          oneOf:
+          - $ref: "#/components/schemas/ServiceInstanceEventNotification"
+          - type: "null"
       type: "object"
     FirmwareUpdateJobDTO:
       properties:
@@ -264,7 +296,9 @@ components:
     FirmwareUpdateJobStateTransition:
       properties:
         fromState:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         id:
           format: "int64"
           type: "integer"
@@ -272,7 +306,9 @@ components:
           format: "date-time"
           type: "string"
         toState:
-          type: "string"
+          type:
+          - "string"
+          - "null"
       type: "object"
     Notification:
       properties:
@@ -325,7 +361,9 @@ components:
     ResourceDTO:
       properties:
         assetId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         capabilityServiceIds:
           items:
             format: "uuid"
@@ -334,19 +372,29 @@ components:
         clusterMember:
           type: "boolean"
         driverId:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         firmwareVersion:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         hostname:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         id:
           format: "uuid"
           type: "string"
         ip:
-          type: "string"
+          type:
+          - "string"
+          - "null"
         locationId:
           format: "uuid"
-          type: "string"
+          type:
+          - "string"
+          - "null"
         remoteAccessAvailable:
           type: "boolean"
         remoteAccessIds:
@@ -449,7 +497,7 @@ info:
   description: "REST API of Notification Service"
   title: "Notification Service"
   version: "1.5.0-SNAPSHOT"
-openapi: "3.0.1"
+openapi: "3.1.0"
 paths:
   /notification:
     post:

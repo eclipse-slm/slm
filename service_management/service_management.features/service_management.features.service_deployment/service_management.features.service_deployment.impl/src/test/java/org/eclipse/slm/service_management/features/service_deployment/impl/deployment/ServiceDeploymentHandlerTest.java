@@ -7,7 +7,6 @@ import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
@@ -32,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import static org.mockito.ArgumentMatchers.anyList;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -58,7 +59,6 @@ public class ServiceDeploymentHandlerTest {
 
     private AnsibleJobSubmitter ansibleJobSubmitter;
     private ServiceJobRegistry serviceJobRegistry;
-    private KeycloakAdminClient keycloakAdminClient;
     private ServiceOrderJpaRepository serviceOrderJpaRepository;
     private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
@@ -75,7 +75,6 @@ public class ServiceDeploymentHandlerTest {
     public void initEach() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
         serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
-        keycloakAdminClient = mock(KeycloakAdminClient.class);
         minioClient = mock(MinioClient.class);
         serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
         serviceInstancePersistence = mock(ServiceInstancePersistence.class);
@@ -97,7 +96,6 @@ public class ServiceDeploymentHandlerTest {
 
         serviceDeploymentHandler = new ServiceDeploymentHandler(
                 serviceJobRegistry,
-                keycloakAdminClient,
                 resourceManagementClientFactory,
                 serviceOrderJpaRepository,
                 serviceInstancePersistence,
@@ -182,7 +180,6 @@ public class ServiceDeploymentHandlerTest {
         serviceDeploymentHandler.onDeploymentJobFinished(deploymentJobRun,
                 event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceId));
 
-        verify(keycloakAdminClient).createRealmRoleAndAssignToUser(USER_UUID, "service_" + serviceId);
         verify(serviceInstancePersistence).create(
                 deploymentJobRun.getServiceInstance(), "/users/" + USER_UUID);
         verify(serviceInstanceEventMessageSender).sendMessage(deploymentJobRun.getServiceInstance(),
@@ -231,6 +228,45 @@ public class ServiceDeploymentHandlerTest {
     }
 
     @Test
+    public void deployToClusterRunsOnTheMembersWithTheirMemberTypeGroups() throws Exception {
+        var server = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var agent = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        serviceHoster = clusterServiceHoster((DeploymentCapability) serviceHoster.getCapabilityService().getCapability(), capabilityServiceId,
+                Map.of(agent, "k3s_agent", server, "k3s_server"));
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+        when(ansibleJobSubmitter.submitToTargets(anyString(), any(), anyList(), any(), anyMap(), anyMap(), any(), any()))
+                .thenReturn(job(ansibleJobId));
+        var definition = new KubernetesDeploymentDefinition();
+        definition.setManifestFile("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: test\n");
+
+        serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version(definition), order());
+
+        ArgumentCaptor<List<AnsibleJobTargetDTO>> targets = ArgumentCaptor.forClass(List.class);
+        var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
+        verify(ansibleJobSubmitter).submitToTargets(eq(USER_TOKEN), action.capture(), targets.capture(), any(),
+                anyMap(), anyMap(), any(), any());
+        assertThat(targets.getValue()).containsExactly(AnsibleJobTargetDTO.of(server, "k3s_server"),
+                AnsibleJobTargetDTO.of(agent, "k3s_agent"));
+        assertThat(action.getValue().secretRefs()).containsExactly(
+                new NamedSecretRef("kubernetes_cluster", "resources", capabilityServiceId.toString()));
+        verify(ansibleJobSubmitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+    }
+
+    @Test
+    public void deployToClusterWithoutMembersIsRejected() {
+        serviceHoster = clusterServiceHoster((DeploymentCapability) serviceHoster.getCapabilityService().getCapability(), capabilityServiceId,
+                Map.of());
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+        var definition = new KubernetesDeploymentDefinition();
+        definition.setManifestFile("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: test\n");
+
+        assertThatThrownBy(() -> serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version(definition), order()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verifyNoInteractions(ansibleJobSubmitter);
+    }
+
+    @Test
     public void deployCodesysServiceOffering() throws Exception {
         var definition = new CodesysDeploymentDefinition();
         definition.setApplicationPath("/apps/app.project");
@@ -257,7 +293,7 @@ public class ServiceDeploymentHandlerTest {
 
         assertThat(deploymentJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.FAILED);
         verify(serviceOrderJpaRepository).save(deploymentJobRun.getServiceOrder());
-        verifyNoInteractions(keycloakAdminClient, serviceInstancePersistence, serviceInstanceEventMessageSender);
+        verifyNoInteractions(serviceInstancePersistence, serviceInstanceEventMessageSender);
     }
 
     @Test

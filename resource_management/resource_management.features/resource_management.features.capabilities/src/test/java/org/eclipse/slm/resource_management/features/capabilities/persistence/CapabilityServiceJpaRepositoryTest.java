@@ -22,7 +22,7 @@ public class CapabilityServiceJpaRepositoryTest {
     @Autowired
     private CapabilityServiceJpaRepository repository;
 
-    private CapabilityServiceEntity singleHost(UUID id, UUID resourceId, UUID capabilityId) {
+    private CapabilityServiceEntity device(UUID id, UUID resourceId, UUID capabilityId) {
         CapabilityServiceEntity e = new CapabilityServiceEntity();
         e.setId(id);
         e.setResourceId(resourceId);
@@ -31,7 +31,7 @@ public class CapabilityServiceJpaRepositoryTest {
         e.setManaged(true);
         e.setPort(8080);
         e.setCustomMeta(new java.util.HashMap<>(Map.of("k", "v")));
-        e.setServiceClass(CapabilityServiceClass.SINGLE_HOST);
+        e.setServiceClass(CapabilityServiceClass.DEVICE);
         return e;
     }
 
@@ -40,7 +40,7 @@ public class CapabilityServiceJpaRepositoryTest {
         UUID id = UUID.randomUUID();
         UUID resourceId = UUID.randomUUID();
         UUID capabilityId = UUID.randomUUID();
-        repository.save(singleHost(id, resourceId, capabilityId));
+        repository.save(device(id, resourceId, capabilityId));
 
         Optional<CapabilityServiceEntity> loaded = repository.findById(id);
         assertTrue(loaded.isPresent());
@@ -50,15 +50,15 @@ public class CapabilityServiceJpaRepositoryTest {
         assertTrue(loaded.get().getManaged());
         assertEquals(8080, loaded.get().getPort());
         assertEquals("v", loaded.get().getCustomMeta().get("k"));
-        assertEquals(CapabilityServiceClass.SINGLE_HOST, loaded.get().getServiceClass());
+        assertEquals(CapabilityServiceClass.DEVICE, loaded.get().getServiceClass());
     }
 
     @Test
     public void findByResourceIdAndCapabilityId() {
         UUID resourceId = UUID.randomUUID();
         UUID capabilityId = UUID.randomUUID();
-        repository.save(singleHost(UUID.randomUUID(), resourceId, capabilityId));
-        repository.save(singleHost(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+        repository.save(device(UUID.randomUUID(), resourceId, capabilityId));
+        repository.save(device(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
 
         List<CapabilityServiceEntity> byResource = repository.findByResourceId(resourceId);
         Optional<CapabilityServiceEntity> byBoth =
@@ -71,8 +71,8 @@ public class CapabilityServiceJpaRepositoryTest {
 
     @Test
     public void findByServiceClassFiltersDiscriminator() {
-        repository.save(singleHost(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
-        assertEquals(1, repository.findByServiceClass(CapabilityServiceClass.SINGLE_HOST).size());
-        assertEquals(0, repository.findByServiceClass(CapabilityServiceClass.MULTI_HOST).size());
+        repository.save(device(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+        assertEquals(1, repository.findByServiceClass(CapabilityServiceClass.DEVICE).size());
+        assertEquals(0, repository.findByServiceClass(CapabilityServiceClass.CLUSTER).size());
     }
 }

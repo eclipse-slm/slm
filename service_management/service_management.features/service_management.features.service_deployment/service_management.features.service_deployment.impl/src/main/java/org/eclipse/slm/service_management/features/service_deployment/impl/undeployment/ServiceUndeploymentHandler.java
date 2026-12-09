@@ -3,8 +3,8 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.unde
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
@@ -33,20 +33,17 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
     private final ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
 
-    private final KeycloakAdminClient keycloakAdminClient;
 
     private final ServiceOfferingVersionHandler serviceOfferingVersionHandler;
 
     public ServiceUndeploymentHandler(
             ServiceJobRegistry serviceJobRegistry,
-            KeycloakAdminClient keycloakAdminClient,
             ResourceManagementClientFactory resourceManagementClientFactory,
             ServiceOfferingVersionHandler serviceOfferingVersionHandler,
             ServiceInstancePersistence serviceInstancePersistence,
             ServiceInstanceEventMessageSender serviceInstanceEventMessageSender
     ) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
-        this.keycloakAdminClient = keycloakAdminClient;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
@@ -77,14 +74,20 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
         var undeploymentJobRun = new UndeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(), serviceInstance.getResourceId());
-        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
-                serviceInstance.getResourceId(), serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
+        if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService) {
+            // on the members of the cluster, see runAnsibleCapabilityAction(..., ServiceHoster, ...)
+            this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                    serviceHoster, serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
+        } else {
+            this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                    serviceInstance.getResourceId(), serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
+        }
     }
 
     /**
      * Completes the undeployment after the final job event of its ansible job (see
      * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}): on
-     * success the Keycloak role and the DB representation of the service instance are removed; any other final status
+     * success the DB representation of the service instance (and its access policies) is removed; any other final status
      * is only logged.
      */
     public void onUndeploymentJobFinished(UndeploymentJobRun jobDetails, AnsibleJobEventMessage event) {
@@ -92,10 +95,6 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
         var serviceInstanceId = jobDetails.getServiceInstanceId();
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
-            // Remove role for service instance in Keycloak
-            var serviceKeycloakRoleName = "service_" + serviceInstanceId;
-            this.keycloakAdminClient.deleteRealmRole(serviceKeycloakRoleName);
-
             var optionalServiceInstance = this.serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId);
             if (optionalServiceInstance.isPresent()) {
                 var serviceInstance = optionalServiceInstance.get();

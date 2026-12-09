@@ -20,24 +20,24 @@ import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterCreateFunctions;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterDeleteFunctions;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterGetFunctions;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterHandler;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterJobEventHandler;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterJobRegistry;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.handler.ClusterScaleFunctions;
-import org.eclipse.slm.resource_management.features.capabilities.jobs.CapabilityJobEventHandler;
-import org.eclipse.slm.resource_management.features.capabilities.jobs.CapabilityJobExecutorListener;
-import org.eclipse.slm.resource_management.features.capabilities.jobs.CapabilityJobJpaRepository;
-import org.eclipse.slm.resource_management.features.capabilities.jobs.CapabilityJobSchedulingConfig;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterCreateFunctions;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterDeleteFunctions;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterGetFunctions;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterHandler;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterJobEventHandler;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterJobRegistry;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterScaleFunctions;
+import org.eclipse.slm.resource_management.features.device_capabilities.jobs.CapabilityJobEventHandler;
+import org.eclipse.slm.resource_management.features.device_capabilities.jobs.CapabilityJobExecutorListener;
+import org.eclipse.slm.resource_management.features.device_capabilities.jobs.CapabilityJobJpaRepository;
+import org.eclipse.slm.resource_management.features.device_capabilities.jobs.CapabilityJobSchedulingConfig;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.ClusterCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.DeviceCapabilityServicePersistence;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerJpaRepository;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerService;
 import org.eclipse.slm.resource_management.features.profiler.jobs.ProfilerJobEventHandler;
@@ -150,7 +150,7 @@ class AnsibleWiringTest {
     @MockitoBean
     MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
     @MockitoBean
-    MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
+    ClusterCapabilityServicePersistence clusterCapabilityServicePersistence;
     @MockitoBean
     ResourceJpaRepository resourceJpaRepository;
     @MockitoBean
@@ -164,7 +164,7 @@ class AnsibleWiringTest {
     @MockitoBean
     CapabilityJobExecutorListener capabilityJobExecutorListener;
     @MockitoBean
-    SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
+    DeviceCapabilityServicePersistence deviceCapabilityServicePersistence;
     @MockitoBean
     ProfilerJpaRepository profilerJpaRepository;
     @MockitoBean
@@ -240,13 +240,13 @@ class AnsibleWiringTest {
     }
 
     @Test
-    void staleClusterJobCleanupIsScheduled() {
+    void staleClusterOperationsAreFailedOnSchedule() {
         var tasks = context.getBeansOfType(ScheduledTaskHolder.class).values().stream()
                 .flatMap(holder -> holder.getScheduledTasks().stream())
                 .map(Object::toString)
                 .toList();
 
-        assertThat(tasks).anyMatch(task -> task.endsWith("ClusterJobRegistry.removeStaleClusterJobs"));
+        assertThat(tasks).anyMatch(task -> task.endsWith("ClusterJobEventHandler.failStaleOperations"));
     }
 
     @Test
@@ -281,7 +281,7 @@ class AnsibleWiringTest {
                 new JobCorrelation("CLUSTER_DELETE", cluster.getServiceId().toString()), null, null, Map.of())));
 
         assertThat(clusterJobRegistry.find(clusterJob.getKey())).isEmpty();
-        verify(multiHostCapabilityServicePersistence).delete(cluster.getServiceId());
+        verify(clusterCapabilityServicePersistence).delete(cluster.getServiceId());
         verify(notificationMessageSender).sendMessage(any());
     }
 
@@ -297,13 +297,13 @@ class AnsibleWiringTest {
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600)).build());
     }
 
-    private static MultiHostCapabilityService cluster() {
+    private static ClusterCapabilityService cluster() {
         var capability = new DeploymentCapability();
         capability.setName("K3s");
         capability.getActions().put(ActionType.UNINSTALL, new AnsibleAction("https://github.com/eclipse-slm/k3s.git",
                 "main", "uninstall.yml", Set.of(ConnectionType.ssh)));
         var clusterId = UUID.randomUUID();
-        return new MultiHostCapabilityService(clusterId, clusterId, capability, new HashMap<>(),
+        return new ClusterCapabilityService(clusterId, clusterId, capability, new HashMap<>(),
                 CapabilityServiceStatus.READY, false, Map.of());
     }
 

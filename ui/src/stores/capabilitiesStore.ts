@@ -26,11 +26,11 @@ export const useCapabilitiesStore = defineStore('capabilitiesStore', {
         capabilityServices: [],
     }),
     getters: {
-        availableSingleHostCapabilities: (state) => {
-            const singleHostCaps = state.capabilities.filter(cap => {
+        availableDeviceCapabilities: (state) => {
+            const deviceCaps = state.capabilities.filter(cap => {
                 return !cap.type.includes("SCALE")
             })
-            return singleHostCaps
+            return deviceCaps
         },
         availableBaseConfigurationCapabilities: (state) => {
             return state.capabilities.filter(cap => {

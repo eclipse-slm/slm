@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import jakarta.persistence.*
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType
-import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.Action
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType
 import org.hibernate.annotations.JdbcTypeCode

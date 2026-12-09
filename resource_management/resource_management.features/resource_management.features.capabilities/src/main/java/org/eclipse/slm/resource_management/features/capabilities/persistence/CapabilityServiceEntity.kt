@@ -48,7 +48,7 @@ class CapabilityServiceEntity(id: UUID? = null) {
 
     @field:Enumerated(EnumType.STRING)
     @field:Column(name = "service_class")
-    var serviceClass: CapabilityServiceClass = CapabilityServiceClass.SINGLE_HOST
+    var serviceClass: CapabilityServiceClass = CapabilityServiceClass.DEVICE
 
     @field:Column(name = "member_mapping", columnDefinition = "LONGTEXT")
     @field:JdbcTypeCode(SqlTypes.JSON)

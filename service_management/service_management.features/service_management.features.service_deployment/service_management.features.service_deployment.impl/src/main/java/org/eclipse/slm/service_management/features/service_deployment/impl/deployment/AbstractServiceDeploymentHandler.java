@@ -1,6 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
@@ -81,6 +85,39 @@ public class AbstractServiceDeploymentHandler {
         this.serviceJobRegistry.submit(jobRun, userToken, action, resourceId, serviceName, vars, secretRefs, secretVars);
     }
 
+    /**
+     * Runs the action on the service hoster: on its resource for a device, on all members of the cluster (each in the
+     * inventory group of its member type, e.g. {@code k3s_server}, {@code docker_manager}) for a cluster, as the
+     * DEPLOY / UNDEPLOY playbooks of cluster capabilities address the members by these groups.
+     *
+     * @throws ResponseStatusException 409 if the cluster has no members
+     */
+    protected void runAnsibleCapabilityAction(String userToken, AnsibleAction action, ServiceHoster serviceHoster,
+                                              String serviceName, Map<String, Object> vars,
+                                              List<NamedSecretRef> secretRefs, Map<String, String> secretVars,
+                                              ServiceJobRun jobRun) {
+        if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService cluster) {
+            this.serviceJobRegistry.submitToTargets(jobRun, userToken, action, clusterTargets(cluster), serviceName,
+                    vars, secretRefs, secretVars);
+        } else {
+            this.runAnsibleCapabilityAction(userToken, action, getResourceIdOfServiceHoster(serviceHoster),
+                    serviceName, vars, secretRefs, secretVars, jobRun);
+        }
+    }
+
+    /** The members of the cluster in a stable order, each in the inventory group of its member type. */
+    static List<AnsibleJobTargetDTO> clusterTargets(ClusterCapabilityService cluster) {
+        var memberMapping = cluster.getMemberMapping();
+        if (memberMapping == null || memberMapping.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cluster '" + cluster.getServiceId() + "' has no members to run the service on");
+        }
+        return memberMapping.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(member -> AnsibleJobTargetDTO.of(member.getKey(), member.getValue()))
+                .toList();
+    }
+
     protected ServiceHoster getServiceHoster(
             JwtAuthenticationToken jwtAuthenticationToken, UUID deploymentCapabilityServiceId)
             throws CapabilityServiceNotFoundException {
@@ -99,7 +136,7 @@ public class AbstractServiceDeploymentHandler {
         throw new CapabilityServiceNotFoundException(deploymentCapabilityServiceId);
     }
 
-    /** Id of the resource (single host) or cluster (multi host) the capability service of the hoster runs on. */
+    /** Id of the resource (device) or cluster (cluster) the capability service of the hoster runs on. */
     protected static UUID getResourceIdOfServiceHoster(ServiceHoster serviceHoster) {
         return serviceHoster.getCapabilityService().getResourceId();
     }

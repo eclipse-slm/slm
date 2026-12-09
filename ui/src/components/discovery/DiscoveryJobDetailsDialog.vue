@@ -4,6 +4,7 @@ import {useDiscoveryStore} from "@/stores/discoveryStore";
 import {storeToRefs} from "pinia";
 import CustomDialog from "@/components/base/CustomDialog.vue";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
+import type {DiscoveryJobDTO} from "@/api/resource-management/client";
 
 const props = defineProps({
   show: {
@@ -33,7 +34,7 @@ const tableHeaders = [
   { title: 'Firmware version', key: 'firmwareVersion', value: 'firmwareVersion' },
 ];
 
-const discoveryJob = computed<DiscoveryJob | undefined>(() =>
+const discoveryJob = computed<DiscoveryJobDTO | undefined>(() =>
     discoveryJobById.value(props.discoveryJobId)
 );
 
@@ -51,7 +52,7 @@ function closeDialog() {
     @canceled="closeDialog"
   >
     <template #content>
-      <v-container v-if="active">
+      <v-container v-if="active && discoveryJob">
         <RowWithLabel label="Discovered resources" />
         <v-data-table
           :headers="tableHeaders"

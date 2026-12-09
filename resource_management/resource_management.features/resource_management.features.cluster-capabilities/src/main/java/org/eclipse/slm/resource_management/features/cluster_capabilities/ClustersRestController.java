@@ -1,0 +1,198 @@
+package org.eclipse.slm.resource_management.features.cluster_capabilities;
+
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
+
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
+import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
+import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
+import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityMapper;
+import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.model.Cluster;
+import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.model.ClusterCreateRequest;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterHandler;
+import io.swagger.v3.oas.annotations.Operation;
+import org.apache.commons.lang3.NotImplementedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+@RequestMapping("/resources/clusters")
+@Tag(name = "Clusters")
+public class ClustersRestController {
+    private final static Logger LOG = LoggerFactory.getLogger(ClustersRestController.class);
+
+    private final ClusterHandler clusterHandler;
+
+    private final CapabilityJpaRepository capabilityJpaRepository;
+
+    private final AccessControlService accessControlService;
+
+    @Autowired
+    public ClustersRestController(
+            ClusterHandler clusterHandler, CapabilityJpaRepository capabilityJpaRepository,
+            AccessControlService accessControlService
+    ) {
+        this.clusterHandler = clusterHandler;
+        this.capabilityJpaRepository = capabilityJpaRepository;
+        this.accessControlService = accessControlService;
+    }
+
+    private static JwtAuthenticationToken currentJwt() {
+        return (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+    }
+
+    /** Inaccessible clusters are reported like missing ones, so their ids are not confirmed. */
+    private void checkClusterAccess(UUID clusterServiceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        if (!this.accessControlService.hasAccess(AccessControlObjectType.CAPABILITY_SERVICE, clusterServiceId,
+                UserContext.fromJwt(jwtAuthenticationToken))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cluster '" + clusterServiceId + "' not found");
+        }
+    }
+
+    /** Only resources the caller has access to may become members of a cluster. */
+    private void checkResourceAccess(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken)
+            throws ResourceNotFoundException {
+        if (!this.accessControlService.hasAccess(AccessControlObjectType.RESOURCE, resourceId,
+                UserContext.fromJwt(jwtAuthenticationToken))) {
+            throw new ResourceNotFoundException(resourceId);
+        }
+    }
+
+    @RequestMapping(value = "/types", method = RequestMethod.GET)
+    @Operation(summary = "Get all available cluster types")
+    public ResponseEntity<List<CapabilityDTOApi>> getClusterTypes() {
+        List<Capability> capabilityList = capabilityJpaRepository.findAll();
+
+        capabilityList = capabilityList
+                .stream()
+                .filter(c -> !c.getClusterMemberTypes().isEmpty())
+                .toList();
+
+        List<CapabilityDTOApi> capabilityDTOApiList = capabilityList
+                .stream()
+                .map(CapabilityMapper.INSTANCE::toDto)
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(capabilityDTOApiList);
+    }
+
+    @RequestMapping(value = "", method = RequestMethod.GET)
+    @Operation(summary = "Get all cluster resources of user")
+    public @ResponseBody
+    List<Cluster> getClusterResources() throws NotImplementedException {
+        return clusterHandler.getClusters(UserContext.fromJwt(currentJwt()));
+    }
+
+    @RequestMapping(value = "", method = RequestMethod.POST)
+    @Operation(summary = "Create a cluster")
+    public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest)
+            throws ResourceNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        // The UI sends no owner group for clusters: without this default the cluster's policy got an empty subject
+        if (clusterCreateRequest.getFullPathOwnerGroupId() == null || clusterCreateRequest.getFullPathOwnerGroupId().isBlank()) {
+            clusterCreateRequest.setFullPathOwnerGroupId("/users/" + KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+        }
+        OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, clusterCreateRequest.getFullPathOwnerGroupId());
+        if (clusterCreateRequest.getClusterMembers() != null) {
+            for (var memberResourceId : clusterCreateRequest.getClusterMembers().keySet()) {
+                this.checkResourceAccess(memberResourceId, jwtAuthenticationToken);
+            }
+        }
+
+        Optional<Capability> clusterCapability = capabilityJpaRepository.findById(clusterCreateRequest.getClusterTypeId());
+
+        if(clusterCapability.isPresent()) {
+            // A cluster runs on no single resource: its resourceId is its own id, so service instances on the cluster
+            // and the deployment variable TARGET_RESOURCE_ID refer to the cluster
+            var clusterId = UUID.randomUUID();
+            ClusterCapabilityService clusterCapabilityService = new ClusterCapabilityService(
+                    clusterId,
+                    clusterId,
+                    clusterCapability.get(),
+                    clusterCreateRequest.getClusterMembers(),
+                    CapabilityServiceStatus.INSTALL,
+                    clusterCreateRequest.getSkipInstall(),
+                    new HashMap<>()
+            );
+
+            clusterHandler.create(
+                    clusterCapabilityService,
+                    jwtAuthenticationToken,
+                    clusterCreateRequest
+            );
+        }
+    }
+
+    @RequestMapping(value = "/{clusterUuid}", method = RequestMethod.DELETE)
+    @Operation(summary = "Delete cluster resource")
+    public void deleteClusterResource(
+            @PathVariable(name = "clusterUuid") UUID clusterServiceId
+    ) {
+        var jwtAuthenticationToken = currentJwt();
+        this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
+        clusterHandler.delete(
+                jwtAuthenticationToken,
+                clusterServiceId
+        );
+    }
+
+    @RequestMapping(value = "/{clusterServiceId}/members", method = RequestMethod.GET)
+    @Operation(summary = "Get members of cluster")
+    public List<UUID> getClusterMembers(
+            @PathVariable(name = "clusterServiceId") UUID clusterServiceId
+    ) {
+        this.checkClusterAccess(clusterServiceId, currentJwt());
+
+        return this.clusterHandler.getClusterMembers(clusterServiceId);
+    }
+
+    @RequestMapping(value = "/{clusterUuid}/members", method = RequestMethod.POST)
+    @Operation(summary = "Add new Member to cluster")
+    public void addClusterMember(
+            @PathVariable(name = "clusterUuid") UUID clusterServiceId,
+            @RequestParam(name = "resourceId") UUID resourceId
+    ) throws ResourceNotFoundException {
+        var jwtAuthenticationToken = currentJwt();
+        this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
+        this.checkResourceAccess(resourceId, jwtAuthenticationToken);
+        clusterHandler.scaleUp(
+                jwtAuthenticationToken,
+                clusterServiceId,
+                resourceId
+        );
+    }
+
+
+    @RequestMapping(value = "/{clusterUuid}/members", method = RequestMethod.DELETE)
+    @Operation(summary = "Remove member of cluster")
+    public void removeClusterMember(
+            @PathVariable(name = "clusterUuid") UUID clusterServiceId,
+            @RequestParam(name = "resourceId") UUID resourceId
+    ) throws ResourceNotFoundException {
+        var jwtAuthenticationToken = currentJwt();
+        this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
+        clusterHandler.scaleDown(
+                jwtAuthenticationToken,
+                clusterServiceId,
+                resourceId
+        );
+    }
+}

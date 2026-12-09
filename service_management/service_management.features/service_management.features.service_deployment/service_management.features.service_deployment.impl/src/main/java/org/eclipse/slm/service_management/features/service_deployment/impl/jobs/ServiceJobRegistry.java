@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.jobs
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
@@ -96,6 +97,22 @@ public class ServiceJobRegistry {
     public void submit(ServiceJobRun jobRun, String userToken, AnsibleAction action, UUID resourceId,
                        String serviceName, Map<String, Object> vars, List<NamedSecretRef> extraSecretRefs,
                        Map<String, String> secretVars) {
+        this.submit(jobRun, userToken, action, resourceId, null, serviceName, vars, extraSecretRefs, secretVars);
+    }
+
+    /**
+     * Like {@link #submit(ServiceJobRun, String, AnsibleAction, UUID, String, Map, List, Map)}, but the job runs on
+     * several resources, each with extra inventory groups (e.g. the members of a cluster with their member types).
+     */
+    public void submitToTargets(ServiceJobRun jobRun, String userToken, AnsibleAction action,
+                                List<AnsibleJobTargetDTO> targets, String serviceName, Map<String, Object> vars,
+                                List<NamedSecretRef> extraSecretRefs, Map<String, String> secretVars) {
+        this.submit(jobRun, userToken, action, null, targets, serviceName, vars, extraSecretRefs, secretVars);
+    }
+
+    private void submit(ServiceJobRun jobRun, String userToken, AnsibleAction action, UUID resourceId,
+                        List<AnsibleJobTargetDTO> targets, String serviceName, Map<String, Object> vars,
+                        List<NamedSecretRef> extraSecretRefs, Map<String, String> secretVars) {
         var key = jobRun.getKey();
         var actionDto = withExtraSecretRefs(action.toDto(this.jobTimeoutInMinutes), extraSecretRefs);
         jobRun.setSubmittedAt(this.clock.instant());
@@ -110,8 +127,12 @@ public class ServiceJobRegistry {
         jobVars.put("supported_connection_types", actionDto.connectionTypes().stream().sorted().toList());
         var correlation = new JobCorrelation(jobRun.getCorrelationType(), jobRun.getServiceInstanceId().toString());
         try {
-            var ansibleJob = this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, serviceName, jobVars,
-                    secretVars == null ? Map.of() : secretVars, correlation);
+            var jobSecretVars = secretVars == null ? Map.<String, String>of() : secretVars;
+            var ansibleJob = targets != null
+                    ? this.ansibleJobSubmitter.submitToTargets(userToken, actionDto, targets, serviceName, jobVars,
+                            jobSecretVars, correlation, null)
+                    : this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, serviceName, jobVars,
+                            jobSecretVars, correlation);
             jobRun.setAnsibleJobId(ansibleJob.id());
             LOG.info("Started ansible job [id='{}'] for {} of service instance [id='{}']", ansibleJob.id(),
                     jobRun.getCorrelationType(), jobRun.getServiceInstanceId());

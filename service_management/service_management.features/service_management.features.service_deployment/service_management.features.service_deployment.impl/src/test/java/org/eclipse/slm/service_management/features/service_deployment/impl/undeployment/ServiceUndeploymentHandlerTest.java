@@ -5,7 +5,6 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
 import org.eclipse.slm.resource_management.service.client.ProvidersApiClient;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClient;
@@ -25,6 +24,8 @@ import org.eclipse.slm.service_management.features.service_offerings.impl.servic
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import static org.mockito.ArgumentMatchers.anyList;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,7 +50,6 @@ class ServiceUndeploymentHandlerTest {
 
     private AnsibleJobSubmitter ansibleJobSubmitter;
     private ServiceJobRegistry serviceJobRegistry;
-    private KeycloakAdminClient keycloakAdminClient;
     private ServiceOfferingVersionHandler serviceOfferingVersionHandler;
     private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
@@ -60,18 +60,19 @@ class ServiceUndeploymentHandlerTest {
     private ServiceInstance serviceInstance;
     private ServiceOffering serviceOffering;
 
+    private ProvidersApiClient providersApiClient;
+
     @BeforeEach
     void setUp() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
         serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
-        keycloakAdminClient = mock(KeycloakAdminClient.class);
         serviceOfferingVersionHandler = mock(ServiceOfferingVersionHandler.class);
         serviceInstancePersistence = mock(ServiceInstancePersistence.class);
         serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
 
         var resourceManagementClientFactory = mock(ResourceManagementClientFactory.class);
         var resourceManagementClient = mock(ResourceManagementClient.class);
-        var providersApiClient = mock(ProvidersApiClient.class);
+        providersApiClient = mock(ProvidersApiClient.class);
         when(resourceManagementClientFactory.createWithBearerTokenAuth(USER_TOKEN)).thenReturn(resourceManagementClient);
         when(resourceManagementClient.providers()).thenReturn(providersApiClient);
         var capabilityServiceId = UUID.randomUUID();
@@ -86,7 +87,7 @@ class ServiceUndeploymentHandlerTest {
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
                 .thenReturn(job(ansibleJobId));
 
-        serviceUndeploymentHandler = new ServiceUndeploymentHandler(serviceJobRegistry, keycloakAdminClient,
+        serviceUndeploymentHandler = new ServiceUndeploymentHandler(serviceJobRegistry,
                 resourceManagementClientFactory, serviceOfferingVersionHandler, serviceInstancePersistence,
                 serviceInstanceEventMessageSender);
     }
@@ -155,7 +156,27 @@ class ServiceUndeploymentHandlerTest {
     }
 
     @Test
-    void successfulJobRemovesRoleAndDbRepresentation() throws Exception {
+    void undeployFromClusterRunsOnTheMembersWithTheirMemberTypeGroups() throws Exception {
+        var manager = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var worker = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        serviceHoster = clusterServiceHoster(capability("Docker Swarm"), serviceInstance.getCapabilityServiceId(),
+                Map.of(worker, "docker_worker", manager, "docker_manager"));
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+        when(ansibleJobSubmitter.submitToTargets(anyString(), any(), anyList(), any(), anyMap(), anyMap(), any(), any()))
+                .thenReturn(job(ansibleJobId));
+        offeringVersion(new KubernetesDeploymentDefinition());
+
+        serviceUndeploymentHandler.deleteService(jwt(), serviceInstance);
+
+        ArgumentCaptor<List<AnsibleJobTargetDTO>> targets = ArgumentCaptor.forClass(List.class);
+        verify(ansibleJobSubmitter).submitToTargets(eq(USER_TOKEN), any(), targets.capture(), any(), anyMap(),
+                anyMap(), any(), any());
+        assertThat(targets.getValue()).containsExactly(AnsibleJobTargetDTO.of(manager, "docker_manager"),
+                AnsibleJobTargetDTO.of(worker, "docker_worker"));
+    }
+
+    @Test
+    void successfulJobRemovesDbRepresentation() throws Exception {
         var ownerGroups = Set.of("/owner-group");
         when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
         when(serviceInstancePersistence.getOwnerGroups(serviceInstance.getId())).thenReturn(ownerGroups);
@@ -164,7 +185,6 @@ class ServiceUndeploymentHandlerTest {
         serviceUndeploymentHandler.onUndeploymentJobFinished(run, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
                 ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, serviceInstance.getId()));
 
-        verify(keycloakAdminClient).deleteRealmRole("service_" + serviceInstance.getId());
         verify(serviceInstancePersistence).delete(serviceInstance.getId());
         verify(serviceInstanceEventMessageSender).sendMessage(serviceInstance, ServiceInstanceEventType.DELETED, ownerGroups);
     }
@@ -176,6 +196,6 @@ class ServiceUndeploymentHandlerTest {
         serviceUndeploymentHandler.onUndeploymentJobFinished(run, event(ansibleJobId, AnsibleJobStatus.FAILED,
                 ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, serviceInstance.getId()));
 
-        verifyNoInteractions(keycloakAdminClient, serviceInstancePersistence, serviceInstanceEventMessageSender);
+        verifyNoInteractions(serviceInstancePersistence, serviceInstanceEventMessageSender);
     }
 }

@@ -7,7 +7,7 @@ import org.eclipse.slm.resource_management.common.execution_targets.ServiceInsta
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessDTOReadMinimal;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityServiceQueryService;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
@@ -53,14 +53,14 @@ class ResourceManagementExecutionTargetsLookups implements ExecutionTargetsResol
         return this.capabilityServiceQueryService.getCapabilityServices().stream()
                 .filter(service -> serviceName.equals(service.getServiceName()))
                 // Only capability services on a resource the caller can access are returned.
-                .filter(service -> service instanceof MultiHostCapabilityService
+                .filter(service -> service instanceof ClusterCapabilityService
                         || this.resourcesManager.getResourceById(service.getResourceId(), this.userContext).isPresent())
                 .map(this::toInstance)
                 .toList();
     }
 
     private ServiceInstance toInstance(org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService service) {
-        if (service instanceof MultiHostCapabilityService) {
+        if (service instanceof ClusterCapabilityService) {
             // Dummy cluster instance, no real host: never dereferenced by the selector once cluster=true is seen.
             return new ServiceInstance(service.getServiceId(), null, null, service.getPort(),
                     service.getTags(), service.getMeta(), true);

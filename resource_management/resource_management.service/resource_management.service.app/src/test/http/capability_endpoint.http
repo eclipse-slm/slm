@@ -647,8 +647,8 @@ Authorization: Bearer {{auth_token}}
     });
  %}
 
-### Get all Single Host Capabilities
-GET http://{{host}}:9010/resources/capabilities?filter=singleHost
+### Get all Device Capabilities
+GET http://{{host}}:9010/resources/capabilities?filter=device
 Content-Type: application/json
 Authorization: Bearer {{auth_token}}
 
@@ -658,8 +658,8 @@ Authorization: Bearer {{auth_token}}
     });
  %}
 
-### Get all Multi Host Capabilities
-GET http://{{host}}:9010/resources/capabilities?filter=multiHost
+### Get all Cluster Capabilities
+GET http://{{host}}:9010/resources/capabilities?filter=cluster
 Content-Type: application/json
 Authorization: Bearer {{auth_token}}
 
@@ -669,10 +669,10 @@ Authorization: Bearer {{auth_token}}
     });
  %}
 
-### Install Single Host Capability on Resource
+### Install Device Capability on Resource
 PUT http://{{host}}:9010/resources/7a9878e1-f6b7-480d-bd2e-dff4a0aef8e9/capabilities?capabilityId=eaa89339-b858-4e64-a900-6eff95311cb1
 Authorization: Bearer {{auth_token}}
 
-### Install Single Host Capability on Resource
+### Install Device Capability on Resource
 GET http://{{host}}:9010/resources/02985c4a-b170-4a7f-a62a-9e2bcfae18f3/capability-services
 Authorization: Bearer {{auth_token}}

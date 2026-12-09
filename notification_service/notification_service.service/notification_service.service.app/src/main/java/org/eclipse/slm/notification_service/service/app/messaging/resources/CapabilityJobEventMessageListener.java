@@ -5,7 +5,7 @@ import org.eclipse.slm.common.messaging.GenericMessageListener;
 import org.eclipse.slm.notification_service.communication.websocket.NotificationWsService;
 import org.eclipse.slm.notification_service.persistence.api.NotificationRepository;
 import org.eclipse.slm.notification_service.service.app.messaging.UserUtils;
-import org.eclipse.slm.resource_management.features.capabilities.jobs.messaging.CapabilityJobEventMessage;
+import org.eclipse.slm.resource_management.features.device_capabilities.jobs.messaging.CapabilityJobEventMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;

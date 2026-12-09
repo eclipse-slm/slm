@@ -65,12 +65,12 @@ deployment capabilities are available in the UI. Check the log of the container
 
 <figure>
     <img src='/img/figures/installation/known-issues-missing-dcs-dc-button-disabled.png' alt="Deployment capability button disabled">
-    <figcaption>Deployment Capability button disabled because of missing single host deployment capabilities</figcaption>
+    <figcaption>Deployment Capability button disabled because of missing device deployment capabilities</figcaption>
 </figure>
 
 <figure>
     <img src='/img/figures/installation/known-issues-missing-dcs-cluster-button-disabled.png' alt="Cluster button disabled">
-    <figcaption>Cluster button disabled because of missing multi host deployment capabilities</figcaption>
+    <figcaption>Cluster button disabled because of missing cluster deployment capabilities</figcaption>
 </figure>
 
 To retry immediately, start the init container again:

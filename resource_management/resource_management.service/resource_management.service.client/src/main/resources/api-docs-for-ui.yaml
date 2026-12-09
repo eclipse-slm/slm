@@ -373,6 +373,10 @@ components:
           type: "object"
         capabilityClass:
           type: "string"
+        clusterMemberTypes:
+          items:
+            $ref: "#/components/schemas/ClusterMemberType"
+          type: "array"
         connection:
           oneOf:
           - $ref: "#/components/schemas/ConnectionType"
@@ -416,8 +420,8 @@ components:
       type: "object"
     CapabilityHostType:
       enum:
-      - "SINGLE_HOST"
-      - "MULTI_HOST"
+      - "DEVICE"
+      - "CLUSTER"
       type: "string"
     CapabilityJobDTO:
       properties:
@@ -554,7 +558,7 @@ components:
       properties:
         capabilityService:
           oneOf:
-          - $ref: "#/components/schemas/MultiHostCapabilityService"
+          - $ref: "#/components/schemas/ClusterCapabilityService"
           - type: "null"
         clusterMemberTypes:
           items:
@@ -587,6 +591,22 @@ components:
           - "string"
           - "null"
       type: "object"
+    ClusterCapabilityService:
+      allOf:
+      - $ref: "#/components/schemas/CapabilityService"
+      - properties:
+          memberMapping:
+            additionalProperties:
+              type: "string"
+            type:
+            - "object"
+            - "null"
+          port:
+            format: "int32"
+            type:
+            - "integer"
+            - "null"
+        type: "object"
     ClusterCreateRequest:
       properties:
         clusterMembers:
@@ -750,6 +770,15 @@ components:
       - "UNSIGNED_LONG"
       - "UNSIGNED_SHORT"
       type: "string"
+    DeleteDiscoveredResourcesRequest:
+      properties:
+        allOccurrences:
+          type: "boolean"
+        resultIds:
+          items:
+            type: "string"
+          type: "array"
+      type: "object"
     DeploymentCapability:
       allOf:
       - $ref: "#/components/schemas/Capability"
@@ -791,6 +820,16 @@ components:
       - "KUBERNETES"
       - "CODESYS"
       type: "string"
+    DeviceCapabilityService:
+      allOf:
+      - $ref: "#/components/schemas/CapabilityService"
+      - properties:
+          port:
+            format: "int32"
+            type:
+            - "integer"
+            - "null"
+        type: "object"
     DigitalNameplateV3:
       properties:
         addressInformation:
@@ -855,32 +894,6 @@ components:
           - "string"
           - "null"
       type: "object"
-    DiscoveredResource:
-      properties:
-        connectionParameters:
-          type: "string"
-        firmwareVersion:
-          type: "string"
-        id:
-          type: "string"
-        ignored:
-          type: "boolean"
-        ipAddress:
-          type: "string"
-        macAddress:
-          type: "string"
-        manufacturerName:
-          type: "string"
-        name:
-          type: "string"
-        productName:
-          type: "string"
-        resourceId:
-          format: "uuid"
-          type: "string"
-        serialNumber:
-          type: "string"
-      type: "object"
     DiscoveredResourceDTO:
       properties:
         discoveryJobId:
@@ -912,18 +925,14 @@ components:
         serialNumber:
           type: "string"
       type: "object"
-    DiscoveryJob:
+    DiscoveryJobDTO:
       properties:
         discoveryResult:
           items:
-            $ref: "#/components/schemas/DiscoveredResource"
-          type:
-          - "array"
-          - "null"
+            $ref: "#/components/schemas/DiscoveredResourceDTO"
+          type: "array"
         driverId:
-          type:
-          - "string"
-          - "null"
+          type: "string"
         finishDate:
           format: "date-time"
           type:
@@ -931,18 +940,12 @@ components:
           - "null"
         id:
           format: "uuid"
-          type:
-          - "string"
-          - "null"
+          type: "string"
         startDate:
           format: "date-time"
-          type:
-          - "string"
-          - "null"
+          type: "string"
         state:
-          oneOf:
-          - $ref: "#/components/schemas/DiscoveryJobState"
-          - type: "null"
+          $ref: "#/components/schemas/DiscoveryJobState"
       type: "object"
     DiscoveryJobStartedResponse:
       properties:
@@ -1245,6 +1248,15 @@ components:
         version:
           type: "string"
       type: "object"
+    IgnoreDiscoveredResourcesRequest:
+      properties:
+        ignored:
+          type: "boolean"
+        resultIds:
+          items:
+            type: "string"
+          type: "array"
+      type: "object"
     Key:
       properties:
         type:
@@ -1301,22 +1313,6 @@ components:
         name:
           type: "string"
       type: "object"
-    MultiHostCapabilityService:
-      allOf:
-      - $ref: "#/components/schemas/CapabilityService"
-      - properties:
-          memberMapping:
-            additionalProperties:
-              type: "string"
-            type:
-            - "object"
-            - "null"
-          port:
-            format: "int32"
-            type:
-            - "integer"
-            - "null"
-        type: "object"
     NamedSecretRef:
       properties:
         engine:
@@ -1590,8 +1586,8 @@ components:
         capabilityService:
           oneOf:
           - $ref: "#/components/schemas/CapabilityService"
-          - $ref: "#/components/schemas/MultiHostCapabilityService"
-          - $ref: "#/components/schemas/SingleHostCapabilityService"
+          - $ref: "#/components/schemas/ClusterCapabilityService"
+          - $ref: "#/components/schemas/DeviceCapabilityService"
           - type: "null"
       type: "object"
     ServiceHosterFilter:
@@ -1610,16 +1606,6 @@ components:
           - $ref: "#/components/schemas/DeploymentType"
           - type: "null"
       type: "object"
-    SingleHostCapabilityService:
-      allOf:
-      - $ref: "#/components/schemas/CapabilityService"
-      - properties:
-          port:
-            format: "int32"
-            type:
-            - "integer"
-            - "null"
-        type: "object"
     SpecificAssetId:
       properties:
         externalSubjectId:
@@ -2204,13 +2190,15 @@ paths:
     get:
       operationId: "getDiscoveredResources"
       parameters:
-      - in: "query"
+      - description: "One entry per device, the result of the most recent job"
+        in: "query"
         name: "removeDuplicate"
         required: false
         schema:
           default: false
           type: "boolean"
-      - in: "query"
+      - description: "Only the results of the latest completed job of each driver"
+        in: "query"
         name: "onlyLatestJobs"
         required: false
         schema:
@@ -2239,24 +2227,39 @@ paths:
           description: "OK"
       tags:
       - "Discovery"
-  /resources/discovery/inbox/ignore:
+  /resources/discovery/inbox/delete:
     post:
-      operationId: "ignoreDiscoveredResource"
-      parameters:
-      - in: "query"
-        name: "resultId"
+      description: "Deletes results from the inbox without deleting their discovery\
+        \ jobs. With allOccurrences (default) the devices are removed from the results\
+        \ of all jobs."
+      operationId: "deleteDiscoveredResources"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteDiscoveredResourcesRequest"
         required: true
-        schema:
-          type: "string"
-      - in: "query"
-        name: "ignored"
-        required: false
-        schema:
-          default: true
-          type: "boolean"
       responses:
         "200":
           description: "OK"
+      summary: "Delete discovery results"
+      tags:
+      - "Discovery"
+  /resources/discovery/inbox/ignore:
+    post:
+      description: "Hides the devices in the results of all discovery jobs, including\
+        \ jobs that run later. Unknown result ids are skipped."
+      operationId: "ignoreDiscoveredResources"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IgnoreDiscoveredResourcesRequest"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+      summary: "Ignore the devices of discovery results, or show them again"
       tags:
       - "Discovery"
   /resources/discovery/inbox/onboard:
@@ -2282,7 +2285,7 @@ paths:
             '*/*':
               schema:
                 items:
-                  $ref: "#/components/schemas/DiscoveryJob"
+                  $ref: "#/components/schemas/DiscoveryJobDTO"
                 type: "array"
           description: "OK"
       tags:
@@ -2316,7 +2319,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/DiscoveryJob"
+                $ref: "#/components/schemas/DiscoveryJobDTO"
           description: "OK"
       tags:
       - "Discovery"
@@ -2793,7 +2796,7 @@ paths:
       - "Resources AAS"
   /resources/{resourceId}/capabilities:
     delete:
-      operationId: "removeCapabilityFromSingleHost"
+      operationId: "removeCapabilityFromDevice"
       parameters:
       - in: "path"
         name: "resourceId"
@@ -2818,7 +2821,7 @@ paths:
       tags:
       - "Capabilities"
     put:
-      operationId: "installCapabilityOnSingleHost"
+      operationId: "installCapabilityOnDevice"
       parameters:
       - in: "path"
         name: "resourceId"
