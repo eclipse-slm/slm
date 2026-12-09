@@ -407,7 +407,9 @@
         <repository>
             <id>central-snapshots</id>
             <url>https://central.sonatype.com/repository/maven-snapshots/</url>
-            <snapshots><enabled>true</enabled></snapshots>
+            <!-- always: SNAPSHOTs of the other repositories (slm-common, ansible-service, ...) change several times a
+                 day; with the default (daily) a cached older SNAPSHOT is used, e.g. from the CI's Maven cache -->
+            <snapshots><enabled>true</enabled><updatePolicy>always</updatePolicy></snapshots>
         </repository>
     </repositories>
 
