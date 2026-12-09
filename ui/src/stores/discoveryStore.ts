@@ -77,9 +77,10 @@ export const useDiscoveryStore = defineStore('discoveryStore', {
             return this.getDiscoveredResources();
         },
 
-        /** Ignoring applies to the device, i.e. to its results in all jobs, also in jobs that run later */
-        async ignoreDiscoveredResource (resultId: string, ignored: boolean) {
-            await ResourceManagementClient.discoveryApi.ignoreDiscoveredResource(resultId, ignored).catch(logRequestError);
+        /** Ignoring applies to the devices, i.e. to their results in all jobs, also in jobs that run later */
+        async ignoreDiscoveredResources (resultIds: string[], ignored: boolean) {
+            await ResourceManagementClient.discoveryApi.ignoreDiscoveredResources({ resultIds, ignored })
+                .catch(logRequestError);
             return this.getDiscoveredResources();
         },
 

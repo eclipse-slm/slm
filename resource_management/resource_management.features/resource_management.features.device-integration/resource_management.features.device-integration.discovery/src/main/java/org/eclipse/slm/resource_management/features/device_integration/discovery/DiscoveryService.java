@@ -223,20 +223,27 @@ public class DiscoveryService implements DiscoveryJobListener {
     }
 
     /**
-     * Hides (or shows again) the device of the result. Applies to the device, i.e. to its results in all jobs,
-     * including jobs that run later.
+     * Hides (or shows again) the devices of the results. Applies to the devices, i.e. to their results in all jobs,
+     * including jobs that run later. Unknown result ids are skipped.
+     *
+     * @return the number of devices whose state was set
      */
     @Transactional
-    public void ignore(String resultId, boolean ignored) throws DiscoveredResourceNotFoundException {
-        var resourceId = this.getResult(resultId).getResourceId();
+    public int ignore(Collection<String> resultIds, boolean ignored) {
+        var resourceIds = this.resourceIdsOfResults(resultIds);
 
         if (ignored) {
-            if (!this.ignoredDiscoveredResourceRepository.existsById(resourceId)) {
-                this.ignoredDiscoveredResourceRepository.save(new IgnoredDiscoveredResource(resourceId));
-            }
+            var alreadyIgnored = this.ignoredDiscoveredResourceRepository.findAllById(resourceIds).stream()
+                    .map(IgnoredDiscoveredResource::getResourceId)
+                    .collect(Collectors.toSet());
+            this.ignoredDiscoveredResourceRepository.saveAll(resourceIds.stream()
+                    .filter(resourceId -> !alreadyIgnored.contains(resourceId))
+                    .map(IgnoredDiscoveredResource::new)
+                    .toList());
         } else {
-            this.ignoredDiscoveredResourceRepository.deleteById(resourceId);
+            this.ignoredDiscoveredResourceRepository.deleteAllById(resourceIds);
         }
+        return resourceIds.size();
     }
 
     /**
@@ -257,16 +264,24 @@ public class DiscoveryService implements DiscoveryJobListener {
         }
 
         if (allOccurrences) {
-            var resourceIds = this.discoveredResourceRepository.findAllById(parsedResultIds).stream()
-                    .map(DiscoveredResource::getResourceId)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
+            var resourceIds = this.resourceIdsOfResults(resultIds);
             var deleted = resourceIds.isEmpty() ? 0 : this.discoveredResourceRepository.deleteByResourceIdIn(resourceIds);
             // Results without resource id can only be deleted by their own id
             return deleted + this.discoveredResourceRepository.deleteByResultIdIn(parsedResultIds);
         } else {
             return this.discoveredResourceRepository.deleteByResultIdIn(parsedResultIds);
         }
+    }
+
+    private Set<UUID> resourceIdsOfResults(Collection<String> resultIds) {
+        var parsedResultIds = resultIds.stream()
+                .map(DiscoveryService::parseResultId)
+                .flatMap(Optional::stream)
+                .collect(Collectors.toSet());
+        return this.discoveredResourceRepository.findAllById(parsedResultIds).stream()
+                .map(DiscoveredResource::getResourceId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     private DiscoveredResource getResult(String resultId) throws DiscoveredResourceNotFoundException {

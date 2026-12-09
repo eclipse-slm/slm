@@ -3,7 +3,7 @@
     class="ma-1"
     size="small"
     :color="colorRef"
-    @click="event => $emit('click', event)"
+    @click="$emit('click')"
   >
     <v-icon>
       {{ iconRef }}
@@ -14,7 +14,7 @@
 <script setup>
 
 import {ActionButtonType} from "@/components/base/ActionButtonType";
-import {computed} from "vue";
+import {ref} from "vue";
 
 defineEmits(['click'])
 
@@ -38,31 +38,26 @@ const props = defineProps({
   }
 })
 
-// Computed, so that a button reused for another state (e.g. a table row after a reload) shows the current icon
-const iconRef = computed(() => {
-  switch (props.type) {
-    case ActionButtonType.DELETE:
-      return "mdi-delete";
-    case ActionButtonType.EDIT:
-      return "mdi-pencil";
-    case ActionButtonType.CUSTOM:
-      return props.icon;
-    default:
-      console.log("Unknown action button type: " + props.type);
-      return undefined;
-  }
-});
+const iconRef = ref(undefined);
+const colorRef = ref(undefined);
 
-const colorRef = computed(() => {
-  switch (props.type) {
-    case ActionButtonType.DELETE:
-      return "error";
-    case ActionButtonType.EDIT:
-      return "info";
-    case ActionButtonType.CUSTOM:
-      return props.color;
-    default:
-      return undefined;
-  }
-});
+switch(props.type) {
+  case ActionButtonType.DELETE:
+    iconRef.value = "mdi-delete";
+    colorRef.value = "error"
+    break;
+  case ActionButtonType.EDIT:
+    iconRef.value = "mdi-pencil";
+    colorRef.value = "info"
+    break;
+  case ActionButtonType.CUSTOM:
+    iconRef.value = props.icon
+    colorRef.value = props.color
+    break;
+  default:
+    console.log("Unknown action button type: " + props.type);
+    break;
+}
+
+
 </script>

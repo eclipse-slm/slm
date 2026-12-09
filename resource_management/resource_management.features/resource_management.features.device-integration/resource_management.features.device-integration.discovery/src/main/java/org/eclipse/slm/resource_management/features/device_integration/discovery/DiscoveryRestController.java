@@ -5,10 +5,10 @@ import org.eclipse.slm.resource_management.features.device_integration.common.di
 import org.eclipse.slm.resource_management.features.device_integration.common.discovery.exceptions.DriverNotFoundException;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.api.DeleteDiscoveredResourcesRequest;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.api.DiscoveryJobStartedResponse;
+import org.eclipse.slm.resource_management.features.device_integration.discovery.api.IgnoreDiscoveredResourcesRequest;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.api.OnboardingRequest;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.dto.DiscoveredResourceDTO;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.dto.DiscoveryJobDTO;
-import org.eclipse.slm.resource_management.features.device_integration.discovery.exceptions.DiscoveredResourceNotFoundException;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.exceptions.DiscoveryJobNotFoundException;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.model.DiscoveryRequest;
 import org.springframework.http.ResponseEntity;
@@ -104,14 +104,11 @@ public class DiscoveryRestController {
     }
 
     @RequestMapping(value = "/inbox/ignore", method = RequestMethod.POST)
-    @Operation(summary = "Ignore the device of a discovery result",
-            description = "Hides the device in the results of all discovery jobs, including jobs that run later")
-    public ResponseEntity<Void> ignoreDiscoveredResource(
-            @RequestParam(name = "resultId") String resultId,
-            @RequestParam(name = "ignored", required = false, defaultValue = "true") boolean ignored)
-            throws DiscoveredResourceNotFoundException {
-
-        this.discoveryService.ignore(resultId, ignored);
+    @Operation(summary = "Ignore the devices of discovery results, or show them again",
+            description = "Hides the devices in the results of all discovery jobs, including jobs that run later. "
+                    + "Unknown result ids are skipped.")
+    public ResponseEntity<Void> ignoreDiscoveredResources(@RequestBody IgnoreDiscoveredResourcesRequest request) {
+        this.discoveryService.ignore(request.getResultIds(), request.getIgnored());
 
         return ResponseEntity.ok().build();
     }

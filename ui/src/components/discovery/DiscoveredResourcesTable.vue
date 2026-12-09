@@ -73,35 +73,18 @@
       @update:model-value="val => emit('selectedDiscoveredResourcesChanged', val)"
       @click:row="onRowClick"
     >
-      <template
-        #item.actions="{ item }"
-      >
-        <div class="d-flex justify-end">
-          <action-button
-            :type="ActionButtonType.CUSTOM"
-            color="secondary"
-            :icon="item.ignored ? 'mdi-eye-outline' : 'mdi-eye-off-outline'"
-            :title="item.ignored ? 'Show device again' : 'Ignore device'"
-            @click.stop="onIgnoreResourceButtonClicked(item)"
-          />
-          <action-button
-            :type="ActionButtonType.DELETE"
-            title="Delete discovered resource"
-            @click.stop="emit('deleteDiscoveredResources', [item.resultId])"
-          />
-        </div>
+      <template #item.name="{ item }">
+        {{ item.name }}
+        <v-chip
+          v-if="item.ignored"
+          size="x-small"
+          class="ml-2"
+          prepend-icon="mdi-eye-off-outline"
+        >
+          ignored
+        </v-chip>
       </template>
     </v-data-table>
-
-    <confirm-dialog
-      :show="confirmIgnoreResourceDialog"
-      title="Ignore discovered resource"
-      :text="resourceSelectedForIgnore?.ignored
-        ? `Do you want to show the device '${resourceSelectedForIgnore?.name}' again in the results of all discovery jobs?`
-        : `Do you want to ignore the device '${resourceSelectedForIgnore?.name}'? It is hidden in the results of all discovery jobs, also of jobs that run later.`"
-      @confirmed="onIgnoreResourceDialogConfirmed"
-      @canceled="confirmIgnoreResourceDialog = false"
-    />
   </v-container>
 </template>
 
@@ -110,15 +93,12 @@ import { ref } from 'vue';
 import { useDiscoveryStore } from "@/stores/discoveryStore";
 import {storeToRefs} from "pinia";
 import ApiState from "@/api/apiState";
-import ActionButton from "@/components/base/ActionButton.vue";
-import {ActionButtonType} from "@/components/base/ActionButtonType";
-import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 
 const props = defineProps({
   selectedDiscoveredResourceIds: { type: Array, default: undefined }
 });
 
-const emit = defineEmits(['selectedDiscoveredResourcesChanged', 'deleteDiscoveredResources'])
+const emit = defineEmits(['selectedDiscoveredResourcesChanged'])
 
 const discoveryStore = useDiscoveryStore();
 const { discoveredResources, apiState, inboxFilter } = storeToRefs(discoveryStore);
@@ -133,7 +113,6 @@ const tableHeaders = [
   { title: 'IP address', key: 'ipAddress', value: 'ipAddress' },
   { title: 'MAC address ', key: 'macAddress', value: 'macAddress' },
   { title: 'Firmware version', key: 'firmwareVersion', value: 'firmwareVersion' },
-  { title: '', value: 'actions', sortable: false },
 ];
 
 const onRowClick = (click, row) => {
@@ -144,17 +123,6 @@ const colorRowItem = (row) => {
   if (props.selectedDiscoveredResourceIds.includes(row.item.resultId)) {
     return { class: 'v-data-table__selected' };
   }
-};
-
-const resourceSelectedForIgnore = ref(undefined)
-const confirmIgnoreResourceDialog = ref(false)
-const onIgnoreResourceButtonClicked = (item) => {
-  resourceSelectedForIgnore.value = item;
-  confirmIgnoreResourceDialog.value = true;
-};
-const onIgnoreResourceDialogConfirmed = async () => {
-  confirmIgnoreResourceDialog.value = false;
-  await discoveryStore.ignoreDiscoveredResource(resourceSelectedForIgnore.value.resultId, !resourceSelectedForIgnore.value.ignored);
 };
 
 </script>

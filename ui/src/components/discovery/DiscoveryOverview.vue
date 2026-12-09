@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import DiscoveredResourcesTable from "@/components/discovery/DiscoveredResourcesTable.vue";
@@ -8,6 +8,7 @@ import { useDiscoveryStore } from "@/stores/discoveryStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import OnboardingDialog from "@/components/discovery/OnboardingDialog.vue";
 import DiscoveredResourcesDeleteDialog from "@/components/discovery/DiscoveredResourcesDeleteDialog.vue";
+import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {storeToRefs} from "pinia";
 import {useToast} from "vue-toast-notification";
 import type { DiscoveryRequest } from "@/api/resource-management/client";
@@ -15,13 +16,29 @@ import type { DiscoveryRequest } from "@/api/resource-management/client";
 const $toast = useToast();
 
 const discoveryStore = useDiscoveryStore();
-const { drivers, discoveredResources, discoveryJobs } = storeToRefs(discoveryStore);
+const { drivers, discoveredResources, discoveryJobs, inboxFilter } = storeToRefs(discoveryStore);
 
 const showDiscoverDialog = ref(false);
 const showOnboardingDialog = ref(false);
 const selectedDiscoveredResourceIds = ref<string[]>([]);
 const showDeleteDialog = ref(false);
-const resultIdsToDelete = ref<string[]>([]);
+const showIgnoreDialog = ref(false);
+// true: ignore the selected devices, false: show them again
+const ignoreAction = ref(true);
+const ignoreLoading = ref(false);
+
+const selectedResources = computed(() => discoveredResources.value
+    .filter(resource => selectedDiscoveredResourceIds.value.includes(resource.resultId)));
+const selectedNotIgnoredIds = computed(() => selectedResources.value
+    .filter(resource => !resource.ignored).map(resource => resource.resultId));
+const selectedIgnoredIds = computed(() => selectedResources.value
+    .filter(resource => resource.ignored).map(resource => resource.resultId));
+
+// Results that are gone after a reload (deleted, ignored, onboarded or filtered out) can not stay selected
+watch(discoveredResources, (resources) => {
+  const present = new Set(resources.map(resource => resource.resultId));
+  selectedDiscoveredResourceIds.value = selectedDiscoveredResourceIds.value.filter(id => present.has(id));
+});
 
 // The table (with its filter switches) stays visible as long as any job has results, also if the filters hide all of
 // them (e.g. all devices ignored), so that the filters can be switched back
@@ -50,18 +67,20 @@ function onSelectedDiscoveredResourcesChanged(ids: string[]) {
   selectedDiscoveredResourceIds.value = ids;
 }
 
-function openDeleteDialog(resultIds: string[]) {
-  resultIdsToDelete.value = resultIds;
-  showDeleteDialog.value = true;
+function openIgnoreDialog(ignored: boolean) {
+  ignoreAction.value = ignored;
+  showIgnoreDialog.value = true;
 }
 
-function onDeleteCompleted() {
-  showDeleteDialog.value = false;
-  // Results that are gone can not stay selected
-  const deleted = new Set(resultIdsToDelete.value);
-  selectedDiscoveredResourceIds.value = selectedDiscoveredResourceIds.value.filter(id => !deleted.has(id)
-      && discoveredResources.value.some(resource => resource.resultId === id));
-  resultIdsToDelete.value = [];
+async function onIgnoreConfirmed() {
+  ignoreLoading.value = true;
+  try {
+    const resultIds = ignoreAction.value ? selectedNotIgnoredIds.value : selectedIgnoredIds.value;
+    await discoveryStore.ignoreDiscoveredResources(resultIds, ignoreAction.value);
+  } finally {
+    ignoreLoading.value = false;
+    showIgnoreDialog.value = false;
+  }
 }
 </script>
 
@@ -77,14 +96,64 @@ function onDeleteCompleted() {
           item="discovered resources"
         />
 
-        <v-row v-else>
-          <discovered-resources-table
-            :selected-discovered-resource-ids="selectedDiscoveredResourceIds"
-            class="mt-0 flex"
-            @selected-discovered-resources-changed="onSelectedDiscoveredResourcesChanged"
-            @delete-discovered-resources="openDeleteDialog"
-          />
-        </v-row>
+        <template v-else>
+          <!-- Actions on the selected results -->
+          <v-row
+            density="compact"
+            class="mx-8 mt-2 align-center"
+          >
+            <span class="text-medium-emphasis mr-4">
+              {{ selectedDiscoveredResourceIds.length }} selected
+            </span>
+            <v-btn
+              id="button-onboard-selected-discovered-resources"
+              class="mr-2"
+              color="primary"
+              prepend-icon="mdi-database-plus"
+              :disabled="selectedDiscoveredResourceIds.length === 0"
+              @click="showOnboardingDialog = true"
+            >
+              Onboard
+            </v-btn>
+            <v-btn
+              id="button-ignore-selected-discovered-resources"
+              class="mr-2"
+              color="secondary"
+              prepend-icon="mdi-eye-off-outline"
+              :disabled="selectedNotIgnoredIds.length === 0"
+              @click="openIgnoreDialog(true)"
+            >
+              Ignore
+            </v-btn>
+            <v-btn
+              v-if="inboxFilter.includeIgnored"
+              id="button-show-selected-discovered-resources"
+              class="mr-2"
+              color="secondary"
+              prepend-icon="mdi-eye-outline"
+              :disabled="selectedIgnoredIds.length === 0"
+              @click="openIgnoreDialog(false)"
+            >
+              Show again
+            </v-btn>
+            <v-btn
+              id="button-delete-selected-discovered-resources"
+              color="error"
+              prepend-icon="mdi-delete"
+              :disabled="selectedDiscoveredResourceIds.length === 0"
+              @click="showDeleteDialog = true"
+            >
+              Delete
+            </v-btn>
+          </v-row>
+          <v-row>
+            <discovered-resources-table
+              :selected-discovered-resource-ids="selectedDiscoveredResourceIds"
+              class="mt-0 flex"
+              @selected-discovered-resources-changed="onSelectedDiscoveredResourcesChanged"
+            />
+          </v-row>
+        </template>
         <v-fab
           icon="mdi-magnify"
           elevation="5"
@@ -93,29 +162,6 @@ function onDeleteCompleted() {
           absolute
           offset
           @click="showDiscoverDialog = true"
-        />
-        <v-fab
-          icon="mdi-database-plus"
-          class="mx-16"
-          color="primary"
-          location="right bottom"
-          absolute
-          offset
-          appear
-          :active="selectedDiscoveredResourceIds.length > 0"
-          @click="showOnboardingDialog = true"
-        />
-        <v-fab
-          id="button-delete-selected-discovered-resources"
-          icon="mdi-delete"
-          style="margin-right: 128px;"
-          color="error"
-          location="right bottom"
-          absolute
-          offset
-          appear
-          :active="selectedDiscoveredResourceIds.length > 0"
-          @click="openDeleteDialog(selectedDiscoveredResourceIds)"
         />
       </v-card-text>
     </base-material-card>
@@ -128,9 +174,21 @@ function onDeleteCompleted() {
     />
     <discovered-resources-delete-dialog
       :show="showDeleteDialog"
-      :discovered-resources-result-ids="resultIdsToDelete"
+      :discovered-resources-result-ids="selectedDiscoveredResourceIds"
       @canceled="showDeleteDialog = false"
-      @completed="onDeleteCompleted"
+      @completed="showDeleteDialog = false"
+    />
+    <confirm-dialog
+      :show="showIgnoreDialog"
+      :title="ignoreAction ? 'Ignore discovered devices' : 'Show discovered devices again'"
+      :text="ignoreAction
+        ? `Do you want to ignore ${selectedNotIgnoredIds.length} selected device(s)? They are hidden in the results of all discovery jobs, also of jobs that run later.`
+        : `Do you want to show ${selectedIgnoredIds.length} selected device(s) again in the results of all discovery jobs?`"
+      :confirm-button-label="ignoreAction ? 'Ignore' : 'Show again'"
+      cancel-button-label="Cancel"
+      :confirm-loading="ignoreLoading"
+      @confirmed="onIgnoreConfirmed"
+      @canceled="showIgnoreDialog = false"
     />
     <onboarding-dialog
       :show="showOnboardingDialog"

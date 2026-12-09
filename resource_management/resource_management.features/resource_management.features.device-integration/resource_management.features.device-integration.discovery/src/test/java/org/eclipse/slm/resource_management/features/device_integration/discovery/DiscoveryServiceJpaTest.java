@@ -9,7 +9,6 @@ import org.eclipse.slm.resource_management.features.device_integration.common.di
 import org.eclipse.slm.resource_management.features.device_integration.discovery.driver.DiscoverResponseStreamObserver;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.driver.DiscoveryDriverClientFactory;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.dto.DiscoveredResourceDTO;
-import org.eclipse.slm.resource_management.features.device_integration.discovery.exceptions.DiscoveredResourceNotFoundException;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.model.DiscoveredResource;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.model.DiscoveryJob;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.model.DiscoveryJobState;
@@ -36,7 +35,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -234,7 +232,7 @@ class DiscoveryServiceJpaTest {
         var rA = result(job1, deviceA, "10.0.0.1");
         result(job1, deviceB, "10.0.0.2");
 
-        discoveryService.ignore(rA.getResultId().toString(), true);
+        discoveryService.ignore(List.of(rA.getResultId().toString()), true);
         var job2 = job(DRIVER_A, 5, DiscoveryJobState.COMPLETED);
         result(job2, deviceA, "10.0.0.1");
 
@@ -242,7 +240,7 @@ class DiscoveryServiceJpaTest {
         assertThat(inbox(false, false, true)).filteredOn(DiscoveredResourceDTO::isIgnored)
                 .extracting(DiscoveredResourceDTO::getResourceId).containsExactly(deviceA, deviceA);
 
-        discoveryService.ignore(rA.getResultId().toString(), false);
+        discoveryService.ignore(List.of(rA.getResultId().toString()), false);
         assertThat(inbox(false, false, false)).hasSize(3);
     }
 
@@ -251,28 +249,50 @@ class DiscoveryServiceJpaTest {
         var job = job(DRIVER_A, 5, DiscoveryJobState.COMPLETED);
         var rA = result(job, deviceA, "10.0.0.1");
 
-        discoveryService.ignore(rA.getResultId().toString(), true);
-        discoveryService.ignore(rA.getResultId().toString(), true);
+        discoveryService.ignore(List.of(rA.getResultId().toString()), true);
+        discoveryService.ignore(List.of(rA.getResultId().toString()), true);
         assertThat(ignoredDiscoveredResourceRepository.count()).isEqualTo(1);
 
-        discoveryService.ignore(rA.getResultId().toString(), false);
-        discoveryService.ignore(rA.getResultId().toString(), false);
+        discoveryService.ignore(List.of(rA.getResultId().toString()), false);
+        discoveryService.ignore(List.of(rA.getResultId().toString()), false);
         assertThat(ignoredDiscoveredResourceRepository.count()).isZero();
     }
 
     @Test
-    void ignoreOfUnknownResultFails() {
-        assertThatThrownBy(() -> discoveryService.ignore(UUID.randomUUID().toString(), true))
-                .isInstanceOf(DiscoveredResourceNotFoundException.class);
-        assertThatThrownBy(() -> discoveryService.ignore("garbage", true))
-                .isInstanceOf(DiscoveredResourceNotFoundException.class);
+    void ignoreSkipsUnknownAndMalformedResultIds() {
+        var job = job(DRIVER_A, 5, DiscoveryJobState.COMPLETED);
+        var rA = result(job, deviceA, "10.0.0.1");
+
+        var count = discoveryService.ignore(List.of(UUID.randomUUID().toString(), "garbage", rA.getResultId().toString()), true);
+
+        assertThat(count).isEqualTo(1);
+        assertThat(ignoredDiscoveredResourceRepository.findAll()).extracting(r -> r.getResourceId()).containsExactly(deviceA);
+    }
+
+    @Test
+    void ignoreSeveralResultsAtOnceAndShowThemAgain() {
+        var job1 = job(DRIVER_A, 10, DiscoveryJobState.COMPLETED);
+        var job2 = job(DRIVER_A, 5, DiscoveryJobState.COMPLETED);
+        var rA1 = result(job1, deviceA, "10.0.0.1");
+        var rA2 = result(job2, deviceA, "10.0.0.1");
+        var rB = result(job2, deviceB, "10.0.0.2");
+
+        // Two results of the same device count as one device
+        var count = discoveryService.ignore(List.of(rA1.getResultId().toString(), rA2.getResultId().toString(),
+                rB.getResultId().toString()), true);
+
+        assertThat(count).isEqualTo(2);
+        assertThat(inbox(false, false, false)).isEmpty();
+
+        discoveryService.ignore(List.of(rA2.getResultId().toString(), rB.getResultId().toString()), false);
+        assertThat(inbox(false, false, false)).hasSize(3);
     }
 
     @Test
     void ignoredDeviceStaysIgnoredAfterItsResultsWereDeleted() throws Exception {
         var job1 = job(DRIVER_A, 10, DiscoveryJobState.COMPLETED);
         var rA = result(job1, deviceA, "10.0.0.1");
-        discoveryService.ignore(rA.getResultId().toString(), true);
+        discoveryService.ignore(List.of(rA.getResultId().toString()), true);
         discoveryService.deleteDiscoveredResources(List.of(rA.getResultId().toString()), true);
 
         var job2 = job(DRIVER_A, 5, DiscoveryJobState.COMPLETED);
