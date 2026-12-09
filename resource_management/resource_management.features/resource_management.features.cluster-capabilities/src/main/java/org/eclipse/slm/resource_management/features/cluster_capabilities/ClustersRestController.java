@@ -120,9 +120,12 @@ public class ClustersRestController {
         Optional<Capability> clusterCapability = capabilityJpaRepository.findById(clusterCreateRequest.getClusterTypeId());
 
         if(clusterCapability.isPresent()) {
+            // A cluster runs on no single resource: its resourceId is its own id, so service instances on the cluster
+            // and the deployment variable TARGET_RESOURCE_ID refer to the cluster
+            var clusterId = UUID.randomUUID();
             ClusterCapabilityService clusterCapabilityService = new ClusterCapabilityService(
-                    UUID.randomUUID(),
-                    UUID.randomUUID(),
+                    clusterId,
+                    clusterId,
                     clusterCapability.get(),
                     clusterCreateRequest.getClusterMembers(),
                     CapabilityServiceStatus.INSTALL,

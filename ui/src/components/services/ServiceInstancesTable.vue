@@ -103,6 +103,13 @@
         >
           {{ resourceById(serviceInstance.resourceId).hostname }}
         </span>
+        <span v-else-if="clusterById(serviceInstance.resourceId) !== undefined">
+          <v-icon
+            icon="mdi-server-network"
+            size="small"
+          />
+          {{ clusterById(serviceInstance.resourceId).name }}
+        </span>
         <div v-else>
           -
         </div>
@@ -204,6 +211,7 @@ import {serviceInstanceMixin} from "@/components/services/serviceInstanceMixin";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
@@ -223,7 +231,8 @@ export default {
       const {serviceInstanceGroupById} = storeToRefs(serviceInstancesStore)
       const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
       const {resourceById} = storeToRefs(resourceDevicesStore)
-      return {serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById};
+      const {clusterById} = storeToRefs(useResourceClustersStore())
+      return {serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById};
     },
     data () {
       return {
