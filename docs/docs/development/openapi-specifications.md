@@ -2,7 +2,15 @@
 
 Each backend has an opt-in generation test that starts an isolated Spring MVC context with its REST controllers and mocked collaborators. It does not start the backend application or connect to its infrastructure. Java 21, Maven, and the project's Maven dependencies are required; Docker and running SLM services are not.
 
-In VS Code, choose **Tasks: Run Task** and select the `OpenAPI:` task for the desired service. The generated `api-docs-for-ui.yaml` is written to that service's `*.service.client/src/main/resources` directory. The information service has a client resource module but no generated TypeScript client. Information service currently has no scanned REST endpoints, so its `paths` is empty.
+To regenerate the specifications of all services at once, run from the repository root:
+
+```sh
+bash .github/scripts/openapi-specs.sh
+```
+
+**CI check:** the job `openapi-specs` of *Build Core* runs the same script with `--check` for every pull request, branch and `develop` build. It fails if a committed `api-docs-for-ui.yaml` differs from the regenerated one, i.e. if a REST API was changed without regenerating its specification. The UI generates its clients from the committed files, so regenerate and commit them together with the API change.
+
+In VS Code, choose **Tasks: Run Task** and select `OpenAPI: All services` or the `OpenAPI:` task for the desired service. The generated `api-docs-for-ui.yaml` is written to that service's `*.service.client/src/main/resources` directory. The information service has a client resource module but no generated TypeScript client. Information service currently has no scanned REST endpoints, so its `paths` is empty.
 
 To run a task from the repository root without VS Code, substitute the application path and test class from the table:
 
