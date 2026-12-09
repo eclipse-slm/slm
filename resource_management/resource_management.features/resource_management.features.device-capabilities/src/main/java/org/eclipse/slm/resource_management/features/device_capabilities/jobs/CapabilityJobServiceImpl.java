@@ -262,8 +262,9 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         }
 
         if (uncompletedCapabilityJob == null) {
-            throw new CapabilityJobRuntimeException("Can not uninstall capability because no uncompleted capability job found for resource [id=" +
-                    resourceId + "] and capability [id=" + capabilityId + "]");
+            this.removeCapabilityServiceWithoutInstallation(jwtAuthenticationToken, resourceId, capabilityId,
+                    matchingCapabilityJobsOfResource);
+            return;
         }
 
         var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(uncompletedCapabilityJob, this);
@@ -281,6 +282,34 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                 this.capabilityJobIdToJwtAuthToken.remove(uncompletedCapabilityJob.getId());
             }
         }
+    }
+
+    /**
+     * Uninstall without an uncompleted capability job, e.g. after a failed install: there is nothing to uninstall on
+     * the resource. A capability service left over (its cleanup failed) is removed with its secrets; without one the
+     * capability is not installed (404).
+     */
+    private void removeCapabilityServiceWithoutInstallation(JwtAuthenticationToken jwtAuthenticationToken,
+                                                            UUID resourceId,
+                                                            UUID capabilityId,
+                                                            List<CapabilityJob> capabilityJobs) throws Exception {
+        // the user must have access to the resource, as for install
+        this.resourcesManager.getResourceByIdOrThrow(resourceId, UserContext.fromJwt(jwtAuthenticationToken));
+        var lastJobState = capabilityJobs.stream()
+                .max(Comparator.comparing(CapabilityJob::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .map(job -> "last capability job [id='" + job.getId() + "'] is in state " + job.getState())
+                .orElse("no capability job exists");
+        var capabilityService = this.deviceCapabilityServicePersistence
+                .getCapabilityServiceOfResourceByCapabilityId(capabilityId, resourceId);
+        if (capabilityService == null) {
+            LOG.warn("Uninstall of capability [id={}] from resource [id={}] rejected: not installed, {}", capabilityId,
+                    resourceId, lastJobState);
+            throw new CapabilityNotInstalledException(resourceId, capabilityId, lastJobState);
+        }
+        LOG.warn("Uninstall of capability [id={}] from resource [id={}] without uncompleted capability job ({}): "
+                + "removing the left over capability service [id={}]", capabilityId, resourceId, lastJobState,
+                capabilityService.getServiceId());
+        this.cleanupCapabilityServiceOfResource(resourceId, capabilityId);
     }
     //endregion CapabilityJobService
 

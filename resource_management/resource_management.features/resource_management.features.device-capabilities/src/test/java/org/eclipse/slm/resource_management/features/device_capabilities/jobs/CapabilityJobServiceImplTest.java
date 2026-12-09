@@ -299,6 +299,43 @@ class CapabilityJobServiceImplTest {
         }
 
         @Test
+        void uninstallAfterFailedInstallWithoutCapabilityServiceIsReportedAsNotFound() {
+            var job = storedJob(CapabilityJobState.FAILED, Instant.now());
+            when(persistence.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), resourceId)).thenReturn(null);
+
+            assertThatThrownBy(() -> service.uninstallCapability(CapabilityJobTestData.jwt(), resourceId, capability.getId()))
+                    .isInstanceOf(CapabilityNotInstalledException.class)
+                    .hasMessageContaining(job.getId().toString())
+                    .hasMessageContaining("FAILED");
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+            verify(submitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+        }
+
+        @Test
+        void uninstallAfterFailedInstallRemovesLeftOverCapabilityService() throws Exception {
+            var job = storedJob(CapabilityJobState.FAILED, Instant.now());
+
+            service.uninstallCapability(CapabilityJobTestData.jwt(), resourceId, capability.getId());
+
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+            verify(persistence).removeDeviceCapability(capability, resourceId);
+            verify(vaultClient).deleteDeviceCapabilityServiceSecrets(capabilityService.getServiceId());
+            verify(submitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+        }
+
+        @Test
+        void uninstallWithoutAccessToTheResourceRemovesNothing() {
+            storedJob(CapabilityJobState.FAILED, Instant.now());
+            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
+                    .thenThrow(new IllegalStateException("no access"));
+
+            assertThatThrownBy(() -> service.uninstallCapability(CapabilityJobTestData.jwt(), resourceId, capability.getId()))
+                    .isInstanceOf(IllegalStateException.class);
+            verify(persistence, never()).removeDeviceCapability(any(), any());
+            verify(vaultClient, never()).deleteDeviceCapabilityServiceSecrets(any());
+        }
+
+        @Test
         void unknownOutcomeKeepsJobUninstalling() throws Exception {
             var job = storedJob(CapabilityJobState.INSTALLED, Instant.now());
             when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
