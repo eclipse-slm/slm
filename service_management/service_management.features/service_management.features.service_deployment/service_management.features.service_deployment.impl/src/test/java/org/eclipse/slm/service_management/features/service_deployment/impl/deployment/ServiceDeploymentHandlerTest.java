@@ -30,6 +30,8 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.util.HashSet;
+import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.anyList;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
@@ -264,6 +266,51 @@ public class ServiceDeploymentHandlerTest {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
         verifyNoInteractions(ansibleJobSubmitter);
+    }
+
+    /** Like slm-dc-k8s: the DEPLOY playbook runs on localhost and only talks to the cluster's API (http). */
+    private void deployActionsUseHttpOnly(DeploymentCapability capability) {
+        capability.getActions().values().forEach(action -> action.setConnectionTypes(new HashSet<>(Set.of(ConnectionType.http))));
+    }
+
+    @Test
+    public void deployToClusterWithAnHttpOnlyActionRunsOnLocalhost() throws Exception {
+        var capability = (DeploymentCapability) serviceHoster.getCapabilityService().getCapability();
+        deployActionsUseHttpOnly(capability);
+        serviceHoster = clusterServiceHoster(capability, capabilityServiceId,
+                Map.of(UUID.randomUUID(), "k8s_master", UUID.randomUUID(), "k8s_node"));
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+        when(ansibleJobSubmitter.submitToTargets(anyString(), any(), anyList(), any(), anyMap(), anyMap(), any(), any()))
+                .thenReturn(job(ansibleJobId));
+        var definition = new KubernetesDeploymentDefinition();
+        definition.setManifestFile("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: test\n");
+
+        serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version(definition), order());
+
+        ArgumentCaptor<List<AnsibleJobTargetDTO>> targets = ArgumentCaptor.forClass(List.class);
+        var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
+        verify(ansibleJobSubmitter).submitToTargets(eq(USER_TOKEN), action.capture(), targets.capture(), any(),
+                anyMap(), anyMap(), any(), any());
+        assertThat(targets.getValue()).isEmpty();
+        assertThat(action.getValue().secretRefs()).containsExactly(
+                new NamedSecretRef("kubernetes_cluster", "resources", capabilityServiceId.toString()));
+    }
+
+    @Test
+    public void deployToAnExistingClusterWithoutMembersAndAnHttpOnlyActionRunsOnLocalhost() throws Exception {
+        var capability = (DeploymentCapability) serviceHoster.getCapabilityService().getCapability();
+        deployActionsUseHttpOnly(capability);
+        serviceHoster = clusterServiceHoster(capability, capabilityServiceId, Map.of());
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+        when(ansibleJobSubmitter.submitToTargets(anyString(), any(), anyList(), any(), anyMap(), anyMap(), any(), any()))
+                .thenReturn(job(ansibleJobId));
+        var definition = new KubernetesDeploymentDefinition();
+        definition.setManifestFile("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: test\n");
+
+        serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version(definition), order());
+
+        verify(ansibleJobSubmitter).submitToTargets(eq(USER_TOKEN), any(), eq(List.of()), any(), anyMap(), anyMap(),
+                any(), any());
     }
 
     @Test
