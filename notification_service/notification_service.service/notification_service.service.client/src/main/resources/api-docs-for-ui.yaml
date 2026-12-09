@@ -117,9 +117,10 @@ components:
           - "string"
           - "null"
       type: "object"
-    DiscoveredResource:
+    DiscoveredResourceDTO:
       properties:
-        connectionParameters:
+        discoveryJobId:
+          format: "uuid"
           type: "string"
         firmwareVersion:
           type: "string"
@@ -135,10 +136,14 @@ components:
           type: "string"
         name:
           type: "string"
+        onboarded:
+          type: "boolean"
         productName:
           type: "string"
         resourceId:
           format: "uuid"
+          type: "string"
+        resultId:
           type: "string"
         serialNumber:
           type: "string"
@@ -147,7 +152,7 @@ components:
       properties:
         discoveryResult:
           items:
-            $ref: "#/components/schemas/DiscoveredResource"
+            $ref: "#/components/schemas/DiscoveredResourceDTO"
           type: "array"
         driverId:
           type: "string"
