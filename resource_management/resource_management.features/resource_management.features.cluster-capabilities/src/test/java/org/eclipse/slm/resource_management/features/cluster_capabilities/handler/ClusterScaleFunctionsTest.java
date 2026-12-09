@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
 import org.eclipse.slm.notification_service.model.NotificationEventType;
@@ -117,6 +118,29 @@ class ClusterScaleFunctionsTest {
         assertThat(submitted.targets().get(0)).isEqualTo(AnsibleJobTargetDTO.of(member1, "worker"));
         assertThat(submitted.targets().get(1).resourceId()).isEqualTo(resourceId);
         assertThat(submitted.targets().get(1).groups()).endsWith("scale_target").hasSize(2);
+    }
+
+    @Test
+    void scaleUpUsesTheFirstScalableMemberType() throws Exception {
+        service.getCapability().setClusterMemberTypes(List.of(
+                new ClusterMemberType("k3s_server", "Server", 1, false),
+                new ClusterMemberType("k3s_agent", "Agent", 0, true)));
+
+        functions.scaleUp(ClusterTestData.jwt(), clusterUuid, resourceId);
+
+        var submitted = fixture.captureSubmit();
+        assertThat(submitted.targets()).contains(AnsibleJobTargetDTO.of(resourceId, "k3s_agent", "scale_target"));
+        var scaleOperation = (ScaleUpOperation) fixture.registry.find("CLUSTER_SCALE:" + service.getServiceId())
+                .orElseThrow().getScaleOperation();
+        assertThat(scaleOperation.getClusterMemberType().getName()).isEqualTo("k3s_agent");
+    }
+
+    @Test
+    void scaleUpOfClusterWithoutScalableMemberTypeStartsNoJob() throws Exception {
+        service.getCapability().setClusterMemberTypes(List.of(new ClusterMemberType("k3s_server", "Server", 1, false)));
+
+        assertThat(functions.scaleUp(ClusterTestData.jwt(), clusterUuid, resourceId)).isNull();
+        verifyNoInteractions(fixture.submitter);
     }
 
     @Test
