@@ -7,7 +7,6 @@ import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
@@ -58,7 +57,6 @@ public class ServiceDeploymentHandlerTest {
 
     private AnsibleJobSubmitter ansibleJobSubmitter;
     private ServiceJobRegistry serviceJobRegistry;
-    private KeycloakAdminClient keycloakAdminClient;
     private ServiceOrderJpaRepository serviceOrderJpaRepository;
     private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
@@ -75,7 +73,6 @@ public class ServiceDeploymentHandlerTest {
     public void initEach() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
         serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
-        keycloakAdminClient = mock(KeycloakAdminClient.class);
         minioClient = mock(MinioClient.class);
         serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
         serviceInstancePersistence = mock(ServiceInstancePersistence.class);
@@ -97,7 +94,6 @@ public class ServiceDeploymentHandlerTest {
 
         serviceDeploymentHandler = new ServiceDeploymentHandler(
                 serviceJobRegistry,
-                keycloakAdminClient,
                 resourceManagementClientFactory,
                 serviceOrderJpaRepository,
                 serviceInstancePersistence,
@@ -182,7 +178,6 @@ public class ServiceDeploymentHandlerTest {
         serviceDeploymentHandler.onDeploymentJobFinished(deploymentJobRun,
                 event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceId));
 
-        verify(keycloakAdminClient).createRealmRoleAndAssignToUser(USER_UUID, "service_" + serviceId);
         verify(serviceInstancePersistence).create(
                 deploymentJobRun.getServiceInstance(), "/users/" + USER_UUID);
         verify(serviceInstanceEventMessageSender).sendMessage(deploymentJobRun.getServiceInstance(),
@@ -257,7 +252,7 @@ public class ServiceDeploymentHandlerTest {
 
         assertThat(deploymentJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.FAILED);
         verify(serviceOrderJpaRepository).save(deploymentJobRun.getServiceOrder());
-        verifyNoInteractions(keycloakAdminClient, serviceInstancePersistence, serviceInstanceEventMessageSender);
+        verifyNoInteractions(serviceInstancePersistence, serviceInstanceEventMessageSender);
     }
 
     @Test
