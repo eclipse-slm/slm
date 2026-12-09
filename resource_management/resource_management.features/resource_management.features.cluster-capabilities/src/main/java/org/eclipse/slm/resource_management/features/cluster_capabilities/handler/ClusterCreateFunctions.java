@@ -1,11 +1,11 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
+import org.springframework.http.HttpStatus;
+import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.vault.client.VaultClientFactory;
 import org.eclipse.slm.vault.client.exceptions.VaultKvSecretsNotFoundException;
-import org.eclipse.slm.vault.model.acl.GroupType;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
 import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
 import org.eclipse.slm.notification_service.model.NotificationCategory;
@@ -54,7 +54,6 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
     private final ClusterJobRegistry clusterJobRegistry;
 
-    private final KeycloakAdminClient keycloakAdminClient;
 
     public ClusterCreateFunctions(
             NotificationMessageSender notificationMessageSender,
@@ -64,8 +63,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             AccessControlService accessControlService,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
-            ClusterJobRegistry clusterJobRegistry,
-            KeycloakAdminClient keycloakAdminClient) {
+            ClusterJobRegistry clusterJobRegistry) {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
@@ -75,7 +73,6 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
-        this.keycloakAdminClient = keycloakAdminClient;
     }
 
     /**
@@ -116,66 +113,59 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         return VAULT_ENGINE + "/" + clusterCapabilityService.getServiceId();
     }
 
+    /** Name of the Vault policy for the secrets of the cluster, assigned to the Vault group of its owner group. */
+    static String secretsPolicyName(UUID clusterId) {
+        return "policy_resource_" + clusterId;
+    }
+
+    /** Rule of {@link #secretsPolicyName}: the INSTALL job writes the secret outputs with the token of the user. */
+    static String secretsPolicyRule(UUID clusterId) {
+        return "path \"" + VAULT_ENGINE + "/data/" + clusterId + "*\" { capabilities = [\"create\", \"update\", \"read\", \"list\"] }";
+    }
+
+    /**
+     * Gives the owner group of the cluster read and write access to the secrets of the cluster in Vault, like the
+     * secrets of resources ({@code ResourcesVaultClient#initResourceKV}). The Vault login of a user maps the groups
+     * claim of the token (e.g. {@code /users/<id>}) to the Vault groups, so the token of the create request is
+     * enough: the INSTALL job writes the kubeconfig with it.
+     *
+     * @throws ResponseStatusException 422 if the owner group has no Vault group
+     */
+    void grantOwnerGroupAccessToClusterSecrets(UUID clusterId, String fullPathOwnerGroupId) {
+        var policyName = secretsPolicyName(clusterId);
+        this.vaultAdminClient.acl().createOrUpdatePolicy(policyName, secretsPolicyRule(clusterId));
+        try {
+            this.vaultAdminClient.acl().addPolicyToGroup(fullPathOwnerGroupId, policyName);
+        } catch (VaultGroupNotFoundException e) {
+            this.vaultAdminClient.acl().deletePolicy(policyName);
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Owner group '" + fullPathOwnerGroupId + "' has no Vault group");
+        }
+        LOG.info("Vault policy '{}' assigned to owner group '{}'", policyName, fullPathOwnerGroupId);
+    }
+
     public ClusterJob create(
             ClusterCapabilityService clusterCapabilityService,
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
     ) {
+        // Access to the secrets of the cluster (e.g. the kubeconfig) before anything is stored: fails if the owner
+        // group has no Vault group
+        this.grantOwnerGroupAccessToClusterSecrets(clusterCapabilityService.getServiceId(),
+                clusterCreateRequest.getFullPathOwnerGroupId());
+
         clusterCapabilityService.setStatus(CapabilityServiceStatus.INSTALL);
         this.clusterCapabilityServicePersistence.save(
                 clusterCapabilityService,
                 clusterCreateRequest.getFullPathOwnerGroupId()
         );
 
-        // initialize vault kv engine and add access for user
-        var capabilityServiceId = clusterCapabilityService.getServiceId().toString();
-        this.vaultAdminClient.kv("resources").addSecretsToKvEngine(
-                capabilityServiceId,
+        // initialize vault kv engine
+        this.vaultAdminClient.kv(VAULT_ENGINE).addSecretsToKvEngine(
+                clusterCapabilityService.getServiceId().toString(),
                 new HashMap<>()
         );
         LOG.info("Vault KV engine initialised");
-
-        //region 2: now setup vault rules (for created secrets)
-
-        // add policy for resource
-        var resourceSecretsReadPolicyName = "policy_resource_" + capabilityServiceId;
-        this.vaultAdminClient.acl().createOrUpdatePolicy(
-                resourceSecretsReadPolicyName,
-                "path \"resources/data/" + capabilityServiceId + "*\" { capabilities = [\"list\", \"read\"] }"
-        );
-
-        // add group with link to new read access policy
-        var resourceSecretsReadGroupName = "group_resource_" + capabilityServiceId;
-        this.vaultAdminClient.acl().createOrUpdateGroup(
-                resourceSecretsReadGroupName,
-                GroupType.EXTERNAL,
-                Arrays.asList(resourceSecretsReadPolicyName)
-        );
-        var canonicalIdReadGroup = this.vaultAdminClient.acl().getGroupByName(resourceSecretsReadGroupName).getId();
-
-        // Add group alias to link Keycloak role with read access group
-        var keycloakRole = "resource_" + capabilityServiceId;
-        var mountAccessor = this.vaultAdminClient.auth().getJwtAuthMethod().getAccessor();
-        if (!mountAccessor.equals(""))
-            this.vaultAdminClient.auth().addJwtGroupAlias(
-                    keycloakRole,
-                    mountAccessor,
-                    canonicalIdReadGroup
-            );
-        else
-            LOG.warn("Keycloak mount accessor not available!");
-
-        LOG.info("Vault policy creation done");
-
-        // The Keycloak realm role of the group alias: the creating user gets it, so that the user's own Vault login
-        // can read the secrets of the cluster (e.g. the kubeconfig). Takes effect with the next token of the user.
-        try {
-            this.keycloakAdminClient.createRealmRoleAndAssignToUser(
-                    KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), keycloakRole);
-        } catch (RuntimeException e) {
-            LOG.error("Failed to create Keycloak role '" + keycloakRole + "' and assign it to the creating user", e);
-        }
-        //endregion
 
         var clusterJob = this.startInstallAction(
                 clusterCapabilityService,

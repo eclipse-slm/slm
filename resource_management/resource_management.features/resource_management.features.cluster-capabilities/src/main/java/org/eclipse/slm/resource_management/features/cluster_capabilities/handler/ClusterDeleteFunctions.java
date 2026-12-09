@@ -1,6 +1,5 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.vault.client.VaultClientFactory;
@@ -37,7 +36,6 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
 
     private final ClusterJobRegistry clusterJobRegistry;
 
-    private final KeycloakAdminClient keycloakAdminClient;
 
     public ClusterDeleteFunctions(
             NotificationMessageSender notificationMessageSender,
@@ -47,8 +45,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
             AccessControlService accessControlService,
             VaultClientFactory vaultClientFactory,
             RemoteAccessManager remoteAccessManager,
-            ClusterJobRegistry clusterJobRegistry,
-            KeycloakAdminClient keycloakAdminClient) {
+            ClusterJobRegistry clusterJobRegistry) {
         super(
                 notificationMessageSender,
                 multiTenantKeycloakRegistration,
@@ -58,7 +55,6 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
                 vaultClientFactory,
                 remoteAccessManager);
         this.clusterJobRegistry = clusterJobRegistry;
-        this.keycloakAdminClient = keycloakAdminClient;
     }
 
     /**
@@ -110,7 +106,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
     }
 
     /**
-     * Removes the secrets, Vault policy / group and the DB representation of the cluster after its UNINSTALL job
+     * Removes the secrets, the Vault policy and the DB representation of the cluster after its UNINSTALL job
      * succeeded and notifies the user.
      */
     public void completeDelete(ClusterJob clusterJob) {
@@ -121,16 +117,10 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         // Delete secret from KV engine
         this.vaultAdminClient.kv("resources").deleteSecretFromKvEngine(resourceId);
 
-        // remove policy
+        // remove the policy (and with it the access of the owner group)
         this.vaultAdminClient.acl().deletePolicy(
-                "policy_resource_" + resourceId
+                ClusterCreateFunctions.secretsPolicyName(clusterCapabilityService.getServiceId())
         );
-        // remove group
-        this.vaultAdminClient.acl().deleteGroupByName(
-                "group_resource_" + resourceId
-        );
-        // remove Keycloak role (and with it its assignments)
-        this.keycloakAdminClient.deleteRealmRole("resource_" + resourceId);
 
         // Delete cluster representation from DB (and its access policy)
         clusterCapabilityServicePersistence.delete(

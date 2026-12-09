@@ -5,7 +5,6 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.common.access.AccessControlService;
-import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.vault.client.VaultClient;
 import org.eclipse.slm.vault.client.VaultClientFactory;
@@ -36,7 +35,6 @@ class ClusterFunctionsFixture {
     final ClusterCapabilityServicePersistence clusterCapabilityServicePersistence = mock(ClusterCapabilityServicePersistence.class);
     final ResourceJpaRepository resourceJpaRepository = mock(ResourceJpaRepository.class);
     final AccessControlService accessControlService = mock(AccessControlService.class);
-    final KeycloakAdminClient keycloakAdminClient = mock(KeycloakAdminClient.class);
     final VaultClientFactory vaultClientFactory = mock(VaultClientFactory.class);
     final VaultClient vaultAdminClient = mock(VaultClient.class, RETURNS_DEEP_STUBS);
     final VaultClientKv resourcesKv = mock(VaultClientKv.class);
@@ -49,7 +47,6 @@ class ClusterFunctionsFixture {
     ClusterFunctionsFixture() {
         when(vaultClientFactory.createAdminClient()).thenReturn(vaultAdminClient);
         when(vaultAdminClient.kv("resources")).thenReturn(resourcesKv);
-        when(vaultAdminClient.auth().getJwtAuthMethod().getAccessor()).thenReturn("");
         when(submitter.submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
     }
@@ -57,7 +54,7 @@ class ClusterFunctionsFixture {
     ClusterCreateFunctions createFunctions() {
         return new ClusterCreateFunctions(notificationMessageSender, keycloakRegistration,
                 clusterCapabilityServicePersistence, resourceJpaRepository, accessControlService, vaultClientFactory,
-                remoteAccessManager, registry, keycloakAdminClient);
+                remoteAccessManager, registry);
     }
 
     ClusterScaleFunctions scaleFunctions() {
@@ -69,7 +66,7 @@ class ClusterFunctionsFixture {
     ClusterDeleteFunctions deleteFunctions() {
         return new ClusterDeleteFunctions(notificationMessageSender, keycloakRegistration,
                 clusterCapabilityServicePersistence, resourceJpaRepository, accessControlService, vaultClientFactory,
-                remoteAccessManager, registry, keycloakAdminClient);
+                remoteAccessManager, registry);
     }
 
     record Submitted(String token, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets, String serviceName,
