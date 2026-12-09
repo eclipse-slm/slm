@@ -240,7 +240,7 @@ class ExecutionTargetsResolverTest {
     }
 
     @Test
-    void multiHostServiceOmitsCapabilitySecrets() {
+    void clusterServiceOmitsCapabilitySecrets() {
         var result = resolver.resolve(ExecutionTargetsRequestDTO.ofResource(resourceId, "docker-multi", Set.of("ssh")), lookups);
 
         assertThat(result.capabilityServiceId()).isEqualTo(serviceId);

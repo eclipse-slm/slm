@@ -4,9 +4,9 @@ import tools.jackson.core.JacksonException;
 import org.eclipse.slm.common.parent.service.controller.SystemVariableHandler;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.common.model.MatchingResourceDTO;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
-import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.DeviceCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHosterFilter;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.common.api.variables.DeploymentVariableType;
@@ -157,17 +157,17 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
 
         serviceHosters = serviceHosters.stream()
                 .filter(sh -> {
-                    if (sh.getCapabilityService() instanceof SingleHostCapabilityService) {
+                    if (sh.getCapabilityService() instanceof DeviceCapabilityService) {
                         try {
-                            var singleHostCapabilityService = (SingleHostCapabilityService) sh.getCapabilityService();
-                            var resourceId = singleHostCapabilityService.getResourceId();
+                            var deviceCapabilityService = (DeviceCapabilityService) sh.getCapabilityService();
+                            var resourceId = deviceCapabilityService.getResourceId();
 
                             return serviceOfferingVersion.getServiceRequirements()
                                     .stream()
                                     .allMatch(requirementDTO -> serviceOfferingVersionRequirementsHandler
                                             .isRequirementFulfilledByResource(requirementDTO, resourceId, jwtAuthenticationToken));
                         } catch (Exception e) {
-                            LOG.error("Error while checking service requirements for resource '" + ((SingleHostCapabilityService) sh.getCapabilityService()).getResourceId() + "'", e);
+                            LOG.error("Error while checking service requirements for resource '" + ((DeviceCapabilityService) sh.getCapabilityService()).getResourceId() + "'", e);
                             return false;
                         }
                     }
@@ -183,7 +183,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
             var matchingResource = new MatchingResourceDTO(
                     resourceId,
                     serviceHoster.getCapabilityService().getServiceId(),
-                    serviceHoster.getCapabilityService() instanceof MultiHostCapabilityService);
+                    serviceHoster.getCapabilityService() instanceof ClusterCapabilityService);
             matchingResources.add(matchingResource);
         }
 
@@ -192,8 +192,8 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
 
     private UUID getResourceIdOfServiceHoster(CapabilityService capabilityService) {
         UUID resourceId;
-        if (capabilityService instanceof SingleHostCapabilityService) {
-            resourceId = ((SingleHostCapabilityService)capabilityService).getResourceId();
+        if (capabilityService instanceof DeviceCapabilityService) {
+            resourceId = ((DeviceCapabilityService)capabilityService).getResourceId();
         }
         else {
             resourceId = capabilityService.getResourceId();

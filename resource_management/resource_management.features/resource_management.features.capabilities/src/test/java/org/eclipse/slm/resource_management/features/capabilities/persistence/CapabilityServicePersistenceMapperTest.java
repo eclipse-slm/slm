@@ -3,7 +3,7 @@ package org.eclipse.slm.resource_management.features.capabilities.persistence;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
-import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.DeviceCapabilityService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -20,7 +20,7 @@ public class CapabilityServicePersistenceMapperTest {
             new CapabilityServicePersistenceMapper(capabilityJpaRepository);
 
     @Test
-    public void toEntityThenToDomainRoundTripsSingleHost() {
+    public void toEntityThenToDomainRoundTripsDevice() {
         UUID serviceId = UUID.randomUUID();
         UUID resourceId = UUID.randomUUID();
         Capability capability = new DeploymentCapability();
@@ -29,7 +29,7 @@ public class CapabilityServicePersistenceMapperTest {
 
         HashMap<String, String> config = new HashMap<>();
         config.put("param", "x");
-        SingleHostCapabilityService domain = new SingleHostCapabilityService(
+        DeviceCapabilityService domain = new DeviceCapabilityService(
                 resourceId, serviceId, capability, CapabilityServiceStatus.READY, true, config);
         domain.setPort(8080);
 
@@ -40,11 +40,11 @@ public class CapabilityServicePersistenceMapperTest {
         assertEquals(CapabilityServiceStatus.READY, entity.getStatus());
         assertTrue(entity.getManaged());
         assertEquals(8080, entity.getPort());
-        assertEquals(CapabilityServiceClass.SINGLE_HOST, entity.getServiceClass());
+        assertEquals(CapabilityServiceClass.DEVICE, entity.getServiceClass());
 
         Mockito.when(capabilityJpaRepository.findById(capability.getId()))
                 .thenReturn(Optional.of(capability));
-        SingleHostCapabilityService back = mapper.toSingleHostDomain(entity);
+        DeviceCapabilityService back = mapper.toDeviceDomain(entity);
         assertEquals(serviceId, back.getServiceId());
         assertEquals(resourceId, back.getResourceId());
         assertEquals(capability.getId(), back.getCapability().getId());

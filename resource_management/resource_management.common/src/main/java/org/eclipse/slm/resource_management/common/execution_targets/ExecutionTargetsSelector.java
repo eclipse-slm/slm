@@ -86,7 +86,7 @@ public final class ExecutionTargetsSelector {
     }
 
     /**
-     * Multi-host capabilities are registered by ClusterCreateFunctions as a dummy Consul node/service with
+     * Cluster capabilities are registered by ClusterCreateFunctions as a dummy Consul node/service with
      * node meta {@code resource_type=cluster} and the address {@code <capability>-cluster} (e.g.
      * "kubernetes-cluster"). Such instances are no real hosts and are skipped. The explicit marker is
      * authoritative; the only address-based fallback is an exact (case-insensitive) match on the legacy

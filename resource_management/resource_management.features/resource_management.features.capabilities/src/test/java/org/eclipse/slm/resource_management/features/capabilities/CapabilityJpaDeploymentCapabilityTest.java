@@ -107,7 +107,7 @@ public class CapabilityJpaDeploymentCapabilityTest {
     public void persistOneDeploymentCapability() {
         List<Capability> capabilitiesBefore = capabilityJpaRepository.findAll();
 
-        DeploymentCapability persistedSingleHostDeploymentCapability = capabilityJpaRepository.save(dockerDeploymentCapability);
+        DeploymentCapability persistedDeviceDeploymentCapability = capabilityJpaRepository.save(dockerDeploymentCapability);
 
         assertEquals(capabilitiesBefore.size()+1, capabilityJpaRepository.findAll().size());
     }

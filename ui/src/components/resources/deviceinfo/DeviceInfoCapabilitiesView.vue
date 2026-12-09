@@ -75,7 +75,7 @@ const capabilityJobLogMessages = computed(() => (capabilityJobId: string) => {
 const capabilityServiceIdToDelete = ref<string>("");
 const onCapabilityDeletedConfirmed = () => {
   showConfirmCapabilityDeleteDialog.value = false;
-  ResourceManagementClient.capabilityApi.removeCapabilityFromSingleHost(props.resourceId, capabilityServiceById.value(capabilityServiceIdToDelete.value)?.capabilityId ?? "")
+  ResourceManagementClient.capabilityApi.removeCapabilityFromDevice(props.resourceId, capabilityServiceById.value(capabilityServiceIdToDelete.value)?.capabilityId ?? "")
     .then(() => {
       $toast.info(`Capability '${capabilityById.value(capabilityServiceById.value(capabilityServiceIdToDelete.value)?.capabilityId)?.name}' removal initiated`);
     })

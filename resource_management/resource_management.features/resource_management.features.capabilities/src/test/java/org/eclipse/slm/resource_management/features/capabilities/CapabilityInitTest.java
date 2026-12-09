@@ -4,7 +4,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.model.DeploymentType;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityType;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;

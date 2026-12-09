@@ -7,7 +7,7 @@ import org.eclipse.slm.resource_management.common.exceptions.ResourceNotCreatedE
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceRuntimeException;
 import org.eclipse.slm.resource_management.common.ports.ICapabilitiesManager;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.ClusterCapabilityServicePersistence;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityFilter;
@@ -16,7 +16,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.actions.A
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceMapper;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityServiceQueryService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.DeviceCapabilityServicePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,19 +32,19 @@ public class CapabilitiesManager implements ICapabilitiesManager {
     private final static Logger LOG = LoggerFactory.getLogger(CapabilitiesManager.class);
 
     private final CapabilityServiceQueryService capabilityServiceQueryService;
-    private final SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
+    private final DeviceCapabilityServicePersistence deviceCapabilityServicePersistence;
     private final CapabilityJpaRepository capabilityJpaRepository;
-    private final MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
+    private final ClusterCapabilityServicePersistence clusterCapabilityServicePersistence;
 
     @Autowired
     public CapabilitiesManager(
         CapabilityServiceQueryService capabilityServiceQueryService,
-        SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence,
-        MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence,
+        DeviceCapabilityServicePersistence deviceCapabilityServicePersistence,
+        ClusterCapabilityServicePersistence clusterCapabilityServicePersistence,
         CapabilityJpaRepository capabilityJpaRepository
     ) {
-        this.singleHostCapabilityServicePersistence = singleHostCapabilityServicePersistence;
-        this.multiHostCapabilityServicePersistence = multiHostCapabilityServicePersistence;
+        this.deviceCapabilityServicePersistence = deviceCapabilityServicePersistence;
+        this.clusterCapabilityServicePersistence = clusterCapabilityServicePersistence;
         this.capabilityServiceQueryService = capabilityServiceQueryService;
         this.capabilityJpaRepository = capabilityJpaRepository;
     }
@@ -65,7 +65,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
             if (capabilityFilter.get().getCapabilityHostType() != null) {
                 Predicate<Capability> filterCapabilities =
-                        capabilityFilter.get().getCapabilityHostType().equals(CapabilityFilter.CapabilityHostType.SINGLE_HOST) ?
+                        capabilityFilter.get().getCapabilityHostType().equals(CapabilityFilter.CapabilityHostType.DEVICE) ?
                                 c -> c.getClusterMemberTypes().size() == 0 :
                                 c -> c.getClusterMemberTypes().size() > 0;
 
@@ -132,7 +132,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
     }
 
     private void deleteCapability(Capability capability) {
-        this.singleHostCapabilityServicePersistence.removeCapabilityServiceFromAllResources(
+        this.deviceCapabilityServicePersistence.removeCapabilityServiceFromAllResources(
                 capability
         );
         this.capabilityJpaRepository.delete(capability);
@@ -187,7 +187,7 @@ public class CapabilitiesManager implements ICapabilitiesManager {
 
     @Override
     public boolean isResourceClusterMember(UUID resourceId) throws ResourceNotFoundException {
-        return !this.multiHostCapabilityServicePersistence.getServicesOfResource(resourceId).isEmpty();
+        return !this.clusterCapabilityServicePersistence.getServicesOfResource(resourceId).isEmpty();
     }
     //endregion ICapabilitiesService
 }

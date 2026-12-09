@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.model;
 
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -23,9 +23,9 @@ class CapabilityServiceMapperTest {
     }
 
     @Test
-    void singleHostServiceIsMappedWithItsServiceId() {
+    void deviceServiceIsMappedWithItsServiceId() {
         var capability = capability();
-        var service = new SingleHostCapabilityService(UUID.randomUUID(), UUID.randomUUID(), capability,
+        var service = new DeviceCapabilityService(UUID.randomUUID(), UUID.randomUUID(), capability,
                 CapabilityServiceStatus.READY, false, new HashMap<>());
 
         var dto = CapabilityServiceMapper.INSTANCE.toDto(service);
@@ -37,8 +37,8 @@ class CapabilityServiceMapperTest {
     }
 
     @Test
-    void multiHostServiceIsMappedWithItsServiceId() {
-        var service = new MultiHostCapabilityService(UUID.randomUUID(), UUID.randomUUID(), capability(),
+    void clusterServiceIsMappedWithItsServiceId() {
+        var service = new ClusterCapabilityService(UUID.randomUUID(), UUID.randomUUID(), capability(),
                 new HashMap<>(), CapabilityServiceStatus.INSTALL, true, new HashMap<>());
 
         var dtos = CapabilityServiceMapper.INSTANCE.toDtoList(List.of(service));

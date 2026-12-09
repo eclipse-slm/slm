@@ -39,7 +39,20 @@ Each service follows the same structure:
 ```
 
 Not every service uses every module type. Resource Management, for example, organizes its features
-(`capabilities`, `device-integration.*`, `importer`, `metrics`, `profiler`) without the api/impl split.
+(`capabilities`, `device-capabilities`, `cluster-capabilities`, `device-integration.*`, `importer`, `metrics`,
+`profiler`) without the api/impl split.
+
+The capabilities are split into three modules, so that an application can leave out clusters:
+
+| Module | Content |
+|---|---|
+| `capabilities` | Capability catalog (REST, import from Git), model and persistence of the capability services (`DeviceCapabilityService`, `ClusterCapabilityService`), service hosters for Service Management |
+| `device-capabilities` | Capability jobs that install and remove capabilities on devices (state machine, Ansible actions, Prometheus targets, certificates), Vault secrets of device capabilities |
+| `cluster-capabilities` | Clusters: REST API, create, scale and delete jobs |
+
+`device-capabilities` and `cluster-capabilities` only depend on `capabilities`, not on each other. An application
+without clusters leaves out the `cluster-capabilities` dependency (and its package in the scan lists of
+`Application`).
 
 ## Shared libraries (`common.*`)
 

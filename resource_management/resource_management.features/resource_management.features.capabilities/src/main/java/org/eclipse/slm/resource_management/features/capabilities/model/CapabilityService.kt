@@ -3,13 +3,13 @@ package org.eclipse.slm.resource_management.features.capabilities.model
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService
 import java.util.*
 
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "capabilityServiceClass")
 @JsonSubTypes(
-    JsonSubTypes.Type(value = SingleHostCapabilityService::class, name = "SingleHostCapabilityService"),
-    JsonSubTypes.Type(value = MultiHostCapabilityService::class, name = "MultiHostCapabilityService")
+    JsonSubTypes.Type(value = DeviceCapabilityService::class, name = "DeviceCapabilityService"),
+    JsonSubTypes.Type(value = ClusterCapabilityService::class, name = "ClusterCapabilityService")
 )
 open class CapabilityService(
 

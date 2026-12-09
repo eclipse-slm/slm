@@ -416,8 +416,8 @@ components:
       type: "object"
     CapabilityHostType:
       enum:
-      - "SINGLE_HOST"
-      - "MULTI_HOST"
+      - "DEVICE"
+      - "CLUSTER"
       type: "string"
     CapabilityJobDTO:
       properties:
@@ -554,7 +554,7 @@ components:
       properties:
         capabilityService:
           oneOf:
-          - $ref: "#/components/schemas/MultiHostCapabilityService"
+          - $ref: "#/components/schemas/ClusterCapabilityService"
           - type: "null"
         clusterMemberTypes:
           items:
@@ -587,6 +587,22 @@ components:
           - "string"
           - "null"
       type: "object"
+    ClusterCapabilityService:
+      allOf:
+      - $ref: "#/components/schemas/CapabilityService"
+      - properties:
+          memberMapping:
+            additionalProperties:
+              type: "string"
+            type:
+            - "object"
+            - "null"
+          port:
+            format: "int32"
+            type:
+            - "integer"
+            - "null"
+        type: "object"
     ClusterCreateRequest:
       properties:
         clusterMembers:
@@ -791,6 +807,16 @@ components:
       - "KUBERNETES"
       - "CODESYS"
       type: "string"
+    DeviceCapabilityService:
+      allOf:
+      - $ref: "#/components/schemas/CapabilityService"
+      - properties:
+          port:
+            format: "int32"
+            type:
+            - "integer"
+            - "null"
+        type: "object"
     DigitalNameplateV3:
       properties:
         addressInformation:
@@ -1301,22 +1327,6 @@ components:
         name:
           type: "string"
       type: "object"
-    MultiHostCapabilityService:
-      allOf:
-      - $ref: "#/components/schemas/CapabilityService"
-      - properties:
-          memberMapping:
-            additionalProperties:
-              type: "string"
-            type:
-            - "object"
-            - "null"
-          port:
-            format: "int32"
-            type:
-            - "integer"
-            - "null"
-        type: "object"
     NamedSecretRef:
       properties:
         engine:
@@ -1590,8 +1600,8 @@ components:
         capabilityService:
           oneOf:
           - $ref: "#/components/schemas/CapabilityService"
-          - $ref: "#/components/schemas/MultiHostCapabilityService"
-          - $ref: "#/components/schemas/SingleHostCapabilityService"
+          - $ref: "#/components/schemas/ClusterCapabilityService"
+          - $ref: "#/components/schemas/DeviceCapabilityService"
           - type: "null"
       type: "object"
     ServiceHosterFilter:
@@ -1610,16 +1620,6 @@ components:
           - $ref: "#/components/schemas/DeploymentType"
           - type: "null"
       type: "object"
-    SingleHostCapabilityService:
-      allOf:
-      - $ref: "#/components/schemas/CapabilityService"
-      - properties:
-          port:
-            format: "int32"
-            type:
-            - "integer"
-            - "null"
-        type: "object"
     SpecificAssetId:
       properties:
         externalSubjectId:
@@ -2793,7 +2793,7 @@ paths:
       - "Resources AAS"
   /resources/{resourceId}/capabilities:
     delete:
-      operationId: "removeCapabilityFromSingleHost"
+      operationId: "removeCapabilityFromDevice"
       parameters:
       - in: "path"
         name: "resourceId"
@@ -2818,7 +2818,7 @@ paths:
       tags:
       - "Capabilities"
     put:
-      operationId: "installCapabilityOnSingleHost"
+      operationId: "installCapabilityOnDevice"
       parameters:
       - in: "path"
         name: "resourceId"

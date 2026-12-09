@@ -121,7 +121,7 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>resource_management.features.capabilities</artifactId>
+            <artifactId>resource_management.features.device-capabilities</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
