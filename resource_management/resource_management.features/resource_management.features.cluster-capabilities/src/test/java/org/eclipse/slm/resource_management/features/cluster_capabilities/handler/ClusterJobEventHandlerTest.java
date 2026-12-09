@@ -143,6 +143,19 @@ class ClusterJobEventHandlerTest {
     }
 
     @Test
+    void scaleCanceledByADeleteIsNotReportedAsFailure() {
+        service.setStatus(CapabilityServiceStatus.UNINSTALL);
+        var job = submit("CLUSTER_SCALE");
+        job.setScaleOperation(new ScaleDownOperation(UUID.randomUUID()));
+        job.setCanceledByDelete(true);
+
+        handler.handle(ClusterTestData.event(ansibleJobId, AnsibleJobStatus.CANCELED, "CLUSTER_SCALE", service, null));
+
+        verifyNoInteractions(notificationMessageSender);
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.UNINSTALL);
+    }
+
+    @Test
     void failedDeleteSetsTheClusterToFailed() {
         service.setStatus(CapabilityServiceStatus.UNINSTALL);
         submit("CLUSTER_DELETE");
@@ -205,6 +218,7 @@ class ClusterJobEventHandlerTest {
         verify(notificationMessageSender).sendMessage(notification.capture());
         assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);
         assertThat(notification.getValue().getNotificationEventType()).isEqualTo(NotificationEventType.FAILED);
+        assertThat(notification.getValue().getPayload()).isEqualTo(ClusterNotifications.payload(service));
     }
 
     @ParameterizedTest

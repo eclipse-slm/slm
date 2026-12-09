@@ -102,6 +102,7 @@ class ClusterDeleteFunctionsTest {
         var submitted = fixture.captureSubmit();
         assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_DELETE");
         assertThat(submitted.targets()).extracting(AnsibleJobTargetDTO::resourceId).containsExactly(member, added);
+        assertThat(scaleUp.getCanceledByDelete()).isTrue();
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.UNINSTALL);
         assertThat(fixture.registry.find("CLUSTER_DELETE:" + clusterUuid)).isPresent();
     }
@@ -124,12 +125,14 @@ class ClusterDeleteFunctionsTest {
 
     @Test
     void deleteIsRejectedIfTheRunningJobIsNotTheUsers() {
-        running("CLUSTER_SCALE");
+        var scale = running("CLUSTER_SCALE");
         when(fixture.submitter.cancel(ClusterTestData.USER_TOKEN, fixture.ansibleJobId))
                 .thenReturn(AnsibleJobCancelResult.NOT_FOUND);
 
         assertConflictAndNothingChanged("CLUSTER_SCALE");
         verify(fixture.submitter, never()).getJob(any(), any());
+        // not canceled: its end is still reported
+        assertThat(scale.getCanceledByDelete()).isFalse();
     }
 
     @Test
@@ -187,6 +190,7 @@ class ClusterDeleteFunctionsTest {
         order.verify(fixture.notificationMessageSender).sendMessage(notification.capture());
         assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);
         assertThat(notification.getValue().getNotificationEventType()).isEqualTo(NotificationEventType.DELETED);
+        assertThat(notification.getValue().getPayload()).isEqualTo(ClusterNotifications.payload(service));
         // no job runner policy is granted access to cluster secrets any more: nothing to remove (and getPolicy of a
         // non-existing policy would throw before the cleanup)
         verify(acl, never()).removeRuleFromPolicy(anyString(), anyString());

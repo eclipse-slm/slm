@@ -139,7 +139,7 @@ public class ClusterJobEventHandler implements AnsibleJobEventHandler {
     /**
      * A failed create or delete sets the cluster to FAILED (a half installed or half removed cluster can only be
      * deleted); a failed scale keeps the cluster as it is (the members are only changed on success). The user who
-     * started the operation is notified.
+     * started the operation is notified, unless the operation was canceled by a delete of the cluster.
      */
     void failOperation(ClusterJob clusterJob) {
         try {
@@ -158,12 +158,18 @@ public class ClusterJobEventHandler implements AnsibleJobEventHandler {
                     LOG.info("Cluster [id='{}'] set to status FAILED", clusterJob.getClusterServiceId());
                 }
             }
+            if (clusterJob.getCanceledByDelete()) {
+                // the user deleted the cluster: the end of the canceled job is no failure to report
+                LOG.info("{} of cluster [id='{}'] was canceled by the delete of the cluster",
+                        clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
+                return;
+            }
             this.notificationMessageSender.sendMessage(new NotificationEventMessage(
                     clusterJob.getUserUuid(),
                     NotificationCategory.RESOURCES,
                     NotificationSubCategory.CLUSTER,
                     NotificationEventType.FAILED,
-                    null));
+                    ClusterNotifications.payload(clusterJob.getClusterCapabilityService())));
         } catch (RuntimeException e) {
             LOG.error("Failing {} of cluster [id='{}'] failed ({})", clusterJob.getCorrelationType(),
                     clusterJob.getClusterServiceId(), e.getClass().getSimpleName());

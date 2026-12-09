@@ -11,7 +11,11 @@ import org.eclipse.slm.resource_management.common.location.LocationJpaRepository
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.eclipse.slm.resource_management.common.ports.ICapabilitiesManager;
 import org.junit.jupiter.api.Test;
+import static org.mockito.Mockito.never;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.List;
@@ -37,6 +41,7 @@ class ResourcesManagerImplTest {
     private ResourceEventMessageSender resourceEventMessageSender;
     private RemoteAccessManager remoteAccessManager;
     private ResourcesManagerImpl resourcesManager;
+    private ICapabilitiesManager capabilitiesManager;
 
     @BeforeEach
     void setUp() {
@@ -46,10 +51,11 @@ class ResourcesManagerImplTest {
         resourcesAasHandler = mock(ResourcesAasHandler.class);
         resourceEventMessageSender = mock(ResourceEventMessageSender.class);
         remoteAccessManager = mock(RemoteAccessManager.class);
+        capabilitiesManager = mock(ICapabilitiesManager.class);
         when(resourceJpaRepository.save(any(BasicResource.class))).thenAnswer(inv -> inv.getArgument(0));
 
         resourcesManager = new ResourcesManagerImpl(resourceJpaRepository, accessControlService, resourcesVaultClient,
-                Optional.empty(), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class),
+                Optional.of(capabilitiesManager), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class),
                 resourcesAasHandler, resourceEventMessageSender, remoteAccessManager);
     }
 
@@ -146,6 +152,41 @@ class ResourcesManagerImplTest {
             var resource = resourcesManager.getResourceByIdOrThrow(resourceId, admin);
 
             assertThat(resource.getRemoteAccessIds()).containsExactly(visibleRemoteAccess, hiddenRemoteAccess);
+        }
+    }
+
+    @Nested
+    class DeleteResource {
+
+        private final UUID resourceId = UUID.randomUUID();
+        private final UserContext user = new UserContext(Set.of("/users/u"), false);
+
+        @BeforeEach
+        void setUp() {
+            when(accessControlService.hasAccess(eq(AccessControlObjectType.RESOURCE), eq(resourceId), any()))
+                    .thenReturn(true);
+            when(resourceJpaRepository.findById(resourceId))
+                    .thenReturn(Optional.of(new BasicResource(resourceId, "host", "10.0.0.1")));
+        }
+
+        @Test
+        void clusterMemberCannotBeDeleted() {
+            when(capabilitiesManager.isResourceClusterMember(resourceId)).thenReturn(true);
+
+            assertThatThrownBy(() -> resourcesManager.deleteResource(resourceId, user))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+            verify(resourceJpaRepository, never()).deleteById(any());
+            verifyNoInteractions(resourcesVaultClient, resourceEventMessageSender);
+        }
+
+        @Test
+        void resourceThatIsNoClusterMemberIsDeleted() {
+            when(capabilitiesManager.isResourceClusterMember(resourceId)).thenReturn(false);
+
+            resourcesManager.deleteResource(resourceId, user);
+
+            verify(resourceJpaRepository).deleteById(resourceId);
         }
     }
 }
