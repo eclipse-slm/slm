@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.model
 
+import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonTypeName
 
 import java.util.*
@@ -8,14 +9,14 @@ import java.util.*
 class ClusterCapabilityService : CapabilityService {
 
     constructor(
-        resourceId: UUID,
-        serviceId: UUID,
-        capability: Capability,
-        memberMapping: MutableMap<UUID, String>,
-        status: CapabilityServiceStatus,
-        managed: Boolean,
-        customMetadata: Map<String, String>
-    ) : super(resourceId, serviceId, capability, status, managed, customMetadata) {
+        @JsonProperty("resourceId") resourceId: UUID,
+        @JsonProperty("serviceId") serviceId: UUID,
+        @JsonProperty("capability") capability: Capability,
+        @JsonProperty("memberMapping") memberMapping: MutableMap<UUID, String>,
+        @JsonProperty("status") status: CapabilityServiceStatus,
+        @JsonProperty("managed") managed: Boolean,
+        @JsonProperty("customMeta") customMeta: Map<String, String>
+    ) : super(resourceId, serviceId, capability, status, managed, customMeta) {
         this.memberMapping = memberMapping
     }
 
