@@ -20,11 +20,11 @@ import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFa
 
 /**
  * Helpers around the {@code aas.clients.*} modules of the AAS SDK 1.1.0. Builds all clients for API version
- * V3.0, which is spoken by the BaSyx servers (2.0.0-milestone-15) of the SLM stack.
+ * V3.0, which is spoken by the BaSyx servers (2.0.0-milestone-17) of the SLM stack.
  */
 public final class AasClientSupport {
 
-    /** API version of the AAS servers in the SLM stack (BaSyx 2.0.0-milestone-15). */
+    /** API version of the AAS servers in the SLM stack (BaSyx 2.0.0-milestone-17). */
     public static final ApiVersion API_VERSION = ApiVersion.V3_0;
 
     private AasClientSupport() {

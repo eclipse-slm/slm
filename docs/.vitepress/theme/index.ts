@@ -95,11 +95,11 @@ export default <Theme>{
         };
         app.config.globalProperties.$basyx = {
             version: {
-                discovery: '2.0.0-milestone-07',
-                shell_registry: '2.0.0-milestone-07',
-                sm_registry: '2.0.0-milestone-07',
-                env: '2.0.0-milestone-07',
-                gui: 'v2-260505',
+                discovery: '2.0.0-milestone-17',
+                shell_registry: '2.0.0-milestone-17',
+                sm_registry: '2.0.0-milestone-17',
+                env: '2.0.0-milestone-17',
+                gui: 'v2-261113',
             },
             ports: {
                 discovery: '8084',
