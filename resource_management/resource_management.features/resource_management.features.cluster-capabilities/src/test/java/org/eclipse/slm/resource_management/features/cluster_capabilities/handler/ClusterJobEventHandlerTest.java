@@ -1,5 +1,14 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import static org.mockito.Mockito.never;
+import java.util.Optional;
+import java.util.List;
+import org.mockito.ArgumentCaptor;
+import org.eclipse.slm.notification_service.model.NotificationEventType;
+import org.eclipse.slm.notification_service.messaging.NotificationMessageSender;
+import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.ClusterCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
@@ -37,6 +46,8 @@ class ClusterJobEventHandlerTest {
     private ClusterScaleFunctions scaleFunctions;
     private ClusterDeleteFunctions deleteFunctions;
     private ClusterJobEventHandler handler;
+    private ClusterCapabilityServicePersistence persistence;
+    private NotificationMessageSender notificationMessageSender;
     private ClusterCapabilityService service;
     private AnsibleAction action;
     private UUID ansibleJobId;
@@ -52,9 +63,13 @@ class ClusterJobEventHandlerTest {
         createFunctions = mock(ClusterCreateFunctions.class);
         scaleFunctions = mock(ClusterScaleFunctions.class);
         deleteFunctions = mock(ClusterDeleteFunctions.class);
-        handler = new ClusterJobEventHandler(registry, createFunctions, scaleFunctions, deleteFunctions);
+        persistence = mock(ClusterCapabilityServicePersistence.class);
+        notificationMessageSender = mock(NotificationMessageSender.class);
+        handler = new ClusterJobEventHandler(registry, createFunctions, scaleFunctions, deleteFunctions, persistence,
+                notificationMessageSender);
         var capability = ClusterTestData.capability();
         service = ClusterTestData.clusterService(capability);
+        when(persistence.getById(service.getServiceId())).thenReturn(Optional.of(service));
         action = (AnsibleAction) capability.getActions().get(ActionType.INSTALL);
     }
 
@@ -103,13 +118,81 @@ class ClusterJobEventHandlerTest {
 
     @ParameterizedTest
     @EnumSource(value = AnsibleJobStatus.class, names = {"FAILED", "CANCELED", "TIMED_OUT"})
-    void failedJobRemovesTheEntryWithoutCompletion(AnsibleJobStatus status) {
+    void failedCreateSetsTheClusterToFailedAndNotifiesTheUser(AnsibleJobStatus status) {
         var job = submit("CLUSTER_CREATE");
 
         handler.handle(ClusterTestData.event(ansibleJobId, status, "CLUSTER_CREATE", service, null));
 
         verifyNoInteractions(createFunctions, scaleFunctions, deleteFunctions);
         assertThat(registry.find(job.getKey())).isEmpty();
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.FAILED);
+        verify(persistence).update(service);
+        assertFailureNotified();
+    }
+
+    @Test
+    void failedDeleteSetsTheClusterToFailed() {
+        service.setStatus(CapabilityServiceStatus.UNINSTALL);
+        submit("CLUSTER_DELETE");
+
+        handler.handle(ClusterTestData.event(ansibleJobId, AnsibleJobStatus.FAILED, "CLUSTER_DELETE", service, null));
+
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.FAILED);
+        verify(persistence).update(service);
+        assertFailureNotified();
+    }
+
+    @Test
+    void failedScaleKeepsTheClusterAndNotifiesTheUser() {
+        service.setStatus(CapabilityServiceStatus.READY);
+        var job = submit("CLUSTER_SCALE");
+        job.setScaleOperation(new ScaleDownOperation(UUID.randomUUID()));
+
+        handler.handle(ClusterTestData.event(ansibleJobId, AnsibleJobStatus.FAILED, "CLUSTER_SCALE", service, null));
+
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        verify(persistence, never()).update(any());
+        verifyNoInteractions(scaleFunctions);
+        assertFailureNotified();
+    }
+
+    @Test
+    void createWithoutJobResultAfterItsTimeoutIsFailed() {
+        var job = submit("CLUSTER_CREATE");
+        job.setSubmittedAt(null); // entries without submission time count as stale right away
+
+        handler.failStaleOperations();
+
+        assertThat(registry.find(job.getKey())).isEmpty();
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.FAILED);
+        assertFailureNotified();
+    }
+
+    @Test
+    void clustersInInstallOrUninstallAtStartupAreSetToFailed() {
+        var installing = ClusterTestData.clusterService(ClusterTestData.capability());
+        installing.setStatus(CapabilityServiceStatus.INSTALL);
+        var uninstalling = ClusterTestData.clusterService(ClusterTestData.capability());
+        uninstalling.setStatus(CapabilityServiceStatus.UNINSTALL);
+        var ready = ClusterTestData.clusterService(ClusterTestData.capability());
+        ready.setStatus(CapabilityServiceStatus.READY);
+        when(persistence.getAll()).thenReturn(List.of(installing, uninstalling, ready));
+
+        handler.failOperationsInterruptedByRestart();
+
+        assertThat(installing.getStatus()).isEqualTo(CapabilityServiceStatus.FAILED);
+        assertThat(uninstalling.getStatus()).isEqualTo(CapabilityServiceStatus.FAILED);
+        assertThat(ready.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        verify(persistence).update(installing);
+        verify(persistence).update(uninstalling);
+        verify(persistence, never()).update(ready);
+    }
+
+    private void assertFailureNotified() {
+        var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);
+        verify(notificationMessageSender).sendMessage(notification.capture());
+        assertThat(notification.getValue().getUserId()).isEqualTo(ClusterTestData.USER_UUID);
+        assertThat(notification.getValue().getNotificationEventType()).isEqualTo(NotificationEventType.FAILED);
     }
 
     @ParameterizedTest

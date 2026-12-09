@@ -16,7 +16,7 @@
           <div class="text-right">
             <v-btn
               color="info"
-              :disabled="item.isManaged"
+              :disabled="item.isManaged || item.status !== 'READY'"
               @click.stop="addNodeToCluster(item)"
             >
               <v-icon icon="mdi-server-plus" />
@@ -24,7 +24,7 @@
             <v-btn
               class="ml-4"
               color="accent"
-              :disabled="item.isManaged"
+              :disabled="item.isManaged || item.status !== 'READY'"
               @click.stop="removeNodeFromCluster(item)"
             >
               <v-icon

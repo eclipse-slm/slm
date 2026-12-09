@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayList;
 
 /**
  * Submits the jobs of cluster operations to the ansible_service and keeps the running operations in memory until their
@@ -34,8 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * of the resource management may consume the job events. Entries without result after the timeout sent with the job
  * (action timeout or configured default) plus the stale grace period
  * ({@code resource-management.clusters.stale-grace-minutes}, covering queue wait, repository fetch and image pull) are
- * dropped, so the map cannot grow unbounded (a cluster being created keeps the Consul status INSTALL, as for a failed
- * install).
+ * dropped, so the map cannot grow unbounded; the operation is then failed like after a failed job. After a restart
+ * the clusters that were still being created or deleted are set to FAILED.
  */
 @Component
 public class ClusterJobRegistry {
@@ -157,13 +157,15 @@ public class ClusterJobRegistry {
     }
 
     /**
-     * Drops cluster jobs without result after the timeout sent with their job plus the stale grace period (entries
-     * without submission time are dropped right away).
+     * Takes cluster jobs without result out of the registry after the timeout sent with their job plus the stale grace
+     * period (entries without submission time right away). Called periodically by {@link ClusterJobEventHandler},
+     * which fails the operations.
+     *
+     * @return the removed cluster jobs; each is returned by one caller only
      */
-    @Scheduled(fixedDelayString = "${resource-management.clusters.stale-job-check-interval-ms:60000}",
-            initialDelayString = "${resource-management.clusters.stale-job-check-interval-ms:60000}")
-    public void removeStaleClusterJobs() {
+    public List<ClusterJob> removeStaleClusterJobs() {
         var now = this.clock.instant();
+        var removed = new ArrayList<ClusterJob>();
         for (var entry : this.clusterJobs.entrySet()) {
             var clusterJob = entry.getValue();
             var submittedAt = clusterJob.getSubmittedAt();
@@ -171,12 +173,12 @@ public class ClusterJobRegistry {
                 continue;
             }
             if (this.clusterJobs.remove(entry.getKey(), clusterJob)) {
-                LOG.warn("Dropping stale {} operation of cluster [id='{}']: no job result received{}",
-                        clusterJob.getCorrelationType(), clusterJob.getClusterServiceId(),
-                        ClusterJob.CORRELATION_TYPE_CREATE.equals(clusterJob.getCorrelationType())
-                                ? " (cluster keeps status INSTALL)" : "");
+                LOG.warn("Dropping stale {} operation of cluster [id='{}']: no job result received",
+                        clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
+                removed.add(clusterJob);
             }
         }
+        return removed;
     }
 
     private Duration maxAge(ClusterJob clusterJob) {
