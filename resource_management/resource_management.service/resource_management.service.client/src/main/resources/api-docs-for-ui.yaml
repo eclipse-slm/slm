@@ -373,6 +373,10 @@ components:
           type: "object"
         capabilityClass:
           type: "string"
+        clusterMemberTypes:
+          items:
+            $ref: "#/components/schemas/ClusterMemberType"
+          type: "array"
         connection:
           oneOf:
           - $ref: "#/components/schemas/ConnectionType"
