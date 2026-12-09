@@ -1453,6 +1453,23 @@ components:
         path:
           type: "string"
       type: "object"
+    ResourceAccessCheckRequest:
+      properties:
+        resourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+      type: "object"
+    ResourceAccessCheckResponse:
+      properties:
+        readable:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+          uniqueItems: true
+      type: "object"
     ResourceCredentialReadDTO:
       properties:
         data:
@@ -1890,6 +1907,25 @@ paths:
       summary: "Get all AAS of resources"
       tags:
       - "Resources AAS"
+  /resources/access-checks:
+    post:
+      operationId: "checkResourceAccess"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceAccessCheckRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceAccessCheckResponse"
+          description: "OK"
+      summary: "Check which of the given resources the caller may read"
+      tags:
+      - "Resources"
   /resources/capabilities:
     get:
       operationId: "getCapabilities"

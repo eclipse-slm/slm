@@ -20,6 +20,17 @@ public interface ResourcesRestApi {
     @Operation(summary = "Get all resources")
     ResponseEntity<List<ResourceDTO>> getResources() throws ResourceNotFoundException;
 
+    /**
+     * Access check for services that serve submodels of resources themselves (e.g. prometheus-aas): which of the given
+     * resources may the caller (its token is passed through) read? Service accounts with the realm role
+     * {@code slm-resource-reader} may read every existing resource.
+     */
+    @RequestMapping(value = "/access-checks", method = RequestMethod.POST)
+    @Operation(summary = "Check which of the given resources the caller may read")
+    ResponseEntity<ResourceAccessCheckResponse> checkResourceAccess(
+            @RequestBody ResourceAccessCheckRequest request
+    );
+
     @RequestMapping(value = "/{resourceId}", method = RequestMethod.GET)
     @Operation(summary = "Get resource")
     ResponseEntity<ResourceDTO> getResource(

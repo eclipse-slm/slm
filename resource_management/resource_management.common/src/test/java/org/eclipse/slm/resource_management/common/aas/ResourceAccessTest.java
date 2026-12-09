@@ -1,6 +1,8 @@
 package org.eclipse.slm.resource_management.common.aas;
 
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
@@ -14,6 +16,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,11 +39,59 @@ class ResourceAccessTest {
 
     private final ResourceJpaRepository resourceJpaRepository = mock(ResourceJpaRepository.class);
 
-    private final ResourceAccess resourceAccess = new ResourceAccess(resourcesManager, resourceJpaRepository);
+    private final AccessControlService accessControlService = mock(AccessControlService.class);
+
+    private final ResourceAccess resourceAccess =
+            new ResourceAccess(resourcesManager, resourceJpaRepository, accessControlService);
 
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    private static void authenticate(String... roles) {
+        var jwt = Jwt.withTokenValue("token").header("alg", "none").claim("groups", List.of(OWNER_GROUP)).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
+                java.util.Arrays.stream(roles).map(r -> new SimpleGrantedAuthority("ROLE_" + r)).toList()));
+    }
+
+    @Test
+    void accessCheckReturnsTheExistingResourcesTheCallersGroupsMayAccess() {
+        var mine = UUID.randomUUID();
+        var foreign = UUID.randomUUID();
+        var unknown = UUID.randomUUID();
+        when(resourceJpaRepository.findExistingIds(Set.of(mine, foreign, unknown))).thenReturn(Set.of(mine, foreign));
+        when(accessControlService.getAccessibleObjectIds(any(), eq(AccessControlObjectType.RESOURCE)))
+                .thenReturn(Optional.of(Set.of(mine, unknown)));
+        authenticate();
+
+        assertThat(resourceAccess.readableForAas(List.of(mine, foreign, unknown))).containsExactly(mine);
+
+        var userContext = ArgumentCaptor.forClass(UserContext.class);
+        verify(accessControlService).getAccessibleObjectIds(userContext.capture(), eq(AccessControlObjectType.RESOURCE));
+        assertThat(userContext.getValue().getGroups()).contains(OWNER_GROUP);
+    }
+
+    @Test
+    void accessCheckOfAnAdminAndOfTheReaderRoleReturnsAllExistingResources() {
+        var existing = UUID.randomUUID();
+        var unknown = UUID.randomUUID();
+        when(resourceJpaRepository.findExistingIds(Set.of(existing, unknown))).thenReturn(Set.of(existing));
+        when(accessControlService.getAccessibleObjectIds(any(), any())).thenReturn(Optional.empty());
+        authenticate();
+        assertThat(resourceAccess.readableForAas(List.of(existing, unknown))).containsExactly(existing);
+
+        authenticate(ResourceAccess.ROLE_RESOURCE_READER);
+        assertThat(resourceAccess.readableForAas(List.of(existing, unknown))).containsExactly(existing);
+        verify(accessControlService, org.mockito.Mockito.times(1)).getAccessibleObjectIds(any(), any());
+    }
+
+    @Test
+    void accessCheckWithoutCallerOrIdsReturnsNothing() {
+        assertThat(resourceAccess.readableForAas(List.of(UUID.randomUUID()))).isEmpty();
+        authenticate();
+        assertThat(resourceAccess.readableForAas(List.of())).isEmpty();
+        verifyNoInteractions(resourceJpaRepository, accessControlService);
     }
 
     @Test
