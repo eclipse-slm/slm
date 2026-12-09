@@ -47,6 +47,8 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.common.parent",
         "org.eclipse.slm.common.utils",
         "org.eclipse.slm.vault",
+        // Consul client: MultiTenantKeycloakRegistration loads the Keycloak config of the realms from Consul
+        "org.eclipse.slm.consul",
         "org.eclipse.slm.common.messaging"
 }
 )
