@@ -201,7 +201,7 @@ public class ServiceDeploymentHandlerTest {
     }
 
     @Test
-    public void deployKubernetesServiceOffering() throws Exception {
+    public void deployKubernetesServiceOfferingToASingleHostCapability() throws Exception {
         var definition = new KubernetesDeploymentDefinition();
         definition.setManifestFile("""
                 apiVersion: v1
@@ -224,9 +224,8 @@ public class ServiceDeploymentHandlerTest {
         assertThat(captured.vars()).containsEntry("resource_id", capabilityServiceId.toString())
                 .containsEntry("service_id", serviceId.toString());
         assertThat(captured.vars().get("manifest_file")).asString().contains("ConfigMap");
-        // the kubeconfig of the cluster is handed over as secret reference (Vault resources/<cluster id>)
-        assertThat(captured.action().secretRefs()).containsExactly(
-                new NamedSecretRef("kubernetes_cluster", "resources", capabilityServiceId.toString()));
+        // single-host capability (e.g. K3s single): no cluster kubeconfig in Vault, the playbook reads it on the host
+        assertThat(captured.action().secretRefs()).isEmpty();
     }
 
     @Test

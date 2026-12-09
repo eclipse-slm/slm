@@ -141,7 +141,7 @@ class ServiceUndeploymentHandlerTest {
     }
 
     @Test
-    void undeployKubernetesAddsManifestFile() throws Exception {
+    void undeployKubernetesFromASingleHostCapabilityAddsManifestFileWithoutClusterSecret() throws Exception {
         var definition = new KubernetesDeploymentDefinition();
         definition.setManifestFile("kind: ConfigMap");
         offeringVersion(definition);
@@ -150,9 +150,8 @@ class ServiceUndeploymentHandlerTest {
 
         var submitted = verifySubmit();
         assertThat(submitted.vars()).containsEntry("manifest_file", "kind: ConfigMap");
-        // the kubeconfig of the cluster (= service hoster) is handed over as secret reference
-        assertThat(submitted.action().secretRefs()).containsExactly(new NamedSecretRef("kubernetes_cluster", "resources",
-                serviceInstance.getCapabilityServiceId().toString()));
+        // single-host capability: no cluster kubeconfig in Vault, the playbook reads it on the host
+        assertThat(submitted.action().secretRefs()).isEmpty();
     }
 
     @Test
@@ -169,10 +168,14 @@ class ServiceUndeploymentHandlerTest {
         serviceUndeploymentHandler.deleteService(jwt(), serviceInstance);
 
         ArgumentCaptor<List<AnsibleJobTargetDTO>> targets = ArgumentCaptor.forClass(List.class);
-        verify(ansibleJobSubmitter).submitToTargets(eq(USER_TOKEN), any(), targets.capture(), any(), anyMap(),
+        var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
+        verify(ansibleJobSubmitter).submitToTargets(eq(USER_TOKEN), action.capture(), targets.capture(), any(), anyMap(),
                 anyMap(), any(), any());
         assertThat(targets.getValue()).containsExactly(AnsibleJobTargetDTO.of(manager, "docker_manager"),
                 AnsibleJobTargetDTO.of(worker, "docker_worker"));
+        // the kubeconfig of the cluster (= service hoster) is handed over as secret reference
+        assertThat(action.getValue().secretRefs()).containsExactly(new NamedSecretRef("kubernetes_cluster", "resources",
+                serviceInstance.getCapabilityServiceId().toString()));
     }
 
     @Test

@@ -5,6 +5,7 @@ import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
@@ -116,10 +117,13 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
                 vars.put("manifest_file", KubernetesManifestFileParser.manifestFinalizer(deployableManifestFile));
-                // The kubeconfig of the cluster stays in Vault resources/<cluster id> (written by the INSTALL job of
-                // Resource Management); the playbook reads it as slm_secrets.refs.kubernetes_cluster. The cluster id is
-                // the id of the deployment capability service.
-                secretRefs.add(kubernetesClusterSecretRef(serviceOrder.getDeploymentCapabilityServiceId()));
+                // Cluster hoster: the kubeconfig of the cluster stays in Vault resources/<cluster id> (written by the
+                // INSTALL job of Resource Management); the playbook reads it as slm_secrets.refs.kubernetes_cluster. The
+                // cluster id is the id of the deployment capability service. A single-host capability (e.g. K3s single)
+                // has no such secret, its playbooks read the kubeconfig on the host.
+                if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService) {
+                    secretRefs.add(kubernetesClusterSecretRef(serviceOrder.getDeploymentCapabilityServiceId()));
+                }
                 break;
             }
 

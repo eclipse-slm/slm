@@ -67,8 +67,11 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
             case KUBERNETES: {
                 var kubernetesServiceOffering = (KubernetesDeploymentDefinition) serviceOfferingVersion.getDeploymentDefinition();
                 vars.put("manifest_file", kubernetesServiceOffering.getManifestFile());
-                // kubeconfig of the cluster: Vault resources/<cluster id>, the cluster is the service hoster
-                secretRefs.add(kubernetesClusterSecretRef(serviceInstance.getCapabilityServiceId()));
+                // kubeconfig of the cluster: Vault resources/<cluster id>, the cluster is the service hoster; a
+                // single-host capability has no such secret (its playbooks read the kubeconfig on the host)
+                if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService) {
+                    secretRefs.add(kubernetesClusterSecretRef(serviceInstance.getCapabilityServiceId()));
+                }
             }
         }
 
