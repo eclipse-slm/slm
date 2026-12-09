@@ -189,6 +189,15 @@ aas:
   broker:
     host: localhost
     port: 1884
+  # Change events of the AID submodels of the resources (sm-repository/resource-management/submodels/...)
+  server:
+    mqtt:
+      enabled: false
+      url: tcp://${aas.broker.host}:${aas.broker.port}
+      client-id: resource-management
+      username: resource-management
+      password: ""
+      repository-name: resource-management
   aas-registry:
     scheme: http
     host: localhost
@@ -239,10 +248,6 @@ consul:
   datacenter: fabos
   acl-token: your-consul-acl-token
 
-### Monitoring
-monitoring:
-  service:
-    url: http://localhost:9080
 ### Logging
 logging:
   level:

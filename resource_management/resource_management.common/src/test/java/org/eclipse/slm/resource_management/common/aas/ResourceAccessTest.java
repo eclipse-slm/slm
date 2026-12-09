@@ -2,10 +2,12 @@ package org.eclipse.slm.resource_management.common.aas;
 
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -32,7 +34,9 @@ class ResourceAccessTest {
 
     private final ResourcesManager resourcesManager = mock(ResourcesManager.class);
 
-    private final ResourceAccess resourceAccess = new ResourceAccess(resourcesManager);
+    private final ResourceJpaRepository resourceJpaRepository = mock(ResourceJpaRepository.class);
+
+    private final ResourceAccess resourceAccess = new ResourceAccess(resourcesManager, resourceJpaRepository);
 
     @AfterEach
     void clearSecurityContext() {
@@ -58,9 +62,36 @@ class ResourceAccessTest {
     }
 
     @Test
+    void theReaderRoleMayReadTheAasOfEveryExistingResourceButNotFindIt() throws Exception {
+        var resourceId = UUID.randomUUID();
+        when(resourceJpaRepository.existsById(resourceId)).thenReturn(true);
+        var jwt = Jwt.withTokenValue("sa-token").header("alg", "none").claim("sub", "service-account-prometheus-aas").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
+                List.of(new SimpleGrantedAuthority("ROLE_" + ResourceAccess.ROLE_RESOURCE_READER))));
+
+        assertThat(resourceAccess.mayReadAas(resourceId)).isTrue();
+        assertThat(resourceAccess.mayReadAas(UUID.randomUUID())).isFalse();
+        verifyNoInteractions(resourcesManager);
+        // the role is only for mayReadAas: find (DeviceInfo, REST semantics) still checks the groups
+        assertThat(resourceAccess.find(resourceId)).isEmpty();
+    }
+
+    @Test
+    void withoutTheReaderRoleTheCallerMustSeeTheResource() throws Exception {
+        var resourceId = UUID.randomUUID();
+        when(resourceJpaRepository.existsById(resourceId)).thenReturn(true);
+        var jwt = Jwt.withTokenValue("user-token").header("alg", "none").claim("groups", List.of(OWNER_GROUP)).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+        when(resourcesManager.getResourceById(eq(resourceId), any())).thenReturn(Optional.empty());
+
+        assertThat(resourceAccess.mayReadAas(resourceId)).isFalse();
+    }
+
+    @Test
     void findsNothingWithoutAuthenticatedCaller() {
         assertThat(resourceAccess.find(UUID.randomUUID())).isEmpty();
 
+        assertThat(resourceAccess.mayReadAas(UUID.randomUUID())).isFalse();
         verifyNoInteractions(resourcesManager);
     }
 }

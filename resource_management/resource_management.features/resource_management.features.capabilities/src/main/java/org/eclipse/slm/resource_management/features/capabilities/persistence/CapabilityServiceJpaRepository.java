@@ -19,6 +19,8 @@ public interface CapabilityServiceJpaRepository extends JpaRepository<Capability
 
     List<CapabilityServiceEntity> findByIdIn(Set<UUID> ids);
 
+    List<CapabilityServiceEntity> findByProvidedServicesIsNotNull();
+
     Optional<CapabilityServiceEntity> findByResourceIdAndCapabilityId(UUID resourceId, UUID capabilityId);
 
     @Query("SELECT cs FROM CapabilityServiceEntity cs, " +

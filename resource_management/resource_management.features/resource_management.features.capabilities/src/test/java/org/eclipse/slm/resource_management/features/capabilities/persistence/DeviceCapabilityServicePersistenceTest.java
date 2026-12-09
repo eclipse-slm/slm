@@ -24,8 +24,35 @@ public class DeviceCapabilityServicePersistenceTest {
     private final AccessControlService accessControlService = Mockito.mock(AccessControlService.class);
     private final CapabilityServicePersistenceMapper mapper = new CapabilityServicePersistenceMapper(capabilityJpaRepository);
 
+    private final org.springframework.context.ApplicationEventPublisher events =
+            Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+
     private final DeviceCapabilityServicePersistence persistence =
-            new DeviceCapabilityServicePersistence(repository, capabilityJpaRepository, mapper, accessControlService);
+            new DeviceCapabilityServicePersistence(repository, capabilityJpaRepository, mapper, accessControlService, events);
+
+    @Test
+    public void changedProvidedServicesAndRemovalPublishAnEvent() throws Exception {
+        Capability capability = capability();
+        UUID resourceId = UUID.randomUUID();
+        when(capabilityJpaRepository.findById(capability.getId())).thenReturn(java.util.Optional.of(capability));
+        var service = new org.eclipse.slm.resource_management.features.capabilities.model.DeviceCapabilityService(
+                resourceId, UUID.randomUUID(), capability,
+                org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus.READY, true,
+                new java.util.HashMap<>());
+        when(repository.findById(service.getServiceId())).thenReturn(java.util.Optional.empty());
+
+        persistence.updateCapabilityService(service);
+        verifyNoInteractions(events);
+
+        service.setProvidedServices(org.eclipse.slm.common.providedservices.ProvidedServices.none());
+        persistence.updateCapabilityService(service);
+        verify(events).publishEvent(new org.eclipse.slm.resource_management.common.aas.submodels.aid.ProvidedServicesChangedEvent(resourceId));
+
+        var entity = mapper.toEntity(service);
+        when(repository.findByResourceIdAndCapabilityId(resourceId, capability.getId())).thenReturn(java.util.Optional.of(entity));
+        persistence.removeDeviceCapability(capability, resourceId);
+        verify(events, times(2)).publishEvent(new org.eclipse.slm.resource_management.common.aas.submodels.aid.ProvidedServicesChangedEvent(resourceId));
+    }
 
     private Capability capability() {
         Capability c = new DeploymentCapability();

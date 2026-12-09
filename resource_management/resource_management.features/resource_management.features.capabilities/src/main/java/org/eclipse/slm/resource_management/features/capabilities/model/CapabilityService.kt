@@ -1,8 +1,10 @@
 package org.eclipse.slm.resource_management.features.capabilities.model
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
+import org.eclipse.slm.common.providedservices.ProvidedServices
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService
 import java.util.*
 
@@ -35,6 +37,10 @@ open class CapabilityService(
     var serviceClass: String = this.javaClass.simpleName
 
     var port: Int? = null
+
+    /** The services the capability's playbook reported (slm_services); served as AID through the AAS API. */
+    @get:JsonIgnore
+    var providedServices: ProvidedServices? = null
 
     val serviceName: String
         get() = capability.name.lowercase().replace(" ", "_") + "_" + serviceId

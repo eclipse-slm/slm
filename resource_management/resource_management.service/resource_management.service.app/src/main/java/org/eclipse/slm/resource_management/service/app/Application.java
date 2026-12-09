@@ -42,7 +42,6 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.notification_service.messaging",
         "org.eclipse.slm.aas.clients",
         "org.eclipse.slm.common.access",
-        "org.eclipse.slm.consul",
         "org.eclipse.slm.common.credentials",
         "org.eclipse.slm.common.keycloak",
         "org.eclipse.slm.common.minio",
@@ -50,6 +49,8 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.common.parent",
         "org.eclipse.slm.common.utils",
         "org.eclipse.slm.vault",
+        // Consul client: MultiTenantKeycloakRegistration loads the Keycloak config of the realms from Consul
+        "org.eclipse.slm.consul",
         "org.eclipse.slm.common.messaging"
 }
 )

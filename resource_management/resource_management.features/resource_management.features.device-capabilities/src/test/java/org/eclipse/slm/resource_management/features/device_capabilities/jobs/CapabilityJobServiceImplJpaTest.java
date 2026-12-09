@@ -101,7 +101,7 @@ class CapabilityJobServiceImplJpaTest {
         service = new CapabilityJobServiceImpl(resourcesManager, capabilitiesManager, executorFactory, repository,
                 new CapabilityJobStateMachineFactory(interceptor), persistence, vaultClient, JOB_TIMEOUT_MINUTES,
                 STALE_GRACE_MINUTES, clock);
-        eventHandler = new CapabilityJobEventHandler(repository, service, persistence, mock(PrometheusTargetRegistrar.class));
+        eventHandler = new CapabilityJobEventHandler(repository, service, persistence);
 
         capability = CapabilityJobTestData.capability();
         resourceId = UUID.randomUUID();

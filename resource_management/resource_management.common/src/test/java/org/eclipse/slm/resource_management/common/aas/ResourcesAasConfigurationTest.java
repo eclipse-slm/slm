@@ -27,6 +27,8 @@ class ResourcesAasConfigurationTest {
             .withUserConfiguration(ResourcesAasConfiguration.class)
             .withBean(ResourceShellProvider.class, () -> mock(ResourceShellProvider.class))
             .withBean(DeviceInfoSubmodelProvider.class, () -> mock(DeviceInfoSubmodelProvider.class))
+            .withBean(org.eclipse.slm.resource_management.common.aas.submodels.aid.AidSubmodelProvider.class,
+                    () -> mock(org.eclipse.slm.resource_management.common.aas.submodels.aid.AidSubmodelProvider.class))
             .withBean(ResourceTypesShellProvider.class, () -> mock(ResourceTypesShellProvider.class))
             .withBean(ResourceTypeSubmodelProvider.class, () -> mock(ResourceTypeSubmodelProvider.class))
             .withBean(AasRegistryClientFactory.class, () -> mock(AasRegistryClientFactory.class, RETURNS_DEEP_STUBS))

@@ -3,6 +3,10 @@ package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
+import org.eclipse.slm.common.providedservices.InvalidProvidedServicesException;
+import org.eclipse.slm.common.providedservices.ProvidedServices;
+import org.eclipse.slm.common.providedservices.ProvidedServicesAid;
+import org.eclipse.slm.common.providedservices.ProvidedServicesParser;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeviceCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.DeviceCapabilityServicePersistence;
@@ -11,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -30,9 +35,10 @@ import java.util.UUID;
  * {@code service_meta} is merged into the capability service's custom meta in the DB. Values containing the mask
  * {@value #MASK} are rejected
  * (the ansible_service replaced a secret). {@code service_secrets} is not supported (secrets never travel through
- * {@code artifactData}) and ignored; other keys are ignored as well. If {@code service_meta} contains
- * {@value PrometheusTargetRegistrar#PORT_META_KEY}, the Prometheus target of the resource is registered afterwards; on
- * uninstall it is deregistered (see {@link PrometheusTargetRegistrar}).
+ * {@code artifactData}) and ignored; other keys are ignored as well. {@code slm_services} (the services the playbook
+ * installed and their interfaces, see {@link ProvidedServicesParser}) is stored with the capability service in the
+ * same update; the Resource Management serves it as Asset Interfaces Description of the resource. An invalid value, or
+ * an interface that another capability of the resource reports already, fails the job.
  */
 @Component
 public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
@@ -51,13 +57,9 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
 
     private final DeviceCapabilityServicePersistence deviceCapabilityServicePersistence;
 
-    private final PrometheusTargetRegistrar prometheusTargetRegistrar;
-
     public CapabilityJobEventHandler(CapabilityJobJpaRepository capabilityJobJpaRepository,
                                      CapabilityJobExecutorListener capabilityJobExecutorListener,
-                                     DeviceCapabilityServicePersistence deviceCapabilityServicePersistence,
-                                     PrometheusTargetRegistrar prometheusTargetRegistrar) {
-        this.prometheusTargetRegistrar = prometheusTargetRegistrar;
+                                     DeviceCapabilityServicePersistence deviceCapabilityServicePersistence) {
         this.capabilityJobJpaRepository = capabilityJobJpaRepository;
         this.capabilityJobExecutorListener = capabilityJobExecutorListener;
         this.deviceCapabilityServicePersistence = deviceCapabilityServicePersistence;
@@ -111,7 +113,6 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
         }
 
         if (state == CapabilityJobState.UNINSTALLING) {
-            this.deregisterPrometheusTarget(capabilityJob);
             this.capabilityJobExecutorListener.onCapabilityUninstalled(capabilityJob, null);
             return;
         }
@@ -130,13 +131,24 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
                             + entry.getKey() + "' contains a masked secret");
                 }
             }
+            var providedServices = providedServices(event.getArtifactData());
             capabilityService = this.deviceCapabilityServicePersistence.getCapabilityServiceOfResourceByCapabilityId(
                     capabilityJob.getCapabilityId(), capabilityJob.getResourceId());
-            if (!serviceMeta.isEmpty() && capabilityService instanceof DeviceCapabilityService deviceCapabilityService) {
-                var mergedMeta = new HashMap<>(deviceCapabilityService.getCustomMeta());
-                mergedMeta.putAll(serviceMeta);
-                deviceCapabilityService.setCustomMeta(mergedMeta);
+            if (capabilityService instanceof DeviceCapabilityService deviceCapabilityService
+                    && (!serviceMeta.isEmpty() || providedServices != null)) {
+                if (!serviceMeta.isEmpty()) {
+                    var mergedMeta = new HashMap<>(deviceCapabilityService.getCustomMeta());
+                    mergedMeta.putAll(serviceMeta);
+                    deviceCapabilityService.setCustomMeta(mergedMeta);
+                }
+                if (providedServices != null) {
+                    this.checkNoCollision(deviceCapabilityService, providedServices);
+                    deviceCapabilityService.setProvidedServices(providedServices);
+                }
                 this.deviceCapabilityServicePersistence.updateCapabilityService(deviceCapabilityService);
+            } else if (providedServices != null) {
+                LOG.warn("Ignoring artifactData key '{}' of ansible job [id='{}']: only device capabilities can report services",
+                        ProvidedServicesParser.ARTIFACT_KEY, event.getJobId());
             }
         } catch (InvalidArtifactDataException e) {
             this.capabilityJobExecutorListener.onError(capabilityJob, capabilityService,
@@ -151,33 +163,43 @@ public class CapabilityJobEventHandler implements AnsibleJobEventHandler {
             return;
         }
 
-        this.registerPrometheusTarget(capabilityJob, serviceMeta);
         this.capabilityJobExecutorListener.onCapabilityInstalled(capabilityJob, capabilityService);
     }
 
-    /**
-     * Best effort: the capability is installed, a missing monitoring target must not fail the job. Declared by the
-     * playbook through {@code service_meta.node_exporter_port} (cc-base).
-     */
-    private void registerPrometheusTarget(CapabilityJob capabilityJob, Map<String, String> serviceMeta) {
-        var port = serviceMeta.get(PrometheusTargetRegistrar.PORT_META_KEY);
-        if (port == null) {
-            return;
+    /** {@code slm_services} of the artifact data; {@code null} if absent. */
+    static ProvidedServices providedServices(Map<String, Object> artifactData) throws InvalidArtifactDataException {
+        if (artifactData == null || !artifactData.containsKey(ProvidedServicesParser.ARTIFACT_KEY)) {
+            return null;
         }
         try {
-            this.prometheusTargetRegistrar.register(capabilityJob.getResourceId(), capabilityJob.getCapabilityId(), port);
-        } catch (RuntimeException e) {
-            LOG.warn("Registering the Prometheus target of resource [id='{}'] failed ({})",
-                    capabilityJob.getResourceId(), e.getClass().getSimpleName());
+            return ProvidedServicesParser.parse(artifactData.get(ProvidedServicesParser.ARTIFACT_KEY));
+        } catch (InvalidProvidedServicesException e) {
+            throw new InvalidArtifactDataException(e.getMessage());
         }
     }
 
-    private void deregisterPrometheusTarget(CapabilityJob capabilityJob) {
-        try {
-            this.prometheusTargetRegistrar.deregister(capabilityJob.getResourceId(), capabilityJob.getCapabilityId());
-        } catch (RuntimeException e) {
-            LOG.warn("Deregistering the Prometheus target of resource [id='{}'] failed ({})",
-                    capabilityJob.getResourceId(), e.getClass().getSimpleName());
+    /** The interfaces become submodel elements of one AID per resource: their idShorts must be unique there. */
+    private void checkNoCollision(DeviceCapabilityService service, ProvidedServices providedServices)
+            throws InvalidArtifactDataException {
+        var taken = new HashSet<String>();
+        for (var other : this.deviceCapabilityServicePersistence.getDeviceCapabilityServicesOfResource(service.getResourceId())) {
+            if (other.getServiceId().equals(service.getServiceId()) || other.getProvidedServices() == null) {
+                continue;
+            }
+            for (var s : other.getProvidedServices().services()) {
+                for (var i : s.interfaces()) {
+                    taken.add(ProvidedServicesAid.interfaceIdShort(s.name(), i.id()));
+                }
+            }
+        }
+        for (var s : providedServices.services()) {
+            for (var i : s.interfaces()) {
+                if (taken.contains(ProvidedServicesAid.interfaceIdShort(s.name(), i.id()))) {
+                    throw new InvalidArtifactDataException("Invalid artifactData '" + ProvidedServicesParser.ARTIFACT_KEY
+                            + "': interface '" + i.id() + "' of service '" + s.name()
+                            + "' is already reported by another capability of the resource");
+                }
+            }
         }
     }
 

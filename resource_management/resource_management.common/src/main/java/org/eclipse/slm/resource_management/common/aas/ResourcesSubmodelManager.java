@@ -41,7 +41,8 @@ public class ResourcesSubmodelManager {
     public static final Set<String> PLATFORM_SUBMODEL_ID_SHORTS = Set.of(
             DigitalNameplateV3Submodel.SUBMODEL_IDSHORT,
             ResourcesAasHandler.SUBMODEL_PLATFORM_RESOURCES_ID_SHORT,
-            DeviceInfoSubmodel.SUBMODEL_ID_SHORT);
+            DeviceInfoSubmodel.SUBMODEL_ID_SHORT,
+            org.eclipse.slm.resource_management.common.aas.submodels.aid.AidSubmodelProvider.ID_SHORT);
 
     private final AasRegistryClient aasRegistryClient;
 

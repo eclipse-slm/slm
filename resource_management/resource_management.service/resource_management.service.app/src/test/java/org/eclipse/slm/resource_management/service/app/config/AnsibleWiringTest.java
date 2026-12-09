@@ -12,7 +12,6 @@ import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventDisp
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventListener;
 import org.eclipse.slm.common.access.AccessControlService;
-import org.eclipse.slm.consul.client.ConsulClientFactory;
 import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
@@ -33,7 +32,6 @@ import org.eclipse.slm.resource_management.features.device_capabilities.jobs.Cap
 import org.eclipse.slm.resource_management.features.device_capabilities.jobs.CapabilityJobExecutorListener;
 import org.eclipse.slm.resource_management.features.device_capabilities.jobs.CapabilityJobJpaRepository;
 import org.eclipse.slm.resource_management.features.device_capabilities.jobs.CapabilityJobSchedulingConfig;
-import org.eclipse.slm.resource_management.features.device_capabilities.jobs.PrometheusTargetRegistrar;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
@@ -114,7 +112,7 @@ class AnsibleWiringTest {
             AnsibleJobEventDispatcher.class, AnsibleJobEventListener.class,
             ClusterJobRegistry.class, ClusterCreateFunctions.class, ClusterScaleFunctions.class,
             ClusterDeleteFunctions.class, ClusterGetFunctions.class, ClusterHandler.class, ClusterJobEventHandler.class,
-            CapabilityJobEventHandler.class, PrometheusTargetRegistrar.class, CapabilityJobSchedulingConfig.class, ProfilerService.class,
+            CapabilityJobEventHandler.class, CapabilityJobSchedulingConfig.class, ProfilerService.class,
             ProfilerJobEventHandler.class})
     static class Config {
 
@@ -151,8 +149,6 @@ class AnsibleWiringTest {
     NotificationMessageSender notificationMessageSender;
     @MockitoBean
     MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
-    @MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
-    ConsulClientFactory consulClientFactory;
     @MockitoBean
     ClusterCapabilityServicePersistence clusterCapabilityServicePersistence;
     @MockitoBean

@@ -1,10 +1,12 @@
 package org.eclipse.slm.resource_management.features.capabilities.persistence
 
 import jakarta.persistence.Column
+import jakarta.persistence.Convert
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
+import org.eclipse.slm.common.providedservices.ProvidedServices
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
@@ -38,6 +40,11 @@ class CapabilityServiceEntity(id: UUID? = null) {
     @field:Column(name = "custom_meta", columnDefinition = "LONGTEXT")
     @field:JdbcTypeCode(SqlTypes.JSON)
     var customMeta: MutableMap<String, String> = mutableMapOf()
+
+    /** The services the capability's playbook reported (slm_services); null: none reported. */
+    @field:Column(name = "provided_services", columnDefinition = "LONGTEXT")
+    @field:Convert(converter = ProvidedServicesConverter::class)
+    var providedServices: ProvidedServices? = null
 
     @field:Enumerated(EnumType.STRING)
     @field:Column(name = "service_class")
