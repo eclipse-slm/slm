@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.common.resources;
 
+import org.eclipse.slm.resource_management.common.aas.ResourceAccess;
+
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
@@ -26,9 +28,12 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     private final ResourcesManager resourcesManager;
 
+    private final ResourceAccess resourceAccess;
+
     @Autowired
-    public ResourcesRestController(ResourcesManager resourcesManager) {
+    public ResourcesRestController(ResourcesManager resourcesManager, ResourceAccess resourceAccess) {
         this.resourcesManager = resourcesManager;
+        this.resourceAccess = resourceAccess;
     }
 
     private JwtAuthenticationToken currentJwt() {
@@ -37,6 +42,15 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     private UserContext currentUserContext() {
         return UserContext.fromJwt(currentJwt());
+    }
+
+    @Override
+    public ResponseEntity<ResourceAccessCheckResponse> checkResourceAccess(ResourceAccessCheckRequest request) {
+        var ids = request == null || request.resourceIds() == null ? List.<UUID>of() : request.resourceIds();
+        if (ids.size() > ResourceAccessCheckRequest.MAX_RESOURCE_IDS || ids.stream().anyMatch(java.util.Objects::isNull)) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(new ResourceAccessCheckResponse(this.resourceAccess.readableForAas(ids)));
     }
 
     @Override

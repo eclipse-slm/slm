@@ -1,6 +1,8 @@
 package org.eclipse.slm.resource_management.common.aas;
 
+import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
@@ -9,7 +11,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -30,10 +35,38 @@ public class ResourceAccess {
 
     private final ResourceJpaRepository resourceJpaRepository;
 
+    private final AccessControlService accessControlService;
+
     // Lazy: the ResourcesManager depends on the ResourcesAasHandler, which needs the AAS endpoint and thus the providers
-    public ResourceAccess(@Lazy ResourcesManager resourcesManager, ResourceJpaRepository resourceJpaRepository) {
+    public ResourceAccess(@Lazy ResourcesManager resourcesManager, ResourceJpaRepository resourceJpaRepository,
+                          AccessControlService accessControlService) {
         this.resourcesManager = resourcesManager;
         this.resourceJpaRepository = resourceJpaRepository;
+        this.accessControlService = accessControlService;
+    }
+
+    /**
+     * The resources among the given ones whose AAS submodels the caller may read (see {@link #mayReadAas}), for
+     * services that serve submodels of resources themselves (access check endpoint). Unknown ids are not readable;
+     * without an authenticated caller nothing is.
+     */
+    public Set<UUID> readableForAas(Collection<UUID> resourceIds) {
+        if (resourceIds.isEmpty()
+                || !(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken caller)) {
+            return Set.of();
+        }
+        var existing = new HashSet<>(resourceJpaRepository.findExistingIds(new HashSet<>(resourceIds)));
+        if (isResourceReader(caller)) {
+            return existing;
+        }
+        // empty: an admin, who may access every resource
+        accessControlService.getAccessibleObjectIds(UserContext.fromJwt(caller), AccessControlObjectType.RESOURCE)
+                .ifPresent(existing::retainAll);
+        return existing;
+    }
+
+    private static boolean isResourceReader(JwtAuthenticationToken caller) {
+        return caller.getAuthorities().stream().anyMatch(a -> ("ROLE_" + ROLE_RESOURCE_READER).equals(a.getAuthority()));
     }
 
     /**
@@ -44,7 +77,7 @@ public class ResourceAccess {
         if (!(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken caller)) {
             return false;
         }
-        if (caller.getAuthorities().stream().anyMatch(a -> ("ROLE_" + ROLE_RESOURCE_READER).equals(a.getAuthority()))) {
+        if (isResourceReader(caller)) {
             return resourceJpaRepository.existsById(resourceId);
         }
         return find(resourceId).isPresent();

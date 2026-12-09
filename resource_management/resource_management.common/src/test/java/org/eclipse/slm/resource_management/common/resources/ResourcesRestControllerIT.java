@@ -68,10 +68,41 @@ public class ResourcesRestControllerIT {
     private ResourcesManager resourcesManager;
     @MockitoBean
     private ResourceTypesManager resourceTypesManager;
+    @MockitoBean
+    private org.eclipse.slm.resource_management.common.aas.ResourceAccess resourceAccess;
 
     @AfterEach
     public void afterEach() {
         this.wireMockServer.resetAll();
+    }
+
+    @Test
+    @DisplayName("Access check returns the readable resources and rejects too many ids")
+    public void accessCheck() throws Exception {
+        var readable = java.util.UUID.randomUUID();
+        var other = java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(resourceAccess.readableForAas(java.util.List.of(readable, other)))
+                .thenReturn(java.util.Set.of(readable));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/resources/access-checks")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"resourceIds\":[\"" + readable + "\",\"" + other + "\"]}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.readable[0]").value(readable.toString()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.readable.length()").value(1));
+
+        var tooMany = new StringBuilder("{\"resourceIds\":[");
+        for (int i = 0; i <= org.eclipse.slm.resource_management.common.resources.ResourceAccessCheckRequest.MAX_RESOURCE_IDS; i++) {
+            tooMany.append(i == 0 ? "" : ",").append('"').append(java.util.UUID.randomUUID()).append('"');
+        }
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/resources/access-checks")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content(tooMany.append("]}").toString()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
     }
 
     @Test
