@@ -8,9 +8,9 @@ import java.util.UUID;
 @ResponseStatus(value = HttpStatus.NOT_FOUND)
 public class DiscoveryJobNotFoundException extends Exception {
 
-    public DiscoveryJobNotFoundException(UUID driverId)
+    public DiscoveryJobNotFoundException(UUID discoveryJobId)
     {
-        super("Discovery job with id '"  + driverId + "' not found");
+        super("Discovery job with id '"  + discoveryJobId + "' not found");
     }
 
 }

@@ -18,43 +18,43 @@
       >
         <template #activator="{ props: tooltipProps }">
           <v-switch
-            v-model="showIgnoredResources"
+            :model-value="inboxFilter.includeIgnored"
             v-bind="tooltipProps"
             class="mx-8"
             color="primary"
             prepend-icon="mdi-eye-off-outline"
-            @update:model-value="onFilterChanged"
+            @update:model-value="value => discoveryStore.setInboxFilter({ includeIgnored: !!value })"
           />
         </template>
       </v-tooltip>
 
       <v-tooltip
-        text="Show only latest jobs of drivers"
+        text="Show only the latest completed job of each driver"
         open-delay="1000"
       >
         <template #activator="{ props: tooltipProps }">
           <v-switch
-            v-model="showOnlyLatestJobsOfDrivers"
+            :model-value="inboxFilter.onlyLatestJobs"
             v-bind="tooltipProps"
             class="mx-8"
             color="primary"
             prepend-icon="mdi-history"
-            @update:model-value="onFilterChanged"
+            @update:model-value="value => discoveryStore.setInboxFilter({ onlyLatestJobs: !!value })"
           />
         </template>
       </v-tooltip>
       <v-tooltip
-        text="Remove duplicates"
+        text="Remove duplicates (show the most recent result of each device)"
         open-delay="1000"
       >
         <template #activator="{ props: tooltipProps }">
           <v-switch
-            v-model="removeDuplicates"
+            :model-value="inboxFilter.removeDuplicates"
             v-bind="tooltipProps"
             class="mx-8"
             color="primary"
             prepend-icon="mdi-content-duplicate"
-            @update:model-value="onFilterChanged"
+            @update:model-value="value => discoveryStore.setInboxFilter({ removeDuplicates: !!value })"
           />
         </template>
       </v-tooltip>
@@ -76,20 +76,29 @@
       <template
         #item.actions="{ item }"
       >
-        <action-button
-          :type="ActionButtonType.CUSTOM"
-          color="secondary"
-          :icon="item.ignored ? 'mdi-eye-outline' : 'mdi-eye-off-outline'"
-          @click="onIgnoreResourceButtonClicked(item)"
-        />
+        <div class="d-flex justify-end">
+          <action-button
+            :type="ActionButtonType.CUSTOM"
+            color="secondary"
+            :icon="item.ignored ? 'mdi-eye-outline' : 'mdi-eye-off-outline'"
+            :title="item.ignored ? 'Show device again' : 'Ignore device'"
+            @click.stop="onIgnoreResourceButtonClicked(item)"
+          />
+          <action-button
+            :type="ActionButtonType.DELETE"
+            title="Delete discovered resource"
+            @click.stop="emit('deleteDiscoveredResources', [item.resultId])"
+          />
+        </div>
       </template>
     </v-data-table>
 
     <confirm-dialog
       :show="confirmIgnoreResourceDialog"
       title="Ignore discovered resource"
-      :text="resourceSelectedForDeleted?.ignored ? `Do you want to unignore the discovered resource '${resourceSelectedForDeleted?.name}'?`
-        : `Do you want to ignore the discovered resource '${resourceSelectedForDeleted?.name}'?`"
+      :text="resourceSelectedForIgnore?.ignored
+        ? `Do you want to show the device '${resourceSelectedForIgnore?.name}' again in the results of all discovery jobs?`
+        : `Do you want to ignore the device '${resourceSelectedForIgnore?.name}'? It is hidden in the results of all discovery jobs, also of jobs that run later.`"
       @confirmed="onIgnoreResourceDialogConfirmed"
       @canceled="confirmIgnoreResourceDialog = false"
     />
@@ -103,22 +112,18 @@ import {storeToRefs} from "pinia";
 import ApiState from "@/api/apiState";
 import ActionButton from "@/components/base/ActionButton.vue";
 import {ActionButtonType} from "@/components/base/ActionButtonType";
-import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 
 const props = defineProps({
   selectedDiscoveredResourceIds: { type: Array, default: undefined }
 });
 
-const emit = defineEmits(['selectedDiscoveredResourcesChanged'])
+const emit = defineEmits(['selectedDiscoveredResourcesChanged', 'deleteDiscoveredResources'])
 
 const discoveryStore = useDiscoveryStore();
-const { discoveredResources, apiState } = storeToRefs(discoveryStore);
+const { discoveredResources, apiState, inboxFilter } = storeToRefs(discoveryStore);
 
 const searchDiscoveredResources = ref(undefined);
-const showIgnoredResources = ref(false);
-const showOnlyLatestJobsOfDrivers = ref(false);
-const removeDuplicates = ref(false);
 
 const tableHeaders = [
   { title: 'Name', key: 'name', value: 'name' },
@@ -141,29 +146,15 @@ const colorRowItem = (row) => {
   }
 };
 
-const onFilterChanged = () => {
-  discoveryStore.getDiscoveredResources(
-    removeDuplicates.value,
-    showOnlyLatestJobsOfDrivers.value,
-    showIgnoredResources.value
-  )
-};
-
-const resourceSelectedForDeleted = ref(undefined)
+const resourceSelectedForIgnore = ref(undefined)
 const confirmIgnoreResourceDialog = ref(false)
 const onIgnoreResourceButtonClicked = (item) => {
+  resourceSelectedForIgnore.value = item;
   confirmIgnoreResourceDialog.value = true;
-  console.log(item)
-  resourceSelectedForDeleted.value = item;
 };
-const onIgnoreResourceDialogConfirmed = () => {
+const onIgnoreResourceDialogConfirmed = async () => {
   confirmIgnoreResourceDialog.value = false;
-  ResourceManagementClient.discoveryApi.ignoreDiscoveredResource(resourceSelectedForDeleted.value.resultId, !resourceSelectedForDeleted.value.ignored);
-  discoveryStore.getDiscoveredResources(
-      removeDuplicates.value,
-      showOnlyLatestJobsOfDrivers.value,
-      showIgnoredResources.value
-  )
+  await discoveryStore.ignoreDiscoveredResource(resourceSelectedForIgnore.value.resultId, !resourceSelectedForIgnore.value.ignored);
 };
 
 </script>

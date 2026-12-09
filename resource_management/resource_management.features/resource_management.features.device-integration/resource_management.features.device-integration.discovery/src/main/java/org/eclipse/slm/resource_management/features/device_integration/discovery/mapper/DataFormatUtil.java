@@ -23,13 +23,13 @@ public class DataFormatUtil {
             if (jsonNode.get("product_instance_identifier").has("manufacturer_product")) {
                 if (jsonNode.get("product_instance_identifier").get("manufacturer_product").has("id")) {
                     id = jsonNode.get("product_instance_identifier").get("manufacturer_product").get("id").asString();
-                    discoveredResourceBuilder.id(id);
+                    discoveredResourceBuilder.assetId(id);
                 }
             }
         }
         if (jsonNode.has("id_link")) {
             id = jsonNode.get("id_link").asString();
-            discoveredResourceBuilder.id(id);
+            discoveredResourceBuilder.assetId(id);
         }
 
         if (id.isEmpty()) {

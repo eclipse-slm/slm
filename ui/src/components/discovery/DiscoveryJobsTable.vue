@@ -102,7 +102,7 @@ const colorRowItem = (row) => {
                 </div>
               </template>
               <template #item.discoveredResources="{ item }">
-                <v-icon v-if="item.state === 'CREATED'">
+                <v-icon v-if="item.state === 'CREATED' || item.state === 'IN_PROGRESS'">
                   mdi-progress-clock
                 </v-icon>
                 <div v-else>

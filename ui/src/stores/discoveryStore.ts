@@ -2,13 +2,21 @@ import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import {DiscoveredResourceDTO, DiscoveryJob, DriverInfo} from "@/api/resource-management/client";
+import {DiscoveredResourceDTO, DiscoveryJobDTO, DriverInfo} from "@/api/resource-management/client";
+
+/** Filters of the discovery inbox, kept in the store so that every reload of the inbox uses them */
+export interface DiscoveryInboxFilter {
+    removeDuplicates: boolean,
+    onlyLatestJobs: boolean,
+    includeIgnored: boolean,
+}
 
 interface DiscoveryStoreState{
     apiState: number,
     drivers: DriverInfo[],
     discoveredResources: DiscoveredResourceDTO[],
-    discoveryJobs: DiscoveryJob[],
+    discoveryJobs: DiscoveryJobDTO[],
+    inboxFilter: DiscoveryInboxFilter,
 }
 
 export const useDiscoveryStore = defineStore('discoveryStore', {
@@ -19,6 +27,11 @@ export const useDiscoveryStore = defineStore('discoveryStore', {
         drivers: [],
         discoveredResources: [],
         discoveryJobs: [],
+        inboxFilter: {
+            removeDuplicates: false,
+            onlyLatestJobs: false,
+            includeIgnored: false,
+        },
     }),
 
     getters: {
@@ -26,7 +39,7 @@ export const useDiscoveryStore = defineStore('discoveryStore', {
             return state.discoveredResources.find(discoveredResource => discoveredResource.resultId === resultId)
         },
 
-        discoveryJobById: (state) => (discoveryJobId): DiscoveryJob | undefined => {
+        discoveryJobById: (state) => (discoveryJobId): DiscoveryJobDTO | undefined => {
             return state.discoveryJobs.find(discoveryJob => discoveryJob.id === discoveryJobId)
         },
     },
@@ -36,6 +49,7 @@ export const useDiscoveryStore = defineStore('discoveryStore', {
             console.log("Update discovery store")
             this.getDrivers().then();
             this.getDiscoveredResources().then();
+            this.getDiscoveryJobs().then();
         },
 
         async getDrivers () {
@@ -47,12 +61,36 @@ export const useDiscoveryStore = defineStore('discoveryStore', {
             ).catch(logRequestError)
         },
 
-        async getDiscoveredResources (removeDuplicate = false, onlyLatestJobs = false, includeIgnored = false) {
-            return await ResourceManagementClient.discoveryApi.getDiscoveredResources(removeDuplicate, onlyLatestJobs, includeIgnored).then(
+        async getDiscoveredResources () {
+            const filter = this.inboxFilter;
+            return await ResourceManagementClient.discoveryApi.getDiscoveredResources(
+                filter.removeDuplicates, filter.onlyLatestJobs, filter.includeIgnored
+            ).then(
                 response => {
                     this.discoveredResources = response.data;
                 }
             ).catch(logRequestError)
+        },
+
+        async setInboxFilter (filter: Partial<DiscoveryInboxFilter>) {
+            this.inboxFilter = { ...this.inboxFilter, ...filter };
+            return this.getDiscoveredResources();
+        },
+
+        /** Ignoring applies to the device, i.e. to its results in all jobs, also in jobs that run later */
+        async ignoreDiscoveredResource (resultId: string, ignored: boolean) {
+            await ResourceManagementClient.discoveryApi.ignoreDiscoveredResource(resultId, ignored).catch(logRequestError);
+            return this.getDiscoveredResources();
+        },
+
+        /**
+         * Deletes results without deleting their jobs. With allOccurrences the devices are removed from the results of
+         * all jobs, so that the de-duplicated inbox does not show an older result of the same device instead.
+         */
+        async deleteDiscoveredResources (resultIds: string[], allOccurrences = true) {
+            await ResourceManagementClient.discoveryApi.deleteDiscoveredResources({ resultIds, allOccurrences })
+                .catch(logRequestError);
+            return Promise.all([this.getDiscoveredResources(), this.getDiscoveryJobs()]);
         },
 
         async getDiscoveryJobs () {
