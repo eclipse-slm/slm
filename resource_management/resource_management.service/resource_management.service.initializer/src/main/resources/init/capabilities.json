@@ -9,7 +9,7 @@
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-cc-base",
-    "ref": "2.0.0"
+    "ref": "2.1.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k3s-single",
