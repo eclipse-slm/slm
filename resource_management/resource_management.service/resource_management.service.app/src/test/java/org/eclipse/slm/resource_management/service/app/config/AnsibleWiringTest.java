@@ -244,13 +244,13 @@ class AnsibleWiringTest {
     }
 
     @Test
-    void staleClusterJobCleanupIsScheduled() {
+    void staleClusterOperationsAreFailedOnSchedule() {
         var tasks = context.getBeansOfType(ScheduledTaskHolder.class).values().stream()
                 .flatMap(holder -> holder.getScheduledTasks().stream())
                 .map(Object::toString)
                 .toList();
 
-        assertThat(tasks).anyMatch(task -> task.endsWith("ClusterJobRegistry.removeStaleClusterJobs"));
+        assertThat(tasks).anyMatch(task -> task.endsWith("ClusterJobEventHandler.failStaleOperations"));
     }
 
     @Test
