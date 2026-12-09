@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -69,6 +70,7 @@ public class AidPublication {
             r -> Thread.ofPlatform().daemon().name("aid-publication").unstarted(r));
     private Duration retryDelay = Duration.ofSeconds(2);
 
+    @Autowired
     public AidPublication(AidSubmodelProvider provider,
                           @Qualifier("resourcesEndpoint") AasEndpoint resourcesEndpoint,
                           ObjectProvider<AasChangePublisher> changePublisher,
