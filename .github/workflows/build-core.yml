@@ -205,6 +205,26 @@ jobs:
         if: failure() || cancelled()
         run: find . -type f -path "*test-reports/*-output.txt" -exec tail -n +1 {} +
 
+  openapi-specs:
+    # The UI generates its REST clients from the committed api-docs-for-ui.yaml of the services. Fails if a REST API was
+    # changed without regenerating its spec (bash .github/scripts/openapi-specs.sh, see
+    # docs/docs/development/openapi-specifications.md).
+    needs: prepare
+    if: needs.prepare.outputs.should_verify == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+      - name: Check that the OpenAPI specs are up to date
+        run: bash .github/scripts/openapi-specs.sh --check --batch-mode --errors --no-transfer-progress -T 1C
+
   ui-image:
     needs: prepare
     # Docker image of the UI. Runs in parallel to 'build' (backend); the npm package is built by 'ui-package'.

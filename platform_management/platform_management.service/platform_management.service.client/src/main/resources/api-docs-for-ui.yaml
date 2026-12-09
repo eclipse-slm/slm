@@ -44,7 +44,6 @@ components:
           publicKey:
             type: "string"
         type: "object"
-      type: "object"
     CredentialDataKeyPairReadDTO:
       allOf:
       - $ref: "#/components/schemas/CredentialDataReadDTO"
@@ -52,7 +51,6 @@ components:
           publicKey:
             type: "string"
         type: "object"
-      type: "object"
     CredentialDataReadDTO:
       discriminator:
         propertyName: "credentialDataType"
@@ -74,7 +72,6 @@ components:
           username:
             type: "string"
         type: "object"
-      type: "object"
     CredentialDataUsernamePasswordReadDTO:
       allOf:
       - $ref: "#/components/schemas/CredentialDataReadDTO"
@@ -82,7 +79,6 @@ components:
           username:
             type: "string"
         type: "object"
-      type: "object"
     CredentialEntityLinkCreateDTO:
       properties:
         entityId:
@@ -106,7 +102,9 @@ components:
         entityLinks:
           items:
             $ref: "#/components/schemas/CredentialEntityLinkReadDTO"
-          type: "array"
+          type:
+          - "array"
+          - "null"
         id:
           format: "uuid"
           type: "string"
@@ -122,8 +120,11 @@ components:
         admin:
           type: "boolean"
         email:
+          format: "email"
+          minLength: 1
           type: "string"
         firstName:
+          minLength: 1
           pattern: "^[A-Za-z][A-Za-z .-]*$"
           type: "string"
         isAdmin:
@@ -133,6 +134,7 @@ components:
           type: "boolean"
           writeOnly: true
         lastName:
+          minLength: 1
           pattern: "^[A-Za-z][A-Za-z.-]*$"
           type: "string"
         password:
@@ -140,6 +142,7 @@ components:
         passwordTemporary:
           type: "boolean"
         username:
+          minLength: 1
           pattern: "^[A-Za-z][A-Za-z0-9_-]*$"
           type: "string"
       required:
@@ -170,7 +173,7 @@ info:
   description: "REST API of Platform Management"
   title: "Platform Management"
   version: "1.5.0-SNAPSHOT"
-openapi: "3.0.1"
+openapi: "3.1.0"
 paths:
   /credentials:
     get:
@@ -420,8 +423,7 @@ paths:
             application/json:
               schema:
                 items:
-                  additionalProperties:
-                    type: "object"
+                  additionalProperties: {}
                   type: "object"
                 type: "array"
           description: "OK"

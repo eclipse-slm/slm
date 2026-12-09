@@ -2,6 +2,14 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "OpenAPI: All services",
+            "type": "process",
+            "command": "bash",
+            "args": [".github/scripts/openapi-specs.sh"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
             "label": "OpenAPI: platform management",
             "type": "process",
             "command": "mvn",
