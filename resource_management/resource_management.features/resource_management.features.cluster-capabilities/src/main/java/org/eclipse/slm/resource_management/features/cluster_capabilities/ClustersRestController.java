@@ -142,12 +142,20 @@ public class ClustersRestController {
     }
 
     @RequestMapping(value = "/{clusterUuid}", method = RequestMethod.DELETE)
-    @Operation(summary = "Delete cluster resource")
+    @Operation(summary = "Delete cluster resource",
+            description = "Uninstalls the cluster on its members and then removes it. With force=true a FAILED "
+                    + "cluster is removed from SLM right away, without the uninstall job (e.g. if its members are "
+                    + "unreachable); what the cluster installed on reachable members stays there.")
     public void deleteClusterResource(
-            @PathVariable(name = "clusterUuid") UUID clusterServiceId
+            @PathVariable(name = "clusterUuid") UUID clusterServiceId,
+            @RequestParam(name = "force", required = false, defaultValue = "false") boolean force
     ) {
         var jwtAuthenticationToken = currentJwt();
         this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
+        if (force) {
+            clusterHandler.forceDelete(jwtAuthenticationToken, clusterServiceId);
+            return;
+        }
         clusterHandler.delete(
                 jwtAuthenticationToken,
                 clusterServiceId
