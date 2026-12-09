@@ -24,6 +24,8 @@ import org.eclipse.slm.service_management.features.service_offerings.impl.servic
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import static org.mockito.ArgumentMatchers.anyList;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,6 +60,8 @@ class ServiceUndeploymentHandlerTest {
     private ServiceInstance serviceInstance;
     private ServiceOffering serviceOffering;
 
+    private ProvidersApiClient providersApiClient;
+
     @BeforeEach
     void setUp() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
@@ -68,7 +72,7 @@ class ServiceUndeploymentHandlerTest {
 
         var resourceManagementClientFactory = mock(ResourceManagementClientFactory.class);
         var resourceManagementClient = mock(ResourceManagementClient.class);
-        var providersApiClient = mock(ProvidersApiClient.class);
+        providersApiClient = mock(ProvidersApiClient.class);
         when(resourceManagementClientFactory.createWithBearerTokenAuth(USER_TOKEN)).thenReturn(resourceManagementClient);
         when(resourceManagementClient.providers()).thenReturn(providersApiClient);
         var capabilityServiceId = UUID.randomUUID();
@@ -152,7 +156,27 @@ class ServiceUndeploymentHandlerTest {
     }
 
     @Test
-    void successfulJobRemovesRoleAndDbRepresentation() throws Exception {
+    void undeployFromClusterRunsOnTheMembersWithTheirMemberTypeGroups() throws Exception {
+        var manager = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var worker = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        serviceHoster = clusterServiceHoster(capability("Docker Swarm"), serviceInstance.getCapabilityServiceId(),
+                Map.of(worker, "docker_worker", manager, "docker_manager"));
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+        when(ansibleJobSubmitter.submitToTargets(anyString(), any(), anyList(), any(), anyMap(), anyMap(), any(), any()))
+                .thenReturn(job(ansibleJobId));
+        offeringVersion(new KubernetesDeploymentDefinition());
+
+        serviceUndeploymentHandler.deleteService(jwt(), serviceInstance);
+
+        ArgumentCaptor<List<AnsibleJobTargetDTO>> targets = ArgumentCaptor.forClass(List.class);
+        verify(ansibleJobSubmitter).submitToTargets(eq(USER_TOKEN), any(), targets.capture(), any(), anyMap(),
+                anyMap(), any(), any());
+        assertThat(targets.getValue()).containsExactly(AnsibleJobTargetDTO.of(manager, "docker_manager"),
+                AnsibleJobTargetDTO.of(worker, "docker_worker"));
+    }
+
+    @Test
+    void successfulJobRemovesDbRepresentation() throws Exception {
         var ownerGroups = Set.of("/owner-group");
         when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
         when(serviceInstancePersistence.getOwnerGroups(serviceInstance.getId())).thenReturn(ownerGroups);
