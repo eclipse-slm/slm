@@ -85,6 +85,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
         AnsibleAction scaleUpAction = (AnsibleAction) service.getCapability().getActions().get(ActionType.SCALE_UP);
         Optional<ClusterMemberType> clusterMemberTypeOptional = service.getCapability().getClusterMemberTypes()
                 .stream()
+                .filter(ClusterMemberType::getScalable)
                 .findFirst();
 
         if(clusterMemberTypeOptional.isEmpty()) {
