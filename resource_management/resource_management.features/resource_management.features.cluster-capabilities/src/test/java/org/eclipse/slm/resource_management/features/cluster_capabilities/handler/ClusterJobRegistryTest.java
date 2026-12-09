@@ -238,8 +238,9 @@ class ClusterJobRegistryTest {
         assertThat(registry.find(job.getKey())).containsSame(job);
 
         clock.advance(Duration.ofMinutes(2));
-        registry.removeStaleClusterJobs();
+        assertThat(registry.removeStaleClusterJobs()).containsExactly(job);
         assertThat(registry.find(job.getKey())).isEmpty();
+        assertThat(registry.removeStaleClusterJobs()).isEmpty();
     }
 
     @Test
