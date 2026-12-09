@@ -2092,6 +2092,10 @@ paths:
       - "Clusters"
   /resources/clusters/{clusterUuid}:
     delete:
+      description: "Uninstalls the cluster on its members and then removes it. With\
+        \ force=true a FAILED cluster is removed from SLM right away, without the\
+        \ uninstall job (e.g. if its members are unreachable); what the cluster installed\
+        \ on reachable members stays there."
       operationId: "deleteClusterResource"
       parameters:
       - in: "path"
@@ -2100,6 +2104,12 @@ paths:
         schema:
           format: "uuid"
           type: "string"
+      - in: "query"
+        name: "force"
+        required: false
+        schema:
+          default: false
+          type: "boolean"
       responses:
         "200":
           description: "OK"

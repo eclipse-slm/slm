@@ -166,6 +166,42 @@ class ClusterDeleteFunctionsTest {
     }
 
     @Test
+    void forceDeleteRemovesAFailedClusterWithoutUninstallJob() {
+        service.setStatus(CapabilityServiceStatus.FAILED);
+
+        fixture.deleteFunctions().forceDelete(ClusterTestData.jwt(), clusterUuid);
+
+        verifyNoInteractions(fixture.submitter);
+        verify(fixture.resourcesKv).deleteSecretFromKvEngine(clusterUuid.toString());
+        verify(fixture.vaultAdminClient.acl()).deletePolicy(ClusterCreateFunctions.secretsPolicyName(clusterUuid));
+        verify(fixture.clusterCapabilityServicePersistence).delete(clusterUuid);
+        verify(fixture.notificationMessageSender).sendMessage(any());
+    }
+
+    @Test
+    void forceDeleteOfAClusterThatIsNotFailedIsRejected() {
+        // READY (setUp)
+        assertThatThrownBy(() -> fixture.deleteFunctions().forceDelete(ClusterTestData.jwt(), clusterUuid))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(fixture.clusterCapabilityServicePersistence, never()).delete(any());
+        verifyNoInteractions(fixture.submitter);
+    }
+
+    @Test
+    void forceDeleteWhileAnOperationRunsIsRejected() {
+        service.setStatus(CapabilityServiceStatus.FAILED);
+        var action = (AnsibleAction) service.getCapability().getActions().get(ActionType.UNINSTALL);
+        fixture.registry.submit(new ClusterJob("CLUSTER_DELETE", service, ClusterTestData.USER_UUID),
+                ClusterTestData.USER_TOKEN, action, List.of(), new HashMap<>(), null);
+
+        assertThatThrownBy(() -> fixture.deleteFunctions().forceDelete(ClusterTestData.jwt(), clusterUuid))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(fixture.clusterCapabilityServicePersistence, never()).delete(any());
+    }
+
+    @Test
     void deleteOfUnknownClusterStartsNoJob() throws Exception {
         fixture.deleteFunctions().delete(ClusterTestData.jwt(), UUID.randomUUID());
 

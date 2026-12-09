@@ -57,6 +57,14 @@ public class ClusterHandler {
         this.clusterDeleteFunctions.delete(jwtAuthenticationToken, clusterServiceId);
     }
 
+    /** See {@link ClusterDeleteFunctions#forceDelete}. */
+    public void forceDelete(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            UUID clusterServiceId
+    ) {
+        this.clusterDeleteFunctions.forceDelete(jwtAuthenticationToken, clusterServiceId);
+    }
+
     public UUID scaleUp(
             JwtAuthenticationToken jwtAuthenticationToken,
             UUID clusterServiceId,

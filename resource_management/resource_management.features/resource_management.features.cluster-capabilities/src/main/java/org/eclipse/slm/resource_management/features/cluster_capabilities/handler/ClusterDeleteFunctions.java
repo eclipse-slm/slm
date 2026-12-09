@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
@@ -126,6 +127,33 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         if(service.isPresent()) {
             this.delete(jwtAuthenticationToken, service.get());
         }
+    }
+
+    /**
+     * Removes a FAILED cluster from SLM without its UNINSTALL job: for a cluster that cannot be uninstalled, e.g.
+     * because its members are unreachable. What the cluster installed on reachable members stays there.
+     *
+     * @throws ResponseStatusException 409 if the cluster is not FAILED or an operation is running on it
+     */
+    public void forceDelete(JwtAuthenticationToken jwtAuthenticationToken, UUID clusterServiceId) {
+        var service = clusterCapabilityServicePersistence.getById(clusterServiceId);
+        if (service.isEmpty()) {
+            return;
+        }
+        var cluster = service.get();
+        if (cluster.getStatus() != CapabilityServiceStatus.FAILED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cluster [id='" + clusterServiceId
+                    + "'] is " + cluster.getStatus() + ": only a FAILED cluster can be deleted without uninstalling it");
+        }
+        if (this.clusterJobRegistry.isRunning(clusterServiceId.toString(), ClusterJob.CORRELATION_TYPE_CREATE,
+                ClusterJob.CORRELATION_TYPE_SCALE, ClusterJob.CORRELATION_TYPE_DELETE)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cluster [id='" + clusterServiceId
+                    + "'] has a running operation");
+        }
+        LOG.warn("Force delete of cluster [id='{}']: removed from SLM without uninstalling it on its members {}",
+                clusterServiceId, cluster.getMemberMapping() == null ? "[]" : cluster.getMemberMapping().keySet());
+        this.completeDelete(new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, cluster,
+                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken)));
     }
 
     /**

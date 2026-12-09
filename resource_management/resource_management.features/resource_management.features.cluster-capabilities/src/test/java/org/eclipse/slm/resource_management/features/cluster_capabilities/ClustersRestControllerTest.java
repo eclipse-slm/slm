@@ -28,6 +28,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -147,5 +148,27 @@ class ClustersRestControllerTest {
         verify(clusterHandler).create(created.capture(), any(), any());
         assertThat(created.getValue().getResourceId()).isEqualTo(created.getValue().getServiceId());
         assertThat(created.getValue().getMemberMapping()).containsEntry(resourceId, "k3s_server");
+    }
+
+    @Test
+    void forceDeleteGoesToTheForceDelete() throws Exception {
+        access(AccessControlObjectType.CAPABILITY_SERVICE, clusterId, true);
+
+        mockMvc.perform(delete("/resources/clusters/" + clusterId).param("force", "true").with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(clusterHandler).forceDelete(any(), eq(clusterId));
+        verify(clusterHandler, never()).delete(any(), any());
+    }
+
+    @Test
+    void deleteWithoutForceUninstalls() throws Exception {
+        access(AccessControlObjectType.CAPABILITY_SERVICE, clusterId, true);
+
+        mockMvc.perform(delete("/resources/clusters/" + clusterId).with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(clusterHandler).delete(any(), eq(clusterId));
+        verify(clusterHandler, never()).forceDelete(any(), any());
     }
 }
