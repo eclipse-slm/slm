@@ -1,10 +1,10 @@
 package org.eclipse.slm.resource_management.features.capabilities.providers;
 
 
-import org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
-import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.DeviceCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityServiceQueryService;
 import org.springframework.stereotype.Component;
 
@@ -54,11 +54,11 @@ public class ServiceHosterHandler extends ProviderHandler {
                 filteredList = filteredList.stream()
                         .filter(dcs -> {
                             switch (filter.get().getCapabilityHostType()) {
-                                case SINGLE_HOST -> {
-                                    return dcs instanceof SingleHostCapabilityService;
+                                case DEVICE -> {
+                                    return dcs instanceof DeviceCapabilityService;
                                 }
-                                case MULTI_HOST -> {
-                                    return dcs instanceof MultiHostCapabilityService;
+                                case CLUSTER -> {
+                                    return dcs instanceof ClusterCapabilityService;
                                 }
                             }
                             return false;

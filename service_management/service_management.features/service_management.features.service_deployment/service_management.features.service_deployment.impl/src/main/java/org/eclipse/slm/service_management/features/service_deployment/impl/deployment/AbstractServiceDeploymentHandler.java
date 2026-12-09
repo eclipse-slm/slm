@@ -99,7 +99,7 @@ public class AbstractServiceDeploymentHandler {
         throw new CapabilityServiceNotFoundException(deploymentCapabilityServiceId);
     }
 
-    /** Id of the resource (single host) or cluster (multi host) the capability service of the hoster runs on. */
+    /** Id of the resource (device) or cluster (cluster) the capability service of the hoster runs on. */
     protected static UUID getResourceIdOfServiceHoster(ServiceHoster serviceHoster) {
         return serviceHoster.getCapabilityService().getResourceId();
     }

@@ -1,7 +1,7 @@
 package org.eclipse.slm.resource_management.features.capabilities.persistence
 
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityNotFoundException
-import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService
+import org.eclipse.slm.resource_management.features.capabilities.model.DeviceCapabilityService
 import org.springframework.stereotype.Component
 
 @Component
@@ -9,7 +9,7 @@ class CapabilityServicePersistenceMapper(
     private val capabilityJpaRepository: CapabilityJpaRepository
 ) {
 
-    fun toEntity(service: SingleHostCapabilityService): CapabilityServiceEntity {
+    fun toEntity(service: DeviceCapabilityService): CapabilityServiceEntity {
         val entity = CapabilityServiceEntity(service.serviceId)
         entity.resourceId = service.resourceId
         entity.capabilityId = service.capability.id
@@ -17,11 +17,11 @@ class CapabilityServicePersistenceMapper(
         entity.managed = service.managed
         entity.port = service.port
         entity.customMeta = HashMap(service.customMeta)
-        entity.serviceClass = CapabilityServiceClass.SINGLE_HOST
+        entity.serviceClass = CapabilityServiceClass.DEVICE
         return entity
     }
 
-    fun toEntity(service: org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService): CapabilityServiceEntity {
+    fun toEntity(service: org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService): CapabilityServiceEntity {
         val entity = CapabilityServiceEntity(service.serviceId)
         entity.resourceId = service.resourceId
         entity.capabilityId = service.capability.id
@@ -29,16 +29,16 @@ class CapabilityServicePersistenceMapper(
         entity.managed = service.managed
         entity.port = service.port
         entity.customMeta = HashMap(service.customMeta)
-        entity.serviceClass = CapabilityServiceClass.MULTI_HOST
+        entity.serviceClass = CapabilityServiceClass.CLUSTER
         entity.memberMapping = service.memberMapping?.let { HashMap(it) } ?: HashMap()
         return entity
     }
 
-    fun toMultiHostDomain(entity: CapabilityServiceEntity): org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService {
+    fun toClusterDomain(entity: CapabilityServiceEntity): org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService {
         val capabilityId = entity.capabilityId ?: throw CapabilityNotFoundException(entity.id)
         val capability = capabilityJpaRepository.findById(capabilityId)
             .orElseThrow { CapabilityNotFoundException(capabilityId) }
-        val service = org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService(
+        val service = org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService(
             entity.resourceId!!,
             entity.id,
             capability,
@@ -51,12 +51,12 @@ class CapabilityServicePersistenceMapper(
         return service
     }
 
-    fun toSingleHostDomain(entity: CapabilityServiceEntity): SingleHostCapabilityService {
+    fun toDeviceDomain(entity: CapabilityServiceEntity): DeviceCapabilityService {
         val capabilityId = entity.capabilityId
             ?: throw CapabilityNotFoundException(entity.id)
         val capability = capabilityJpaRepository.findById(capabilityId)
             .orElseThrow { CapabilityNotFoundException(capabilityId) }
-        val service = SingleHostCapabilityService(
+        val service = DeviceCapabilityService(
             entity.resourceId!!,
             entity.id,
             capability,

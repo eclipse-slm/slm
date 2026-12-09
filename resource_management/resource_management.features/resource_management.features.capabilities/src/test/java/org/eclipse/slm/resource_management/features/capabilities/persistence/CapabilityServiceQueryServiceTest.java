@@ -24,7 +24,7 @@ public class CapabilityServiceQueryServiceTest {
         CapabilityServiceEntity e = new CapabilityServiceEntity(UUID.randomUUID());
         e.setResourceId(resourceId);
         e.setCapabilityId(capability.getId());
-        e.setServiceClass(CapabilityServiceClass.SINGLE_HOST);
+        e.setServiceClass(CapabilityServiceClass.DEVICE);
         return e;
     }
 
@@ -58,14 +58,14 @@ public class CapabilityServiceQueryServiceTest {
     }
 
     @Test
-    public void getCapabilityServicesMapsMultiHostByDiscriminator() {
+    public void getCapabilityServicesMapsClusterByDiscriminator() {
         org.eclipse.slm.resource_management.features.capabilities.model.Capability capability =
                 new org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability();
         capability.setId(java.util.UUID.randomUUID());
         CapabilityServiceEntity entity = new CapabilityServiceEntity(java.util.UUID.randomUUID());
         entity.setResourceId(java.util.UUID.randomUUID());
         entity.setCapabilityId(capability.getId());
-        entity.setServiceClass(CapabilityServiceClass.MULTI_HOST);
+        entity.setServiceClass(CapabilityServiceClass.CLUSTER);
         entity.setMemberMapping(new java.util.HashMap<>());
         when(repository.findAll()).thenReturn(java.util.List.of(entity));
         when(capabilityJpaRepository.findById(capability.getId())).thenReturn(java.util.Optional.of(capability));
@@ -73,6 +73,6 @@ public class CapabilityServiceQueryServiceTest {
         var result = queryService.getCapabilityServices();
 
         assertEquals(1, result.size());
-        assertTrue(result.get(0) instanceof org.eclipse.slm.resource_management.features.capabilities.clusters.MultiHostCapabilityService);
+        assertTrue(result.get(0) instanceof org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService);
     }
 }

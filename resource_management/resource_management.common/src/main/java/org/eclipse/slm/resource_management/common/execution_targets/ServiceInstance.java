@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 /**
  * One instance of a capability service, independent of the backing registry (Consul today, RM database later).
  *
- * @param cluster true if the instance represents a multi-host cluster (dummy node) rather than a real host
+ * @param cluster true if the instance represents a cluster (dummy node) rather than a real host
  */
 public record ServiceInstance(UUID serviceId, UUID nodeId, String address, Integer port,
                               List<String> tags, Map<String, String> meta, boolean cluster) {

@@ -9,8 +9,8 @@ import org.eclipse.slm.resource_management.features.capabilities.model.actions.A
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityServiceQueryService;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.MultiHostCapabilityServicePersistence;
-import org.eclipse.slm.resource_management.features.capabilities.persistence.SingleHostCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.ClusterCapabilityServicePersistence;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.DeviceCapabilityServicePersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,19 +38,19 @@ import static org.mockito.Mockito.when;
 class CapabilitiesManagerTest {
 
     private CapabilityServiceQueryService capabilityServiceQueryService;
-    private SingleHostCapabilityServicePersistence singleHostCapabilityServicePersistence;
-    private MultiHostCapabilityServicePersistence multiHostCapabilityServicePersistence;
+    private DeviceCapabilityServicePersistence deviceCapabilityServicePersistence;
+    private ClusterCapabilityServicePersistence clusterCapabilityServicePersistence;
     private CapabilityJpaRepository capabilityJpaRepository;
     private CapabilitiesManager capabilitiesManager;
 
     @BeforeEach
     void setUp() {
         capabilityServiceQueryService = mock(CapabilityServiceQueryService.class);
-        singleHostCapabilityServicePersistence = mock(SingleHostCapabilityServicePersistence.class);
-        multiHostCapabilityServicePersistence = mock(MultiHostCapabilityServicePersistence.class);
+        deviceCapabilityServicePersistence = mock(DeviceCapabilityServicePersistence.class);
+        clusterCapabilityServicePersistence = mock(ClusterCapabilityServicePersistence.class);
         capabilityJpaRepository = mock(CapabilityJpaRepository.class);
-        capabilitiesManager = new CapabilitiesManager(capabilityServiceQueryService, singleHostCapabilityServicePersistence,
-                multiHostCapabilityServicePersistence, capabilityJpaRepository);
+        capabilitiesManager = new CapabilitiesManager(capabilityServiceQueryService, deviceCapabilityServicePersistence,
+                clusterCapabilityServicePersistence, capabilityJpaRepository);
     }
 
     private static AnsibleAction validAction() {
@@ -79,8 +79,8 @@ class CapabilitiesManagerTest {
 
         verify(capabilityJpaRepository).save(capability);
         verifyNoMoreInteractions(capabilityJpaRepository);
-        verifyNoInteractions(capabilityServiceQueryService, singleHostCapabilityServicePersistence,
-                multiHostCapabilityServicePersistence);
+        verifyNoInteractions(capabilityServiceQueryService, deviceCapabilityServicePersistence,
+                clusterCapabilityServicePersistence);
     }
 
     @Test
@@ -138,8 +138,8 @@ class CapabilitiesManagerTest {
                 .hasMessageContaining(field);
 
         verify(capabilityJpaRepository, never()).save(any());
-        verifyNoInteractions(capabilityServiceQueryService, singleHostCapabilityServicePersistence,
-                multiHostCapabilityServicePersistence);
+        verifyNoInteractions(capabilityServiceQueryService, deviceCapabilityServicePersistence,
+                clusterCapabilityServicePersistence);
     }
 
     @Test
@@ -215,9 +215,9 @@ class CapabilitiesManagerTest {
 
         assertThat(capabilitiesManager.deleteCapability(capability.getId())).isTrue();
 
-        verify(singleHostCapabilityServicePersistence).removeCapabilityServiceFromAllResources(capability);
+        verify(deviceCapabilityServicePersistence).removeCapabilityServiceFromAllResources(capability);
         verify(capabilityJpaRepository).delete(capability);
-        verifyNoInteractions(capabilityServiceQueryService, multiHostCapabilityServicePersistence);
+        verifyNoInteractions(capabilityServiceQueryService, clusterCapabilityServicePersistence);
     }
 
     @Test
@@ -226,6 +226,6 @@ class CapabilitiesManagerTest {
         when(capabilityJpaRepository.findById(id)).thenReturn(Optional.empty());
 
         assertThat(capabilitiesManager.deleteCapability(id)).isFalse();
-        verifyNoInteractions(singleHostCapabilityServicePersistence);
+        verifyNoInteractions(deviceCapabilityServicePersistence);
     }
 }

@@ -33,9 +33,9 @@ public class CapabilityServiceQueryService {
     }
 
     private CapabilityService toDomain(CapabilityServiceEntity entity) {
-        if (entity.getServiceClass() == CapabilityServiceClass.MULTI_HOST) {
-            return mapper.toMultiHostDomain(entity);
+        if (entity.getServiceClass() == CapabilityServiceClass.CLUSTER) {
+            return mapper.toClusterDomain(entity);
         }
-        return mapper.toSingleHostDomain(entity);
+        return mapper.toDeviceDomain(entity);
     }
 }

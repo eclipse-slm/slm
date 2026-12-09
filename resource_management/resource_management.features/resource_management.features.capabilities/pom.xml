@@ -87,11 +87,6 @@
             <version>${jgit.version}</version>
         </dependency>
 
-        <dependency>
-            <groupId>org.springframework.statemachine</groupId>
-            <artifactId>spring-statemachine-core</artifactId>
-            <version>${spring.statemachine.version}</version>
-        </dependency>
         <!-- Testing | REST !-->
         <dependency>
             <groupId>com.c4-soft.springaddons</groupId>

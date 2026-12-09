@@ -17,6 +17,8 @@
         <module>resource_management.features.device-integration</module>
         <module>resource_management.features.importer</module>
         <module>resource_management.features.capabilities</module>
+        <module>resource_management.features.device-capabilities</module>
+        <module>resource_management.features.cluster-capabilities</module>
         <module>resource_management.features.metrics</module>
         <module>resource_management.features.profiler</module>
     </modules>

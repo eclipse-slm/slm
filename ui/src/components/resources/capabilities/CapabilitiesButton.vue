@@ -30,7 +30,7 @@ const userStore = useUserStore();
 const resourceDevicesStore = useResourceDevicesStore();
 const { resourceById } = storeToRefs(resourceDevicesStore);
 const capabilitiesStore = useCapabilitiesStore();
-const { availableSingleHostCapabilities, isCapabilityInstalledOnResource } = storeToRefs(capabilitiesStore);
+const { availableDeviceCapabilities, isCapabilityInstalledOnResource } = storeToRefs(capabilitiesStore);
 const capabilityUtils = useCapabilityUtils();
 
 const insertWhiteSpaceInCamelCase = (string) => {
@@ -39,7 +39,7 @@ const insertWhiteSpaceInCamelCase = (string) => {
 
 const addCapability = (capabilityId, skipInstall, configParameterMap) => {
   console.log(props.resourceId)
-  ResourceManagementClient.capabilityApi.installCapabilityOnSingleHost(props.resourceId, capabilityId, userStore.fullPathUserGroupId, configParameterMap, skipInstall)
+  ResourceManagementClient.capabilityApi.installCapabilityOnDevice(props.resourceId, capabilityId, userStore.fullPathUserGroupId, configParameterMap, skipInstall)
       .then()
       .catch((e) => {
         logRequestError(e);
@@ -49,7 +49,7 @@ const addCapability = (capabilityId, skipInstall, configParameterMap) => {
 
 const removeCapability = (capabilityId) => {
   console.log(props.resourceId)
-  ResourceManagementClient.capabilityApi.removeCapabilityFromSingleHost(props.resourceId, capabilityId)
+  ResourceManagementClient.capabilityApi.removeCapabilityFromDevice(props.resourceId, capabilityId)
       .then()
       .catch((e) => {
         logRequestError(e);
@@ -87,7 +87,7 @@ const onCapabilityParamsDialogConfirmed = (capabilityParametersMap) => {
           color="info"
           size="small"
           v-bind="menuProps"
-          :disabled="resourceById(props.resourceId)?.clusterMember || availableSingleHostCapabilities.length === 0"
+          :disabled="resourceById(props.resourceId)?.clusterMember || availableDeviceCapabilities.length === 0"
         >
           <v-icon
             color="white"

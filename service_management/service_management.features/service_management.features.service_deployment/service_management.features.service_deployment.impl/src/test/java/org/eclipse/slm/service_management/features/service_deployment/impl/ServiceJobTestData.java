@@ -7,7 +7,7 @@ import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
-import org.eclipse.slm.resource_management.features.capabilities.model.SingleHostCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.model.DeviceCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
@@ -52,7 +52,7 @@ public final class ServiceJobTestData {
     }
 
     public static ServiceHoster serviceHoster(DeploymentCapability capability, UUID resourceId, UUID capabilityServiceId) {
-        var capabilityService = new SingleHostCapabilityService(resourceId, capabilityServiceId, capability,
+        var capabilityService = new DeviceCapabilityService(resourceId, capabilityServiceId, capability,
                 CapabilityServiceStatus.READY, false, new HashMap<>());
         return new ServiceHoster(capabilityService);
     }

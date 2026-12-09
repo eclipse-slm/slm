@@ -7,7 +7,7 @@ import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.model.DeploymentType;
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.assertj.core.api.Assertions;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType;
 import org.eclipse.slm.resource_management.features.capabilities.dto.DeploymentCapabilityDTOApi;
 import org.eclipse.slm.resource_management.features.capabilities.gitimport.CapabilityGitImportRequest;
 import org.eclipse.slm.resource_management.features.capabilities.gitimport.CapabilityGitImporter;
@@ -84,11 +84,11 @@ public class CapabilityRestControllerTest {
     //endregion
 
     //region Functions
-    private String getMultiHostDeploymentCapabilityDTOAsJsonString() throws JacksonException {
+    private String getClusterDeploymentCapabilityDTOAsJsonString() throws JacksonException {
         return objectMapper.writeValueAsString(dockerSwarmDeploymentCapability);
     }
 
-    private String getSingleHostDeploymentCapabilityDTOAsJsonString() throws JacksonException {
+    private String getDeviceDeploymentCapabilityDTOAsJsonString() throws JacksonException {
         return objectMapper.writeValueAsString(dockerDeploymentCapability);
     }
     //endregion
@@ -171,7 +171,7 @@ public class CapabilityRestControllerTest {
 
         mockMvc.perform(
                         post(BASE_PATH)
-                                .content(getSingleHostDeploymentCapabilityDTOAsJsonString())
+                                .content(getDeviceDeploymentCapabilityDTOAsJsonString())
                                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest());
     }
@@ -207,9 +207,9 @@ public class CapabilityRestControllerTest {
 
         @Nested
         @Order(10)
-        @DisplayName("Single Host Deployment Capability")
+        @DisplayName("Device Deployment Capability")
         @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-        public class testSingleHostDeploymentCapability {
+        public class testDeviceDeploymentCapability {
             @Test
             @Order(10)
             @DisplayName("Get Capabilities and expect empty list (GET " + BASE_PATH + ")")
@@ -227,11 +227,11 @@ public class CapabilityRestControllerTest {
 
             @Test
             @Order(20)
-            @DisplayName("Create Single Host Deployment Capability (POST " + BASE_PATH + ")")
-            public void createSingleHostDeploymentCapability() throws Exception {
+            @DisplayName("Create Device Deployment Capability (POST " + BASE_PATH + ")")
+            public void createDeviceDeploymentCapability() throws Exception {
                 mockMvc.perform(
                                 post(BASE_PATH)
-                                        .content( getSingleHostDeploymentCapabilityDTOAsJsonString() )
+                                        .content( getDeviceDeploymentCapabilityDTOAsJsonString() )
                                         .contentType(MediaType.APPLICATION_JSON))
                         .andExpect(status().isCreated())
                         .andDo(MockMvcResultHandlers.print());
@@ -240,7 +240,7 @@ public class CapabilityRestControllerTest {
             @Test
             @Order(30)
             @DisplayName("Get Capabilities and expect list with size == 1 (GET " + BASE_PATH + ")")
-            public void getCapabilitiesAndExpectSingleHostDeploymentCapability(@Value("${:1}") int expectedSize) throws Exception {
+            public void getCapabilitiesAndExpectDeviceDeploymentCapability(@Value("${:1}") int expectedSize) throws Exception {
                 Mockito
                         .when(capabilitiesManager.getCapabilities(any(Optional.of(new CapabilityFilter.Builder().build()).getClass())))
                         .thenReturn(Arrays.asList(dockerDeploymentCapability));
@@ -255,8 +255,8 @@ public class CapabilityRestControllerTest {
 
             @Test
             @Order(40)
-            @DisplayName("Delete Single Host Deployment Capability (DELETE " + BASE_PATH + "/{capabilityId})")
-            public void deleteSingleHostDeploymentCapability() throws Exception {
+            @DisplayName("Delete Device Deployment Capability (DELETE " + BASE_PATH + "/{capabilityId})")
+            public void deleteDeviceDeploymentCapability() throws Exception {
                 Mockito
                         .when(capabilitiesManager.deleteCapability(dockerDeploymentCapability.getId()))
                         .thenReturn(true);
@@ -271,9 +271,9 @@ public class CapabilityRestControllerTest {
 
         @Nested
         @Order(20)
-        @DisplayName("Multi Host Deployment Capability")
+        @DisplayName("Cluster Deployment Capability")
         @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-        public class testMultiHostDeploymentCapability {
+        public class testClusterDeploymentCapability {
             @Test
             @Order(10)
             @DisplayName("Get Capabilities and expect empty list (GET " + BASE_PATH + ")")
@@ -291,11 +291,11 @@ public class CapabilityRestControllerTest {
 
             @Test
             @Order(20)
-            @DisplayName("Create Multi Host Deployment Capability (POST " + BASE_PATH + ")")
+            @DisplayName("Create Cluster Deployment Capability (POST " + BASE_PATH + ")")
             public void createClusterCapability() throws Exception {
                 mockMvc.perform(
                                 post(BASE_PATH)
-                                        .content( getMultiHostDeploymentCapabilityDTOAsJsonString() )
+                                        .content( getClusterDeploymentCapabilityDTOAsJsonString() )
                                         .contentType(MediaType.APPLICATION_JSON))
                         .andExpect(status().isCreated())
                         .andDo(MockMvcResultHandlers.print());
@@ -304,7 +304,7 @@ public class CapabilityRestControllerTest {
             @Test
             @Order(30)
             @DisplayName("Get Capabilities and expect list with size == 1 (GET " + BASE_PATH + ")")
-            public void getCapabilitiesAndExpectMultiHostDeploymentCapability(@Value("${:1}") int expectedSize) throws Exception {
+            public void getCapabilitiesAndExpectClusterDeploymentCapability(@Value("${:1}") int expectedSize) throws Exception {
                 Mockito
                         .when(capabilitiesManager.getCapabilities(any(Optional.of(new CapabilityFilter.Builder().build()).getClass())))
                         .thenReturn(Arrays.asList(dockerSwarmDeploymentCapability));
@@ -319,8 +319,8 @@ public class CapabilityRestControllerTest {
 
             @Test
             @Order(40)
-            @DisplayName("Delete Multi Host Deployment Capability (DELETE " + BASE_PATH + "/{capabilityId})")
-            public void deleteMultiHostDeploymentCapability() throws Exception {
+            @DisplayName("Delete Cluster Deployment Capability (DELETE " + BASE_PATH + "/{capabilityId})")
+            public void deleteClusterDeploymentCapability() throws Exception {
                 Mockito
                         .when(capabilitiesManager.deleteCapability(dockerSwarmDeploymentCapability.getId()))
                         .thenReturn(true);

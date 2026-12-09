@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public class CapabilityUtilTestConfig {
-    private static Capability singleHostCapability = new DeploymentCapability(UUID.randomUUID());
+    private static Capability deviceCapability = new DeploymentCapability(UUID.randomUUID());
     private static String name = "Dummy";
     private static String logo = "mdi-dummy";
     private static List<CapabilityType> types = Arrays.asList(
@@ -62,16 +62,16 @@ public class CapabilityUtilTestConfig {
             "password", "pass"
     );
 
-    public static Capability getSingleHostCapability() {
-        singleHostCapability.setName(name);
-        singleHostCapability.setLogo(logo);
-        singleHostCapability.setType(types);
-        singleHostCapability.setActions(actions);
-        singleHostCapability.
+    public static Capability getDeviceCapability() {
+        deviceCapability.setName(name);
+        deviceCapability.setLogo(logo);
+        deviceCapability.setType(types);
+        deviceCapability.setActions(actions);
+        deviceCapability.
                 getActions()
                 .get(ActionType.INSTALL)
                 .setConfigParameters(capabilityConfigParamters);
 
-        return singleHostCapability;
+        return deviceCapability;
     }
 }
