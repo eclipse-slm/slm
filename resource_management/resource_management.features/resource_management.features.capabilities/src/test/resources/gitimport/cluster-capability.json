@@ -1,0 +1,21 @@
+{
+  "id": "5b0c3a8e-1f7d-4a51-9f60-2c3d4e5f6a7b",
+  "capabilityClass": "DeploymentCapability",
+  "name": "K3s",
+  "logo": "mdi-kubernetes",
+  "playbookContract": "1.0",
+  "type": ["SETUP", "DEPLOY"],
+  "actions": {
+    "INSTALL": {
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "playbook": "install.yml",
+      "connectionTypes": ["ssh"]
+    }
+  },
+  "supportedDeploymentTypes": ["KUBERNETES"],
+  "clusterMemberTypes": [
+    { "name": "Server", "prettyName": "k3s_server", "minNumber": 1, "scalable": true },
+    { "name": "Agent", "prettyName": "k3s_agent", "minNumber": 0, "scalable": true }
+  ]
+}
