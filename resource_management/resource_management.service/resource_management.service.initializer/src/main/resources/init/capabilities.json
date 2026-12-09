@@ -5,7 +5,7 @@
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
-    "ref": "2.0.1"
+    "ref": "2.0.2"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-cc-base",
@@ -17,7 +17,7 @@
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-codesys",
-    "ref": "2.0.0"
+    "ref": "2.1.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
