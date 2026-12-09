@@ -7,6 +7,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCa
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
+import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
 import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHosterFilter;
@@ -97,8 +98,8 @@ public class AbstractServiceDeploymentHandler {
                                               List<NamedSecretRef> secretRefs, Map<String, String> secretVars,
                                               ServiceJobRun jobRun) {
         if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService cluster) {
-            this.serviceJobRegistry.submitToTargets(jobRun, userToken, action, clusterTargets(cluster), serviceName,
-                    vars, secretRefs, secretVars);
+            this.serviceJobRegistry.submitToTargets(jobRun, userToken, action, clusterTargets(cluster, action),
+                    serviceName, vars, secretRefs, secretVars);
         } else {
             this.runAnsibleCapabilityAction(userToken, action, getResourceIdOfServiceHoster(serviceHoster),
                     serviceName, vars, secretRefs, secretVars, jobRun);
@@ -106,7 +107,20 @@ public class AbstractServiceDeploymentHandler {
     }
 
     /** The members of the cluster in a stable order, each in the inventory group of its member type. */
-    static List<AnsibleJobTargetDTO> clusterTargets(ClusterCapabilityService cluster) {
+    /**
+     * The hosts of a job on a cluster. An action that connects to no host (no remote access connection type like ssh,
+     * only e.g. http: the playbook runs on localhost and talks to the cluster's API with the kubeconfig) has none: the
+     * ansible_service would reject members it cannot connect to with the action's connection types. Such an action
+     * also works on a cluster without members (an existing cluster added by its kubeconfig). Otherwise all members,
+     * each in the inventory group of its member type.
+     *
+     * @throws ResponseStatusException 409 if the action needs hosts and the cluster has no members
+     */
+    static List<AnsibleJobTargetDTO> clusterTargets(ClusterCapabilityService cluster, AnsibleAction action) {
+        var connectionTypes = action.getConnectionTypes();
+        if (connectionTypes == null || connectionTypes.stream().noneMatch(ConnectionType::getRemoteAccess)) {
+            return List.of();
+        }
         var memberMapping = cluster.getMemberMapping();
         if (memberMapping == null || memberMapping.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
