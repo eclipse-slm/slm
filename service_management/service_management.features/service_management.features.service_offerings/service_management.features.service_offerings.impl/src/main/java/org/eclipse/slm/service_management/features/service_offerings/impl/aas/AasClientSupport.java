@@ -66,7 +66,8 @@ public final class AasClientSupport {
                                         String idShort, String semanticId) {
         var semanticIdReference = semanticId == null ? null : new DefaultReference.Builder()
                 .type(ReferenceTypes.EXTERNAL_REFERENCE)
-                .keys(new DefaultKey.Builder().type(KeyTypes.SUBMODEL).value(semanticId).build())
+                // a semantic id is a global reference (an IRI), not a reference to a submodel
+                .keys(new DefaultKey.Builder().type(KeyTypes.GLOBAL_REFERENCE).value(semanticId).build())
                 .build();
         var descriptor = new DefaultSubmodelDescriptor.Builder()
                 .id(submodelId)

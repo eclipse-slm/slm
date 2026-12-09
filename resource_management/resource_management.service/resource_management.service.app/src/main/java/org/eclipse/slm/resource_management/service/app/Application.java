@@ -40,7 +40,6 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.notification_service.messaging",
         "org.eclipse.slm.aas.clients",
         "org.eclipse.slm.common.access",
-        "org.eclipse.slm.consul",
         "org.eclipse.slm.common.credentials",
         "org.eclipse.slm.common.keycloak",
         "org.eclipse.slm.common.minio",
