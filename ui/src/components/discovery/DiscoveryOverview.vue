@@ -11,7 +11,7 @@ import DiscoveredResourcesDeleteDialog from "@/components/discovery/DiscoveredRe
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {storeToRefs} from "pinia";
 import {useToast} from "vue-toast-notification";
-import type { DiscoveryRequest } from "@/api/resource-management/client";
+import type { DiscoveredResourceDTO, DiscoveryRequest } from "@/api/resource-management/client";
 
 const $toast = useToast();
 
@@ -28,11 +28,11 @@ const ignoreAction = ref(true);
 const ignoreLoading = ref(false);
 
 const selectedResources = computed(() => discoveredResources.value
-    .filter(resource => selectedDiscoveredResourceIds.value.includes(resource.resultId)));
-const selectedNotIgnoredIds = computed(() => selectedResources.value
-    .filter(resource => !resource.ignored).map(resource => resource.resultId));
-const selectedIgnoredIds = computed(() => selectedResources.value
-    .filter(resource => resource.ignored).map(resource => resource.resultId));
+    .filter(resource => resource.resultId !== undefined && selectedDiscoveredResourceIds.value.includes(resource.resultId)));
+const resultIdsOf = (resources: DiscoveredResourceDTO[]): string[] =>
+    resources.map(resource => resource.resultId).filter((id): id is string => id !== undefined);
+const selectedNotIgnoredIds = computed(() => resultIdsOf(selectedResources.value.filter(resource => !resource.ignored)));
+const selectedIgnoredIds = computed(() => resultIdsOf(selectedResources.value.filter(resource => resource.ignored)));
 
 // Results that are gone after a reload (deleted, ignored, onboarded or filtered out) can not stay selected
 watch(discoveredResources, (resources) => {

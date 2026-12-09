@@ -1248,6 +1248,15 @@ components:
         version:
           type: "string"
       type: "object"
+    IgnoreDiscoveredResourcesRequest:
+      properties:
+        ignored:
+          type: "boolean"
+        resultIds:
+          items:
+            type: "string"
+          type: "array"
+      type: "object"
     Key:
       properties:
         type:
@@ -2238,25 +2247,19 @@ paths:
       - "Discovery"
   /resources/discovery/inbox/ignore:
     post:
-      description: "Hides the device in the results of all discovery jobs, including\
-        \ jobs that run later"
-      operationId: "ignoreDiscoveredResource"
-      parameters:
-      - in: "query"
-        name: "resultId"
+      description: "Hides the devices in the results of all discovery jobs, including\
+        \ jobs that run later. Unknown result ids are skipped."
+      operationId: "ignoreDiscoveredResources"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IgnoreDiscoveredResourcesRequest"
         required: true
-        schema:
-          type: "string"
-      - in: "query"
-        name: "ignored"
-        required: false
-        schema:
-          default: true
-          type: "boolean"
       responses:
         "200":
           description: "OK"
-      summary: "Ignore the device of a discovery result"
+      summary: "Ignore the devices of discovery results, or show them again"
       tags:
       - "Discovery"
   /resources/discovery/inbox/onboard:
