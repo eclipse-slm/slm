@@ -152,6 +152,16 @@ public class ClusterJobRegistry {
     }
 
     /** The running cluster job with the key {@code <correlationType>:<clusterServiceId>}. */
+    /** Whether one of the operations of the given correlation types is running on the cluster. */
+    public boolean isRunning(String clusterServiceId, String... correlationTypes) {
+        for (var correlationType : correlationTypes) {
+            if (this.clusterJobs.containsKey(ClusterJob.key(correlationType, clusterServiceId))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public Optional<ClusterJob> find(String key) {
         return Optional.ofNullable(this.clusterJobs.get(key));
     }
