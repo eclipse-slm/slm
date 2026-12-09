@@ -108,6 +108,13 @@
                       >
                         {{ resourceById(serviceInstance.resourceId).hostname }}
                       </a>
+                      <span v-else-if="clusterById(serviceInstance.resourceId) !== undefined">
+                        <v-icon
+                          icon="mdi-server-network"
+                          size="small"
+                        />
+                        {{ clusterById(serviceInstance.resourceId).name }}
+                      </span>
                       <div v-else>
                         -
                       </div>
@@ -275,6 +282,7 @@ import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {storeToRefs} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
@@ -301,7 +309,8 @@ export default {
       const {serviceInstanceGroupById} = storeToRefs(serviceInstancesStore)
       const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
       const {resourceById} = storeToRefs(resourceDevicesStore)
-      return {envStore, serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById};
+      const {clusterById} = storeToRefs(useResourceClustersStore())
+      return {envStore, serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById};
     },
     data () {
       return {

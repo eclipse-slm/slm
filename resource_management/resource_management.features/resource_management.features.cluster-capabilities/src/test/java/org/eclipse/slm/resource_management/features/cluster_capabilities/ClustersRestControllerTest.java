@@ -9,6 +9,11 @@ import org.eclipse.slm.resource_management.common.access.AccessControlObjectType
 import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterHandler;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
 import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import java.util.Optional;
+import org.mockito.ArgumentCaptor;
+import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -121,5 +126,26 @@ class ClustersRestControllerTest {
                 .andExpect(status().isNotFound());
 
         verifyNoInteractions(clusterHandler, capabilityJpaRepository);
+    }
+
+    @Test
+    void createdClusterHasItsOwnIdAsResourceId() throws Exception {
+        access(AccessControlObjectType.RESOURCE, resourceId, true);
+        var capabilityId = UUID.randomUUID();
+        var capability = new DeploymentCapability(capabilityId);
+        capability.setName("K3s");
+        capability.setCapabilityClass("DeploymentCapability");
+        when(capabilityJpaRepository.findById(capabilityId)).thenReturn(Optional.of(capability));
+
+        mockMvc.perform(post("/resources/clusters").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"clusterTypeId\":\"" + capabilityId + "\",\"skipInstall\":false,"
+                                + "\"clusterMembers\":{\"" + resourceId + "\":\"k3s_server\"}}"))
+                .andExpect(status().isOk());
+
+        var created = ArgumentCaptor.forClass(ClusterCapabilityService.class);
+        verify(clusterHandler).create(created.capture(), any(), any());
+        assertThat(created.getValue().getResourceId()).isEqualTo(created.getValue().getServiceId());
+        assertThat(created.getValue().getMemberMapping()).containsEntry(resourceId, "k3s_server");
     }
 }
