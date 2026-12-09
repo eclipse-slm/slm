@@ -1,13 +1,17 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import static org.mockito.Mockito.clearInvocations;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.ScaleUpOperation;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobCancelResult;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.HashMap;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
 import org.eclipse.slm.notification_service.model.NotificationEventType;
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
@@ -69,18 +73,92 @@ class ClusterDeleteFunctionsTest {
         assertThat(clusterJob.getUserUuid()).isEqualTo(ClusterTestData.USER_UUID);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"CLUSTER_CREATE", "CLUSTER_SCALE"})
-    void deleteWhileACreateOrScaleJobRunsIsRejected(String runningOperation) {
-        var action = (AnsibleAction) service.getCapability().getActions().get(ActionType.INSTALL);
-        fixture.registry.submit(new ClusterJob(runningOperation, service, ClusterTestData.USER_UUID),
-                ClusterTestData.USER_TOKEN, action, List.of(), new HashMap<>(), null);
+    private final UUID member = UUID.randomUUID();
 
+    /** Registers a running operation as if it had been started before, then forgets that submission. */
+    private ClusterJob running(String correlationType) {
+        service.getMemberMapping().put(member, "worker");
+        var action = (AnsibleAction) service.getCapability().getActions().get(ActionType.INSTALL);
+        var clusterJob = new ClusterJob(correlationType, service, ClusterTestData.USER_UUID);
+        fixture.registry.submit(clusterJob, ClusterTestData.USER_TOKEN, action, List.of(), new HashMap<>(), null);
+        clearInvocations(fixture.submitter);
+        return clusterJob;
+    }
+
+    @Test
+    void deleteDuringScaleUpCancelsItAndUninstallsIncludingTheNewMember() {
+        var scaleUp = running("CLUSTER_SCALE");
+        var added = UUID.randomUUID();
+        scaleUp.setScaleOperation(new ScaleUpOperation(added, new ClusterMemberType("worker", "Worker", 0, true)));
+        when(fixture.submitter.cancel(ClusterTestData.USER_TOKEN, fixture.ansibleJobId))
+                .thenReturn(AnsibleJobCancelResult.CANCEL_REQUESTED);
+        when(fixture.submitter.getJob(ClusterTestData.USER_TOKEN, fixture.ansibleJobId))
+                .thenReturn(Optional.of(ClusterTestData.job(fixture.ansibleJobId, AnsibleJobStatus.RUNNING)))
+                .thenReturn(Optional.of(ClusterTestData.job(fixture.ansibleJobId, AnsibleJobStatus.CANCELED)));
+
+        fixture.deleteFunctions().delete(ClusterTestData.jwt(), clusterUuid);
+
+        assertThat(fixture.registry.find("CLUSTER_SCALE:" + clusterUuid)).isEmpty();
+        var submitted = fixture.captureSubmit();
+        assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_DELETE");
+        assertThat(submitted.targets()).extracting(AnsibleJobTargetDTO::resourceId).containsExactly(member, added);
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.UNINSTALL);
+        assertThat(fixture.registry.find("CLUSTER_DELETE:" + clusterUuid)).isPresent();
+    }
+
+    @Test
+    void deleteDuringCreateCancelsItAndUninstallsTheMembers() {
+        running("CLUSTER_CREATE");
+        when(fixture.submitter.cancel(ClusterTestData.USER_TOKEN, fixture.ansibleJobId))
+                .thenReturn(AnsibleJobCancelResult.NOT_CANCELABLE);
+        when(fixture.submitter.getJob(ClusterTestData.USER_TOKEN, fixture.ansibleJobId))
+                .thenReturn(Optional.of(ClusterTestData.job(fixture.ansibleJobId, AnsibleJobStatus.FAILED)));
+
+        fixture.deleteFunctions().delete(ClusterTestData.jwt(), clusterUuid);
+
+        assertThat(fixture.registry.find("CLUSTER_CREATE:" + clusterUuid)).isEmpty();
+        var submitted = fixture.captureSubmit();
+        assertThat(submitted.correlation().type()).isEqualTo("CLUSTER_DELETE");
+        assertThat(submitted.targets()).extracting(AnsibleJobTargetDTO::resourceId).containsExactly(member);
+    }
+
+    @Test
+    void deleteIsRejectedIfTheRunningJobIsNotTheUsers() {
+        running("CLUSTER_SCALE");
+        when(fixture.submitter.cancel(ClusterTestData.USER_TOKEN, fixture.ansibleJobId))
+                .thenReturn(AnsibleJobCancelResult.NOT_FOUND);
+
+        assertConflictAndNothingChanged("CLUSTER_SCALE");
+        verify(fixture.submitter, never()).getJob(any(), any());
+    }
+
+    @Test
+    void deleteIsRejectedIfTheCanceledJobDoesNotEndInTime() {
+        running("CLUSTER_CREATE");
+        when(fixture.submitter.cancel(ClusterTestData.USER_TOKEN, fixture.ansibleJobId))
+                .thenReturn(AnsibleJobCancelResult.CANCEL_REQUESTED);
+        when(fixture.submitter.getJob(ClusterTestData.USER_TOKEN, fixture.ansibleJobId))
+                .thenReturn(Optional.of(ClusterTestData.job(fixture.ansibleJobId, AnsibleJobStatus.RUNNING)));
+
+        assertConflictAndNothingChanged("CLUSTER_CREATE");
+    }
+
+    @Test
+    void deleteIsRejectedWhileTheRunningJobIsStillBeingSubmitted() {
+        running("CLUSTER_SCALE").setAnsibleJobId(null);
+
+        assertConflictAndNothingChanged("CLUSTER_SCALE");
+        verify(fixture.submitter, never()).cancel(any(), any());
+    }
+
+    private void assertConflictAndNothingChanged(String runningOperation) {
         assertThatThrownBy(() -> fixture.deleteFunctions().delete(ClusterTestData.jwt(), clusterUuid))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(fixture.registry.find(runningOperation + ":" + clusterUuid)).isPresent();
         assertThat(fixture.registry.find("CLUSTER_DELETE:" + clusterUuid)).isEmpty();
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        verify(fixture.submitter, never()).submitToTargets(any(), any(), any(), any(), any(), any(), any(), any());
         verify(fixture.clusterCapabilityServicePersistence, never()).update(any());
     }
 
