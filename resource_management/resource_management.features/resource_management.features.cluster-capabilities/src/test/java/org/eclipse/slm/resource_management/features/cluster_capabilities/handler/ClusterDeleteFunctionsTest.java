@@ -1,5 +1,13 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import java.util.HashMap;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.eclipse.slm.notification_service.messaging.NotificationEventMessage;
 import org.eclipse.slm.notification_service.model.NotificationEventType;
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
@@ -59,6 +67,21 @@ class ClusterDeleteFunctionsTest {
         var clusterJob = fixture.registry.find("CLUSTER_DELETE:" + service.getServiceId()).orElseThrow();
         assertThat(clusterJob.getAnsibleJobId()).isEqualTo(fixture.ansibleJobId);
         assertThat(clusterJob.getUserUuid()).isEqualTo(ClusterTestData.USER_UUID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CLUSTER_CREATE", "CLUSTER_SCALE"})
+    void deleteWhileACreateOrScaleJobRunsIsRejected(String runningOperation) {
+        var action = (AnsibleAction) service.getCapability().getActions().get(ActionType.INSTALL);
+        fixture.registry.submit(new ClusterJob(runningOperation, service, ClusterTestData.USER_UUID),
+                ClusterTestData.USER_TOKEN, action, List.of(), new HashMap<>(), null);
+
+        assertThatThrownBy(() -> fixture.deleteFunctions().delete(ClusterTestData.jwt(), clusterUuid))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(fixture.registry.find("CLUSTER_DELETE:" + clusterUuid)).isEmpty();
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
+        verify(fixture.clusterCapabilityServicePersistence, never()).update(any());
     }
 
     @Test

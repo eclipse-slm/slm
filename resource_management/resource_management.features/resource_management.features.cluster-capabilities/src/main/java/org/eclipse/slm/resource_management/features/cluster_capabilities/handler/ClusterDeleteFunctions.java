@@ -20,6 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
@@ -81,8 +82,17 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         return clusterJob;
     }
 
+    /**
+     * @throws ResponseStatusException 409 while a create or scale job runs on the cluster: deleting would remove the
+     *                                 cluster under the running job and leave its members half set up
+     */
     private void delete(JwtAuthenticationToken jwtAuthenticationToken, ClusterCapabilityService clusterCapabilityService
     ) {
+        if (this.clusterJobRegistry.isRunning(clusterCapabilityService.getServiceId().toString(),
+                ClusterJob.CORRELATION_TYPE_CREATE, ClusterJob.CORRELATION_TYPE_SCALE)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cluster '" + clusterCapabilityService.getServiceId()
+                    + "' cannot be deleted while it is being created or scaled");
+        }
         createClusterJob(
                 jwtAuthenticationToken,
                 clusterCapabilityService
