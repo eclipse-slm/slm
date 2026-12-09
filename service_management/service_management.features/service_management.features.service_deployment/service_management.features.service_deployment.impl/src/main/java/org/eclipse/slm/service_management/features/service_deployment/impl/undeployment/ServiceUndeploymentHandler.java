@@ -4,6 +4,7 @@ import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
@@ -73,8 +74,14 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
         var undeploymentJobRun = new UndeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(), serviceInstance.getResourceId());
-        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
-                serviceInstance.getResourceId(), serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
+        if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService) {
+            // on the members of the cluster, see runAnsibleCapabilityAction(..., ServiceHoster, ...)
+            this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                    serviceHoster, serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
+        } else {
+            this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                    serviceInstance.getResourceId(), serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
+        }
     }
 
     /**

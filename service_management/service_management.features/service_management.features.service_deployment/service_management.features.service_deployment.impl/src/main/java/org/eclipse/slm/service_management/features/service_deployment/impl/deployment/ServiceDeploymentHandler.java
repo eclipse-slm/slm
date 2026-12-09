@@ -150,8 +150,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
         var deploymentJobRun = new DeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance, serviceOrder);
-        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction, resourceId,
-                serviceName, vars, secretRefs, secretVars, deploymentJobRun);
+        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                serviceHoster, serviceName, vars, secretRefs, secretVars, deploymentJobRun);
 
         return deploymentJobRun;
     }

@@ -31,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import static org.mockito.ArgumentMatchers.anyList;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -223,6 +225,45 @@ public class ServiceDeploymentHandlerTest {
         // the kubeconfig of the cluster is handed over as secret reference (Vault resources/<cluster id>)
         assertThat(captured.action().secretRefs()).containsExactly(
                 new NamedSecretRef("kubernetes_cluster", "resources", capabilityServiceId.toString()));
+    }
+
+    @Test
+    public void deployToClusterRunsOnTheMembersWithTheirMemberTypeGroups() throws Exception {
+        var server = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var agent = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        serviceHoster = clusterServiceHoster((DeploymentCapability) serviceHoster.getCapabilityService().getCapability(), capabilityServiceId,
+                Map.of(agent, "k3s_agent", server, "k3s_server"));
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+        when(ansibleJobSubmitter.submitToTargets(anyString(), any(), anyList(), any(), anyMap(), anyMap(), any(), any()))
+                .thenReturn(job(ansibleJobId));
+        var definition = new KubernetesDeploymentDefinition();
+        definition.setManifestFile("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: test\n");
+
+        serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version(definition), order());
+
+        ArgumentCaptor<List<AnsibleJobTargetDTO>> targets = ArgumentCaptor.forClass(List.class);
+        var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
+        verify(ansibleJobSubmitter).submitToTargets(eq(USER_TOKEN), action.capture(), targets.capture(), any(),
+                anyMap(), anyMap(), any(), any());
+        assertThat(targets.getValue()).containsExactly(AnsibleJobTargetDTO.of(server, "k3s_server"),
+                AnsibleJobTargetDTO.of(agent, "k3s_agent"));
+        assertThat(action.getValue().secretRefs()).containsExactly(
+                new NamedSecretRef("kubernetes_cluster", "resources", capabilityServiceId.toString()));
+        verify(ansibleJobSubmitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+    }
+
+    @Test
+    public void deployToClusterWithoutMembersIsRejected() {
+        serviceHoster = clusterServiceHoster((DeploymentCapability) serviceHoster.getCapabilityService().getCapability(), capabilityServiceId,
+                Map.of());
+        when(providersApiClient.getServiceHosters(any())).thenReturn(List.of(serviceHoster));
+        var definition = new KubernetesDeploymentDefinition();
+        definition.setManifestFile("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: test\n");
+
+        assertThatThrownBy(() -> serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version(definition), order()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verifyNoInteractions(ansibleJobSubmitter);
     }
 
     @Test
