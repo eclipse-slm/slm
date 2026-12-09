@@ -59,7 +59,7 @@ class ClusterJobEventHandlerTest {
         when(submitter.submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
         registry = new ClusterJobRegistry(submitter, ClusterTestData.JOB_TIMEOUT_MINUTES,
-                ClusterTestData.STALE_GRACE_MINUTES);
+                ClusterTestData.STALE_GRACE_MINUTES, java.time.Clock.systemUTC());
         createFunctions = mock(ClusterCreateFunctions.class);
         scaleFunctions = mock(ClusterScaleFunctions.class);
         deleteFunctions = mock(ClusterDeleteFunctions.class);
@@ -127,6 +127,18 @@ class ClusterJobEventHandlerTest {
         assertThat(registry.find(job.getKey())).isEmpty();
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.FAILED);
         verify(persistence).update(service);
+        assertFailureNotified();
+    }
+
+    @Test
+    void failedCreateOfAClusterBeingDeletedKeepsItsStatus() {
+        service.setStatus(CapabilityServiceStatus.UNINSTALL);
+        submit("CLUSTER_CREATE");
+
+        handler.handle(ClusterTestData.event(ansibleJobId, AnsibleJobStatus.CANCELED, "CLUSTER_CREATE", service, null));
+
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.UNINSTALL);
+        verify(persistence, never()).update(any());
         assertFailureNotified();
     }
 

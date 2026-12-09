@@ -29,7 +29,7 @@ import java.util.UUID;
  * out of the {@link ClusterJobRegistry}, so duplicates, events of other jobs and events of unknown operations are
  * ignored. A successful job runs the completion of the operation. A failed, canceled or timed out job, and an operation
  * without job result after its timeout (see {@link ClusterJobRegistry#removeStaleClusterJobs()}), fail the operation:
- * a cluster being created or deleted gets the status FAILED (it can only be deleted then), a failed scale changes
+ * a cluster still being created or deleted gets the status FAILED (it can only be deleted then), a failed scale changes
  * nothing; the user is notified. After a restart, clusters still in INSTALL or UNINSTALL are set to FAILED, as the
  * results of their jobs can no longer be processed.
  */
@@ -148,7 +148,11 @@ public class ClusterJobEventHandler implements AnsibleJobEventHandler {
                     || ClusterJob.CORRELATION_TYPE_DELETE.equals(correlationType)) {
                 var cluster = this.clusterCapabilityServicePersistence.getById(
                         UUID.fromString(clusterJob.getClusterServiceId()));
-                if (cluster.isPresent()) {
+                // only the cluster still in the status of this operation: e.g. a create canceled by a delete must
+                // not set the cluster being uninstalled to FAILED
+                var expected = ClusterJob.CORRELATION_TYPE_CREATE.equals(correlationType)
+                        ? CapabilityServiceStatus.INSTALL : CapabilityServiceStatus.UNINSTALL;
+                if (cluster.isPresent() && cluster.get().getStatus() == expected) {
                     cluster.get().setStatus(CapabilityServiceStatus.FAILED);
                     this.clusterCapabilityServicePersistence.update(cluster.get());
                     LOG.info("Cluster [id='{}'] set to status FAILED", clusterJob.getClusterServiceId());

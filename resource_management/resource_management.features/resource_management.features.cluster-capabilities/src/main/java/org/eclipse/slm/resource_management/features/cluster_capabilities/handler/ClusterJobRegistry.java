@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.features.cluster_capabilities.handle
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobCancelResult;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectionStatus;
@@ -52,19 +53,36 @@ public class ClusterJobRegistry {
 
     private final Map<String, ClusterJob> clusterJobs = new ConcurrentHashMap<>();
 
+    private final int cancelWaitAttempts;
+
+    private final Duration cancelPollInterval;
+
     @Autowired
     public ClusterJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter,
                               @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
-                              @Value("${resource-management.clusters.stale-grace-minutes:90}") int staleGraceMinutes) {
-        this(ansibleJobSubmitter, jobTimeoutInMinutes, staleGraceMinutes, Clock.systemUTC());
+                              @Value("${resource-management.clusters.stale-grace-minutes:90}") int staleGraceMinutes,
+                              @Value("${resource-management.clusters.cancel-wait-seconds:60}") int cancelWaitSeconds) {
+        this(ansibleJobSubmitter, jobTimeoutInMinutes, staleGraceMinutes, Clock.systemUTC(),
+                Math.max(1, cancelWaitSeconds), Duration.ofSeconds(1));
     }
 
     ClusterJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter, int jobTimeoutInMinutes, int staleGraceMinutes,
                        Clock clock) {
+        this(ansibleJobSubmitter, jobTimeoutInMinutes, staleGraceMinutes, clock, 3, Duration.ZERO);
+    }
+
+    /**
+     * @param cancelWaitAttempts how often {@link #cancelRunningOperation} checks whether a canceled job has ended
+     * @param cancelPollInterval pause between these checks
+     */
+    ClusterJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter, int jobTimeoutInMinutes, int staleGraceMinutes,
+                       Clock clock, int cancelWaitAttempts, Duration cancelPollInterval) {
         this.ansibleJobSubmitter = ansibleJobSubmitter;
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
         this.staleGracePeriod = Duration.ofMinutes(staleGraceMinutes);
         this.clock = clock;
+        this.cancelWaitAttempts = cancelWaitAttempts;
+        this.cancelPollInterval = cancelPollInterval;
     }
 
     /**
@@ -151,7 +169,6 @@ public class ClusterJobRegistry {
         return Optional.of(clusterJob);
     }
 
-    /** The running cluster job with the key {@code <correlationType>:<clusterServiceId>}. */
     /** Whether one of the operations of the given correlation types is running on the cluster. */
     public boolean isRunning(String clusterServiceId, String... correlationTypes) {
         for (var correlationType : correlationTypes) {
@@ -162,8 +179,79 @@ public class ClusterJobRegistry {
         return false;
     }
 
+    /** The running cluster job with the key {@code <correlationType>:<clusterServiceId>}. */
     public Optional<ClusterJob> find(String key) {
         return Optional.ofNullable(this.clusterJobs.get(key));
+    }
+
+    /**
+     * Cancels the running operation of one of the given correlation types on the cluster, waits until its job has
+     * ended and takes the operation out of the registry, so its late job event is ignored and the operation is
+     * neither completed nor failed. Used before a cluster is deleted: the UNINSTALL job must not run on the members
+     * while the canceled job still changes them.
+     *
+     * <p>Only the user who started the job and admins may cancel it. Waits up to
+     * {@code resource-management.clusters.cancel-wait-seconds} for the end of the job.
+     *
+     * @return the canceled operation; empty if none of these types was running
+     * @throws ResponseStatusException 409 if the operation cannot be canceled by this user, its job is still being
+     *                                 submitted, or it has not ended within the wait time (it is canceled though,
+     *                                 so a later delete succeeds); the status mapped by
+     *                                 {@link AnsibleJobRejectionStatus} if the ansible_service failed
+     */
+    public Optional<ClusterJob> cancelRunningOperation(String clusterServiceId, String userToken,
+                                                       String... correlationTypes) {
+        for (var correlationType : correlationTypes) {
+            var key = ClusterJob.key(correlationType, clusterServiceId);
+            var clusterJob = this.clusterJobs.get(key);
+            if (clusterJob == null) {
+                continue;
+            }
+            var ansibleJobId = clusterJob.getAnsibleJobId();
+            if (ansibleJobId == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, correlationType + " of cluster [id='"
+                        + clusterServiceId + "'] is being started, try again in a moment");
+            }
+            try {
+                var result = this.ansibleJobSubmitter.cancel(userToken, ansibleJobId);
+                if (result == AnsibleJobCancelResult.NOT_FOUND) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, correlationType + " of cluster [id='"
+                            + clusterServiceId + "'] was started by another user: only that user or an admin can "
+                            + "delete the cluster before it has finished");
+                }
+                LOG.info("{} of cluster [id='{}']: cancel of ansible job [id='{}'] requested ({})", correlationType,
+                        clusterServiceId, ansibleJobId, result);
+                if (!this.waitUntilEnded(userToken, ansibleJobId)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, correlationType + " of cluster [id='"
+                            + clusterServiceId + "'] is being canceled, try again when it has ended");
+                }
+            } catch (AnsibleJobRejectedException e) {
+                throw AnsibleJobRejectionStatus.toResponseStatusException(e.getHttpStatus(), correlationType
+                        + " of cluster [id='" + clusterServiceId + "'] could not be canceled: " + e.getMessage());
+            }
+            this.clusterJobs.remove(key, clusterJob);
+            LOG.info("{} of cluster [id='{}'] canceled: ansible job [id='{}'] has ended", correlationType,
+                    clusterServiceId, ansibleJobId);
+            return Optional.of(clusterJob);
+        }
+        return Optional.empty();
+    }
+
+    /** Whether the job has ended (or is not visible any more) within the cancel wait time. */
+    private boolean waitUntilEnded(String userToken, UUID ansibleJobId) {
+        for (int attempt = 0; attempt < this.cancelWaitAttempts; attempt++) {
+            var job = this.ansibleJobSubmitter.getJob(userToken, ansibleJobId);
+            if (job.isEmpty() || job.get().status() == null || job.get().status().isFinal()) {
+                return true;
+            }
+            try {
+                Thread.sleep(this.cancelPollInterval.toMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
     }
 
     /**

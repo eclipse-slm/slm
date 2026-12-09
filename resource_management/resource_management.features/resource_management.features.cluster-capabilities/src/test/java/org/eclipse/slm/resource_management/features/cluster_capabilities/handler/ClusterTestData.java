@@ -96,6 +96,11 @@ final class ClusterTestData {
                 null, null, null, null, null, null, null);
     }
 
+    static AnsibleJobDTO job(UUID id, AnsibleJobStatus status) {
+        return new AnsibleJobDTO(id, USER_UUID, status, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null);
+    }
+
     static AnsibleJobEventMessage event(UUID jobId, AnsibleJobStatus status, String correlationType,
                                         ClusterCapabilityService service, Map<String, Object> artifactData) {
         return new AnsibleJobEventMessage(jobId, status, new JobCorrelation(correlationType, service.getServiceId().toString()),

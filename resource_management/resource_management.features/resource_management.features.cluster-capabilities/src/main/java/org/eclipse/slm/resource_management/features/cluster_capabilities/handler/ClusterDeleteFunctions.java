@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.features.cluster_capabilities.ScaleUpOperation;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.vault.client.VaultClientFactory;
@@ -20,7 +22,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
@@ -59,12 +60,19 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
     }
 
     /**
-     * Submits the UNINSTALL action of the cluster.
+     * Submits the UNINSTALL action of the cluster on its members.
      *
      * @throws ResponseStatusException if the ansible_service rejected the job (see {@link ClusterJobRegistry#submit})
      */
     public ClusterJob createClusterJob(JwtAuthenticationToken jwtAuthenticationToken, ClusterCapabilityService clusterCapabilityService
     ) {
+        return createClusterJob(jwtAuthenticationToken, clusterCapabilityService,
+                ClusterTargets.ofMembers(clusterCapabilityService));
+    }
+
+    private ClusterJob createClusterJob(JwtAuthenticationToken jwtAuthenticationToken,
+                                        ClusterCapabilityService clusterCapabilityService,
+                                        List<AnsibleJobTargetDTO> targets) {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, clusterCapabilityService,
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
 
@@ -75,28 +83,33 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         vars.put("resource_id", clusterCapabilityService.getServiceId().toString());
         vars.put("service_name", clusterCapabilityService.getServiceName());
 
-        // The cluster members are the hosts of the job
         this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), uninstallAction,
-                ClusterTargets.ofMembers(clusterCapabilityService), vars, null);
+                targets, vars, null);
 
         return clusterJob;
     }
 
     /**
-     * @throws ResponseStatusException 409 while a create or scale job runs on the cluster: deleting would remove the
-     *                                 cluster under the running job and leave its members half set up
+     * A create or scale job still running on the cluster is canceled first, and the UNINSTALL job starts after it has
+     * ended (see {@link ClusterJobRegistry#cancelRunningOperation}). After a canceled scale up the resource that was
+     * being added is a target of the UNINSTALL job too, as it may already be partly set up.
+     *
+     * @throws ResponseStatusException 409 if the running job cannot be canceled by this user or has not ended in time
      */
     private void delete(JwtAuthenticationToken jwtAuthenticationToken, ClusterCapabilityService clusterCapabilityService
     ) {
-        if (this.clusterJobRegistry.isRunning(clusterCapabilityService.getServiceId().toString(),
-                ClusterJob.CORRELATION_TYPE_CREATE, ClusterJob.CORRELATION_TYPE_SCALE)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cluster '" + clusterCapabilityService.getServiceId()
-                    + "' cannot be deleted while it is being created or scaled");
-        }
-        createClusterJob(
-                jwtAuthenticationToken,
-                clusterCapabilityService
-        );
+        var canceled = this.clusterJobRegistry.cancelRunningOperation(
+                clusterCapabilityService.getServiceId().toString(), KeycloakTokenUtil.getToken(jwtAuthenticationToken),
+                ClusterJob.CORRELATION_TYPE_CREATE, ClusterJob.CORRELATION_TYPE_SCALE);
+
+        var targets = canceled
+                .map(ClusterJob::getScaleOperation)
+                .filter(ScaleUpOperation.class::isInstance)
+                .map(ScaleUpOperation.class::cast)
+                .map(scaleUp -> ClusterTargets.ofScale(clusterCapabilityService, scaleUp.getResourceId(),
+                        scaleUp.getClusterMemberType().getName()))
+                .orElseGet(() -> ClusterTargets.ofMembers(clusterCapabilityService));
+        createClusterJob(jwtAuthenticationToken, clusterCapabilityService, targets);
 
         clusterCapabilityService.setStatus(CapabilityServiceStatus.UNINSTALL);
         clusterCapabilityServicePersistence.update(
