@@ -95,8 +95,10 @@ import serviceOfferingVersionStepMixin
   from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import DockerContainerEnvironmentVariables from './Docker/DockerEnvironmentVariables'
 import {
+  createDockerContainerServiceOptions,
   reconcileDockerContainerServiceOptions,
-  snapshotDockerContainerEntries
+  snapshotDockerContainerEntries,
+  toWizardDockerContainerDeploymentDefinition
 } from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionWizard'
 import DockerContainerRestartPolicy
   from '@/components/service_offerings/wizard_service_offering_version/Docker/DockerContainerRestartPolicy'
@@ -150,6 +152,11 @@ export default {
     },
 
     created () {
+      if (this.editMode) {
+        // Mark the entries that have a service option
+        this.localVersion.deploymentDefinition = toWizardDockerContainerDeploymentDefinition(
+          this.localVersion.deploymentDefinition, this.localVersion.serviceOptionCategories)
+      }
       // Entries of the deployment definition as loaded, to detect entries removed or changed in this step
       this.initialEntries = this.editMode ? snapshotDockerContainerEntries(this.localVersion.deploymentDefinition) : {}
     },
@@ -161,107 +168,13 @@ export default {
       async onNextButtonClicked () {
         if (this.editMode) {
           // Keep the service options of the loaded version, only add / remove / update the options of entries that
-          // were added / removed / changed in this step
+          // were added / removed / changed / (un)marked in this step
           this.localVersion.serviceOptionCategories = reconcileDockerContainerServiceOptions(
             this.localVersion.deploymentDefinition, this.localVersion.serviceOptionCategories, this.initialEntries)
         } else {
-          this.localVersion.serviceOptionCategories = []
-
-          if (this.localVersion.deploymentDefinition.environmentVariables.length > 0) {
-            const envVarServiceOptions = []
-            for (const envVar of this.localVersion.deploymentDefinition.environmentVariables) {
-              envVarServiceOptions.push({
-                key: envVar.key,
-                relation: '',
-                name: envVar.key,
-                description: '',
-                defaultValue: envVar.value,
-                optionType: 'ENVIRONMENT_VARIABLE',
-                valueType: 'STRING',
-                valueOptions: [],
-                required: false,
-                editable: false,
-              })
-            }
-
-            this.localVersion.serviceOptionCategories.push({
-              id: this.localVersion.serviceOptionCategories.length + 1,
-              name: 'Environment',
-              serviceOptions: envVarServiceOptions,
-            })
-          }
-
-          if (this.localVersion.deploymentDefinition.labels.length > 0) {
-            const labelServiceOptions = []
-            for (const label of this.localVersion.deploymentDefinition.labels) {
-              labelServiceOptions.push({
-                key: label.name,
-                relation: '',
-                name: label.name,
-                description: '',
-                defaultValue: label.value,
-                optionType: 'LABEL',
-                valueType: 'STRING',
-                valueOptions: [],
-                required: false,
-                editable: false,
-              })
-            }
-
-            this.localVersion.serviceOptionCategories.push({
-              id: this.localVersion.serviceOptionCategories.length + 1,
-              name: 'Labels',
-              serviceOptions: labelServiceOptions,
-            })
-          }
-
-          if (this.localVersion.deploymentDefinition.volumes.length > 0) {
-            const volumeServiceOptions = []
-            for (const volume of this.localVersion.deploymentDefinition.volumes) {
-              volumeServiceOptions.push({
-                key: volume.containerPath,
-                relation: '',
-                name: volume.name,
-                description: '',
-                defaultValue: volume.name,
-                optionType: 'VOLUME',
-                valueType: 'VOLUME',
-                valueOptions: [],
-                required: false,
-                editable: false,
-              })
-            }
-
-            this.localVersion.serviceOptionCategories.push({
-              id: this.localVersion.serviceOptionCategories.length + 1,
-              name: 'Volumes',
-              serviceOptions: volumeServiceOptions,
-            })
-          }
-
-          if (this.localVersion.deploymentDefinition.portMappings.length > 0) {
-            const portMappingServiceOptions = []
-            for (const portMapping of this.localVersion.deploymentDefinition.portMappings) {
-              portMappingServiceOptions.push({
-                key: portMapping.containerPort,
-                relation: '',
-                name: portMapping.containerPort,
-                description: '',
-                defaultValue: portMapping.hostPort,
-                optionType: 'PORT_MAPPING',
-                valueType: 'PORT',
-                valueOptions: [],
-                required: false,
-                editable: false,
-              })
-            }
-
-            this.localVersion.serviceOptionCategories.push({
-              id: this.localVersion.serviceOptionCategories.length + 1,
-              name: 'Port Mappings',
-              serviceOptions: portMappingServiceOptions,
-            })
-          }
+          // Only entries marked as service option become service options, the others are fixed configuration
+          this.localVersion.serviceOptionCategories = createDockerContainerServiceOptions(
+            this.localVersion.deploymentDefinition)
         }
 
         this.emitVersionUpdate()

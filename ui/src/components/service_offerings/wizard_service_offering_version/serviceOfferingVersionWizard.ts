@@ -101,16 +101,76 @@ function nextCategoryId (categories: ServiceOptionCategory[]): number {
   return categories.reduce((max, category) => Math.max(max, Number(category.id) || 0), 0) + 1
 }
 
+function isMarkedAsServiceOption (entry: Item): boolean {
+  return entry.isServiceOption === true
+}
+
+/** Values of entries and default values of options are compared as strings: a port may be a number or a string. */
+function sameValue (a: unknown, b: unknown): boolean {
+  return a === b || (a != null && b != null && String(a) === String(b))
+}
+
+/**
+ * Creates the service options of a new Docker container version (create mode): only entries marked as service option
+ * (`isServiceOption`) get an option, in a category per type (`Environment`, `Labels`, `Volumes`, `Port Mappings`).
+ * Entries that are not marked stay fixed configuration of the deployment definition. Marked entries are removed from
+ * the deployment definition when the version is saved, so every entry ends up either as fixed configuration or as
+ * service option, never as both.
+ */
+export function createDockerContainerServiceOptions (deploymentDefinition: Item): ServiceOptionCategory[] {
+  const categories: ServiceOptionCategory[] = []
+  for (const type of DOCKER_CONTAINER_ENTRY_TYPES) {
+    const serviceOptions = (deploymentDefinition[type.listName] ?? [])
+      .filter(isMarkedAsServiceOption)
+      .map((entry: Item) => type.toServiceOption(entry))
+    if (serviceOptions.length > 0) {
+      categories.push({ id: categories.length + 1, name: type.categoryName, serviceOptions })
+    }
+  }
+  return categories
+}
+
+/**
+ * Converts the deployment definition of a loaded Docker container version into the form used by the wizard: entries
+ * that have a service option of their type and key are marked as service option (`isServiceOption`). Versions created
+ * by the wizard store marked entries only as service option, so this only applies to versions with an entry stored
+ * both ways; saving them again removes the entry from the deployment definition and keeps the option. Returns a new
+ * deployment definition.
+ */
+export function toWizardDockerContainerDeploymentDefinition (
+  deploymentDefinition: Item,
+  serviceOptionCategories: ServiceOptionCategory[],
+): Item {
+  const result: Item = { ...deploymentDefinition }
+  for (const type of DOCKER_CONTAINER_ENTRY_TYPES) {
+    const optionKeys = new Set((serviceOptionCategories ?? [])
+      .flatMap(category => category.serviceOptions ?? [])
+      .filter(serviceOption => serviceOption.optionType === type.optionType)
+      .map(serviceOption => String(serviceOption.key)))
+    result[type.listName] = (deploymentDefinition[type.listName] ?? []).map((entry: Item) => ({
+      ...entry,
+      isServiceOption: isMarkedAsServiceOption(entry) || optionKeys.has(type.key(entry)),
+    }))
+  }
+  return result
+}
+
 /**
  * Updates the service options of an existing Docker container version (edit mode) to the entries of its deployment
- * definition, keeping everything that was not changed in the wizard:
+ * definition, keeping everything that was not changed in the wizard. Only entries marked as service option
+ * (`isServiceOption`) are options, entries that are not marked are fixed configuration:
  *
- * - an entry without a service option of its type and key gets one (in the category of its type, as on creation),
+ * - a marked entry without a service option of its type and key gets one (in the category of its type, as on creation),
+ * - the service option of a marked entry whose value was changed in the wizard gets the new value as default value,
+ *   but only if its default value still was the old value of the entry; a default value set in the service options
+ *   step is kept,
+ * - the service option of an entry that is not marked is deleted (the entry is fixed configuration, an option of the
+ *   same key would add it a second time on deployment),
  * - the service option of an entry that existed when the version was loaded (`initialEntries`) and was removed is
- *   deleted, its default value is updated if the value of the entry was changed,
+ *   deleted,
  * - all other service options stay as they are. In particular options without an entry in the deployment definition
- *   (entries marked as service option are removed from the deployment definition when the version is saved) and
- *   options edited in the service options step.
+ *   (marked entries are removed from the deployment definition when the version is saved) and options edited in the
+ *   service options step.
  *
  * Returns new categories, the passed ones are not modified.
  */
@@ -127,7 +187,8 @@ export function reconcileDockerContainerServiceOptions (
 
   for (const type of DOCKER_CONTAINER_ENTRY_TYPES) {
     const entries: Item[] = deploymentDefinition[type.listName] ?? []
-    const currentEntries = new Map(entries.map(entry => [type.key(entry), entry]))
+    const markedEntries = new Map(entries.filter(isMarkedAsServiceOption).map(entry => [type.key(entry), entry]))
+    const fixedKeys = new Set(entries.filter(entry => !isMarkedAsServiceOption(entry)).map(entry => type.key(entry)))
     const initial = initialEntries[type.optionType] ?? new Map<string, unknown>()
     const existingKeys = new Set<string>()
 
@@ -137,26 +198,27 @@ export function reconcileDockerContainerServiceOptions (
           return [serviceOption]
         }
         const key = String(serviceOption.key)
-        const entry = currentEntries.get(key)
+        const entry = markedEntries.get(key)
         if (entry === undefined) {
-          if (initial.has(key)) {
-            // Entry was removed in the wizard
+          if (fixedKeys.has(key) || initial.has(key)) {
+            // Entry is fixed configuration or was removed in the wizard
             categoriesWithRemovals.add(category)
             return []
           }
           return [serviceOption]
         }
         existingKeys.add(key)
-        const defaultValue = type.toServiceOption(entry).defaultValue
-        if (initial.has(key) && initial.get(key) !== defaultValue) {
-          // Value of the entry was changed in the wizard
-          return [{ ...serviceOption, defaultValue }]
+        const value = type.toServiceOption(entry).defaultValue
+        if (initial.has(key) && !sameValue(initial.get(key), value)
+          && sameValue(serviceOption.defaultValue, initial.get(key))) {
+          // Value of the entry was changed in the wizard and the default value of the option was the old value
+          return [{ ...serviceOption, defaultValue: value }]
         }
         return [serviceOption]
       })
     }
 
-    for (const [key, entry] of currentEntries) {
+    for (const [key, entry] of markedEntries) {
       if (existingKeys.has(key)) {
         continue
       }
