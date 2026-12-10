@@ -166,6 +166,8 @@ components:
             - "null"
           issueResourceCertificate:
             type: "boolean"
+          issueResourceClientCredentials:
+            type: "boolean"
           parameter:
             items:
               $ref: "#/components/schemas/ActionParameter"
