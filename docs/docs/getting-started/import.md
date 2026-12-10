@@ -19,13 +19,13 @@ The sources are configured in the installer [configuration](/docs/operations/con
 # env.override.yml
 SERVICE_MANAGEMENT:
   INITIALIZATION_GIT_REPOS: >-
-    https://github.com/FabOS-AI/fabos-slm-service-registry-content.git,myGitUser:myAccessToken@https://git.example.org/my/offerings.git
+    https://github.com/eclipse-slm/slm-service-catalog-content.git,myGitUser:myAccessToken@https://git.example.org/my/offerings.git
   INITIALIZATION_LOCAL_DIRECTORIES: /my/local/dir1,/my/local/dir2
 ```
 
 | Key | Description |
 |---|---|
-| `INITIALIZATION_GIT_REPOS` | Comma separated list of Git repositories. Default is the public [service offering content repository](https://github.com/FabOS-AI/fabos-slm-service-registry-content). Credentials for private repositories are given as `{username}:{passwordOrAccessToken}@{repositoryUrl}`. |
+| `INITIALIZATION_GIT_REPOS` | Comma separated list of Git repositories. Default is the public [service offering content repository](https://github.com/eclipse-slm/slm-service-catalog-content). Credentials for private repositories are given as `{username}:{passwordOrAccessToken}@{repositoryUrl}`. |
 | `INITIALIZATION_LOCAL_DIRECTORIES` | Comma separated list of directories. The paths refer to the file system of the `service-management-init` container, so the directories must be mounted into it. |
 
 To run the import again on a running instance, restart the init container:

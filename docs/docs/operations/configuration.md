@@ -67,7 +67,7 @@ UI:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `SERVICE_MANAGEMENT.INITIALIZATION_GIT_REPOS` | public [content repository](https://github.com/FabOS-AI/fabos-slm-service-registry-content) | Comma separated Git repositories whose service offerings are imported at startup, see [Import](/docs/getting-started/import). |
+| `SERVICE_MANAGEMENT.INITIALIZATION_GIT_REPOS` | public [content repository](https://github.com/eclipse-slm/slm-service-catalog-content) | Comma separated Git repositories whose service offerings are imported at startup, see [Import](/docs/getting-started/import). |
 | `SERVICE_MANAGEMENT.INITIALIZATION_LOCAL_DIRECTORIES` | – | Comma separated local directories to import service offerings from. |
 | `SERVICE_MANAGEMENT.GIT_CHECK_INTERVAL_MINUTES` | `15` | Interval in which [Git-based service offerings](/docs/usage/service-management/service-offerings#git-based-service-offerings) are checked for new tags. |
 
