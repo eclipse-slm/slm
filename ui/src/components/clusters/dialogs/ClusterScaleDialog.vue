@@ -1,8 +1,8 @@
 <template>
   <v-dialog
-    v-model="showDialog"
+    :model-value="showDialog"
     width="600"
-    @click:outside="closeDialog"
+    @update:model-value="value => { if (!value) closeDialog() }"
   >
     <template #default="{}">
       <v-card v-if="page==='scale-virtual'">
@@ -202,7 +202,7 @@ export default {
       },
 
       showDialog () {
-        return this.resourceClustersStore._selectedClusterForScale !== null;
+        return this.resourceClustersStore.selectedClusterForScale !== null;
       },
       downScalableClusterMembers () {
 
@@ -264,7 +264,7 @@ export default {
         this.page = ''
         this.selectedClusterMemberTypeName = ''
         this.selectedBareMetalResource = ''
-        this.resourceClustersStore._selectedClusterForScale = null;
+        this.resourceClustersStore.selectedClusterForScale = null;
       },
     },
   }
