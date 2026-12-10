@@ -2,11 +2,11 @@
   <div>
     <v-card>
       <v-data-table
+        v-model:expanded="expanded"
         :headers="clusterHeaders"
         :items="clusters"
         :row-props="rowClass"
-        :single-expand="true"
-        :expanded="expanded"
+        item-value="id"
         show-expand
         @click:row="expandRow"
       >
@@ -97,7 +97,7 @@
 
 import ClusterScaleDialog from '@/components/clusters/dialogs/ClusterScaleDialog.vue'
 import ClusterDeleteDialog from '@/components/clusters/dialogs/ClusterDeleteDialog.vue'
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 
 export default {
     name: 'ResourcesTableClusters',
@@ -106,8 +106,8 @@ export default {
       ClusterDeleteDialog,
     },
     setup(){
-      const resourceDevicesStore = useResourceDevicesStore();
-      return {resourceDevicesStore};
+      const resourceClustersStore = useResourceClustersStore();
+      return {resourceClustersStore};
     },
     data () {
       return {
@@ -134,34 +134,23 @@ export default {
     },
     computed: {
       clusters () {
-        return this.resourceDevicesStore.clusters
+        return this.resourceClustersStore.clusters
       },
     },
     methods: {
       addNodeToCluster (cluster) {
         this.scaleAction = 'up'
-        this.resourceDevicesStore.selectedClusterForScale_ = cluster;
+        this.resourceClustersStore.selectedClusterForScale = cluster;
       },
       removeNodeFromCluster (cluster) {
         this.scaleAction = 'down'
-        this.resourceDevicesStore.selectedClusterForScale_ = cluster;
+        this.resourceClustersStore.selectedClusterForScale = cluster;
       },
-      selectClusterForDelete (cluster) {
-        this.resourceDevicesStore.selectedClusterForDelete_ = cluster;
-      },
+      // One expanded row at a time; expanded holds item values (the cluster ids), not the items
       expandRow (event, row) {
         const item = row.item;
-        const found = this.expanded.find(i => {
-          return i.name === item.name
-        })
-
-        if (this.expanded.length > 0) {
-          this.expanded = []
-        }
-
-        if (!found && item.nodes.length > 0){
-          this.expanded.push(item)
-        }
+        const wasExpanded = this.expanded.includes(item.id)
+        this.expanded = (!wasExpanded && item.nodes.length > 0) ? [item.id] : []
       },
       rowClass ({item}) {
         return {
