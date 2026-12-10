@@ -7,7 +7,7 @@ service-management:
   url: ${service-management.scheme}://${service-management.host}:${service-management.port}${service-management.path}
   init-directories:
   git-repos:
-    urls: "https://github.com/FabOS-AI/fabos-slm-service-registry-content.git"
+    urls: "https://github.com/eclipse-slm/slm-service-catalog-content.git"
     clone-directory: tmp/
   api-key: your-service-management-api-key
 

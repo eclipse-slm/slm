@@ -4,7 +4,7 @@ MAINTAINER Matthias Schneider (matthias.schneider@ipa.fraunhofer.de)
 ENV SERVICEMANAGEMENT_URL="http://service-management:9020"\
     SERVICEMANAGEMENT_INITDIRECTORIES=""\
     SERVICEMANAGEMENT_GITREPOS_CLONEDIRECTORY="/tmp"\
-    SERVICEMANAGEMENT_GITREPOS_URLS="https://github.com/FabOS-AI/fabos-slm-service-registry-content.git"\
+    SERVICEMANAGEMENT_GITREPOS_URLS="https://github.com/eclipse-slm/slm-service-catalog-content.git"\
     KEYCLOAK_AUTHSERVERURL="http://keycloak:7080/auth" \
     KEYCLOAK_REALM="fabos" \
     KEYCLOAK_USERNAME="fabos" \
