@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import cloneDeep from 'lodash/cloneDeep'
 import { createRowKeyGenerator, removeRow, serviceOptionFieldName } from './listEditors'
 import {
+  createDockerContainerServiceOptions,
   parseComposeFile,
   parseEnvFileContent,
   reconcileComposeServiceOptions,
@@ -10,6 +11,7 @@ import {
   snapshotDockerContainerEntries,
   toApiComposeDeploymentDefinition,
   toWizardComposeDeploymentDefinition,
+  toWizardDockerContainerDeploymentDefinition,
   type ServiceOption,
   type ServiceOptionCategory,
 } from './serviceOfferingVersionWizard'
@@ -57,10 +59,34 @@ describe('list editors', () => {
   })
 })
 
+describe('Docker container service options on creation', () => {
+  test('only entries marked as service option get an option', () => {
+    const categories = createDockerContainerServiceOptions({
+      environmentVariables: [{ key: 'LOG_LEVEL', value: 'info', isServiceOption: false }, { key: 'DB', value: 'x', isServiceOption: true }],
+      labels: [{ name: 'traefik.enable', value: 'true', isServiceOption: false }],
+      volumes: [{ name: 'data', containerPath: '/data', isServiceOption: true }],
+      portMappings: [{ hostPort: 8080, containerPort: 80, protocol: '', isServiceOption: true }],
+    })
+    expect(categories.map(c => [c.id, c.name, c.serviceOptions.map(o => [o.key, o.defaultValue])])).toEqual([
+      [1, 'Environment', [['DB', 'x']]],
+      [2, 'Volumes', [['/data', 'data']]],
+      [3, 'Port Mappings', [[80, 8080]]],
+    ])
+    expect(categories[0].serviceOptions[0]).toEqual(option({ key: 'DB', name: 'DB', defaultValue: 'x' }))
+  })
+
+  test('no options without marked entries', () => {
+    expect(createDockerContainerServiceOptions({
+      environmentVariables: [{ key: 'A', value: '1' }], labels: [], volumes: [], portMappings: [],
+    })).toEqual([])
+  })
+})
+
 describe('Docker container service options in edit mode', () => {
-  // As created by the wizard: all entries got a service option, DB_PASSWORD was marked as service option and is
-  // therefore not part of the stored deployment definition
-  const loadedDeploymentDefinition = () => ({
+  // As created by the wizard: LOG_LEVEL, the label, the volume and the port mapping are fixed configuration, DB_PASSWORD
+  // and the port mapping 443 were marked as service option and are therefore only stored as option
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const loadedDeploymentDefinition = (): Record<string, any> => ({
     deploymentType: 'DOCKER_CONTAINER',
     environmentVariables: [{ key: 'LOG_LEVEL', value: 'info' }],
     labels: [{ name: 'traefik.enable', value: 'true' }],
@@ -70,46 +96,105 @@ describe('Docker container service options in edit mode', () => {
   const loadedCategories = (): ServiceOptionCategory[] => [
     {
       id: 1, name: 'Environment', serviceOptions: [
-        option({ key: 'LOG_LEVEL', name: 'Log level', description: 'Log level', defaultValue: 'info', editable: true }),
         option({ key: 'DB_PASSWORD', name: 'DB password', valueType: 'PASSWORD', defaultValue: null, required: true, editable: true }),
       ],
     },
-    { id: 2, name: 'Labels', serviceOptions: [option({ key: 'traefik.enable', optionType: 'LABEL', defaultValue: 'true' })] },
-    { id: 3, name: 'Volumes', serviceOptions: [option({ key: '/data', name: 'data', optionType: 'VOLUME', valueType: 'VOLUME', defaultValue: 'data' })] },
-    { id: 4, name: 'Port Mappings', serviceOptions: [option({ key: '80', name: '80', optionType: 'PORT_MAPPING', valueType: 'PORT', defaultValue: 8080 })] },
+    { id: 2, name: 'Port Mappings', serviceOptions: [option({ key: '443', name: '443', optionType: 'PORT_MAPPING', valueType: 'PORT', defaultValue: 8443, editable: true })] },
   ]
+  const load = () => {
+    const deploymentDefinition = toWizardDockerContainerDeploymentDefinition(loadedDeploymentDefinition(), loadedCategories())
+    return { deploymentDefinition, initial: snapshotDockerContainerEntries(deploymentDefinition) }
+  }
+
+  test('entries are loaded as not marked when they have no option', () => {
+    const { deploymentDefinition } = load()
+    expect(deploymentDefinition.environmentVariables).toEqual([{ key: 'LOG_LEVEL', value: 'info', isServiceOption: false }])
+    expect(deploymentDefinition.portMappings[0].isServiceOption).toBe(false)
+  })
 
   test('keeps all service options when nothing was changed', () => {
-    const deploymentDefinition = loadedDeploymentDefinition()
+    const { deploymentDefinition, initial } = load()
     const categories = loadedCategories()
-    const initial = snapshotDockerContainerEntries(deploymentDefinition)
     const result = reconcileDockerContainerServiceOptions(deploymentDefinition, categories, initial)
     expect(result).toEqual(loadedCategories())
     expect(categories).toEqual(loadedCategories())
   })
 
-  test('adds options for new entries, removes options of removed entries and updates changed values', () => {
-    const deploymentDefinition = loadedDeploymentDefinition()
-    const initial = snapshotDockerContainerEntries(deploymentDefinition)
-    deploymentDefinition.environmentVariables = [{ key: 'LOG_LEVEL', value: 'debug' }, { key: 'NEW', value: 'x' }]
-    deploymentDefinition.labels = []
-    deploymentDefinition.portMappings.push({ hostPort: 9090, containerPort: 90, protocol: 'TCP' })
+  test('adds options only for marked entries, removes options of removed and unmarked entries', () => {
+    const { deploymentDefinition, initial } = load()
+    deploymentDefinition.environmentVariables.push({ key: 'NEW', value: 'x', isServiceOption: true }, { key: 'FIXED', value: 'y', isServiceOption: false })
+    deploymentDefinition.labels[0].isServiceOption = true
+    deploymentDefinition.volumes = []
+    // fixed port mapping with the key of an existing option: the option is removed, else the port is mapped twice
+    deploymentDefinition.portMappings.push({ hostPort: 9443, containerPort: 443, protocol: 'TCP', isServiceOption: false })
 
     const result = reconcileDockerContainerServiceOptions(deploymentDefinition, loadedCategories(), initial)
 
-    expect(result.map(c => c.name)).toEqual(['Environment', 'Volumes', 'Port Mappings'])
-    const environment = result[0].serviceOptions
-    expect(environment.map(o => o.key)).toEqual(['LOG_LEVEL', 'DB_PASSWORD', 'NEW'])
-    // changed value updates the default value, the rest of the option stays
-    expect(environment[0]).toMatchObject({ name: 'Log level', description: 'Log level', defaultValue: 'debug', editable: true })
+    expect(result.map(c => c.name)).toEqual(['Environment', 'Labels'])
+    expect(result[0].serviceOptions.map(o => o.key)).toEqual(['DB_PASSWORD', 'NEW'])
     // option without entry in the deployment definition is untouched
-    expect(environment[1]).toEqual(loadedCategories()[0].serviceOptions[1])
-    expect(environment[2]).toMatchObject({ key: 'NEW', defaultValue: 'x', optionType: 'ENVIRONMENT_VARIABLE', valueType: 'STRING' })
-    expect(result[2].serviceOptions.map(o => [o.key, o.defaultValue])).toEqual([['80', 8080], [90, 9090]])
+    expect(result[0].serviceOptions[0]).toEqual(loadedCategories()[0].serviceOptions[0])
+    expect(result[0].serviceOptions[1]).toMatchObject({ key: 'NEW', defaultValue: 'x', optionType: 'ENVIRONMENT_VARIABLE', valueType: 'STRING' })
+    expect(result[1].serviceOptions).toEqual([option({ key: 'traefik.enable', name: 'traefik.enable', optionType: 'LABEL', defaultValue: 'true' })])
   })
 
-  test('creates the category of a new entry if it does not exist', () => {
-    const deploymentDefinition = { environmentVariables: [{ key: 'A', value: '1' }], labels: [], volumes: [], portMappings: [] }
+  test('unmarking an entry removes its option, marking it again adds it', () => {
+    const { deploymentDefinition, initial } = load()
+    deploymentDefinition.environmentVariables[0].isServiceOption = true
+    const marked = reconcileDockerContainerServiceOptions(deploymentDefinition, loadedCategories(), initial)
+    expect(marked[0].serviceOptions.map(o => o.key)).toEqual(['DB_PASSWORD', 'LOG_LEVEL'])
+
+    deploymentDefinition.environmentVariables[0].isServiceOption = false
+    expect(reconcileDockerContainerServiceOptions(deploymentDefinition, marked, initial)).toEqual(loadedCategories())
+  })
+
+  // Version with entries stored both as fixed configuration and as option (created before only marked entries became
+  // options)
+  describe('entry with option', () => {
+    const categoriesWithOption = (defaultValue: unknown): ServiceOptionCategory[] => [{
+      id: 1, name: 'Environment', serviceOptions: [
+        option({ key: 'LOG_LEVEL', name: 'Log level', description: 'Log level', defaultValue, editable: true }),
+      ],
+    }]
+    const loadWithOption = (defaultValue: unknown) => {
+      const deploymentDefinition = toWizardDockerContainerDeploymentDefinition(loadedDeploymentDefinition(), categoriesWithOption(defaultValue))
+      return { deploymentDefinition, initial: snapshotDockerContainerEntries(deploymentDefinition) }
+    }
+
+    test('is loaded as marked', () => {
+      expect(loadWithOption('info').deploymentDefinition.environmentVariables[0].isServiceOption).toBe(true)
+    })
+
+    test('changed value updates the default value if it was the old value', () => {
+      const { deploymentDefinition, initial } = loadWithOption('info')
+      deploymentDefinition.environmentVariables[0].value = 'debug'
+      const result = reconcileDockerContainerServiceOptions(deploymentDefinition, categoriesWithOption('info'), initial)
+      expect(result[0].serviceOptions[0]).toMatchObject({ name: 'Log level', description: 'Log level', defaultValue: 'debug', editable: true })
+    })
+
+    test('changed value keeps a default value set in the service options step', () => {
+      const { deploymentDefinition, initial } = loadWithOption('info')
+      // default value changed in step 3, then back to step 2
+      deploymentDefinition.environmentVariables[0].value = 'debug'
+      const result = reconcileDockerContainerServiceOptions(deploymentDefinition, categoriesWithOption('warn'), initial)
+      expect(result).toEqual(categoriesWithOption('warn'))
+    })
+
+    test('port values are compared as strings', () => {
+      const deploymentDefinition = toWizardDockerContainerDeploymentDefinition(loadedDeploymentDefinition(), [
+        { id: 1, name: 'Port Mappings', serviceOptions: [option({ key: '80', optionType: 'PORT_MAPPING', valueType: 'PORT', defaultValue: '8080' })] },
+      ])
+      const initial = snapshotDockerContainerEntries(deploymentDefinition)
+      deploymentDefinition.portMappings[0].hostPort = '9090'
+      const result = reconcileDockerContainerServiceOptions(deploymentDefinition, [
+        { id: 1, name: 'Port Mappings', serviceOptions: [option({ key: '80', optionType: 'PORT_MAPPING', valueType: 'PORT', defaultValue: '8080' })] },
+      ], initial)
+      expect(result[0].serviceOptions[0].defaultValue).toBe('9090')
+    })
+  })
+
+  test('creates the category of a new marked entry if it does not exist', () => {
+    const deploymentDefinition = { environmentVariables: [{ key: 'A', value: '1', isServiceOption: true }], labels: [], volumes: [], portMappings: [] }
     const initial = snapshotDockerContainerEntries({ environmentVariables: [], labels: [], volumes: [], portMappings: [] })
     const categories: ServiceOptionCategory[] = [{ id: 7, name: 'Custom', serviceOptions: [option({ key: 'X', optionType: 'STRING_REPLACE' })] }]
     const result = reconcileDockerContainerServiceOptions(deploymentDefinition, categories, initial)
