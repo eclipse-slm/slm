@@ -25,12 +25,6 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>consul.client</artifactId>
-            <version>${consul.client.version}</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.config</artifactId>
             <version>${slm.common.version}</version>
             <scope>compile</scope>

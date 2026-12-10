@@ -1,10 +1,5 @@
 package org.eclipse.slm.platform_management.features.user_management.impl;
 
-import org.eclipse.slm.consul.client.ConsulAclClient;
-import org.eclipse.slm.consul.client.ConsulClient;
-import org.eclipse.slm.consul.client.ConsulClientFactory;
-import org.eclipse.slm.consul.model.acl.bindingrules.BindingRule;
-import org.eclipse.slm.consul.model.acl.roles.Role;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserNotFoundException;
@@ -22,7 +17,6 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -44,19 +38,10 @@ class UserManagerImplTest {
     private MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
 
     @Mock
-    private ConsulClientFactory consulClientFactory;
-
-    @Mock
     private VaultClientFactory vaultClientFactory;
 
     @Mock
     private KeycloakAdminClient keycloakAdminClient;
-
-    @Mock
-    private ConsulClient consulClient;
-
-    @Mock
-    private ConsulAclClient consulAclClient;
 
     @Mock
     private VaultClient vaultClient;
@@ -71,12 +56,10 @@ class UserManagerImplTest {
 
     @BeforeEach
     void setUp() {
-        when(consulClientFactory.createAdminClient()).thenReturn(consulClient);
         when(vaultClientFactory.createAdminClient()).thenReturn(vaultClient);
 
         userManager = new UserManagerImpl(
                 multiTenantKeycloakRegistration,
-                consulClientFactory,
                 vaultClientFactory,
                 keycloakAdminClient);
     }
@@ -94,9 +77,7 @@ class UserManagerImplTest {
             var username = "alice";
             var keycloakUserId = "user-1";
             var fullPathUserGroupId = "/users/user-1";
-            var cleanedBindingRuleName = "users_user-1";
 
-            when(consulClient.acl()).thenReturn(consulAclClient);
             when(vaultClient.acl()).thenReturn(vaultClientAcl);
             when(vaultClient.auth()).thenReturn(vaultClientAuth);
 
@@ -104,21 +85,12 @@ class UserManagerImplTest {
             when(keycloakAdminClient.getUserIdsAssignedToRole(UserManagerImpl.KEYCLOAK_REALM_ROLE_NAME_SLM_ADMIN))
                     .thenReturn(List.of("another-admin"));
 
-            var role = new Role("role-id", "roleName", null, Collections.emptyList());
-            when(consulAclClient.getRoleByName(fullPathUserGroupId)).thenReturn(role);
-            when(consulAclClient.cleanUserGroupBindingRuleName(fullPathUserGroupId)).thenReturn(cleanedBindingRuleName);
-            when(consulAclClient.getBindingRules()).thenReturn(List.of(
-                    new BindingRule("binding-rule-id", "desc", "keycloak", "selector", "role", cleanedBindingRuleName)
-            ));
-
             var vaultGroup = new Group();
             vaultGroup.setAlias(new JwtGroupAlias(null, null, "alias-id", null, null, null, null, null, null, null));
             when(vaultClientAcl.getGroupByName(fullPathUserGroupId)).thenReturn(vaultGroup);
 
             userManager.deleteUser(username);
 
-            verify(consulAclClient).deleteRoleById("role-id");
-            verify(consulAclClient).deleteBindingRuleById("binding-rule-id");
             verify(vaultClientAuth).removeJwtGroupAlias("alias-id");
             verify(vaultClientAcl).deleteGroupByName(fullPathUserGroupId);
             verify(keycloakAdminClient).deleteChildGroup(DEFAULT_REALM, keycloakUserId, UserManagerImpl.KEYCLOAK_PARENT_GROUP_USERS);
