@@ -70,8 +70,8 @@ public class ServiceVendorRepository {
         if (savedServiceVendorOptional.isPresent())
         {
             var savedServiceVendor = savedServiceVendorOptional.get();
-            var serviceVendorUpdate = ObjectMapperUtils.map(serviceVendor, savedServiceVendor);
-            serviceVendor = this.serviceVendorJpaRepository.save(serviceVendorUpdate);
+            applyUpdate(savedServiceVendor, serviceVendor);
+            serviceVendor = this.serviceVendorJpaRepository.save(savedServiceVendor);
             LOG.info("Service Vendor with id '" + serviceVendor.getId() + "' updated");
         }
         else
@@ -80,6 +80,20 @@ public class ServiceVendorRepository {
         }
 
         return serviceVendor;
+    }
+
+    /**
+     * Applies an update to a stored service vendor.
+     *
+     * <p>Not done with the {@link ObjectMapperUtils} model mapper: mapping onto an existing object merges byte arrays
+     * by index, so a smaller logo left the tail of the old one behind. An update without logo keeps the stored one.
+     */
+    static void applyUpdate(ServiceVendor savedServiceVendor, ServiceVendor update) {
+        savedServiceVendor.setName(update.getName());
+        savedServiceVendor.setDescription(update.getDescription());
+        if (update.getLogo() != null) {
+            savedServiceVendor.setLogo(update.getLogo().clone());
+        }
     }
 
     public void deleteServiceVendorById(UUID serviceVendorId, String keycloakRealm)
