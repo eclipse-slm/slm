@@ -21,6 +21,6 @@
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
-    "ref": "2.0.1"
+    "ref": "2.1.0"
   }
 ]

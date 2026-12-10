@@ -349,6 +349,69 @@ class CapabilityJobServiceImplTest {
     }
 
     @Nested
+    class ResourceClientCleanup {
+
+        private ResourceClientCredentialsIssuer issuer;
+
+        @BeforeEach
+        void setUpIssuer() {
+            issuer = mock(ResourceClientCredentialsIssuer.class);
+            service.setResourceClientCredentialsIssuer(issuer);
+        }
+
+        private void requestClientCredentials(DeploymentCapability deploymentCapability) {
+            ((AnsibleAction) deploymentCapability.getActions().get(ActionType.INSTALL)).setIssueResourceClientCredentials(true);
+        }
+
+        @Test
+        void completedUninstallOfCapabilityWithFlagDeletesTheClient() {
+            requestClientCredentials(capability);
+            var job = storedJob(CapabilityJobState.UNINSTALLING, Instant.now());
+
+            service.onCapabilityUninstalled(job, null);
+
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLED);
+            verify(issuer).deleteClient(resourceId);
+        }
+
+        @Test
+        void completedUninstallOfCapabilityWithoutFlagKeepsTheClient() {
+            var job = storedJob(CapabilityJobState.UNINSTALLING, Instant.now());
+
+            service.onCapabilityUninstalled(job, null);
+
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLED);
+            verify(issuer, never()).deleteClient(any());
+        }
+
+        @Test
+        void clientIsKeptWhileAnotherInstalledCapabilityOfTheResourceUsesIt() {
+            requestClientCredentials(capability);
+            var other = CapabilityJobTestData.capability();
+            requestClientCredentials(other);
+            when(persistence.getDeviceCapabilityServicesOfResource(resourceId))
+                    .thenReturn(java.util.List.of(CapabilityJobTestData.capabilityService(other, resourceId, false)));
+            var job = storedJob(CapabilityJobState.UNINSTALLING, Instant.now());
+
+            service.onCapabilityUninstalled(job, null);
+
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLED);
+            verify(issuer, never()).deleteClient(any());
+        }
+
+        @Test
+        void failedUninstallKeepsTheClient() {
+            requestClientCredentials(capability);
+            var job = storedJob(CapabilityJobState.UNINSTALLING, Instant.now());
+
+            service.onError(job, null, new CapabilityJobRuntimeException("Ansible job finished with status FAILED"));
+
+            assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
+            verify(issuer, never()).deleteClient(any());
+        }
+    }
+
+    @Nested
     class StaleJobSweeper {
 
         private static final int DEFAULT_CUTOFF_MINUTES = JOB_TIMEOUT_MINUTES + STALE_GRACE_MINUTES;

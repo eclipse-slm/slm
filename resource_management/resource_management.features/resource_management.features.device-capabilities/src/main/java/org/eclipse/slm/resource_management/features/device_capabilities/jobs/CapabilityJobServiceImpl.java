@@ -80,6 +80,9 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
 
     private final Clock clock;
 
+    /** Optional: without it the Keycloak client of a resource is not deleted on uninstall. */
+    private ResourceClientCredentialsIssuer resourceClientCredentialsIssuer;
+
     @Autowired
     public CapabilityJobServiceImpl(ResourcesManager resourcesManager,
                                     CapabilitiesManager capabilitiesService,
@@ -119,6 +122,11 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
         this.staleGracePeriod = Duration.ofMinutes(staleGraceMinutes);
         this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    void setResourceClientCredentialsIssuer(ResourceClientCredentialsIssuer resourceClientCredentialsIssuer) {
+        this.resourceClientCredentialsIssuer = resourceClientCredentialsIssuer;
     }
 
     /**
@@ -589,6 +597,43 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         } catch (IllegalAccessException e) {
             LOG.error("Unable to remove capability [id=" + capabilityJob.getId() + "] from resource [id= " + capabilityJob.getResourceId() + "]: " + e.getMessage());
         }
+        this.deleteResourceClientIfNoLongerNeeded(capabilityJob);
+    }
+
+    /**
+     * After an uninstall of a capability that requested Keycloak client credentials, deletes the client of the
+     * resource unless another capability still installed on the resource requested them too (the client is per
+     * resource). Best effort: errors are only logged.
+     */
+    private void deleteResourceClientIfNoLongerNeeded(CapabilityJob capabilityJob) {
+        if (this.resourceClientCredentialsIssuer == null) {
+            return;
+        }
+        try {
+            var uninstalledCapability = this.findCapability(capabilityJob.getCapabilityId());
+            if (uninstalledCapability.isEmpty() || !issuesResourceClientCredentials(uninstalledCapability.get())) {
+                return;
+            }
+            var stillNeeded = this.deviceCapabilityServicePersistence
+                    .getDeviceCapabilityServicesOfResource(capabilityJob.getResourceId()).stream()
+                    .filter(service -> service.getCapability() != null
+                            && !capabilityJob.getCapabilityId().equals(service.getCapability().getId()))
+                    .anyMatch(service -> issuesResourceClientCredentials(service.getCapability()));
+            if (stillNeeded) {
+                LOG.info("Keeping the Keycloak client of resource [id={}]: another installed capability uses it",
+                        capabilityJob.getResourceId());
+                return;
+            }
+            this.resourceClientCredentialsIssuer.deleteClient(capabilityJob.getResourceId());
+        } catch (RuntimeException e) {
+            LOG.warn("Deleting the Keycloak client of resource [id={}] after uninstall failed ({})",
+                    capabilityJob.getResourceId(), e.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean issuesResourceClientCredentials(Capability capability) {
+        return capability.getActions().get(ActionType.INSTALL) instanceof AnsibleAction ansibleAction
+                && ansibleAction.getIssueResourceClientCredentials();
     }
 
     private void cleanupCapabilityServiceOfResource(UUID resourceId, UUID capabilityId) throws IllegalAccessException {

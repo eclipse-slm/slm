@@ -122,7 +122,7 @@ class CapabilityJobExecutorTest {
             var issuer = mock(ResourceCertificateIssuer.class);
             when(issuer.issueSecretVars(eq(resourceId), any()))
                     .thenReturn(Map.of("resource_certificate", "CERT", "resource_private_key", "KEY"));
-            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, issuer);
+            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, issuer, null);
 
             factory.create(capabilityJob, capabilityService, listener)
                     .installCapabilityOnResource(CapabilityJobTestData.jwt());
@@ -138,7 +138,7 @@ class CapabilityJobExecutorTest {
             ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setIssueResourceCertificate(true);
             var issuer = mock(ResourceCertificateIssuer.class);
             when(issuer.issueSecretVars(any(), any())).thenThrow(new IllegalStateException("vault said KEY"));
-            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, issuer);
+            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, issuer, null);
 
             factory.create(capabilityJob, capabilityService, listener)
                     .installCapabilityOnResource(CapabilityJobTestData.jwt());
@@ -147,6 +147,71 @@ class CapabilityJobExecutorTest {
             var error = ArgumentCaptor.forClass(Exception.class);
             verify(listener).onError(eq(capabilityJob), eq(capabilityService), error.capture());
             assertThat(error.getValue().getMessage()).doesNotContain("KEY");
+        }
+
+        @Test
+        void passesIssuedResourceClientCredentialsAsSecretVarsIfActionRequestsIt() {
+            ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setIssueResourceClientCredentials(true);
+            var issuer = mock(ResourceClientCredentialsIssuer.class);
+            when(issuer.issueSecretVars(resourceId)).thenReturn(Map.of(
+                    "resource_client_id", "slm-resource-" + resourceId, "resource_client_secret", "CLIENT-SECRET"));
+            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, null, issuer);
+
+            factory.create(capabilityJob, capabilityService, listener)
+                    .installCapabilityOnResource(CapabilityJobTestData.jwt());
+
+            var submitted = captureSubmit();
+            assertThat(submitted.secretVars()).containsOnly(
+                    Map.entry("resource_client_id", "slm-resource-" + resourceId),
+                    Map.entry("resource_client_secret", "CLIENT-SECRET"));
+            assertThat(submitted.vars().toString()).doesNotContain("CLIENT-SECRET");
+            verifyNoInteractions(listener);
+        }
+
+        @Test
+        void passesCertificateAndClientCredentialsTogetherIfActionRequestsBoth() {
+            var action = (AnsibleAction) capability.getActions().get(ActionType.INSTALL);
+            action.setIssueResourceCertificate(true);
+            action.setIssueResourceClientCredentials(true);
+            var certificateIssuer = mock(ResourceCertificateIssuer.class);
+            when(certificateIssuer.issueSecretVars(eq(resourceId), any()))
+                    .thenReturn(Map.of("resource_certificate", "CERT", "resource_private_key", "KEY"));
+            var clientIssuer = mock(ResourceClientCredentialsIssuer.class);
+            when(clientIssuer.issueSecretVars(resourceId))
+                    .thenReturn(Map.of("resource_client_id", "ID", "resource_client_secret", "SECRET"));
+            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, certificateIssuer, clientIssuer);
+
+            factory.create(capabilityJob, capabilityService, listener)
+                    .installCapabilityOnResource(CapabilityJobTestData.jwt());
+
+            assertThat(captureSubmit().secretVars()).containsOnlyKeys("resource_certificate", "resource_private_key",
+                    "resource_client_id", "resource_client_secret");
+        }
+
+        @Test
+        void failsTheJobWithoutSubmittingIfTheClientCredentialsCannotBeIssued() {
+            ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setIssueResourceClientCredentials(true);
+            var issuer = mock(ResourceClientCredentialsIssuer.class);
+            when(issuer.issueSecretVars(any())).thenThrow(new IllegalStateException("keycloak said SECRET"));
+            var factory = new CapabilityJobExecutorFactory(submitter, persistence, CONFIG_TIMEOUT, null, issuer);
+
+            factory.create(capabilityJob, capabilityService, listener)
+                    .installCapabilityOnResource(CapabilityJobTestData.jwt());
+
+            verifyNoInteractions(submitter);
+            var error = ArgumentCaptor.forClass(Exception.class);
+            verify(listener).onError(eq(capabilityJob), eq(capabilityService), error.capture());
+            assertThat(error.getValue().getMessage()).contains("Keycloak client credentials").doesNotContain("SECRET");
+        }
+
+        @Test
+        void failsTheJobIfClientCredentialsAreRequestedButNoIssuerIsAvailable() {
+            ((AnsibleAction) capability.getActions().get(ActionType.INSTALL)).setIssueResourceClientCredentials(true);
+
+            executor(capabilityService).installCapabilityOnResource(CapabilityJobTestData.jwt());
+
+            verifyNoInteractions(submitter);
+            verify(listener).onError(eq(capabilityJob), eq(capabilityService), any());
         }
 
         @Test

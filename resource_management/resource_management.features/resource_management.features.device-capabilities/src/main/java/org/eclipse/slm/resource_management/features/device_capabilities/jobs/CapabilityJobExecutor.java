@@ -54,13 +54,17 @@ public class CapabilityJobExecutor {
 
     private final ResourceCertificateIssuer resourceCertificateIssuer;
 
+    private final ResourceClientCredentialsIssuer resourceClientCredentialsIssuer;
+
     public CapabilityJobExecutor(AnsibleJobSubmitter ansibleJobSubmitter,
                                  DeviceCapabilityServicePersistence deviceCapabilityServicePersistence,
                                  @NonNull CapabilityJob capabilityJob,
                                  @NonNull CapabilityService capabilityService,
                                  int jobTimeoutInMinutes,
-                                 ResourceCertificateIssuer resourceCertificateIssuer) {
+                                 ResourceCertificateIssuer resourceCertificateIssuer,
+                                 ResourceClientCredentialsIssuer resourceClientCredentialsIssuer) {
         this.resourceCertificateIssuer = resourceCertificateIssuer;
+        this.resourceClientCredentialsIssuer = resourceClientCredentialsIssuer;
         this.ansibleJobSubmitter = ansibleJobSubmitter;
         this.deviceCapabilityServicePersistence = deviceCapabilityServicePersistence;
         this.capabilityJob = capabilityJob;
@@ -121,22 +125,33 @@ public class CapabilityJobExecutor {
         vars.put("service_name", this.capabilityService.getServiceName());
         vars.put("supported_connection_types", actionDto.connectionTypes().stream().sorted().toList());
 
-        Map<String, String> secretVars = Map.of();
+        Map<String, String> secretVars = new HashMap<>();
         if (actionType == ActionType.INSTALL && action.getIssueResourceCertificate()) {
             try {
                 if (this.resourceCertificateIssuer == null) {
                     throw new IllegalStateException("No certificate issuer available");
                 }
-                secretVars = this.resourceCertificateIssuer.issueSecretVars(this.capabilityJob.getResourceId(), jwtAuthenticationToken);
+                secretVars.putAll(this.resourceCertificateIssuer.issueSecretVars(this.capabilityJob.getResourceId(), jwtAuthenticationToken));
             } catch (RuntimeException ex) {
                 // only the class name: the exception may carry Vault response data
                 LOG.warn("Capability job [id='{}']: certificate for resource [id='{}'] could not be issued: {}",
                         this.capabilityJob.getId(), this.capabilityJob.getResourceId(), ex.getClass().getSimpleName());
-                var error = new CapabilityJobRuntimeException(this.capabilityJob.getId(),
-                        "Failed to issue the certificate of the resource");
-                for (var listener : this.capabilityJobExecutorListeners) {
-                    listener.onError(this.capabilityJob, this.capabilityService, error);
+                this.notifyError("Failed to issue the certificate of the resource");
+                return;
+            }
+        }
+        if (actionType == ActionType.INSTALL && action.getIssueResourceClientCredentials()) {
+            try {
+                if (this.resourceClientCredentialsIssuer == null) {
+                    throw new IllegalStateException("No client credentials issuer available");
                 }
+                secretVars.putAll(this.resourceClientCredentialsIssuer.issueSecretVars(this.capabilityJob.getResourceId()));
+            } catch (RuntimeException ex) {
+                // only the class name: the exception may carry Keycloak response data
+                LOG.warn("Capability job [id='{}']: Keycloak client credentials for resource [id='{}'] could not be "
+                        + "issued: {}", this.capabilityJob.getId(), this.capabilityJob.getResourceId(),
+                        ex.getClass().getSimpleName());
+                this.notifyError("Failed to issue the Keycloak client credentials of the resource");
                 return;
             }
         }
@@ -163,6 +178,13 @@ public class CapabilityJobExecutor {
             for (var listener : this.capabilityJobExecutorListeners) {
                 listener.onError(this.capabilityJob, this.capabilityService, error);
             }
+        }
+    }
+
+    private void notifyError(String message) {
+        var error = new CapabilityJobRuntimeException(this.capabilityJob.getId(), message);
+        for (var listener : this.capabilityJobExecutorListeners) {
+            listener.onError(this.capabilityJob, this.capabilityService, error);
         }
     }
 

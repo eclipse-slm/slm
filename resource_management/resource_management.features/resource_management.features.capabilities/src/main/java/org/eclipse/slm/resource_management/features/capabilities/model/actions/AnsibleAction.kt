@@ -44,6 +44,14 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
      */
     var issueResourceCertificate: Boolean = false
 
+    /**
+     * Resource Management creates a confidential Keycloak client `slm-resource-<resourceId>` (service account only,
+     * audience `basyx`) before the INSTALL job, or regenerates its secret if it exists, and passes the credentials as
+     * secret variables `resource_client_id` and `resource_client_secret` (`slm_secrets.params.*`). The client is
+     * deleted when the resource is deleted or the last capability with this flag is uninstalled from it.
+     */
+    var issueResourceClientCredentials: Boolean = false
+
     /** Job timeout; null falls back to the caller's default (see [toDto]). */
     var timeoutMinutes: Int? = null
 
