@@ -15,21 +15,19 @@ import java.util.Map;
 
 public final class DockerContainerServiceOfferingOrderUtil {
 
-    public static ServiceOption getAndCheckIfServiceOptionIsPresentAndEditable(ServiceOfferingVersion serviceOfferingVersion, String serviceOptionId) {
+    /**
+     * Returns the service option of the service offering version with the given id. Values of non-editable options
+     * are set to their default value when the order is received (see ServiceOfferingOrderHandler), so values of all
+     * options are accepted here.
+     */
+    public static ServiceOption getServiceOption(ServiceOfferingVersion serviceOfferingVersion, String serviceOptionId) {
         for (var serviceOptionCategory : serviceOfferingVersion.getServiceOptionCategories())
         {
             for (var serviceOption : serviceOptionCategory.getServiceOptions())
             {
                 if (serviceOption.getId().equals(serviceOptionId))
                 {
-                    if (serviceOption.getEditable())
-                    {
-                        return serviceOption;
-                    }
-                    else
-                    {
-                        throw new IllegalArgumentException("Service option value '" + serviceOptionId +"' provided, but service option is not defined as editable in service offering");
-                    }
+                    return serviceOption;
                 }
             }
         }
@@ -55,7 +53,7 @@ public final class DockerContainerServiceOfferingOrderUtil {
         // Add all service options which are of type port mapping
         for (var serviceOptionValue : serviceOptionValues)
         {
-            var serviceOption = getAndCheckIfServiceOptionIsPresentAndEditable(serviceOfferingVersion, serviceOptionValue.getServiceOptionId());
+            var serviceOption = getServiceOption(serviceOfferingVersion, serviceOptionValue.getServiceOptionId());
             if (serviceOption.getOptionType() == ServiceOptionType.PORT_MAPPING) {
                 portMappings.add(serviceOptionValue.getValue() + ":" + serviceOption.getKey());
             }
@@ -78,7 +76,7 @@ public final class DockerContainerServiceOfferingOrderUtil {
         // Add all service options which are of type volume
         for (var serviceOptionValue : serviceOptionValues)
         {
-            var serviceOption = getAndCheckIfServiceOptionIsPresentAndEditable(serviceOfferingVersion, serviceOptionValue.getServiceOptionId());
+            var serviceOption = getServiceOption(serviceOfferingVersion, serviceOptionValue.getServiceOptionId());
             if (serviceOption.getOptionType() == ServiceOptionType.VOLUME) {
                 volumes.add(serviceOptionValue.getValue() + ":" + serviceOption.getKey());
             }
@@ -99,7 +97,7 @@ public final class DockerContainerServiceOfferingOrderUtil {
         // Add all service options which are of type label
         for (var serviceOptionValue : serviceOptionValues)
         {
-            var serviceOption = getAndCheckIfServiceOptionIsPresentAndEditable(serviceOfferingVersion, serviceOptionValue.getServiceOptionId());
+            var serviceOption = getServiceOption(serviceOfferingVersion, serviceOptionValue.getServiceOptionId());
             if (serviceOption.getOptionType() == ServiceOptionType.LABEL) {
                 labels.put(serviceOption.getKey(), serviceOptionValue.getValue().toString());
             }
@@ -120,7 +118,7 @@ public final class DockerContainerServiceOfferingOrderUtil {
         // Add all service options which are of type environment variable
         for (var serviceOptionValue : serviceOptionValues)
         {
-            var serviceOption = getAndCheckIfServiceOptionIsPresentAndEditable(serviceOfferingVersion, serviceOptionValue.getServiceOptionId());
+            var serviceOption = getServiceOption(serviceOfferingVersion, serviceOptionValue.getServiceOptionId());
             if (serviceOption.getOptionType() == ServiceOptionType.ENVIRONMENT_VARIABLE) {
                 environmentVariables.put(serviceOption.getKey(), serviceOptionValue.getValue());
             }

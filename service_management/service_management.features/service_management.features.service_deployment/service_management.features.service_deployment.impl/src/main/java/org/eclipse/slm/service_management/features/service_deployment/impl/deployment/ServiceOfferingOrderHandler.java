@@ -20,7 +20,9 @@ import org.eclipse.slm.service_management.features.service_deployment.api.deploy
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionNotFoundException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -65,6 +67,29 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         this.systemVariableHandler = systemVariableHandler;
     }
 
+    /**
+     * Non-editable service options always get their default value: a value provided for such an option in the order
+     * (the UI sends values for all options) is replaced by the default value, a missing one is added. A non-editable
+     * option without default value gets no value. Values of editable options are kept. Runs before the values of
+     * system and deployment variables are resolved, so these are resolved from the default value as well.
+     */
+    static void applyDefaultValuesOfNonEditableServiceOptions(ServiceOfferingVersion serviceOfferingVersion,
+                                                              ServiceOrder serviceOrder) {
+        var serviceOptionValues = new ArrayList<ServiceOptionValue>(serviceOrder.getServiceOptionValues());
+        for (var serviceOptionCategory : serviceOfferingVersion.getServiceOptionCategories()) {
+            for (var serviceOption : serviceOptionCategory.getServiceOptions()) {
+                if (serviceOption.getEditable()) {
+                    continue;
+                }
+                serviceOptionValues.removeIf(sov -> sov.getServiceOptionId().equals(serviceOption.getId()));
+                if (serviceOption.getDefaultValue() != null) {
+                    serviceOptionValues.add(new ServiceOptionValue(serviceOption.getId(), serviceOption.getDefaultValue()));
+                }
+            }
+        }
+        serviceOrder.setServiceOptionValues(serviceOptionValues);
+    }
+
     public void orderServiceOfferingById(UUID serviceOfferingId, UUID serviceOfferingVersionId,
                                          ServiceOrder serviceOrder,
                                          JwtAuthenticationToken jwtAuthenticationToken)
@@ -72,6 +97,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceOfferingId);
         var serviceOfferingVersion = this.serviceOfferingVersionHandler
                 .getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        applyDefaultValuesOfNonEditableServiceOptions(serviceOfferingVersion, serviceOrder);
         // Check if values for all required service options are provided and get values for template variables
         for (var serviceOptionCategory : serviceOfferingVersion.getServiceOptionCategories()) {
             for (var serviceOption : serviceOptionCategory.getServiceOptions()) {
