@@ -81,11 +81,11 @@ artifacts (snapshots from the Central snapshot repository) and as container imag
 | Repository | Content | Versioning |
 |---|---|---|
 | [slm-common](https://github.com/eclipse-slm/slm-common) | Shared modules of the services (`org.eclipse.slm:common.*`, see above) | own, from 1.0.0 |
-| [vault-client](https://github.com/eclipse-slm/vault-client) | Vault client (`org.eclipse.slm:vault.client`, `vault.model`, `vault.testing`) | own, from 1.0.0 |
+| [vault-client](https://github.com/eclipse-slm/vault-client) | Client for the Vault API of OpenBao (`org.eclipse.slm:vault.client`, `vault.model`, `vault.testing`) | own, from 1.0.0 |
 | [consul-client](https://github.com/eclipse-slm/consul-client) | Consul client (`org.eclipse.slm:consul.client`, `consul.model`, `consul.testing`) | own, from 1.0.0 |
 | [aas-sdk](https://github.com/eclipse-slm/aas-sdk) | AAS clients (`org.eclipse.slm:aas.*`) | own |
 | [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) | Ansible Service, its REST API and client, base execution environment image | own |
-| [slm-stack](https://github.com/eclipse-slm/slm-stack) | Images of the infrastructure components (Keycloak, Consul, Vault, Traefik, Prometheus, AAS broker, AAS GUI) | per image, follows upstream |
+| [slm-stack](https://github.com/eclipse-slm/slm-stack) | Images of the infrastructure components (Keycloak, Consul, OpenBao, Traefik, Prometheus, AAS broker, AAS GUI) | per image, follows upstream |
 | [slm-installer](https://github.com/eclipse-slm/slm-installer) | Installer (API, UI), config exporter, system tests, staging deployment | defines an SLM release |
 | [ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm) | Ansible collection the installer uses to deploy the stack | own |
 
@@ -103,7 +103,7 @@ ghcr.io/eclipse-slm/slm/<image>:<version>
 
 with `<image>` one of `ui`, `platform-management`, `resource-management`, `resource-management-init`,
 `service-management`, `service-management-init`, `notification-service`, `information-service`.
-The other images are built in their own repositories: the infrastructure components (Keycloak, Consul, Vault, Traefik, …)
+The other images are built in their own repositories: the infrastructure components (Keycloak, Consul, OpenBao, Traefik, …)
 in [slm-stack](https://github.com/eclipse-slm/slm-stack), the installer and the config exporter in
 [slm-installer](https://github.com/eclipse-slm/slm-installer), the Ansible service and the execution environment base
 image in [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) (`ghcr.io/eclipse-slm/slm-ansible-service/*`,

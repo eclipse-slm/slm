@@ -117,7 +117,7 @@ Some infrastructure components have their own APIs that can be useful for integr
 | BaSyx AAS Web UI | {{ $basyx.version.gui }} | `https://<host>{{ $basyx.basePaths.gui }}` | – |
 | Keycloak | {{ $keycloak.version.full }} | `https://<host>/auth` | [Admin REST API](https://www.keycloak.org/documentation) |
 | Consul | {{ $consul.version.full }} | `http://<host>:{{ $consul.ports.http }}/v1` | [Consul API](https://developer.hashicorp.com/consul/api-docs) |
-| Vault | {{ $vault.version.full }} | `http://<host>:{{ $vault.ports.http }}/v1` | [Vault API](https://developer.hashicorp.com/vault/api-docs) |
+| OpenBao (Vault API) | {{ $vault.version.full }} | `http://<host>:{{ $vault.ports.http }}/v1` | [OpenBao API](https://openbao.org/api-docs/) |
 | RabbitMQ | {{ $rabbitmq.version.full }} | `http://<host>:{{ $rabbitmq.ports.http }}` | [Management HTTP API](https://www.rabbitmq.com/docs/management#http-api) |
 | Prometheus | {{ $prometheus.version.full }} | `http://<host>:{{ $prometheus.ports.http }}` | [Prometheus HTTP API](https://prometheus.io/docs/prometheus/latest/querying/api/) |
 | SILO (S3 object storage, MinIO fork) | {{ $minio.version.full }} | `http://<host>:{{ $minio.ports.console }}` (console) | [SILO](https://github.com/pgsty/silo) |

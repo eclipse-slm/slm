@@ -2,9 +2,9 @@ version: '3'
 
 services:
   vault:
-    image: "hashicorp/vault:2.2.2"
+    image: "openbao/openbao:2.7.3"
     environment:
-      VAULT_DEV_ROOT_TOKEN_ID: "root"
+      BAO_DEV_ROOT_TOKEN_ID: "root"
 
   consul:
     image: "hashicorp/consul:2.1.1"

@@ -39,7 +39,7 @@ Every SLM backend service offers a Swagger UI under `https://<host>/<base-path>/
 | {{ $traefik.ports.dashboard }} | Traefik dashboard | |
 | 8080 | Keycloak | prefer `https://<host>/auth` |
 | {{ $consul.ports.http }} | Consul HTTP API and UI | ACLs enabled, token required |
-| {{ $vault.ports.http }} | Vault | also serves the SLM root CA certificate |
+| {{ $vault.ports.http }} | OpenBao (Vault API) | also serves the SLM root CA certificate |
 | {{ $rabbitmq.ports.http }}, 5672 | RabbitMQ management UI, AMQP | |
 | {{ $minio.ports.api }}, {{ $minio.ports.console }} | SILO S3 API, console | object storage (container `minio`) |
 | {{ $prometheus.ports.http }} | Prometheus | |

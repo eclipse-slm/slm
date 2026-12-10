@@ -87,7 +87,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$vault = {
             version: {
-                full: '2.2.2'
+                full: '2.7.3'
             },
             ports: {
                 http: '8200'
