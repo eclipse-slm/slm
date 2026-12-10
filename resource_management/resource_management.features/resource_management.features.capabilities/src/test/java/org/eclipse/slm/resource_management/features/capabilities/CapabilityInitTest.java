@@ -38,7 +38,7 @@ public class CapabilityInitTest {
         ));
 
         // Set capability actions
-        var deploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker.git";
+        var deploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker.git";
         var deploymentCapabilityBranch = "1.0.0";
         capability.getActions()
                 .put(ActionType.INSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
@@ -75,7 +75,7 @@ public class CapabilityInitTest {
         ));
 
         // Set capability actions
-        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
+        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker-swarm.git";
         var dockerSwarmDeploymentCapabilityBranch = "1.0.0";
         capability.getActions().put(ActionType.INSTALL,
                 new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
@@ -121,7 +121,7 @@ public class CapabilityInitTest {
         ));
 
         // Set capability actions
-        var deploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker.git";
+        var deploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker.git";
         var deploymentCapabilityBranch = "1.0.0";
         capability1.getActions()
                 .put(ActionType.INSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
@@ -185,7 +185,7 @@ public class CapabilityInitTest {
         ));
 
         // Set capability actions
-        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
+        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker-swarm.git";
         var dockerSwarmDeploymentCapabilityBranch = "1.0.0";
         capability1.getActions().put(ActionType.INSTALL,
                 new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));

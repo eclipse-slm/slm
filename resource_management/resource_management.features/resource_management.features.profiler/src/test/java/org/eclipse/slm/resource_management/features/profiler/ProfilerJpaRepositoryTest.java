@@ -58,7 +58,7 @@ public class ProfilerJpaRepositoryTest {
         UUID testProfilerId = null;
         Profiler testProfiler = null;
         AnsibleAction testAction = new AnsibleAction(
-                "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+                "https://github.com/eclipse-slm/slm-dc-dummy",
                 "main",
                 "install.yml"
         );
