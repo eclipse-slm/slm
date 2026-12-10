@@ -35,7 +35,7 @@ The repository also contains IntelliJ run configurations for these builds in `.r
 
 - **Unit tests** (`*Test`) run with Surefire in the `test` phase.
 - **Integration tests** (`*IT`) run with Failsafe in `mvn verify`. Many tests use
-  [Testcontainers](https://testcontainers.com/) to start MariaDB, Consul, Vault or Keycloak, so **Docker must be running**.
+  [Testcontainers](https://testcontainers.com/) to start MariaDB, Consul, OpenBao (Vault API) or Keycloak, so **Docker must be running**.
 
 ```sh
 mvn verify -Ddocker.image.skip=true                     # everything

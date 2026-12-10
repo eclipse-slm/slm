@@ -6,7 +6,7 @@ infrastructure).
 
 ## Internal PKI
 
-Certificates are managed by **Vault**, which acts as the PKI of the SLM instance:
+Certificates are managed by **OpenBao** (the Vault-compatible secret store, service `vault`), which acts as the PKI of the SLM instance:
 
 ```text
 Eclipse SLM - ROOT CA            (Vault mount pki_root_slm, valid 10 years)
@@ -14,13 +14,13 @@ Eclipse SLM - ROOT CA            (Vault mount pki_root_slm, valid 10 years)
     └── Traefik certificate      (for SLM_HOSTNAME, valid 1 day, renewed automatically)
 ```
 
-Traefik obtains a short-lived leaf certificate from the intermediate CA via a Vault agent. The certificate is rotated
+Traefik obtains a short-lived leaf certificate from the intermediate CA via an OpenBao agent. The certificate is rotated
 automatically, no manual renewal is necessary.
 
 ## Trust the SLM root CA
 
 Until the root CA is trusted by a client, browsers show a certificate warning and tools like `curl` or Java refuse the
-connection. Download the root CA certificate from Vault:
+connection. Download the root CA certificate from OpenBao:
 
 ```sh
 curl -o slm-root-ca.pem http://<host>:8200/v1/pki_root_slm/cert/ca

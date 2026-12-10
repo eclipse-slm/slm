@@ -29,7 +29,7 @@ capabilities, clusters, service instances, jobs – and the access control polic
 | [Traefik](https://traefik.io/traefik/) | Reverse proxy | Single HTTPS entry point, routing based on Consul service catalog, TLS termination. |
 | [Keycloak](https://www.keycloak.org) | Identity and access management | Login (OpenID Connect), users, groups, realm roles `slm-user` / `slm-admin`. |
 | [Consul](https://www.consul.io) | Service discovery and configuration | Registry of backend services (with health checks, used by Traefik for routing), key/value store for the runtime configuration of the services, scrape targets of monitored devices for Prometheus. |
-| [Vault](https://www.vaultproject.io) | Secret store and PKI | Credentials, connection parameters, per-device certificates, SLM root and intermediate CA. |
+| [OpenBao](https://openbao.org) | Secret store and PKI | Credentials, connection parameters, per-device certificates, SLM root and intermediate CA. OpenBao is the open-source fork of HashiCorp Vault with the same API; configuration, code and this documentation call it *Vault* (service `vault`, Vault engines, policies and AppRoles). |
 | [Docker socket proxy](https://github.com/Tecnativa/docker-socket-proxy) | Docker access | Restricted access to the Docker daemon for the Ansible Service (containers and images only), no published port. |
 | [RabbitMQ](https://www.rabbitmq.com) | Message broker | Asynchronous events between the backend services. |
 | [Eclipse BaSyx](https://eclipse.dev/basyx/) | AAS infrastructure | AAS registry, submodel registry, discovery, AAS environment (repositories), AAS web UI, MQTT broker for AAS events (MongoDB as storage). |

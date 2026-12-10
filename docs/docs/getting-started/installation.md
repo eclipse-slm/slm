@@ -139,8 +139,8 @@ Continue with the [First Steps](/docs/getting-started/first-steps/) tutorial to 
 ```
 
 All containers belong to the Compose project `eclipse-slm` and are named `eclipse-slm-<service>-1`. Generated secrets
-(database passwords, API keys, client secrets) are stored in the Consul key/value store, the Vault root token is stored
-inside the Vault container.
+(database passwords, API keys, client secrets) are stored in the Consul key/value store, the OpenBao (Vault) root token is stored
+inside the `vault` container.
 
 ## Uninstall
 
