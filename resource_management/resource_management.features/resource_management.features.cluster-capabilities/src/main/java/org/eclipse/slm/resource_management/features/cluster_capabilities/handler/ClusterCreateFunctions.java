@@ -167,11 +167,21 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         );
         LOG.info("Vault KV engine initialised");
 
-        var clusterJob = this.startInstallAction(
-                clusterCapabilityService,
-                jwtAuthenticationToken,
-                clusterCreateRequest
-        );
+        ClusterJob clusterJob;
+        try {
+            clusterJob = this.startInstallAction(
+                    clusterCapabilityService,
+                    jwtAuthenticationToken,
+                    clusterCreateRequest
+            );
+        } catch (ResponseStatusException e) {
+            // The ansible_service rejected the INSTALL job (e.g. SECRET_ACCESS_DENIED: the user cannot read the
+            // credentials of a member). Nothing was installed, but the cluster is stored: without FAILED it would stay
+            // in INSTALL and could neither be deleted (the UNINSTALL job is rejected the same way) nor force deleted.
+            clusterCapabilityService.setStatus(CapabilityServiceStatus.FAILED);
+            this.clusterCapabilityServicePersistence.update(clusterCapabilityService);
+            throw e;
+        }
 
         if (clusterCreateRequest.getSkipInstall()) {
             this.processSuccessfulClusterInstall(clusterJob.getUserUuid(), clusterCapabilityService, clusterCreateRequest);
