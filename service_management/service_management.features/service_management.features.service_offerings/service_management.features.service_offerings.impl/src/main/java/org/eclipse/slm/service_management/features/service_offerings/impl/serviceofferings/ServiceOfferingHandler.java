@@ -120,8 +120,8 @@ public class ServiceOfferingHandler {
         var savedServiceOfferingOptional = this.serviceOfferingJpaRepository
                 .findById(serviceOfferingCreateOrUpdateRequest.getId());
         if (savedServiceOfferingOptional.isPresent()) {
-            var savedServiceOffering = savedServiceOfferingOptional.get();
-            serviceOffering = ObjectMapperUtils.map(serviceOfferingCreateOrUpdateRequest, savedServiceOffering);
+            serviceOffering = savedServiceOfferingOptional.get();
+            applyUpdate(serviceOffering, serviceOfferingCreateOrUpdateRequest);
         }
         else {
             serviceOffering = ObjectMapperUtils.map(serviceOfferingCreateOrUpdateRequest, ServiceOffering.class);
@@ -139,6 +139,26 @@ public class ServiceOfferingHandler {
         }
 
         return serviceOffering;
+    }
+
+    /**
+     * Applies an update request to a stored service offering. Vendor and category are set by the caller.
+     *
+     * <p>Not done with the {@link ObjectMapperUtils} model mapper: mapping onto an existing object merges byte arrays
+     * by index (a smaller cover image left the tail of the old one behind) and maps {@code serviceVendorId} and
+     * {@code serviceCategoryId} onto the ids of the currently linked vendor and category entities.
+     * A request without cover image or git repository keeps the stored one.
+     */
+    static void applyUpdate(ServiceOffering savedServiceOffering, ServiceOfferingCreateOrUpdateRequest update) {
+        savedServiceOffering.setName(update.getName());
+        savedServiceOffering.setDescription(update.getDescription());
+        savedServiceOffering.setShortDescription(update.getShortDescription());
+        if (update.getCoverImage() != null) {
+            savedServiceOffering.setCoverImage(update.getCoverImage().clone());
+        }
+        if (update.getGitRepository() != null) {
+            savedServiceOffering.setGitRepository(update.getGitRepository());
+        }
     }
 
     public void deleteServiceOfferingById(UUID serviceOfferingId) throws ServiceOfferingNotFoundException {
