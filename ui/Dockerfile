@@ -4,10 +4,6 @@ FROM node:lts as build-stage
 WORKDIR /app
 # Copy the package.json
 COPY package*.json ./
-# Install system dependencies
-RUN apt update && apt install -y wget unzip
-RUN wget https://releases.hashicorp.com/consul-template/0.32.0/consul-template_0.32.0_linux_amd64.zip && \
-    unzip consul-template_0.32.0_linux_amd64.zip
 # Install npm dependencies
 RUN npm install --loglevel "warn"
 # Copy project files
@@ -38,13 +34,12 @@ RUN addgroup -g 1000 -S mygroup && \
 # Install system dependencies
 RUN apk add --no-cache curl
 # Copy files from build stage to production stage
-COPY --from=build-stage /app/consul-template /usr/bin
 COPY --from=build-stage /app/dist /usr/share/nginx/html
 # Copy the entrypoint script and make it executable
 COPY src/docker/entrypoint.sh /app/entrypoint.sh
 RUN rm /etc/nginx/conf.d/*
 RUN chmod +x /app/entrypoint.sh
-# Replace the default Nginx configuration file with a custom one and copy files for consul template (configures nginx)
+# Replace the default Nginx configuration file with a custom one
 COPY src/docker/nginx.conf /etc/nginx/nginx.conf
 COPY src/docker/slm.conf /etc/nginx/conf.d/slm.conf
 # Change the ownership of the /app, /var/cache/nginx and /tmp directories to the non-root user

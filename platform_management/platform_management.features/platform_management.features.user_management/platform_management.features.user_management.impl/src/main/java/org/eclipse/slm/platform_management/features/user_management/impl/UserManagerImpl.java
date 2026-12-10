@@ -1,10 +1,5 @@
 package org.eclipse.slm.platform_management.features.user_management.impl;
 
-import org.eclipse.slm.consul.client.ConsulClient;
-import org.eclipse.slm.consul.client.ConsulClientFactory;
-import org.eclipse.slm.consul.model.acl.bindingrules.BindingRule;
-import org.eclipse.slm.consul.model.exceptions.ConsulRoleNotFoundException;
-import org.eclipse.slm.consul.model.exceptions.ConsulRuntimeException;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakGroupNotFoundException;
@@ -36,19 +31,15 @@ public class UserManagerImpl implements UserManager {
     public static final String KEYCLOAK_PARENT_GROUP_USERS = "users";
     public static final String KEYCLOAK_REALM_ROLE_NAME_SLM_USER = "slm-user";
     public static final String KEYCLOAK_REALM_ROLE_NAME_SLM_ADMIN = "slm-admin";
-    public static final String CONSUL_KEYCLOAK_AUTH_METHOD_NAME = "keycloak";
 
     private final MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
-    private final ConsulClient consulAdminClient;
     private final VaultClient vaultAdminClient;
     private final KeycloakAdminClient keycloakAdminClient;
 
     public UserManagerImpl(MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
-                           ConsulClientFactory consulClientFactory,
                            VaultClientFactory vaultClientFactory,
                            KeycloakAdminClient keycloakAdminClient) {
         this.multiTenantKeycloakRegistration = multiTenantKeycloakRegistration;
-        this.consulAdminClient = consulClientFactory.createAdminClient();
         this.vaultAdminClient = vaultClientFactory.createAdminClient();
         this.keycloakAdminClient = keycloakAdminClient;
     }
@@ -57,7 +48,6 @@ public class UserManagerImpl implements UserManager {
     public void createUser(UserCreateRequest userCreateRequest) {
         try {
             var fullPathUserGroupId = this.configureKeycloakForUser(userCreateRequest);
-            this.configureConsulForUserGroup(fullPathUserGroupId);
             this.configureVaultForUserGroup(fullPathUserGroupId);
             LOG.info("Successfully created user '{}'", userCreateRequest.getUsername());
         } catch (Exception e) {
@@ -74,21 +64,6 @@ public class UserManagerImpl implements UserManager {
             var keycloakUserId = this.keycloakAdminClient.getUserId(username);
             this.validateAdminDeletion(keycloakUserId, username);
             var fullPathUserGroupId = "/" + KEYCLOAK_PARENT_GROUP_USERS + "/" + keycloakUserId;
-
-            try {
-                var userGroupRole = this.consulAdminClient.acl().getRoleByName(fullPathUserGroupId);
-                this.consulAdminClient.acl().deleteRoleById(userGroupRole.getId());
-            } catch (ConsulRoleNotFoundException ignored) {
-                // Ignore missing Consul role during cleanup.
-            }
-
-            var bindingRules = this.consulAdminClient.acl().getBindingRules();
-            var userGroupBindingRules = bindingRules.stream()
-                    .filter(br -> br.getBindName().equals(this.consulAdminClient.acl().cleanUserGroupBindingRuleName(fullPathUserGroupId)))
-                    .toList();
-            for (var bindingRule : userGroupBindingRules) {
-                this.consulAdminClient.acl().deleteBindingRuleById(bindingRule.getId());
-            }
 
             try {
                 var vaultUserGroup = this.vaultAdminClient.acl().getGroupByName(fullPathUserGroupId);
@@ -157,31 +132,6 @@ public class UserManagerImpl implements UserManager {
         this.keycloakAdminClient.assignUserToGroup(realm, keycloakUserId.toString(), keycloakUserId);
 
         return fullPathUserGroupId;
-    }
-
-    private void configureConsulForUserGroup(String fullPathUserGroupId) {
-        try {
-            this.consulAdminClient.acl().createRole(fullPathUserGroupId, "Role for Keycloak user group '" + fullPathUserGroupId + "'", List.of());
-        } catch (ConsulRuntimeException e) {
-            if (!e.getCause().getMessage().contains("already exists")) {
-                throw e;
-            }
-        }
-
-        try {
-            var bindingRuleUserGroup = new BindingRule(
-                    null,
-                    "Binding rule of group '" + fullPathUserGroupId + "' to auth method 'keycloak'",
-                    CONSUL_KEYCLOAK_AUTH_METHOD_NAME,
-                    "\"" + fullPathUserGroupId + "\" in list.groups",
-                    "role",
-                    fullPathUserGroupId);
-            this.consulAdminClient.acl().createBindingRule(bindingRuleUserGroup);
-        } catch (ConsulRuntimeException e) {
-            if (!e.getCause().getMessage().contains("already exists")) {
-                throw e;
-            }
-        }
     }
 
     private void configureVaultForUserGroup(String fullPathUserGroupId) {
