@@ -34,6 +34,8 @@ class AnsibleActionTest {
         action.setSecretRefs(List.of(new NamedSecretRef("registry", "kv", "registries/docker")));
         action.setRepoCredentialRef(new VaultSecretRef("kv", "git/slm"));
         action.setTimeoutMinutes(30);
+        action.setIssueResourceCertificate(true);
+        action.setIssueResourceClientCredentials(true);
         action.setResources(new ContainerResources(1.5, 512L));
         var parameter = new ActionParameter();
         parameter.setType(ActionParameterType.multiplechoice);
@@ -70,6 +72,8 @@ class AnsibleActionTest {
         assertThat(read.getRepoCredentialRef()).isEqualTo(action.getRepoCredentialRef());
         assertThat(read.getTokenAccess()).isFalse();
         assertThat(read.getTimeoutMinutes()).isEqualTo(30);
+        assertThat(read.getIssueResourceCertificate()).isTrue();
+        assertThat(read.getIssueResourceClientCredentials()).isTrue();
         assertThat(read.getResources()).isEqualTo(action.getResources());
         assertThat(read.getParameter()).isEqualTo(action.getParameter());
     }
@@ -94,6 +98,28 @@ class AnsibleActionTest {
         assertThat(action.getRef()).isEqualTo("1.0.6");
         assertThat(action.getSecretRefs()).isEmpty();
         assertThat(action.getParameter()).isNull();
+        assertThat(action.getIssueResourceCertificate()).isFalse();
+        assertThat(action.getIssueResourceClientCredentials()).isFalse();
+    }
+
+    @Test
+    void readsIssueResourceClientCredentialsFlag() throws Exception {
+        var json = """
+                {
+                  "actionClass": "AnsibleAction",
+                  "actionType": "INSTALL",
+                  "repo": "r",
+                  "ref": "b",
+                  "playbook": "install.yml",
+                  "issueResourceClientCredentials": true
+                }
+                """;
+
+        var action = (AnsibleAction) objectMapper.readValue(json, Action.class);
+
+        assertThat(action.getIssueResourceClientCredentials()).isTrue();
+        assertThat(action.getIssueResourceCertificate()).isFalse();
+        assertThat(objectMapper.writeValueAsString(action)).contains("\"issueResourceClientCredentials\":true");
     }
 
     @Test

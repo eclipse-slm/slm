@@ -18,19 +18,26 @@ public class CapabilityJobExecutorFactory {
 
     private final ResourceCertificateIssuer resourceCertificateIssuer;
 
-    /** Without certificate issuing: actions with {@code issueResourceCertificate} fail. */
+    private final ResourceClientCredentialsIssuer resourceClientCredentialsIssuer;
+
+    /**
+     * Without certificate and client credentials issuing: actions with {@code issueResourceCertificate} or
+     * {@code issueResourceClientCredentials} fail.
+     */
     public CapabilityJobExecutorFactory(AnsibleJobSubmitter ansibleJobSubmitter,
                                         DeviceCapabilityServicePersistence deviceCapabilityServicePersistence,
                                         int jobTimeoutInMinutes) {
-        this(ansibleJobSubmitter, deviceCapabilityServicePersistence, jobTimeoutInMinutes, null);
+        this(ansibleJobSubmitter, deviceCapabilityServicePersistence, jobTimeoutInMinutes, null, null);
     }
 
     @Autowired
     public CapabilityJobExecutorFactory(AnsibleJobSubmitter ansibleJobSubmitter,
                                         DeviceCapabilityServicePersistence deviceCapabilityServicePersistence,
                                         @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
-                                        ResourceCertificateIssuer resourceCertificateIssuer) {
+                                        ResourceCertificateIssuer resourceCertificateIssuer,
+                                        ResourceClientCredentialsIssuer resourceClientCredentialsIssuer) {
         this.resourceCertificateIssuer = resourceCertificateIssuer;
+        this.resourceClientCredentialsIssuer = resourceClientCredentialsIssuer;
         this.ansibleJobSubmitter = ansibleJobSubmitter;
         this.deviceCapabilityServicePersistence = deviceCapabilityServicePersistence;
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
@@ -44,7 +51,8 @@ public class CapabilityJobExecutorFactory {
                 capabilityJob,
                 capabilityService,
                 this.jobTimeoutInMinutes,
-                this.resourceCertificateIssuer
+                this.resourceCertificateIssuer,
+                this.resourceClientCredentialsIssuer
         );
         capabilityJobExecutor.addCapabilityJobExecutorListener(capabilityJobExecutorListener);
 

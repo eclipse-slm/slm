@@ -157,6 +157,10 @@ Every action has the `actionClass` `AnsibleAction` and runs the playbook `playbo
 | `timeoutMinutes`, `resources` | Job timeout and container limits (cpus, memory). |
 | `skipable` | The action can be skipped, e.g. to link a capability that is already installed. |
 | `issueResourceCertificate` | Resource Management issues a certificate for the resource and passes it as `slm_secrets.params.resource_certificate` / `resource_private_key`. |
+| `issueResourceClientCredentials` | Resource Management creates a confidential Keycloak client `slm-resource-<resourceId>` in realm `fabos` (service account only, access tokens with audience `basyx`), or regenerates its secret if it exists, and passes the credentials as `slm_secrets.params.resource_client_id` / `resource_client_secret`. The client is deleted when the resource is deleted or the last capability with this flag is uninstalled from it. |
+
+`issueResourceCertificate` and `issueResourceClientCredentials` are set on the `INSTALL` action; if issuing fails, the
+install job is not started and the capability job fails.
 
 How playbooks must be written: [Playbook authors](/docs/development/playbook-migration).
 
