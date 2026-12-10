@@ -3,6 +3,8 @@ package org.eclipse.slm.resource_management.features.cluster_capabilities.handle
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.springframework.web.server.ResponseStatusException;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
 import org.springframework.http.HttpStatus;
 import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
@@ -149,6 +151,22 @@ class ClusterCreateFunctionsTest {
         verify(acl).deletePolicy("policy_resource_" + service.getServiceId());
         verify(fixture.clusterCapabilityServicePersistence, never()).save(any(), anyString());
         verifyNoInteractions(fixture.submitter);
+    }
+
+    @Test
+    void createRejectedByAnsibleServiceSetsTheClusterToFailed() throws Exception {
+        when(fixture.submitter.submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any()))
+                .thenThrow(new AnsibleJobRejectedException(403, AnsibleJobErrorCode.SECRET_ACCESS_DENIED));
+
+        assertThatThrownBy(() -> functions.create(service, ClusterTestData.jwt(),
+                ClusterTestData.createRequest(capability, false)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        // stored, but FAILED: it can be force deleted
+        verify(fixture.clusterCapabilityServicePersistence).save(service, "/owner-group");
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.FAILED);
+        verify(fixture.clusterCapabilityServicePersistence).update(service);
+        assertThat(fixture.registry.find("CLUSTER_CREATE:" + service.getServiceId())).isEmpty();
     }
 
     @Test
