@@ -8,7 +8,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.digitaltwin.aas4j.v3.model.AssetAdministrationShellDescriptor;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
-import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
@@ -71,10 +70,13 @@ public class SubmodelTemplatesRestController {
         var shellDescriptors = this.aasRegistryClient.streamAllShellDescriptors().toList();
         var submodelIdToAasDescriptor = new HashMap<String, AssetAdministrationShellDescriptor>();
         for (var aasDescriptor : shellDescriptors) {
+            // Not every registered shell is in the AAS repository: e.g. the ResourceTypes shell is served by the
+            // resource management itself. Such a shell has no instances to offer; failing here made the whole
+            // request fail (404), so AAS_SM_TEMPLATE options could never be selected when ordering.
             var aasOptional = aasRepositoryClient.findShell(aasDescriptor.getId());
             if (aasOptional.isEmpty()) {
-                LOG.error("AAS with ID {} not found", aasDescriptor.getId());
-                throw new ShellNotFoundException(aasDescriptor.getId());
+                LOG.debug("AAS with ID {} is registered but not in the AAS repository, skipped", aasDescriptor.getId());
+                continue;
             }
             var aas = aasOptional.get();
 
