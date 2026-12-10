@@ -30,7 +30,7 @@ Authorization: Bearer {{auth_token}}
     "DEPLOY": {
       "actionClass": "AnsibleAction",
       "actionType": "DEPLOY",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "develop",
       "playbook": "deploy.yml",
       "connectionTypes": ["ssh", "WinRM"]
@@ -38,7 +38,7 @@ Authorization: Bearer {{auth_token}}
     "UNINSTALL": {
       "actionClass": "AnsibleAction",
       "actionType": "UNINSTALL",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "develop",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinRM"]
@@ -46,7 +46,7 @@ Authorization: Bearer {{auth_token}}
     "INSTALL": {
       "actionClass": "AnsibleAction",
       "actionType": "INSTALL",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "develop",
       "playbook": "install.yml",
       "connectionTypes": ["ssh", "WinRM"]
@@ -54,7 +54,7 @@ Authorization: Bearer {{auth_token}}
     "UNDEPLOY": {
       "actionClass": "AnsibleAction",
       "actionType": "UNDEPLOY",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "develop",
       "playbook": "undeploy.yml",
       "connectionTypes": ["ssh", "WinRM"]
@@ -209,7 +209,7 @@ Authorization: Bearer {{auth_token}}
     "DEPLOY": {
       "actionClass": "AnsibleAction",
       "actionType": "DEPLOY",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-tcp.git",
       "ref": "main",
       "playbook": "deploy.yml",
       "connectionTypes": ["tcp"]
@@ -217,7 +217,7 @@ Authorization: Bearer {{auth_token}}
     "UNINSTALL": {
       "actionClass": "AnsibleAction",
       "actionType": "UNINSTALL",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-tcp.git",
       "ref": "main",
       "playbook": "uninstall.yml",
       "connectionTypes": ["ssh", "WinRM"]
@@ -225,7 +225,7 @@ Authorization: Bearer {{auth_token}}
     "INSTALL": {
       "actionClass": "AnsibleAction",
       "actionType": "INSTALL",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-tcp.git",
       "ref": "main",
       "playbook": "install.yml",
       "connectionTypes": ["ssh", "WinRM"]
@@ -233,7 +233,7 @@ Authorization: Bearer {{auth_token}}
     "UNDEPLOY": {
       "actionClass": "AnsibleAction",
       "actionType": "UNDEPLOY",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-tcp.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-tcp.git",
       "ref": "main",
       "playbook": "undeploy.yml",
       "connectionTypes": ["tcp"]
@@ -271,7 +271,7 @@ Authorization: Bearer {{auth_token}}
     "DEPLOY": {
       "actionClass": "AnsibleAction",
       "actionType": "DEPLOY",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "feat-expose-tcp",
       "playbook": "deploy.yml",
       "connectionTypes": ["tcp"]
@@ -295,7 +295,7 @@ Authorization: Bearer {{auth_token}}
     "UNDEPLOY": {
       "actionClass": "AnsibleAction",
       "actionType": "UNDEPLOY",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "feat-expose-tcp",
       "playbook": "undeploy.yml",
       "connectionTypes": ["tcp"]
@@ -362,7 +362,7 @@ Authorization: Bearer {{auth_token}}
     "deploy": {
       "actionClass": "AnsibleAction",
       "actionType": "deploy",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "1.0.0",
       "username": "user",
       "password": "pass",
@@ -371,7 +371,7 @@ Authorization: Bearer {{auth_token}}
     "uninstall": {
       "actionClass": "AnsibleAction",
       "actionType": "uninstall",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "1.0.0",
       "username": "user",
       "password": "pass",
@@ -380,7 +380,7 @@ Authorization: Bearer {{auth_token}}
     "install": {
       "actionClass": "AnsibleAction",
       "actionType": "install",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "1.0.0",
       "username": "user",
       "password": "pass",
@@ -389,7 +389,7 @@ Authorization: Bearer {{auth_token}}
     "undeploy": {
       "actionClass": "AnsibleAction",
       "actionType": "undeploy",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "1.0.0",
       "username": "user",
       "password": "pass",
@@ -428,42 +428,42 @@ Authorization: Bearer {{auth_token}}
     "deploy": {
       "actionClass": "AnsibleAction",
       "actionType": "deploy",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-swarm.git",
       "ref": "1.0.0",
       "playbook": "deploy.yml"
     },
     "uninstall": {
       "actionClass": "AnsibleAction",
       "actionType": "uninstall",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-swarm.git",
       "ref": "1.0.0",
       "playbook": "uninstall.yml"
     },
     "install": {
       "actionClass": "AnsibleAction",
       "actionType": "install",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-swarm.git",
       "ref": "1.0.0",
       "playbook": "install.yml"
     },
     "undeploy": {
       "actionClass": "AnsibleAction",
       "actionType": "undeploy",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-swarm.git",
       "ref": "1.0.0",
       "playbook": "undeploy.yml"
     },
     "scaleup": {
       "actionClass": "AnsibleAction",
       "actionType": "scaleup",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-swarm.git",
       "ref": "1.0.0",
       "playbook": "scaleup.yml"
     },
     "scaledown": {
       "actionClass": "AnsibleAction",
       "actionType": "scaledown",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker-swarm.git",
       "ref": "1.0.0",
       "playbook": "scaledown.yml"
     }
@@ -597,28 +597,28 @@ Authorization: Bearer {{auth_token}}
     "deploy": {
       "actionClass": "AnsibleAction",
       "actionType": "deploy",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "1.0.0",
       "playbook": "deploy.yml"
     },
     "uninstall": {
       "actionClass": "AnsibleAction",
       "actionType": "uninstall",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "1.0.0",
       "playbook": "uninstall.yml"
     },
     "install": {
       "actionClass": "AnsibleAction",
       "actionType": "install",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "1.0.0",
       "playbook": "install.yml"
     },
     "undeploy": {
       "actionClass": "AnsibleAction",
       "actionType": "undeploy",
-      "repo": "https://github.com/FabOS-AI/fabos-slm-dc-docker.git",
+      "repo": "https://github.com/eclipse-slm/slm-dc-docker.git",
       "ref": "1.0.0",
       "playbook": "undeploy.yml"
     }
