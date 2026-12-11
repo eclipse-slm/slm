@@ -12,7 +12,14 @@ import org.springframework.stereotype.Component;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
+/**
+ * Clones the Git repositories of {@code service-management.git-repos.urls} (comma separated, each
+ * {@code [username:password@]url[:branchOrTag]}). An entry may contain placeholders {@code ${NAME}}, replaced by the
+ * environment variable {@code NAME} of the initializer, so that an access token need not be part of the URL list. An
+ * entry with a placeholder whose variable is not set is skipped.
+ */
 @Component
 public class GitRepoInitializer {
 
@@ -23,6 +30,8 @@ public class GitRepoInitializer {
 
     @Value("#{'${service-management.git-repos.urls}'.split(',')}")
     private String[] gitRepoUrls;
+
+    private Function<String, String> environment = System::getenv;
 
     public List<String> cloneGitRepos() {
         var gitCloneDirectoryPath = this.gitRepoCloneDirectory;
@@ -36,8 +45,11 @@ public class GitRepoInitializer {
         var clonedGitRepoDirectories = new ArrayList<String>();
         for (var gitRepoUrl : this.gitRepoUrls) {
             try {
-                if (!gitRepoUrl.isEmpty()) {
-                    var gitRepo = new GitRepo(gitRepoUrl);
+                if (!gitRepoUrl.isBlank()) {
+                    var gitRepo = this.parseGitRepo(gitRepoUrl.trim());
+                    if (gitRepo == null) {
+                        continue;
+                    }
                     LOG.info("Start cloning repository '" + gitRepo.getUrl() + "'");
 
                     var clonedGitRepoPath = gitCloneDirectoryPath + gitRepo.getName();
@@ -61,11 +73,36 @@ public class GitRepoInitializer {
                     LOG.info("Finished cloning repository '" + gitRepo.getUrl() + "'");
                 }
             } catch (Exception e) {
-                LOG.error(e.getMessage());
+                // the message of the exception never contains the credentials: they are not part of the clone URI
+                LOG.error("Cloning repository failed: " + e.getMessage());
             }
         }
 
         return clonedGitRepoDirectories;
     }
-}
 
+    void setEnvironment(Function<String, String> environment) {
+        this.environment = environment;
+    }
+
+    String[] getGitRepoUrls() {
+        return this.gitRepoUrls;
+    }
+
+    /**
+     * Resolves the placeholders of an entry and parses it.
+     *
+     * @return the repository, or {@code null} if a variable of a placeholder is not set
+     */
+    GitRepo parseGitRepo(String gitRepoUrl) {
+        var missing = new ArrayList<String>();
+        var resolvedGitRepoUrl = EnvironmentPlaceholders.resolve(gitRepoUrl, this.environment, missing);
+        if (!missing.isEmpty()) {
+            // log the URL without the credentials part
+            LOG.warn("Skipping repository '{}': environment variables {} not set",
+                    new GitRepo(gitRepoUrl).getUrl(), missing);
+            return null;
+        }
+        return new GitRepo(resolvedGitRepoUrl);
+    }
+}

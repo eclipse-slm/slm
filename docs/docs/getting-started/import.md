@@ -25,8 +25,30 @@ SERVICE_MANAGEMENT:
 
 | Key | Description |
 |---|---|
-| `INITIALIZATION_GIT_REPOS` | Comma separated list of Git repositories. Default is the public [service offering content repository](https://github.com/eclipse-slm/slm-service-catalog-content). Credentials for private repositories are given as `{username}:{passwordOrAccessToken}@{repositoryUrl}`. |
+| `INITIALIZATION_GIT_REPOS` | Comma separated list of Git repositories. Default is the public [service offering content repository](https://github.com/eclipse-slm/slm-service-catalog-content). Each entry is `[{username}:{passwordOrAccessToken}@]{repositoryUrl}[:{branchOrTag}]`; credentials are needed for private repositories only. |
 | `INITIALIZATION_LOCAL_DIRECTORIES` | Comma separated list of directories. The paths refer to the file system of the `service-management-init` container, so the directories must be mounted into it. |
+
+### Private repositories
+
+To keep the access token out of the repository list, an entry may contain placeholders `${NAME}`. They are replaced
+by the environment variable `NAME` of the init container, which is set with `INIT.ADDITIONAL_ENVIRONMENT`:
+
+```yaml
+# env.override.yml
+SERVICE_MANAGEMENT:
+  INITIALIZATION_GIT_REPOS: >-
+    https://github.com/eclipse-slm/slm-service-catalog-content.git,${GIT_USER}:${GIT_TOKEN}@https://github.com/my-org/my-offerings.git:main
+  INIT:
+    ADDITIONAL_ENVIRONMENT:
+      GIT_USER: x-access-token
+      GIT_TOKEN: github_pat_...
+```
+
+For GitHub, a fine-grained personal access token with read access to the contents of the repository is sufficient;
+the username is not checked (e.g. `x-access-token`). An entry whose variables are not set is skipped with a warning,
+the other repositories are imported anyway. Credentials are never logged. The same placeholders work in `address`, `username`
+and `password` of the `service-repositories.yaml` of a content repository, e.g. for the credentials of a private
+container registry (service repository of type `DOCKER_REGISTRY`).
 
 To run the import again on a running instance, restart the init container:
 
