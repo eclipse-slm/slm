@@ -102,7 +102,9 @@ class ServiceUpdateHandlerTest {
 
         serviceUpdateHandler = new ServiceUpdateHandler(serviceJobRegistry,
                 resourceManagementClientFactory, serviceOrderJpaRepository, serviceInstancePersistence,
-                serviceInstanceEventMessageSender);
+                serviceInstanceEventMessageSender,
+                new org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer(
+                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"));
     }
 
     @Test

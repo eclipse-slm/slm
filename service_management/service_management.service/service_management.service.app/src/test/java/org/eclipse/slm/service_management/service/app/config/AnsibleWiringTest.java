@@ -10,6 +10,7 @@ import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceDeploymentHandler;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
@@ -92,6 +93,8 @@ class AnsibleWiringTest {
     ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     @MockitoBean
     ServiceOfferingVersionHandler serviceOfferingVersionHandler;
+    @MockitoBean
+    ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
 
     @Autowired
     ApplicationContext context;

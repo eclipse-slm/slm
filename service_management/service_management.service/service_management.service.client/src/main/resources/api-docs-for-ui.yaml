@@ -44,6 +44,9 @@ components:
       enum:
       - "TARGET_RESOURCE_ID"
       - "TARGET_RESOURCE_IP"
+      - "AAS_TOKEN_URL"
+      - "AAS_CLIENT_ID"
+      - "AAS_CLIENT_SECRET"
       type: "string"
     DockerComposeDeploymentDefinition:
       allOf:

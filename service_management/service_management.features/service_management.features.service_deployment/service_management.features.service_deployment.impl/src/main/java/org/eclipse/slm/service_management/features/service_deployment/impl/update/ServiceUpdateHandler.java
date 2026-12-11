@@ -17,6 +17,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.deploy
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.DockerComposeFileParser;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.dockercontainer.DockerContainerServiceOfferingOrderUtil;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceRepositorySecretRefs;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
@@ -43,12 +44,16 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
 
+    private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
+
     public ServiceUpdateHandler(ServiceJobRegistry serviceJobRegistry,
                                 ResourceManagementClientFactory resourceManagementClientFactory,
                                 ServiceOrderJpaRepository serviceOrderJpaRepository,
                                 ServiceInstancePersistence serviceInstancePersistence,
-                                ServiceInstanceEventMessageSender serviceInstanceEventMessageSender) {
+                                ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
+                                ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
+        this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
@@ -72,7 +77,12 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         switch (serviceOfferingVersion.getDeploymentType()) {
             case DOCKER_CONTAINER:
             case DOCKER_COMPOSE: {
-                var deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, latestServiceOrder);
+                // A new secret for the client of the instance, if the offering uses AAS_CLIENT_SECRET
+                DockerComposeFile deployableComposeFile;
+                try (var ignored = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                        serviceOfferingVersion, latestServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
+                    deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, latestServiceOrder);
+                }
                 var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, deploymentCapability);
                 var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
