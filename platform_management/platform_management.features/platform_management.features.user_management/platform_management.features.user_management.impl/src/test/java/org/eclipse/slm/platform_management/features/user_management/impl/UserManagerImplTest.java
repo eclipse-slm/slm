@@ -3,6 +3,7 @@ package org.eclipse.slm.platform_management.features.user_management.impl;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserNotFoundException;
+import org.eclipse.slm.platform_management.features.user_management.api.UserCreateRequest;
 import org.eclipse.slm.vault.client.VaultClient;
 import org.eclipse.slm.vault.client.VaultClientAcl;
 import org.eclipse.slm.vault.client.VaultClientAuth;
@@ -25,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -120,6 +123,45 @@ class UserManagerImplTest {
             var exception = assertThrows(UserNotFoundException.class, () -> userManager.deleteUser(username));
 
             assertTrue(exception.getMessage().contains("User 'ghost' not found"));
+        }
+    }
+
+    @Nested
+    class CreateUserTests {
+
+        @BeforeEach
+        void setUpCreateUserTests() {
+            when(multiTenantKeycloakRegistration.getDefaultRealm()).thenReturn(DEFAULT_REALM);
+        }
+
+        @Test
+        void createUser_existingUser_throwsAlreadyExistsAndKeepsUser() throws Exception {
+            var existingUser = new UserRepresentation();
+            existingUser.setId("user-1");
+            existingUser.setUsername("alice");
+            when(keycloakAdminClient.getUsersOfRealm(DEFAULT_REALM)).thenReturn(List.of(existingUser));
+
+            var request = new UserCreateRequest("Alice", "Alice", "Doe", "secret", false, "alice@example.org", false);
+
+            assertThrows(UserAlreadyExistsException.class, () -> userManager.createUser(request));
+            verify(keycloakAdminClient, never()).createUser(any(), any());
+            verify(keycloakAdminClient, never()).deleteUser(any(), any());
+        }
+
+        @Test
+        void createUser_userWithSimilarName_isNotTreatedAsExisting() throws Exception {
+            var otherUser = new UserRepresentation();
+            otherUser.setId("user-1");
+            otherUser.setUsername("alice2");
+            when(keycloakAdminClient.getUsersOfRealm(DEFAULT_REALM)).thenReturn(List.of(otherUser));
+            when(keycloakAdminClient.createUser(eq(DEFAULT_REALM), any()))
+                    .thenThrow(new IllegalStateException("stop after the existence check"));
+            when(keycloakAdminClient.getUserId("alice")).thenThrow(new KeycloakUserNotFoundException("alice"));
+
+            var request = new UserCreateRequest("alice", "Alice", "Doe", "secret", false, "alice@example.org", false);
+
+            assertThrows(RuntimeException.class, () -> userManager.createUser(request));
+            verify(keycloakAdminClient).createUser(eq(DEFAULT_REALM), any());
         }
     }
 
