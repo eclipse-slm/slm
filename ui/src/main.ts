@@ -61,6 +61,18 @@ for (const path in components) {
 
 app.component('NoItemAvailableNote', NoItemAvailableNote);
 
+// keycloak-js strips the login callback parameters (#state=...&code=...) from the URL, but the router's initial
+// navigation started before that and writes the original URL back. Remove them once the router is ready.
+const OIDC_CALLBACK_PARAMS = /(^#|&)(state|session_state|code|iss|error)=/;
+function removeOidcCallbackParamsFromUrl() {
+    router.isReady().then(() => {
+        const route = router.currentRoute.value;
+        if (OIDC_CALLBACK_PARAMS.test(route.hash)) {
+            router.replace({ path: route.path, query: route.query, hash: '' });
+        }
+    });
+}
+
 app.use(VueKeycloakJs, {
     init: {
         onLoad: 'login-required',
@@ -71,10 +83,16 @@ app.use(VueKeycloakJs, {
         realm: envStore.keycloakRealm,
         clientId: envStore.keycloakClientId,
     },
+    // Without an explicit redirectUri keycloak-js sends location.href as post_logout_redirect_uri.
+    // Keycloak rejects URIs carrying OIDC callback parameters ("Invalid redirect uri"), so use the UI root.
+    logout: {
+        redirectUri: window.location.origin + import.meta.env.BASE_URL,
+    },
     onInitError(error, keycloakError) {
         console.error('Keycloak init error', error, keycloakError);
     },
     onReady () {
+        removeOidcCallbackParamsFromUrl();
         updateToken();
         setupTokenInterceptor();
 
