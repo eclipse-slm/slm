@@ -25,6 +25,14 @@ issuer URLs are compared case-sensitively. `SLM_HOSTNAME` may also be an IP addr
 `SLM_HOSTNAME` and `SLM_IP` (as IP address), so the SLM is reachable by its IP address as well.
 :::
 
+::: warning Do not use localhost
+`SLM_HOSTNAME` must not be `localhost`, a `*.localhost` name or a loopback address (`127.x.x.x`, `::1`). The SLM
+services reach each other through `SLM_HOSTNAME`, and inside a container these names point to the container itself,
+so the services cannot start (the UI keeps logging "Keycloak is unavailable", Traefik answers with 502). The
+installer stops with an error in this case. For a single-machine setup, use a name such as `slm.local` that resolves
+to the host's IP, or the host's IP address.
+:::
+
 ::: tip Hardware sizing
 SLM runs more than 30 containers (identity provider, secret store, AAS infrastructure, databases, backend services).
 Plan for a dedicated VM. No official minimum is defined yet.
