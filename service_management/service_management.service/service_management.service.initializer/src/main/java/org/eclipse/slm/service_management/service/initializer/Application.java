@@ -18,6 +18,8 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
 
 import java.io.IOException;
@@ -67,6 +69,22 @@ public class Application {
         SpringApplication application = new SpringApplication(Application.class);
         application.setWebApplicationType(WebApplicationType.NONE);
         application.run(args);
+    }
+
+    /**
+     * Leaves placeholders whose variable is not set unchanged instead of failing the start: an entry of the Git
+     * repository list may contain {@code ${NAME}} (see {@link GitRepoInitializer}), and an entry whose variable is
+     * missing is skipped there.
+     */
+    @Configuration(proxyBeanMethods = false)
+    static class PlaceholderConfiguration {
+
+        @Bean
+        static PropertySourcesPlaceholderConfigurer propertySourcesPlaceholderConfigurer() {
+            var configurer = new PropertySourcesPlaceholderConfigurer();
+            configurer.setIgnoreUnresolvablePlaceholders(true);
+            return configurer;
+        }
     }
 
     @Bean

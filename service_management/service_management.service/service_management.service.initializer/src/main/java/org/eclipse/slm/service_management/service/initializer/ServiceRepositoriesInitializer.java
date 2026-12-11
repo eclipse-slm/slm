@@ -15,8 +15,6 @@ import org.springframework.stereotype.Component;
 import java.io.FileNotFoundException;
 import java.util.*;
 import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Creates the service repositories (e.g. Docker registries with credentials) of {@code service-repositories.yaml}.
@@ -26,8 +24,6 @@ import java.util.regex.Pattern;
  */
 @Component
 public class ServiceRepositoriesInitializer extends AbstractInitializer {
-
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
 
     private Function<String, String> environment = System::getenv;
 
@@ -100,21 +96,7 @@ public class ServiceRepositoriesInitializer extends AbstractInitializer {
     }
 
     private String resolve(String value, List<String> missing) {
-        if (value == null) {
-            return null;
-        }
-        var matcher = PLACEHOLDER.matcher(value);
-        var result = new StringBuilder();
-        while (matcher.find()) {
-            var replacement = this.environment.apply(matcher.group(1));
-            if (replacement == null || replacement.isEmpty()) {
-                missing.add(matcher.group(1));
-                replacement = matcher.group();
-            }
-            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
-        }
-        matcher.appendTail(result);
-        return result.toString();
+        return EnvironmentPlaceholders.resolve(value, this.environment, missing);
     }
 }
 
