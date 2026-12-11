@@ -46,6 +46,10 @@ public class UserManagerImpl implements UserManager {
 
     @Override
     public void createUser(UserCreateRequest userCreateRequest) {
+        // Checked before the try block: its cleanup would delete the existing user.
+        if (this.userExists(userCreateRequest.getUsername())) {
+            throw new UserAlreadyExistsException("User '" + userCreateRequest.getUsername() + "' already exists");
+        }
         try {
             var fullPathUserGroupId = this.configureKeycloakForUser(userCreateRequest);
             this.configureVaultForUserGroup(fullPathUserGroupId);
@@ -88,6 +92,15 @@ public class UserManagerImpl implements UserManager {
             }
             throw new UserManagementRuntimeException("Error deleting user '" + username + "'", e);
         }
+    }
+
+    private boolean userExists(String username) {
+        // Exact match: the user search of Keycloak also returns users whose name only contains the given one. Keycloak
+        // stores usernames in lower case.
+        var realm = this.multiTenantKeycloakRegistration.getDefaultRealm();
+        return this.keycloakAdminClient.getUsersOfRealm(realm)
+                .stream()
+                .anyMatch(user -> username.equalsIgnoreCase(user.getUsername()));
     }
 
     private void validateAdminDeletion(String keycloakUserId, String username) {
