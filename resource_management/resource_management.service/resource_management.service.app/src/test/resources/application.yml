@@ -62,6 +62,7 @@ spring:
       name: "user"
       password: "password"
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: update
     properties:

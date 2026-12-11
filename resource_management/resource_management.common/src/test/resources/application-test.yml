@@ -9,6 +9,7 @@ spring:
   application:
     name: resource_management
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: create-drop
       database-platform: org.hibernate.dialect.MariaDB105Dialect
