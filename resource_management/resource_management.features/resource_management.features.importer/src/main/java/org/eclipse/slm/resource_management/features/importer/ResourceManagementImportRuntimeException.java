@@ -10,4 +10,8 @@ public class ResourceManagementImportRuntimeException extends RuntimeException {
         super(message);
     }
 
+    public ResourceManagementImportRuntimeException(String message, Throwable cause){
+        super(message, cause);
+    }
+
 }

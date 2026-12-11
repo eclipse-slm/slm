@@ -11,6 +11,8 @@ import org.eclipse.slm.resource_management.common.aas.ResourceSubmodelValues;
 import org.eclipse.slm.resource_management.common.aas.ResourcesSubmodelManager;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -19,6 +21,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -28,6 +31,8 @@ import java.util.UUID;
 @RequestMapping("/resources")
 @Tag(name = "Resources AAS")
 public class SubmodelsRestController {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SubmodelsRestController.class);
 
     private final ResourcesManager resourcesManager;
     private final ResourcesSubmodelManager resourcesSubmodelManager;
@@ -80,7 +85,13 @@ public class SubmodelsRestController {
         var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         var aasxFileInputStream = new BufferedInputStream(aasxFile.getInputStream());
 
-        this.resourcesSubmodelManager.addSubmodelsFromAASX(ResourceAas.createAasIdFromResourceId(resource.getId()), aasxFileInputStream);
+        try {
+            this.resourcesSubmodelManager.addSubmodelsFromAASX(ResourceAas.createAasIdFromResourceId(resource.getId()), aasxFileInputStream);
+        } catch (InvalidFormatException | DeserializationException e) {
+            LOG.warn("Invalid AASX file '{}' for resource '{}': {}", aasxFile.getOriginalFilename(), resourceId, e.getMessage(), e);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid AASX file '" + aasxFile.getOriginalFilename() + "': " + e.getMessage(), e);
+        }
 
         return ResponseEntity.ok().build();
     }

@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.importer;
 
+import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
 import org.eclipse.slm.common.credentials.model.Credential;
 import org.eclipse.slm.common.credentials.model.CredentialDataUsernamePassword;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -76,8 +78,13 @@ public class ImporterService {
             }
 
             return importDefinition;
+        } catch (ResourceManagementImportBadRequestException e) {
+            LOG.warn("Import of file '{}' rejected: {}", importFile.getOriginalFilename(), e.getMessage());
+            throw e;
         } catch (Exception e) {
-            throw new ResourceManagementImportRuntimeException("Error importing file: " + e.getMessage());
+            LOG.error("Failed to read import file '{}'", importFile.getOriginalFilename(), e);
+            throw new ResourceManagementImportBadRequestException(
+                    "Failed to read import file '" + importFile.getOriginalFilename() + "': " + describe(e), e);
         }
     }
 
@@ -124,7 +131,10 @@ public class ImporterService {
                     this.resourcesManager.setLocationOfResource(addedResource.getId(), device.locationId, new UserContext(java.util.Set.of(), true, userAccessToken));
                 }
             } catch (Exception e) {
-                throw new ResourceManagementImportRuntimeException("Error importing devices: " + e.getMessage());
+                LOG.error("Failed to import device '{}' (resource '{}')", device.hostname, device.resourceId, e);
+                throw new ResourceManagementImportRuntimeException(
+                        "Failed to import device '" + device.hostname + "' (resource '" + device.resourceId + "'): "
+                                + describe(e), e);
             }
         }
     }
@@ -139,14 +149,21 @@ public class ImporterService {
             var resourceId = aasxFilesEntry.getKey();
             if (!resourceIdsOfImport.contains(resourceId)
                     && this.resourcesManager.getResourceById(resourceId, userContext).isEmpty()) {
-                throw new ResourceManagementImportBadRequestException(
-                        "AASX files for resource '" + resourceId + "', which is neither part of the import nor accessible");
+                var message = "AASX files for resource '" + resourceId + "', which is neither part of the import nor accessible";
+                LOG.warn("Import rejected: {}", message);
+                throw new ResourceManagementImportBadRequestException(message);
             }
             for (var aasxFile : aasxFilesEntry.getValue()) {
                 try {
                     this.resourcesSubmodelManager.addSubmodelsFromAASX(ResourceAas.createAasIdFromResourceId(resourceId), aasxFile);
+                } catch (InvalidFormatException | DeserializationException e) {
+                    LOG.warn("Invalid AASX file for resource '{}': {}", resourceId, describe(e), e);
+                    throw new ResourceManagementImportBadRequestException(
+                            "Invalid AASX file for resource '" + resourceId + "': " + describe(e), e);
                 } catch (Exception e) {
-                    throw new ResourceManagementImportRuntimeException("Error importing AASX files: " + e.getMessage());
+                    LOG.error("Failed to import AASX file for resource '{}'", resourceId, e);
+                    throw new ResourceManagementImportRuntimeException(
+                            "Failed to import AASX file for resource '" + resourceId + "': " + describe(e), e);
                 }
             }
         }
@@ -164,5 +181,11 @@ public class ImporterService {
                 }
             }
         }
+    }
+
+    /** Message of {@code e} for the response body; falls back to the exception type when it has no message. */
+    static String describe(Throwable e) {
+        var message = e.getMessage();
+        return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
     }
 }
