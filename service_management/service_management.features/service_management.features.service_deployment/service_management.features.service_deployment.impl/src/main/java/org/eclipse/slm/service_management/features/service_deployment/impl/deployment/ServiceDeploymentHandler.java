@@ -53,14 +53,18 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
 
+    private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
+
     public ServiceDeploymentHandler(ServiceJobRegistry serviceJobRegistry,
                                     ResourceManagementClientFactory resourceManagementClientFactory,
                                     ServiceOrderJpaRepository serviceOrderJpaRepository,
                                     ServiceInstancePersistence serviceInstancePersistence,
                                     ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
-                                    MinioClient minioClient) {
+                                    MinioClient minioClient,
+                                    ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
         this.minioClient = minioClient;
+        this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
@@ -71,7 +75,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             ServiceOrder serviceOrder)
             throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
 
-        var serviceId = UUID.randomUUID();
+        // Decided by ServiceOfferingOrderHandler (deployment variables may depend on it)
+        var serviceId = serviceOrder.getServiceInstanceId() != null ? serviceOrder.getServiceInstanceId() : UUID.randomUUID();
         serviceOrder.setServiceInstanceId(serviceId);
         var serviceOfferingDeploymentType = serviceOfferingVersion.getDeploymentType();
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceOrder.getDeploymentCapabilityServiceId());
@@ -89,7 +94,11 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         switch (serviceOfferingDeploymentType) {
             case DOCKER_CONTAINER:
             case DOCKER_COMPOSE: {
-                var deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, serviceOrder);
+                DockerComposeFile deployableComposeFile;
+                try (var ignored = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                        serviceOfferingVersion, serviceOrder.getServiceOptionValues(), serviceId)) {
+                    deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, serviceOrder);
+                }
                 serviceMetaData = this.getServiceMetaData(serviceOfferingVersion, serviceOrder, deployableComposeFile);
                 servicePorts = this.getServicePorts(serviceOfferingVersion, serviceOrder, deployableComposeFile);
 
@@ -110,13 +119,18 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 break;
             }
             case KUBERNETES: {
-                KubernetesManifestFile deployableManifestFile = this.getDeployableManifestFile(serviceOfferingVersion, serviceOrder);
+                Object deployableManifest;
+                try (var ignored = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                        serviceOfferingVersion, serviceOrder.getServiceOptionValues(), serviceId)) {
+                    deployableManifest = KubernetesManifestFileParser.manifestFinalizer(
+                            this.getDeployableManifestFile(serviceOfferingVersion, serviceOrder));
+                }
 
                 // resource_id is the capability service id here (unchanged playbook variable contract)
                 vars.put("resource_id", serviceOrder.getDeploymentCapabilityServiceId().toString());
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
-                vars.put("manifest_file", KubernetesManifestFileParser.manifestFinalizer(deployableManifestFile));
+                vars.put("manifest_file", deployableManifest);
                 // Cluster hoster: the kubeconfig of the cluster stays in Vault resources/<cluster id> (written by the
                 // INSTALL job of Resource Management); the playbook reads it as slm_secrets.refs.kubernetes_cluster. The
                 // cluster id is the id of the deployment capability service. A single-host capability (e.g. K3s single)
@@ -278,6 +292,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         }
         else {
             serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);
+            // Keycloak client of the instance, if the offering needed one (no-op otherwise)
+            this.serviceInstanceClientCredentialsIssuer.deleteClient(serviceInstance.getId());
             LOG.info("Service not deployed for user '" + userUuid + "', because job '" + event.getJobId() + "' "
                     + event.getStatus());
         }

@@ -53,18 +53,22 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
 
     private final SystemVariableHandler systemVariableHandler;
 
+    private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
+
     public ServiceOfferingOrderHandler(ServiceOfferingHandler serviceOfferingHandler,
                                        ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                        ServiceDeploymentHandler serviceDeploymentHandler,
                                        ResourceManagementClientFactory resourceManagementClientFactory,
                                        ServiceOfferingVersionRequirementsHandler serviceOfferingVersionRequirementsHandler,
-                                       SystemVariableHandler systemVariableHandler) {
+                                       SystemVariableHandler systemVariableHandler,
+                                       ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer) {
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceDeploymentHandler = serviceDeploymentHandler;
         this.resourceManagementClientFactory = resourceManagementClientFactory;
         this.serviceOfferingVersionRequirementsHandler = serviceOfferingVersionRequirementsHandler;
         this.systemVariableHandler = systemVariableHandler;
+        this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
     }
 
     /**
@@ -98,6 +102,10 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         var serviceOfferingVersion = this.serviceOfferingVersionHandler
                 .getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
         applyDefaultValuesOfNonEditableServiceOptions(serviceOfferingVersion, serviceOrder);
+        // The id of the new service instance is decided here (a value sent by the client is ignored), as the
+        // deployment variable AAS_CLIENT_ID depends on it
+        var serviceInstanceId = UUID.randomUUID();
+        serviceOrder.setServiceInstanceId(serviceInstanceId);
         // Check if values for all required service options are provided and get values for template variables
         for (var serviceOptionCategory : serviceOfferingVersion.getServiceOptionCategories()) {
             for (var serviceOption : serviceOptionCategory.getServiceOptions()) {
@@ -152,6 +160,16 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                                         var resourceIp = this.getResourceIpOfServiceHoster(serviceHosters.get(0).getCapabilityService(), accessToken);
                                         optionalServiceOptionValue.get().setValue(resourceIp);
                                     }
+
+                                    case AAS_TOKEN_URL -> optionalServiceOptionValue.get()
+                                            .setValue(this.serviceInstanceClientCredentialsIssuer.tokenUrl());
+
+                                    case AAS_CLIENT_ID -> optionalServiceOptionValue.get()
+                                            .setValue(ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId));
+
+                                    // Stays the variable name in the order, the secret is issued when the compose
+                                    // file / manifest is generated (see ServiceInstanceClientCredentialsIssuer)
+                                    case AAS_CLIENT_SECRET -> { }
                                 }
                             }
                         }

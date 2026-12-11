@@ -102,7 +102,9 @@ public class ServiceDeploymentHandlerTest {
                 serviceOrderJpaRepository,
                 serviceInstancePersistence,
                 serviceInstanceEventMessageSender,
-                minioClient);
+                minioClient,
+                new org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer(
+                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"));
     }
 
     private void useHoster(DeploymentCapability capability) {

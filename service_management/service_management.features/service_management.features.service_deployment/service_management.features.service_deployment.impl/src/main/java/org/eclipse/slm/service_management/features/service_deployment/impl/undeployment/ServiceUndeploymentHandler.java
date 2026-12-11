@@ -10,6 +10,7 @@ import org.eclipse.slm.resource_management.service.client.ResourceManagementClie
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.AbstractServiceDeploymentHandler;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
 import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
@@ -36,14 +37,18 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
     private final ServiceOfferingVersionHandler serviceOfferingVersionHandler;
 
+    private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
+
     public ServiceUndeploymentHandler(
             ServiceJobRegistry serviceJobRegistry,
             ResourceManagementClientFactory resourceManagementClientFactory,
             ServiceOfferingVersionHandler serviceOfferingVersionHandler,
             ServiceInstancePersistence serviceInstancePersistence,
-            ServiceInstanceEventMessageSender serviceInstanceEventMessageSender
+            ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
+            ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer
     ) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
+        this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
@@ -103,6 +108,8 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
                 var serviceInstance = optionalServiceInstance.get();
                 var ownerGroups = this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId);
                 this.serviceInstancePersistence.delete(serviceInstanceId);
+                // Keycloak client of the instance, if the offering needed one (no-op otherwise)
+                this.serviceInstanceClientCredentialsIssuer.deleteClient(serviceInstanceId);
                 this.serviceInstanceEventMessageSender.sendMessage(
                         serviceInstance, ServiceInstanceEventType.DELETED, ownerGroups);
             } else {

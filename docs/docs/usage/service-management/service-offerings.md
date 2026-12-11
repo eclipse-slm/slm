@@ -124,10 +124,35 @@ Service options allow the user to make configurations when ordering a service. T
 | VOLUME | Input field with format check for volumes.                                                                                                                                                                                                                         |
 | AAS_SM_TEMPLATE | The semantic ID of a Asset Administration Shell (AAS) submodel can be defined. When the user orders the service offering, all AAS that have an instance of this submodel are searched in the AAS register. The result is presented to the user as a dropdown list. The selectable submodel templates are configured in the Resource Management (`slm.aas.submodel-templates`, name and semantic ID, empty by default). |
 | SYSTEM_VARIABLE | Common system variables provided by the SLM (e.g., values from application properties)                                                                                                                                                                             |
-| DEPLOYMENT_VARIABLE | Variables related to deployment: <br/>- TARGET_RESOURCE_ID: Id of the resource on which the service is deployed <br/>- TARGET_RESOURCE_IP: IP address of the resource on which the service is deployed                                                             |
+| DEPLOYMENT_VARIABLE | Variables related to deployment: <br/>- TARGET_RESOURCE_ID: Id of the resource on which the service is deployed <br/>- TARGET_RESOURCE_IP: IP address of the resource on which the service is deployed <br/>- AAS_TOKEN_URL, AAS_CLIENT_ID, AAS_CLIENT_SECRET: read access to the BaSyx APIs (see below) |
 * Value Options: Possible options for values which the user can choose. Currently only relevant for Value Type `ENUM`.
 * Required: If set to `true`, the user will be forced to make an input when ordering the service offering.
 * Editable: If set to `true`, the user can change the default value when ordering the service offering. If set to `false`. The default value is visible (read-only) for the user.
+
+#### Access to the AAS (BaSyx) APIs
+
+The system variables `AAS_REGISTRY` and `SUBMODEL_REGISTRY` are the external URLs of the AAS and submodel registry.
+From outside, the BaSyx APIs need a Keycloak access token with audience `basyx`; writing (any method but GET and HEAD)
+also needs the realm role `basyx-write`. A service that reads AAS gets its own credentials with the deployment
+variables `AAS_TOKEN_URL` (token endpoint of Keycloak), `AAS_CLIENT_ID` and `AAS_CLIENT_SECRET`: for an offering that
+uses one of them, Service Management creates a Keycloak client `slm-service-<service instance id>` (client credentials
+flow, audience `basyx`, without `basyx-write`, i.e. read access only) and deletes it with the service instance. The
+service fetches a token with the client credentials grant and sends it as `Authorization: Bearer <token>`. The secret
+is not stored in the order; it is regenerated when the service instance is updated.
+
+```yaml
+        - relation: app
+          key: AAS_CLIENT_SECRET
+          name: AAS client secret
+          optionType: ENVIRONMENT_VARIABLE
+          defaultValue: AAS_CLIENT_SECRET
+          valueType: DEPLOYMENT_VARIABLE
+          required: true
+          editable: false
+```
+
+The service option values of an order (including resolved variables) are part of the deployable compose file or
+manifest, which is passed to the deployment job.
 
 The service options of a service offering are organized into service option categories. A service option category consists of an id, a name and a list of service options.
 
