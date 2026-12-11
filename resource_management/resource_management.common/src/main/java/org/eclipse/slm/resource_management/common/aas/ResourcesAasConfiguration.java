@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.common.aas;
 
+import org.eclipse.slm.aas.clients.core.http.AasClientConfig;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
@@ -16,6 +17,7 @@ import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.R
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.convert.DurationStyle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -75,7 +77,8 @@ public class ResourcesAasConfiguration {
      * the Resource Management, under which the services of the stack register their submodels. The stack runs
      * internally over http. It is also forwarded to the submodels the resources serve themselves (the
      * self-description service): URLs on a port of {@code slm.aas.remote.resource-ports} (default 48048) whose host
-     * is the IP address or host name of a resource.
+     * is the IP address or host name of a resource. Remote reads time out after {@code slm.aas.remote.connect-timeout}
+     * and {@code slm.aas.remote.read-timeout} (see {@link #remoteClientConfig}).
      */
     @Bean
     public RemoteSubmodelProvider remoteSubmodels(AasRegistryClientFactory aasRegistryClientFactory,
@@ -85,7 +88,9 @@ public class ResourcesAasConfiguration {
                                                   String[] trustedHosts,
                                                   @Value("${deployment.url}") String deploymentUrl,
                                                   ResourceJpaRepository resources,
-                                                  @Value("${slm.aas.remote.resource-ports:48048}") Set<Integer> resourcePorts) {
+                                                  @Value("${slm.aas.remote.resource-ports:48048}") Set<Integer> resourcePorts,
+                                                  @Value("${slm.aas.remote.connect-timeout:3s}") String connectTimeout,
+                                                  @Value("${slm.aas.remote.read-timeout:10s}") String readTimeout) {
         var deployment = URI.create(deploymentUrl);
         return RemoteSubmodelProvider.builder()
                 .aasRegistry(AasClientSupport.aasRegistryClient(aasRegistryClientFactory))
@@ -95,7 +100,20 @@ public class ResourcesAasConfiguration {
                 .trustedHref(new ResourceHostTrust(resources, resourcePorts, Duration.ofSeconds(30), Clock.systemUTC()))
                 .selfUrls(deployment)
                 .allowInsecureHttp()
+                .clientConfig(remoteClientConfig(DurationStyle.detectAndParse(connectTimeout),
+                        DurationStyle.detectAndParse(readTimeout)))
                 .build();
+    }
+
+    /**
+     * Timeouts of the clients of the remote submodel servers ({@code slm.aas.remote.connect-timeout}, default 3 s, and
+     * {@code slm.aas.remote.read-timeout}, default 10 s; the SDK default of 60 s would let a slow server block the
+     * request threads). Base URL and profile selection are not used by the provider, API version V3.0 is assumed for
+     * endpoints that name none.
+     */
+    static AasClientConfig remoteClientConfig(Duration connectTimeout, Duration readTimeout) {
+        return new AasClientConfig("http://remote", null, false, connectTimeout, readTimeout,
+                AasClientSupport.API_VERSION, null);
     }
 
     /** The trusted hosts plus the host of the URL, if it has one. */

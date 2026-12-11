@@ -4,6 +4,7 @@ import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
+import org.eclipse.slm.aas.server.remote.RemoteSubmodelProvider;
 import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodelProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesShellProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.ResourceTypeSubmodelProvider;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.net.URI;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -52,5 +54,20 @@ class ResourcesAasConfigurationTest {
                 new String[] {"aas-environment", "resource-self-description-service"});
 
         assertThat(hosts).containsExactly("aas-environment", "resource-self-description-service", "slm.example");
+    }
+
+    /** The remote reads time out well below the 30 s of the database pool, also with configured values. */
+    @Test
+    void remoteSubmodelsTimeOutFast() {
+        contextRunner.withPropertyValues("slm.aas.remote.connect-timeout=2s", "slm.aas.remote.read-timeout=5s")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(RemoteSubmodelProvider.class);
+                });
+
+        var config = ResourcesAasConfiguration.remoteClientConfig(Duration.ofSeconds(3), Duration.ofSeconds(10));
+        assertThat(config.connectTimeout()).isEqualTo(Duration.ofSeconds(3));
+        assertThat(config.readTimeout()).isEqualTo(Duration.ofSeconds(10));
+        assertThat(config.auth()).isNull();
     }
 }

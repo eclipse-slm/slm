@@ -88,6 +88,10 @@ spring:
       name: "user"
       password: "password"
   jpa:
+    # No database connection for the whole request: the AAS endpoint reads remote submodels (e.g. of
+    # slm-monitoring-prometheus-aas) that check the caller's access back at this service. With open-in-view the
+    # requests held all connections of the pool while waiting for their callbacks (deadlock until the pool timeout).
+    open-in-view: false
     hibernate:
       ddl-auto: update
     properties:
@@ -118,6 +122,11 @@ slm:
     #   - name: Camera
     #     semantic-id: https://example.org/templates/camera
     submodel-templates: []
+    remote:
+      # Timeouts for reading the submodels of other servers (registered for a resource shell). Kept well below the
+      # 30 s of the database pool, so a slow or unreachable submodel server fails fast instead of blocking requests.
+      connect-timeout: 3s
+      read-timeout: 10s
 
 management:
   endpoints:
