@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.common.aas;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.aasx.AASXDeserializer;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
+import org.eclipse.digitaltwin.aas4j.v3.model.Environment;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import feign.RetryableException;
@@ -76,8 +77,7 @@ public class ResourcesSubmodelManager {
             throw new ShellNotFoundException(aasId);
         }
         var aas = aasOptional.get();
-        var submodelRefs = aas.getSubmodels();
-        for (var submodelRef : submodelRefs) {
+        for (var submodelRef : nullToEmpty(aas.getSubmodels())) {
             var submodelId = submodelRef.getKeys().get(0).getValue();
             var submodelDescriptorOptional = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
 
@@ -93,9 +93,16 @@ public class ResourcesSubmodelManager {
             throws IOException, InvalidFormatException, DeserializationException {
         var aasxDeserializer = new AASXDeserializer(aasxFileInputStream);
         var environment = aasxDeserializer.read();
+        this.addSubmodelsFromEnvironment(aasId, environment);
+    }
 
-        var submodels = environment.getSubmodels();
-        for (var submodel : submodels) {
+    /**
+     * Adds the submodels and concept descriptions of {@code environment} to the AAS {@code aasId}. Lists the
+     * environment does not contain (e.g. an empty {@code <conceptDescriptions />} element, which the XML deserializer
+     * turns into {@code null}) are treated as empty.
+     */
+    void addSubmodelsFromEnvironment(String aasId, Environment environment) {
+        for (var submodel : nullToEmpty(environment.getSubmodels())) {
             var resourceId = ResourceAas.getResourceIdFromAasId(aasId);
             var submodelId = submodel.getId() + "-" + resourceId;
             submodel.setId(submodelId);
@@ -115,8 +122,7 @@ public class ResourcesSubmodelManager {
             }
         }
 
-        var conceptDescriptions = environment.getConceptDescriptions();
-        for (var conceptDescription : conceptDescriptions) {
+        for (var conceptDescription : nullToEmpty(environment.getConceptDescriptions())) {
             try {
                 this.conceptDescriptionRepositoryClient.upsertConceptDescription(conceptDescription);
             } catch (AasClientException | RetryableException e) {
@@ -138,6 +144,10 @@ public class ResourcesSubmodelManager {
         }
         this.submodelRepositoryClient.upsertSubmodel(submodel);
         AasClientSupport.addSubmodelReference(this.aasRepositoryClient, aasId, submodel.getId());
+    }
+
+    private static <T> List<T> nullToEmpty(List<T> list) {
+        return list != null ? list : List.of();
     }
 
     public void deleteSubmodel(UUID resourceId, String submodelId) {
