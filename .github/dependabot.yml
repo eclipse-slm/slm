@@ -29,6 +29,11 @@ updates:
       time: "06:00"
       timezone: "Europe/Berlin"
     open-pull-requests-limit: 10
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet (ESLint fails on load);
+      # revisit when typescript-eslint supports TS >= 7.1.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         applies-to: version-updates
