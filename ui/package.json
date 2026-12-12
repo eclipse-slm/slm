@@ -65,7 +65,7 @@
     "sass": "^1.109.0",
     "sockjs-client": "^1.5.1",
     "stomp-websocket": "^2.3.4-next",
-    "typescript": "^5.7.3",
+    "typescript": "^7.0.2",
     "vee-validate": "^4.12.6",
     "vite-plugin-commonjs": "^0.10.4",
     "vite-plugin-vuetify": "^2.1.0",
