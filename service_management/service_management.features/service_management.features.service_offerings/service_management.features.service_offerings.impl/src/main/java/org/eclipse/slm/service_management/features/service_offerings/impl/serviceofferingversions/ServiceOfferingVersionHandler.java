@@ -254,9 +254,9 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             codesysDeploymentDefinition.setApplicationPath(objectName);
             serviceOfferingVersion.setDeploymentDefinition(codesysDeploymentDefinition);
 
-            serviceOfferingVersion = this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
-            serviceOffering.getVersions().add(serviceOfferingVersion);
-            this.serviceOfferingHandler.saveServiceOffering(serviceOffering);
+            // The version already belongs to the service offering. Saving the offering again with the version added
+            // would merge a second, stale copy of it (entities are detached between repository calls, no open-in-view).
+            this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
         }
 
     }
@@ -303,7 +303,8 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceOfferingId);
         var serviceOfferingVersion
                 = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
-        serviceOffering.getVersions().remove(serviceOfferingVersion);
+        // By id: the entities are detached and compare by identity, the instances in the collection are other ones
+        serviceOffering.getVersions().removeIf(v -> v.getId().equals(serviceOfferingVersionId));
 
         if(serviceOfferingVersion.getDeploymentType() == DeploymentType.CODESYS){
             var deployment = (CodesysDeploymentDefinition)serviceOfferingVersion.getDeploymentDefinition();

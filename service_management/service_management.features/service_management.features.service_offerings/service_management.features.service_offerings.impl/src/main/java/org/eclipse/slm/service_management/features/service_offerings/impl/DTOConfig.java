@@ -16,7 +16,17 @@ import java.util.UUID;
 
 public class DTOConfig {
 
-    public static void configureModelMapper() {
+    private static boolean configured = false;
+
+    /**
+     * Configures the shared {@link ObjectMapperUtils#modelMapper}. Idempotent: adding the mappings twice fails, and
+     * the application as well as several tests in one JVM call it.
+     */
+    public static synchronized void configureModelMapper() {
+        if (configured) {
+            return;
+        }
+        configured = true;
 
         // Mapping a deployment definition to the abstract DeploymentDefinition keeps its concrete type (in both
         // directions, entity and DTO use the same classes)

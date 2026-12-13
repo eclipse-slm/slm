@@ -87,6 +87,10 @@ spring:
       name: "user"
       password: "password"
   jpa:
+    # No database connection for the whole request: requests call the Resource Management (and other services)
+    # remotely and would hold a pool connection while waiting. Lazy associations (e.g. ServiceOffering.versions)
+    # are still loaded outside a transaction via hibernate.enable_lazy_load_no_trans.
+    open-in-view: false
     properties:
       hibernate:
         enable_lazy_load_no_trans: true
