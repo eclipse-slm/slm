@@ -35,3 +35,7 @@ and profilers after the release do not affect the released version.
   version (e.g., X.X.X-SNAPSHOT).
 * Create a new release in the GitHub repository for the [core project](https://github.com/eclipse-slm/slm/releases) with the tag X.X.X-RELEASE and include 
 release notes that summarize the changes and improvements made in the release.
+  The release notes of 1.5.0 (the first release after 2026-12-12) must include the note from the
+  [slm-installer README](https://github.com/eclipse-slm/slm-installer#installations-with-installer-images-before-2026-12-12):
+  installer images built before 2026-12-12 (including all releases up to 1.4.0) logged passwords, tokens and client
+  secrets in plain text, so existing installations should remove the old installer containers and their logs.
