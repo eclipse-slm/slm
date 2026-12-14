@@ -3,7 +3,7 @@ import {createPinia, setActivePinia} from 'pinia'
 import ApiState from '@/api/apiState'
 
 const api = vi.hoisted(() => ({
-    getProfiler: vi.fn(),
+    getProfilers: vi.fn(),
     createProfiler: vi.fn(),
     updateProfiler: vi.fn(),
     deleteProfiler: vi.fn(),
@@ -26,15 +26,15 @@ describe('profilersStore', () => {
         const body: ProfilerDTOApi = {id: 'p1', name: 'Prof'}
         const list = [{id: 'p1', name: 'Prof'}]
         api.createProfiler.mockResolvedValue({})
-        api.getProfiler.mockResolvedValue({data: list})
+        api.getProfilers.mockResolvedValue({data: list})
         const store = useProfilersStore()
 
         await store.createProfiler(body)
 
         expect(api.createProfiler).toHaveBeenCalledWith(body)
-        expect(api.getProfiler).toHaveBeenCalled()
+        expect(api.getProfilers).toHaveBeenCalled()
         expect(api.createProfiler.mock.invocationCallOrder[0])
-            .toBeLessThan(api.getProfiler.mock.invocationCallOrder[0])
+            .toBeLessThan(api.getProfilers.mock.invocationCallOrder[0])
         expect(store.profilers).toEqual(list)
     })
 
@@ -42,20 +42,20 @@ describe('profilersStore', () => {
         const body: ProfilerDTOApi = {id: 'p1', name: 'Renamed'}
         const list = [{id: 'p1', name: 'Renamed'}]
         api.updateProfiler.mockResolvedValue({})
-        api.getProfiler.mockResolvedValue({data: list})
+        api.getProfilers.mockResolvedValue({data: list})
         const store = useProfilersStore()
 
         await store.updateProfiler('p1', body)
 
         expect(api.updateProfiler).toHaveBeenCalledWith('p1', body)
-        expect(api.getProfiler).toHaveBeenCalled()
+        expect(api.getProfilers).toHaveBeenCalled()
         expect(api.updateProfiler.mock.invocationCallOrder[0])
-            .toBeLessThan(api.getProfiler.mock.invocationCallOrder[0])
+            .toBeLessThan(api.getProfilers.mock.invocationCallOrder[0])
         expect(store.profilers).toEqual(list)
     })
 
     it('getProfilers sorts by name', async () => {
-        api.getProfiler.mockResolvedValue({data: [{name: 'b'}, {name: 'a'}]})
+        api.getProfilers.mockResolvedValue({data: [{name: 'b'}, {name: 'a'}]})
         const store = useProfilersStore()
 
         await store.getProfilers()
@@ -66,7 +66,7 @@ describe('profilersStore', () => {
     it('keeps a successful delete when the reload fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         api.deleteProfiler.mockResolvedValue({})
-        api.getProfiler.mockRejectedValue(new Error('reload failed'))
+        api.getProfilers.mockRejectedValue(new Error('reload failed'))
         const store = useProfilersStore()
         store.profilers = [{id: 'p1', name: 'One'}]
 
@@ -78,7 +78,7 @@ describe('profilersStore', () => {
 
     it('updateStore sets ERROR when loading fails', async () => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
-        api.getProfiler.mockRejectedValue(new Error('network'))
+        api.getProfilers.mockRejectedValue(new Error('network'))
         const store = useProfilersStore()
 
         await store.updateStore()

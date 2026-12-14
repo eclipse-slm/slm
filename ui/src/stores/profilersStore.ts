@@ -19,7 +19,7 @@ export const useProfilersStore = defineStore('profilersStore', {
 
     actions: {
         async getProfilers() {
-            return await ResourceManagementClient.profilerApi.getProfiler()
+            return await ResourceManagementClient.profilerApi.getProfilers()
                 .then(response => {
                     if (response) {
                         const receivedProfilers = response.data;
