@@ -2473,7 +2473,7 @@ paths:
       - "Location"
   /resources/profiler:
     get:
-      operationId: "getProfiler_1"
+      operationId: "getProfilers"
       responses:
         "200":
           content:
@@ -2506,7 +2506,7 @@ paths:
       - "Profiler"
   /resources/profiler/execute:
     post:
-      operationId: "runProfiler_1"
+      operationId: "runAllProfilers"
       responses:
         "200":
           description: "OK"
