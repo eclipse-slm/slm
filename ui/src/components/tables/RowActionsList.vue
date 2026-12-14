@@ -34,9 +34,11 @@ const run = (item: RowAction) => {
           v-if="item.icon"
           #prepend
         >
+          <!-- Full opacity: the list's default dims icons so far that the colours can't be told apart -->
           <v-icon
             :icon="item.icon"
             :color="item.color"
+            style="opacity: 1"
           />
         </template>
         <!-- Submenu opens beside the item; its entries close the whole menu through 'done' -->

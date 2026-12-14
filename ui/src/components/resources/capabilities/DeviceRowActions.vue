@@ -9,6 +9,7 @@ import CapabilityParamsDialog from "@/components/resources/capabilities/Capabili
 import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {useUserStore} from "@/stores/userStore";
+import {fallbackLogo} from "@/components/capabilities/capabilityForm";
 import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import type {RowAction} from "@/components/tables/rowActions";
 
@@ -80,7 +81,7 @@ const capabilityEntries = (): RowAction[] => {
             ? [{
               key: `uninstall-${capability.id}`,
               title: `Uninstall ${capability.name}`,
-              icon: capability.logo || 'mdi-puzzle-outline',
+              icon: capability.logo || fallbackLogo(capability.name),
               color: 'error',
               onClick: () => removeCapability(capability.id),
             }]
@@ -88,8 +89,8 @@ const capabilityEntries = (): RowAction[] => {
               {
                 key: `install-${capability.id}`,
                 title: `Install ${capability.name}`,
-                icon: capability.logo || 'mdi-puzzle-outline',
-                color: 'info',
+                icon: capability.logo || fallbackLogo(capability.name),
+                color: 'primary',
                 disabled: !remoteAccess,
                 onClick: () => onInstallClicked(capability.id, false),
               },
@@ -97,7 +98,7 @@ const capabilityEntries = (): RowAction[] => {
                 key: `skip-${capability.id}`,
                 title: `Register ${capability.name} (skip install)`,
                 icon: 'mdi-skip-next',
-                color: 'info',
+                color: 'primary',
                 hidden: !capabilityUtils.isCapabilitySkipable(capability),
                 onClick: () => onInstallClicked(capability.id, true),
               },
