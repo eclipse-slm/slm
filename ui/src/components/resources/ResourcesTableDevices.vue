@@ -104,7 +104,7 @@ const resourcesHaveLocations = () => {
 };
 
 const runProfiler = () => {
-  ResourceManagementClient.profilerApi.runProfiler1().then().catch(logRequestError);
+  ResourceManagementClient.profilerApi.runAllProfilers().then().catch(logRequestError);
   $toast.info('Started Profiler for all devices.');
 };
 

@@ -27,20 +27,20 @@ public interface ProfilerRestApi {
     ResponseEntity<ProfilerDTOApi> importProfilerFromGit(@RequestBody ProfilerGitImportRequest request);
 
     @RequestMapping(method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Get all Profiler")
+    @Operation(operationId = "getProfilers", summary = "Get all Profiler")
     @ResponseBody
     ResponseEntity<List<Profiler>> getProfiler();
 
     @RequestMapping(value = "/execute", method = RequestMethod.POST)
-    @Operation(summary = "Run all Profiler")
+    @Operation(operationId = "runAllProfilers", summary = "Run all Profiler")
     ResponseEntity<Void> runProfiler();
 
     @RequestMapping(value = "/{profilerId}", method = RequestMethod.GET)
-    @Operation(summary = "Get Profiler")
+    @Operation(operationId = "getProfiler", summary = "Get Profiler")
     ResponseEntity<Optional<Profiler>> getProfiler(@PathVariable(name = "profilerId") UUID profilerId);
 
     @RequestMapping(value = "/{profilerId}/execute", method = RequestMethod.POST)
-    @Operation(summary = "Run one Profiler")
+    @Operation(operationId = "runProfiler", summary = "Run one Profiler")
     ResponseEntity<Void> runProfiler(@PathVariable(name = "profilerId") UUID profilerId);
 
     @RequestMapping(value = "/{profilerId}", method = RequestMethod.PUT)

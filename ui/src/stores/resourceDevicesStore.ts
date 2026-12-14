@@ -241,7 +241,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
         },
 
         async getProfiler() {
-            return await  ResourceManagementClient.profilerApi.getProfiler()
+            return await  ResourceManagementClient.profilerApi.getProfilers()
                 .then(
                     response => {
                         if (response.data){
