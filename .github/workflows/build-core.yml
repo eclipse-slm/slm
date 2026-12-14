@@ -454,7 +454,7 @@ jobs:
     uses: eclipse-slm/slm-installer/.github/workflows/staging.yml@main
     with:
       slm-version: ${{ needs.prepare.outputs.slm_version }}
-      vm-ip: ${{ github.ref_name == 'develop' && '10.17.165.36' || '10.17.166.74' }}
+      vm-ip: ${{ github.ref_name == 'develop' && '10.17.164.33' || '10.17.165.43' }}
       vm-hostname: ${{ github.ref_name == 'develop' && 'develop.staging.slm.local' || 'main.staging.slm.local' }}
     secrets:
       ssh-key: ${{ secrets.RUNNER_PRIVATE_KEY }}
