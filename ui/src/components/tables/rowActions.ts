@@ -6,9 +6,7 @@ export interface RowAction {
   key?: string;
   title?: string;
   icon?: string;
-  // Icon at the end of the entry, e.g. a check mark for an active state
-  appendIcon?: string;
-  // Vuetify theme colour of the entry, e.g. 'error' for destructive actions
+  // Vuetify theme colour of the entry's icon, e.g. 'error' for destructive actions or an installed state
   color?: string;
   disabled?: boolean;
   hidden?: boolean;

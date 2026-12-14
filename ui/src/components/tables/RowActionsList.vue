@@ -25,12 +25,20 @@ const run = (item: RowAction) => {
       <v-list-item
         v-else
         :disabled="item.disabled"
-        :prepend-icon="item.icon"
-        :base-color="item.color"
         :title="item.title"
-        :append-icon="item.children ? 'mdi-chevron-right' : item.appendIcon"
+        :append-icon="item.children ? 'mdi-chevron-right' : undefined"
         @click.stop="item.children ? undefined : run(item)"
       >
+        <!-- Text stays in the default colour; only the icon carries the colour of the entry -->
+        <template
+          v-if="item.icon"
+          #prepend
+        >
+          <v-icon
+            :icon="item.icon"
+            :color="item.color"
+          />
+        </template>
         <!-- Submenu opens beside the item; its entries close the whole menu through 'done' -->
         <v-menu
           v-if="item.children"

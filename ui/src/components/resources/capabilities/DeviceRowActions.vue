@@ -79,17 +79,16 @@ const capabilityEntries = (): RowAction[] => {
         isCapabilityInstalledOnResource.value(resource, capability.id)
             ? [{
               key: `uninstall-${capability.id}`,
-              title: `Uninstall ${capability.name} (installed)`,
-              icon: capability.logo,
+              title: `Uninstall ${capability.name}`,
+              icon: capability.logo || 'mdi-puzzle-outline',
               color: 'error',
-              appendIcon: 'mdi-check-circle',
               onClick: () => removeCapability(capability.id),
             }]
             : [
               {
                 key: `install-${capability.id}`,
                 title: `Install ${capability.name}`,
-                icon: capability.logo,
+                icon: capability.logo || 'mdi-puzzle-outline',
                 color: 'info',
                 disabled: !remoteAccess,
                 onClick: () => onInstallClicked(capability.id, false),
