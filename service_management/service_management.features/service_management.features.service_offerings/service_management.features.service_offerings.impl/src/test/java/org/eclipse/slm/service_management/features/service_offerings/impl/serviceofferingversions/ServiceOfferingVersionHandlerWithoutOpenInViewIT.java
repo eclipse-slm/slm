@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOfferingCreateOrUpdateRequest;
+import static org.mockito.Mockito.when;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.utils.objectmapper.ObjectMapperUtils;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceOfferingCategory;
@@ -103,6 +105,8 @@ public class ServiceOfferingVersionHandlerWithoutOpenInViewIT {
 
     private UUID serviceOfferingId;
 
+    private long serviceCategoryCountBefore;
+
     @BeforeAll
     public static void configureModelMapper() {
         // Done by the application on startup
@@ -117,6 +121,7 @@ public class ServiceOfferingVersionHandlerWithoutOpenInViewIT {
         serviceOffering.setServiceCategory(serviceCategory);
         serviceOffering.setServiceVendor(serviceVendor);
         this.serviceOfferingId = serviceOfferingJpaRepository.save(serviceOffering).getId();
+        this.serviceCategoryCountBefore = serviceCategoryJpaRepository.count();
     }
 
     @Test
@@ -177,6 +182,31 @@ public class ServiceOfferingVersionHandlerWithoutOpenInViewIT {
         var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(this.serviceOfferingId);
         assertThat(ObjectMapperUtils.map(serviceOffering, ServiceOfferingDTOApi.class).getVersions())
                 .extracting(ServiceOfferingVersionDTOShort::getId).containsExactly(versionId2);
+    }
+
+    @Test
+    @DisplayName("Create and update of a service offering with an existing category and vendor outside a transaction")
+    public void createAndUpdateServiceOffering() throws Exception {
+        // Like the real handlers: category and vendor are loaded in their own transaction, so they are detached
+        var serviceCategory = serviceCategoryJpaRepository.save(new ServiceOfferingCategory(UUID.randomUUID().toString()));
+        var serviceVendor = serviceVendorJpaRepository.save(new ServiceVendor(UUID.randomUUID()));
+        when(this.serviceOfferingCategoryHandler.getServiceCategoryById(serviceCategory.getId()))
+                .thenAnswer(i -> serviceCategoryJpaRepository.findById(serviceCategory.getId()).orElseThrow());
+        when(this.serviceVendorHandler.getServiceVendorById(serviceVendor.getId()))
+                .thenAnswer(i -> serviceVendorJpaRepository.findById(serviceVendor.getId()).orElseThrow());
+
+        var request = new ServiceOfferingCreateOrUpdateRequest("name", "description", "short description",
+                serviceCategory.getId(), serviceVendor.getId());
+        request.setId(UUID.randomUUID());
+        this.serviceOfferingHandler.createOrUpdateServiceOfferingWithId(request);
+        request.setName("new name");
+        this.serviceOfferingHandler.createOrUpdateServiceOfferingWithId(request);
+
+        var saved = this.serviceOfferingJpaRepository.findById(request.getId()).orElseThrow();
+        assertThat(saved.getName()).isEqualTo("new name");
+        assertThat(saved.getServiceCategory().getId()).isEqualTo(serviceCategory.getId());
+        assertThat(saved.getServiceVendor().getId()).isEqualTo(serviceVendor.getId());
+        assertThat(this.serviceCategoryJpaRepository.count()).isEqualTo(this.serviceCategoryCountBefore + 1);
     }
 
     private UUID createVersion(String version, DeploymentDefinition deploymentDefinition) throws Exception {
