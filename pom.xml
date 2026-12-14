@@ -113,9 +113,9 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <maven.plugin.surefire.version>3.6.1</maven.plugin.surefire.version>
-        <maven.plugin.surefire-report.version>3.6.1</maven.plugin.surefire-report.version>
-        <maven.plugin.failsafe.version>3.6.1</maven.plugin.failsafe.version>
+        <maven.plugin.surefire.version>3.7.0</maven.plugin.surefire.version>
+        <maven.plugin.surefire-report.version>3.7.0</maven.plugin.surefire-report.version>
+        <maven.plugin.failsafe.version>3.7.0</maven.plugin.failsafe.version>
         <maven.plugin.docker.fabric8.version>0.49.0</maven.plugin.docker.fabric8.version>
         <maven.plugin.swagger-codegen.version>3.0.24</maven.plugin.swagger-codegen.version>
         <maven.plugin.spring.boot.version>${spring.boot.version}</maven.plugin.spring.boot.version>
