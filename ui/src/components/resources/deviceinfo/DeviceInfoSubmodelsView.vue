@@ -23,25 +23,7 @@
           </div>
         </template>
         <template #item.actions="{ item }">
-          <v-btn
-            color="info"
-            class="ma-2"
-          >
-            <a
-              v-if="aasDescriptor"
-              :href="`${aasGuiUrl}/?aas=${aasDescriptor.endpoints[0].protocolInformation.href}&path=${item.endpoints[0].protocolInformation.href}`"
-              target="_blank"
-            >
-              <v-icon color="white">mdi-open-in-new</v-icon>
-            </a>
-          </v-btn>
-          <v-btn
-            color="error"
-            class="ma-2"
-            @click.stop="submodelToDelete = item"
-          >
-            <v-icon icon="mdi-delete" />
-          </v-btn>
+          <RowActionsMenu :items="rowActions(item)" />
         </template>
       </v-data-table>
 
@@ -89,6 +71,7 @@
 
 <script setup lang="ts">
 import {ref, onMounted, computed} from 'vue'
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue'
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue'
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import {AssetAdministrationShellDescriptor, SubmodelDescriptor} from "@/api/resource-management/client";
@@ -113,7 +96,18 @@ const headers = [
   { title: 'Id Short', value: 'idShort', sortable: true, width: '25%' },
   { title: 'Id', value: 'id', sortable: true, width: '30%' },
   { title: 'Semantic Id', value: 'semanticId', sortable: true, width: '30%' },
-  { title: 'Actions', value: 'actions', sortable: false, width: '15%' },
+  { title: 'Actions', value: 'actions', sortable: false, width: '15%', align: 'center' },
+]
+
+const rowActions = (item: SubmodelDescriptor) => [
+  {
+    key: 'open',
+    title: 'Open in AAS GUI',
+    icon: 'mdi-open-in-new',
+    hidden: !aasDescriptor.value?.endpoints,
+    onClick: () => window.open(`${aasGuiUrl}/?aas=${aasDescriptor.value.endpoints[0].protocolInformation.href}&path=${item.endpoints[0].protocolInformation.href}`, '_blank'),
+  },
+  { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', onClick: () => { submodelToDelete.value = item; } },
 ]
 
 const loading_aasDescriptor = ref(true);

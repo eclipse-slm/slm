@@ -13,32 +13,8 @@
         <template
           #item.actions="{ item }"
         >
-          <div class="text-right">
-            <v-btn
-              color="info"
-              :disabled="item.isManaged || item.status !== 'READY'"
-              @click.stop="addNodeToCluster(item)"
-            >
-              <v-icon icon="mdi-server-plus" />
-            </v-btn>
-            <v-btn
-              class="ml-4"
-              color="accent"
-              :disabled="item.isManaged || item.status !== 'READY'"
-              @click.stop="removeNodeFromCluster(item)"
-            >
-              <v-icon
-                color="white"
-                icon="mdi-server-minus"
-              />
-            </v-btn>
-            <v-btn
-              class="ml-4"
-              color="error"
-              @click.stop="deleteCluster(item)"
-            >
-              <v-icon icon="mdi-delete" />
-            </v-btn>
+          <div>
+            <RowActionsMenu :items="clusterActions(item)" />
           </div>
         </template>
 
@@ -95,6 +71,7 @@
 
 <script>
 
+import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import ClusterScaleDialog from '@/components/clusters/dialogs/ClusterScaleDialog.vue'
 import ClusterDeleteDialog from '@/components/clusters/dialogs/ClusterDeleteDialog.vue'
 import {useResourceClustersStore} from "@/stores/resourceClustersStore";
@@ -102,6 +79,7 @@ import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 export default {
     name: 'ResourcesTableClusters',
     components: {
+      RowActionsMenu,
       ClusterScaleDialog,
       ClusterDeleteDialog,
     },
@@ -122,7 +100,7 @@ export default {
           { title: 'Status', key: 'status'},
           { title: 'Type', key: 'clusterType' },
           { title: 'Node Count', key: 'nodeCount' },
-          { value: 'actions' },
+          { value: 'actions', align: 'center' },
         ],
         nodeHeaders: [
           { title: 'Node Name', value: 'node' },
@@ -138,6 +116,14 @@ export default {
       },
     },
     methods: {
+      clusterActions (cluster) {
+        const nodesNotEditable = cluster.isManaged || cluster.status !== 'READY'
+        return [
+          { key: 'add-node', title: 'Add node', icon: 'mdi-server-plus', disabled: nodesNotEditable, onClick: () => this.addNodeToCluster(cluster) },
+          { key: 'remove-node', title: 'Remove node', icon: 'mdi-server-minus', disabled: nodesNotEditable, onClick: () => this.removeNodeFromCluster(cluster) },
+          { key: 'delete', title: 'Delete cluster', icon: 'mdi-delete', color: 'error', onClick: () => this.deleteCluster(cluster) },
+        ]
+      },
       addNodeToCluster (cluster) {
         this.scaleAction = 'up'
         this.resourceClustersStore.selectedClusterForScale = cluster;
