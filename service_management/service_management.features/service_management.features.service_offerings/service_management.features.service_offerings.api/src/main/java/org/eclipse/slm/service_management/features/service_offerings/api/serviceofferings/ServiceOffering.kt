@@ -38,11 +38,13 @@ open class ServiceOffering(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @JsonDeserialize(using = ByteArrayDeserializer::class)
     open var coverImage: ByteArray? = null
 
-    @ManyToOne(cascade = [ CascadeType.PERSIST ])
+    // No cascade: category and vendor are reference data that must exist (the handlers check it). With open-in-view
+    // off they are detached when the offering is saved, and a cascaded persist fails ("Detached entity passed to persist")
+    @ManyToOne
     @JoinColumn(name="service_category_id", nullable = false)
     open var serviceCategory : ServiceOfferingCategory? = null
 
-    @ManyToOne(cascade = [ CascadeType.PERSIST ])
+    @ManyToOne
     @JoinColumn(name="service_vendor_id", nullable = false)
     open var serviceVendor: ServiceVendor? = null
 

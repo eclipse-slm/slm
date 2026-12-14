@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useResourceDevicesStore } from "@/stores/resourceDevicesStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import CapabilitiesButton from "@/components/resources/capabilities/CapabilitiesButton.vue";
+import DeviceRowActions from "@/components/resources/capabilities/DeviceRowActions.vue";
 import CapabilityIcon from "@/components/resources/capabilities/CapabilityIcon.vue";
 import {storeToRefs} from "pinia";
 import FirmwareUpdateVersion from "@/components/updates/FirmwareUpdateVersion.vue";
@@ -34,7 +34,7 @@ const tableHeaders = [
   { title: 'IP', key: 'ip', value: 'ip', width: "5%" },
   { title: 'Location', key: 'location.name', value: 'location.name', width: "10%"},
   { title: 'Firmware', key: 'firmware', width: "10%" },
-  { title: 'Actions', value: 'actions', sortable: false, width: "5%" },
+  { title: 'Actions', value: 'actions', sortable: false, width: "5%", align: 'center' },
 ];
 
 const groupBy = ref([]);
@@ -104,7 +104,7 @@ const resourcesHaveLocations = () => {
 };
 
 const runProfiler = () => {
-  ResourceManagementClient.profilerApi.runProfiler1().then().catch(logRequestError);
+  ResourceManagementClient.profilerApi.runAllProfilers().then().catch(logRequestError);
   $toast.info('Started Profiler for all devices.');
 };
 
@@ -319,11 +319,7 @@ const colorRowItem = (row) => {
       <template
         #item.actions="{ item }"
       >
-        <v-row
-          class="ma-2"
-        >
-          <CapabilitiesButton :resource-id="item.id" />
-        </v-row>
+        <DeviceRowActions :resource-id="item.id" />
       </template>
     </v-data-table>
   </v-container>

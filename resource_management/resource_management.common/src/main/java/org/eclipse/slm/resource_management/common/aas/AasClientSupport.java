@@ -15,6 +15,7 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactor
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 
@@ -105,6 +106,29 @@ public final class AasClientSupport {
                         .href(href)
                         .build())
                 .build();
+    }
+
+    /**
+     * Whether {@code endpoint} (the href of a registry descriptor) points into the repository at
+     * {@code repositoryBaseUrl}. The registry holds the external URL of the repository (behind Traefik,
+     * which checks tokens), the services reach it internally, so only the paths are compared.
+     */
+    public static boolean isHostedInRepository(String endpoint, String repositoryBaseUrl) {
+        if (endpoint == null || repositoryBaseUrl == null) {
+            return false;
+        }
+        try {
+            var repositoryPath = URI.create(repositoryBaseUrl).getPath();
+            if (repositoryPath == null || repositoryPath.isBlank() || repositoryPath.equals("/")) {
+                // No meaningful repository path configured -> fall back to full-URL comparison
+                return endpoint.startsWith(repositoryBaseUrl);
+            }
+            var endpointPath = URI.create(endpoint).getPath();
+            return endpointPath != null && endpointPath.startsWith(repositoryPath);
+        } catch (IllegalArgumentException e) {
+            // Malformed URL -> fall back to the full-URL comparison
+            return endpoint.startsWith(repositoryBaseUrl);
+        }
     }
 
     // endregion

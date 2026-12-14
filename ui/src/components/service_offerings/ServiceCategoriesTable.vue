@@ -26,27 +26,7 @@
         :items="serviceOfferingCategories"
       >
         <template #item.actions="{ item }">
-          <v-btn
-            class="ma-1"
-            size="small"
-            color="info"
-            @click="onEditServiceCategoryClicked(item)"
-          >
-            <v-icon>
-              mdi-pencil
-            </v-icon>
-          </v-btn>
-
-          <v-btn
-            class="ma-1"
-            size="small"
-            color="error"
-            @click="onDeleteServiceCategoryClicked(item)"
-          >
-            <v-icon>
-              mdi-delete
-            </v-icon>
-          </v-btn>
+          <RowActionsMenu :items="rowActions(item)" />
         </template>
       </v-data-table>
       <v-divider />
@@ -70,6 +50,7 @@
 
 <script>
 
+import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import ServiceCategoryCreateOrEditDialog from '@/components/service_offerings/ServiceCategoryCreateOrEditDialog'
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
@@ -78,7 +59,7 @@ import ServiceManagementClient from "@/api/service-management/service-management
 
 export default {
     name: 'ServiceCategoriesTable',
-    components: {OverviewHeading, ServiceCategoryCreateOrEditDialog, NoItemAvailableNote },
+    components: {RowActionsMenu, OverviewHeading, ServiceCategoryCreateOrEditDialog, NoItemAvailableNote },
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       return {serviceOfferingsStore};
@@ -99,7 +80,7 @@ export default {
         return [
           { title: 'Name', value: 'name', sortable: true },
           { title: 'Id', value: 'id', sortable: true },
-          { title: 'Actions', key: 'actions', sortable: false },
+          { title: 'Actions', key: 'actions', sortable: false, align: 'center' },
         ]
       },
     },
@@ -107,6 +88,12 @@ export default {
       this.serviceOfferingsStore.getServiceOfferingCategories();
     },
     methods: {
+      rowActions (item) {
+        return [
+          { key: 'edit', title: 'Edit', icon: 'mdi-pencil', onClick: () => this.onEditServiceCategoryClicked(item) },
+          { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', onClick: () => this.onDeleteServiceCategoryClicked(item) },
+        ]
+      },
       onEditServiceCategoryClicked (serviceCategory) {
         this.selectedServiceCategory = serviceCategory
         this.editServiceCategory = true

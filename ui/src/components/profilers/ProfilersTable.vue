@@ -16,22 +16,8 @@
       item-value="id"
     >
       <template #item.actions="{ item }">
-        <div class="d-flex flex-wrap justify-end ga-3 py-2">
-          <v-btn
-            prepend-icon="mdi-pencil"
-            size="small"
-            @click.stop="emit('edit', item)"
-          >
-            Edit
-          </v-btn>
-          <v-btn
-            prepend-icon="mdi-delete"
-            size="small"
-            color="error"
-            @click.stop="profilerToDelete = item"
-          >
-            Delete
-          </v-btn>
+        <div>
+          <RowActionsMenu :items="rowActions(item)" />
         </div>
       </template>
     </v-data-table>
@@ -57,6 +43,7 @@ import logRequestError from '@/api/restApiHelper';
 import type { Profiler } from '@/api/resource-management/client';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import NoItemAvailableNote from '@/components/base/NoItemAvailableNote.vue';
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
 import OverviewHeading from '@/components/base/OverviewHeading.vue';
 import { useProfilersStore } from '@/stores/profilersStore';
 
@@ -75,7 +62,7 @@ const headers = [
   { title: 'Repository', key: 'action.repo' },
   { title: 'Branch', key: 'action.ref' },
   { title: 'Playbook', key: 'action.playbook' },
-  { title: '', key: 'actions', sortable: false, cellProps: { class: 'px-6' } },
+  { title: '', key: 'actions', sortable: false, align: 'center' },
 ];
 
 async function onDeleteConfirmed() {
@@ -95,4 +82,9 @@ async function onDeleteConfirmed() {
     profilerToDelete.value = null;
   }
 }
+
+const rowActions = (profiler: Profiler) => [
+  { key: 'edit', title: 'Edit', icon: 'mdi-pencil', onClick: () => emit('edit', profiler) },
+  { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', onClick: () => { profilerToDelete.value = profiler; } },
+];
 </script>
