@@ -186,7 +186,7 @@ export default {
           { title: 'Ports', key: 'ports', sortable: true, width: '20%' },
           { title: 'Tags', key: 'tags', sortable: true },
           { title: 'Resource', key: 'resource', sortable: true },
-          { title: 'Actions', key: 'actions' },
+          { title: 'Actions', key: 'actions', align: 'center' },
         ],
         serviceToDelete: null,
         selectedResource: null,

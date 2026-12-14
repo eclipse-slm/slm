@@ -34,7 +34,7 @@ const tableHeaders = [
   { title: 'IP', key: 'ip', value: 'ip', width: "5%" },
   { title: 'Location', key: 'location.name', value: 'location.name', width: "10%"},
   { title: 'Firmware', key: 'firmware', width: "10%" },
-  { title: 'Actions', value: 'actions', sortable: false, width: "5%" },
+  { title: 'Actions', value: 'actions', sortable: false, width: "5%", align: 'center' },
 ];
 
 const groupBy = ref([]);

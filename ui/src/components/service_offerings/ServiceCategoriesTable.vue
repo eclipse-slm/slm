@@ -80,7 +80,7 @@ export default {
         return [
           { title: 'Name', value: 'name', sortable: true },
           { title: 'Id', value: 'id', sortable: true },
-          { title: 'Actions', key: 'actions', sortable: false },
+          { title: 'Actions', key: 'actions', sortable: false, align: 'center' },
         ]
       },
     },

@@ -13,7 +13,7 @@
         <template
           #item.actions="{ item }"
         >
-          <div class="text-right">
+          <div>
             <RowActionsMenu :items="clusterActions(item)" />
           </div>
         </template>
@@ -100,7 +100,7 @@ export default {
           { title: 'Status', key: 'status'},
           { title: 'Type', key: 'clusterType' },
           { title: 'Node Count', key: 'nodeCount' },
-          { value: 'actions' },
+          { value: 'actions', align: 'center' },
         ],
         nodeHeaders: [
           { title: 'Node Name', value: 'node' },

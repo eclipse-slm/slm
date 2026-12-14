@@ -16,7 +16,7 @@
       item-value="id"
     >
       <template #item.actions="{ item }">
-        <div class="text-right">
+        <div>
           <RowActionsMenu :items="rowActions(item)" />
         </div>
       </template>
@@ -62,7 +62,7 @@ const headers = [
   { title: 'Repository', key: 'action.repo' },
   { title: 'Branch', key: 'action.ref' },
   { title: 'Playbook', key: 'action.playbook' },
-  { title: '', key: 'actions', sortable: false, cellProps: { class: 'px-6' } },
+  { title: '', key: 'actions', sortable: false, align: 'center' },
 ];
 
 async function onDeleteConfirmed() {

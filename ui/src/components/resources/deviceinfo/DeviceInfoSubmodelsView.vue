@@ -96,7 +96,7 @@ const headers = [
   { title: 'Id Short', value: 'idShort', sortable: true, width: '25%' },
   { title: 'Id', value: 'id', sortable: true, width: '30%' },
   { title: 'Semantic Id', value: 'semanticId', sortable: true, width: '30%' },
-  { title: 'Actions', value: 'actions', sortable: false, width: '15%' },
+  { title: 'Actions', value: 'actions', sortable: false, width: '15%', align: 'center' },
 ]
 
 const rowActions = (item: SubmodelDescriptor) => [
