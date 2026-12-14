@@ -79,9 +79,10 @@ const capabilityEntries = (): RowAction[] => {
         isCapabilityInstalledOnResource.value(resource, capability.id)
             ? [{
               key: `uninstall-${capability.id}`,
-              title: `Uninstall ${capability.name}`,
+              title: `Uninstall ${capability.name} (installed)`,
               icon: capability.logo,
               color: 'error',
+              appendIcon: 'mdi-check-circle',
               onClick: () => removeCapability(capability.id),
             }]
             : [
@@ -89,6 +90,7 @@ const capabilityEntries = (): RowAction[] => {
                 key: `install-${capability.id}`,
                 title: `Install ${capability.name}`,
                 icon: capability.logo,
+                color: 'info',
                 disabled: !remoteAccess,
                 onClick: () => onInstallClicked(capability.id, false),
               },
@@ -96,6 +98,7 @@ const capabilityEntries = (): RowAction[] => {
                 key: `skip-${capability.id}`,
                 title: `Register ${capability.name} (skip install)`,
                 icon: 'mdi-skip-next',
+                color: 'info',
                 hidden: !capabilityUtils.isCapabilitySkipable(capability),
                 onClick: () => onInstallClicked(capability.id, true),
               },

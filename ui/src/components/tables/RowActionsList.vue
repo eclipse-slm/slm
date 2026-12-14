@@ -28,7 +28,7 @@ const run = (item: RowAction) => {
         :prepend-icon="item.icon"
         :base-color="item.color"
         :title="item.title"
-        :append-icon="item.children ? 'mdi-chevron-right' : undefined"
+        :append-icon="item.children ? 'mdi-chevron-right' : item.appendIcon"
         @click.stop="item.children ? undefined : run(item)"
       >
         <!-- Submenu opens beside the item; its entries close the whole menu through 'done' -->
