@@ -16,6 +16,8 @@ on:
     branches:
       - main
       - develop
+  # manual run, e.g. a fresh staging deploy: a rerun keeps the old version of the called staging workflow
+  workflow_dispatch:
   schedule:
     # weekly rebuild (Sunday 22:00 Berlin time): picks up updated base images and dependencies
     - cron: '0 22 * * 0'
