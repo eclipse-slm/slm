@@ -241,19 +241,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
      * leaving orphaned submodel data behind.
      */
     private boolean isHostedInSubmodelRepository(String endpoint) {
-        var submodelRepositoryUrl = this.submodelRepositoryClient.baseUrl();
-        try {
-            var repositoryPath = URI.create(submodelRepositoryUrl).getPath();
-            if (repositoryPath == null || repositoryPath.isBlank() || repositoryPath.equals("/")) {
-                // No meaningful repository path configured -> fall back to full-URL comparison
-                return endpoint.startsWith(submodelRepositoryUrl);
-            }
-            var endpointPath = URI.create(endpoint).getPath();
-            return endpointPath != null && endpointPath.startsWith(repositoryPath);
-        } catch (IllegalArgumentException e) {
-            // Malformed URL -> fall back to the original full-URL comparison
-            return endpoint.startsWith(submodelRepositoryUrl);
-        }
+        return AasClientSupport.isHostedInRepository(endpoint, this.submodelRepositoryClient.baseUrl());
     }
 
     public void updateSubmodelElementOfResourceAasSubmodel(UUID resourceId, String submodelIdShort, String submodelElementIdShortPath, SubmodelElement submodelElement) {
@@ -268,8 +256,12 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                         var submodelDescriptorOptional = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
                         if (submodelDescriptorOptional.isPresent()) {
                             if (submodelDescriptorOptional.get().getIdShort().equals(submodelIdShort)) {
-                                var submodelServiceClient = SubmodelEndpoints.forDescriptor(
-                                        submodelDescriptorOptional.get(), (AuthRequestInterceptor) null);
+                                // A submodel of our own repository is written internally: its descriptor holds the
+                                // external URL, where Traefik rejects requests without a token
+                                var endpoint = submodelDescriptorOptional.get().getEndpoints().get(0).getProtocolInformation().getHref();
+                                var submodelServiceClient = isHostedInSubmodelRepository(endpoint)
+                                        ? this.submodelRepositoryClient.submodel(submodelId)
+                                        : SubmodelEndpoints.forDescriptor(submodelDescriptorOptional.get(), (AuthRequestInterceptor) null);
 
                                 try {
                                     submodelServiceClient.putSubmodelElement(submodelElementIdShortPath, submodelElement);

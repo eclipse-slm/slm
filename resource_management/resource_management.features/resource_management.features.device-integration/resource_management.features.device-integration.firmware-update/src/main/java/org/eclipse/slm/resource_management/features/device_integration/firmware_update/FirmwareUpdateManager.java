@@ -9,7 +9,6 @@ import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
-import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.core.auth.JwtAuthenticationTokenAuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
 import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
@@ -162,7 +161,8 @@ public class FirmwareUpdateManager {
         for (var softwareNameplateId : resourceType.getSoftwareNameplateIds()) {
             var softwareNameplateSubmodelDescriptor = this.submodelRegistryClient.findSubmodelDescriptor(softwareNameplateId);
             if (softwareNameplateSubmodelDescriptor.isPresent()) {
-                var scopedSubmodelClient = SubmodelEndpoints.forDescriptor(softwareNameplateSubmodelDescriptor.get(), (AuthRequestInterceptor) null);
+                var scopedSubmodelClient = SubmodelEndpoints.forDescriptor(softwareNameplateSubmodelDescriptor.get(),
+                        new JwtAuthenticationTokenAuthRequestInterceptor(jwtAuthenticationToken));
                 var softwareNameplateSubmodel = scopedSubmodelClient.getSubmodel();
 
                 softwareNameplateSubmodels.add(softwareNameplateSubmodel);
