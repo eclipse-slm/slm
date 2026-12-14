@@ -119,64 +119,7 @@
       <template
         #item.actions="{ item : serviceInstance }"
       >
-        <v-row class="align-center">
-          <v-btn
-            :disabled="serviceInstance.markedForDelete"
-            class="ml-4"
-            color="error"
-            size="small"
-            @click.stop="onDeleteClicked(serviceInstance)"
-          >
-            <v-icon>mdi-delete</v-icon>
-          </v-btn>
-
-          <v-menu>
-            <template #activator="{ propsM }">
-              <v-tooltip location="top">
-                <template #activator="{ props }">
-                  <div v-bind="!availableVersionChangesOfServices[serviceInstance.id] ? props : ''">
-                    <v-btn
-                      :disabled="!availableVersionChangesOfServices[serviceInstance.id]"
-                      color="blue"
-                      class="ml-4"
-                      size="small"
-                      v-bind="propsM"
-                    >
-                      <v-icon>
-                        mdi-upload
-                      </v-icon>
-                    </v-btn>
-                  </div>
-                </template>
-                <span>No version changes available</span>
-              </v-tooltip>
-            </template>
-
-            <v-list>
-              <v-list-subheader>Available versions</v-list-subheader>
-              <v-list-item
-                v-for="(availableVersionChange, i) in availableVersionChangesOfServices[serviceInstance.id]"
-                :key="i"
-              >
-                <v-list-item-title>
-                  <v-row>
-                    <v-col cols="7">
-                      {{ availableVersionChange.version }}
-                    </v-col>
-                    <v-col cols="1">
-                      <v-icon
-                        :color="availableVersionChange.changeType == 'UP' ? 'green' : 'orange'"
-                        @click.stop="onServiceInstanceVersionChangedClicked(serviceInstance, availableVersionChange)"
-                      >
-                        {{ availableVersionChange.changeType == 'UP' ? 'mdi-upload' : 'mdi-download' }}
-                      </v-icon>
-                    </v-col>
-                  </v-row>
-                </v-list-item-title>
-              </v-list-item>
-            </v-list>
-          </v-menu>
-        </v-row>
+        <RowActionsMenu :items="serviceInstanceActions(serviceInstance)" />
       </template>
     </v-data-table>
 
@@ -206,6 +149,7 @@
 <script>
 import ServiceInstanceDeleteDialog from '@/components/services/ServiceInstanceDeleteDialog.vue'
 import DeviceInfoView from '@/components/resources/deviceinfo/DeviceInfoView.vue'
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue'
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {serviceInstanceMixin} from "@/components/services/serviceInstanceMixin";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
@@ -221,7 +165,7 @@ export default {
     comments: {
       ServiceInstanceDeleteDialog,
     },
-    components: { ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog },
+    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog },
     mixins: [ serviceInstanceMixin ],
     emits: ['service-instance-clicked'],
     setup(){
@@ -283,6 +227,28 @@ export default {
       this.updateAvailableVersionChanges()
     },
     methods: {
+      serviceInstanceActions (serviceInstance) {
+        const versionChanges = this.availableVersionChangesOfServices[serviceInstance.id] ?? []
+        return [
+          {
+            key: 'change-version',
+            title: 'Change version',
+            icon: 'mdi-upload',
+            disabled: versionChanges.length === 0,
+            children: [
+              { key: 'versions', header: true, title: 'Available versions' },
+              ...versionChanges.map(change => ({
+                key: change.version,
+                title: change.version,
+                icon: change.changeType === 'UP' ? 'mdi-upload' : 'mdi-download',
+                color: change.changeType === 'UP' ? 'success' : 'warning',
+                onClick: () => this.onServiceInstanceVersionChangedClicked(serviceInstance, change),
+              })),
+            ],
+          },
+          { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', disabled: serviceInstance.markedForDelete, onClick: () => this.onDeleteClicked(serviceInstance) },
+        ]
+      },
       rebuildGroupedServices () {
         if (this.groupByServiceInstanceGroups === 1) {
           this.groupedServices = []

@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useResourceDevicesStore } from "@/stores/resourceDevicesStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import CapabilitiesButton from "@/components/resources/capabilities/CapabilitiesButton.vue";
+import DeviceRowActions from "@/components/resources/capabilities/DeviceRowActions.vue";
 import CapabilityIcon from "@/components/resources/capabilities/CapabilityIcon.vue";
 import {storeToRefs} from "pinia";
 import FirmwareUpdateVersion from "@/components/updates/FirmwareUpdateVersion.vue";
@@ -319,11 +319,7 @@ const colorRowItem = (row) => {
       <template
         #item.actions="{ item }"
       >
-        <v-row
-          class="ma-2"
-        >
-          <CapabilitiesButton :resource-id="item.id" />
-        </v-row>
+        <DeviceRowActions :resource-id="item.id" />
       </template>
     </v-data-table>
   </v-container>
