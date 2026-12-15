@@ -6,6 +6,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.deploy
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstancesRestApi;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstancesRestApiConfig;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceHistoryEntry;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceRuntimeException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
@@ -80,6 +81,27 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         this.serviceInstancesHandler.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, jwtAuthenticationToken);
 
+        return ResponseEntity.ok().build();
+    }
+
+    @Override
+    public ResponseEntity<List<ServiceInstanceHistoryEntry>> getHistoryOfServiceInstance(
+            UUID serviceInstanceId
+    ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        return ResponseEntity.ok(this.serviceInstancesHandler.getHistoryOfServiceInstance(serviceInstanceId, jwtAuthenticationToken));
+    }
+
+    @Override
+    public ResponseEntity<Void> rollbackServiceInstance(
+            UUID serviceInstanceId,
+            UUID targetServiceOfferingVersionId,
+            String reason
+    ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
+            ServiceInstanceUpdateException, JacksonException, ServiceOptionNotFoundException,
+            InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        this.serviceInstancesHandler.rollbackServiceInstance(serviceInstanceId, targetServiceOfferingVersionId, reason, jwtAuthenticationToken);
         return ResponseEntity.ok().build();
     }
 

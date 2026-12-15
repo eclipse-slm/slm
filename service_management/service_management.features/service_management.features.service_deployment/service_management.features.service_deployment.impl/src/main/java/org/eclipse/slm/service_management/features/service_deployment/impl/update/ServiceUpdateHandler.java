@@ -23,6 +23,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.servi
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
@@ -63,6 +64,21 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             ServiceInstance serviceInstance,
             ServiceOfferingVersion serviceOfferingVersion)
             throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        return this.updateServiceInstance(jwtAuthenticationToken, serviceInstance, serviceOfferingVersion,
+                ServiceOrderType.UPDATE, null);
+    }
+
+    /**
+     * @param type   {@link ServiceOrderType#UPDATE} or {@link ServiceOrderType#ROLLBACK}, recorded in the history
+     * @param reason optional free text for the history
+     */
+    public UpdateJobRun updateServiceInstance(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            ServiceInstance serviceInstance,
+            ServiceOfferingVersion serviceOfferingVersion,
+            ServiceOrderType type,
+            String reason)
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
 
         var serviceOrders = serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId());
         var successfulServiceOrdersSortedDescendingCreated = serviceOrders.stream()
@@ -98,6 +114,10 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
                 updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
                 updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
+                updateServiceOrder.setServiceOfferingVersionId(serviceOfferingVersion.getId());
+                updateServiceOrder.setType(type);
+                updateServiceOrder.setTriggeredBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+                updateServiceOrder.setReason(reason);
                 var updateJobRun = new UpdateJobRun(
                         KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                         updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
@@ -149,6 +169,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var serviceInstanceId = jobDetails.getServiceInstanceId();
         var serviceOfferingVersion = jobDetails.getServiceOfferingVersion();
         var serviceOrder = jobDetails.getServiceOrder();
+        serviceOrder.setAnsibleJobId(event.getJobId());
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL)
         {
             var optionalServiceInstance = this.serviceInstancePersistence

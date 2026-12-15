@@ -47,6 +47,22 @@ public interface ServiceInstancesRestApi {
             ServiceInstanceUpdateException, SSLException, JacksonException, ServiceOptionNotFoundException,
             InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException;
 
+    @RequestMapping(value = "/{serviceInstanceId}/history", method = RequestMethod.GET)
+    @Operation(summary = "Get version history of service instance (deployments, updates, rollbacks), newest first")
+    ResponseEntity<List<ServiceInstanceHistoryEntry>> getHistoryOfServiceInstance(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId
+    ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException;
+
+    @RequestMapping(value = "/{serviceInstanceId}/rollback", method = RequestMethod.POST)
+    @Operation(summary = "Roll service instance back to a previous version (default: last successful other version)")
+    ResponseEntity<Void> rollbackServiceInstance(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
+            @RequestParam(name = "targetServiceOfferingVersionId", required = false) UUID targetServiceOfferingVersionId,
+            @RequestParam(name = "reason", required = false) String reason
+    ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
+            ServiceInstanceUpdateException, JacksonException, ServiceOptionNotFoundException,
+            InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException;
+
     @RequestMapping(value = "/{serviceInstanceId}/orders", method = RequestMethod.GET)
     @Operation(summary = "Get orders of service instance")
     ResponseEntity<List<ServiceOrder>> getOrdersOfServiceInstance(
