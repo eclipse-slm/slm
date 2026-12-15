@@ -55,7 +55,10 @@ import java.util.UUID;
  * </ol>
  *
  * <p>All state is in the database; only the creator's JWT is kept in memory ({@link ServiceRolloutCredentials}). If it
- * is missing (restart) or about to expire, the rollout pauses until the creator resumes it. Optimistic locking
+ * is missing (restart) or about to expire, the rollout pauses until the creator resumes it. The token is dropped as soon
+ * as the rollout ends (completed, failed, cancelled) or has been paused for longer than
+ * {@code service-management.rollouts.paused-token-retention-minutes} (default 60); a resume stores the token of the
+ * resume request. Optimistic locking
  * conflicts with concurrent REST calls (pause, cancel) end the tick of that rollout; the next tick continues.
  */
 @Component
@@ -94,6 +97,9 @@ public class ServiceRolloutExecutor {
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
 
+    /** A rollout paused for longer than this drops its token; resuming it stores the token of the resume request. */
+    private final Duration pausedTokenRetention;
+
     private final Clock clock;
 
     @Autowired
@@ -103,9 +109,12 @@ public class ServiceRolloutExecutor {
                                   ServiceInstancesHandler serviceInstancesHandler,
                                   ServiceOfferingHandler serviceOfferingHandler,
                                   ServiceJobRegistry serviceJobRegistry,
-                                  ServiceOrderJpaRepository serviceOrderJpaRepository) {
+                                  ServiceOrderJpaRepository serviceOrderJpaRepository,
+                                  @Value("${service-management.rollouts.paused-token-retention-minutes:60}")
+                                  long pausedTokenRetentionMinutes) {
         this(serviceRolloutJpaRepository, serviceRolloutPlanner, serviceRolloutCredentials, serviceInstancesHandler,
-                serviceOfferingHandler, serviceJobRegistry, serviceOrderJpaRepository, Clock.systemUTC());
+                serviceOfferingHandler, serviceJobRegistry, serviceOrderJpaRepository,
+                Duration.ofMinutes(pausedTokenRetentionMinutes), Clock.systemUTC());
     }
 
     ServiceRolloutExecutor(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
@@ -115,6 +124,7 @@ public class ServiceRolloutExecutor {
                            ServiceOfferingHandler serviceOfferingHandler,
                            ServiceJobRegistry serviceJobRegistry,
                            ServiceOrderJpaRepository serviceOrderJpaRepository,
+                           Duration pausedTokenRetention,
                            Clock clock) {
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
         this.serviceRolloutPlanner = serviceRolloutPlanner;
@@ -123,6 +133,7 @@ public class ServiceRolloutExecutor {
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceJobRegistry = serviceJobRegistry;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
+        this.pausedTokenRetention = pausedTokenRetention;
         this.clock = clock;
     }
 
@@ -166,7 +177,19 @@ public class ServiceRolloutExecutor {
         }
 
         if (this.complete(rollout)) {
-            this.save(rollout);
+            rollout = this.save(rollout);
+        }
+        this.dropTokenIfPausedTooLong(rollout);
+    }
+
+    /** A rollout paused for longer than the retention does not keep its token (resume stores a new one). */
+    private void dropTokenIfPausedTooLong(ServiceRollout rollout) {
+        if (rollout.getState() != ServiceRolloutState.PAUSED) {
+            return;
+        }
+        var pausedAt = rollout.getPausedAt();
+        if (pausedAt == null || !pausedAt.toInstant().plus(this.pausedTokenRetention).isAfter(this.clock.instant())) {
+            this.serviceRolloutCredentials.discard(rollout.getId());
         }
     }
 
@@ -255,9 +278,8 @@ public class ServiceRolloutExecutor {
         }
         var failures = rollout.countTargets(ServiceRolloutTargetState.FAILED) - rollout.getFailureBaseline();
         if (failures >= rollout.getMaxFailures()) {
-            rollout.setState(ServiceRolloutState.PAUSED);
-            rollout.setStateMessage("Paused after " + failures + " failed target(s) (maxFailures "
-                    + rollout.getMaxFailures() + ")");
+            rollout.pause("Paused after " + failures + " failed target(s) (maxFailures "
+                    + rollout.getMaxFailures() + ")", this.now());
             LOG.info("Rollout [id='{}'] paused: {}", rollout.getId(), rollout.getStateMessage());
         }
     }
@@ -276,8 +298,7 @@ public class ServiceRolloutExecutor {
             }
             var jwt = this.serviceRolloutCredentials.get(rollout.getId());
             if (jwt.isEmpty()) {
-                rollout.setState(ServiceRolloutState.PAUSED);
-                rollout.setStateMessage(MESSAGE_CREDENTIALS_MISSING);
+                rollout.pause(MESSAGE_CREDENTIALS_MISSING, this.now());
                 LOG.info("Rollout [id='{}'] paused: authorization missing or expiring", rollout.getId());
                 return this.save(rollout);
             }
@@ -290,7 +311,8 @@ public class ServiceRolloutExecutor {
 
     /**
      * Checks a pending target and starts its update / rollback with the creator's JWT. The access to the instance is
-     * checked again with that JWT (current access policies). Checks that cannot be evaluated (e.g. offering lookup
+     * checked again with that JWT, i.e. with the groups / roles in that token: a revoked access is only noticed once
+     * the rollout runs with a newer token (resume). Checks that cannot be evaluated (e.g. offering lookup
      * failed) or another running operation of the instance leave the target pending for the next tick.
      *
      * <p>Claim, start, link: the target is saved as {@code RUNNING} without job before the operation is started, and
@@ -365,7 +387,7 @@ public class ServiceRolloutExecutor {
         try {
             if (rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION) {
                 this.serviceInstancesHandler.updateServiceInstanceToVersion(instance.getId(),
-                        target.getToServiceOfferingVersionId(), jwt);
+                        target.getToServiceOfferingVersionId(), this.reasonOf(rollout), jwt);
             } else {
                 this.serviceInstancesHandler.rollbackServiceInstance(instance.getId(),
                         target.getToServiceOfferingVersionId(), this.reasonOf(rollout), jwt);

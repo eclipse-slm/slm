@@ -40,6 +40,10 @@ class RolloutTestFixture {
 
     static final String CREATOR = "creator-uuid";
     static final String OTHER_USER = "other-uuid";
+    static final int MAX_PARALLEL = 20;
+    static final int MAX_TARGETS = 5;
+    static final int MAX_PAGE_SIZE = 50;
+    static final Duration PAUSED_TOKEN_RETENTION = Duration.ofMinutes(60);
 
     final MutableClock clock = new MutableClock(Instant.parse("2026-12-15T10:00:00Z"));
 
@@ -82,7 +86,7 @@ class RolloutTestFixture {
         doAnswer(inv -> {
             startJob(inv.getArgument(0), inv.getArgument(1));
             return null;
-        }).when(serviceInstancesHandler).updateServiceInstanceToVersion(any(), any(), any());
+        }).when(serviceInstancesHandler).updateServiceInstanceToVersion(any(), any(), any(), any());
         doAnswer(inv -> {
             startJob(inv.getArgument(0), inv.getArgument(1));
             return null;
@@ -105,10 +109,12 @@ class RolloutTestFixture {
         when(provider.orderedStream()).thenAnswer(inv -> checks.stream());
 
         credentials = new InMemoryServiceRolloutCredentials(Duration.ofSeconds(120), clock);
-        planner = new ServiceRolloutPlanner(serviceInstancesHandler, serviceOfferingHandler, rolloutRepository, provider);
+        planner = new ServiceRolloutPlanner(serviceInstancesHandler, serviceOfferingHandler, rolloutRepository, provider,
+                MAX_PARALLEL, MAX_TARGETS);
         executor = new ServiceRolloutExecutor(rolloutRepository, planner, credentials, serviceInstancesHandler,
-                serviceOfferingHandler, serviceJobRegistry, orderRepository, clock);
-        handler = new ServiceRolloutHandler(rolloutRepository, planner, credentials);
+                serviceOfferingHandler, serviceJobRegistry, orderRepository, PAUSED_TOKEN_RETENTION, clock);
+        handler = new ServiceRolloutHandler(rolloutRepository, planner, credentials, serviceInstancesHandler,
+                MAX_PAGE_SIZE, clock);
     }
 
     ServiceInstance instance(UUID id) throws Exception {
@@ -158,8 +164,12 @@ class RolloutTestFixture {
     }
 
     JwtAuthenticationToken jwt(String subject, boolean admin) {
+        return jwt(subject, admin, Duration.ofHours(1));
+    }
+
+    JwtAuthenticationToken jwt(String subject, boolean admin, Duration validity) {
         var jwt = Jwt.withTokenValue("token-" + subject).header("alg", "none").subject(subject)
-                .issuedAt(clock.instant()).expiresAt(clock.instant().plus(Duration.ofHours(1))).build();
+                .issuedAt(clock.instant()).expiresAt(clock.instant().plus(validity)).build();
         var authorities = admin ? List.of(new SimpleGrantedAuthority(KeycloakTokenUtil.ROLE_SLM_ADMIN))
                 : List.<SimpleGrantedAuthority>of();
         return new JwtAuthenticationToken(jwt, authorities, subject);

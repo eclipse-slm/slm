@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_rollouts.impl;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRollout;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutNotFoundException;
+import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutPage;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutRequest;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutsRestApi;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutsRestApiConfig;
@@ -12,7 +13,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -37,8 +37,8 @@ public class ServiceRolloutsRestController implements ServiceRolloutsRestApi {
     }
 
     @Override
-    public ResponseEntity<List<ServiceRollout>> getServiceRollouts(UUID serviceOfferingId) {
-        return ResponseEntity.ok(this.serviceRolloutHandler.list(serviceOfferingId, jwt()));
+    public ResponseEntity<ServiceRolloutPage> getServiceRollouts(UUID serviceOfferingId, int page, int size) {
+        return ResponseEntity.ok(this.serviceRolloutHandler.list(serviceOfferingId, page, size, jwt()));
     }
 
     @Override

@@ -17,20 +17,21 @@ public class ServiceRolloutRequest {
     @Schema(description = "Required for UPDATE_TO_VERSION and ROLLBACK_TO_VERSION, must be a version of the offering")
     private UUID targetServiceOfferingVersionId;
 
-    @Schema(description = "Instances to change (all of the offering). Empty or null: all instances of the offering the "
-            + "user can access")
+    @Schema(description = "Instances to change (all of the offering, at most the configured "
+            + "maximum of targets, default 1000). Empty or null: all instances of the offering the user can access")
     private List<UUID> serviceInstanceIds;
 
     @Schema(description = "Only instances that currently run on this version")
     private UUID currentServiceOfferingVersionId;
 
-    @Schema(description = "Targets changed at the same time (default 1)")
+    @Schema(description = "Targets changed at the same time (default 1, at most the configured maximum, "
+            + "default 20)")
     private Integer maxParallel;
 
     @Schema(description = "The rollout pauses once this many targets failed (default 1)")
     private Integer maxFailures;
 
-    @Schema(description = "Recorded with the rollout and passed to the rollbacks")
+    @Schema(description = "Recorded with the rollout and in the history of each instance it updates or rolls back")
     private String reason;
 
     public UUID getServiceOfferingId() { return serviceOfferingId; }

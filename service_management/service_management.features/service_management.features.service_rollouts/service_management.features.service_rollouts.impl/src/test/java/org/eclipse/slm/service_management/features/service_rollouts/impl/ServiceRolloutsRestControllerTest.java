@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_rollouts.impl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -10,6 +11,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -63,6 +66,18 @@ class ServiceRolloutsRestControllerTest {
         mvc.perform(post("/services/rollouts/" + id + "/cancel")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("CANCELLED"));
         mvc.perform(get("/services/rollouts/" + UUID.randomUUID())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void listIsPaged() throws Exception {
+        when(f.rolloutRepository.findVisible(any(), any(), any(), any())).thenReturn(Page.empty());
+        mvc.perform(get("/services/rollouts").param("page", "2").param("size", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.size").value(5))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/services/rollouts").param("size", "1000")).andExpect(status().isBadRequest());
     }
 
     @Test

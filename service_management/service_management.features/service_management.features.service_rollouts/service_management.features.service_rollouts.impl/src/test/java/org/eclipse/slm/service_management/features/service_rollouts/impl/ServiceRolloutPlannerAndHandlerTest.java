@@ -7,6 +7,9 @@ import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceR
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutState;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTarget;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -21,6 +24,8 @@ import static org.eclipse.slm.service_management.features.service_rollouts.api.S
 import static org.eclipse.slm.service_management.features.service_rollouts.impl.RolloutTestFixture.CREATOR;
 import static org.eclipse.slm.service_management.features.service_rollouts.impl.RolloutTestFixture.OTHER_USER;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -130,22 +135,99 @@ class ServiceRolloutPlannerAndHandlerTest {
     }
 
     @Test
-    void rolloutsAreVisibleToCreatorAndAdminsOnly() throws Exception {
+    void rolloutsAreVisibleToCreatorAndAdminsInFull() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var rollout = f.createUpdate(1, 1);
+        assertThat(rollout.getCanControl()).isTrue();
+        assertThat(rollout.getCanResume()).isTrue();
+
+        var admin = f.handler.get(rollout.getId(), f.jwt(OTHER_USER, true));
+        assertThat(admin.getTargets()).hasSize(2);
+        assertThat(admin.getCanControl()).isTrue();
+        assertThat(admin.getCanResume()).isFalse();
+
+        var page = PageRequest.of(0, 20);
+        when(f.rolloutRepository.findAllOfOffering(any(), any())).thenReturn(new PageImpl<>(List.of(rollout), page, 1));
+        var adminList = f.handler.list(null, 0, 20, f.jwt(OTHER_USER, true));
+        assertThat(adminList.getItems()).containsExactly(rollout);
+        assertThat(adminList.getTotalElements()).isEqualTo(1);
+        verify(f.rolloutRepository).findAllOfOffering(isNull(), argThat(p -> p.getPageNumber() == 0 && p.getPageSize() == 20
+                && p.getSort().getOrderFor("created").isDescending()));
+        verify(f.rolloutRepository, never()).findVisible(any(), any(), any(), any());
+    }
+
+    @Test
+    void usersWithAccessToSomeTargetsSeeOnlyThoseTargetsAndCannotControl() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var rollout = f.createUpdate(1, 1);
+        var visible = f.instances.get(1);
+        when(f.serviceInstancesHandler.getServiceInstancesOfUser(argThat(jwt -> jwt != null
+                && OTHER_USER.equals(jwt.getToken().getSubject())))).thenReturn(List.of(visible));
+
+        var view = f.handler.get(rollout.getId(), f.jwt(OTHER_USER, false));
+        assertThat(view).isNotSameAs(rollout);
+        assertThat(view.getId()).isEqualTo(rollout.getId());
+        assertThat(view.getTargets()).extracting(ServiceRolloutTarget::getServiceInstanceId).containsExactly(visible.getId());
+        assertThat(view.getHiddenTargets()).isEqualTo(1);
+        assertThat(view.getCanControl()).isFalse();
+        assertThat(f.rollout(rollout.getId()).getTargets()).hasSize(2);
+
+        assertThat(status(() -> f.handler.pause(rollout.getId(), f.jwt(OTHER_USER, false)))).isEqualTo(403);
+        assertThat(status(() -> f.handler.cancel(rollout.getId(), f.jwt(OTHER_USER, false)))).isEqualTo(403);
+        assertThat(status(() -> f.handler.resume(rollout.getId(), f.jwt(OTHER_USER, false)))).isEqualTo(403);
+        assertThat(f.rollout(rollout.getId()).getState()).isEqualTo(ServiceRolloutState.PENDING);
+
+        when(f.rolloutRepository.findVisible(any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(rollout), PageRequest.of(0, 10), 1));
+        var list = f.handler.list(f.offering.getId(), 0, 10, f.jwt(OTHER_USER, false));
+        assertThat(list.getItems()).hasSize(1);
+        assertThat(list.getItems().get(0).getTargets()).hasSize(1);
+        assertThat(list.getItems().get(0).getHiddenTargets()).isEqualTo(1);
+        verify(f.rolloutRepository).findVisible(eq(f.offering.getId()), eq(OTHER_USER), eq(java.util.Set.of(visible.getId())), any());
+    }
+
+    @Test
+    void usersWithoutAccessToAnyTargetDoNotSeeTheRollout() throws Exception {
         var f = new RolloutTestFixture(1);
         var rollout = f.createUpdate(1, 1);
+        when(f.serviceInstancesHandler.getServiceInstancesOfUser(argThat(jwt -> jwt != null
+                && OTHER_USER.equals(jwt.getToken().getSubject())))).thenReturn(List.of());
 
-        assertThat(f.handler.get(rollout.getId(), f.jwt(CREATOR, false))).isSameAs(rollout);
-        assertThat(f.handler.get(rollout.getId(), f.jwt(OTHER_USER, true))).isSameAs(rollout);
         assertThatThrownBy(() -> f.handler.get(rollout.getId(), f.jwt(OTHER_USER, false)))
                 .isInstanceOf(ServiceRolloutNotFoundException.class);
         assertThatThrownBy(() -> f.handler.cancel(rollout.getId(), f.jwt(OTHER_USER, false)))
                 .isInstanceOf(ServiceRolloutNotFoundException.class);
 
-        when(f.rolloutRepository.findByCreatedByOrderByCreatedDesc(CREATOR)).thenReturn(List.of(rollout));
-        when(f.rolloutRepository.findAllByOrderByCreatedDesc()).thenReturn(List.of(rollout));
-        assertThat(f.handler.list(null, f.jwt(CREATOR, false))).containsExactly(rollout);
-        assertThat(f.handler.list(UUID.randomUUID(), f.jwt(OTHER_USER, true))).isEmpty();
-        verify(f.rolloutRepository, never()).findByCreatedByOrderByCreatedDesc(OTHER_USER);
+        when(f.rolloutRepository.findVisible(any(), any(), any(), any())).thenReturn(Page.empty());
+        f.handler.list(null, 0, 10, f.jwt(OTHER_USER, false));
+        // no accessible instance: a placeholder id instead of an empty "in ()"
+        verify(f.rolloutRepository).findVisible(isNull(), eq(OTHER_USER), argThat(ids -> ids.size() == 1), any());
+    }
+
+    @Test
+    void limitsAreEnforced() throws Exception {
+        var f = new RolloutTestFixture(RolloutTestFixture.MAX_TARGETS + 1);
+        var jwt = f.jwt(CREATOR, false);
+
+        var tooParallel = f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId());
+        tooParallel.setMaxParallel(RolloutTestFixture.MAX_PARALLEL + 1);
+        assertThat(status(() -> f.handler.preview(tooParallel, jwt))).isEqualTo(400);
+
+        var allInstances = f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId());
+        assertThat(status(() -> f.handler.create(allInstances, jwt))).isEqualTo(400);
+
+        var explicit = f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId());
+        explicit.setServiceInstanceIds(f.instances.stream().map(ServiceInstance::getId).toList());
+        assertThat(status(() -> f.handler.preview(explicit, jwt))).isEqualTo(400);
+        verify(f.serviceInstancesHandler, never()).getServiceInstanceOfUser(any(), any());
+
+        explicit.setServiceInstanceIds(f.instances.subList(0, RolloutTestFixture.MAX_TARGETS).stream()
+                .map(ServiceInstance::getId).toList());
+        assertThat(f.handler.preview(explicit, jwt).getTargets()).hasSize(RolloutTestFixture.MAX_TARGETS);
+
+        assertThat(status(() -> f.handler.list(null, 0, RolloutTestFixture.MAX_PAGE_SIZE + 1, jwt))).isEqualTo(400);
+        assertThat(status(() -> f.handler.list(null, -1, 10, jwt))).isEqualTo(400);
+        assertThat(status(() -> f.handler.list(null, 0, 0, jwt))).isEqualTo(400);
     }
 
     @Test

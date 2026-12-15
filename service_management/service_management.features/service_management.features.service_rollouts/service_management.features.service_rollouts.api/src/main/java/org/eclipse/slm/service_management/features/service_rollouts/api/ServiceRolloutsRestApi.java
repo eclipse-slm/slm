@@ -9,12 +9,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
  * Fleet update / rollback: update or roll back many service instances of one service offering in one operation.
- * Rollouts are visible to their creator and to admins.
+ * Rollouts are visible to their creator and to admins, and read-only to users who can access at least one of their
+ * target instances (with those targets only). Pause and cancel: creator and admins; resume: creator.
  */
 public interface ServiceRolloutsRestApi {
 
@@ -28,10 +28,15 @@ public interface ServiceRolloutsRestApi {
     ResponseEntity<ServiceRollout> createServiceRollout(@RequestBody ServiceRolloutRequest request);
 
     @RequestMapping(value = "", method = RequestMethod.GET)
-    @Operation(summary = "Get the rollouts of the user (admins: all), newest first")
-    ResponseEntity<List<ServiceRollout>> getServiceRollouts(
+    @Operation(summary = "Get the rollouts visible to the user (created by them or with a target instance they can "
+            + "access; admins: all), newest first, one page at a time")
+    ResponseEntity<ServiceRolloutPage> getServiceRollouts(
             @Parameter(description = "Only rollouts of this service offering")
-            @RequestParam(name = "serviceOfferingId", required = false) UUID serviceOfferingId);
+            @RequestParam(name = "serviceOfferingId", required = false) UUID serviceOfferingId,
+            @Parameter(description = "Page number, starting at 0")
+            @RequestParam(name = "page", required = false, defaultValue = "0") int page,
+            @Parameter(description = "Page size (default 20, capped by the service)")
+            @RequestParam(name = "size", required = false, defaultValue = "20") int size);
 
     @RequestMapping(value = "/{serviceRolloutId}", method = RequestMethod.GET)
     @Operation(summary = "Get a rollout with its targets")

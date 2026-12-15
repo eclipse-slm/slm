@@ -14,7 +14,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Default {@link ServiceRolloutCredentials}: the creator's JWT is kept in memory only (never stored in the database or
- * logged) and used until shortly before it expires. After a restart of the service management or once the token
+ * logged) and used until shortly before it expires. The executor discards it as soon as the rollout ends or has been
+ * paused for too long; a resume stores the token of the resume request. After a restart of the service management or once the token
  * expired, the rollout pauses and continues when its creator resumes it (with a new token). Like the running service
  * jobs ({@code ServiceJobRegistry}), this assumes a single replica of the service management.
  */

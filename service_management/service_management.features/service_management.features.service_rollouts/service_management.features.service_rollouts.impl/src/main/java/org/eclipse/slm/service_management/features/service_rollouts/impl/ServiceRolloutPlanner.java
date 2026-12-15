@@ -16,6 +16,7 @@ import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceR
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTarget;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTargetState;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -47,21 +48,32 @@ public class ServiceRolloutPlanner {
 
     private final ObjectProvider<ServiceRolloutTargetCheck> targetChecks;
 
+    /** Upper bound of {@code maxParallel}. */
+    private final int maxParallelLimit;
+
+    /** Upper bound of the targets of a rollout (explicit instance ids, or all selected instances). */
+    private final int maxTargets;
+
     public ServiceRolloutPlanner(ServiceInstancesHandler serviceInstancesHandler,
                                  ServiceOfferingHandler serviceOfferingHandler,
                                  ServiceRolloutJpaRepository serviceRolloutJpaRepository,
-                                 ObjectProvider<ServiceRolloutTargetCheck> targetChecks) {
+                                 ObjectProvider<ServiceRolloutTargetCheck> targetChecks,
+                                 @Value("${service-management.rollouts.max-parallel:20}") int maxParallelLimit,
+                                 @Value("${service-management.rollouts.max-targets:1000}") int maxTargets) {
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
         this.targetChecks = targetChecks;
+        this.maxParallelLimit = maxParallelLimit;
+        this.maxTargets = maxTargets;
     }
 
     /**
      * A new (not stored) rollout in state {@link ServiceRolloutState#PENDING} with its targets: {@code PENDING} or
      * {@code SKIPPED} with the reason in the message.
      *
-     * @throws ResponseStatusException 400 for an invalid request, 404 if the offering or a selected instance does not
+     * @throws ResponseStatusException 400 for an invalid request (also more than the configured maximum of targets or
+     *                                 of {@code maxParallel}), 404 if the offering or a selected instance does not
      *                                 exist or the user has no access to the instance
      */
     public ServiceRollout plan(ServiceRolloutRequest request, JwtAuthenticationToken jwtAuthenticationToken) {
@@ -83,6 +95,13 @@ public class ServiceRolloutPlanner {
         if (maxParallel < 1 || maxFailures < 1) {
             throw badRequest("maxParallel and maxFailures must be at least 1");
         }
+        if (maxParallel > this.maxParallelLimit) {
+            throw badRequest("maxParallel must not be greater than " + this.maxParallelLimit);
+        }
+        if (request.getServiceInstanceIds() != null
+                && new HashSet<>(request.getServiceInstanceIds()).size() > this.maxTargets) {
+            throw badRequest(tooManyTargets());
+        }
         if (request.getReason() != null && request.getReason().length() > 1000) {
             throw badRequest("reason must not be longer than 1000 characters");
         }
@@ -99,6 +118,10 @@ public class ServiceRolloutPlanner {
         rollout.setCreatedBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
 
         var instances = this.selectInstances(request, offering, rollout, jwtAuthenticationToken);
+        if (instances.size() > this.maxTargets) {
+            throw badRequest(tooManyTargets() + " (" + instances.size() + " selected), select fewer instances or "
+                    + "filter by the current version");
+        }
         var busy = new HashSet<>(this.serviceRolloutJpaRepository.findServiceInstanceIdsOfTargets(
                 List.of(ServiceRolloutState.PENDING, ServiceRolloutState.RUNNING, ServiceRolloutState.PAUSED),
                 List.of(ServiceRolloutTargetState.PENDING, ServiceRolloutTargetState.RUNNING)));
@@ -210,6 +233,10 @@ public class ServiceRolloutPlanner {
             }
         }
         return warning != null ? warning : ServiceRolloutTargetCheckResult.allow();
+    }
+
+    private String tooManyTargets() {
+        return "A rollout can have at most " + this.maxTargets + " targets";
     }
 
     ServiceOffering getOffering(UUID serviceOfferingId) {

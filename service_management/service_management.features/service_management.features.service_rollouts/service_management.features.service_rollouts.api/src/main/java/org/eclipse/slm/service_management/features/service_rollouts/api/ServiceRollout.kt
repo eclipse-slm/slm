@@ -57,7 +57,10 @@ class ServiceRollout(id: UUID? = null) : AbstractBaseEntityUuid(id) {
 
     var finished: Date? = null
 
-    /** Free text recorded with the rollout and passed as reason to rollbacks. */
+    /** Since when the rollout is paused; null if it is not paused. Its token is dropped when it is paused too long. */
+    var pausedAt: Date? = null
+
+    /** Free text recorded with the rollout and passed to the updates / rollbacks (instance history: "Rollout <id>: <reason>"). */
     @Column(length = 1000)
     var reason: String? = null
 
@@ -65,6 +68,55 @@ class ServiceRollout(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @JoinColumn(name = "rollout_id")
     @OrderBy("position ASC")
     var targets: MutableList<ServiceRolloutTarget> = mutableListOf()
+
+    /**
+     * Targets not included in this response because the user has no access to their service instances (users who see
+     * the rollout only through some of its targets). Not stored.
+     */
+    @jakarta.persistence.Transient
+    var hiddenTargets: Int = 0
+
+    /** Whether the user of the request may pause and cancel the rollout (creator, admins). Not stored. */
+    @jakarta.persistence.Transient
+    var canControl: Boolean = false
+
+    /** Whether the user of the request may resume the rollout (creator only, it runs on their behalf). Not stored. */
+    @jakarta.persistence.Transient
+    var canResume: Boolean = false
+
+    /** Pauses the rollout (no new targets are started) with the reason in [stateMessage]. */
+    fun pause(message: String?, now: Date) {
+        state = ServiceRolloutState.PAUSED
+        stateMessage = message
+        pausedAt = now
+    }
+
+    /**
+     * Copy for a user who may only see some targets: the same rollout with [visibleTargets] only (and [hiddenTargets]
+     * set). Not attached to the persistence context, never stored.
+     */
+    fun restrictedTo(visibleTargets: List<ServiceRolloutTarget>): ServiceRollout {
+        val copy = ServiceRollout(id)
+        copy.serviceOfferingId = serviceOfferingId
+        copy.mode = mode
+        copy.targetServiceOfferingVersionId = targetServiceOfferingVersionId
+        copy.allInstances = allInstances
+        copy.currentServiceOfferingVersionId = currentServiceOfferingVersionId
+        copy.maxParallel = maxParallel
+        copy.maxFailures = maxFailures
+        copy.failureBaseline = failureBaseline
+        copy.state = state
+        copy.stateMessage = stateMessage
+        copy.createdBy = createdBy
+        copy.created = created
+        copy.started = started
+        copy.finished = finished
+        copy.pausedAt = pausedAt
+        copy.reason = reason
+        copy.targets = visibleTargets.toMutableList()
+        copy.hiddenTargets = targets.size - visibleTargets.size
+        return copy
+    }
 
     @JsonIgnore
     fun getTarget(targetId: UUID): ServiceRolloutTarget =

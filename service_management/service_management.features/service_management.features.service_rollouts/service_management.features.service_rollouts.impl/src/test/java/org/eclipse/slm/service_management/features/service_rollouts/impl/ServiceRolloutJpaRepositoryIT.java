@@ -12,10 +12,13 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,6 +88,35 @@ class ServiceRolloutJpaRepositoryIT {
                 List.of(ServiceRolloutState.PENDING, ServiceRolloutState.RUNNING, ServiceRolloutState.PAUSED),
                 List.of(ServiceRolloutTargetState.PENDING, ServiceRolloutTargetState.RUNNING)))
                 .containsExactly(busy);
-        assertThat(repository.findByCreatedByOrderByCreatedDesc("u1")).hasSize(2);
+    }
+
+    @Test
+    void visibleRolloutsArePagedNewestFirst() {
+        var shared = UUID.randomUUID();
+        var own = rollout(ServiceRolloutState.COMPLETED, "u1", UUID.randomUUID());
+        var withSharedTarget = rollout(ServiceRolloutState.RUNNING, "u2", UUID.randomUUID(), shared);
+        var foreign = rollout(ServiceRolloutState.RUNNING, "u3", UUID.randomUUID());
+        withSharedTarget.setCreated(new java.util.Date(own.getCreated().getTime() + 1000));
+        withSharedTarget.setPausedAt(new java.util.Date());
+        repository.saveAndFlush(withSharedTarget);
+        var newestFirst = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "created"));
+
+        var visible = repository.findVisible(null, "u1", Set.of(shared), newestFirst);
+        assertThat(visible.getContent()).extracting(ServiceRollout::getId)
+                .containsExactly(withSharedTarget.getId(), own.getId());
+        assertThat(visible.getContent().get(0).getTargets()).hasSize(2);
+        assertThat(visible.getContent().get(0).getPausedAt()).isNotNull();
+        assertThat(visible.getTotalElements()).isEqualTo(2);
+
+        var firstPage = repository.findVisible(null, "u1", Set.of(shared), PageRequest.of(0, 1, newestFirst.getSort()));
+        assertThat(firstPage.getContent()).extracting(ServiceRollout::getId).containsExactly(withSharedTarget.getId());
+        assertThat(firstPage.getTotalElements()).isEqualTo(2);
+
+        assertThat(repository.findVisible(own.getServiceOfferingId(), "u1", Set.of(shared), newestFirst).getContent())
+                .extracting(ServiceRollout::getId).containsExactly(own.getId());
+        assertThat(repository.findVisible(null, "u4", Set.of(new UUID(0, 0)), newestFirst).getContent()).isEmpty();
+        assertThat(repository.findAllOfOffering(null, newestFirst).getTotalElements()).isEqualTo(3);
+        assertThat(repository.findAllOfOffering(foreign.getServiceOfferingId(), newestFirst).getContent())
+                .extracting(ServiceRollout::getId).containsExactly(foreign.getId());
     }
 }
