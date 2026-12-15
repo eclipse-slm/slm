@@ -1,10 +1,12 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.bom;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.BillOfMaterialsTooLargeException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidBillOfMaterialsException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -37,6 +39,21 @@ public final class CycloneDxBom {
 
         public boolean isMachineLearningModel() {
             return COMPONENT_TYPE_MACHINE_LEARNING_MODEL.equals(type);
+        }
+    }
+
+    /**
+     * What the BillOfMaterials submodel shows of a BOM: the header data and at most a given number of components.
+     *
+     * @param components     the first components (see {@link #components()}), at most the limit given to
+     *                       {@link #summary(int)}
+     * @param componentCount number of all components of the BOM; more than {@code components.size()} if truncated
+     */
+    public record Summary(String specVersion, String serialNumber, String version, String timestamp,
+                          String subjectName, String subjectVersion, List<Component> components, int componentCount) {
+
+        public boolean isTruncated() {
+            return componentCount > components.size();
         }
     }
 
@@ -85,6 +102,34 @@ public final class CycloneDxBom {
         parse(json);
     }
 
+    /**
+     * Checks the size (UTF-8 bytes) and the content of a CycloneDX JSON document, see {@link #parse(String)}.
+     *
+     * @throws BillOfMaterialsTooLargeException if it has more than {@code maxSizeInBytes} bytes
+     * @throws InvalidBillOfMaterialsException  if it is no valid CycloneDX document
+     */
+    public static void validate(String json, long maxSizeInBytes) {
+        checkSize(json, maxSizeInBytes);
+        parse(json);
+    }
+
+    /**
+     * @throws BillOfMaterialsTooLargeException if the document has more than {@code maxSizeInBytes} bytes (UTF-8)
+     */
+    public static void checkSize(String json, long maxSizeInBytes) {
+        if (json == null) {
+            return;
+        }
+        // Cheap upper bound first: a UTF-8 char takes at most 3 bytes per UTF-16 unit
+        if ((long) json.length() * 3 <= maxSizeInBytes) {
+            return;
+        }
+        var size = json.getBytes(StandardCharsets.UTF_8).length;
+        if (size > maxSizeInBytes) {
+            throw new BillOfMaterialsTooLargeException(size, maxSizeInBytes);
+        }
+    }
+
     public String specVersion() {
         return text(root.get("specVersion"));
     }
@@ -115,21 +160,38 @@ public final class CycloneDxBom {
     /** All components, nested components (of e.g. a container image component) after their parent. */
     public List<Component> components() {
         var components = new ArrayList<Component>();
-        collectComponents(root.get("components"), components);
+        collectComponents(root.get("components"), components, Integer.MAX_VALUE);
         return components;
     }
 
-    private static void collectComponents(JsonNode array, List<Component> result) {
+    /**
+     * Header data and the first {@code maxComponents} components (in the order of {@link #components()}); the
+     * other components are only counted.
+     */
+    public Summary summary(int maxComponents) {
+        var components = new ArrayList<Component>();
+        var count = collectComponents(root.get("components"), components, Math.max(0, maxComponents));
+        return new Summary(specVersion(), serialNumber(), version(), timestamp(), subjectName(), subjectVersion(),
+                Collections.unmodifiableList(components), count);
+    }
+
+    /** Adds the components up to {@code limit} entries in {@code result}, returns the number of all components */
+    private static int collectComponents(JsonNode array, List<Component> result, int limit) {
         if (array == null || !array.isArray()) {
-            return;
+            return 0;
         }
+        var count = 0;
         for (var node : array.values()) {
             if (!node.isObject()) {
                 continue;
             }
-            result.add(toComponent(node));
-            collectComponents(node.get("components"), result);
+            count++;
+            if (result.size() < limit) {
+                result.add(toComponent(node));
+            }
+            count += collectComponents(node.get("components"), result, limit);
         }
+        return count;
     }
 
     private static Component toComponent(JsonNode node) {

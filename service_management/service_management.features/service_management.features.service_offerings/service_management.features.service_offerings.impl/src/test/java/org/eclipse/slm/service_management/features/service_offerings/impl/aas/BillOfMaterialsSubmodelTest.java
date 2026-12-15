@@ -11,7 +11,9 @@ import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
+import org.eclipse.slm.service_management.features.service_offerings.impl.bom.BillOfMaterialsSummaryCache;
 import org.eclipse.slm.service_management.features.service_offerings.impl.bom.CycloneDxBomTest;
+import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionBillOfMaterialsJpaRepository;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionJpaRepository;
 import org.junit.jupiter.api.Test;
 
@@ -21,21 +23,29 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class BillOfMaterialsSubmodelTest {
 
     private final ServiceOfferingVersionJpaRepository repository = mock(ServiceOfferingVersionJpaRepository.class);
 
-    private final BillOfMaterialsSubmodelProvider provider =
-            new BillOfMaterialsSubmodelProvider(repository, "https://slm.example/service-management/");
+    private final ServiceOfferingVersionBillOfMaterialsJpaRepository bomRepository =
+            mock(ServiceOfferingVersionBillOfMaterialsJpaRepository.class);
 
-    private static ServiceOfferingVersion version(String billOfMaterials) {
+    private final BillOfMaterialsSummaryCache cache = new BillOfMaterialsSummaryCache(bomRepository, 2000);
+
+    private final BillOfMaterialsSubmodelProvider provider =
+            new BillOfMaterialsSubmodelProvider(repository, cache, "https://slm.example/service-management/");
+
+    private ServiceOfferingVersion version(String billOfMaterials) {
         var offering = new ServiceOffering();
         offering.setId(UUID.randomUUID());
         offering.setName("Example offering");
         var version = new ServiceOfferingVersion(UUID.randomUUID(), offering, "2.1.0", null);
-        version.setBillOfMaterials(billOfMaterials);
+        when(bomRepository.findContentByServiceOfferingVersionId(version.getId()))
+                .thenReturn(Optional.ofNullable(billOfMaterials));
         return version;
     }
 
@@ -71,6 +81,9 @@ class BillOfMaterialsSubmodelTest {
         assertThat(value(elements, "SpecVersion")).isEqualTo("1.6");
         assertThat(value(elements, "SubjectName")).isEqualTo("example-agent");
 
+        assertThat(value(elements, "ComponentCount")).isEqualTo("3");
+        assertThat(value(elements, "ComponentsTruncated")).isEqualTo("false");
+
         var components = (SubmodelElementList) element(elements, "Components");
         assertThat(components.getValue()).hasSize(3);
         // Elements of a list have no idShort (AASd-120)
@@ -91,6 +104,43 @@ class BillOfMaterialsSubmodelTest {
         assertThat(value(modelCard, "ArchitectureFamily")).isEqualTo("llama");
         assertThat(value(modelCard, "Quantization")).isEqualTo("Q4_K_M");
         assertThat(value(modelCard, "Datasets")).isEqualTo("dataset-1, example-corpus");
+    }
+
+    @Test
+    void componentsAreCappedAndTheTruncationIsNoted() {
+        var limitedProvider = new BillOfMaterialsSubmodelProvider(repository,
+                new BillOfMaterialsSummaryCache(bomRepository, 2), "https://slm.example");
+        var version = version(CycloneDxBomTest.mlBom());
+        when(repository.findById(version.getId())).thenReturn(Optional.of(version));
+
+        var elements = limitedProvider.getSubmodel("BillOfMaterials-" + version.getId(),
+                RequestContext.of(ApiVersion.V3_0)).orElseThrow().getSubmodelElements();
+
+        assertThat(((SubmodelElementList) element(elements, "Components")).getValue()).hasSize(2);
+        assertThat(value(elements, "ComponentCount")).isEqualTo("3");
+        assertThat(value(elements, "ComponentsTruncated")).isEqualTo("true");
+    }
+
+    @Test
+    void parsedBomIsCachedUntilInvalidated() {
+        var version = version(CycloneDxBomTest.mlBom());
+
+        submodelOf(version);
+        submodelOf(version);
+        verify(bomRepository, times(1)).findContentByServiceOfferingVersionId(version.getId());
+
+        cache.invalidate(version.getId());
+        submodelOf(version);
+        verify(bomRepository, times(2)).findContentByServiceOfferingVersionId(version.getId());
+    }
+
+    @Test
+    void semanticIdsUseHttps() {
+        var submodel = submodelOf(version(CycloneDxBomTest.mlBom()));
+
+        assertThat(BillOfMaterialsSubmodel.SEMANTIC_ID_VALUE).isEqualTo("https://eclipse.dev/slm/aas/sm/BillOfMaterials");
+        assertThat(submodel.getSubmodelElements()).allSatisfy(e -> assertThat(e.getSemanticId().getKeys().get(0).getValue())
+                .startsWith("https://eclipse.dev/slm/aas/sm/BillOfMaterials/"));
     }
 
     @Test

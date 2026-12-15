@@ -3,7 +3,9 @@ package org.eclipse.slm.service_management.features.service_offerings.impl.servi
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithMockJwtAuth;
 import org.eclipse.slm.service_management.common.impl.AbstractRestControllerIT;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.BillOfMaterialsNotFoundException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.BillOfMaterialsTooLargeException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidBillOfMaterialsException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +17,8 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -27,6 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ServiceOfferingVersionsRestController.class)
@@ -88,6 +93,29 @@ class ServiceOfferingVersionsBillOfMaterialsRestControllerTest extends AbstractR
 
         mockMvc.perform(put(path()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"bomFormat\":\"SPDX\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void putOfTooLargeDocumentIsPayloadTooLarge() throws Exception {
+        doThrow(new BillOfMaterialsTooLargeException(6_000_000, 5_242_880))
+                .when(serviceOfferingVersionHandler).setBillOfMaterials(eq(offeringId), eq(versionId), any());
+
+        mockMvc.perform(put(path()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BOM))
+                .andExpect(status().isPayloadTooLarge());
+    }
+
+    @Test
+    void versionsTellWhetherTheyHaveABom() throws Exception {
+        var withBom = new ServiceOfferingVersion(versionId, null, "1.0.0", null);
+        var withoutBom = new ServiceOfferingVersion(UUID.randomUUID(), null, "2.0.0", null);
+        when(serviceOfferingVersionHandler.getServiceOfferingVersionsOfServiceOffering(offeringId))
+                .thenReturn(List.of(withBom, withoutBom));
+        when(serviceOfferingVersionHandler.getVersionIdsWithBillOfMaterials(any())).thenReturn(Set.of(versionId));
+
+        mockMvc.perform(get("/services/offerings/" + offeringId + "/versions").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].hasBillOfMaterials").value(true))
+                .andExpect(jsonPath("$[1].hasBillOfMaterials").value(false));
     }
 
     @Test

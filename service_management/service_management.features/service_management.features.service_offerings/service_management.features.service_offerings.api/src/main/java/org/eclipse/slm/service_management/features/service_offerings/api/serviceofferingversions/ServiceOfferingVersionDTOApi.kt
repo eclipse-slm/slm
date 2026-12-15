@@ -44,8 +44,12 @@ open class ServiceOfferingVersionDTOApi {
     @JsonProperty("servicePorts", required = false)
     var servicePorts: List<Int> = mutableListOf()
 
+    /**
+     * Dependencies on other service offerings. Null (not sent) on update keeps the stored ones, an empty list removes
+     * them, so clients that do not know the field do not wipe them.
+     */
     @JsonProperty("dependencies", required = false)
-    var dependencies: List<ServiceOfferingVersionDependency> = mutableListOf()
+    var dependencies: List<ServiceOfferingVersionDependency>? = null
 
     /**
      * Bill of materials (CycloneDX JSON document as string), only accepted on create and update. Not returned, it is
@@ -54,8 +58,7 @@ open class ServiceOfferingVersionDTOApi {
     @JsonProperty("billOfMaterials", required = false, access = JsonProperty.Access.WRITE_ONLY)
     var billOfMaterials: String? = null
 
-    /** Whether the version has a bill of materials */
-    @get:JsonProperty("hasBillOfMaterials", required = false, access = JsonProperty.Access.READ_ONLY)
-    val hasBillOfMaterials: Boolean
-        get() = !billOfMaterials.isNullOrBlank()
+    /** Whether the version has a bill of materials, set by the service when it returns versions (read-only) */
+    @JsonProperty("hasBillOfMaterials", required = false, access = JsonProperty.Access.READ_ONLY)
+    var hasBillOfMaterials: Boolean? = null
 }

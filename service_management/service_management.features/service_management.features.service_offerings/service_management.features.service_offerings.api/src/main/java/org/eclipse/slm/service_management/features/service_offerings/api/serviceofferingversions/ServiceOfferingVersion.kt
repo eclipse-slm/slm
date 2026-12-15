@@ -77,16 +77,14 @@ class ServiceOfferingVersion(
     @Column(name = "service_ports", columnDefinition = "LONGTEXT")
     var servicePorts: List<Int> = mutableListOf()
 
-    /** Service instances of other service offerings that have to run when an instance of this version is deployed */
+    /**
+     * Service instances of other service offerings that have to run when an instance of this version is deployed.
+     * The bill of materials is no field of the version, see [ServiceOfferingVersionBillOfMaterials].
+     */
     @JdbcTypeCode(SqlTypes.JSON)
     @JsonProperty("dependencies")
     @Column(name = "dependencies", columnDefinition = "LONGTEXT")
     var dependencies: List<ServiceOfferingVersionDependency> = mutableListOf()
-
-    /** Bill of materials (CycloneDX JSON document) of this version, null if there is none */
-    @JsonIgnore
-    @Column(name = "bill_of_materials", columnDefinition = "LONGTEXT")
-    var billOfMaterials: String? = null
 
     @Throws(ServiceOptionNotFoundException::class)
     fun getServiceOptionOfValue(serviceOptionValue: ServiceOptionValue): ServiceOption

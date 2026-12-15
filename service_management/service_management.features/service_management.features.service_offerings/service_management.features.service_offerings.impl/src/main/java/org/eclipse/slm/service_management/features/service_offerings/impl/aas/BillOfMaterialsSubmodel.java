@@ -14,7 +14,6 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementList;
 import org.eclipse.slm.aas.model.SubmodelUtils;
-import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_offerings.impl.bom.CycloneDxBom;
 
 import java.util.ArrayList;
@@ -27,12 +26,16 @@ import java.util.UUID;
  *
  * <p>There is no released IDTA submodel template for software bills of materials yet, so the semantic ids are SLM
  * ones (like the Requirements submodel).
+ *
+ * <p>Shows at most a configured number of components ({@code service-management.bill-of-materials.aas.max-components});
+ * {@code ComponentCount} is the number of all components of the BOM, {@code ComponentsTruncated} tells whether
+ * {@code Components} lacks some of them (the full document is behind {@code BillOfMaterialsFile}).
  */
 public class BillOfMaterialsSubmodel extends DefaultSubmodel {
 
     public static final String SUBMODEL_ID_PREFIX = "BillOfMaterials";
 
-    public static final String SEMANTIC_ID_VALUE = "http://eclipse.dev/slm/aas/sm/BillOfMaterials";
+    public static final String SEMANTIC_ID_VALUE = "https://eclipse.dev/slm/aas/sm/BillOfMaterials";
 
     public static final Reference SEMANTIC_ID = new DefaultReference.Builder().type(ReferenceTypes.MODEL_REFERENCE).keys(
             new DefaultKey.Builder()
@@ -40,14 +43,14 @@ public class BillOfMaterialsSubmodel extends DefaultSubmodel {
                     .value(SEMANTIC_ID_VALUE).build()).build();
 
     /**
-     * @param serviceOfferingVersion version with a bill of materials
-     * @param billOfMaterialsUrl     URL the full bill of materials can be downloaded from
+     * @param serviceOfferingVersionId version with a bill of materials
+     * @param bom                      summary of the bill of materials, see {@link CycloneDxBom#summary(int)}
+     * @param billOfMaterialsUrl       URL the full bill of materials can be downloaded from
      */
-    public BillOfMaterialsSubmodel(ServiceOfferingVersion serviceOfferingVersion, String billOfMaterialsUrl) {
+    public BillOfMaterialsSubmodel(UUID serviceOfferingVersionId, CycloneDxBom.Summary bom, String billOfMaterialsUrl) {
         super();
-        var bom = CycloneDxBom.parse(serviceOfferingVersion.getBillOfMaterials());
 
-        this.id = getSubmodelIdForServiceOfferingVersionId(serviceOfferingVersion.getId());
+        this.id = getSubmodelIdForServiceOfferingVersionId(serviceOfferingVersionId);
         this.idShort = SUBMODEL_ID_PREFIX;
         this.setSemanticId(SEMANTIC_ID);
 
@@ -65,6 +68,8 @@ public class BillOfMaterialsSubmodel extends DefaultSubmodel {
         addProperty(elements, "Timestamp", bom.timestamp());
         addProperty(elements, "SubjectName", bom.subjectName());
         addProperty(elements, "SubjectVersion", bom.subjectVersion());
+        elements.add(typedProperty("ComponentCount", DataTypeDefXsd.INT, String.valueOf(bom.componentCount())));
+        elements.add(typedProperty("ComponentsTruncated", DataTypeDefXsd.BOOLEAN, String.valueOf(bom.isTruncated())));
 
         var components = new ArrayList<SubmodelElement>();
         for (var component : bom.components()) {
@@ -122,12 +127,16 @@ public class BillOfMaterialsSubmodel extends DefaultSubmodel {
         if (value == null) {
             return;
         }
-        elements.add(new DefaultProperty.Builder()
+        elements.add(typedProperty(idShort, DataTypeDefXsd.STRING, value));
+    }
+
+    private static SubmodelElement typedProperty(String idShort, DataTypeDefXsd valueType, String value) {
+        return new DefaultProperty.Builder()
                 .idShort(idShort)
-                .valueType(DataTypeDefXsd.STRING)
+                .valueType(valueType)
                 .semanticId(semanticId(idShort))
                 .value(value)
-                .build());
+                .build();
     }
 
     private static Reference semanticId(String path) {

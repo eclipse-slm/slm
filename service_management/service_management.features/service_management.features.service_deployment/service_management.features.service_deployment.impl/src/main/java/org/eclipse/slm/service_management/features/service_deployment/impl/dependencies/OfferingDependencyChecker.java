@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -66,25 +67,32 @@ public class OfferingDependencyChecker {
     /**
      * The dependencies of a version that are not fulfilled if one of its instances runs on a resource: for each
      * dependency an instance of the required offering in a matching version has to exist, on the same resource for
-     * scope {@link ServiceOfferingVersionDependencyScope#SAME_RESOURCE} (all instances on the resource count, the
-     * deploying user has access to the resource), among the instances the user can access for
+     * scope {@link ServiceOfferingVersionDependencyScope#SAME_RESOURCE}, among the instances the user can access for
      * {@link ServiceOfferingVersionDependencyScope#ANY}.
      *
+     * <p>SAME_RESOURCE counts all instances on the resource (e.g. a model server of another group serves an agent as
+     * well); the caller has to make sure the user may access the resource. The violations only tell versions of
+     * instances the user can access: if only instances of others are there in a version out of range, the violation
+     * is a {@link OfferingDependencyViolationReason#VERSION_MISMATCH} without versions.
+     *
+     * @param serviceOfferingId        offering the version has to belong to
      * @param serviceOfferingVersionId version to be deployed (or updated / rolled back to)
      * @param resourceId               resource (or cluster) the instance runs on, only needed for SAME_RESOURCE
      *                                 dependencies
      * @param userContext              user that deploys
      * @return violated dependencies, empty if all are fulfilled
      */
-    public List<OfferingDependencyViolation> check(UUID serviceOfferingVersionId, @Nullable UUID resourceId,
-                                                   UserContext userContext)
+    public List<OfferingDependencyViolation> check(UUID serviceOfferingId, UUID serviceOfferingVersionId,
+                                                   @Nullable UUID resourceId, UserContext userContext)
             throws ServiceOfferingVersionNotFoundException {
         var serviceOfferingVersion = this.serviceOfferingVersionRepository.findById(serviceOfferingVersionId)
+                .filter(version -> version.getServiceOffering() != null
+                        && serviceOfferingId.equals(version.getServiceOffering().getId()))
                 .orElseThrow(() -> new ServiceOfferingVersionNotFoundException(serviceOfferingVersionId));
         return this.check(serviceOfferingVersion, resourceId, userContext);
     }
 
-    /** See {@link #check(UUID, UUID, UserContext)}. */
+    /** See {@link #check(UUID, UUID, UUID, UserContext)}. */
     public List<OfferingDependencyViolation> check(ServiceOfferingVersion serviceOfferingVersion, @Nullable UUID resourceId,
                                                    UserContext userContext) {
         var dependencies = serviceOfferingVersion.getDependencies();
@@ -93,11 +101,16 @@ public class OfferingDependencyChecker {
         }
 
         List<ServiceInstance> accessibleInstances = null;
+        Set<UUID> accessibleInstanceIds = null;
         List<ServiceInstance> instancesOnResource = null;
         var versionNames = new HashMap<UUID, Optional<String>>();
         var violations = new ArrayList<OfferingDependencyViolation>();
         for (var dependency : dependencies) {
             var range = VersionRange.parse(dependency.getVersionRange());
+            if (accessibleInstances == null) {
+                accessibleInstances = this.serviceInstancePersistence.getAccessible(userContext);
+                accessibleInstanceIds = accessibleInstances.stream().map(ServiceInstance::getId).collect(Collectors.toSet());
+            }
             List<ServiceInstance> candidates;
             String where;
             if (dependency.getScope() == ServiceOfferingVersionDependencyScope.SAME_RESOURCE) {
@@ -111,31 +124,42 @@ public class OfferingDependencyChecker {
                 }
                 where = "on resource '" + resourceId + "'";
             } else {
-                if (accessibleInstances == null) {
-                    accessibleInstances = this.serviceInstancePersistence.getAccessible(userContext);
-                }
                 candidates = accessibleInstances;
                 where = "among the accessible service instances";
             }
 
-            var foundVersions = candidates.stream()
+            var instancesOfOffering = candidates.stream()
                     .filter(instance -> Objects.equals(instance.getServiceOfferingId(), dependency.getServiceOfferingId()))
+                    .toList();
+            var satisfied = instancesOfOffering.stream()
                     .map(instance -> versionNames.computeIfAbsent(instance.getServiceOfferingVersionId(), this::versionName))
                     .flatMap(Optional::stream)
-                    .distinct()
-                    .toList();
+                    .anyMatch(range::matches);
+            if (satisfied) {
+                continue;
+            }
             var offeringName = this.offeringName(dependency.getServiceOfferingId());
-            if (foundVersions.isEmpty()) {
+            if (instancesOfOffering.isEmpty()) {
                 violations.add(new OfferingDependencyViolation(serviceOfferingVersion.getId(), dependency,
                         OfferingDependencyViolationReason.MISSING, List.of(),
                         "Requires a service instance of '" + offeringName + "' in version " + range + " " + where
                                 + ", none found"));
-            } else if (foundVersions.stream().noneMatch(range::matches)) {
-                violations.add(new OfferingDependencyViolation(serviceOfferingVersion.getId(), dependency,
-                        OfferingDependencyViolationReason.VERSION_MISMATCH, foundVersions,
-                        "Requires a service instance of '" + offeringName + "' in version " + range + " " + where
-                                + ", found only version(s) " + String.join(", ", foundVersions)));
+                continue;
             }
+            // Versions of instances of other users are not told
+            var visibleIds = accessibleInstanceIds;
+            var visibleVersions = instancesOfOffering.stream()
+                    .filter(instance -> visibleIds.contains(instance.getId()))
+                    .map(instance -> versionNames.computeIfAbsent(instance.getServiceOfferingVersionId(), this::versionName))
+                    .flatMap(Optional::stream)
+                    .distinct()
+                    .toList();
+            violations.add(new OfferingDependencyViolation(serviceOfferingVersion.getId(), dependency,
+                    OfferingDependencyViolationReason.VERSION_MISMATCH, visibleVersions,
+                    "Requires a service instance of '" + offeringName + "' in version " + range + " " + where
+                            + (visibleVersions.isEmpty()
+                                ? ", found only instances in other versions"
+                                : ", found only version(s) " + String.join(", ", visibleVersions))));
         }
         return violations;
     }

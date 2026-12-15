@@ -7,6 +7,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.depend
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependency;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependencyScope;
@@ -92,7 +93,7 @@ class OfferingDependencyCheckerTest {
     void versionWithoutDependenciesHasNoViolations() throws Exception {
         var v = version(agent, "1.0.0");
 
-        assertThat(checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user)).isEmpty();
+        assertThat(checker(OfferingDependencyEnforcement.WARN).check(agent.getId(), v.getId(), resource, user)).isEmpty();
         verify(persistence, never()).getAccessible(any());
     }
 
@@ -101,14 +102,45 @@ class OfferingDependencyCheckerTest {
         var v = version(agent, "2.0.0", needsModelServer(">=1.2.0 <2.0.0", ServiceOfferingVersionDependencyScope.SAME_RESOURCE));
         instance(version(modelServer, "1.5.0"), otherResource);
 
-        var violations = checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user);
+        var violations = checker(OfferingDependencyEnforcement.WARN).check(agent.getId(), v.getId(), resource, user);
         assertThat(violations).singleElement().satisfies(violation -> {
             assertThat(violation.reason()).isEqualTo(OfferingDependencyViolationReason.MISSING);
             assertThat(violation.message()).contains("Model server").contains(resource.toString());
         });
 
         instance(version(modelServer, "1.5.0"), resource);
-        assertThat(checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user)).isEmpty();
+        assertThat(checker(OfferingDependencyEnforcement.WARN).check(agent.getId(), v.getId(), resource, user)).isEmpty();
+    }
+
+    @Test
+    void versionOfAnotherOfferingIsNotFound() {
+        var v = version(agent, "1.0.0");
+
+        assertThatThrownBy(() -> checker(OfferingDependencyEnforcement.WARN).check(modelServer.getId(), v.getId(), resource, user))
+                .isInstanceOf(ServiceOfferingVersionNotFoundException.class);
+    }
+
+    @Test
+    void sameResourceDoesNotTellVersionsOfInstancesTheUserCannotAccess() throws Exception {
+        var v = version(agent, "2.0.0", needsModelServer(">=1.2.0", ServiceOfferingVersionDependencyScope.SAME_RESOURCE));
+        var foreign = instance(version(modelServer, "1.1.0"), resource);
+        when(persistence.getAccessible(any())).thenAnswer(i -> instances.stream()
+                .filter(instance -> !instance.getId().equals(foreign.getId())).toList());
+
+        var violations = checker(OfferingDependencyEnforcement.WARN).check(agent.getId(), v.getId(), resource, user);
+
+        assertThat(violations).singleElement().satisfies(violation -> {
+            assertThat(violation.reason()).isEqualTo(OfferingDependencyViolationReason.VERSION_MISMATCH);
+            assertThat(violation.foundVersions()).isEmpty();
+            assertThat(violation.message()).doesNotContain("1.1.0");
+        });
+
+        // An instance of another user in a matching version fulfills the dependency
+        var matching = instance(version(modelServer, "1.3.0"), resource);
+        when(persistence.getAccessible(any())).thenAnswer(i -> instances.stream()
+                .filter(instance -> !instance.getId().equals(foreign.getId()) && !instance.getId().equals(matching.getId()))
+                .toList());
+        assertThat(checker(OfferingDependencyEnforcement.WARN).check(agent.getId(), v.getId(), resource, user)).isEmpty();
     }
 
     @Test
@@ -116,7 +148,7 @@ class OfferingDependencyCheckerTest {
         var v = version(agent, "2.0.0", needsModelServer(">=1.2.0", ServiceOfferingVersionDependencyScope.ANY));
         instance(version(modelServer, "1.1.0"), otherResource);
 
-        var violations = checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user);
+        var violations = checker(OfferingDependencyEnforcement.WARN).check(agent.getId(), v.getId(), resource, user);
 
         assertThat(violations).singleElement().satisfies(violation -> {
             assertThat(violation.reason()).isEqualTo(OfferingDependencyViolationReason.VERSION_MISMATCH);
@@ -129,7 +161,7 @@ class OfferingDependencyCheckerTest {
         var v = version(agent, "2.0.0", needsModelServer("", ServiceOfferingVersionDependencyScope.ANY));
         instance(version(modelServer, "0.1.0"), otherResource);
 
-        assertThat(checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user)).isEmpty();
+        assertThat(checker(OfferingDependencyEnforcement.WARN).check(agent.getId(), v.getId(), resource, user)).isEmpty();
         verify(persistence).getAccessible(user);
     }
 

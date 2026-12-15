@@ -7,6 +7,7 @@ import org.eclipse.slm.common.utils.objectmapper.ObjectMapperUtils;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionsRestApi;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionsRestApiConfig;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionDTOApi;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionCreateException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionNotFoundException;
@@ -46,6 +47,11 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
 
         var serviceOfferingVersionsDTOApi = ObjectMapperUtils
                 .mapAll(serviceOfferingVersions, ServiceOfferingVersionDTOApi.class);
+        var versionIdsWithBillOfMaterials = this.serviceOfferingVersionHandler.getVersionIdsWithBillOfMaterials(
+                serviceOfferingVersions.stream().map(ServiceOfferingVersion::getId).toList());
+        for (var dto : serviceOfferingVersionsDTOApi) {
+            dto.setHasBillOfMaterials(versionIdsWithBillOfMaterials.contains(dto.getId()));
+        }
 
         return ResponseEntity.ok(serviceOfferingVersionsDTOApi);
     }
@@ -59,6 +65,8 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
 
         var serviceOfferingVersionDTOApi = ObjectMapperUtils
                 .map(serviceOfferingVersion, ServiceOfferingVersionDTOApi.class);
+        serviceOfferingVersionDTOApi.setHasBillOfMaterials(
+                this.serviceOfferingVersionHandler.hasBillOfMaterials(serviceOfferingVersionId));
 
         return ResponseEntity.ok(serviceOfferingVersionDTOApi);
     }

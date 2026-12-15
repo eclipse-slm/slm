@@ -1,6 +1,9 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.bom;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.BillOfMaterialsTooLargeException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidBillOfMaterialsException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -84,5 +87,33 @@ public class CycloneDxBomTest {
     })
     void rejectsInvalidDocuments(String json) {
         assertThatThrownBy(() -> CycloneDxBom.validate(json)).isInstanceOf(InvalidBillOfMaterialsException.class);
+    }
+
+    @Test
+    void summaryKeepsTheFirstComponentsAndCountsAll() {
+        var summary = CycloneDxBom.parse(mlBom()).summary(1);
+
+        assertThat(summary.specVersion()).isEqualTo("1.6");
+        assertThat(summary.subjectName()).isEqualTo("example-agent");
+        assertThat(summary.components()).extracting(CycloneDxBom.Component::name).containsExactly("example-agent");
+        assertThat(summary.componentCount()).isEqualTo(3);
+        assertThat(summary.isTruncated()).isTrue();
+
+        assertThat(CycloneDxBom.parse(mlBom()).summary(3).isTruncated()).isFalse();
+    }
+
+    @Test
+    void rejectsDocumentsLargerThanTheLimitWith413() {
+        var bom = mlBom();
+        var size = bom.getBytes(StandardCharsets.UTF_8).length;
+
+        CycloneDxBom.validate(bom, size);
+        assertThatThrownBy(() -> CycloneDxBom.validate(bom, size - 1))
+                .isInstanceOf(BillOfMaterialsTooLargeException.class)
+                .isInstanceOf(InvalidBillOfMaterialsException.class);
+        assertThat(BillOfMaterialsTooLargeException.class.getAnnotation(ResponseStatus.class).value())
+                .isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+        // Counted in UTF-8 bytes, not chars
+        assertThatThrownBy(() -> CycloneDxBom.checkSize("\u00e4\u00e4", 3)).isInstanceOf(BillOfMaterialsTooLargeException.class);
     }
 }

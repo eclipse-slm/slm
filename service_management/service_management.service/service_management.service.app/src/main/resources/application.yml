@@ -245,6 +245,13 @@ service-management:
     # What happens when a service offering version is deployed whose dependencies on other service offerings are
     # not fulfilled: WARN (log and deploy) or ENFORCE (reject with HTTP 409)
     enforcement: WARN
+  bill-of-materials:
+    # Largest bill of materials (CycloneDX JSON) accepted for a service offering version, larger ones are rejected
+    # with HTTP 413
+    max-size: 5MB
+    aas:
+      # Most components listed in the BillOfMaterials submodel (ComponentsTruncated tells if there are more)
+      max-components: 2000
 
 ### Logging
 logging:

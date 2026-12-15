@@ -266,12 +266,27 @@ version:
 | `versionRange` | Comparators `>=`, `>`, `<=`, `<`, `=` (or none for `=`) separated by spaces must all match, `\|\|` separates alternatives; empty or `*` matches every version. Versions are compared like semantic versions (`1.10.0` > `1.9.0`, `1.0.0-rc.1` < `1.0.0`, `1.2` = `1.2.0`). |
 | `scope` | `SAME_RESOURCE`: an instance has to run on the device or cluster the new instance is deployed to. `ANY` (default): an instance has to run anywhere, among the service instances the user can access. |
 
+Dependencies are checked when a version is saved (HTTP 400 otherwise): a version can not depend on its own service
+offering or on a service offering that does not exist, and dependencies must not form a cycle. For the cycle check
+the dependencies of a service offering are those of its latest version (highest version, the newest one if equal):
+saving a version of A that depends on B is rejected if the latest version of B depends on A, directly or through
+further offerings (A -> B -> A, A -> B -> C -> A). Older versions of the other offerings are not considered. A Git
+import skips a version with invalid dependencies (logged).
+
+Updating a version without the field `dependencies` keeps the stored dependencies, an empty list removes them. So
+clients that do not know the field do not remove them.
+
 When a version with dependencies is ordered, Service Management checks that for each dependency a service instance of
 the service offering runs in a matching version. What happens if not is configured with
 `service-management.offering-dependencies.enforcement` (environment variable
 `SERVICE_MANAGEMENT_OFFERING_DEPENDENCIES_ENFORCEMENT`): `WARN` (default) logs a warning and deploys anyway, `ENFORCE`
 rejects the order with HTTP 409 and the unfulfilled dependencies. The check can also be run without ordering:
-`GET /services/offerings/{offeringId}/versions/{versionId}/dependency-check?resourceId=<resource or cluster id>`.
+`GET /services/offerings/{offeringId}/versions/{versionId}/dependency-check?resourceId=<resource id>`; the resource has
+to be one the caller may read (404 otherwise).
+
+For `SAME_RESOURCE` all service instances on the resource count, also those of other users (e.g. a shared model
+server). The result only tells the versions of instances the user can access: if only instances of others in a
+version out of range are there, the violation is a version mismatch without versions.
 
 In the UI the dependencies are edited in the last step of the version wizard and shown in the **Dependencies** tab of
 the offering details.
@@ -281,7 +296,12 @@ the offering details.
 A version can carry a bill of materials (BOM) as [CycloneDX](https://cyclonedx.org/) JSON document: the software
 components, libraries, container images and, for AI services, machine learning models with their model cards
 (CycloneDX 1.5+ ML-BOM). Service Management accepts any CycloneDX JSON document with `bomFormat: CycloneDX` and a
-`specVersion` (no schema validation) and stores it with the version.
+`specVersion` (no schema validation) and stores it with the version (in a table of its own, so it is only read
+when the BOM itself is requested). Documents larger than `service-management.bill-of-materials.max-size` (default
+`5MB`, environment variable `SERVICE_MANAGEMENT_BILL_OF_MATERIALS_MAX_SIZE`) are rejected with HTTP 413.
+
+A BOM is a supply-chain statement about the version. Writing it is authorized like editing the version itself: every
+SLM user and API key may set or remove it (the version endpoints have no offering-specific write permission).
 
 | Method | Path | Description |
 |---|---|---|
@@ -295,10 +315,12 @@ the components (for machine learning models also task, architecture family, quan
 card) and uploads, downloads and removes the BOM.
 
 The digital twin of a version with a BOM gets the submodel `BillOfMaterials` (id `BillOfMaterials-<version id>`,
-semantic ID `http://eclipse.dev/slm/aas/sm/BillOfMaterials`): a `File` element `BillOfMaterialsFile` with the
+semantic ID `https://eclipse.dev/slm/aas/sm/BillOfMaterials`): a `File` element `BillOfMaterialsFile` with the
 download URL of the full document, the format data (`SpecVersion`, `SerialNumber`, ...) and the list `Components` with
 name, version, type, purl, SHA-256 hash and licenses of each component, and a `ModelCard` collection for machine
-learning models.
+learning models. `Components` lists at most `service-management.bill-of-materials.aas.max-components` (default 2000)
+components; `ComponentCount` is the number of all components and `ComponentsTruncated` tells whether the list lacks
+some of them.
 
 ## Ordering and service instances
 

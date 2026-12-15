@@ -493,7 +493,9 @@ components:
         dependencies:
           items:
             $ref: "#/components/schemas/ServiceOfferingVersionDependency"
-          type: "array"
+          type:
+          - "array"
+          - "null"
         deploymentDefinition:
           oneOf:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
@@ -503,7 +505,9 @@ components:
           - type: "null"
         hasBillOfMaterials:
           readOnly: true
-          type: "boolean"
+          type:
+          - "boolean"
+          - "null"
         id:
           format: "uuid"
           type:
@@ -1585,6 +1589,8 @@ paths:
       - "Service Offering Versions"
   /services/offerings/{serviceOfferingId}/versions/{serviceOfferingVersionId}/dependency-check:
     get:
+      description: "resourceId has to be a resource the caller may read (404 otherwise).\
+        \ Versions of service instances the caller can not access are not reported."
       operationId: "checkServiceOfferingVersionDependencies"
       parameters:
       - in: "path"
