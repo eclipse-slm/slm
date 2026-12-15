@@ -135,11 +135,6 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
                 } catch (ServiceOfferingReferencedFileNotFound e) {
                     LOG.error("File referenced in service offering definition of Docker Compose Service Offering '"
                             + kubernetesServiceOfferingInitDirectory.getName() + "' not found --> Skipping import of service offering: " + e.getMessage());
-                } catch (FeignResponseException e) {
-                    // E.g. invalid dependencies (cycle): skip this offering, do not fail the whole initialization
-                    LOG.error("API call for Kubernetes Service Offering '" + kubernetesServiceOfferingInitDirectory.getName()
-                            + "' failed --> Skipping import of service offering: HTTP Code: " + e.getStatusCode()
-                            + " | Message: " + e.getMessage() + " | Body: " + e.getBody());
                 } catch (ServiceVendorNotFoundException | ServiceCategoryNotFoundException | ServiceOfferingVersionCreateException e) {
                     throw new RuntimeException(e);
                 }
@@ -204,11 +199,6 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
                 } catch (ServiceOfferingReferencedFileNotFound e) {
                     LOG.error("Referenced file in service offering [name='" + serviceOfferingDTOFileImport.getName() + "'] not found " +
                             "--> Skipping import of service offering");
-                } catch (FeignResponseException e) {
-                    // E.g. invalid dependencies (cycle): skip this offering, do not fail the whole initialization
-                    LOG.error("API call for service offering [name='" + serviceOfferingDTOFileImport.getName()
-                            + "'] failed --> Skipping import of service offering: HTTP Code: " + e.getStatusCode()
-                            + " | Message: " + e.getMessage() + " | Body: " + e.getBody());
                 } catch (ServiceVendorNotFoundException | ServiceCategoryNotFoundException | ServiceOfferingVersionCreateException e) {
                     throw new RuntimeException(e);
                 }
