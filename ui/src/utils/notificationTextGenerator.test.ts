@@ -32,8 +32,8 @@ describe('agent notifications', () => {
 
   it('describes executed agent actions', () => {
     const text = NotificationTextGenerator.generateLocalizedText(
-      agent('AGENT_ACTION', { agent: 'claude (slm-mcp)', summary: 'Installed capability docker', tool: 'slm_install_capability' }), null)
-    expect(text).toBe('claude (slm-mcp): Installed capability docker')
+      agent('AGENT_ACTION', { agent: 'assistant-1', summary: 'Installed capability docker', tool: 'slm_install_capability' }), null)
+    expect(text).toBe('assistant-1: Installed capability docker')
   })
 
   it('describes approval requests and decisions', () => {
