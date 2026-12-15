@@ -14,6 +14,9 @@ public final class ChangeManagementRoles {
 
     public static final String ADMIN = "slm-admin";
 
+    /** May approve change requests (default approver role of the seeded risk classes). */
+    public static final String APPROVER = "slm-approver";
+
     private ChangeManagementRoles() {
     }
 }

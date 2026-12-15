@@ -53,6 +53,8 @@ components:
           type: "string"
         oldValue:
           type: "string"
+        recordedBy:
+          $ref: "#/components/schemas/RecordedBy"
       type: "object"
     ChangeControlSettings:
       properties:
@@ -522,6 +524,8 @@ components:
       type: "string"
     Evidence:
       properties:
+        recordedBy:
+          $ref: "#/components/schemas/RecordedBy"
         ref:
           type: "string"
         status:
@@ -579,6 +583,11 @@ components:
         operator:
           type: "boolean"
       type: "object"
+    RecordedBy:
+      enum:
+      - "SLM"
+      - "REQUESTER"
+      type: "string"
     RequestedVia:
       properties:
         agentName:

@@ -23,4 +23,7 @@ public interface ChangeRequestQueries {
 
     /** The change request that started the ansible job, if any. */
     Optional<ChangeRequest> findByJobId(String jobId);
+
+    /** Automatically approved change requests whose review is still pending and due before the given time. */
+    List<ChangeRequest> findPendingReviewsDueBefore(Instant dueBefore);
 }

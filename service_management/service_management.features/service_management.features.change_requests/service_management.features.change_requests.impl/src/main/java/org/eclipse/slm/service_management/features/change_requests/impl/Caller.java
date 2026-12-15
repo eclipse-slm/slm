@@ -35,8 +35,17 @@ record Caller(JwtAuthenticationToken jwt, String subject, String name, Set<Strin
         return of(SecurityContextHolder.getContext().getAuthentication());
     }
 
+    /**
+     * Agents and other non-persons: the role slm-agent, or a Keycloak service account (client credentials). They may
+     * propose changes, but never approve, review or execute them, and the approval rules of a risk class never
+     * approve their changes automatically (only an approval policy can).
+     */
     boolean isAgent() {
-        return roles.contains(ChangeManagementRoles.AGENT);
+        return roles.contains(ChangeManagementRoles.AGENT) || isServiceAccount();
+    }
+
+    boolean isServiceAccount() {
+        return name != null && name.startsWith("service-account-");
     }
 
     boolean isAdmin() {

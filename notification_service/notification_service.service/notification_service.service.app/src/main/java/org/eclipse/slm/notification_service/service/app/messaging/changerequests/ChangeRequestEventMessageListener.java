@@ -92,6 +92,10 @@ public class ChangeRequestEventMessageListener extends GenericMessageListener<Ch
             if (message.getRequesterSubject() != null) {
                 recipients.add(message.getRequesterSubject());
             }
+            if (message.getEventType() == ChangeRequestEventType.EMERGENCY_EXECUTED) {
+                // emergency changes are reviewed afterwards by another administrator
+                recipients.addAll(this.keycloakAdminClient.getUserIdsAssignedToRole("slm-admin"));
+            }
         }
         return recipients;
     }

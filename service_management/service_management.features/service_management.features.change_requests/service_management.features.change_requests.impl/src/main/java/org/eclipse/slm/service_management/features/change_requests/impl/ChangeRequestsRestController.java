@@ -118,4 +118,12 @@ public class ChangeRequestsRestController {
         return ResponseEntity.ok(Map.of("archived",
                 this.changeRequestService.archive(changeRequestIds, Caller.current())));
     }
+
+    /** Two decisions at the same time: the second one sees a changed request and is told so. */
+    @org.springframework.web.bind.annotation.ExceptionHandler(
+            org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<String> onConcurrentChange(RuntimeException e) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
+                .body("The change request was changed at the same time, reload and try again");
+    }
 }

@@ -9,6 +9,8 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
+import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
+
 import java.util.List;
 
 /**
@@ -25,6 +27,15 @@ public class RiskClassApprovalEvaluator implements ApprovalPolicyEvaluator {
     public ApprovalEvaluation evaluate(ChangeRequest changeRequest, RiskClass riskClass) {
         if (!riskClass.autoApprove()) {
             return new ApprovalEvaluation.RequireHuman(List.of());
+        }
+        if (changeRequest.requester() != null && changeRequest.requester().type() != RequesterType.HUMAN) {
+            // the risk class is chosen by the requester: changes of agents are approved automatically only by an
+            // approval policy that the service checks itself
+            return new ApprovalEvaluation.RequireHuman(List.of(
+                    "Changes of agents are approved automatically only by an approval policy"));
+        }
+        if (changeRequest.evidence() == null || changeRequest.evidence().isEmpty()) {
+            return new ApprovalEvaluation.RequireHuman(List.of("No evidence attached"));
         }
         if (changeRequest.allEvidencePassed()) {
             return new ApprovalEvaluation.AutoApprove(APPROVER_REF_PREFIX + riskClass.level(), null);

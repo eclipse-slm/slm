@@ -93,6 +93,23 @@ class ChangeRequestExecutor {
     }
 
     /** Starts the operation of the (approved) change request; the job result arrives later. */
+    /**
+     * The instance must still run the version the change request was approved for (fromVersionId), otherwise the
+     * approval refers to another starting point.
+     */
+    private void requireUnchangedSinceApproval(ChangeRequest changeRequest, Caller caller) throws Exception {
+        if (changeRequest.fromVersionId() == null) {
+            return;
+        }
+        var instance = this.serviceInstancesHandler.getServiceInstanceOfUser(changeRequest.targetServiceInstanceId(),
+                caller.jwt());
+        if (!changeRequest.fromVersionId().equals(instance.getServiceOfferingVersionId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service instance ["
+                    + changeRequest.targetServiceInstanceId() + "] no longer runs version ["
+                    + changeRequest.fromVersionId() + "] the change request was approved for");
+        }
+    }
+
     Result execute(ChangeRequest changeRequest, Caller caller) {
         var execution = new ChangeRequestExecutionContext.Execution(changeRequest.id(),
                 changeRequest.targetResourceId(), changeRequest.targetServiceInstanceId());
@@ -101,6 +118,7 @@ class ChangeRequestExecutor {
                 return switch (changeRequest.action()) {
                     case DEPLOY -> this.deploy(changeRequest, caller);
                     case UPDATE, ROLLBACK -> {
+                        this.requireUnchangedSinceApproval(changeRequest, caller);
                         this.serviceInstancesHandler.updateServiceInstanceToVersion(
                                 changeRequest.targetServiceInstanceId(), changeRequest.toVersionId(), caller.jwt());
                         yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, changeRequest.targetServiceInstanceId());

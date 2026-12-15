@@ -57,6 +57,7 @@ class ChangeRequestServiceTest {
     private final List<ApprovalPolicyEvaluator> evaluators = new ArrayList<>();
     private ChangeRequestService service;
     private boolean executeOnApproval = true;
+    private int defaultRiskClass = 1;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -78,7 +79,7 @@ class ChangeRequestServiceTest {
         when(riskClassService.getAll()).thenReturn(RiskClassService.DEFAULTS);
 
         changeControlService = mock(ChangeControlService.class);
-        when(changeControlService.getSettings()).thenAnswer(inv -> new ChangeControlSettings(true, executeOnApproval, 2));
+        when(changeControlService.getSettings()).thenAnswer(inv -> new ChangeControlSettings(true, executeOnApproval, defaultRiskClass));
 
         executor = mock(ChangeRequestExecutor.class);
         when(executor.execute(any(), any())).thenReturn(new ChangeRequestExecutor.Result(UUID.randomUUID(), "job-1"));
@@ -108,13 +109,17 @@ class ChangeRequestServiceTest {
     }
 
     private static final Caller AGENT = caller("agent", "slm-user", "slm-agent");
-    private static final Caller ALICE = caller("alice", "slm-user", "slm-operator");
-    private static final Caller BOB = caller("bob", "slm-user", "slm-operator");
-    private static final Caller CAROL = caller("carol", "slm-user", "slm-operator");
+    private static final Caller ALICE = caller("alice", "slm-user", "slm-operator", "slm-approver");
+    private static final Caller BOB = caller("bob", "slm-user", "slm-operator", "slm-approver");
+    private static final Caller CAROL = caller("carol", "slm-user", "slm-operator", "slm-approver");
+    private static final Caller DAVE = caller("dave", "slm-user", "slm-operator");
     private static final Caller ADMIN = caller("admin", "slm-user", "slm-operator", "slm-admin");
+    private static final Caller ADMIN2 = caller("admin2", "slm-user", "slm-operator", "slm-admin");
+    private static final Caller SERVICE_ACCOUNT = caller("service-account-some-client", "slm-user", "slm-operator",
+            "slm-approver");
 
     private static ChangeRequestCreateRequest update(int riskClass, List<Evidence> evidence) {
-        return new ChangeRequestCreateRequest("Timeout 5 s", "Step chain hangs without timeout",
+        return new ChangeRequestCreateRequest("Change setting", "Reason for the change",
                 ChangeRequestAction.UPDATE, null, UUID.randomUUID(), null, null, UUID.randomUUID(), null, riskClass,
                 null, null, null, null, "diff", List.of(), evidence, null);
     }
@@ -174,9 +179,40 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void requestedRiskClassCannotGoBelowTheDefault() {
+        var cr = service.create(update(0, List.of(new Evidence("STAGING_TEST", EvidenceStatus.PASSED, "r", "ok"))), AGENT);
+        assertThat(cr.riskClass()).isEqualTo(1);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(update(0, List.of()), ADMIN).riskClass()).isZero();
+    }
+
+    @Test
+    void riskClassNeverApprovesChangesOfAgentsAutomatically() {
+        defaultRiskClass = 0;
+        var cr = service.create(update(0, List.of(new Evidence("STAGING_TEST", EvidenceStatus.PASSED, "r", "ok"))), AGENT);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(cr.escalationReasons()).singleElement().asString().contains("approval policy");
+        var bySa = service.create(update(0, List.of(new Evidence("STAGING_TEST", EvidenceStatus.PASSED, "r", "ok"))),
+                SERVICE_ACCOUNT);
+        assertThat(bySa.requester().type()).isEqualTo(RequesterType.AGENT);
+        assertThat(bySa.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+    }
+
+    @Test
+    void riskClass0NeedsEvidence() {
+        defaultRiskClass = 0;
+        var cr = service.create(update(0, List.of()), ALICE);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(cr.escalationReasons()).containsExactly("No evidence attached");
+    }
+
+    @Test
     void riskClass0IsApprovedAutomaticallyWithPassedEvidence() {
-        var cr = service.create(update(0, List.of(new Evidence("TWIN_TEST", EvidenceStatus.PASSED, "r", "ok"))), AGENT);
+        defaultRiskClass = 0;
+        var cr = service.create(update(0, List.of(new Evidence("STAGING_TEST", EvidenceStatus.PASSED, "r", "ok"))), ALICE);
         assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(cr.evidence()).singleElement().satisfies(e ->
+                assertThat(e.recordedBy()).isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.RecordedBy.REQUESTER));
         assertThat(cr.approvals()).singleElement().satisfies(a -> {
             assertThat(a.approverType()).isEqualTo(ApproverType.POLICY);
             assertThat(a.approverRef()).isEqualTo("risk-class:0");
@@ -185,10 +221,11 @@ class ChangeRequestServiceTest {
 
     @Test
     void riskClass0EscalatesWhenEvidenceFailed() {
-        var cr = service.create(update(0, List.of(new Evidence("TWIN_TEST", EvidenceStatus.FAILED, "r", "red"))), AGENT);
+        defaultRiskClass = 0;
+        var cr = service.create(update(0, List.of(new Evidence("STAGING_TEST", EvidenceStatus.FAILED, "r", "red"))), ALICE);
         assertThat(cr.state()).isEqualTo(ChangeRequestState.SUBMITTED);
         assertThat(cr.requiredApprovals()).isEqualTo(1);
-        assertThat(cr.escalationReasons()).containsExactly("Evidence TWIN_TEST is FAILED");
+        assertThat(cr.escalationReasons()).containsExactly("Evidence STAGING_TEST is FAILED");
     }
 
     @Test
@@ -233,10 +270,45 @@ class ChangeRequestServiceTest {
     }
 
     @Test
-    void rollbackNeedsNoApproval() {
+    void rollbackProposedByAgentOrPersonNeedsApproval() {
         var request = new ChangeRequestCreateRequest("Back to 1.0.0", null, ChangeRequestAction.ROLLBACK, null,
                 UUID.randomUUID(), null, null, UUID.randomUUID(), null, 2, null, null, null, null, null, null, null, null);
-        assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(request, ALICE).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+    }
+
+    @Test
+    void raisingTheRiskClassDropsEarlierApprovals() {
+        var cr = service.create(update(2, List.of()), CAROL);
+        service.approve(cr.id(), null, ALICE);
+        var raised = service.approve(cr.id(), new DecisionRequest("more risk", 3), BOB);
+        assertThat(raised.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(raised.approvals()).extracting(a -> a.approverRef()).containsExactly("bob");
+    }
+
+    @Test
+    void personsWithoutApproverRoleAndServiceAccountsCannotApprove() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        assertThatThrownBy(() -> service.approve(cr.id(), null, DAVE)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.approve(cr.id(), null, SERVICE_ACCOUNT)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void versionChangeIsDerivedByTheService() {
+        var request = new ChangeRequestCreateRequest("Update", null, ChangeRequestAction.UPDATE, null,
+                UUID.randomUUID(), null, null, UUID.randomUUID(), null, 1, null, null, null, null, null,
+                List.of(new org.eclipse.slm.service_management.features.change_requests.api.Change("version", "x", "y"),
+                        new org.eclipse.slm.service_management.features.change_requests.api.Change("timeout", "3", "5")),
+                null, false);
+        org.mockito.Mockito.doAnswer(inv -> {
+            ChangeRequestEntity e = inv.getArgument(0);
+            e.targetResourceId = RESOURCE;
+            e.toVersionId = request.toVersionId();
+            return null;
+        }).when(executor).resolveTarget(any(), any(), any());
+        var cr = service.create(request, AGENT);
+        assertThat(cr.changes()).extracting(c -> c.key() + "=" + c.newValue() + ":" + c.recordedBy())
+                .containsExactly("version=" + request.toVersionId() + ":SLM", "timeout=5:REQUESTER");
     }
 
     @Test
@@ -270,6 +342,10 @@ class ChangeRequestServiceTest {
         assertThatThrownBy(() -> service.executeEmergency(request, ALICE)).isInstanceOf(AccessDeniedException.class);
         var cr = service.executeEmergency(request, ADMIN);
         assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(cr.approvals()).singleElement().satisfies(a -> assertThat(a.approverType()).isEqualTo(ApproverType.POLICY));
+        assertThat(cr.reviewStatus()).isEqualTo(ReviewStatus.PENDING);
+        assertThatThrownBy(() -> service.confirmReview(cr.id(), null, ADMIN)).isInstanceOf(AccessDeniedException.class);
+        assertThat(service.confirmReview(cr.id(), "checked", ADMIN2).reviewStatus()).isEqualTo(ReviewStatus.CONFIRMED);
         assertThat(cr.type()).isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestType.EMERGENCY);
     }
 

@@ -334,6 +334,7 @@ components:
       - "JOBS"
       - "RESOURCES"
       - "SERVICES"
+      - "CHANGE_REQUESTS"
       type: "string"
     NotificationEventType:
       enum:
@@ -357,6 +358,7 @@ components:
       - "CAPABILITY"
       - "DISCOVERY"
       - "FIRMWARE_UPDATE"
+      - "CHANGE_REQUEST"
       type: "string"
     ResourceDTO:
       properties:

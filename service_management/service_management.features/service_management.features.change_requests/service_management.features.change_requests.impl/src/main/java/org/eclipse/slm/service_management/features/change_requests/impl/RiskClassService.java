@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeManagementRoles;
 import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,14 +29,12 @@ public class RiskClassService {
     private static final Logger LOG = LoggerFactory.getLogger(RiskClassService.class);
 
     static final List<RiskClass> DEFAULTS = List.of(
-            new RiskClass(0, "Read only", "No effect on the process, e.g. publishing a variable or logging",
-                    0, Set.of(), Set.of(), true, true),
-            new RiskClass(1, "Parameter within tolerance", "e.g. timeout, debounce time, retries", 1,
-                    Set.of(), Set.of(), true, false),
-            new RiskClass(2, "Process logic", "e.g. new variant, changed sequence; four eyes", 2,
-                    Set.of(), Set.of(), true, false),
-            new RiskClass(3, "Safety", "Safety functions; closed to agents", 2,
-                    Set.of(), Set.of(), false, false));
+            new RiskClass(0, "Minimal", "No noticeable effect; approved automatically if evidence is attached and "
+                    + "passed (not for agents)", 0, Set.of(ChangeManagementRoles.APPROVER), Set.of(), true, true),
+            new RiskClass(1, "Low", "One approval", 1, Set.of(ChangeManagementRoles.APPROVER), Set.of(), true, false),
+            new RiskClass(2, "High", "Four eyes", 2, Set.of(ChangeManagementRoles.APPROVER), Set.of(), true, false),
+            new RiskClass(3, "Critical", "Four eyes, closed to agents", 2, Set.of(ChangeManagementRoles.APPROVER),
+                    Set.of(), false, false));
 
     private final RiskClassJpaRepository repository;
 

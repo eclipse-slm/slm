@@ -52,6 +52,7 @@ public record ChangeRequest(
 
     /** Whether all evidence passed (true without evidence). */
     public boolean allEvidencePassed() {
-        return evidence == null || evidence.stream().allMatch(e -> e.status() == EvidenceStatus.PASSED);
+        return evidence != null && !evidence.isEmpty()
+                && evidence.stream().allMatch(e -> e.status() == EvidenceStatus.PASSED);
     }
 }
