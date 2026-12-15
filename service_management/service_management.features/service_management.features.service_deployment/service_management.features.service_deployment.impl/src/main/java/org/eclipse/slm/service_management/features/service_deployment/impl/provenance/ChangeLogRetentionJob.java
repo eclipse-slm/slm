@@ -1,50 +1,54 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.provenance;
 
-import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.util.UUID;
+import java.util.List;
 
-/** Deletes the AAS and the complete change log of instances that were undeployed longer ago than the retention. */
+/**
+ * Deletes AAS, change log and provenance row of instances that were undeployed (or whose first deployment failed)
+ * longer ago than {@code slm.change-log.undeployed-retention}.
+ */
 @Component
 public class ChangeLogRetentionJob {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeLogRetentionJob.class);
 
     private final ChangeLogServiceImpl changeLogService;
-    private final ChangeLogEntryRepository repository;
+    private final InstanceProvenanceService provenance;
+    private final InstanceProvenanceRepository provenanceRepository;
     private final ServiceInstanceAasHandler aasHandler;
     private final ChangeLogProperties properties;
 
-    public ChangeLogRetentionJob(ChangeLogServiceImpl changeLogService, ChangeLogEntryRepository repository,
+    public ChangeLogRetentionJob(ChangeLogServiceImpl changeLogService, InstanceProvenanceService provenance,
+                                 InstanceProvenanceRepository provenanceRepository,
                                  ServiceInstanceAasHandler aasHandler, ChangeLogProperties properties) {
         this.changeLogService = changeLogService;
-        this.repository = repository;
+        this.provenance = provenance;
+        this.provenanceRepository = provenanceRepository;
         this.aasHandler = aasHandler;
         this.properties = properties;
     }
 
     @Scheduled(cron = "${slm.change-log.undeployed-retention-cron:0 45 3 * * *}")
-    public void deleteExpiredUndeployed() {
+    public void deleteExpired() {
         var retention = properties.getUndeployedRetention();
         if (retention.isZero()) return;
         var cutoff = Instant.now().minus(retention);
-        for (UUID id : repository.findAllServiceInstanceIds()) {
+        for (var row : provenanceRepository.findByStateInAndStateChangedAtBefore(
+                List.of(InstanceProvenanceService.UNDEPLOYED, InstanceProvenanceService.FAILED), cutoff)) {
+            var id = row.getServiceInstanceId();
             try {
-                var entries = ((ChangeLogService) changeLogService).getEntries(id);
-                var undeployed = entries.stream().filter(e -> "UNDEPLOY".equals(e.getEntry().getAction())
-                        && "SUCCESSFUL".equals(e.getEntry().getDetails().get("result"))).findFirst();
-                if (undeployed.isPresent() && undeployed.get().getReceivedAt().isBefore(cutoff)) {
-                    aasHandler.deleteAas(id);
-                    changeLogService.deleteAll(id);
-                    LOG.info("Deleted AAS and change log of service instance {} (undeployed longer than {})", id, retention);
-                }
+                aasHandler.deleteAas(id);
+                changeLogService.deleteAll(id);
+                provenance.delete(id);
+                LOG.info("Deleted AAS, change log and provenance of service instance {} ({} longer than {})",
+                        id, row.getState(), retention);
             } catch (RuntimeException e) {
-                LOG.warn("Retention of undeployed instance {} failed: {}", id, e.getMessage());
+                LOG.warn("Retention of instance {} failed: {}", id, e.getMessage());
             }
         }
     }

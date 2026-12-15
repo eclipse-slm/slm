@@ -5,7 +5,6 @@ import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelElementCollection;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.TypedSubmodelProvider;
-import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceJpaRepository;
 import org.eclipse.slm.service_management.features.service_offerings.impl.aas.SoftwareNameplateSubmodel;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionJpaRepository;
 import org.springframework.stereotype.Component;
@@ -23,13 +22,13 @@ public class InstanceSoftwareNameplateSubmodelProvider extends TypedSubmodelProv
 
     public static final String PREFIX = SoftwareNameplateSubmodel.SUBMODEL_ID_PREFIX + "-Instance-";
 
-    private final ServiceInstanceJpaRepository instances;
+    private final InstanceProvenanceService provenance;
     private final ServiceOfferingVersionJpaRepository versions;
 
-    public InstanceSoftwareNameplateSubmodelProvider(ServiceInstanceJpaRepository instances,
+    public InstanceSoftwareNameplateSubmodelProvider(InstanceProvenanceService provenance,
                                                      ServiceOfferingVersionJpaRepository versions) {
         super(PREFIX);
-        this.instances = instances;
+        this.provenance = provenance;
         this.versions = versions;
     }
 
@@ -43,7 +42,10 @@ public class InstanceSoftwareNameplateSubmodelProvider extends TypedSubmodelProv
 
     @Override
     protected Optional<Submodel> generate(UUID instanceId, RequestContext ctx) {
-        return instances.findById(instanceId).flatMap(instance ->
+        if (!provenance.canRead(instanceId, ctx.principal().orElse(null))) {
+            return Optional.empty();
+        }
+        return provenance.find(instanceId).filter(i -> i.getServiceOfferingVersionId() != null).flatMap(instance ->
                 versions.findById(instance.getServiceOfferingVersionId()).map(version -> {
                     var nameplate = new SoftwareNameplateSubmodel(version, submodelId(instanceId),
                             "SoftwareNameplate_Instance_" + instanceId.toString().substring(0, 8));
@@ -51,6 +53,7 @@ public class InstanceSoftwareNameplateSubmodelProvider extends TypedSubmodelProv
                     elements.add(new DefaultSubmodelElementCollection.Builder().idShort("SlmServiceInstance").value(java.util.List.of(
                             ChangeLogSubmodel.prop("ServiceInstanceId", instanceId.toString()),
                             ChangeLogSubmodel.prop("ResourceId", String.valueOf(instance.getResourceId())),
+                            ChangeLogSubmodel.prop("State", instance.getState()),
                             ChangeLogSubmodel.prop("ServiceOfferingVersionId", String.valueOf(instance.getServiceOfferingVersionId()))
                     )).build());
                     nameplate.setSubmodelElements(elements);

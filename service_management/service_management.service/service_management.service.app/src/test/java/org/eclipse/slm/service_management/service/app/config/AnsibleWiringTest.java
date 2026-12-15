@@ -95,6 +95,8 @@ class AnsibleWiringTest {
     ServiceOfferingVersionHandler serviceOfferingVersionHandler;
     @MockitoBean
     ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
+    @MockitoBean
+    org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ServiceOperationRecorder serviceOperationRecorder;
 
     @Autowired
     ApplicationContext context;

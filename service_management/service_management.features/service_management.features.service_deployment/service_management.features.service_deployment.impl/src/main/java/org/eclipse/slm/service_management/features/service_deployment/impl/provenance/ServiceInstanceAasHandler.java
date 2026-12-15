@@ -10,7 +10,6 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
-import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.impl.aas.AasClientSupport;
 import org.eclipse.slm.service_management.features.service_offerings.impl.aas.SoftwareNameplateSubmodel;
@@ -39,6 +38,7 @@ public class ServiceInstanceAasHandler {
     private final SubmodelRegistryClient submodelRegistryClient;
     private final AasEndpoint endpoint;
     private final ServiceInstancePersistence persistence;
+    private final InstanceProvenanceService provenance;
     private final ServiceOfferingVersionJpaRepository versions;
     private final String externalUrl;
 
@@ -46,12 +46,14 @@ public class ServiceInstanceAasHandler {
                                      SubmodelRegistryClientFactory submodelRegistryClientFactory,
                                      @Qualifier("serviceInstancesEndpoint") AasEndpoint endpoint,
                                      ServiceInstancePersistence persistence,
+                                     InstanceProvenanceService provenance,
                                      ServiceOfferingVersionJpaRepository versions,
                                      @Value("${deployment.url}") String externalUrl) {
         this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
         this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
         this.endpoint = endpoint;
         this.persistence = persistence;
+        this.provenance = provenance;
         this.versions = versions;
         this.externalUrl = externalUrl;
     }
@@ -61,6 +63,10 @@ public class ServiceInstanceAasHandler {
     public void init() {
         try {
             for (var instance : this.persistence.getAllUnfiltered()) {
+                if (this.provenance.find(instance.getId()).isEmpty()) {
+                    this.provenance.record(instance.getId(), instance.getResourceId(), instance.getServiceOfferingVersionId(),
+                            InstanceProvenanceService.DEPLOYED, this.persistence.getOwnerGroups(instance.getId()));
+                }
                 this.ensureAas(instance.getId());
             }
         } catch (RuntimeException e) {
@@ -71,13 +77,14 @@ public class ServiceInstanceAasHandler {
     /** Creates (or updates) the shell, its submodel references and registry descriptors; failures are logged only. */
     public void ensureAas(UUID serviceInstanceId) {
         try {
-            var instance = this.persistence.getByIdUnfiltered(serviceInstanceId);
-            if (instance.isEmpty()) {
+            var row = this.provenance.find(serviceInstanceId);
+            if (row.isEmpty() || row.get().getResourceId() == null || row.get().getServiceOfferingVersionId() == null) {
                 return;
             }
-            ServiceInstance i = instance.get();
-            var version = this.versions.findById(i.getServiceOfferingVersionId());
-            var aas = new ServiceInstanceAas(i, ResourceAas.createAasIdFromResourceId(i.getResourceId()),
+            var version = this.versions.findById(row.get().getServiceOfferingVersionId());
+            var aas = new ServiceInstanceAas(serviceInstanceId, row.get().getResourceId(),
+                    row.get().getServiceOfferingVersionId(),
+                    ResourceAas.createAasIdFromResourceId(row.get().getResourceId()),
                     version.map(v -> v.getServiceOffering().getName()).orElse("unknown"),
                     version.map(v -> v.getVersion()).orElse("unknown"));
             this.aasRepositoryClient.upsertShell(aas);

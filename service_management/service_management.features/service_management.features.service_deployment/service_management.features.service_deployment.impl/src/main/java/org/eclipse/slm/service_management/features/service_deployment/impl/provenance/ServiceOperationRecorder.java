@@ -31,20 +31,29 @@ public class ServiceOperationRecorder {
     private final ServiceInstancePersistence persistence;
     private final ServiceOfferingVersionJpaRepository versions;
     private final ServiceInstanceAasHandler aasHandler;
+    private final InstanceProvenanceService provenance;
     private final ObjectProvider<ChangeLogContextProvider> contextProviders;
 
     public ServiceOperationRecorder(ChangeLogService changeLogService, ServiceInstancePersistence persistence,
                                     ServiceOfferingVersionJpaRepository versions, ServiceInstanceAasHandler aasHandler,
-                                    ObjectProvider<ChangeLogContextProvider> contextProviders) {
+                                    InstanceProvenanceService provenance, ObjectProvider<ChangeLogContextProvider> contextProviders) {
         this.changeLogService = changeLogService;
         this.persistence = persistence;
         this.versions = versions;
         this.aasHandler = aasHandler;
+        this.provenance = provenance;
         this.contextProviders = contextProviders;
     }
 
     public Before before(ServiceJobRun jobRun) {
         try {
+            // instances of before the provenance feature get their row now, so that it survives an undeployment
+            persistence.getByIdUnfiltered(jobRun.getServiceInstanceId()).ifPresent(i -> {
+                if (provenance.find(i.getId()).isEmpty()) {
+                    provenance.record(i.getId(), i.getResourceId(), i.getServiceOfferingVersionId(),
+                            InstanceProvenanceService.DEPLOYED, persistence.getOwnerGroups(i.getId()));
+                }
+            });
             return new Before(persistence.getByIdUnfiltered(jobRun.getServiceInstanceId())
                     .flatMap(i -> versions.findById(i.getServiceOfferingVersionId()))
                     .map(v -> v.getVersion()).orElse(null));
@@ -81,7 +90,9 @@ public class ServiceOperationRecorder {
         details.put("resourceId", resourceId(jobRun));
 
         var base = new ChangeLogEntry(
-                UUID.nameUUIDFromBytes(("job:" + jobId).getBytes(StandardCharsets.UTF_8)),
+                jobId != null ? UUID.nameUUIDFromBytes(("job:" + jobId).getBytes(StandardCharsets.UTF_8))
+                        : UUID.nameUUIDFromBytes(("op:" + jobRun.getCorrelationType() + ":" + instanceId + ":"
+                                + jobRun.getSubmittedAt()).getBytes(StandardCharsets.UTF_8)),
                 Instant.now(), action,
                 new ChangeLogActor(ChangeLogActorType.HUMAN, jobRun.getUserUuid(), "slm"),
                 null, null, null, null, List.of(), List.of(), jobId, null,
@@ -90,9 +101,36 @@ public class ServiceOperationRecorder {
         var entry = jobId == null ? base : withContext(base, jobId);
         // an instance that was never created has a log too: it is keyed by the id the deployment generated up front
         changeLogService.append(instanceId, entry);
+        updateProvenance(jobRun, successful);
+    }
 
-        if (successful && ServiceJobRun.CORRELATION_TYPE_DEPLOY.equals(jobRun.getCorrelationType())) {
-            aasHandler.ensureAas(instanceId);
+    private void updateProvenance(ServiceJobRun jobRun, boolean successful) {
+        var instanceId = jobRun.getServiceInstanceId();
+        switch (jobRun.getCorrelationType()) {
+            case ServiceJobRun.CORRELATION_TYPE_DEPLOY -> {
+                var d = (org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun) jobRun;
+                var si = d.getServiceInstance();
+                if (successful) {
+                    provenance.record(instanceId, si.getResourceId(), si.getServiceOfferingVersionId(),
+                            InstanceProvenanceService.DEPLOYED, persistence.getOwnerGroups(instanceId));
+                    aasHandler.ensureAas(instanceId);
+                } else {
+                    provenance.record(instanceId, si.getResourceId(), si.getServiceOfferingVersionId(),
+                            InstanceProvenanceService.FAILED, List.of("/users/" + jobRun.getUserUuid()));
+                }
+            }
+            case ServiceJobRun.CORRELATION_TYPE_UPDATE -> {
+                if (successful && jobRun instanceof UpdateJobRun u) {
+                    provenance.record(instanceId, u.getResourceId(), u.getServiceOfferingVersion().getId(),
+                            InstanceProvenanceService.DEPLOYED, null);
+                    aasHandler.ensureAas(instanceId);
+                }
+            }
+            default -> {
+                if (successful) {
+                    provenance.record(instanceId, null, null, InstanceProvenanceService.UNDEPLOYED, null);
+                }
+            }
         }
     }
 

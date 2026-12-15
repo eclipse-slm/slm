@@ -17,10 +17,12 @@ import java.util.UUID;
 public class ChangeLogSubmodelProvider extends TypedSubmodelProvider<UUID> {
 
     private final ChangeLogService changeLogService;
+    private final InstanceProvenanceService provenance;
 
-    public ChangeLogSubmodelProvider(ChangeLogService changeLogService) {
+    public ChangeLogSubmodelProvider(ChangeLogService changeLogService, InstanceProvenanceService provenance) {
         super(ChangeLogSubmodel.SUBMODEL_ID_PREFIX);
         this.changeLogService = changeLogService;
+        this.provenance = provenance;
     }
 
     @Override
@@ -33,10 +35,10 @@ public class ChangeLogSubmodelProvider extends TypedSubmodelProvider<UUID> {
 
     @Override
     protected Optional<Submodel> generate(UUID serviceInstanceId, RequestContext ctx) {
-        var entries = changeLogService.getEntries(serviceInstanceId);
-        if (entries.isEmpty()) {
+        if (!provenance.canRead(serviceInstanceId, ctx.principal().orElse(null))) {
             return Optional.empty();
         }
+        var entries = changeLogService.getEntries(serviceInstanceId);
         var undeployed = entries.stream().anyMatch(x -> "UNDEPLOY".equals(x.getEntry().getAction())
                 && "SUCCESSFUL".equals(x.getEntry().getDetails().get("result")));
         return Optional.of(new ChangeLogSubmodel(serviceInstanceId, entries, changeLogService.verify(serviceInstanceId), undeployed));
