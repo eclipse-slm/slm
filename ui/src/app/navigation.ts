@@ -136,6 +136,13 @@ export const defaultNavigation: NavItem[] = [
         visible: true,
     },
     {
+        id: 'main-menu-button-change-requests',
+        titleKey: 'drawer.section.services.changeRequests.title',
+        icon: 'mdi-source-pull',
+        to: '/change-requests',
+        visible: true,
+    },
+    {
         id: 'main-menu-button-service-vendors',
         titleKey: 'drawer.section.services.serviceVendor.title',
         icon: 'mdi-toolbox',
@@ -196,6 +203,13 @@ export const defaultNavigation: NavItem[] = [
                 titleKey: 'drawer.section.admin.ansible-service.title',
                 icon: 'mdi-ansible',
                 to: 'ansible-service',
+                visible: isAdmin,
+            },
+            {
+                id: 'main-menu-button-admin-change-management',
+                titleKey: 'drawer.section.admin.change-management.title',
+                icon: 'mdi-shield-check-outline',
+                to: 'change-management',
                 visible: isAdmin,
             },
             {
