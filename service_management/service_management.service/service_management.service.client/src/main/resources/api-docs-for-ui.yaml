@@ -1421,7 +1421,13 @@ paths:
   /change-management/resources/{resourceId}:
     delete:
       operationId: "deleteResourceSetting"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       responses:
         "200":
           description: "OK"
@@ -1430,7 +1436,13 @@ paths:
       - "Change Requests"
     get:
       operationId: "getResourceSetting"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       responses:
         "200":
           content:
@@ -1444,7 +1456,13 @@ paths:
       - "Change Requests"
     put:
       operationId: "putResourceSetting"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       requestBody:
         content:
           application/json:
@@ -1480,7 +1498,13 @@ paths:
   /change-management/risk-classes/{level}:
     delete:
       operationId: "deleteRiskClass"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "level"
+        required: true
+        schema:
+          format: "int32"
+          type: "integer"
       responses:
         "200":
           description: "OK"
@@ -1489,7 +1513,13 @@ paths:
       - "Change Requests"
     put:
       operationId: "putRiskClass"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "level"
+        required: true
+        schema:
+          format: "int32"
+          type: "integer"
       requestBody:
         content:
           application/json:
@@ -1645,7 +1675,13 @@ paths:
   /change-requests/{changeRequestId}:
     get:
       operationId: "getChangeRequest"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       responses:
         "200":
           content:
@@ -1659,7 +1695,13 @@ paths:
   /change-requests/{changeRequestId}/approve:
     post:
       operationId: "approve"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       requestBody:
         content:
           application/json:
@@ -1678,7 +1720,13 @@ paths:
   /change-requests/{changeRequestId}/execute:
     post:
       operationId: "execute"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       responses:
         "200":
           content:
@@ -1692,7 +1740,13 @@ paths:
   /change-requests/{changeRequestId}/reject:
     post:
       operationId: "reject"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       requestBody:
         content:
           application/json:
@@ -1711,7 +1765,13 @@ paths:
   /change-requests/{changeRequestId}/review:
     post:
       operationId: "confirmReview"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       requestBody:
         content:
           application/json:
@@ -1730,7 +1790,13 @@ paths:
   /change-requests/{changeRequestId}/submit:
     post:
       operationId: "submit"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       responses:
         "200":
           content:
@@ -1744,7 +1810,13 @@ paths:
   /change-requests/{changeRequestId}/withdraw:
     post:
       operationId: "withdraw"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       responses:
         "200":
           content:

@@ -66,7 +66,7 @@ public class ChangeManagementRestController {
     @PutMapping("/risk-classes/{level}")
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Create or change a risk class")
-    public ResponseEntity<RiskClass> putRiskClass(@PathVariable int level, @RequestBody RiskClass riskClass) {
+    public ResponseEntity<RiskClass> putRiskClass(@PathVariable("level") int level, @RequestBody RiskClass riskClass) {
         if (riskClass.level() != level) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Level in path and body differ");
         }
@@ -76,7 +76,7 @@ public class ChangeManagementRestController {
     @DeleteMapping("/risk-classes/{level}")
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Delete a risk class")
-    public ResponseEntity<Void> deleteRiskClass(@PathVariable int level) {
+    public ResponseEntity<Void> deleteRiskClass(@PathVariable("level") int level) {
         this.riskClassService.delete(level);
         return ResponseEntity.noContent().build();
     }
@@ -104,7 +104,7 @@ public class ChangeManagementRestController {
 
     @GetMapping("/resources/{resourceId}")
     @Operation(summary = "Whether the resource is under change control (its own setting or the global one)")
-    public ResponseEntity<ResourceChangeControl> getResourceSetting(@PathVariable UUID resourceId) {
+    public ResponseEntity<ResourceChangeControl> getResourceSetting(@PathVariable("resourceId") UUID resourceId) {
         return ResponseEntity.ok(new ResourceChangeControl(resourceId,
                 this.changeControlService.isUnderChangeControl(resourceId)));
     }
@@ -112,7 +112,7 @@ public class ChangeManagementRestController {
     @PutMapping("/resources/{resourceId}")
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Put the resource under change control or exempt it (overrides the global setting)")
-    public ResponseEntity<ResourceChangeControl> putResourceSetting(@PathVariable UUID resourceId,
+    public ResponseEntity<ResourceChangeControl> putResourceSetting(@PathVariable("resourceId") UUID resourceId,
                                                                     @RequestBody ResourceChangeControlRequest request) {
         return ResponseEntity.ok(this.changeControlService.saveResourceSetting(resourceId, request.enabled()));
     }
@@ -120,7 +120,7 @@ public class ChangeManagementRestController {
     @DeleteMapping("/resources/{resourceId}")
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Remove the setting of the resource (the global setting applies)")
-    public ResponseEntity<Void> deleteResourceSetting(@PathVariable UUID resourceId) {
+    public ResponseEntity<Void> deleteResourceSetting(@PathVariable("resourceId") UUID resourceId) {
         this.changeControlService.deleteResourceSetting(resourceId);
         return ResponseEntity.noContent().build();
     }

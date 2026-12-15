@@ -59,45 +59,45 @@ public class ChangeRequestsRestController {
 
     @GetMapping("/{changeRequestId}")
     @Operation(summary = "Get a change request")
-    public ResponseEntity<ChangeRequest> getChangeRequest(@PathVariable UUID changeRequestId) {
+    public ResponseEntity<ChangeRequest> getChangeRequest(@PathVariable("changeRequestId") UUID changeRequestId) {
         return ResponseEntity.ok(this.changeRequestService.get(changeRequestId, Caller.current()));
     }
 
     @PostMapping("/{changeRequestId}/submit")
     @Operation(summary = "Submit a draft change request for approval")
-    public ResponseEntity<ChangeRequest> submit(@PathVariable UUID changeRequestId) {
+    public ResponseEntity<ChangeRequest> submit(@PathVariable("changeRequestId") UUID changeRequestId) {
         return ResponseEntity.ok(this.changeRequestService.submit(changeRequestId, Caller.current()));
     }
 
     @PostMapping("/{changeRequestId}/approve")
     @Operation(summary = "Approve a submitted change request (persons only, never the requester)")
-    public ResponseEntity<ChangeRequest> approve(@PathVariable UUID changeRequestId,
+    public ResponseEntity<ChangeRequest> approve(@PathVariable("changeRequestId") UUID changeRequestId,
                                                  @RequestBody(required = false) DecisionRequest decision) {
         return ResponseEntity.ok(this.changeRequestService.approve(changeRequestId, decision, Caller.current()));
     }
 
     @PostMapping("/{changeRequestId}/reject")
     @Operation(summary = "Reject a submitted change request (persons only, never the requester)")
-    public ResponseEntity<ChangeRequest> reject(@PathVariable UUID changeRequestId,
+    public ResponseEntity<ChangeRequest> reject(@PathVariable("changeRequestId") UUID changeRequestId,
                                                 @RequestBody(required = false) DecisionRequest decision) {
         return ResponseEntity.ok(this.changeRequestService.reject(changeRequestId, decision, Caller.current()));
     }
 
     @PostMapping("/{changeRequestId}/withdraw")
     @Operation(summary = "Withdraw a change request that is not executed yet (requester or administrator)")
-    public ResponseEntity<ChangeRequest> withdraw(@PathVariable UUID changeRequestId) {
+    public ResponseEntity<ChangeRequest> withdraw(@PathVariable("changeRequestId") UUID changeRequestId) {
         return ResponseEntity.ok(this.changeRequestService.withdraw(changeRequestId, Caller.current()));
     }
 
     @PostMapping("/{changeRequestId}/execute")
     @Operation(summary = "Execute an approved change request (role slm-operator, not agents)")
-    public ResponseEntity<ChangeRequest> execute(@PathVariable UUID changeRequestId) {
+    public ResponseEntity<ChangeRequest> execute(@PathVariable("changeRequestId") UUID changeRequestId) {
         return ResponseEntity.ok(this.changeRequestService.execute(changeRequestId, Caller.current()));
     }
 
     @PostMapping("/{changeRequestId}/review")
     @Operation(summary = "Confirm an automatically approved change after the fact")
-    public ResponseEntity<ChangeRequest> confirmReview(@PathVariable UUID changeRequestId,
+    public ResponseEntity<ChangeRequest> confirmReview(@PathVariable("changeRequestId") UUID changeRequestId,
                                                        @RequestBody(required = false) DecisionRequest decision) {
         return ResponseEntity.ok(this.changeRequestService.confirmReview(changeRequestId,
                 decision == null ? null : decision.comment(), Caller.current()));
