@@ -99,7 +99,7 @@
     </profiles>
 
     <properties>
-        <revision>1.5.0-SNAPSHOT</revision>
+        <revision>1.6.0-SNAPSHOT</revision>
         <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) !-->
         <slm.common.version>1.0.0</slm.common.version>
 
