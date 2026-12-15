@@ -34,10 +34,12 @@ public class ChangeControlGuardImpl implements ChangeControlGuard {
         var execution = ChangeRequestExecutionContext.current();
         if (execution.isPresent()) {
             var e = execution.get();
-            var resourceMatches = e.targetResourceId() == null || operation.resourceId() == null
-                    || Objects.equals(e.targetResourceId(), operation.resourceId());
-            var instanceMatches = e.targetServiceInstanceId() == null || operation.action() == ChangeRequestAction.DEPLOY
-                    || Objects.equals(e.targetServiceInstanceId(), operation.serviceInstanceId());
+            // strict: only exactly the target of the change request
+            var resourceMatches = e.targetResourceId() != null
+                    && Objects.equals(e.targetResourceId(), operation.resourceId());
+            var instanceMatches = operation.action() == ChangeRequestAction.DEPLOY
+                    || (e.targetServiceInstanceId() != null
+                        && Objects.equals(e.targetServiceInstanceId(), operation.serviceInstanceId()));
             if (!resourceMatches || !instanceMatches) {
                 throw new ChangeRequestRequiredException("Operation " + operation.action() + " on resource ["
                         + operation.resourceId() + "] does not match the target of change request ["
@@ -51,6 +53,11 @@ public class ChangeControlGuardImpl implements ChangeControlGuard {
         var internal = authentication == null;
         var authorities = authorities(authentication);
         var apiKey = authorities.contains("API_KEY");
+        // deny wins: agents never start jobs themselves, whatever other roles they have
+        if (authorities.contains("ROLE_" + ChangeManagementRoles.AGENT)) {
+            throw new AccessDeniedException("Agents cannot start " + operation.action()
+                    + " themselves, they propose a change request");
+        }
         if (!internal && !apiKey && !authorities.contains("ROLE_" + ChangeManagementRoles.OPERATOR)) {
             throw new AccessDeniedException("Starting " + operation.action() + " needs the role "
                     + ChangeManagementRoles.OPERATOR + " (agents propose a change request instead)");

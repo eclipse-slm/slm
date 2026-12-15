@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
+import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,4 +26,8 @@ interface ChangeRequestJpaRepository extends JpaRepository<ChangeRequestEntity, 
     List<ChangeRequestEntity> findByStateAndTargetServiceInstanceId(ChangeRequestState state, UUID targetServiceInstanceId);
 
     List<ChangeRequestEntity> findAllByOrderByCreatedAtDesc();
+
+    @Query("select c from ChangeRequestEntity c where c.reviewStatus = :status and c.reviewDueAt < :dueBefore")
+    List<ChangeRequestEntity> findByReviewStatusAndReviewDueAtBefore(@Param("status") ReviewStatus status,
+                                                                     @Param("dueBefore") Instant dueBefore);
 }

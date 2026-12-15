@@ -84,9 +84,22 @@ class ChangeControlGuardImplTest {
             assertThatCode(() -> guard.check(op(ChangeRequestAction.DEPLOY, CONTROLLED))).doesNotThrowAnyException();
             assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
                     .isInstanceOf(ChangeRequestRequiredException.class);
+            // an unknown resource never matches
+            assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, null)))
+                    .isInstanceOf(ChangeRequestRequiredException.class);
+            // the instance must match for everything but a deploy
+            assertThatThrownBy(() -> guard.check(new ServiceOperation(ChangeRequestAction.UPDATE, CONTROLLED,
+                    UUID.randomUUID()))).isInstanceOf(ChangeRequestRequiredException.class);
             return null;
         });
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, CONTROLLED)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void agentRoleWinsOverOperatorRole() {
+        authenticate("ROLE_slm-user", "ROLE_slm-operator", "ROLE_slm-agent");
+        assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
                 .isInstanceOf(AccessDeniedException.class);
     }
 }

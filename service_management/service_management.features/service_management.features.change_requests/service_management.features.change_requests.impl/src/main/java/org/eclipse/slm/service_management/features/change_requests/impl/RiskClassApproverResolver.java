@@ -38,7 +38,8 @@ public class RiskClassApproverResolver implements ApproverResolver {
         var roles = riskClass.approverRoles();
         var groups = riskClass.approverGroups();
         if ((roles == null || roles.isEmpty()) && (groups == null || groups.isEmpty())) {
-            return true;
+            // closed by default: without approver roles / groups only administrators approve
+            return caller.isAdmin();
         }
         if (roles != null && roles.stream().anyMatch(caller.roles()::contains)) {
             return true;

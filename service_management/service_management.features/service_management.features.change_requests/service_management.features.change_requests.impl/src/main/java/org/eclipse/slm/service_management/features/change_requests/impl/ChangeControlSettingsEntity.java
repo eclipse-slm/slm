@@ -18,5 +18,5 @@ class ChangeControlSettingsEntity {
 
     boolean executeOnApproval = true;
 
-    int defaultRiskClass = 2;
+    int defaultRiskClass = 1;
 }
