@@ -219,6 +219,65 @@
               <template #activator="{ props }">
                 <v-list-item
                   v-bind="props"
+                  prepend-icon="mdi-source-branch"
+                  title="Version History"
+                />
+              </template>
+              <v-table fixed-header>
+                <thead>
+                  <tr>
+                    <th class="text-left">
+                      Time
+                    </th>
+                    <th class="text-left">
+                      Action
+                    </th>
+                    <th class="text-left">
+                      Version
+                    </th>
+                    <th class="text-left">
+                      Result
+                    </th>
+                    <th class="text-left">
+                      Reason
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="entry in history"
+                    :key="entry.orderId"
+                  >
+                    <td>{{ moment(String(entry.timestamp)).format('DD.MM.YYYY - HH:mm') }}</td>
+                    <td>{{ entry.type ?? '-' }}</td>
+                    <td>
+                      {{ entry.version ?? 'unknown' }}
+                      <v-chip
+                        v-if="entry.current"
+                        size="x-small"
+                        color="success"
+                      >
+                        current
+                      </v-chip>
+                    </td>
+                    <td>{{ entry.result }}</td>
+                    <td>{{ entry.reason }}</td>
+                  </tr>
+                </tbody>
+              </v-table>
+              <v-btn
+                class="ma-2"
+                prepend-icon="mdi-undo"
+                :disabled="!rollbackAvailable"
+                @click="rollbackDialog = true"
+              >
+                Roll back to previous version
+              </v-btn>
+            </v-list-group>
+            <v-list-group>
+              <template #activator="{ props }">
+                <v-list-item
+                  v-bind="props"
                   prepend-icon="mdi-history"
                   title="Order History"
                 />
@@ -252,6 +311,33 @@
               </v-table>
             </v-list-group>
           </v-list>
+
+          <v-dialog
+            v-model="rollbackDialog"
+            max-width="500"
+          >
+            <v-card>
+              <v-card-title>Roll back service?</v-card-title>
+              <v-card-text>
+                The service is rolled back to version {{ previousVersionText }}.
+              </v-card-text>
+              <v-card-actions class="justify-end">
+                <v-btn
+                  variant="text"
+                  @click="rollbackDialog = false"
+                >
+                  Cancel
+                </v-btn>
+                <v-btn
+                  color="primary"
+                  variant="text"
+                  @click="onRollbackConfirmed"
+                >
+                  Roll back
+                </v-btn>
+              </v-card-actions>
+            </v-card>
+          </v-dialog>
 
           <v-card-actions class="justify-end">
             <v-btn
@@ -317,7 +403,9 @@ export default {
         selectedResource: null,
         apiState: ApiState.INIT,
         serviceInstanceDetails: null,
-        aasGuiUrls: {}
+        aasGuiUrls: {},
+        history: [],
+        rollbackDialog: false
       }
     },
     computed: {
@@ -326,6 +414,16 @@ export default {
       },
       showDialog () {
         return this.serviceInstance !== null
+      },
+      previousEntry () {
+        return this.history.find(e => e.result === 'SUCCESSFULL' && e.serviceOfferingVersionId && !e.current
+            && e.serviceOfferingVersionId !== this.history.find(h => h.current)?.serviceOfferingVersionId)
+      },
+      rollbackAvailable () {
+        return this.previousEntry !== undefined
+      },
+      previousVersionText () {
+        return this.previousEntry?.version ?? ''
       },
       apiStateLoaded () {
         return (this.apiState === ApiState.LOADED || this.apiState === ApiState.UPDATING)
@@ -342,6 +440,7 @@ export default {
         immediate: true,
         handler (val) {
           if (val != null) {
+            this.loadHistory()
             ServiceManagementClient.serviceInstancesApi.getServiceInstanceDetails(this.serviceInstance.id).then(response => {
               this.serviceInstanceDetails = response.data
               this.apiState = ApiState.LOADED
@@ -375,6 +474,20 @@ export default {
       }
     },
     methods: {
+      loadHistory () {
+        ServiceManagementClient.serviceInstancesApi.getHistoryOfServiceInstance(this.serviceInstance.id)
+            .then(response => { this.history = response.data })
+            .catch(logRequestError)
+      },
+      onRollbackConfirmed () {
+        this.rollbackDialog = false
+        ServiceManagementClient.serviceInstancesApi.rollbackServiceInstance(
+            this.serviceInstance.id, this.previousEntry.serviceOfferingVersionId, 'Manual rollback from UI')
+            .then(() => {
+              this.$toast.info('Rollback started')
+              this.loadHistory()
+            }).catch(logRequestError)
+      },
       onCloseButtonClicked () {
         this.$emit('closed')
       },
