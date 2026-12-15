@@ -12,32 +12,32 @@ class DeviceInterfaceMappingTest {
 
     private static DeviceInterface opcua() {
         return new DeviceInterface("opcua", "OPC UA server", "opcua", null, 4840, null, null, null, null,
-                List.of(new DeviceInterface.DataPoint("pressure", "ns=2;s=Press.Pressure", "number", "bar", false)));
+                List.of(new DeviceInterface.DataPoint("level", "ns=2;s=Demo.Level", "number", "m", false)));
     }
 
     @Test
     void usesTheHostOfTheResourceAndDefaultsTitleAndSecurity() {
         var spec = DeviceInterfaceMapping.toSpec(new DeviceInterface("command", null, "tcp", null, 3000, null, null, null, null, null),
-                "172.20.0.5");
+                "10.0.0.7");
 
         assertThat(spec.idShort()).isEqualTo("device__command");
         assertThat(spec.title()).isEqualTo("command");
         assertThat(spec.protocol()).isEqualTo(AidProtocol.TCP);
-        assertThat(spec.base()).isEqualTo("tcp://172.20.0.5:3000");
+        assertThat(spec.base()).isEqualTo("tcp://10.0.0.7:3000");
         assertThat(spec.security().scheme()).isEqualTo("nosec");
         assertThat(spec.qualifiers()).singleElement().satisfies(q -> assertThat(q.getValue()).isEqualTo("resource-api"));
     }
 
     @Test
     void mapsDataPointsAndAnExplicitHost() {
-        var itf = new DeviceInterface("opcua", "x", "opcua", "plc.local", 4840, null, null, null, "basic",
+        var itf = new DeviceInterface("opcua", "x", "opcua", "device.local", 4840, null, null, null, "basic",
                 opcua().dataPoints());
-        var spec = DeviceInterfaceMapping.toSpec(itf, "172.20.0.5");
+        var spec = DeviceInterfaceMapping.toSpec(itf, "10.0.0.7");
 
-        assertThat(spec.base()).isEqualTo("opc.tcp://plc.local:4840");
+        assertThat(spec.base()).isEqualTo("opc.tcp://device.local:4840");
         assertThat(spec.dataPoints()).singleElement().satisfies(dp -> {
-            assertThat(dp.address()).isEqualTo("ns=2;s=Press.Pressure");
-            assertThat(dp.unit()).isEqualTo("bar");
+            assertThat(dp.address()).isEqualTo("ns=2;s=Demo.Level");
+            assertThat(dp.unit()).isEqualTo("m");
         });
     }
 
@@ -66,6 +66,22 @@ class DeviceInterfaceMappingTest {
         assertThatThrownBy(() -> DeviceInterfaceMapping.parse("{\"name\":\"a\",\"port\":1,\"typo\":1}"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> DeviceInterfaceMapping.parseList("{}")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsReservedPurposesAndOversizedValues() {
+        var reserved = new DeviceInterface("a", null, "http", "h", 80, "/metrics", null,
+                List.of("https://eclipse.dev/slm/aas/purposes/prometheus-metrics"), null, null);
+        assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(reserved, "h")).hasMessageContaining("reserved");
+        assertThat(DeviceInterfaceMapping.toSpec(new DeviceInterface("a", null, "http", "h", 80, "/m", null,
+                List.of("https://example.org/purpose"), null, null), "h").purposeIris()).containsExactly("https://example.org/purpose");
+        assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(
+                new DeviceInterface("a", "t".repeat(256), "tcp", "h", 1, null, null, null, null, null), "h")).hasMessageContaining("title");
+        var many = java.util.stream.IntStream.range(0, 201).mapToObj(i -> new DeviceInterface.DataPoint("p" + i, "x", null, null, false)).toList();
+        assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(
+                new DeviceInterface("a", null, "tcp", "h", 1, null, null, null, null, many), "h")).hasMessageContaining("data points");
+        assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(new DeviceInterface("a", null, "tcp", "h", 1, null, null, null, null,
+                List.of(new DeviceInterface.DataPoint("p", "x".repeat(256), null, null, false))), "h")).hasMessageContaining("address");
     }
 
     @Test

@@ -47,6 +47,9 @@ public class DeviceInterfaceService {
     @Transactional
     public List<DeviceInterface> replaceAll(UUID resourceId, List<DeviceInterface> interfaces, UserContext user) {
         resourcesManager.getResourceByIdOrThrow(resourceId, user);
+        if (interfaces.size() > DeviceInterfaceMapping.MAX_INTERFACES) {
+            throw badRequest("At most " + DeviceInterfaceMapping.MAX_INTERFACES + " interfaces per resource");
+        }
         var names = new HashSet<String>();
         for (var itf : interfaces) {
             validate(resourceId, itf);

@@ -25,6 +25,16 @@ final class DeviceInterfaceMapping {
     static final String SOURCE = "resource-api";
     /** Prefix of the idShort in the AID, so that the names cannot collide with {@code <service>__<interface>}. */
     static final String ID_SHORT_PREFIX = "device__";
+    /**
+     * Purposes in this namespace tell SLM services what to do with an interface (e.g. the monitoring scrapes interfaces
+     * with the purpose prometheus-metrics). They are reserved for interfaces that capabilities report: whoever can see a
+     * resource must not be able to make the monitoring request arbitrary addresses.
+     */
+    static final String RESERVED_PURPOSE_PREFIX = "https://eclipse.dev/slm/";
+    static final int MAX_TEXT = 255;
+    static final int MAX_PURPOSES = 20;
+    static final int MAX_DATA_POINTS = 200;
+    static final int MAX_INTERFACES = 50;
     static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]{0,31}");
 
     private static final ObjectMapper JSON = JsonMapper.builder().build();
@@ -51,12 +61,34 @@ final class DeviceInterfaceMapping {
         var securityName = itf.security() == null ? "nosec" : itf.security();
         var security = AidSecurityScheme.ofScheme(securityName).orElseThrow(() ->
                 new IllegalArgumentException("Unknown security '" + securityName + "', one of nosec, basic, bearer"));
+        limit("title", itf.title(), MAX_TEXT);
+        limit("host", itf.host(), MAX_TEXT);
+        limit("path", itf.path(), MAX_TEXT);
+        limit("contentType", itf.contentType(), MAX_TEXT);
+        var purposes = itf.purposes() == null ? List.<String>of() : itf.purposes();
+        if (purposes.size() > MAX_PURPOSES) {
+            throw new IllegalArgumentException("At most " + MAX_PURPOSES + " purposes");
+        }
+        for (var purpose : purposes) {
+            if (purpose == null || purpose.isBlank()) {
+                throw new IllegalArgumentException("A purpose must not be blank");
+            }
+            limit("purpose", purpose, MAX_TEXT);
+            if (purpose.startsWith(RESERVED_PURPOSE_PREFIX)) {
+                throw new IllegalArgumentException("The purpose '" + purpose + "' is reserved for interfaces that capabilities report");
+            }
+        }
+        if (itf.dataPoints() != null && itf.dataPoints().size() > MAX_DATA_POINTS) {
+            throw new IllegalArgumentException("At most " + MAX_DATA_POINTS + " data points per interface");
+        }
         var host = itf.host() != null && !itf.host().isBlank() ? itf.host() : defaultHost;
         if (host == null || host.isBlank()) {
             throw new IllegalArgumentException("The interface has no host and the resource has neither IP nor host name");
         }
         var dataPoints = new ArrayList<AidDataPoint>();
         for (var dp : itf.dataPoints() == null ? List.<DeviceInterface.DataPoint>of() : itf.dataPoints()) {
+            limit("data point address", dp.address(), MAX_TEXT);
+            limit("data point unit", dp.unit(), 32);
             dataPoints.add(new AidDataPoint(dp.name(), dp.address(), dp.valueType(), dp.unit(), Boolean.TRUE.equals(dp.writable())));
         }
         var qualifier = new DefaultQualifier.Builder().type(ProvidedServicesAid.SOURCE_QUALIFIER_TYPE)
@@ -79,6 +111,12 @@ final class DeviceInterfaceMapping {
             return STRICT.readValue(json, new TypeReference<List<DeviceInterface>>() { });
         } catch (JacksonException e) {
             throw new IllegalArgumentException("Invalid interfaces: " + e.getOriginalMessage(), e);
+        }
+    }
+
+    private static void limit(String what, String value, int max) {
+        if (value != null && value.length() > max) {
+            throw new IllegalArgumentException(what + " is longer than " + max + " characters");
         }
     }
 

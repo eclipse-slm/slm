@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.common.device_interfaces;
 import org.eclipse.slm.aas.model.aid.AidInterfaceSpec;
 import org.eclipse.slm.resource_management.common.aas.submodels.aid.ResourceServiceInterfaces;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
+import org.springframework.core.annotation.Order;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -13,8 +14,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** The interfaces that were entered directly at the resource, for its AID. */
+/** The interfaces that were entered directly at the resource, for its AID (after the ones capabilities report). */
 @Component
+@Order(20)
 public class DeviceServiceInterfaces implements ResourceServiceInterfaces {
 
     private static final Logger LOG = LoggerFactory.getLogger(DeviceServiceInterfaces.class);

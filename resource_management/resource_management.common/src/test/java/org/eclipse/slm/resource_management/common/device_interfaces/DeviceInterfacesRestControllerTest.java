@@ -56,10 +56,10 @@ class DeviceInterfacesRestControllerTest {
 
         mvc.perform(put(url("opcua")).contentType(MediaType.APPLICATION_JSON).content("""
                         {"protocol":"opcua","port":4840,
-                         "dataPoints":[{"name":"pressure","address":"ns=2;s=Press.Pressure","valueType":"number","unit":"bar"}]}"""))
+                         "dataPoints":[{"name":"level","address":"ns=2;s=Demo.Level","valueType":"number","unit":"m"}]}"""))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("opcua"))
-                .andExpect(jsonPath("$.dataPoints[0].address").value("ns=2;s=Press.Pressure"));
+                .andExpect(jsonPath("$.dataPoints[0].address").value("ns=2;s=Demo.Level"));
     }
 
     @Test
