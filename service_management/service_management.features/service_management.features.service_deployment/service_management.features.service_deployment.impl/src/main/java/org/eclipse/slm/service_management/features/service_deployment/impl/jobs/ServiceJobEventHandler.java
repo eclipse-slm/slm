@@ -2,7 +2,9 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.jobs
 
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
+import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.impl.checks.ServiceCheckRunner;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
@@ -39,10 +41,14 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
 
     private final ServiceUndeploymentHandler serviceUndeploymentHandler;
 
+    private final ServiceCheckRunner serviceCheckRunner;
+
     public ServiceJobEventHandler(ServiceJobRegistry serviceJobRegistry,
                                   ServiceDeploymentHandler serviceDeploymentHandler,
                                   ServiceUpdateHandler serviceUpdateHandler,
-                                  ServiceUndeploymentHandler serviceUndeploymentHandler) {
+                                  ServiceUndeploymentHandler serviceUndeploymentHandler,
+                                  ServiceCheckRunner serviceCheckRunner) {
+        this.serviceCheckRunner = serviceCheckRunner;
         this.serviceJobRegistry = serviceJobRegistry;
         this.serviceDeploymentHandler = serviceDeploymentHandler;
         this.serviceUpdateHandler = serviceUpdateHandler;
@@ -52,7 +58,7 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
     @Override
     public Set<String> correlationTypes() {
         return Set.of(ServiceJobRun.CORRELATION_TYPE_DEPLOY, ServiceJobRun.CORRELATION_TYPE_UPDATE,
-                ServiceJobRun.CORRELATION_TYPE_UNDEPLOY);
+                ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, ServiceJobRun.CORRELATION_TYPE_CHECK);
     }
 
     @Override
@@ -76,6 +82,8 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
                 this.serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event);
             } else if (jobRun instanceof UndeploymentJobRun undeploymentJobRun) {
                 this.serviceUndeploymentHandler.onUndeploymentJobFinished(undeploymentJobRun, event);
+            } else if (jobRun instanceof CheckJobRun checkJobRun) {
+                this.serviceCheckRunner.onCheckJobFinished(checkJobRun, event);
             } else {
                 LOG.warn("Ignoring ansible job event of job [id='{}'] with correlation type '{}'", event.getJobId(),
                         jobRun.getCorrelationType());
