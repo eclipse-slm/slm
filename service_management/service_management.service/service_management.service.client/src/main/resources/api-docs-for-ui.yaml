@@ -1942,7 +1942,13 @@ paths:
   /services/instances/{serviceInstanceId}/change-log:
     get:
       operationId: "getEntries"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       responses:
         "200":
           content:
@@ -1957,7 +1963,13 @@ paths:
   /services/instances/{serviceInstanceId}/change-log/verify:
     get:
       operationId: "verify"
-      parameters: []
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
       responses:
         "200":
           content:
