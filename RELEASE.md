@@ -34,7 +34,7 @@ release of the component and the next RC):
 | [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) | own (`ee/base/VERSION`: own scheme `<ansible-core>-<n>`) | commit `<revision>X.Y.Z` on `main`, push the tag `X.Y.Z` **first**, then `main`: `build.yml` publishes Maven artifacts and the image `ansible-service:X.Y.Z`. Then commit the next snapshot |
 | [information-receiving-service](https://github.com/eclipse-slm/information-receiving-service), [slm-monitoring-prometheus-aas](https://github.com/eclipse-slm/slm-monitoring-prometheus-aas), [resource-self-description-service](https://github.com/eclipse-slm/resource-self-description-service) | own | commit the release version in the pom on `main` (the image tag is the pom version), tag `X.Y.Z`, then commit the next snapshot |
 | `slm-ansible-role-*`, capabilities `slm-dc-*`, profilers `slm-pr-*` | own | tag `X.Y.Z` on `main`; capability/profiler repositories build `ansible-ee-<name>:X.Y.Z` for the tag |
-| [ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm) | own (`galaxy.yml`) | set `version` in `galaxy.yml`, tag `X.Y.Z` |
+| [ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm) | own (`galaxy.yml`) | branch `release/X.Y.Z` from `main`, pin the released images, set `version` in `galaxy.yml`, tag `X.Y.Z` there; `main` keeps the snapshot images for the staging of `develop` |
 | [slm-stack](https://github.com/eclipse-slm/slm-stack) | upstream version of each image | not part of a release; the collection pins the images |
 
 ## Checklist
@@ -60,8 +60,9 @@ Replace `1.5.0` / `1.6.0` below with the release and the next version. Each step
 6. [ ] Capabilities and profilers referenced in `resource_management.service.initializer/src/main/resources/init`
        (`capabilities.json`, `profiler.json`): tag the repositories with changes, wait for their `ansible-ee-<name>` image,
        update `ref` and `image` (same tag) and `ProfilerInitRunnerTest`. The base image `ee-base` needs no bump.
-7. [ ] ansible-collection-slm: pin the images of step 3/4 in `roles/env/defaults/main.yml` (`ANSIBLE_SERVICE_VERSION`,
-       IRS, monitoring; no `-SNAPSHOT` may remain), set `galaxy.yml` `version`, tag.
+7. [ ] ansible-collection-slm: on `release/X.Y.Z` (from `main`) pin the images of step 3/4 in
+       `roles/env/defaults/main.yml` (`ANSIBLE_SERVICE_VERSION`, IRS, monitoring; `grep SNAPSHOT` may only find unused
+       entries), set `galaxy.yml` `version`, tag `X.Y.Z` on that branch.
 
 ### 3. Release branches and release candidate
 
