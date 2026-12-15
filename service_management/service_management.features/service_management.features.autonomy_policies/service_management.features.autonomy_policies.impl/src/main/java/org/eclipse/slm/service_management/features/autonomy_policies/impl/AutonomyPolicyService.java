@@ -292,6 +292,19 @@ public class AutonomyPolicyService {
     }
 
     /**
+     * Evaluation for a change request on submission. Must run in the transaction that approves the change request: the
+     * level rows of the covering policies are locked until it commits, so concurrent submissions on the same policy are
+     * evaluated one after the other (rate limit, no stacking). Records nothing; see {@link #recordEvaluation}.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal) {
+        for (var policy : getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId())) {
+            levels.findForUpdate(policy.policyId());
+        }
+        return evaluate(proposal, true);
+    }
+
+    /**
      * Records a decision computed by a dry run (audit log and notification), once the caller has applied it, e.g.
      * when a change request was approved automatically or escalated because of the policy.
      */

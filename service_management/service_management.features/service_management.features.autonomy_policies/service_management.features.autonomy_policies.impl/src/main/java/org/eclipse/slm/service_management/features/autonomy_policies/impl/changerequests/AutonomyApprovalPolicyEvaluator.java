@@ -3,6 +3,8 @@ package org.eclipse.slm.service_management.features.autonomy_policies.impl.chang
 import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal;
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.AutonomyPolicyService;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
+import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
 import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalPolicyEvaluator;
@@ -18,9 +20,9 @@ import java.util.List;
  *   <li>no approved policy covers the target: abstain, the risk class rule decides;</li>
  *   <li>the change is within the envelope and autonomy is on: approve automatically as {@code policy:<id>@<version>},
  *   with the review deadline of the policy;</li>
- *   <li>otherwise: a person decides according to the risk class, and the reasons are shown on the change request.
- *   If the risk class itself approves automatically, the policy abstains: a policy only extends autonomy, it never
- *   restricts the baseline rules.</li>
+ *   <li>otherwise (outside the envelope, or autonomy switched off): a person decides according to the risk class, and
+ *   the reasons are shown on the change request. On a covered target the policy also restricts: only a person who
+ *   submits a change of a class that approves by itself keeps that baseline.</li>
  * </ul>
  */
 @Component
@@ -39,7 +41,7 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
             return ApprovalEvaluation.abstain();
         }
         var proposal = toProposal(changeRequest);
-        var result = service.evaluate(proposal, true);
+        var result = service.evaluateForChangeRequest(proposal);
         return switch (result.decision()) {
             case ABSTAIN -> ApprovalEvaluation.abstain();
             case AUTO_APPROVE -> {
@@ -47,7 +49,9 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                 yield new ApprovalEvaluation.AutoApprove(result.approverRef(), result.reviewDueAt());
             }
             case REQUIRE_HUMAN -> {
-                if (riskClass.autoApprove()) {
+                // A person submitting a change of a class that approves by itself keeps that baseline. For everybody
+                // else (agents, service accounts) the policy decides on a covered target, also when it is switched off.
+                if (riskClass.autoApprove() && isHuman(changeRequest)) {
                     yield ApprovalEvaluation.abstain();
                 }
                 service.recordEvaluation(proposal, result);
@@ -56,15 +60,24 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
         };
     }
 
+    private static boolean isHuman(ChangeRequest cr) {
+        return cr.requester() != null && cr.requester().type() == RequesterType.HUMAN;
+    }
+
+    /** Unknown origin counts as declared by the requester. */
+    private static String recordedBy(RecordedBy recordedBy) {
+        return recordedBy == RecordedBy.SLM ? ChangeProposal.RECORDED_BY_SLM : ChangeProposal.RECORDED_BY_REQUESTER;
+    }
+
     static ChangeProposal toProposal(ChangeRequest cr) {
         var changes = cr.changes() == null ? List.<ChangeProposal.Change>of() : cr.changes().stream()
-                .map(c -> new ChangeProposal.Change(c.key(), c.oldValue(), c.newValue()))
+                .map(c -> new ChangeProposal.Change(c.key(), c.oldValue(), c.newValue(), recordedBy(c.recordedBy())))
                 .toList();
         var evidence = cr.evidence() == null ? List.<ChangeProposal.Evidence>of() : cr.evidence().stream()
                 .map(e -> new ChangeProposal.Evidence(e.type(), e.status() == null ? null : e.status().name(),
-                        e.ref(), e.summary()))
+                        e.ref(), e.summary(), recordedBy(e.recordedBy())))
                 .toList();
-        return new ChangeProposal(cr.id(), cr.targetResourceId(), cr.targetServiceInstanceId(), cr.riskClass(),
+        return new ChangeProposal(cr.id(), cr.action() == null ? null : cr.action().name(), cr.targetResourceId(), cr.targetServiceInstanceId(), cr.riskClass(),
                 changes, evidence);
     }
 }

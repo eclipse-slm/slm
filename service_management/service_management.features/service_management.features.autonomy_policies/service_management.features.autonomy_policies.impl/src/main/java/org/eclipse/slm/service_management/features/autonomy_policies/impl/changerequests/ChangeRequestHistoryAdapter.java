@@ -61,15 +61,12 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
 
     @Override
     public List<OverdueReview> findOverdueReviews(Instant now) {
-        var targets = new LinkedHashSet<UUID>();
-        for (var version : versions.findByStatus(AutonomyPolicyStatus.APPROVED)) {
-            var scope = PolicyJson.fromJson(version.getSpecJson()).scope();
-            targets.addAll(scope.resourceIds());
-            targets.addAll(scope.serviceInstanceIds());
+        var crQueries = queries.getIfAvailable();
+        if (crQueries == null) {
+            return List.of();
         }
-        return changeRequestsOf(targets, null)
-                .filter(cr -> cr.reviewStatus() == ReviewStatus.PENDING)
-                .filter(cr -> cr.reviewDueAt() != null && cr.reviewDueAt().isBefore(now))
+        // Only automatic approvals by a policy; e.g. emergency changes reviewed by an admin are not ours
+        return crQueries.findPendingReviewsDueBefore(now).stream()
                 .flatMap(cr -> policyApproval(cr)
                         .filter(a -> AutonomyPolicy.policyIdOfApproverRef(a.approverRef()) != null)
                         .map(a -> new OverdueReview(cr.id(), a.approverRef(), cr.reviewDueAt()))

@@ -61,19 +61,19 @@ class ChangeRequestAdapterTest {
 
         var approve = new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE, POLICY, 2, AutonomyLevel.ENVELOPE,
                 "policy:" + POLICY + "@2", NOW.plusSeconds(3600), List.of(), null);
-        when(service.evaluate(any(), eq(true))).thenReturn(approve);
+        when(service.evaluateForChangeRequest(any())).thenReturn(approve);
         assertThat(evaluator.evaluate(cr, CLASS_1))
                 .isEqualTo(new ApprovalEvaluation.AutoApprove("policy:" + POLICY + "@2", NOW.plusSeconds(3600)));
         verify(service).recordEvaluation(any(), eq(approve));
 
         var human = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, POLICY, 2, AutonomyLevel.ENVELOPE,
                 null, null, List.of("too large"), null);
-        when(service.evaluate(any(), eq(true))).thenReturn(human);
+        when(service.evaluateForChangeRequest(any())).thenReturn(human);
         assertThat(evaluator.evaluate(cr, CLASS_1)).isEqualTo(new ApprovalEvaluation.RequireHuman(List.of("too large")));
-        // a risk class that approves by itself is not restricted by the policy
-        assertThat(evaluator.evaluate(cr, CLASS_0_AUTO)).isInstanceOf(ApprovalEvaluation.Abstain.class);
+        // for a non-human requester the policy restricts even a class that approves by itself
+        assertThat(evaluator.evaluate(cr, CLASS_0_AUTO)).isInstanceOf(ApprovalEvaluation.RequireHuman.class);
 
-        when(service.evaluate(any(), eq(true))).thenReturn(AutonomyEvaluation.abstain());
+        when(service.evaluateForChangeRequest(any())).thenReturn(AutonomyEvaluation.abstain());
         assertThat(evaluator.evaluate(cr, CLASS_1)).isInstanceOf(ApprovalEvaluation.Abstain.class);
     }
 
