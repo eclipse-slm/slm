@@ -134,10 +134,10 @@ public class AutonomyPolicyService {
 
     @Transactional
     public AutonomyPolicy approve(UUID policyId, int version) {
-        if (!actor.mayApprovePolicies()) {
-            throw new AutonomyPolicyForbiddenException("Not allowed to approve autonomy policies");
-        }
         var draft = findVersion(policyId, version);
+        if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(draft.getSpecJson())))) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to approve autonomy policies of this risk class");
+        }
         if (draft.getStatus() != AutonomyPolicyStatus.DRAFT) {
             throw new AutonomyPolicyConflictException("Version " + version + " of policy " + policyId + " is "
                     + draft.getStatus() + ", only a draft can be approved");
@@ -208,12 +208,11 @@ public class AutonomyPolicyService {
         var entity = findLevel(policyId);
         var current = entity.getLevel();
         if (level.getValue() > current.getValue()) {
-            if (!actor.mayApprovePolicies()) {
+            var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
+                    .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId
+                            + " has no approved version, autonomy cannot be raised"));
+            if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(approved.getSpecJson())))) {
                 throw new AutonomyPolicyForbiddenException("Not allowed to raise the autonomy level");
-            }
-            if (versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED).isEmpty()) {
-                throw new AutonomyPolicyConflictException("Policy " + policyId
-                        + " has no approved version, autonomy cannot be raised");
             }
         }
         return changeLevel(entity, level, actor.id(), reason);
@@ -253,6 +252,18 @@ public class AutonomyPolicyService {
             record(proposal, policy.get(), result);
         }
         return result;
+    }
+
+    /**
+     * Records a decision computed by a dry run (audit log and notification), once the caller has applied it, e.g.
+     * when a change request was approved automatically or escalated because of the policy.
+     */
+    @Transactional
+    public void recordEvaluation(ChangeProposal proposal, AutonomyEvaluation result) {
+        if (result.policyId() == null || result.policyVersion() == null) {
+            return;
+        }
+        record(proposal, toDto(findVersion(result.policyId(), result.policyVersion())), result);
     }
 
     private void record(ChangeProposal proposal, AutonomyPolicy policy, AutonomyEvaluation result) {
@@ -342,6 +353,15 @@ public class AutonomyPolicyService {
                         + "; a target can be covered by one approved policy only");
             }
         }
+    }
+
+    /** Highest risk class a policy approves automatically (over the envelope and the extended envelope). */
+    static int maxRiskClass(AutonomyPolicySpec spec) {
+        var max = spec.envelope().maxRiskClass();
+        if (spec.extendedEnvelope() != null) {
+            max = Math.max(max, spec.extendedEnvelope().maxRiskClass());
+        }
+        return max;
     }
 
     private Optional<AutonomyPolicySpec> latestSpec(UUID policyId) {

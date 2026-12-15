@@ -1,0 +1,106 @@
+package org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests;
+
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyLevel;
+import org.eclipse.slm.service_management.features.autonomy_policies.impl.AutonomyPolicyService;
+import org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyPolicyVersionJpaRepository;
+import org.eclipse.slm.service_management.features.change_requests.api.Approval;
+import org.eclipse.slm.service_management.features.change_requests.api.ApprovalDecision;
+import org.eclipse.slm.service_management.features.change_requests.api.ApproverType;
+import org.eclipse.slm.service_management.features.change_requests.api.Change;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.Evidence;
+import org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestQueries;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ChangeRequestAdapterTest {
+
+    private static final UUID TARGET = UUID.randomUUID();
+    private static final UUID POLICY = UUID.randomUUID();
+    private static final Instant NOW = Instant.parse("2026-12-15T10:00:00Z");
+    private static final RiskClass CLASS_1 = new RiskClass(1, "param", null, 1, Set.of(), Set.of(), true, false);
+    private static final RiskClass CLASS_0_AUTO = new RiskClass(0, "read", null, 0, Set.of(), Set.of(), true, true);
+
+    static ChangeRequest changeRequest(UUID id, ReviewStatus reviewStatus, Instant reviewDueAt, Approval... approvals) {
+        return new ChangeRequest(id, "t", null, null, null, null, TARGET, null, null, null, null, null, List.of(),
+                1, 1, null, null, null, null, null, null,
+                List.of(new Change("timeout_s", "5", "7")),
+                List.of(new Evidence("TWIN_TEST", EvidenceStatus.PASSED, "job", null)),
+                List.of(approvals), List.of(), List.of(), null, reviewStatus, reviewDueAt, false, NOW, NOW, NOW, null,
+                List.of());
+    }
+
+    static Approval policyApproval(String ref) {
+        return new Approval(ApproverType.POLICY, ref, null, ApprovalDecision.APPROVED, null, NOW);
+    }
+
+    @Test
+    void mapsDecisionsAndRecordsOnlyAppliedOnes() {
+        var service = mock(AutonomyPolicyService.class);
+        var evaluator = new AutonomyApprovalPolicyEvaluator(service);
+        var cr = changeRequest(UUID.randomUUID(), ReviewStatus.NOT_REQUIRED, null);
+
+        var approve = new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE, POLICY, 2, AutonomyLevel.ENVELOPE,
+                "policy:" + POLICY + "@2", NOW.plusSeconds(3600), List.of(), null);
+        when(service.evaluate(any(), eq(true))).thenReturn(approve);
+        assertThat(evaluator.evaluate(cr, CLASS_1))
+                .isEqualTo(new ApprovalEvaluation.AutoApprove("policy:" + POLICY + "@2", NOW.plusSeconds(3600)));
+        verify(service).recordEvaluation(any(), eq(approve));
+
+        var human = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, POLICY, 2, AutonomyLevel.ENVELOPE,
+                null, null, List.of("too large"), null);
+        when(service.evaluate(any(), eq(true))).thenReturn(human);
+        assertThat(evaluator.evaluate(cr, CLASS_1)).isEqualTo(new ApprovalEvaluation.RequireHuman(List.of("too large")));
+        // a risk class that approves by itself is not restricted by the policy
+        assertThat(evaluator.evaluate(cr, CLASS_0_AUTO)).isInstanceOf(ApprovalEvaluation.Abstain.class);
+
+        when(service.evaluate(any(), eq(true))).thenReturn(AutonomyEvaluation.abstain());
+        assertThat(evaluator.evaluate(cr, CLASS_1)).isInstanceOf(ApprovalEvaluation.Abstain.class);
+    }
+
+    @Test
+    void proposalCarriesStructuredChangesAndEvidence() {
+        var proposal = AutonomyApprovalPolicyEvaluator.toProposal(changeRequest(UUID.randomUUID(), null, null));
+        assertThat(proposal.targetResourceId()).isEqualTo(TARGET);
+        assertThat(proposal.changes()).singleElement().satisfies(c -> assertThat(c.newValue()).isEqualTo("7"));
+        assertThat(proposal.evidence()).singleElement().satisfies(e -> assertThat(e.status()).isEqualTo("PASSED"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void historyCountsPolicyApprovalsAndFindsUnreviewed() {
+        var queries = mock(ChangeRequestQueries.class);
+        ObjectProvider<ChangeRequestQueries> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(queries);
+        var adapter = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class));
+
+        var mine = changeRequest(UUID.randomUUID(), ReviewStatus.PENDING, NOW.minusSeconds(1),
+                policyApproval("policy:" + POLICY + "@1"));
+        var other = changeRequest(UUID.randomUUID(), ReviewStatus.NOT_REQUIRED, null,
+                policyApproval("risk-class:0"));
+        when(queries.findByTarget(eq(TARGET), any(), any())).thenReturn(List.of(mine, other));
+
+        assertThat(adapter.countAutoApprovedSince(POLICY, List.of(TARGET), NOW.minusSeconds(3600))).isEqualTo(1);
+        assertThat(adapter.hasUnreviewedAutoApproval(List.of(TARGET))).isTrue();
+        verify(provider, never()).getObject();
+    }
+}

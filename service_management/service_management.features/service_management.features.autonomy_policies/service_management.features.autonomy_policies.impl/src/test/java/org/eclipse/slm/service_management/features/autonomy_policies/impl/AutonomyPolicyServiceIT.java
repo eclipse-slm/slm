@@ -77,7 +77,7 @@ class AutonomyPolicyServiceIT {
 
     private void actAs(String id, boolean mayApprove) {
         when(actor.id()).thenReturn(id);
-        when(actor.mayApprovePolicies()).thenReturn(mayApprove);
+        when(actor.mayApprovePolicies(org.mockito.ArgumentMatchers.anyInt())).thenReturn(mayApprove);
     }
 
     private AutonomyPolicy createApprovedPolicy(UUID resource) {
