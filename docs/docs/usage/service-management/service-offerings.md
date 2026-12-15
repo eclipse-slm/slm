@@ -267,11 +267,16 @@ version:
 | `scope` | `SAME_RESOURCE`: an instance has to run on the device or cluster the new instance is deployed to. `ANY` (default): an instance has to run anywhere, among the service instances the user can access. |
 
 Dependencies are checked when a version is saved (HTTP 400 otherwise): a version can not depend on its own service
-offering or on a service offering that does not exist, and dependencies must not form a cycle. For the cycle check
-the dependencies of a service offering are those of its latest version (highest version, the newest one if equal):
-saving a version of A that depends on B is rejected if the latest version of B depends on A, directly or through
-further offerings (A -> B -> A, A -> B -> C -> A). Older versions of the other offerings are not considered. A Git
-import skips a version with invalid dependencies (logged).
+offering, and dependencies must not form a cycle. For the cycle check the dependencies of a service offering are those
+of its latest version (highest version, the newest one if equal): saving a version of A that depends on B is rejected
+if the latest version of B depends on A, directly or through further offerings (A -> B -> A, A -> B -> C -> A). Older
+versions of the other offerings are not considered. A Git import skips a version with invalid dependencies, the
+initializer skips the offering (both logged).
+
+A dependency on a service offering that does not exist (yet) is accepted with a warning in the log, through the API
+as well as by imports: catalogs (initializer, Git repositories) are imported in no particular order, so the offering
+may follow later. Offerings that do not exist take no part in the cycle check until they are imported. Whether the
+dependency is fulfilled is checked when the version is ordered (no instance found: missing dependency).
 
 Updating a version without the field `dependencies` keeps the stored dependencies, an empty list removes them. So
 clients that do not know the field do not remove them.

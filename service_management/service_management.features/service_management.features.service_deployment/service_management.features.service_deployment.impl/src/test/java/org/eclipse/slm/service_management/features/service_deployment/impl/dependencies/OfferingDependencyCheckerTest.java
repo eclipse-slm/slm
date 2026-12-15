@@ -144,6 +144,26 @@ class OfferingDependencyCheckerTest {
     }
 
     @Test
+    void dependencyOnAnOfferingThatDoesNotExistIsMissingOnOrderingAndFulfilledOnceItRuns() throws Exception {
+        var notImportedYet = offering("Imported later");
+        var v = version(agent, "1.0.0", new ServiceOfferingVersionDependency(notImportedYet.getId(), ">=1.0",
+                ServiceOfferingVersionDependencyScope.ANY));
+
+        assertThat(checker(OfferingDependencyEnforcement.WARN).check(agent.getId(), v.getId(), resource, user))
+                .singleElement().satisfies(violation -> {
+                    assertThat(violation.reason()).isEqualTo(OfferingDependencyViolationReason.MISSING);
+                    assertThat(violation.message()).contains(notImportedYet.getId().toString());
+                });
+        assertThatThrownBy(() -> checker(OfferingDependencyEnforcement.ENFORCE).checkAndEnforce(v, resource, user))
+                .isInstanceOf(ResponseStatusException.class);
+
+        // Imported and deployed later
+        when(offeringRepository.findById(notImportedYet.getId())).thenReturn(Optional.of(notImportedYet));
+        instance(version(notImportedYet, "1.1.0"), otherResource);
+        assertThat(checker(OfferingDependencyEnforcement.ENFORCE).checkAndEnforce(v, resource, user)).isEmpty();
+    }
+
+    @Test
     void wrongVersionIsAMismatch() throws Exception {
         var v = version(agent, "2.0.0", needsModelServer(">=1.2.0", ServiceOfferingVersionDependencyScope.ANY));
         instance(version(modelServer, "1.1.0"), otherResource);

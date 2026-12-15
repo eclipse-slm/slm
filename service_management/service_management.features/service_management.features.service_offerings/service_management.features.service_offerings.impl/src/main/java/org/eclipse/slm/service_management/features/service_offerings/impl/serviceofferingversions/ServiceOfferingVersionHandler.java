@@ -303,13 +303,18 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
 
     /**
      * Checks the dependencies a version of a service offering is to be saved with: their format
-     * ({@link #validateDependencies(List)}), that they do not point to the own offering, that the offerings exist and
-     * that they do not close a cycle.
+     * ({@link #validateDependencies(List)}), that they do not point to the own offering and that they do not close a
+     * cycle.
+     *
+     * <p>A dependency on a service offering that does not exist (yet) is accepted with a warning: catalogs are
+     * imported in no particular order (initializer, Git repositories), so the offering may come later. Whether it
+     * runs is checked when the version is ordered (missing dependency, see the offering dependency enforcement).
+     * This applies to the REST API as well, which the initializer uses.
      *
      * <p>Cycle rule: the dependencies of an offering are those of its latest version (highest version by
      * {@link VersionRange#compareVersions}, the newest one if equal). The version being saved must not depend,
      * directly or through the latest versions of other offerings, on its own offering (A -> B -> A). Older versions
-     * of other offerings are not considered.
+     * of other offerings are not considered. Offerings that do not exist have no dependencies.
      *
      * @throws InvalidServiceOfferingVersionDependencyException if a dependency is not valid
      */
@@ -324,8 +329,8 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
                         "A version can not depend on its own service offering '" + serviceOfferingId + "'");
             }
             if (!this.serviceOfferingJpaRepository.existsById(dependency.getServiceOfferingId())) {
-                throw new InvalidServiceOfferingVersionDependencyException("Dependency on service offering '"
-                        + dependency.getServiceOfferingId() + "', which does not exist");
+                LOG.warn("Version of service offering '" + serviceOfferingId + "' depends on service offering '"
+                        + dependency.getServiceOfferingId() + "', which does not exist (yet); checked when ordered");
             }
         }
         var cycle = findDependencyCycle(serviceOfferingId, dependencies, this::dependenciesOfLatestVersion);
