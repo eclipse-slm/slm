@@ -227,7 +227,7 @@ async function approve(version: AutonomyPolicy) {
     errorMessage.value = '';
     busy.value = true;
     try {
-        await store.approve(version.policyId!, version.version!);
+        await store.approve(version.policyId!, version.version!, version.contentHash!);
         emit('notify', t(`${prefix}.details.approved`, {version: version.version}));
     } catch (e) {
         errorMessage.value = requestErrorMessage(e);

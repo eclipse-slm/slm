@@ -49,6 +49,10 @@ public class AutonomyPolicyVersionEntity {
     @Column(name = "created_by")
     private String createdBy;
 
+    /** Everybody who created or changed this version, comma separated; none of them may approve it. */
+    @Column(name = "editors", columnDefinition = "TEXT")
+    private String editors;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -67,6 +71,7 @@ public class AutonomyPolicyVersionEntity {
         this.specJson = specJson;
         this.contentHash = contentHash;
         this.createdBy = createdBy;
+        this.editors = createdBy;
     }
 
     public UUID getId() { return id; }
@@ -77,17 +82,25 @@ public class AutonomyPolicyVersionEntity {
     public String getSpecJson() { return specJson; }
     public String getContentHash() { return contentHash; }
     public String getCreatedBy() { return createdBy; }
+
+    public java.util.Set<String> getEditors() {
+        return editors == null || editors.isBlank() ? java.util.Set.of(createdBy)
+                : java.util.Set.of(editors.split(","));
+    }
     public Instant getCreatedAt() { return createdAt; }
     public String getApprovedBy() { return approvedBy; }
     public Instant getApprovedAt() { return approvedAt; }
 
     /** Replaces the spec of a draft. */
-    public void updateDraft(String specJson, String contentHash) {
+    public void updateDraft(String specJson, String contentHash, String editor) {
         if (status != AutonomyPolicyStatus.DRAFT) {
             throw new IllegalStateException("Only a draft can be changed");
         }
         this.specJson = specJson;
         this.contentHash = contentHash;
+        if (editor != null && !getEditors().contains(editor)) {
+            this.editors = (editors == null || editors.isBlank() ? createdBy : editors) + "," + editor;
+        }
     }
 
     public void approve(String approvedBy, Instant approvedAt) {

@@ -1392,6 +1392,11 @@ paths:
         schema:
           format: "int32"
           type: "integer"
+      - in: "query"
+        name: "contentHash"
+        required: true
+        schema:
+          type: "string"
       responses:
         "200":
           content:
@@ -1399,7 +1404,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/AutonomyPolicy"
           description: "OK"
-      summary: "Approve a draft version; supersedes the previously approved version"
+      summary: "Approve a draft version; supersedes the previously approved version.\
+        \ contentHash must be the hash of the draft the approver reviewed, so a draft\
+        \ changed in the meantime is not approved"
       tags:
       - "Autonomy Policies"
   /services/instances:

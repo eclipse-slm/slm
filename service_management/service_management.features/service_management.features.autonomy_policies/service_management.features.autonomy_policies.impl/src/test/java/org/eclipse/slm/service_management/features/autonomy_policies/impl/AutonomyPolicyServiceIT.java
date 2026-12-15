@@ -78,13 +78,14 @@ class AutonomyPolicyServiceIT {
     private void actAs(String id, boolean mayApprove) {
         when(actor.id()).thenReturn(id);
         when(actor.mayApprovePolicies()).thenReturn(mayApprove);
+        when(actor.isAgent()).thenReturn(false);
     }
 
     private AutonomyPolicy createApprovedPolicy(UUID resource) {
         actAs("author", false);
         var draft = service.create(spec(resource));
         actAs("approver", true);
-        return service.approve(draft.policyId(), draft.version());
+        return service.approve(draft.policyId(), draft.version(), draft.contentHash());
     }
 
     @Test
@@ -99,9 +100,9 @@ class AutonomyPolicyServiceIT {
 
         // four eyes: the author cannot approve
         actAs("author", true);
-        assertThatThrownBy(() -> service.approve(draft.policyId(), 1)).isInstanceOf(AutonomyPolicyForbiddenException.class);
+        assertThatThrownBy(() -> service.approve(draft.policyId(), 1, draft.contentHash())).isInstanceOf(AutonomyPolicyForbiddenException.class);
         actAs("approver", true);
-        var approved = service.approve(draft.policyId(), 1);
+        var approved = service.approve(draft.policyId(), 1, draft.contentHash());
         assertThat(approved.status()).isEqualTo(AutonomyPolicyStatus.APPROVED);
         assertThat(approved.approvedBy()).isEqualTo("approver");
 
@@ -137,10 +138,10 @@ class AutonomyPolicyServiceIT {
         assertThat(v2.version()).isEqualTo(2);
         assertThat(service.getVersion(v1.policyId(), 1).contentHash()).isEqualTo(v1.contentHash());
         actAs("approver", true);
-        service.approve(v1.policyId(), 2);
+        service.approve(v1.policyId(), 2, v2.contentHash());
         assertThat(service.getVersion(v1.policyId(), 1).status()).isEqualTo(AutonomyPolicyStatus.SUPERSEDED);
         assertThat(service.getEffectivePolicy(OTHER_RESOURCE, null)).map(AutonomyPolicy::version).contains(2);
-        assertThatThrownBy(() -> service.approve(v1.policyId(), 1)).isInstanceOf(AutonomyPolicyConflictException.class);
+        assertThatThrownBy(() -> service.approve(v1.policyId(), 1, v1.contentHash())).isInstanceOf(AutonomyPolicyConflictException.class);
     }
 
     @Test
@@ -149,7 +150,7 @@ class AutonomyPolicyServiceIT {
         actAs("author", false);
         var other = service.create(spec(RESOURCE));
         actAs("approver", true);
-        assertThatThrownBy(() -> service.approve(other.policyId(), 1)).isInstanceOf(AutonomyPolicyConflictException.class);
+        assertThatThrownBy(() -> service.approve(other.policyId(), 1, other.contentHash())).isInstanceOf(AutonomyPolicyConflictException.class);
     }
 
     @Test
@@ -193,5 +194,65 @@ class AutonomyPolicyServiceIT {
                 "", null, null, null, null, null);
         assertThatThrownBy(() -> service.create(invalid)).isInstanceOf(AutonomyPolicyInvalidException.class)
                 .hasMessageContaining("name").hasMessageContaining("scope").hasMessageContaining("envelope");
+    }
+
+    @Test
+    void approverWhoEditedTheDraftCannotApproveAndChangedDraftIsNotApproved() {
+        var draft = service.create(spec(RESOURCE));
+        actAs("approver", true);
+        var edited = service.updateDraft(draft.policyId(), spec(RESOURCE, OTHER_RESOURCE));
+        assertThatThrownBy(() -> service.approve(draft.policyId(), 1, edited.contentHash()))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class);
+        actAs("third", true);
+        assertThatThrownBy(() -> service.approve(draft.policyId(), 1, draft.contentHash()))
+                .isInstanceOf(AutonomyPolicyConflictException.class);
+        assertThat(service.approve(draft.policyId(), 1, edited.contentHash()).status())
+                .isEqualTo(AutonomyPolicyStatus.APPROVED);
+    }
+
+    @Test
+    void agentsMayNotWritePolicies() {
+        when(actor.isAgent()).thenReturn(true);
+        assertThatThrownBy(() -> service.create(spec(RESOURCE))).isInstanceOf(AutonomyPolicyForbiddenException.class);
+    }
+
+    @Test
+    void revokeSwitchesAutonomyOff() {
+        var policy = createApprovedPolicy(RESOURCE);
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
+        service.revoke(policy.policyId(), "incident");
+        assertThat(service.getLevel(policy.policyId()).level()).isEqualTo(AutonomyLevel.PROPOSE_ONLY);
+    }
+
+    @Test
+    void targetCoveredByTwoPoliciesNeedsAHuman() {
+        var byResource = createApprovedPolicy(RESOURCE);
+        actAs("author", false);
+        var instance = UUID.randomUUID();
+        var byInstance = service.create(new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec(
+                "instance", null,
+                new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Scope(
+                        java.util.List.of(), java.util.List.of(instance)),
+                spec(RESOURCE).envelope(), null, null));
+        actAs("approver", true);
+        service.approve(byInstance.policyId(), 1, byInstance.contentHash());
+        service.setLevel(byResource.policyId(), AutonomyLevel.ENVELOPE, null);
+        var proposal = new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(null, RESOURCE,
+                instance, 1, proposal("5", "7").changes(), proposal("5", "7").evidence());
+        var result = service.evaluate(proposal, true);
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
+        assertThat(result.reasons()).singleElement().asString().contains("covered by 2");
+    }
+
+    @Test
+    void unrestrictedKeyAndExecutionGateAreRejected() {
+        var envelope = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Envelope(1,
+                java.util.List.of(new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec
+                        .AllowedChange("anything", null, null, null, null)),
+                null, null, null, tools.jackson.databind.json.JsonMapper.shared().readTree("{\"timeoutMinutes\":5}"));
+        var invalid = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec("x", null,
+                spec(RESOURCE).scope(), envelope, null, null);
+        assertThatThrownBy(() -> service.create(invalid)).isInstanceOf(AutonomyPolicyInvalidException.class)
+                .hasMessageContaining("would allow any value").hasMessageContaining("executionGate is not supported");
     }
 }

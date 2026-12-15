@@ -27,9 +27,22 @@ public class CurrentActor {
         return authentication.getName();
     }
 
+    /**
+     * Approving a policy or raising autonomy is a decision of a person: SLM admins only (until approvers per risk class
+     * exist). Not via API key (all key callers are one actor, the four-eyes principle could not be enforced) and never
+     * by an agent.
+     */
     public boolean mayApprovePolicies() {
-        return hasAuthority(SecurityContextHolder.getContext().getAuthentication(), "ROLE_slm-admin", "API_KEY");
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return !isAgent() && !hasAuthority(authentication, "API_KEY") && hasAuthority(authentication, "ROLE_slm-admin");
     }
+
+    /** Agents may lower autonomy (safe direction) but not write policies. */
+    public boolean isAgent() {
+        return hasAuthority(SecurityContextHolder.getContext().getAuthentication(), "ROLE_" + AGENT_ROLE);
+    }
+
+    static final String AGENT_ROLE = "slm-agent";
 
     private static boolean hasAuthority(Authentication authentication, String... authorities) {
         if (authentication == null) {

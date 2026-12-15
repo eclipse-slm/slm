@@ -56,9 +56,11 @@ public interface AutonomyPoliciesRestApi {
 
     @RequestMapping(value = "/{policyId}/versions/{version}/approve", method = RequestMethod.POST,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Approve a draft version; supersedes the previously approved version")
+    @Operation(summary = "Approve a draft version; supersedes the previously approved version. contentHash must be the "
+            + "hash of the draft the approver reviewed, so a draft changed in the meantime is not approved")
     ResponseEntity<AutonomyPolicy> approveAutonomyPolicyVersion(@PathVariable(name = "policyId") UUID policyId,
-                                                                @PathVariable(name = "version") int version);
+                                                                @PathVariable(name = "version") int version,
+                                                                @RequestParam(name = "contentHash") String contentHash);
 
     @RequestMapping(value = "/{policyId}/revoke", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Revoke the approved version of an autonomy policy; its targets fall back to human approval")

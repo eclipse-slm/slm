@@ -82,8 +82,8 @@ public class AutonomyPoliciesRestController implements AutonomyPoliciesRestApi {
     }
 
     @Override
-    public ResponseEntity<AutonomyPolicy> approveAutonomyPolicyVersion(UUID policyId, int version) {
-        return ResponseEntity.ok(service.approve(policyId, version));
+    public ResponseEntity<AutonomyPolicy> approveAutonomyPolicyVersion(UUID policyId, int version, String contentHash) {
+        return ResponseEntity.ok(service.approve(policyId, version, contentHash));
     }
 
     @Override
