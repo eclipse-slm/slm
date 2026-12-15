@@ -36,20 +36,20 @@ public class DeviceInterfacesRestController {
     }
 
     @GetMapping
-    @Operation(summary = "Get the interfaces entered at the resource")
-    public List<DeviceInterface> get(@PathVariable UUID resourceId) {
+    @Operation(operationId = "getInterfacesOfResource", summary = "Get the interfaces entered at the resource")
+    public List<DeviceInterface> get(@PathVariable(name = "resourceId") UUID resourceId) {
         return service.list(resourceId, user());
     }
 
     @PutMapping
-    @Operation(summary = "Replace all interfaces entered at the resource")
-    public List<DeviceInterface> replaceAll(@PathVariable UUID resourceId, @RequestBody List<DeviceInterface> interfaces) {
+    @Operation(operationId = "replaceInterfacesOfResource", summary = "Replace all interfaces entered at the resource")
+    public List<DeviceInterface> replaceAll(@PathVariable(name = "resourceId") UUID resourceId, @RequestBody List<DeviceInterface> interfaces) {
         return service.replaceAll(resourceId, interfaces, user());
     }
 
     @PutMapping("/{name}")
-    @Operation(summary = "Create or replace one interface of the resource")
-    public DeviceInterface put(@PathVariable UUID resourceId, @PathVariable String name, @RequestBody DeviceInterface itf) {
+    @Operation(operationId = "putInterfaceOfResource", summary = "Create or replace one interface of the resource")
+    public DeviceInterface put(@PathVariable(name = "resourceId") UUID resourceId, @PathVariable(name = "name") String name, @RequestBody DeviceInterface itf) {
         if (itf.name() != null && !itf.name().equals(name)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The name in the body differs from the one in the path");
         }
@@ -59,8 +59,8 @@ public class DeviceInterfacesRestController {
     }
 
     @DeleteMapping("/{name}")
-    @Operation(summary = "Delete one interface of the resource")
-    public ResponseEntity<Void> delete(@PathVariable UUID resourceId, @PathVariable String name) {
+    @Operation(operationId = "deleteInterfaceOfResource", summary = "Delete one interface of the resource")
+    public ResponseEntity<Void> delete(@PathVariable(name = "resourceId") UUID resourceId, @PathVariable(name = "name") String name) {
         service.delete(resourceId, name, user());
         return ResponseEntity.noContent().build();
     }

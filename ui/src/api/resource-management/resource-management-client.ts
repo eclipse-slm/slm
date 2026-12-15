@@ -7,6 +7,7 @@ import {
     MetricsApi,
     ProfilerApi,
     ResourcesAASApi,
+    ResourceInterfacesApi,
     ResourcesApi,
     ResourceTypesApi, SubmodelTemplatesApi,
     UpdatesApi,
@@ -30,6 +31,7 @@ class ResourceManagementClient{
     submodelsApi = new ResourcesAASApi(undefined, this.apiUrl);
     discoveryApi = new DiscoveryApi(undefined, this.apiUrl);
     resourcesUpdatesApi = new UpdatesApi(undefined, this.apiUrl);
+    resourceInterfacesApi = new ResourceInterfacesApi(undefined, this.apiUrl);
     resourceTypesApi = new ResourceTypesApi(undefined, this.apiUrl);
 }
 
