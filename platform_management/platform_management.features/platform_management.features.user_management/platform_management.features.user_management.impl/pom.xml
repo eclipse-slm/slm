@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>platform_management.features.user_management.impl</artifactId>
+
+    <name>Eclipse SLM - platform_management.features.user_management.impl</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
