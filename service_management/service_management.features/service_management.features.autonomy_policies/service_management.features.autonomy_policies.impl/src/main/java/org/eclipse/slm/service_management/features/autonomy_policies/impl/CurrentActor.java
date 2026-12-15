@@ -37,17 +37,29 @@ public class CurrentActor {
         return authentication.getName();
     }
 
+    /**
+     * Approving a policy or raising autonomy is a decision of a person: an approver of the highest risk class the
+     * policy approves automatically, or an SLM admin. Not via API key (all key callers are one actor, the four-eyes
+     * principle could not be enforced) and never by an agent.
+     */
     public boolean mayApprovePolicies(int maxRiskClass) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || hasAuthority(authentication, "ROLE_" + ChangeManagementRoles.AGENT)) {
+        if (authentication == null || isAgent() || hasAuthority(authentication, "API_KEY")) {
             return false;
         }
-        if (hasAuthority(authentication, "ROLE_slm-admin", "API_KEY")) {
+        if (hasAuthority(authentication, "ROLE_slm-admin")) {
             return true;
         }
         var resolver = approverResolver.getIfAvailable();
         return resolver != null && resolver.canApprove(maxRiskClass, authentication);
     }
+
+    /** Agents may lower autonomy (safe direction) but not write policies. */
+    public boolean isAgent() {
+        return hasAuthority(SecurityContextHolder.getContext().getAuthentication(), "ROLE_" + AGENT_ROLE);
+    }
+
+    static final String AGENT_ROLE = ChangeManagementRoles.AGENT;
 
     private static boolean hasAuthority(Authentication authentication, String... authorities) {
         if (authentication == null) {

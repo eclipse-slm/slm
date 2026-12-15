@@ -104,6 +104,7 @@ public class AutonomyPolicyService {
 
     @Transactional
     public AutonomyPolicy create(AutonomyPolicySpec spec) {
+        requireNoAgent();
         PolicySpecValidator.validate(spec);
         var json = PolicyJson.toCanonicalJson(spec);
         var entity = new AutonomyPolicyVersionEntity(UUID.randomUUID(), 1, json, PolicyJson.sha256(json), actor.id());
@@ -116,13 +117,14 @@ public class AutonomyPolicyService {
     /** Updates the draft; if the latest version is not a draft, a new draft version is created. */
     @Transactional
     public AutonomyPolicy updateDraft(UUID policyId, AutonomyPolicySpec spec) {
+        requireNoAgent();
         PolicySpecValidator.validate(spec);
         var latest = versions.findFirstByPolicyIdOrderByVersionDesc(policyId).orElseThrow(() -> notFound(policyId));
         var json = PolicyJson.toCanonicalJson(spec);
         var hash = PolicyJson.sha256(json);
         AutonomyPolicyVersionEntity draft;
         if (latest.getStatus() == AutonomyPolicyStatus.DRAFT) {
-            latest.updateDraft(json, hash);
+            latest.updateDraft(json, hash, actor.id());
             draft = latest;
         } else {
             draft = new AutonomyPolicyVersionEntity(policyId, latest.getVersion() + 1, json, hash, actor.id());
@@ -132,8 +134,12 @@ public class AutonomyPolicyService {
         return toDto(draft);
     }
 
+    /**
+     * Approves a draft. {@code expectedContentHash} is the hash of the draft the approver reviewed. Synchronized so that
+     * two policies with overlapping scopes cannot be approved concurrently (one service management instance).
+     */
     @Transactional
-    public AutonomyPolicy approve(UUID policyId, int version) {
+    public synchronized AutonomyPolicy approve(UUID policyId, int version, String expectedContentHash) {
         var draft = findVersion(policyId, version);
         if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(draft.getSpecJson())))) {
             throw new AutonomyPolicyForbiddenException("Not allowed to approve autonomy policies of this risk class");
@@ -142,9 +148,14 @@ public class AutonomyPolicyService {
             throw new AutonomyPolicyConflictException("Version " + version + " of policy " + policyId + " is "
                     + draft.getStatus() + ", only a draft can be approved");
         }
+        if (expectedContentHash == null || !expectedContentHash.equals(draft.getContentHash())) {
+            throw new AutonomyPolicyConflictException("Version " + version + " of policy " + policyId
+                    + " has changed since it was reviewed (content hash " + draft.getContentHash() + ")");
+        }
         var approver = actor.id();
-        if (requireDistinctApprover && approver.equals(draft.getCreatedBy()) && !CurrentActor.SYSTEM.equals(approver)) {
-            throw new AutonomyPolicyForbiddenException("Four-eyes principle: the author of a policy version cannot approve it");
+        if (requireDistinctApprover && draft.getEditors().contains(approver)) {
+            throw new AutonomyPolicyForbiddenException(
+                    "Four-eyes principle: an author or editor of a policy version cannot approve it");
         }
         var spec = PolicyJson.fromJson(draft.getSpecJson());
         checkNoOverlap(policyId, spec);
@@ -173,6 +184,11 @@ public class AutonomyPolicyService {
         approved.setStatus(AutonomyPolicyStatus.REVOKED);
         versions.save(approved);
         audit(policyId, approved.getVersion(), AutonomyAuditAction.POLICY_REVOKED, null, reason);
+        // A later approved version starts again without autonomy
+        var level = findLevel(policyId);
+        if (level.getLevel() != AutonomyLevel.PROPOSE_ONLY) {
+            changeLevel(level, AutonomyLevel.PROPOSE_ONLY, actor.id(), "policy revoked");
+        }
         var spec = PolicyJson.fromJson(approved.getSpecJson());
         notifier.notify(reviewers(spec), new AutonomyNotification(policyId, approved.getVersion(), spec.name(),
                 AutonomyAuditAction.POLICY_REVOKED, null, "Autonomy policy '" + spec.name() + "' revoked"
@@ -180,13 +196,24 @@ public class AutonomyPolicyService {
         return toDto(approved);
     }
 
-    /** The approved policy covering the given target, if any. */
+    /** The approved policy covering the given target, if exactly one does. */
     @Transactional(readOnly = true)
     public Optional<AutonomyPolicy> getEffectivePolicy(UUID resourceId, UUID serviceInstanceId) {
+        var covering = getCoveringPolicies(resourceId, serviceInstanceId);
+        return covering.size() == 1 ? Optional.of(covering.get(0)) : Optional.empty();
+    }
+
+    /**
+     * All approved policies covering the target. Normally at most one; more if one policy covers a resource and another
+     * a service instance on it (scopes are only compared by id).
+     */
+    @Transactional(readOnly = true)
+    public List<AutonomyPolicy> getCoveringPolicies(UUID resourceId, UUID serviceInstanceId) {
         return versions.findByStatus(AutonomyPolicyStatus.APPROVED).stream()
                 .map(AutonomyPolicyService::toDto)
                 .filter(p -> p.spec().scope().covers(resourceId, serviceInstanceId))
-                .findFirst();
+                .sorted(Comparator.comparing(AutonomyPolicy::policyId))
+                .toList();
     }
 
     // ---------------------------------------------------------------- autonomy level
@@ -207,6 +234,9 @@ public class AutonomyPolicyService {
         }
         var entity = findLevel(policyId);
         var current = entity.getLevel();
+        if (level == current) {
+            return toDto(entity);
+        }
         if (level.getValue() > current.getValue()) {
             var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
                     .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId
@@ -242,10 +272,17 @@ public class AutonomyPolicyService {
         if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null) {
             throw new AutonomyPolicyInvalidException("targetResourceId or targetServiceInstanceId is required");
         }
-        var policy = getEffectivePolicy(proposal.targetResourceId(), proposal.targetServiceInstanceId());
-        if (policy.isEmpty()) {
+        var covering = getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId());
+        if (covering.isEmpty()) {
             return AutonomyEvaluation.abstain();
         }
+        if (covering.size() > 1) {
+            var first = covering.get(0);
+            return new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, first.policyId(), first.version(),
+                    null, null, null, List.of("The target is covered by " + covering.size() + " autonomy policies ("
+                    + covering.stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", ")) + ")"), null);
+        }
+        var policy = Optional.of(covering.get(0));
         var level = findLevel(policy.get().policyId()).getLevel();
         var result = AutonomyPolicyEvaluator.evaluate(proposal, policy.get(), level, changeRequestHistory, now());
         if (!dryRun) {
@@ -364,10 +401,21 @@ public class AutonomyPolicyService {
         return max;
     }
 
+    /**
+     * Spec of the approved version, else of the last version that was approved (superseded or revoked). Drafts are
+     * never used, so nobody can send notifications to arbitrary users through an unapproved draft.
+     */
     private Optional<AutonomyPolicySpec> latestSpec(UUID policyId) {
-        return versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
-                .or(() -> versions.findFirstByPolicyIdOrderByVersionDesc(policyId))
+        return versions.findByPolicyIdOrderByVersionAsc(policyId).stream()
+                .filter(v -> v.getStatus() != AutonomyPolicyStatus.DRAFT)
+                .reduce((a, b) -> b)
                 .map(v -> PolicyJson.fromJson(v.getSpecJson()));
+    }
+
+    private void requireNoAgent() {
+        if (actor.isAgent()) {
+            throw new AutonomyPolicyForbiddenException("Agents may not write autonomy policies");
+        }
     }
 
     private static List<String> reviewers(AutonomyPolicySpec spec) {

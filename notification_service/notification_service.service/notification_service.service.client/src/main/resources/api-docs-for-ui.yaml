@@ -357,6 +357,7 @@ components:
       - "CAPABILITY"
       - "DISCOVERY"
       - "FIRMWARE_UPDATE"
+      - "AUTONOMY"
       type: "string"
     ResourceDTO:
       properties:

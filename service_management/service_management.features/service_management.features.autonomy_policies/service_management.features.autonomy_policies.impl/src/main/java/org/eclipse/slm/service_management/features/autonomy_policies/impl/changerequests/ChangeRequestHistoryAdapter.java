@@ -44,10 +44,12 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
     @Override
     public long countAutoApprovedSince(UUID policyId, Collection<UUID> targetIds, Instant since) {
         var prefix = "policy:" + policyId + "@";
-        return changeRequestsOf(targetIds, since)
+        // Counted by the time of the approval, not of the creation: a change request created earlier and submitted
+        // later counts as well
+        return changeRequestsOf(targetIds, null)
                 .filter(cr -> policyApproval(cr)
                         .filter(a -> a.approverRef() != null && a.approverRef().startsWith(prefix))
-                        .filter(a -> a.decidedAt() == null || !a.decidedAt().isBefore(since))
+                        .filter(a -> a.decidedAt() != null && !a.decidedAt().isBefore(since))
                         .isPresent())
                 .count();
     }

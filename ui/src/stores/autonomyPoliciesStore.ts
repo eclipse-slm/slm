@@ -124,8 +124,9 @@ export const useAutonomyPoliciesStore = defineStore('autonomyPoliciesStore', {
             return policy;
         },
 
-        async approve(policyId: string, version: number): Promise<AutonomyPolicy> {
-            const policy = (await ServiceManagementClient.autonomyPoliciesApi.approveAutonomyPolicyVersion(policyId, version)).data;
+        /** contentHash: hash of the version the approver reviewed; the backend refuses if the draft changed since. */
+        async approve(policyId: string, version: number, contentHash: string): Promise<AutonomyPolicy> {
+            const policy = (await ServiceManagementClient.autonomyPoliciesApi.approveAutonomyPolicyVersion(policyId, version, contentHash)).data;
             await this.loadPolicies();
             return policy;
         },

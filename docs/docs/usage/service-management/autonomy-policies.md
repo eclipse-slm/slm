@@ -24,13 +24,14 @@ All conditions must hold for an automatic approval:
 
 - **Risk class**: the risk class of the change is at most `maxRiskClass`.
 - **Allowed changes**: the change request contains structured changes (key, old value, new value), and every key is
-  listed in `allowedChanges`. Per key: numeric `min`/`max`, `maxStep` (absolute difference between old and new value)
-  or a list of `allowedValues`.
+  listed in `allowedChanges`. Per key at least one restriction: numeric `min`/`max`, `maxStep` (absolute difference
+  between old and new value) or a list of `allowedValues`.
 - **Required evidence**: e.g. a test of type `TWIN_TEST` with status `PASSED`.
 - **Rate limit**: at most `maxChanges` automatic approvals per target within `window` (ISO-8601 duration, e.g. `PT8H`).
 - **No stacking** (default): no automatic approval while an earlier automatic approval on the same target is not yet
   reviewed. Set `allowStacking: true` to allow it.
-- **Execution gate** (optional): passed on unchanged to the deployment job, e.g. to wait for a production window.
+- **Execution gate**: reserved for a gate the deployment job waits for (e.g. a production window). Not supported yet;
+  a policy that sets it is rejected.
 
 If a policy covers the target but a condition fails, the change request is escalated to the normal approval and the
 reasons are shown on the change request ("why a human has to decide").
@@ -41,9 +42,14 @@ reasons are shown on the change request ("why a human has to decide").
   automatic approval, escalation, level change and overdue review.
 - If a review is overdue, the SLM lowers the autonomy level to `PROPOSE_ONLY` (`onOverdue: LOWER_TO_PROPOSE_ONLY`,
   default) or only notifies (`NOTIFY_ONLY`).
-- Every user may lower the autonomy level at any time (kill switch). Raising it and approving policy versions requires
-  an approver (currently `slm-admin`). The author of a version cannot approve it (four-eyes principle; can be disabled
-  with `service-management.autonomy-policies.require-distinct-approver: false`).
+- Every user may lower the autonomy level at any time (kill switch) and revoke a policy; revoking also switches
+  autonomy off. Raising the level and approving policy versions requires an approver (currently `slm-admin`, signed in
+  as a person: not via API key, never an agent). Agents may not create or change policies.
+- Nobody who created or edited a version can approve it (four-eyes principle; can be disabled with
+  `service-management.autonomy-policies.require-distinct-approver: false`). The approval names the content hash of the
+  version the approver reviewed, so a draft changed in the meantime is not approved.
+- A target covered by more than one approved policy (e.g. one for the resource, one for a service instance on it) is
+  never approved automatically.
 - Every action is recorded in an append-only audit log per policy.
 
 ## Example
@@ -70,7 +76,7 @@ Base path `/service-management/autonomy-policies` (tag "Autonomy Policies" in th
 |---|---|
 | `GET /`, `POST /` | list latest versions, create a policy (version 1 as draft) |
 | `PUT /{policyId}/draft` | update the draft or create a new draft version |
-| `POST /{policyId}/versions/{version}/approve`, `POST /{policyId}/revoke` | approve a draft, revoke the approved version |
+| `POST /{policyId}/versions/{version}/approve?contentHash=…`, `POST /{policyId}/revoke` | approve a draft (hash of the reviewed version), revoke the approved version |
 | `GET /{policyId}/versions[/{version}]` | versions (policy JSON with `contentHash`) |
 | `GET`/`PUT /{policyId}/autonomy-level` | read or switch the autonomy level |
 | `GET /{policyId}/audit` | audit log |

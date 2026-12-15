@@ -58,6 +58,11 @@ public final class PolicySpecValidator {
             if (allowed.min() != null && allowed.max() != null && allowed.min() > allowed.max()) {
                 errors.add(path + ".allowedChanges['" + allowed.key() + "']: min > max");
             }
+            if (allowed.min() == null && allowed.max() == null && allowed.maxStep() == null
+                    && (allowed.allowedValues() == null || allowed.allowedValues().isEmpty())) {
+                errors.add(path + ".allowedChanges['" + allowed.key() + "']: needs min, max, maxStep or allowedValues"
+                        + " (a key without restriction would allow any value)");
+            }
             if (allowed.maxStep() != null && allowed.maxStep() < 0) {
                 errors.add(path + ".allowedChanges['" + allowed.key() + "']: maxStep < 0");
             }
@@ -73,8 +78,10 @@ public final class PolicySpecValidator {
                 errors.add(path + ".requiredEvidence: type and status are required");
             }
         }
-        if (envelope.executionGate() != null && !envelope.executionGate().isObject()) {
-            errors.add(path + ".executionGate must be an object");
+        if (envelope.executionGate() != null) {
+            // Reserved for the job gate (e.g. production window). Until the deployment job can wait for a gate, a policy
+            // with a gate is rejected instead of silently ignoring it.
+            errors.add(path + ".executionGate is not supported yet");
         }
     }
 
