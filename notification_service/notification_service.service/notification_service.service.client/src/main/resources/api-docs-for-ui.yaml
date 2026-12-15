@@ -496,7 +496,7 @@ info:
     url: "https://www.ipa.fraunhofer.de"
   description: "REST API of Notification Service"
   title: "Notification Service"
-  version: "1.5.0-SNAPSHOT"
+  version: "1.5.0-rc.1"
 openapi: "3.1.0"
 paths:
   /notification:
