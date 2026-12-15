@@ -27,13 +27,13 @@ public class ServiceInstanceChangeLogRestController {
     }
 
     @GetMapping
-    public List<StoredChangeLogEntry> getEntries(@PathVariable UUID serviceInstanceId, JwtAuthenticationToken jwt){
+    public List<StoredChangeLogEntry> getEntries(@PathVariable("serviceInstanceId") UUID serviceInstanceId, JwtAuthenticationToken jwt){
         this.checkAccess(serviceInstanceId, jwt);
         return this.changeLogService.getEntries(serviceInstanceId);
     }
 
     @GetMapping("/verify")
-    public ResponseEntity<Map<String, Boolean>> verify(@PathVariable UUID serviceInstanceId, JwtAuthenticationToken jwt){
+    public ResponseEntity<Map<String, Boolean>> verify(@PathVariable("serviceInstanceId") UUID serviceInstanceId, JwtAuthenticationToken jwt){
         this.checkAccess(serviceInstanceId, jwt);
         return ResponseEntity.ok(Map.of("valid", this.changeLogService.verify(serviceInstanceId)));
     }
