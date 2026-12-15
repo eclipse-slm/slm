@@ -51,9 +51,21 @@ class DeviceInterfaceMappingTest {
         assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(
                 new DeviceInterface("a", null, "ftp", "h", 21, null, null, null, null, null), "h")).hasMessageContaining("protocol");
         assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(
+                new DeviceInterface("a", null, "tcp", "h", null, null, null, null, null, null), "h")).hasMessageContaining("port is required");
+        assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(
                 new DeviceInterface("a", null, "tcp", "h", 0, null, null, null, null, null), "h")).hasMessageContaining("port");
         assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(
                 new DeviceInterface("a", null, "tcp", "h", 5, null, null, null, "oauth", null), "h")).hasMessageContaining("security");
+    }
+
+    @Test
+    void parsingIsStrictAboutUnknownFieldsAndDefaultsWritable() {
+        var itf = DeviceInterfaceMapping.parse("{\"name\":\"a\",\"protocol\":\"tcp\",\"port\":1,\"dataPoints\":[{\"name\":\"x\",\"address\":\"y\"}]}");
+        assertThat(itf.dataPoints()).singleElement().satisfies(dp -> assertThat(dp.writable()).isNull());
+        assertThat(DeviceInterfaceMapping.toSpec(itf, "h").dataPoints()).singleElement().satisfies(dp -> assertThat(dp.writable()).isFalse());
+        assertThatThrownBy(() -> DeviceInterfaceMapping.parse("{\"name\":\"a\",\"port\":1,\"typo\":1}"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> DeviceInterfaceMapping.parseList("{}")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

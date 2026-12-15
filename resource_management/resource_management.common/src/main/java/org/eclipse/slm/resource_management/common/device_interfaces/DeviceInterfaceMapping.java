@@ -1,8 +1,10 @@
 package org.eclipse.slm.resource_management.common.device_interfaces;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultQualifier;
 import org.eclipse.slm.aas.model.aid.AidDataPoint;
@@ -25,7 +27,10 @@ final class DeviceInterfaceMapping {
     static final String ID_SHORT_PREFIX = "device__";
     static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]{0,31}");
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = JsonMapper.builder().build();
+    /** Unknown fields are errors: a misspelled field must not silently drop part of the interface. */
+    private static final ObjectMapper STRICT = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
     private static final Map<String, AidProtocol> PROTOCOLS = Map.of(
             "http", AidProtocol.HTTP, "https", AidProtocol.HTTPS, "mqtt", AidProtocol.MQTT, "mqtts", AidProtocol.MQTTS,
             "modbus-tcp", AidProtocol.MODBUS_TCP, "opcua", AidProtocol.OPCUA, "tcp", AidProtocol.TCP);
@@ -36,6 +41,9 @@ final class DeviceInterfaceMapping {
     /** The AID interface; {@code defaultHost} is used if the interface has no host. @throws IllegalArgumentException if invalid */
     static AidInterfaceSpec toSpec(DeviceInterface itf, String defaultHost) {
         validateName(itf.name());
+        if (itf.port() == null) {
+            throw new IllegalArgumentException("port is required");
+        }
         var protocol = PROTOCOLS.get(itf.protocol() == null ? "" : itf.protocol());
         if (protocol == null) {
             throw new IllegalArgumentException("Unknown protocol '" + itf.protocol() + "', one of " + PROTOCOLS.keySet());
@@ -49,12 +57,29 @@ final class DeviceInterfaceMapping {
         }
         var dataPoints = new ArrayList<AidDataPoint>();
         for (var dp : itf.dataPoints() == null ? List.<DeviceInterface.DataPoint>of() : itf.dataPoints()) {
-            dataPoints.add(new AidDataPoint(dp.name(), dp.address(), dp.valueType(), dp.unit(), dp.writable()));
+            dataPoints.add(new AidDataPoint(dp.name(), dp.address(), dp.valueType(), dp.unit(), Boolean.TRUE.equals(dp.writable())));
         }
         var qualifier = new DefaultQualifier.Builder().type(ProvidedServicesAid.SOURCE_QUALIFIER_TYPE)
                 .valueType(DataTypeDefXsd.STRING).value(SOURCE).build();
         return new AidInterfaceSpec(ID_SHORT_PREFIX + itf.name(), itf.title() == null || itf.title().isBlank() ? itf.name() : itf.title(),
                 protocol, host, itf.port(), itf.path(), itf.contentType(), itf.purposes(), security, List.of(qualifier), dataPoints);
+    }
+
+    /** Parses a request body; @throws IllegalArgumentException if it is not valid JSON of this shape or has unknown fields */
+    static DeviceInterface parse(String json) {
+        try {
+            return STRICT.readValue(json, DeviceInterface.class);
+        } catch (JacksonException e) {
+            throw new IllegalArgumentException("Invalid interface: " + e.getOriginalMessage(), e);
+        }
+    }
+
+    static List<DeviceInterface> parseList(String json) {
+        try {
+            return STRICT.readValue(json, new TypeReference<List<DeviceInterface>>() { });
+        } catch (JacksonException e) {
+            throw new IllegalArgumentException("Invalid interfaces: " + e.getOriginalMessage(), e);
+        }
     }
 
     static void validateName(String name) {
@@ -88,7 +113,7 @@ final class DeviceInterfaceMapping {
     private static String write(Object value) {
         try {
             return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -99,7 +124,7 @@ final class DeviceInterfaceMapping {
         }
         try {
             return JSON.readValue(json, type);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Stored interface data is invalid: " + e.getMessage(), e);
         }
     }

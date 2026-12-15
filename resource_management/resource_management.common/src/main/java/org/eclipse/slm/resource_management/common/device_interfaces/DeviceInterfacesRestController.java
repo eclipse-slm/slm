@@ -1,8 +1,12 @@
 package org.eclipse.slm.resource_management.common.device_interfaces;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.access.UserContext;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -35,21 +39,35 @@ public class DeviceInterfacesRestController {
         return UserContext.fromJwt((JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication());
     }
 
+    private static <T> T parse(java.util.function.Supplier<T> parser) {
+        try {
+            return parser.get();
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
     @GetMapping
     @Operation(operationId = "getInterfacesOfResource", summary = "Get the interfaces entered at the resource")
     public List<DeviceInterface> get(@PathVariable(name = "resourceId") UUID resourceId) {
         return service.list(resourceId, user());
     }
 
-    @PutMapping
-    @Operation(operationId = "replaceInterfacesOfResource", summary = "Replace all interfaces entered at the resource")
-    public List<DeviceInterface> replaceAll(@PathVariable(name = "resourceId") UUID resourceId, @RequestBody List<DeviceInterface> interfaces) {
-        return service.replaceAll(resourceId, interfaces, user());
+    @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "replaceInterfacesOfResource", summary = "Replace all interfaces entered at the resource",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = DeviceInterface.class)))))
+    public List<DeviceInterface> replaceAll(@PathVariable(name = "resourceId") UUID resourceId, @RequestBody String body) {
+        return service.replaceAll(resourceId, parse(() -> DeviceInterfaceMapping.parseList(body)), user());
     }
 
-    @PutMapping("/{name}")
-    @Operation(operationId = "putInterfaceOfResource", summary = "Create or replace one interface of the resource")
-    public DeviceInterface put(@PathVariable(name = "resourceId") UUID resourceId, @PathVariable(name = "name") String name, @RequestBody DeviceInterface itf) {
+    @PutMapping(value = "/{name}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "putInterfaceOfResource", summary = "Create or replace one interface of the resource",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = DeviceInterface.class))))
+    public DeviceInterface put(@PathVariable(name = "resourceId") UUID resourceId, @PathVariable(name = "name") String name,
+                               @RequestBody String body) {
+        var itf = parse(() -> DeviceInterfaceMapping.parse(body));
         if (itf.name() != null && !itf.name().equals(name)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The name in the body differs from the one in the path");
         }
