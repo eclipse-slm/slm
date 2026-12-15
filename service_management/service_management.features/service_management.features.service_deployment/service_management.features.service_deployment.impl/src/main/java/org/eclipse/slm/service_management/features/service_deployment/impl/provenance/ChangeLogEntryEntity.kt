@@ -13,7 +13,7 @@ import java.util.UUID
 @Table(
     name = "change_log_entry",
     uniqueConstraints = [
-        UniqueConstraint(name = "uk_change_log_entry_id", columnNames = ["entry_id"]),
+        UniqueConstraint(name = "uk_change_log_instance_entry", columnNames = ["service_instance_id", "entry_id"]),
         UniqueConstraint(name = "uk_change_log_instance_seq", columnNames = ["service_instance_id", "sequence_no"])
     ],
     indexes = [Index(name = "idx_change_log_received", columnList = "received_at")]
@@ -40,6 +40,9 @@ class ChangeLogEntryEntity() {
 
     @field:Column(name = "hash", length = 64, nullable = false)
     lateinit var hash: String
+
+    @field:Column(name = "origin", nullable = false, length = 16)
+    var origin: String = "EXTERNAL"
 
     @field:Column(name = "payload", columnDefinition = "LONGTEXT", nullable = false)
     lateinit var payload: String

@@ -19,15 +19,17 @@ public class ChangeLogSubmodel extends DefaultSubmodel {
     public static final String SEMANTIC_ID_VALUE = "https://slm.eclipse.org/semantics/ChangeLog/1/0";
     private static final String ENTRY_SEMANTIC = SEMANTIC_ID_VALUE + "/Entry";
 
-    public ChangeLogSubmodel(UUID serviceInstanceId, List<StoredChangeLogEntry> entries, boolean chainValid, boolean undeployed) {
+    public ChangeLogSubmodel(UUID serviceInstanceId, List<StoredChangeLogEntry> entries, boolean chainValid, String state) {
         this.id = SUBMODEL_ID_PREFIX + serviceInstanceId;
         this.idShort = "ChangeLog";
         this.semanticId = SubmodelUtils.generateSemanticId(SEMANTIC_ID_VALUE);
 
         var elements = new ArrayList<SubmodelElement>();
-        elements.add(prop("InstanceState", undeployed ? "UNDEPLOYED" : "DEPLOYED"));
+        elements.add(prop("InstanceState", state));
         elements.add(prop("ChainValid", String.valueOf(chainValid)));
         elements.add(prop("EntryCount", String.valueOf(entries.size())));
+        // head of the chain: store it elsewhere to detect that newest entries were removed
+        elements.add(prop("HeadHash", entries.isEmpty() ? null : entries.get(entries.size() - 1).getHash()));
 
         var list = new ArrayList<SubmodelElement>();
         for (var stored : entries) {
@@ -38,6 +40,7 @@ public class ChangeLogSubmodel extends DefaultSubmodel {
             fields.add(prop("OccurredAt", e.getOccurredAt().toString()));
             fields.add(prop("ReceivedAt", stored.getReceivedAt().toString()));
             fields.add(prop("Action", e.getAction()));
+            fields.add(prop("Origin", stored.getOrigin()));
             if (e.getActor() != null) {
                 fields.add(prop("ActorType", e.getActor().getType().name()));
                 fields.add(prop("Actor", e.getActor().getSubject()));
@@ -64,7 +67,11 @@ public class ChangeLogSubmodel extends DefaultSubmodel {
                     .map(x -> x.getType() + (x.getStatus() == null ? "" : ":" + x.getStatus()) + (x.getRef() == null ? "" : "@" + x.getRef())).toList())));
             fields.add(prop("Approvals", join(e.getApprovals().stream()
                     .map(a -> a.getApproverType() + ":" + a.getApproverRef() + (a.getDecision() == null ? "" : "=" + a.getDecision())).toList())));
-            e.getDetails().forEach((k, v) -> fields.add(prop("Detail_" + sanitize(k), v)));
+            int detailIndex = 0;
+            for (var d : new java.util.TreeMap<>(e.getDetails()).entrySet()) {
+                // idShort: sanitized, bounded and unique through the index (keys may come from devices)
+                fields.add(prop("Detail_" + (detailIndex++) + "_" + sanitize(d.getKey()), d.getValue()));
+            }
             fields.add(prop("PreviousHash", stored.getPreviousHash()));
             fields.add(prop("Hash", stored.getHash()));
             fields.removeIf(f -> f instanceof Property p && p.getValue() == null);
@@ -86,6 +93,7 @@ public class ChangeLogSubmodel extends DefaultSubmodel {
     }
 
     private static String sanitize(String s) {
-        return s.replaceAll("[^A-Za-z0-9_]", "_");
+        var t = s.replaceAll("[^A-Za-z0-9_]", "_");
+        return t.length() > 40 ? t.substring(0, 40) : t;
     }
 }

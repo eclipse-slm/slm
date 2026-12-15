@@ -27,14 +27,14 @@ public class ServiceOperationRecorder {
     /** State captured before the completion logic of the handlers changes it. */
     public record Before(String fromVersion) {}
 
-    private final ChangeLogService changeLogService;
+    private final ChangeLogServiceImpl changeLogService;
     private final ServiceInstancePersistence persistence;
     private final ServiceOfferingVersionJpaRepository versions;
     private final ServiceInstanceAasHandler aasHandler;
     private final InstanceProvenanceService provenance;
     private final ObjectProvider<ChangeLogContextProvider> contextProviders;
 
-    public ServiceOperationRecorder(ChangeLogService changeLogService, ServiceInstancePersistence persistence,
+    public ServiceOperationRecorder(ChangeLogServiceImpl changeLogService, ServiceInstancePersistence persistence,
                                     ServiceOfferingVersionJpaRepository versions, ServiceInstanceAasHandler aasHandler,
                                     InstanceProvenanceService provenance, ObjectProvider<ChangeLogContextProvider> contextProviders) {
         this.changeLogService = changeLogService;
@@ -100,8 +100,15 @@ public class ServiceOperationRecorder {
                 action + (successful ? " succeeded" : " failed"), details);
         var entry = jobId == null ? base : withContext(base, jobId);
         // an instance that was never created has a log too: it is keyed by the id the deployment generated up front
-        changeLogService.append(instanceId, entry);
-        updateProvenance(jobRun, successful);
+        try {
+            // a job event delivered twice must not conflict with the entry of the first delivery
+            if (!changeLogService.exists(instanceId, entry.getEntryId())) {
+                changeLogService.appendBySlm(instanceId, entry);
+            }
+        } finally {
+            // state and AAS follow the operation even if the log write failed
+            updateProvenance(jobRun, successful);
+        }
     }
 
     private void updateProvenance(ServiceJobRun jobRun, boolean successful) {

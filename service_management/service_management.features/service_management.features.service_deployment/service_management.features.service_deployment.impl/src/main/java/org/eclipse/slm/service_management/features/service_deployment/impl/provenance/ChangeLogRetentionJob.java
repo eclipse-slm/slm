@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Deletes AAS, change log and provenance row of instances that were undeployed (or whose first deployment failed)
- * longer ago than {@code slm.change-log.undeployed-retention}.
+ * longer ago than {@code service-management.change-log.undeployed-retention}.
  */
 @Component
 public class ChangeLogRetentionJob {
@@ -33,7 +33,7 @@ public class ChangeLogRetentionJob {
         this.properties = properties;
     }
 
-    @Scheduled(cron = "${slm.change-log.undeployed-retention-cron:0 45 3 * * *}")
+    @Scheduled(cron = "${service-management.change-log.undeployed-retention-cron:0 45 3 * * *}")
     public void deleteExpired() {
         var retention = properties.getUndeployedRetention();
         if (retention.isZero()) return;

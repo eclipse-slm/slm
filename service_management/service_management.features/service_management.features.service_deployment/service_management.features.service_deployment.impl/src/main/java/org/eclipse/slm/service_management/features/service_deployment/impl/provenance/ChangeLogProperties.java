@@ -4,8 +4,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
 
-/** Retention of the change log (property prefix {@code slm.change-log}). A value of 0 disables that rule. */
-@ConfigurationProperties(prefix = "slm.change-log")
+/** Retention of the change log (property prefix {@code service-management.change-log}). A value of 0 disables that rule. */
+@ConfigurationProperties(prefix = "service-management.change-log")
 public class ChangeLogProperties {
 
     /** Entries of a live instance older than this are pruned (the hash chain is kept verifiable via an anchor). */
