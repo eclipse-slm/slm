@@ -18,5 +18,7 @@ data class ServiceInstanceHistoryEntry(
     val reason: String?,
     val ansibleJobId: UUID?,
     /** True for the version the instance currently runs on (latest successful entry). */
-    val current: Boolean
+    val current: Boolean,
+    /** True for the entry whose version a default rollback (without target) would restore. */
+    val rollbackTarget: Boolean
 )

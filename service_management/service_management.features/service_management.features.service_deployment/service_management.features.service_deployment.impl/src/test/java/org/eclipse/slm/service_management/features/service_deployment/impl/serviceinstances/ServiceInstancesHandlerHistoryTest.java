@@ -75,7 +75,7 @@ class ServiceInstancesHandlerHistoryTest {
     }
 
     @Test
-    void rollbackWithoutTargetUsesLastSuccessfulOtherVersion() throws Exception {
+    void rollbackWithoutTargetUsesPreviousVersion() throws Exception {
         handler.rollbackServiceInstance(instance.getId(), null, "why", jwt());
 
         verify(serviceUpdateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), eq("why"));
@@ -95,5 +95,19 @@ class ServiceInstancesHandlerHistoryTest {
 
         assertThatThrownBy(() -> handler.rollbackServiceInstance(instance.getId(), null, null, jwt()))
                 .isInstanceOf(ServiceInstanceUpdateException.class);
+    }
+
+    @Test
+    void defaultRollbackNeverFlipsBackToTheVersionJustLeft() {
+        var seq = new ArrayList<ServiceOrder>();
+        seq.add(order(v1, ServiceOrderType.DEPLOY, ServiceOrderResult.SUCCESSFULL, 1));
+        seq.add(order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, 2));
+        assertThat(ServiceInstancesHandler.defaultRollbackTarget(seq)).contains(v1.getId());
+
+        seq.add(order(v1, ServiceOrderType.ROLLBACK, ServiceOrderResult.SUCCESSFULL, 3));
+        assertThat(ServiceInstancesHandler.defaultRollbackTarget(seq)).isEmpty();
+
+        seq.add(order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.FAILED, 4));
+        assertThat(ServiceInstancesHandler.defaultRollbackTarget(seq)).isEmpty();
     }
 }

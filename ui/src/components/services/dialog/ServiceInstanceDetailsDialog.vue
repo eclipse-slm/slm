@@ -416,8 +416,7 @@ export default {
         return this.serviceInstance !== null
       },
       previousEntry () {
-        return this.history.find(e => e.result === 'SUCCESSFULL' && e.serviceOfferingVersionId && !e.current
-            && e.serviceOfferingVersionId !== this.history.find(h => h.current)?.serviceOfferingVersionId)
+        return this.history.find(e => e.rollbackTarget)
       },
       rollbackAvailable () {
         return this.previousEntry !== undefined

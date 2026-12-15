@@ -161,13 +161,20 @@ public class ServiceInstancesHandler {
                 .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL)
                 .findFirst().map(ServiceOrder::getId).orElse(null);
 
+        var rollbackTarget = defaultRollbackTarget(orders).orElse(null);
+        var rollbackTargetOrderId = rollbackTarget == null ? null : orders.stream()
+                .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
+                        && rollbackTarget.equals(o.getServiceOfferingVersionId()))
+                .findFirst().map(ServiceOrder::getId).orElse(null);
+
         return orders.stream().map(o -> {
             String version = o.getServiceOfferingVersionId() == null ? null
                     : serviceOffering.hasVersionWithId(o.getServiceOfferingVersionId())
                             .map(ServiceOfferingVersion::getVersion).orElse(null);
             return new ServiceInstanceHistoryEntry(o.getId(), o.getCreated(), o.getType(),
                     o.getServiceOfferingVersionId(), version, o.getServiceOrderResult(), o.getTriggeredBy(),
-                    o.getReason(), o.getAnsibleJobId(), o.getId().equals(currentOrderId));
+                    o.getReason(), o.getAnsibleJobId(), o.getId().equals(currentOrderId),
+                    o.getId().equals(rollbackTargetOrderId));
         }).toList();
     }
 
@@ -185,12 +192,7 @@ public class ServiceInstancesHandler {
 
         var targetVersionId = targetServiceOfferingVersionId;
         if (targetVersionId == null) {
-            targetVersionId = this.getOrdersOfServiceInstance(serviceInstanceId).stream()
-                    .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL)
-                    .filter(o -> o.getServiceOfferingVersionId() != null
-                            && !o.getServiceOfferingVersionId().equals(serviceInstance.getServiceOfferingVersionId()))
-                    .max(Comparator.comparing(ServiceOrder::getCreated))
-                    .map(ServiceOrder::getServiceOfferingVersionId)
+            targetVersionId = defaultRollbackTarget(this.getOrdersOfServiceInstance(serviceInstanceId))
                     .orElseThrow(() -> new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId
                             + "' has no previous version to roll back to"));
         }
@@ -199,6 +201,30 @@ public class ServiceInstancesHandler {
                         + "' has no version with id '" + targetServiceOfferingVersionId + "'"));
         serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, targetVersion,
                 ServiceOrderType.ROLLBACK, reason);
+    }
+
+    /**
+     * Version the instance ran on before its current one, with stack semantics: successful deployments and updates
+     * push their version, a rollback pops back to its target. So after v1 -> v2 -> rollback to v1 there is no previous
+     * version left (the default never flips back to the version that was just rolled back).
+     */
+    static Optional<UUID> defaultRollbackTarget(List<ServiceOrder> orders) {
+        var stack = new ArrayList<UUID>();
+        orders.stream()
+                .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
+                        && o.getServiceOfferingVersionId() != null)
+                .sorted(Comparator.comparing(ServiceOrder::getCreated))
+                .forEach(o -> {
+                    var versionId = o.getServiceOfferingVersionId();
+                    if (o.getType() == ServiceOrderType.ROLLBACK && stack.contains(versionId)) {
+                        while (!stack.get(stack.size() - 1).equals(versionId)) {
+                            stack.remove(stack.size() - 1);
+                        }
+                    } else if (stack.isEmpty() || !stack.get(stack.size() - 1).equals(versionId)) {
+                        stack.add(versionId);
+                    }
+                });
+        return stack.size() >= 2 ? Optional.of(stack.get(stack.size() - 2)) : Optional.empty();
     }
 
     public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId) {
