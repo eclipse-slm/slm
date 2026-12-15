@@ -39,6 +39,17 @@
           density="compact"
         />
       </v-col>
+      <v-col
+        cols="12"
+        md="3"
+      >
+        <v-select
+          v-model="action"
+          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY']"
+          :label="t(`${prefix}.dryRun.action`)"
+          density="compact"
+        />
+      </v-col>
     </v-row>
 
     <v-row
@@ -232,6 +243,7 @@ type TargetKind = 'resource' | 'serviceInstance';
 const targetKind = ref<TargetKind>('resource');
 const targetId = ref<string | null>(null);
 const riskClass = ref<number | string>(0);
+const action = ref<string>('UPDATE');
 const changes = ref<Change[]>([{key: '', oldValue: '', newValue: ''}]);
 const evidence = ref<Evidence[]>([]);
 const result = ref<AutonomyEvaluation | null>(null);
@@ -280,6 +292,7 @@ async function evaluate() {
             targetResourceId: targetKind.value === 'resource' ? targetId.value ?? undefined : undefined,
             targetServiceInstanceId: targetKind.value === 'serviceInstance' ? targetId.value ?? undefined : undefined,
             riskClass: risk,
+            action: action.value,
             changes: changes.value
                 .filter(change => (change.key ?? '').trim() !== '')
                 .map(change => ({key: change.key!.trim(), oldValue: change.oldValue || undefined, newValue: change.newValue || undefined})),

@@ -239,6 +239,7 @@
             },
             "target": "Ziel (ID)",
             "riskClass": "Risikoklasse",
+            "action": "Aktion",
             "oldValue": "Alter Wert",
             "newValue": "Neuer Wert",
             "addChange": "Änderung hinzufügen",

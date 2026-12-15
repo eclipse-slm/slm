@@ -193,6 +193,7 @@
             },
             "target": "Target (id)",
             "riskClass": "Risk class",
+            "action": "Action",
             "oldValue": "Old value",
             "newValue": "New value",
             "addChange": "Add change",
