@@ -1,0 +1,92 @@
+package org.eclipse.slm.service_management.features.change_requests.impl;
+
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestRequiredException;
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class ChangeControlGuardImplTest {
+
+    private static final UUID CONTROLLED = UUID.randomUUID();
+    private static final UUID FREE = UUID.randomUUID();
+
+    private ChangeControlGuardImpl guard;
+
+    @BeforeEach
+    void setUp() {
+        var changeControl = mock(ChangeControlService.class);
+        when(changeControl.isUnderChangeControl(CONTROLLED)).thenReturn(true);
+        when(changeControl.isUnderChangeControl(FREE)).thenReturn(false);
+        guard = new ChangeControlGuardImpl(changeControl);
+    }
+
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void authenticate(String... authorities) {
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("u", null, authorities));
+    }
+
+    private static ServiceOperation op(ChangeRequestAction action, UUID resource) {
+        return new ServiceOperation(action, resource, UUID.randomUUID());
+    }
+
+    @Test
+    void operatorMayDeployOnFreeResource() {
+        authenticate("ROLE_slm-user", "ROLE_slm-operator");
+        assertThatCode(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void agentMayNotStartJobsDirectly() {
+        authenticate("ROLE_slm-user", "ROLE_slm-agent");
+        assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.UPDATE, FREE)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void controlledResourceNeedsChangeRequest() {
+        authenticate("ROLE_slm-user", "ROLE_slm-operator");
+        assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.UNDEPLOY, CONTROLLED)))
+                .isInstanceOf(ChangeRequestRequiredException.class);
+        authenticate("API_KEY");
+        assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, CONTROLLED)))
+                .isInstanceOf(ChangeRequestRequiredException.class);
+    }
+
+    @Test
+    void rollbackPassesChangeControl() {
+        authenticate("ROLE_slm-user", "ROLE_slm-operator");
+        assertThatCode(() -> guard.check(op(ChangeRequestAction.ROLLBACK, CONTROLLED))).doesNotThrowAnyException();
+        SecurityContextHolder.clearContext();
+        assertThatCode(() -> guard.check(op(ChangeRequestAction.ROLLBACK, CONTROLLED))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void executionOfChangeRequestPassesForItsTargetOnly() {
+        authenticate("ROLE_slm-user", "ROLE_slm-agent");
+        var execution = new ChangeRequestExecutionContext.Execution(UUID.randomUUID(), CONTROLLED, null);
+        ChangeRequestExecutionContext.runAs(execution, () -> {
+            assertThatCode(() -> guard.check(op(ChangeRequestAction.DEPLOY, CONTROLLED))).doesNotThrowAnyException();
+            assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
+                    .isInstanceOf(ChangeRequestRequiredException.class);
+            return null;
+        });
+        assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, CONTROLLED)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+}

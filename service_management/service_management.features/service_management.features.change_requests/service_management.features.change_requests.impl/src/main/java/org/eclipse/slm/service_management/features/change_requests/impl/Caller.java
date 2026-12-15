@@ -1,0 +1,66 @@
+package org.eclipse.slm.service_management.features.change_requests.impl;
+
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeManagementRoles;
+import org.eclipse.slm.service_management.features.change_requests.api.Requester;
+import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
+import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** The authenticated caller as the change management sees it: realm roles, groups, agent or person. */
+record Caller(JwtAuthenticationToken jwt, String subject, String name, Set<String> roles, Set<String> groups) {
+
+    static Caller of(Authentication authentication) {
+        if (!(authentication instanceof JwtAuthenticationToken jwt)) {
+            throw new AccessDeniedException("Change requests need a user or agent token");
+        }
+        var roles = jwt.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(a -> a.startsWith("ROLE_"))
+                .map(a -> a.substring("ROLE_".length()))
+                .collect(Collectors.toSet());
+        var token = jwt.getToken();
+        var name = firstNonBlank(token.getClaimAsString("preferred_username"), token.getClaimAsString("azp"),
+                token.getSubject());
+        return new Caller(jwt, token.getSubject(), name, roles, KeycloakTokenUtil.getGroups(jwt));
+    }
+
+    static Caller current() {
+        return of(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    boolean isAgent() {
+        return roles.contains(ChangeManagementRoles.AGENT);
+    }
+
+    boolean isAdmin() {
+        return roles.contains(ChangeManagementRoles.ADMIN);
+    }
+
+    boolean isOperator() {
+        return roles.contains(ChangeManagementRoles.OPERATOR);
+    }
+
+    String token() {
+        return KeycloakTokenUtil.getToken(jwt);
+    }
+
+    Requester asRequester() {
+        return new Requester(subject, name, isAgent() ? RequesterType.AGENT : RequesterType.HUMAN);
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (var value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
+    }
+}

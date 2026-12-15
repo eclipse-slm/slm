@@ -1,0 +1,31 @@
+package org.eclipse.slm.service_management.features.change_requests.impl;
+
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.ModelInfo;
+import org.eclipse.slm.service_management.features.change_requests.api.RequestedVia;
+import org.eclipse.slm.service_management.features.change_requests.api.Requester;
+import org.eclipse.slm.service_management.features.change_requests.api.Trigger;
+
+import java.util.ArrayList;
+import java.util.List;
+
+final class ChangeRequestMapper {
+
+    private ChangeRequestMapper() {
+    }
+
+    static ChangeRequest toDto(ChangeRequestEntity e) {
+        return new ChangeRequest(e.id, e.title, e.description, e.type, e.action, e.state, e.targetResourceId,
+                e.targetServiceInstanceId, e.deploymentCapabilityServiceId, e.serviceOfferingId, e.fromVersionId,
+                e.toVersionId, List.copyOf(e.serviceOptionValues), e.riskClass, e.requiredApprovals,
+                new Requester(e.requesterSubject, e.requesterName, e.requesterType),
+                e.requestedViaChannel == null && e.requestedViaClientId == null && e.requestedViaAgentName == null ? null
+                        : new RequestedVia(e.requestedViaChannel, e.requestedViaClientId, e.requestedViaAgentName),
+                e.triggerType == null && e.triggerRef == null ? null : new Trigger(e.triggerType, e.triggerRef),
+                e.modelName == null && e.modelVersion == null && e.modelHash == null ? null
+                        : new ModelInfo(e.modelName, e.modelVersion, e.modelHash),
+                e.diffRef, e.diffText, List.copyOf(e.changes), List.copyOf(e.evidence), List.copyOf(e.approvals),
+                List.copyOf(e.escalationReasons), new ArrayList<>(e.jobIds), e.executionDetail, e.reviewStatus,
+                e.reviewDueAt, e.archived, e.createdAt, e.submittedAt, e.decidedAt, e.finishedAt, List.copyOf(e.log));
+    }
+}

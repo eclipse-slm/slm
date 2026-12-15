@@ -1,0 +1,57 @@
+package org.eclipse.slm.service_management.features.change_requests.impl;
+
+import org.eclipse.slm.resource_management.common.resources.ResourceAccessCheckRequest;
+import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Which resources a caller may read, asked from the Resource Management with the caller's token
+ * ({@code POST /resources/access-checks}). Fails closed.
+ */
+@Component
+class ResourceAccess {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ResourceAccess.class);
+
+    private final ResourceManagementClientFactory resourceManagementClientFactory;
+
+    ResourceAccess(ResourceManagementClientFactory resourceManagementClientFactory) {
+        this.resourceManagementClientFactory = resourceManagementClientFactory;
+    }
+
+    boolean mayRead(Caller caller, UUID resourceId) {
+        return resourceId != null && this.readable(caller, List.of(resourceId)).contains(resourceId);
+    }
+
+    Set<UUID> readable(Caller caller, Collection<UUID> resourceIds) {
+        var result = new HashSet<UUID>();
+        if (resourceIds.isEmpty()) {
+            return result;
+        }
+        var ids = new ArrayList<>(new HashSet<>(resourceIds));
+        try {
+            var resources = this.resourceManagementClientFactory.createWithBearerTokenAuth(caller.token()).resources();
+            for (int i = 0; i < ids.size(); i += ResourceAccessCheckRequest.MAX_RESOURCE_IDS) {
+                var chunk = ids.subList(i, Math.min(ids.size(), i + ResourceAccessCheckRequest.MAX_RESOURCE_IDS));
+                var response = resources.checkResourceAccess(new ResourceAccessCheckRequest(List.copyOf(chunk)));
+                if (response.getBody() != null && response.getBody().readable() != null) {
+                    result.addAll(response.getBody().readable());
+                }
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("Access check of resources at the Resource Management failed ({}), no resource readable",
+                    e.getClass().getSimpleName());
+            return Set.of();
+        }
+        return result;
+    }
+}

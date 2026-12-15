@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
@@ -84,6 +85,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.DEPLOY, serviceHoster.getCapabilityService().getCapability());
         var resourceId = getResourceIdOfServiceHoster(serviceHoster);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
+        // Before credentials for the instance are issued; checked again when the job is submitted
+        this.checkChangeControl(ChangeRequestAction.DEPLOY, resourceId, serviceId);
 
         Map<String, String> serviceMetaData = new HashMap<>();
         List<Integer> servicePorts = new ArrayList<>();
