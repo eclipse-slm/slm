@@ -67,32 +67,32 @@ class AutonomyPolicyEvaluatorTest {
 
     @Test
     void unknownKeyIsEscalated() {
-        var p = new ChangeProposal(null, RESOURCE, null, 1,
-                List.of(new ChangeProposal.Change("logic", null, "new")),
-                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null)));
+        var p = new ChangeProposal(null, null, RESOURCE, null, 1,
+                List.of(new ChangeProposal.Change("logic", null, "new", "SLM")),
+                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "SLM")));
         assertThat(eval(p, AutonomyLevel.ENVELOPE).reasons()).anyMatch(r -> r.contains("'logic' is not allowed"));
     }
 
     @Test
     void enumeratedValues() {
-        var ok = new ChangeProposal(null, RESOURCE, null, 0, List.of(new ChangeProposal.Change("mode", "normal", "slow")),
-                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null)));
-        var bad = new ChangeProposal(null, RESOURCE, null, 0, List.of(new ChangeProposal.Change("mode", "normal", "turbo")),
-                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null)));
+        var ok = new ChangeProposal(null, null, RESOURCE, null, 0, List.of(new ChangeProposal.Change("mode", "normal", "slow", "SLM")),
+                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "SLM")));
+        var bad = new ChangeProposal(null, null, RESOURCE, null, 0, List.of(new ChangeProposal.Change("mode", "normal", "turbo", "SLM")),
+                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "SLM")));
         assertThat(eval(ok, AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
         assertThat(eval(bad, AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
     }
 
     @Test
     void riskClassAboveMaximumIsEscalated() {
-        var p = new ChangeProposal(null, RESOURCE, null, 2, List.of(new ChangeProposal.Change("timeout_s", "5", "6")),
-                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null)));
+        var p = new ChangeProposal(null, null, RESOURCE, null, 2, List.of(new ChangeProposal.Change("timeout_s", "5", "6", "SLM")),
+                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "SLM")));
         assertThat(eval(p, AutonomyLevel.ENVELOPE).reasons()).anyMatch(r -> r.contains("Risk class 2"));
     }
 
     @Test
     void missingEvidenceAndNoStructuredChangesAreEscalated() {
-        var p = new ChangeProposal(null, RESOURCE, null, 1, List.of(), List.of());
+        var p = new ChangeProposal(null, null, RESOURCE, null, 1, List.of(), List.of());
         assertThat(eval(p, AutonomyLevel.ENVELOPE).reasons())
                 .anyMatch(r -> r.contains("no structured changes"))
                 .anyMatch(r -> r.contains("Required evidence missing"));
@@ -108,5 +108,25 @@ class AutonomyPolicyEvaluatorTest {
         // the extended envelope allows stacking and has no rate limit
         assertThat(eval(proposal("5", "6"), AutonomyLevel.EXTENDED_ENVELOPE).decision())
                 .isEqualTo(AutonomyDecision.AUTO_APPROVE);
+    }
+
+    @Test
+    void onlyChangesAndEvidenceRecordedByTheSlmCount() {
+        var declared = new ChangeProposal(null, "UPDATE", RESOURCE, null, 1,
+                List.of(new ChangeProposal.Change("timeout_s", "5", "7", "REQUESTER")),
+                List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "REQUESTER")));
+        assertThat(eval(declared, AutonomyLevel.ENVELOPE).reasons())
+                .anyMatch(r -> r.contains("only declared by the requester"))
+                .anyMatch(r -> r.contains("recorded by the SLM"));
+    }
+
+    @Test
+    void onlyAllowedActions() {
+        var undeploy = new ChangeProposal(null, "UNDEPLOY", RESOURCE, null, 1, proposal("5", "7").changes(),
+                proposal("5", "7").evidence());
+        assertThat(eval(undeploy, AutonomyLevel.ENVELOPE).reasons()).anyMatch(r -> r.contains("Action UNDEPLOY"));
+        var update = new ChangeProposal(null, "UPDATE", RESOURCE, null, 1, proposal("5", "7").changes(),
+                proposal("5", "7").evidence());
+        assertThat(eval(update, AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
     }
 }

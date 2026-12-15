@@ -137,7 +137,10 @@
             "requiredEvidence": "Required evidence",
             "addRequiredEvidence": "Add required evidence",
             "evidenceType": "Evidence type",
-            "evidenceStatus": "Status"
+            "evidenceStatus": "Status",
+            "allowedActions": "Allowed actions",
+            "allowedActionsHint": "Empty: UPDATE only",
+            "acceptRequesterEvidence": "Trust the requester's statement"
           },
           "details": {
             "versions": "Versions",

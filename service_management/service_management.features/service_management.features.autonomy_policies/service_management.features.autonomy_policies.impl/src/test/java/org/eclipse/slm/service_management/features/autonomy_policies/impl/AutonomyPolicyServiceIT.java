@@ -237,7 +237,7 @@ class AutonomyPolicyServiceIT {
         actAs("approver", true);
         service.approve(byInstance.policyId(), 1, byInstance.contentHash());
         service.setLevel(byResource.policyId(), AutonomyLevel.ENVELOPE, null);
-        var proposal = new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(null, RESOURCE,
+        var proposal = new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(null, null, RESOURCE,
                 instance, 1, proposal("5", "7").changes(), proposal("5", "7").evidence());
         var result = service.evaluate(proposal, true);
         assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
@@ -246,7 +246,7 @@ class AutonomyPolicyServiceIT {
 
     @Test
     void unrestrictedKeyAndExecutionGateAreRejected() {
-        var envelope = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Envelope(1,
+        var envelope = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Envelope(1, null,
                 java.util.List.of(new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec
                         .AllowedChange("anything", null, null, null, null)),
                 null, null, null, tools.jackson.databind.json.JsonMapper.shared().readTree("{\"timeoutMinutes\":5}"));

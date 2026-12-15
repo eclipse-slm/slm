@@ -48,18 +48,30 @@ public final class AutonomyPolicyEvaluator {
                     + " of the envelope");
         }
 
+        if (proposal.action() != null && envelope.effectiveAllowedActions().stream()
+                .noneMatch(a -> a.equalsIgnoreCase(proposal.action()))) {
+            reasons.add("Action " + proposal.action() + " is not allowed by the envelope (allowed: "
+                    + envelope.effectiveAllowedActions() + ")");
+        }
+
         if (proposal.changes().isEmpty()) {
             reasons.add("The change request contains no structured changes");
         }
         for (var change : proposal.changes()) {
+            if (change.declaredByRequester()) {
+                reasons.add("Change of '" + change.key() + "' was only declared by the requester and cannot be verified");
+                continue;
+            }
             checkChange(change, envelope.allowedChanges(), reasons);
         }
 
         for (var required : envelope.requiredEvidence()) {
             var present = proposal.evidence().stream().anyMatch(e ->
-                    required.type().equalsIgnoreCase(e.type()) && required.status().equalsIgnoreCase(e.status()));
+                    required.type().equalsIgnoreCase(e.type()) && required.status().equalsIgnoreCase(e.status())
+                            && (!e.declaredByRequester() || required.requesterEvidenceAccepted()));
             if (!present) {
-                reasons.add("Required evidence missing: " + required.type() + " with status " + required.status());
+                reasons.add("Required evidence missing: " + required.type() + " with status " + required.status()
+                        + (required.requesterEvidenceAccepted() ? "" : " recorded by the SLM"));
             }
         }
 

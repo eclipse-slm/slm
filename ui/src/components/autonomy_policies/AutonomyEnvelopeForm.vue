@@ -18,6 +18,21 @@
         cols="12"
         md="3"
       >
+        <v-combobox
+          v-model="envelope.allowedActions"
+          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY']"
+          :label="t(`${prefix}.envelope.allowedActions`)"
+          :hint="t(`${prefix}.envelope.allowedActionsHint`)"
+          multiple
+          chips
+          closable-chips
+          density="compact"
+        />
+      </v-col>
+      <v-col
+        cols="12"
+        md="3"
+      >
         <v-text-field
           v-model.number="rateLimit.maxChanges"
           :label="t(`${prefix}.envelope.maxChanges`)"
@@ -167,11 +182,22 @@
       </v-col>
       <v-col
         cols="5"
-        md="4"
+        md="3"
       >
         <v-text-field
           v-model="evidence.status"
           :label="t(`${prefix}.envelope.evidenceStatus`)"
+          density="compact"
+          hide-details
+        />
+      </v-col>
+      <v-col
+        cols="10"
+        md="3"
+      >
+        <v-checkbox
+          v-model="evidence.acceptRequesterEvidence"
+          :label="t(`${prefix}.envelope.acceptRequesterEvidence`)"
           density="compact"
           hide-details
         />

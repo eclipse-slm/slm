@@ -186,9 +186,13 @@ components:
           type: "string"
         oldValue:
           type: "string"
+        recordedBy:
+          type: "string"
       type: "object"
     ChangeProposal:
       properties:
+        action:
+          type: "string"
         changeRequestId:
           format: "uuid"
           type: "string"
@@ -314,6 +318,10 @@ components:
       properties:
         allowStacking:
           type: "boolean"
+        allowedActions:
+          items:
+            type: "string"
+          type: "array"
         allowedChanges:
           items:
             $ref: "#/components/schemas/AllowedChange"
@@ -332,6 +340,8 @@ components:
       type: "object"
     Evidence:
       properties:
+        recordedBy:
+          type: "string"
         ref:
           type: "string"
         status:
@@ -375,6 +385,8 @@ components:
       type: "object"
     RequiredEvidence:
       properties:
+        acceptRequesterEvidence:
+          type: "boolean"
         status:
           type: "string"
         type:
