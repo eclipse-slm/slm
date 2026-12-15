@@ -5,7 +5,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUser;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUserOrApiKey;
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.model.MatchingResourceDTO;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolation;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOfferingOrderService;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionsRestApiConfig;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -38,8 +42,12 @@ public class ServiceOfferingVersionDeploymentRestController {
 
     private final ServiceOfferingOrderService serviceOfferingOrderHandler;
 
-    public ServiceOfferingVersionDeploymentRestController(ServiceOfferingOrderService serviceOfferingOrderHandler) {
+    private final OfferingDependencyChecker offeringDependencyChecker;
+
+    public ServiceOfferingVersionDeploymentRestController(ServiceOfferingOrderService serviceOfferingOrderHandler,
+                                                          OfferingDependencyChecker offeringDependencyChecker) {
         this.serviceOfferingOrderHandler = serviceOfferingOrderHandler;
+        this.offeringDependencyChecker = offeringDependencyChecker;
     }
 
     @RequestMapping(value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/order", method = RequestMethod.POST)
@@ -83,5 +91,22 @@ public class ServiceOfferingVersionDeploymentRestController {
                 .getCapabilityServicesMatchingServiceRequirements(serviceOfferingId, serviceOfferingVersionId, jwtAuthenticationToken);
         return ResponseEntity.ok(matchingResources);
     }
-}
 
+    @RequestMapping(
+            value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/dependency-check",
+            method = RequestMethod.GET,
+            produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    @Operation(summary = "Check the dependencies of a service offering version on other service offerings for a deployment to a resource")
+    @AuthorizedAsSlmUser
+    public ResponseEntity<List<OfferingDependencyViolation>> checkServiceOfferingVersionDependencies(
+            @PathVariable(name = "serviceOfferingId") UUID serviceOfferingId,
+            @PathVariable(name = "serviceOfferingVersionId") UUID serviceOfferingVersionId,
+            @RequestParam(name = "resourceId", required = false) UUID resourceId
+    ) throws ServiceOfferingVersionNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        var violations = this.offeringDependencyChecker.check(serviceOfferingVersionId, resourceId,
+                UserContext.fromJwt(jwtAuthenticationToken));
+        return ResponseEntity.ok(violations);
+    }
+}

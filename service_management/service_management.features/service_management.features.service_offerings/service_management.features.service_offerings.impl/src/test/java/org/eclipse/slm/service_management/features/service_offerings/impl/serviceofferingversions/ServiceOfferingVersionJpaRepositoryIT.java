@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependency;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependencyScope;
+import java.util.List;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceOfferingCategory;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
@@ -83,6 +86,30 @@ public class ServiceOfferingVersionJpaRepositoryIT {
                     .usingRecursiveFieldByFieldElementComparator()
                     .contains(testServiceOfferingVersion1)
                     .contains(testServiceOfferingVersion2);
+        }
+
+        @DisplayName("Dependencies and bill of materials are stored with the version")
+        @Test
+        public void dependenciesAndBillOfMaterialsAreStored() {
+            var serviceOfferingVersionId = UUID.randomUUID();
+            var testServiceOfferingVersion = new ServiceOfferingVersion(
+                    serviceOfferingVersionId, sampleServiceOffering1, "1.0.0", new DockerContainerDeploymentDefinition());
+            var dependency = new ServiceOfferingVersionDependency(sampleServiceOffering2.getId(), ">=1.2.0 <2.0.0",
+                    ServiceOfferingVersionDependencyScope.SAME_RESOURCE);
+            testServiceOfferingVersion.setDependencies(List.of(dependency));
+            var bom = "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"components\":[]}";
+            testServiceOfferingVersion.setBillOfMaterials(bom);
+            entityManager.persist(testServiceOfferingVersion);
+            entityManager.flush();
+            entityManager.clear();
+
+            var loaded = serviceOfferingVersionJpaRepository.findById(serviceOfferingVersionId).orElseThrow();
+            assertThat(loaded.getBillOfMaterials()).isEqualTo(bom);
+            assertThat(loaded.getDependencies()).singleElement().satisfies(d -> {
+                assertThat(d.getServiceOfferingId()).isEqualTo(sampleServiceOffering2.getId());
+                assertThat(d.getVersionRange()).isEqualTo(">=1.2.0 <2.0.0");
+                assertThat(d.getScope()).isEqualTo(ServiceOfferingVersionDependencyScope.SAME_RESOURCE);
+            });
         }
 
         @DisplayName("Find service offering version by id")

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.DeploymentDefinition
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceRequirement
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionCategory
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependency
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.format.annotation.DateTimeFormat
@@ -42,4 +43,19 @@ open class ServiceOfferingVersionDTOApi {
 
     @JsonProperty("servicePorts", required = false)
     var servicePorts: List<Int> = mutableListOf()
+
+    @JsonProperty("dependencies", required = false)
+    var dependencies: List<ServiceOfferingVersionDependency> = mutableListOf()
+
+    /**
+     * Bill of materials (CycloneDX JSON document as string), only accepted on create and update. Not returned, it is
+     * read with GET .../bill-of-materials. Null on update keeps the stored one (removed with DELETE .../bill-of-materials).
+     */
+    @JsonProperty("billOfMaterials", required = false, access = JsonProperty.Access.WRITE_ONLY)
+    var billOfMaterials: String? = null
+
+    /** Whether the version has a bill of materials */
+    @get:JsonProperty("hasBillOfMaterials", required = false, access = JsonProperty.Access.READ_ONLY)
+    val hasBillOfMaterials: Boolean
+        get() = !billOfMaterials.isNullOrBlank()
 }

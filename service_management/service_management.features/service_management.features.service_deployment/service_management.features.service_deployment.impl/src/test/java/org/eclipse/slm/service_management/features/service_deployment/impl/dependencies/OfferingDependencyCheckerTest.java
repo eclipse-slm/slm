@@ -1,0 +1,169 @@
+package org.eclipse.slm.service_management.features.service_deployment.impl.dependencies;
+
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyEnforcement;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolation;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolationReason;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependency;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependencyScope;
+import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingJpaRepository;
+import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionJpaRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class OfferingDependencyCheckerTest {
+
+    private final ServiceInstancePersistence persistence = mock(ServiceInstancePersistence.class);
+    private final ServiceOfferingVersionJpaRepository versionRepository = mock(ServiceOfferingVersionJpaRepository.class);
+    private final ServiceOfferingJpaRepository offeringRepository = mock(ServiceOfferingJpaRepository.class);
+    private final UserContext user = new UserContext(Set.of("group"), false);
+
+    private final Map<UUID, ServiceOfferingVersion> versions = new HashMap<>();
+    private final List<ServiceInstance> instances = new ArrayList<>();
+
+    private final UUID resource = UUID.randomUUID();
+    private final UUID otherResource = UUID.randomUUID();
+    private ServiceOffering modelServer;
+    private ServiceOffering agent;
+
+    @BeforeEach
+    void setUp() {
+        modelServer = offering("Model server");
+        agent = offering("Agent");
+        when(versionRepository.findById(any())).thenAnswer(i -> Optional.ofNullable(versions.get((UUID) i.getArgument(0))));
+        when(offeringRepository.findById(modelServer.getId())).thenReturn(Optional.of(modelServer));
+        when(persistence.getAllUnfiltered()).thenAnswer(i -> instances);
+        when(persistence.getAccessible(any())).thenAnswer(i -> instances);
+        when(persistence.getByResourceIdUnfiltered(any())).thenAnswer(i -> instances.stream()
+                .filter(instance -> instance.getResourceId().equals(i.getArgument(0))).toList());
+    }
+
+    private static ServiceOffering offering(String name) {
+        var offering = new ServiceOffering();
+        offering.setId(UUID.randomUUID());
+        offering.setName(name);
+        return offering;
+    }
+
+    private ServiceOfferingVersion version(ServiceOffering offering, String version, ServiceOfferingVersionDependency... dependencies) {
+        var v = new ServiceOfferingVersion(UUID.randomUUID(), offering, version, null);
+        v.setDependencies(List.of(dependencies));
+        versions.put(v.getId(), v);
+        return v;
+    }
+
+    private ServiceInstance instance(ServiceOfferingVersion version, UUID resourceId) {
+        var instance = new ServiceInstance(UUID.randomUUID(), List.of(), Map.of(), resourceId, UUID.randomUUID(),
+                version.getServiceOffering().getId(), version.getId(), List.of(), List.of());
+        instances.add(instance);
+        return instance;
+    }
+
+    private ServiceOfferingVersionDependency needsModelServer(String range, ServiceOfferingVersionDependencyScope scope) {
+        return new ServiceOfferingVersionDependency(modelServer.getId(), range, scope);
+    }
+
+    private OfferingDependencyChecker checker(OfferingDependencyEnforcement enforcement) {
+        return new OfferingDependencyChecker(persistence, versionRepository, offeringRepository, enforcement);
+    }
+
+    @Test
+    void versionWithoutDependenciesHasNoViolations() throws Exception {
+        var v = version(agent, "1.0.0");
+
+        assertThat(checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user)).isEmpty();
+        verify(persistence, never()).getAccessible(any());
+    }
+
+    @Test
+    void sameResourceDependencyIsFulfilledOnlyByInstanceOnTheResource() throws Exception {
+        var v = version(agent, "2.0.0", needsModelServer(">=1.2.0 <2.0.0", ServiceOfferingVersionDependencyScope.SAME_RESOURCE));
+        instance(version(modelServer, "1.5.0"), otherResource);
+
+        var violations = checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user);
+        assertThat(violations).singleElement().satisfies(violation -> {
+            assertThat(violation.reason()).isEqualTo(OfferingDependencyViolationReason.MISSING);
+            assertThat(violation.message()).contains("Model server").contains(resource.toString());
+        });
+
+        instance(version(modelServer, "1.5.0"), resource);
+        assertThat(checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user)).isEmpty();
+    }
+
+    @Test
+    void wrongVersionIsAMismatch() throws Exception {
+        var v = version(agent, "2.0.0", needsModelServer(">=1.2.0", ServiceOfferingVersionDependencyScope.ANY));
+        instance(version(modelServer, "1.1.0"), otherResource);
+
+        var violations = checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user);
+
+        assertThat(violations).singleElement().satisfies(violation -> {
+            assertThat(violation.reason()).isEqualTo(OfferingDependencyViolationReason.VERSION_MISMATCH);
+            assertThat(violation.foundVersions()).containsExactly("1.1.0");
+        });
+    }
+
+    @Test
+    void anyScopeUsesTheAccessibleInstances() throws Exception {
+        var v = version(agent, "2.0.0", needsModelServer("", ServiceOfferingVersionDependencyScope.ANY));
+        instance(version(modelServer, "0.1.0"), otherResource);
+
+        assertThat(checker(OfferingDependencyEnforcement.WARN).check(v.getId(), resource, user)).isEmpty();
+        verify(persistence).getAccessible(user);
+    }
+
+    @Test
+    void enforceRejectsWarnOnlyReports() {
+        var v = version(agent, "2.0.0", needsModelServer(">=1.0", ServiceOfferingVersionDependencyScope.ANY));
+
+        assertThat(checker(OfferingDependencyEnforcement.WARN).checkAndEnforce(v, resource, user)).hasSize(1);
+        assertThatThrownBy(() -> checker(OfferingDependencyEnforcement.ENFORCE).checkAndEnforce(v, resource, user))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409")
+                .hasMessageContaining("Model server");
+    }
+
+    @Test
+    void findsDependentsAndWhetherATargetVersionSatisfiesThem() {
+        var agentVersion = version(agent, "2.0.0", needsModelServer(">=1.2.0 <2.0.0", ServiceOfferingVersionDependencyScope.SAME_RESOURCE));
+        var agentInstance = instance(agentVersion, resource);
+        instance(version(agent, "1.0.0"), resource);
+        var oldModelServer = version(modelServer, "1.1.0");
+        var currentModelServer = version(modelServer, "1.4.0");
+        instance(currentModelServer, resource);
+
+        var checker = checker(OfferingDependencyEnforcement.WARN);
+
+        assertThat(checker.findDependents(modelServer.getId(), null)).singleElement().satisfies(dependent -> {
+            assertThat(dependent.serviceInstanceId()).isEqualTo(agentInstance.getId());
+            assertThat(dependent.resourceId()).isEqualTo(resource);
+            assertThat(dependent.satisfiedByVersion()).isNull();
+        });
+        assertThat(checker.findDependents(modelServer.getId(), oldModelServer.getId()))
+                .singleElement().satisfies(dependent -> assertThat(dependent.satisfiedByVersion()).isFalse());
+        assertThat(checker.findDependents(modelServer.getId(), currentModelServer.getId()))
+                .singleElement().satisfies(dependent -> assertThat(dependent.satisfiedByVersion()).isTrue());
+        assertThat(checker.findDependents(agent.getId(), null)).isEmpty();
+    }
+}

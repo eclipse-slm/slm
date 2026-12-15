@@ -119,6 +119,30 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
         return ResponseEntity.ok().build();
     }
 
+    @Override
+    public ResponseEntity<String> getServiceOfferingVersionBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        var billOfMaterials = this.serviceOfferingVersionHandler.getBillOfMaterials(serviceOfferingId, serviceOfferingVersionId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=bom-" + serviceOfferingVersionId + ".cdx.json")
+                .body(billOfMaterials);
+    }
+
+    @Override
+    public ResponseEntity<Void> setServiceOfferingVersionBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId,
+                                                                         String billOfMaterials)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        this.serviceOfferingVersionHandler.setBillOfMaterials(serviceOfferingId, serviceOfferingVersionId, billOfMaterials);
+        return ResponseEntity.ok().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteServiceOfferingVersionBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        this.serviceOfferingVersionHandler.deleteBillOfMaterials(serviceOfferingId, serviceOfferingVersionId);
+        return ResponseEntity.ok().build();
+    }
 
     @Override
     public ResponseEntity<Void> createOrUpdateServiceOfferingFileWithId(UUID serviceOfferingId, UUID serviceOfferingVersionId, MultipartFile file)

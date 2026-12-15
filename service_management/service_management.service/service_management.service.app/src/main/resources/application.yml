@@ -241,6 +241,10 @@ service-management:
     # Running operations without result after their job timeout (action timeout or the default above) plus this grace
     # period are dropped. The grace covers queue wait, repository fetch and image pull.
     stale-grace-minutes: 90
+  offering-dependencies:
+    # What happens when a service offering version is deployed whose dependencies on other service offerings are
+    # not fulfilled: WARN (log and deploy) or ENFORCE (reject with HTTP 409)
+    enforcement: WARN
 
 ### Logging
 logging:

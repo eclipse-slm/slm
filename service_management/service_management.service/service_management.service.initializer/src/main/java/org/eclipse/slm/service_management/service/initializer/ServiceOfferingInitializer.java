@@ -13,6 +13,7 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOfferingDTOFileImport;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionDTOApi;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionCreateException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.responses.ServiceOfferingVersionCreateResponse;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.exceptions.ServiceVendorNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceCategoryNotFoundException;
 import org.eclipse.slm.service_management.service.client.ServiceManagementClientFactory;
@@ -72,6 +73,7 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
                     var responseCreateServiceOfferingVersion = this.serviceManagementClient.serviceOfferingVersions()
                             .createOrUpdateServiceOfferingVersionWithId(serviceOfferingVersionDTOApi.getServiceOfferingId(),
                                     serviceOfferingVersionDTOApi.getId(), serviceOfferingVersionDTOApi);
+                    this.putBillOfMaterials(serviceOfferingVersionDTOApi, responseCreateServiceOfferingVersion.getBody());
 
                 } catch(NoSuchElementException e) {
                     LOG.error("Service category with name '" + serviceOfferingDTOFileImport.getServiceCategoryName() +"' of Docker Compose Service Offering '"
@@ -125,6 +127,7 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
                     var responseCreateServiceOfferingVersion = this.serviceManagementClient.serviceOfferingVersions()
                             .createOrUpdateServiceOfferingVersionWithId(serviceOfferingVersionDTOApi.getServiceOfferingId(),
                                     serviceOfferingVersionDTOApi.getId(), serviceOfferingVersionDTOApi);
+                    this.putBillOfMaterials(serviceOfferingVersionDTOApi, responseCreateServiceOfferingVersion.getBody());
 
                 } catch(NoSuchElementException e) {
                     LOG.error("Service category with name '" + serviceOfferingDTOFileImport.getServiceCategoryName() +"' of Kubernetes Service Offering '"
@@ -143,6 +146,22 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
         }
     }
 
+
+    /** The bill of materials is not part of the version sent to the API (write-only), it has its own endpoint */
+    private void putBillOfMaterials(ServiceOfferingVersionDTOApi serviceOfferingVersionDTOApi,
+                                    ServiceOfferingVersionCreateResponse createResponse) {
+        if (serviceOfferingVersionDTOApi.getBillOfMaterials() == null || createResponse == null) {
+            return;
+        }
+        try {
+            this.serviceManagementClient.serviceOfferingVersions().setServiceOfferingVersionBillOfMaterials(
+                    createResponse.getServiceOfferingId(), createResponse.getServiceOfferingVersionId(),
+                    serviceOfferingVersionDTOApi.getBillOfMaterials());
+        } catch (Exception e) {
+            LOG.error("Unable to set bill of materials of service offering version '"
+                    + createResponse.getServiceOfferingVersionId() + "': " + e.getMessage());
+        }
+    }
 
     private void initDockerContainerServiceOfferings(String initDirectory) {
         var dockerContainerServiceOfferingsInitBaseDirectory = initDirectory + "service-offerings/docker-container/";
@@ -166,11 +185,14 @@ public class ServiceOfferingInitializer extends AbstractInitializer {
                             serviceOfferingCreateOrUpdateRequest.getId(), serviceOfferingCreateOrUpdateRequest);
 
                     var serviceOfferingVersionDTOApi = ObjectMapperUtils.map(serviceOfferingDTOFileImport.getVersion(), ServiceOfferingVersionDTOApi.class);
+                    serviceOfferingVersionDTOApi.setBillOfMaterials(ServiceOfferingVersionUtil.readBillOfMaterials(
+                            serviceOfferingDTOFileImport.getVersion().getBomFilename(), dockerContainerServiceOfferingInitDirectory));
                     serviceOfferingVersionDTOApi.setServiceOfferingId(responseCreateServiceOffering.getBody().getServiceOfferingId());
                     serviceOfferingVersionDTOApi.setCreated(null);
                     var responseCreateServiceOfferingVersion = this.serviceManagementClient.serviceOfferingVersions()
                             .createOrUpdateServiceOfferingVersionWithId(serviceOfferingVersionDTOApi.getServiceOfferingId(),
                                     serviceOfferingVersionDTOApi.getId(), serviceOfferingVersionDTOApi);
+                    this.putBillOfMaterials(serviceOfferingVersionDTOApi, responseCreateServiceOfferingVersion.getBody());
                 } catch (NoSuchElementException e) {
                     LOG.error("Service category with name '" + serviceOfferingDTOFileImport.getServiceCategoryName() + "' of service offering '"
                             + dockerContainerServiceOfferingInitDirectory + "' is not defined --> Skipping import of service offering");

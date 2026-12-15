@@ -80,6 +80,8 @@ version:
 | `version.serviceOptionCategories` | [Service options](#service-options) the user can fill in when ordering. |
 | `version.serviceRequirements` | [Requirements](#service-requirements) the target device must fulfill. |
 | `version.serviceRepositories` | IDs of container registries needed to pull images. |
+| `version.dependencies` | Optional [dependencies on other service offerings](#dependencies-on-other-service-offerings). |
+| `version.bomFilename` | Optional [bill of materials](#bill-of-materials) (CycloneDX JSON file next to `fabos.yaml`). |
 
 Go to the section `Service Vendor`, select the service vendor for which you want to create a new service offering, and click on the `ADD SERVICE OFFERING` button.
 ![service-offering-create-1](/img/figures/use/service-offerings/service-offering-create-1.png)
@@ -244,6 +246,59 @@ serviceRequirements:
 
 When a user orders the version, SLM asks the Resource Management for all targets with a deployment capability that
 supports the deployment type and filters single devices by their requirements. Only matching devices can be selected.
+
+## Dependencies on other service offerings
+
+A version can depend on service instances of other service offerings, e.g. an application that needs a database or
+model server in a certain version. Each dependency names the service offering, a version range and a scope:
+
+```yaml
+version:
+  dependencies:
+    - serviceOfferingId: 6b1f8c2e-0f0e-4a3b-9a57-3c2d4f1e5a10
+      versionRange: ">=1.2.0 <2.0.0"
+      scope: SAME_RESOURCE
+```
+
+| Field | Description |
+|---|---|
+| `serviceOfferingId` | Service offering that has to run. |
+| `versionRange` | Comparators `>=`, `>`, `<=`, `<`, `=` (or none for `=`) separated by spaces must all match, `\|\|` separates alternatives; empty or `*` matches every version. Versions are compared like semantic versions (`1.10.0` > `1.9.0`, `1.0.0-rc.1` < `1.0.0`, `1.2` = `1.2.0`). |
+| `scope` | `SAME_RESOURCE`: an instance has to run on the device or cluster the new instance is deployed to. `ANY` (default): an instance has to run anywhere, among the service instances the user can access. |
+
+When a version with dependencies is ordered, Service Management checks that for each dependency a service instance of
+the service offering runs in a matching version. What happens if not is configured with
+`service-management.offering-dependencies.enforcement` (environment variable
+`SERVICE_MANAGEMENT_OFFERING_DEPENDENCIES_ENFORCEMENT`): `WARN` (default) logs a warning and deploys anyway, `ENFORCE`
+rejects the order with HTTP 409 and the unfulfilled dependencies. The check can also be run without ordering:
+`GET /services/offerings/{offeringId}/versions/{versionId}/dependency-check?resourceId=<resource or cluster id>`.
+
+In the UI the dependencies are edited in the last step of the version wizard and shown in the **Dependencies** tab of
+the offering details.
+
+## Bill of materials
+
+A version can carry a bill of materials (BOM) as [CycloneDX](https://cyclonedx.org/) JSON document: the software
+components, libraries, container images and, for AI services, machine learning models with their model cards
+(CycloneDX 1.5+ ML-BOM). Service Management accepts any CycloneDX JSON document with `bomFormat: CycloneDX` and a
+`specVersion` (no schema validation) and stores it with the version.
+
+| Method | Path | Description |
+|---|---|---|
+| `PUT` | `/services/offerings/{offeringId}/versions/{versionId}/bill-of-materials` | Set or replace the BOM (body: the JSON document, `application/json` or `application/vnd.cyclonedx+json`) |
+| `GET` | same | Download the BOM (404 if the version has none) |
+| `DELETE` | same | Remove the BOM |
+
+A Git-based or imported offering references the BOM file with `version.bomFilename`. The version API shows with
+`hasBillOfMaterials` whether a version has one. In the UI the **Bill of Materials** tab of the offering details lists
+the components (for machine learning models also task, architecture family, quantization and datasets of the model
+card) and uploads, downloads and removes the BOM.
+
+The digital twin of a version with a BOM gets the submodel `BillOfMaterials` (id `BillOfMaterials-<version id>`,
+semantic ID `http://eclipse.dev/slm/aas/sm/BillOfMaterials`): a `File` element `BillOfMaterialsFile` with the
+download URL of the full document, the format data (`SpecVersion`, `SerialNumber`, ...) and the list `Components` with
+name, version, type, purl, SHA-256 hash and licenses of each component, and a `ModelCard` collection for machine
+learning models.
 
 ## Ordering and service instances
 

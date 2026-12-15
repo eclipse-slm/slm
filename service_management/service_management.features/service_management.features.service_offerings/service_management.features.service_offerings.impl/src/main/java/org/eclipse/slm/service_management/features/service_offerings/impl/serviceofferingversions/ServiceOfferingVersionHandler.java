@@ -19,6 +19,11 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionCreateException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.exceptions.ServiceVendorNotFoundException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.BillOfMaterialsNotFoundException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingVersionDependencyException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependency;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.VersionRange;
+import org.eclipse.slm.service_management.features.service_offerings.impl.bom.CycloneDxBom;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingGitRepositoryJpaRepository;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceCategoryNotFoundException;
 import org.slf4j.Logger;
@@ -151,6 +156,11 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         var serviceOffering = this.serviceOfferingHandler
                 .getServiceOfferingById(serviceOfferingVersion.getServiceOffering().getId());
 
+        validateDependencies(serviceOfferingVersion.getDependencies());
+        if (serviceOfferingVersion.getBillOfMaterials() != null) {
+            CycloneDxBom.validate(serviceOfferingVersion.getBillOfMaterials());
+        }
+
         var serviceOfferingVersionOptional = this.serviceOfferingVersionJpaRepository
                                                             .findById(serviceOfferingVersion.getId());
         try {
@@ -200,6 +210,11 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         savedVersion.setServiceRequirements(new ArrayList<>(update.getServiceRequirements()));
         savedVersion.setServiceRepositories(new ArrayList<>(update.getServiceRepositories()));
         savedVersion.setServicePorts(new ArrayList<>(update.getServicePorts()));
+        savedVersion.setDependencies(new ArrayList<>(update.getDependencies()));
+        // The bill of materials has its own endpoints, an update without one keeps it
+        if (update.getBillOfMaterials() != null) {
+            savedVersion.setBillOfMaterials(update.getBillOfMaterials());
+        }
 
         var newDeploymentDefinition = update.getDeploymentDefinition();
         if (newDeploymentDefinition != null) {
@@ -211,6 +226,69 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             }
             savedVersion.setDeploymentDefinition(newDeploymentDefinition);
         }
+    }
+
+    /**
+     * Checks the dependencies of a version: each needs a service offering id and a valid version range.
+     *
+     * @throws InvalidServiceOfferingVersionDependencyException if a dependency is not valid
+     */
+    static void validateDependencies(List<ServiceOfferingVersionDependency> dependencies) {
+        if (dependencies == null) {
+            return;
+        }
+        for (var dependency : dependencies) {
+            if (dependency == null || dependency.getServiceOfferingId() == null) {
+                throw new InvalidServiceOfferingVersionDependencyException("Dependency without service offering id");
+            }
+            try {
+                VersionRange.parse(dependency.getVersionRange());
+            } catch (IllegalArgumentException e) {
+                throw new InvalidServiceOfferingVersionDependencyException("Dependency on service offering '"
+                        + dependency.getServiceOfferingId() + "': " + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * The bill of materials (CycloneDX JSON) of a version.
+     *
+     * @throws BillOfMaterialsNotFoundException if the version has none
+     */
+    public String getBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        var serviceOfferingVersion = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        var billOfMaterials = serviceOfferingVersion.getBillOfMaterials();
+        if (billOfMaterials == null || billOfMaterials.isBlank()) {
+            throw new BillOfMaterialsNotFoundException(serviceOfferingVersionId);
+        }
+        return billOfMaterials;
+    }
+
+    /**
+     * Sets or replaces the bill of materials of a version after checking it (see {@link CycloneDxBom#parse(String)}).
+     */
+    public void setBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId, String billOfMaterials)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        CycloneDxBom.validate(billOfMaterials);
+        var serviceOfferingVersion = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        serviceOfferingVersion.setBillOfMaterials(billOfMaterials);
+        this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
+        LOG.info("Bill of materials of service offering version " + serviceOfferingVersion + " set");
+        publisher.publishEvent(new ServiceOfferingVersionEvent(this, serviceOfferingVersionId, ServiceOfferingVersionEvent.Operation.UPDATE));
+    }
+
+    /** Removes the bill of materials of a version. */
+    public void deleteBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        var serviceOfferingVersion = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        if (serviceOfferingVersion.getBillOfMaterials() == null) {
+            throw new BillOfMaterialsNotFoundException(serviceOfferingVersionId);
+        }
+        serviceOfferingVersion.setBillOfMaterials(null);
+        this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
+        LOG.info("Bill of materials of service offering version " + serviceOfferingVersion + " removed");
+        publisher.publishEvent(new ServiceOfferingVersionEvent(this, serviceOfferingVersionId, ServiceOfferingVersionEvent.Operation.UPDATE));
     }
 
     public void createOrUpdateServiceOfferingFile(UUID serviceOfferingId, UUID serviceOfferingVersionId, MultipartFile file) throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, MinioRemoveObjectException, MinioUploadException, MinioBucketCreateException, MinioObjectPathNameException, MinioBucketNameException {
