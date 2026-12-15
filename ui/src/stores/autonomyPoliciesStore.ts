@@ -164,6 +164,7 @@ export function completeEnvelope(envelope: Envelope | undefined): Envelope {
         allowStacking: false,
         ...envelope,
         rateLimit: {...envelope?.rateLimit},
+        allowedActions: [...(envelope?.allowedActions ?? [])],
         allowedChanges: (envelope?.allowedChanges ?? []).map(change => ({...change, allowedValues: [...(change.allowedValues ?? [])]})),
         requiredEvidence: (envelope?.requiredEvidence ?? []).map(evidence => ({...evidence})),
     };
@@ -207,6 +208,7 @@ function normalizeEnvelope(envelope: Envelope | undefined): Envelope | undefined
     return {
         ...envelope,
         maxRiskClass: optionalNumber(envelope.maxRiskClass),
+        allowedActions: (envelope.allowedActions ?? []).length > 0 ? [...envelope.allowedActions!] : undefined,
         allowStacking: !!envelope.allowStacking,
         rateLimit: rateLimit.maxChanges === undefined && rateLimit.window === undefined ? undefined : rateLimit,
         allowedChanges: (envelope.allowedChanges ?? []).map(change => {
@@ -222,6 +224,7 @@ function normalizeEnvelope(envelope: Envelope | undefined): Envelope | undefined
         requiredEvidence: (envelope.requiredEvidence ?? []).map(evidence => ({
             type: evidence.type?.trim() ?? '',
             status: evidence.status?.trim() ?? '',
+            acceptRequesterEvidence: evidence.acceptRequesterEvidence ? true : undefined,
         })),
     };
 }

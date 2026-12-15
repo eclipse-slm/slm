@@ -48,6 +48,10 @@
       "required": ["maxRiskClass", "allowedChanges"],
       "properties": {
         "maxRiskClass": { "type": "integer", "minimum": 0 },
+        "allowedActions": {
+          "type": "array", "items": { "type": "string" },
+          "description": "Actions of a change request that may be approved automatically; absent means UPDATE only"
+        },
         "allowedChanges": {
           "type": "array",
           "items": {
@@ -75,11 +79,15 @@
           "items": {
             "type": "object",
             "required": ["type", "status"],
-            "properties": { "type": { "type": "string" }, "status": { "type": "string" } }
+            "properties": {
+              "type": { "type": "string" },
+              "status": { "type": "string" },
+              "acceptRequesterEvidence": { "type": "boolean", "default": false, "description": "Also count evidence the requester only declared; by default only evidence recorded by the SLM counts" }
+            }
           }
         },
         "allowStacking": { "type": "boolean", "default": false },
-        "executionGate": { "type": "object", "description": "Opaque gate passed on to the deployment job (e.g. production window)" }
+        "executionGate": { "type": "object", "description": "Reserved, not supported yet (rejected)" }
       }
     }
   }

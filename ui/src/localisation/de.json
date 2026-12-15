@@ -183,7 +183,10 @@
             "requiredEvidence": "Erforderliche Nachweise",
             "addRequiredEvidence": "Nachweis hinzufügen",
             "evidenceType": "Nachweistyp",
-            "evidenceStatus": "Status"
+            "evidenceStatus": "Status",
+            "allowedActions": "Erlaubte Aktionen",
+            "allowedActionsHint": "Leer: nur UPDATE",
+            "acceptRequesterEvidence": "Angabe des Antragstellers vertrauen"
           },
           "details": {
             "versions": "Versionen",

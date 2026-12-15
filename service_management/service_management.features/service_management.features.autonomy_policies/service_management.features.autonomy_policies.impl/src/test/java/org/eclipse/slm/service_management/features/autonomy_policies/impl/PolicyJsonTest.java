@@ -15,7 +15,7 @@ class PolicyJsonTest {
     void canonicalJsonIsSortedCompactAndWithoutNulls() {
         var minimal = new AutonomyPolicySpec("Ä", null,
                 new AutonomyPolicySpec.Scope(List.of(RESOURCE), null),
-                new AutonomyPolicySpec.Envelope(1, List.of(new AutonomyPolicySpec.AllowedChange("t", 2.0, 7.5, null, null)),
+                new AutonomyPolicySpec.Envelope(1, null, List.of(new AutonomyPolicySpec.AllowedChange("t", 2.0, 7.5, null, null)),
                         null, null, null, tools.jackson.databind.json.JsonMapper.shared()
                                 .readTree("{\"window\":{\"to\":null,\"from\":\"22:00\"},\"timeoutMinutes\":30}")),
                 null, null);

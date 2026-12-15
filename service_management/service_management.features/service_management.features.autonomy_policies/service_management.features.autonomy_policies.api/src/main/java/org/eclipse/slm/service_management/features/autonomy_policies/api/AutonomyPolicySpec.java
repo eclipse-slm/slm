@@ -54,8 +54,11 @@ public record AutonomyPolicySpec(
      * Envelope: the conditions a change request has to meet to be approved automatically. All conditions must hold.
      *
      * @param maxRiskClass     highest risk class that may be approved automatically
+     * @param allowedActions   actions of a change request that may be approved automatically (e.g. {@code UPDATE});
+     *                         absent means {@code UPDATE} only
      * @param allowedChanges   keys that may be changed, with their allowed values; a change request must contain
-     *                         structured changes and every key must be listed here
+     *                         structured changes recorded by the SLM and every key must be listed here (e.g.
+     *                         {@code version} with the allowed version ids, {@code option.<serviceOptionId>})
      * @param rateLimit        optional limit of automatic approvals per target and time window
      * @param requiredEvidence evidence the change request must carry (e.g. a green test report)
      * @param allowStacking    if false (default), no change is approved automatically while an earlier automatic
@@ -66,6 +69,7 @@ public record AutonomyPolicySpec(
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Envelope(
             Integer maxRiskClass,
+            List<String> allowedActions,
             List<AllowedChange> allowedChanges,
             RateLimit rateLimit,
             List<RequiredEvidence> requiredEvidence,
@@ -79,6 +83,10 @@ public record AutonomyPolicySpec(
 
         public boolean stackingAllowed() {
             return Boolean.TRUE.equals(allowStacking);
+        }
+
+        public List<String> effectiveAllowedActions() {
+            return allowedActions == null || allowedActions.isEmpty() ? List.of("UPDATE") : allowedActions;
         }
     }
 
@@ -104,10 +112,16 @@ public record AutonomyPolicySpec(
     }
 
     /**
-     * Evidence of the given type (e.g. {@code TWIN_TEST}, {@code KPI}, {@code TEST_REPORT}) with the given status
-     * (e.g. {@code PASSED}); comparison ignores case.
+     * Evidence of the given type (e.g. {@code STAGING_TEST}, {@code KPI}, {@code TEST_REPORT}) with the given status
+     * (e.g. {@code PASSED}); comparison ignores case. Only evidence recorded by the SLM counts, unless
+     * {@code acceptRequesterEvidence} is true (then the requester's own statement is trusted, an explicit decision of
+     * whoever approves the policy).
      */
-    public record RequiredEvidence(String type, String status) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record RequiredEvidence(String type, String status, Boolean acceptRequesterEvidence) {
+        public boolean requesterEvidenceAccepted() {
+            return Boolean.TRUE.equals(acceptRequesterEvidence);
+        }
     }
 
     /**

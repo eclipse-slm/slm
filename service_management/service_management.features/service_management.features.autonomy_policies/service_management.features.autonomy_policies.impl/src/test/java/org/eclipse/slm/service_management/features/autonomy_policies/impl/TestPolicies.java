@@ -24,20 +24,20 @@ final class TestPolicies {
     static AutonomyPolicySpec spec(UUID... resources) {
         return new AutonomyPolicySpec("Parameter tuning", "Timeouts may be tuned autonomously",
                 new Scope(List.of(resources), List.of()),
-                new Envelope(1,
+                new Envelope(1, null,
                         List.of(new AllowedChange("timeout_s", 2.0, 10.0, 2.0, null),
                                 new AllowedChange("mode", null, null, null, List.of("normal", "slow"))),
                         new RateLimit(2, "PT8H"),
-                        List.of(new RequiredEvidence("TWIN_TEST", "PASSED")),
+                        List.of(new RequiredEvidence("TWIN_TEST", "PASSED", null)),
                         null, null),
-                new Envelope(2, List.of(new AllowedChange("timeout_s", 1.0, 20.0, null, null)),
+                new Envelope(2, null, List.of(new AllowedChange("timeout_s", 1.0, 20.0, null, null)),
                         null, List.of(), true, null),
                 new Review("PT4H", OverdueReviewAction.LOWER_TO_PROPOSE_ONLY, List.of("user-1")));
     }
 
     static ChangeProposal proposal(String oldValue, String newValue) {
-        return new ChangeProposal(UUID.randomUUID(), RESOURCE, null, 1,
-                List.of(new ChangeProposal.Change("timeout_s", oldValue, newValue)),
-                List.of(new ChangeProposal.Evidence("twin_test", "passed", "job-1", null)));
+        return new ChangeProposal(UUID.randomUUID(), null, RESOURCE, null, 1,
+                List.of(new ChangeProposal.Change("timeout_s", oldValue, newValue, "SLM")),
+                List.of(new ChangeProposal.Evidence("twin_test", "passed", "job-1", null, "SLM")));
     }
 }

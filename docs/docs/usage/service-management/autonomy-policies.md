@@ -23,10 +23,16 @@ switched on explicitly after approval.
 All conditions must hold for an automatic approval:
 
 - **Risk class**: the risk class of the change is at most `maxRiskClass`.
+- **Actions**: the action of the change request is listed in `allowedActions` (default: `UPDATE` only, so e.g. an
+  `UNDEPLOY` is never approved automatically).
 - **Allowed changes**: the change request contains structured changes (key, old value, new value), and every key is
-  listed in `allowedChanges`. Per key at least one restriction: numeric `min`/`max`, `maxStep` (absolute difference
+  listed in `allowedChanges`. Only changes the SLM derived itself count (e.g. `version` with the version ids, or
+  `option.<serviceOptionId>` from the service options of the change request); a change the requester only declared
+  leads to an escalation. Per key at least one restriction: numeric `min`/`max`, `maxStep` (absolute difference
   between old and new value) or a list of `allowedValues`.
-- **Required evidence**: e.g. a test of type `TWIN_TEST` with status `PASSED`.
+- **Required evidence**: e.g. a test of type `STAGING_TEST` with status `PASSED`. Only evidence recorded by the SLM
+  counts, unless the policy sets `acceptRequesterEvidence: true` for that entry (an explicit decision to trust the
+  requester's statement).
 - **Rate limit**: at most `maxChanges` automatic approvals per target within `window` (ISO-8601 duration, e.g. `PT8H`).
 - **No stacking** (default): no automatic approval while an earlier automatic approval on the same target is not yet
   reviewed. Set `allowStacking: true` to allow it.
@@ -60,9 +66,10 @@ reasons are shown on the change request ("why a human has to decide").
   "scope": { "resourceIds": ["<resource-id>"] },
   "envelope": {
     "maxRiskClass": 1,
-    "allowedChanges": [ { "key": "timeout_s", "min": 2, "max": 10, "maxStep": 2 } ],
+    "allowedActions": ["UPDATE"],
+    "allowedChanges": [ { "key": "option.<service-option-id>", "min": 2, "max": 10 } ],
     "rateLimit": { "maxChanges": 2, "window": "PT8H" },
-    "requiredEvidence": [ { "type": "TWIN_TEST", "status": "PASSED" } ]
+    "requiredEvidence": [ { "type": "STAGING_TEST", "status": "PASSED" } ]
   },
   "review": { "window": "PT4H", "onOverdue": "LOWER_TO_PROPOSE_ONLY", "notifyUserIds": ["<keycloak-user-id>"] }
 }
