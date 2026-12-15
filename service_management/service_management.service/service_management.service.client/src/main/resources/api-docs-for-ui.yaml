@@ -797,6 +797,201 @@ components:
           - $ref: "#/components/schemas/RequirementLogicType"
           - type: "null"
       type: "object"
+    ServiceRollout:
+      properties:
+        allInstances:
+          type: "boolean"
+        created:
+          format: "date-time"
+          type: "string"
+        createdBy:
+          type:
+          - "string"
+          - "null"
+        currentServiceOfferingVersionId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        failureBaseline:
+          format: "int32"
+          type: "integer"
+        finished:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        id:
+          format: "uuid"
+          type: "string"
+        maxFailures:
+          format: "int32"
+          type: "integer"
+        maxParallel:
+          format: "int32"
+          type: "integer"
+        mode:
+          $ref: "#/components/schemas/ServiceRolloutMode"
+        reason:
+          type:
+          - "string"
+          - "null"
+        serviceOfferingId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        started:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        state:
+          $ref: "#/components/schemas/ServiceRolloutState"
+        stateMessage:
+          type:
+          - "string"
+          - "null"
+        targetServiceOfferingVersionId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        targets:
+          items:
+            $ref: "#/components/schemas/ServiceRolloutTarget"
+          type: "array"
+      type: "object"
+    ServiceRolloutMode:
+      enum:
+      - "UPDATE_TO_VERSION"
+      - "ROLLBACK_TO_PREVIOUS"
+      - "ROLLBACK_TO_VERSION"
+      type: "string"
+    ServiceRolloutRequest:
+      properties:
+        currentServiceOfferingVersionId:
+          description: "Only instances that currently run on this version"
+          format: "uuid"
+          type: "string"
+        maxFailures:
+          description: "The rollout pauses once this many targets failed (default\
+            \ 1)"
+          format: "int32"
+          type: "integer"
+        maxParallel:
+          description: "Targets changed at the same time (default 1)"
+          format: "int32"
+          type: "integer"
+        mode:
+          $ref: "#/components/schemas/ServiceRolloutMode"
+        reason:
+          description: "Recorded with the rollout and passed to the rollbacks"
+          type: "string"
+        serviceInstanceIds:
+          description: "Instances to change (all of the offering). Empty or null:\
+            \ all instances of the offering the user can access"
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        serviceOfferingId:
+          format: "uuid"
+          type: "string"
+        targetServiceOfferingVersionId:
+          description: "Required for UPDATE_TO_VERSION and ROLLBACK_TO_VERSION, must\
+            \ be a version of the offering"
+          format: "uuid"
+          type: "string"
+      required:
+      - "mode"
+      - "serviceOfferingId"
+      type: "object"
+    ServiceRolloutState:
+      enum:
+      - "PENDING"
+      - "RUNNING"
+      - "PAUSED"
+      - "COMPLETED"
+      - "FAILED"
+      - "CANCELLED"
+      type: "string"
+    ServiceRolloutTarget:
+      properties:
+        ansibleJobId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        finishedAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        fromServiceOfferingVersionId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        fromVersion:
+          type:
+          - "string"
+          - "null"
+        id:
+          format: "uuid"
+          type: "string"
+        lastSeenRunningAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        message:
+          type:
+          - "string"
+          - "null"
+        position:
+          format: "int32"
+          type: "integer"
+        resourceId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        serviceInstanceId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        serviceOrderId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        startedAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        state:
+          $ref: "#/components/schemas/ServiceRolloutTargetState"
+        toServiceOfferingVersionId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        toVersion:
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ServiceRolloutTargetState:
+      enum:
+      - "PENDING"
+      - "RUNNING"
+      - "SUCCEEDED"
+      - "FAILED"
+      - "SKIPPED"
+      type: "string"
     ServiceVendor:
       properties:
         description:
@@ -1749,6 +1944,150 @@ paths:
       summary: "Create or update requirements for service offering version"
       tags:
       - "Service Offering Versions"
+  /services/rollouts:
+    get:
+      operationId: "getServiceRollouts"
+      parameters:
+      - description: "Only rollouts of this service offering"
+        in: "query"
+        name: "serviceOfferingId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ServiceRollout"
+                type: "array"
+          description: "OK"
+      summary: "Get the rollouts of the user (admins: all), newest first"
+      tags:
+      - "Service Rollouts"
+    post:
+      operationId: "createServiceRollout"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceRolloutRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceRollout"
+          description: "OK"
+      summary: "Create and start a rollout; it runs in the background on behalf of\
+        \ the creator"
+      tags:
+      - "Service Rollouts"
+  /services/rollouts/preview:
+    post:
+      operationId: "previewServiceRollout"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceRolloutRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceRollout"
+          description: "OK"
+      summary: "Preview a rollout: the planned targets (with from / to version and\
+        \ skipped instances), nothing is started or stored"
+      tags:
+      - "Service Rollouts"
+  /services/rollouts/{serviceRolloutId}:
+    get:
+      operationId: "getServiceRollout"
+      parameters:
+      - in: "path"
+        name: "serviceRolloutId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceRollout"
+          description: "OK"
+      summary: "Get a rollout with its targets"
+      tags:
+      - "Service Rollouts"
+  /services/rollouts/{serviceRolloutId}/cancel:
+    post:
+      operationId: "cancelServiceRollout"
+      parameters:
+      - in: "path"
+        name: "serviceRolloutId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceRollout"
+          description: "OK"
+      summary: "Cancel a rollout: pending targets are skipped, running ones finish"
+      tags:
+      - "Service Rollouts"
+  /services/rollouts/{serviceRolloutId}/pause:
+    post:
+      operationId: "pauseServiceRollout"
+      parameters:
+      - in: "path"
+        name: "serviceRolloutId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceRollout"
+          description: "OK"
+      summary: "Pause a rollout: no new targets are started, running ones finish"
+      tags:
+      - "Service Rollouts"
+  /services/rollouts/{serviceRolloutId}/resume:
+    post:
+      operationId: "resumeServiceRollout"
+      parameters:
+      - in: "path"
+        name: "serviceRolloutId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceRollout"
+          description: "OK"
+      summary: "Resume a paused rollout (creator only): failures so far no longer\
+        \ count towards maxFailures, the rollout continues with the authorization\
+        \ of this request"
+      tags:
+      - "Service Rollouts"
   /services/users:
     get:
       operationId: "getUsers"
