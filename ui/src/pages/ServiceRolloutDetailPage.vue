@@ -121,6 +121,15 @@ onUnmounted(() => clearInterval(timer));
           :color="progress.failed > 0 ? 'error' : 'success'"
           height="8"
         />
+        <v-alert
+          v-if="rollout.hiddenTargets"
+          class="mb-4"
+          type="info"
+          variant="tonal"
+          density="compact"
+        >
+          {{ t('ServiceRollouts.hiddenTargets', {n: rollout.hiddenTargets}) }}
+        </v-alert>
         <ServiceRolloutTargetsTable :targets="rollout.targets ?? []" />
       </v-card-text>
     </base-material-card>

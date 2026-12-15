@@ -119,6 +119,8 @@
     "job": "Job",
     "progress": "{done} / {total}",
     "progressDetail": "{done} von {total} erledigt: {succeeded} erfolgreich, {failed} fehlgeschlagen, {skipped} übersprungen, {running} laufend, {pending} ausstehend",
+    "hiddenTargets": "{n} weitere Instanz(en) dieses Rollouts werden nicht angezeigt, da Sie keinen Zugriff darauf haben. Nur der Ersteller und Admins können den Rollout steuern.",
+    "hiddenTargetsShort": "+{n} nicht sichtbar",
     "headers": {
       "created": "Erstellt",
       "finished": "Beendet",

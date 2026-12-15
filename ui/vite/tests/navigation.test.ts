@@ -39,6 +39,7 @@ describe('navigation', () => {
       ['main-menu-divider-services', undefined, undefined],
       ['main-menu-button-service-offering', '/services/offerings', undefined],
       ['main-menu-button-service-instances', '/services/instances', undefined],
+      ['main-menu-button-service-rollouts', '/services/rollouts', undefined],
       ['main-menu-button-service-vendors', '/services/vendors', undefined],
       ['main-menu-divider-admin', undefined, undefined],
       ['main-menu-button-admin', undefined, [

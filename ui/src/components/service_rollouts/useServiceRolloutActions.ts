@@ -17,23 +17,25 @@ export function useServiceRolloutActions(onChanged: (rollout: ServiceRollout) =>
     });
   }
 
+  /** Pause / cancel for creator and admins (canControl), resume for the creator only (canResume). */
   function actions(rollout: ServiceRollout): RowAction[] {
     const id = rollout.id!;
     const state = rollout.state;
+    const canControl = rollout.canControl === true;
     return [
       {
         key: 'pause', title: t('ServiceRollouts.actions.pause'), icon: 'mdi-pause',
-        hidden: state !== 'PENDING' && state !== 'RUNNING',
+        hidden: !canControl || (state !== 'PENDING' && state !== 'RUNNING'),
         onClick: () => run(ServiceManagementClient.serviceRolloutsApi.pauseServiceRollout(id)),
       },
       {
         key: 'resume', title: t('ServiceRollouts.actions.resume'), icon: 'mdi-play',
-        hidden: state !== 'PAUSED',
+        hidden: rollout.canResume !== true || state !== 'PAUSED',
         onClick: () => run(ServiceManagementClient.serviceRolloutsApi.resumeServiceRollout(id)),
       },
       {
         key: 'cancel', title: t('ServiceRollouts.actions.cancel'), icon: 'mdi-cancel', color: 'error',
-        hidden: state !== 'PENDING' && state !== 'RUNNING' && state !== 'PAUSED',
+        hidden: !canControl || (state !== 'PENDING' && state !== 'RUNNING' && state !== 'PAUSED'),
         onClick: () => run(ServiceManagementClient.serviceRolloutsApi.cancelServiceRollout(id)),
       },
     ];
