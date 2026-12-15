@@ -7,26 +7,45 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Index
 import jakarta.persistence.Table
+import jakarta.persistence.UniqueConstraint
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus
 import java.time.Instant
 import java.util.UUID
 
-/** A device audit event as stored in the Service Management database. The event id is the primary key (idempotency). */
+/**
+ * A device audit event as stored in the Service Management database. Event ids are unique per service instance
+ * (idempotency); the primary key is the id of the change log entry of the event, UUIDv5(serviceInstanceId, eventId)
+ * ([DeviceAuditEventIds]).
+ */
 @Entity
 @Table(
     name = "device_audit_event",
-    indexes = [Index(name = "idx_device_audit_event_instance_occurred", columnList = "service_instance_id, occurred_at")]
+    uniqueConstraints = [
+        UniqueConstraint(name = "uk_device_audit_event_instance_event", columnNames = ["service_instance_id", "event_id"])
+    ],
+    indexes = [
+        Index(name = "idx_device_audit_event_instance_occurred", columnList = "service_instance_id, occurred_at"),
+        Index(name = "idx_device_audit_event_change_log_status", columnList = "change_log_status, received_at")
+    ]
 )
-class DeviceAuditEventEntity(eventId: UUID? = null) {
+class DeviceAuditEventEntity() {
 
-    constructor() : this(null)
+    constructor(serviceInstanceId: UUID, eventId: UUID) : this() {
+        this.serviceInstanceId = serviceInstanceId
+        this.eventId = eventId
+        this.changeLogEntryId = DeviceAuditEventIds.changeLogEntryId(serviceInstanceId, eventId)
+    }
 
+    /** UUIDv5(serviceInstanceId, eventId), also the entryId of the change log entry. */
     @field:Id
-    @field:Column(name = "event_id", length = 36, unique = true, nullable = false)
-    var eventId: UUID = eventId ?: UUID.randomUUID()
+    @field:Column(name = "change_log_entry_id", length = 36, nullable = false)
+    var changeLogEntryId: UUID? = null
 
     @field:Column(name = "service_instance_id", length = 36, nullable = false)
     var serviceInstanceId: UUID? = null
+
+    @field:Column(name = "event_id", length = 36, nullable = false)
+    var eventId: UUID? = null
 
     @field:Column(name = "occurred_at", nullable = false)
     var occurredAt: Instant? = null

@@ -12,18 +12,24 @@ import java.time.temporal.ChronoUnit
  * built only from what is stored (never from a resent payload), so a retried append is identical to the first one;
  * the change log treats the same entryId with other content as a conflict.
  *
- * - entryId = eventId, occurredAt = occurredAt (milliseconds), action = action (receivedAt is set by the change log)
- * - actor = AGENT with subject = actor if the event names an actor, else DEVICE with subject = the principal that
- *   submitted the event; source = source in both cases
+ * - entryId = UUIDv5(namespace = serviceInstanceId, name = eventId) ([DeviceAuditEventIds]), so event ids of different
+ *   instances never collide; the event id of the device goes to details [DETAIL_DEVICE_EVENT_ID]
+ * - occurredAt = occurredAt (milliseconds), action = action (receivedAt is set by the change log)
+ * - actor = AGENT with subject = actor if the event names an actor, else DEVICE with subject = submittedBy (token
+ *   subject / client id); source = source in both cases
  * - policy = (policyId, policyVersion, policyHash) if policyId is set; without policyId, policyVersion and policyHash
  *   go to details
  * - details = the details of the event, plus its fields without a dedicated property (details win on equal keys),
- *   plus [DETAIL_SUBMITTED_BY] (always set by the SLM, overrides a submitted value). Values that are not strings are
+ *   plus [DETAIL_SUBMITTED_BY], [DETAIL_DEVICE_EVENT_ID] and [DETAIL_ORIGIN] = [ORIGIN_DEVICE_REPORT] (always set by
+ *   the SLM, override submitted values). Values that are not strings are
  *   written as JSON, because change log details are strings.
  */
 object DeviceAuditEventChangeLogMapper {
 
     const val DETAIL_SUBMITTED_BY = "submittedBy"
+    const val DETAIL_DEVICE_EVENT_ID = "deviceEventId"
+    const val DETAIL_ORIGIN = "origin"
+    const val ORIGIN_DEVICE_REPORT = "DEVICE_REPORT"
 
     private val jsonMapper: JsonMapper = JsonMapper.builder().build()
 
@@ -56,9 +62,11 @@ object DeviceAuditEventChangeLogMapper {
             event.policyHash?.let { entryDetails.putIfAbsent("policyHash", it) }
         }
         entryDetails[DETAIL_SUBMITTED_BY] = submittedBy
+        entryDetails[DETAIL_DEVICE_EVENT_ID] = event.eventId!!.toString()
+        entryDetails[DETAIL_ORIGIN] = ORIGIN_DEVICE_REPORT
 
         return ChangeLogEntry(
-            entryId = event.eventId,
+            entryId = event.changeLogEntryId!!,
             occurredAt = event.occurredAt!!.truncatedTo(ChronoUnit.MILLIS),
             action = event.action!!,
             actor = actor,

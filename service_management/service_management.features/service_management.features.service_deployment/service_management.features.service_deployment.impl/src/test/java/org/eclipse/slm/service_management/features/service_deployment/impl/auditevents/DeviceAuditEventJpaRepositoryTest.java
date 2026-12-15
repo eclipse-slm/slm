@@ -9,6 +9,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,8 +23,7 @@ class DeviceAuditEventJpaRepositoryTest {
     private DeviceAuditEventJpaRepository repository;
 
     private DeviceAuditEventEntity entity(UUID serviceInstanceId, String action, String occurredAt) {
-        var entity = new DeviceAuditEventEntity(UUID.randomUUID());
-        entity.setServiceInstanceId(serviceInstanceId);
+        var entity = new DeviceAuditEventEntity(serviceInstanceId, UUID.randomUUID());
         entity.setOccurredAt(Instant.parse(occurredAt));
         entity.setReceivedAt(Instant.parse("2026-12-15T12:00:00Z"));
         entity.setSubmittedBy("service-account-edge-guard");
@@ -39,12 +39,33 @@ class DeviceAuditEventJpaRepositoryTest {
         var instanceId = UUID.randomUUID();
         var saved = repository.saveAndFlush(entity(instanceId, "LOCAL_ROLLBACK", "2026-12-15T10:15:30.123456Z"));
 
-        var found = repository.findById(saved.getEventId()).orElseThrow();
+        var found = repository.findById(saved.getChangeLogEntryId()).orElseThrow();
 
         assertThat(found.getServiceInstanceId()).isEqualTo(instanceId);
         assertThat(found.getOccurredAt()).isEqualTo(Instant.parse("2026-12-15T10:15:30.123456Z"));
         assertThat(found.getSummary()).hasSize(3000);
         assertThat(found.getDetails()).isEqualTo("{\"reason\":\"offline\"}");
+    }
+
+    @Test
+    void sameEventIdMayBeStoredForTwoInstances() {
+        var eventId = UUID.randomUUID();
+        var a = new DeviceAuditEventEntity(UUID.randomUUID(), eventId);
+        var b = new DeviceAuditEventEntity(UUID.randomUUID(), eventId);
+        for (var e : List.of(a, b)) {
+            e.setOccurredAt(Instant.parse("2026-12-15T10:00:00Z"));
+            e.setReceivedAt(Instant.parse("2026-12-15T12:00:00Z"));
+            e.setSubmittedBy("sub");
+            e.setAction("ESCALATED");
+            e.setContentHash("0".repeat(64));
+            repository.saveAndFlush(e);
+        }
+
+        assertThat(repository.countByServiceInstanceId(a.getServiceInstanceId())).isEqualTo(1);
+        assertThat(repository.countByServiceInstanceId(b.getServiceInstanceId())).isEqualTo(1);
+        assertThat(repository.findByChangeLogStatus(
+                org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.PENDING,
+                PageRequest.of(0, 10))).extracting(DeviceAuditEventEntity::getEventId).contains(eventId);
     }
 
     @Test

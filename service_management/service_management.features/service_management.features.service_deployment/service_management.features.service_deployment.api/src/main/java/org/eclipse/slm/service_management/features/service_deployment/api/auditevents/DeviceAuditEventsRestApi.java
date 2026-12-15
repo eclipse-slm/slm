@@ -29,16 +29,24 @@ public interface DeviceAuditEventsRestApi {
     @Operation(summary = "Report audit events of a device for a service instance (store-and-forward)",
             description = "Validates the whole batch first: if any event is invalid, nothing is stored and the "
                     + "response lists the errors per event (HTTP 400), so the device keeps the batch and can fix "
-                    + "or drop the invalid entries. Idempotent over eventId: events that are already stored are "
-                    + "reported as duplicates and not stored again. Every accepted event is also appended to the "
-                    + "change log (provenance) of the service instance.")
+                    + "or drop the invalid entries. Idempotent over eventId per service instance: events that are "
+                    + "already stored are reported as duplicates (same content) or conflicts (other content) and not "
+                    + "stored again. Every accepted event is also appended to the change log (provenance) of the "
+                    + "service instance. Works after the undeployment of the instance as well.")
     @ApiResponse(responseCode = "200", description = "Batch accepted",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventIngestResult.class)))
     @ApiResponse(responseCode = "400", description = "At least one event is invalid; nothing was stored",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     @ApiResponse(responseCode = "404", description = "Service instance not found or not accessible",
             content = @Content)
-    @ApiResponse(responseCode = "413", description = "Batch has more events than allowed; split it",
+    @ApiResponse(responseCode = "403", description = "Not authenticated with a Keycloak access token (e.g. API key)",
+            content = @Content)
+    @ApiResponse(responseCode = "413", description = "Batch has more events or bytes than allowed; split it",
+            content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
+    @ApiResponse(responseCode = "429", description = "Rate limit of the service instance exceeded; retry after the "
+            + "seconds in the Retry-After header",
+            content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
+    @ApiResponse(responseCode = "507", description = "Maximum number of stored events of the service instance reached",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     ResponseEntity<DeviceAuditEventIngestResult> reportAuditEvents(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,

@@ -3,31 +3,60 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-/** Limits of the device audit event ingest ({@code service-instances.audit-events.*}). */
+import java.time.Duration;
+
+/** Limits of the device audit event ingest ({@code service-management.audit-events.*}). */
 @Component
-@ConfigurationProperties(prefix = "service-instances.audit-events")
+@ConfigurationProperties(prefix = "service-management.audit-events")
 public class DeviceAuditEventProperties {
 
     /** Maximum number of events per request (more: HTTP 413, the device has to split the batch). */
     private int maxBatchSize = 500;
 
-    /** Maximum size of the details of one event, in bytes of its JSON serialization. */
-    private int maxDetailsBytes = 16 * 1024;
+    /** Maximum size of a request: sum of the JSON sizes of its events, in bytes (more: HTTP 413). */
+    private long maxRequestBytes = 2L * 1024 * 1024;
+
+    /** Maximum size of the details (and of the additional fields) of one event, in bytes of their JSON. */
+    private int maxDetailsBytes = 8 * 1024;
 
     /** Maximum length of action. */
     private int maxActionLength = 128;
 
-    /** Maximum length of source, actor, policy id/version/hash and from/to version. */
+    /** Maximum length of source, actor, policy id/version/hash and from/to version (columns are VARCHAR(255)). */
     private int maxFieldLength = 255;
 
     /** Maximum length of summary. */
     private int maxSummaryLength = 4096;
 
+    /** occurredAt may be at most this far in the future (clock skew of the device). */
+    private Duration maxFutureSkew = Duration.ofMinutes(5);
+
+    /**
+     * occurredAt may be at most this old. Must be at least as long as a device may buffer events while offline,
+     * otherwise buffered events are rejected after a long outage.
+     */
+    private Duration maxAge = Duration.ofDays(30);
+
+    /** Maximum number of stored events per service instance (more: HTTP 507). */
+    private long maxEventsPerInstance = 100_000;
+
+    /** Maximum number of submitted events per service instance and minute (more: HTTP 429); 0 disables the limit. */
+    private int rateLimitPerMinute = 600;
+
     /** Maximum page size when reading events. */
     private int maxPageSize = 500;
 
+    /**
+     * Maximum number of PENDING events per run of the job that appends them to the change log (its interval is
+     * {@code service-management.audit-events.change-log-retry-interval}, ISO-8601 duration, default PT5M).
+     */
+    private int changeLogRetryBatchSize = 500;
+
     public int getMaxBatchSize() { return maxBatchSize; }
     public void setMaxBatchSize(int maxBatchSize) { this.maxBatchSize = maxBatchSize; }
+
+    public long getMaxRequestBytes() { return maxRequestBytes; }
+    public void setMaxRequestBytes(long maxRequestBytes) { this.maxRequestBytes = maxRequestBytes; }
 
     public int getMaxDetailsBytes() { return maxDetailsBytes; }
     public void setMaxDetailsBytes(int maxDetailsBytes) { this.maxDetailsBytes = maxDetailsBytes; }
@@ -41,6 +70,21 @@ public class DeviceAuditEventProperties {
     public int getMaxSummaryLength() { return maxSummaryLength; }
     public void setMaxSummaryLength(int maxSummaryLength) { this.maxSummaryLength = maxSummaryLength; }
 
+    public Duration getMaxFutureSkew() { return maxFutureSkew; }
+    public void setMaxFutureSkew(Duration maxFutureSkew) { this.maxFutureSkew = maxFutureSkew; }
+
+    public Duration getMaxAge() { return maxAge; }
+    public void setMaxAge(Duration maxAge) { this.maxAge = maxAge; }
+
+    public long getMaxEventsPerInstance() { return maxEventsPerInstance; }
+    public void setMaxEventsPerInstance(long maxEventsPerInstance) { this.maxEventsPerInstance = maxEventsPerInstance; }
+
+    public int getRateLimitPerMinute() { return rateLimitPerMinute; }
+    public void setRateLimitPerMinute(int rateLimitPerMinute) { this.rateLimitPerMinute = rateLimitPerMinute; }
+
     public int getMaxPageSize() { return maxPageSize; }
     public void setMaxPageSize(int maxPageSize) { this.maxPageSize = maxPageSize; }
+
+    public int getChangeLogRetryBatchSize() { return changeLogRetryBatchSize; }
+    public void setChangeLogRetryBatchSize(int changeLogRetryBatchSize) { this.changeLogRetryBatchSize = changeLogRetryBatchSize; }
 }

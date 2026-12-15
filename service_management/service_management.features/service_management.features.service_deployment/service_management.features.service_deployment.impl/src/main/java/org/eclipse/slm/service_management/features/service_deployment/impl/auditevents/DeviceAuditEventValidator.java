@@ -4,11 +4,13 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventBatchTooLargeException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventError;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventValidationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -16,6 +18,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 
@@ -27,12 +31,22 @@ import java.util.UUID;
 @Component
 public class DeviceAuditEventValidator {
 
+    /** Actions of the SLM itself; the change log refuses them for external entries. */
+    public static final Set<String> RESERVED_ACTIONS = Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLBACK", "LOG_PRUNED");
+
     private final DeviceAuditEventProperties properties;
+    private final Clock clock;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
+    @Autowired
     public DeviceAuditEventValidator(DeviceAuditEventProperties properties) {
+        this(properties, Clock.systemUTC());
+    }
+
+    DeviceAuditEventValidator(DeviceAuditEventProperties properties, Clock clock) {
         this.properties = properties;
+        this.clock = clock;
     }
 
     /**
@@ -48,10 +62,17 @@ public class DeviceAuditEventValidator {
             throw new DeviceAuditEventBatchTooLargeException(events.size(), properties.getMaxBatchSize());
         }
 
+        var requestBytes = events.stream().mapToLong(this::jsonSize).sum();
+        if (requestBytes > properties.getMaxRequestBytes()) {
+            throw new DeviceAuditEventBatchTooLargeException("Batch is " + requestBytes + " bytes as JSON, at most "
+                    + properties.getMaxRequestBytes() + " are allowed per request");
+        }
+
+        var now = Instant.now(this.clock);
         var errors = new ArrayList<DeviceAuditEventError>();
         var validated = new ArrayList<ValidatedDeviceAuditEvent>(events.size());
         for (int i = 0; i < events.size(); i++) {
-            var result = this.validate(i, events.get(i), errors);
+            var result = this.validate(i, events.get(i), now, errors);
             if (result != null) {
                 validated.add(result);
             }
@@ -62,7 +83,8 @@ public class DeviceAuditEventValidator {
         return validated;
     }
 
-    private ValidatedDeviceAuditEvent validate(int index, DeviceAuditEvent event, List<DeviceAuditEventError> errors) {
+    private ValidatedDeviceAuditEvent validate(int index, DeviceAuditEvent event, Instant now,
+                                               List<DeviceAuditEventError> errors) {
         if (event == null) {
             errors.add(new DeviceAuditEventError(index, null, "event", "must be a JSON object"));
             return null;
@@ -93,10 +115,18 @@ public class DeviceAuditEventValidator {
             }
             if (occurredAt == null) {
                 check.error("occurredAt", "must be an ISO-8601 date-time with offset, e.g. 2026-12-15T10:15:30Z");
+            } else if (occurredAt.isAfter(now.plus(properties.getMaxFutureSkew()))) {
+                check.error("occurredAt", "is more than " + properties.getMaxFutureSkew() + " in the future");
+            } else if (occurredAt.isBefore(now.minus(properties.getMaxAge()))) {
+                check.error("occurredAt", "is older than " + properties.getMaxAge() + " (maximum age of reported events)");
             }
         }
 
         var action = check.string("action", event.getAction(), properties.getMaxActionLength(), true);
+        if (action != null && RESERVED_ACTIONS.contains(action.toUpperCase(Locale.ROOT))) {
+            check.error("action", "'" + action + "' is reserved for the SLM (" + String.join(", ",
+                    RESERVED_ACTIONS.stream().sorted().toList()) + ")");
+        }
         var source = check.string("source", event.getSource(), properties.getMaxFieldLength(), true);
         var actor = check.string("actor", event.getActor(), properties.getMaxFieldLength(), false);
         var policyId = check.string("policyId", event.getPolicyId(), properties.getMaxFieldLength(), false);
@@ -140,6 +170,9 @@ public class DeviceAuditEventValidator {
     }
 
     private int jsonSize(Object value) {
+        if (value == null) {
+            return 0;
+        }
         try {
             return this.jsonMapper.writeValueAsString(value).getBytes(StandardCharsets.UTF_8).length;
         } catch (JacksonException e) {

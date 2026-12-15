@@ -6,10 +6,13 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventBatchTooLargeException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventIngestResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventPage;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventRateLimitException;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageLimitException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventValidationException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventsRestApi;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventsRestApiConfig;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,6 +20,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -60,7 +64,29 @@ public class DeviceAuditEventsRestController implements DeviceAuditEventsRestApi
                 .body(new DeviceAuditEventBatchRejection(e.getMessage(), List.of()));
     }
 
+    @ExceptionHandler(DeviceAuditEventRateLimitException.class)
+    public ResponseEntity<DeviceAuditEventBatchRejection> handleRateLimit(DeviceAuditEventRateLimitException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()))
+                .body(new DeviceAuditEventBatchRejection(e.getMessage(), List.of()));
+    }
+
+    @ExceptionHandler(DeviceAuditEventStorageLimitException.class)
+    public ResponseEntity<DeviceAuditEventBatchRejection> handleStorageLimit(DeviceAuditEventStorageLimitException e) {
+        return ResponseEntity.status(HttpStatus.INSUFFICIENT_STORAGE)
+                .body(new DeviceAuditEventBatchRejection(e.getMessage(), List.of()));
+    }
+
+    /**
+     * Device audit events need a Keycloak access token: access and submittedBy come from its claims. Other
+     * authentications (e.g. the API key of the SLM) are refused with 403 instead of failing.
+     */
     private static JwtAuthenticationToken jwt() {
-        return (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication instanceof JwtAuthenticationToken jwt) {
+            return jwt;
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Device audit events require a Keycloak access token (JWT); other authentication (e.g. API key) is not supported");
     }
 }

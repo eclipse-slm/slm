@@ -15,6 +15,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.OCCURRED_AT;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.event;
 
 class DeviceAuditEventValidatorTest {
@@ -33,7 +34,7 @@ class DeviceAuditEventValidatorTest {
         var eventId = UUID.randomUUID();
         var event = event(eventId);
         event.setAction("  LOCAL_ROLLBACK ");
-        event.setOccurredAt("2026-12-15T11:15:30.123456789+01:00");
+        event.setOccurredAt(OCCURRED_AT.plusNanos(123456789).atOffset(java.time.ZoneOffset.ofHours(1)).toString());
         event.setAdditionalField("sequence", 42);
 
         var result = validator.validate(List.of(event));
@@ -41,7 +42,7 @@ class DeviceAuditEventValidatorTest {
         assertThat(result).hasSize(1);
         var validated = result.get(0);
         assertThat(validated.eventId()).isEqualTo(eventId);
-        assertThat(validated.occurredAt()).isEqualTo(Instant.parse("2026-12-15T10:15:30.123Z"));
+        assertThat(validated.occurredAt()).isEqualTo(OCCURRED_AT.plusMillis(123));
         assertThat(validated.action()).isEqualTo("LOCAL_ROLLBACK");
         assertThat(validated.details()).containsEntry("reason", "offline");
         assertThat(validated.additionalFields()).containsEntry("sequence", 42);
@@ -59,7 +60,7 @@ class DeviceAuditEventValidatorTest {
     void optionalFieldsMayBeMissing() {
         var event = new DeviceAuditEvent();
         event.setEventId(UUID.randomUUID().toString());
-        event.setOccurredAt("2026-12-15T10:15:30Z");
+        event.setOccurredAt(OCCURRED_AT.toString());
         event.setSource("edge-guard@host-1");
         event.setAction("ESCALATED");
 
@@ -160,6 +161,55 @@ class DeviceAuditEventValidatorTest {
 
         assertThat(exception.getErrors()).singleElement()
                 .satisfies(e -> assertThat(e.getField()).isEqualTo("details"));
+    }
+
+    @Test
+    void reservedActionsAreRejected() {
+        var deploy = event(UUID.randomUUID());
+        deploy.setAction("DEPLOY");
+        var rollback = event(UUID.randomUUID());
+        rollback.setAction("rollback");
+
+        var exception = catchThrowableOfType(DeviceAuditEventValidationException.class,
+                () -> validator.validate(List.of(event(UUID.randomUUID()), deploy, rollback)));
+
+        assertThat(exception.getErrors())
+                .extracting(DeviceAuditEventError::getIndex, DeviceAuditEventError::getField)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(1, "action"),
+                        org.assertj.core.groups.Tuple.tuple(2, "action"));
+        assertThat(exception.getErrors().get(0).getMessage()).contains("reserved");
+    }
+
+    @Test
+    void occurredAtOutsideTheWindowIsRejected() {
+        var now = Instant.parse("2026-12-15T12:00:00Z");
+        var clockValidator = new DeviceAuditEventValidator(properties, java.time.Clock.fixed(now, java.time.ZoneOffset.UTC));
+        var inFuture = event(UUID.randomUUID());
+        inFuture.setOccurredAt(now.plusSeconds(6 * 60).toString());
+        var tooOld = event(UUID.randomUUID());
+        tooOld.setOccurredAt(now.minus(java.time.Duration.ofDays(31)).toString());
+        var withinSkew = event(UUID.randomUUID());
+        withinSkew.setOccurredAt(now.plusSeconds(4 * 60).toString());
+        var oldButAllowed = event(UUID.randomUUID());
+        oldButAllowed.setOccurredAt(now.minus(java.time.Duration.ofDays(29)).toString());
+
+        var exception = catchThrowableOfType(DeviceAuditEventValidationException.class,
+                () -> clockValidator.validate(List.of(inFuture, tooOld, withinSkew, oldButAllowed)));
+
+        assertThat(exception.getErrors())
+                .extracting(DeviceAuditEventError::getIndex, DeviceAuditEventError::getField)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(0, "occurredAt"),
+                        org.assertj.core.groups.Tuple.tuple(1, "occurredAt"));
+    }
+
+    @Test
+    void tooLargeRequestIsRejected() {
+        properties.setMaxRequestBytes(500);
+        var events = List.of(event(UUID.randomUUID()), event(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> validator.validate(events))
+                .isInstanceOf(DeviceAuditEventBatchTooLargeException.class)
+                .hasMessageContaining("bytes");
     }
 
     @Test

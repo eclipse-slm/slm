@@ -5,11 +5,17 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 final class AuditEventTestData {
+
+    /** Within the accepted occurredAt window (default max age 30 days) whenever the tests run. */
+    static final Instant OCCURRED_AT = Instant.now().truncatedTo(ChronoUnit.SECONDS).minus(Duration.ofHours(2));
 
     private AuditEventTestData() {
     }
@@ -17,7 +23,7 @@ final class AuditEventTestData {
     static DeviceAuditEvent event(UUID eventId) {
         var event = new DeviceAuditEvent();
         event.setEventId(eventId.toString());
-        event.setOccurredAt("2026-12-15T10:15:30Z");
+        event.setOccurredAt(OCCURRED_AT.toString());
         event.setSource("edge-guard@host-1");
         event.setAction("LOCAL_CHANGE_APPLIED");
         event.setPolicyId("policy-1");
@@ -41,5 +47,17 @@ final class AuditEventTestData {
                 .build();
         return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_default-roles-fabos")),
                 "service-account-" + clientId);
+    }
+
+    /** Token of a service account with a fixed subject. */
+    static JwtAuthenticationToken serviceAccountToken(String clientId, String subject, List<String> groups) {
+        var jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(subject)
+                .claim("preferred_username", "service-account-" + clientId)
+                .claim("azp", clientId)
+                .claim("groups", groups)
+                .build();
+        return new JwtAuthenticationToken(jwt, List.of(), "service-account-" + clientId);
     }
 }

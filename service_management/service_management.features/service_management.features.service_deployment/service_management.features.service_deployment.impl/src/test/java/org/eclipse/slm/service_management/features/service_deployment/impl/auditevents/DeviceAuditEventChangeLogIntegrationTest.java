@@ -1,11 +1,12 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.auditevents;
 
-import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogActor;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogActorType;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogEntry;
-import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogServiceImpl;
+import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.InstanceProvenanceService;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,93 +22,122 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.CONFLICT;
 import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.RECORDED;
+import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.OCCURRED_AT;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.event;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.serviceAccountToken;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-/** Device audit events with the real change log ({@link ChangeLogServiceImpl}) on MariaDB. */
+/**
+ * Device audit events with the real change log ({@link ChangeLogServiceImpl}) and the real provenance access
+ * ({@link InstanceProvenanceService}) on MariaDB. The live instance check is mocked and finds nothing, i.e. the
+ * instance is undeployed (or not visible live): access comes from the provenance only.
+ */
 @DataJpaTest
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ ChangeLogServiceImpl.class, DeviceAuditEventHandler.class, DeviceAuditEventValidator.class,
-        DeviceAuditEventProperties.class })
+@Import({ ChangeLogServiceImpl.class, InstanceProvenanceService.class, DeviceAuditEventHandler.class,
+        DeviceAuditEventValidator.class, DeviceAuditEventProperties.class })
 // Every call commits on its own, as in the application (no request-wide transaction)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class DeviceAuditEventChangeLogIntegrationTest {
 
+    private static final String OWNER_GROUP = "/users/owner";
+
     @Autowired DeviceAuditEventHandler handler;
     @Autowired ChangeLogServiceImpl changeLogService;
+    @Autowired InstanceProvenanceService provenance;
     @Autowired DeviceAuditEventJpaRepository repository;
     @MockitoBean ServiceInstancePersistence serviceInstancePersistence;
 
     private final UUID serviceInstanceId = UUID.randomUUID();
     private final org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken token =
-            serviceAccountToken("edge-guard", List.of("/users/owner"));
+            serviceAccountToken("edge-guard", List.of(OWNER_GROUP));
 
     @BeforeEach
     void setUp() {
-        when(serviceInstancePersistence.getById(eq(serviceInstanceId), any(UserContext.class)))
-                .thenReturn(Optional.of(mock(ServiceInstance.class)));
+        provenance.record(serviceInstanceId, UUID.randomUUID(), UUID.randomUUID(), InstanceProvenanceService.UNDEPLOYED,
+                List.of(OWNER_GROUP));
+    }
+
+    private DeviceAuditEventChangeLogStatus status(UUID eventId) {
+        return repository.findById(DeviceAuditEventIds.changeLogEntryId(serviceInstanceId, eventId)).orElseThrow()
+                .getChangeLogStatus();
     }
 
     @Test
-    void acceptedEventIsInTheChangeLogAndAResendIsADuplicateEverywhere() throws Exception {
+    void undeployedInstanceAcceptsEventsAndTheyAreInTheChangeLog() throws Exception {
         var eventId = UUID.randomUUID();
         var event = event(eventId);
-        event.setOccurredAt("2026-12-15T10:15:30.123456Z");
+        event.setOccurredAt(OCCURRED_AT.plusNanos(123456000).toString());
 
         var first = handler.ingest(serviceInstanceId, List.of(event), token);
         var second = handler.ingest(serviceInstanceId, List.of(event), token);
 
         assertThat(first.getAccepted()).containsExactly(eventId);
         assertThat(second.getDuplicates()).containsExactly(eventId);
-        var entries = changeLogService.getEntries(serviceInstanceId);
-        assertThat(entries).singleElement().satisfies(stored -> {
-            assertThat(stored.getEntry().getEntryId()).isEqualTo(eventId);
-            assertThat(stored.getEntry().getOccurredAt()).isEqualTo(Instant.parse("2026-12-15T10:15:30.123Z"));
+        assertThat(changeLogService.getEntries(serviceInstanceId)).singleElement().satisfies(stored -> {
+            assertThat(stored.getEntry().getEntryId())
+                    .isEqualTo(DeviceAuditEventIds.changeLogEntryId(serviceInstanceId, eventId));
+            assertThat(stored.getOrigin()).isEqualTo("EXTERNAL");
+            assertThat(stored.getEntry().getOccurredAt()).isEqualTo(OCCURRED_AT.plusMillis(123));
             assertThat(stored.getEntry().getActor().getType()).isEqualTo(ChangeLogActorType.DEVICE);
             assertThat(stored.getEntry().getDetails())
-                    .containsEntry("attempt", "2")
-                    .containsEntry("submittedBy", "service-account-edge-guard");
+                    .containsEntry("deviceEventId", eventId.toString())
+                    .containsEntry("origin", "DEVICE_REPORT")
+                    .containsEntry("attempt", "2");
         });
         assertThat(changeLogService.verify(serviceInstanceId)).isTrue();
-        assertThat(repository.findById(eventId).orElseThrow().getChangeLogStatus()).isEqualTo(RECORDED);
+        assertThat(status(eventId)).isEqualTo(RECORDED);
+        assertThat(handler.getEvents(serviceInstanceId, null, null, null, 0, 10, token).getTotalElements()).isEqualTo(1);
     }
 
     @Test
-    void retryOfAPendingEventIsIdenticalForTheChangeLog() throws Exception {
+    void callerOutsideTheOwnerGroupsIsRefused() {
+        var other = serviceAccountToken("other", List.of("/users/someone-else"));
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), other))
+                .isInstanceOf(ServiceInstanceNotFoundException.class);
+    }
+
+    @Test
+    void sameEventIdForTwoInstancesGivesTwoEntries() throws Exception {
+        var otherInstance = UUID.randomUUID();
+        provenance.record(otherInstance, UUID.randomUUID(), UUID.randomUUID(), InstanceProvenanceService.DEPLOYED,
+                List.of(OWNER_GROUP));
+        var eventId = UUID.randomUUID();
+
+        assertThat(handler.ingest(serviceInstanceId, List.of(event(eventId)), token).getAccepted()).containsExactly(eventId);
+        assertThat(handler.ingest(otherInstance, List.of(event(eventId)), token).getAccepted()).containsExactly(eventId);
+
+        assertThat(changeLogService.getEntries(serviceInstanceId)).hasSize(1);
+        assertThat(changeLogService.getEntries(otherInstance)).hasSize(1);
+    }
+
+    @Test
+    void pendingEventIsAppendedByTheRetryWithAnIdenticalEntry() throws Exception {
         var eventId = UUID.randomUUID();
         handler.ingest(serviceInstanceId, List.of(event(eventId)), token);
-        // Simulate an append that failed after the event was stored
-        var stored = repository.findById(eventId).orElseThrow();
-        stored.setChangeLogStatus(
-                org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.PENDING);
+        // Simulate a lost status update after a successful append: the retry must be a duplicate, not a conflict
+        var stored = repository.findById(DeviceAuditEventIds.changeLogEntryId(serviceInstanceId, eventId)).orElseThrow();
+        stored.setChangeLogStatus(DeviceAuditEventChangeLogStatus.PENDING);
         repository.save(stored);
 
-        var resent = event(eventId);
-        resent.setDetails(Map.of("reason", "changed on the device"));
-        var result = handler.ingest(serviceInstanceId, List.of(resent), token);
+        assertThat(handler.appendPendingToChangeLog()).isGreaterThanOrEqualTo(1);
 
-        assertThat(result.getDuplicates()).containsExactly(eventId);
-        // The retry built from the stored event is a duplicate for the change log, not a conflict
-        assertThat(repository.findById(eventId).orElseThrow().getChangeLogStatus()).isEqualTo(RECORDED);
-        assertThat(changeLogService.getEntries(serviceInstanceId)).singleElement()
-                .satisfies(e -> assertThat(e.getEntry().getDetails()).containsEntry("reason", "offline"));
+        assertThat(status(eventId)).isEqualTo(RECORDED);
+        assertThat(changeLogService.getEntries(serviceInstanceId)).hasSize(1);
     }
 
     @Test
     void conflictingChangeLogEntryKeepsTheEventAndDoesNotFailTheBatch() throws Exception {
         var eventId = UUID.randomUUID();
-        changeLogService.append(serviceInstanceId, new ChangeLogEntry(eventId, Instant.now(), "SOMETHING_ELSE",
+        changeLogService.append(serviceInstanceId, new ChangeLogEntry(
+                DeviceAuditEventIds.changeLogEntryId(serviceInstanceId, eventId), Instant.now(), "SOMETHING_ELSE",
                 new ChangeLogActor(ChangeLogActorType.HUMAN, "someone", null), null, null, null, null, List.of(),
                 List.of(), null, null, null, null, null, Map.of()));
         var otherEventId = UUID.randomUUID();
@@ -115,8 +145,8 @@ class DeviceAuditEventChangeLogIntegrationTest {
         var result = handler.ingest(serviceInstanceId, List.of(event(eventId), event(otherEventId)), token);
 
         assertThat(result.getAccepted()).containsExactly(eventId, otherEventId);
-        assertThat(repository.findById(eventId).orElseThrow().getChangeLogStatus()).isEqualTo(CONFLICT);
-        assertThat(repository.findById(otherEventId).orElseThrow().getChangeLogStatus()).isEqualTo(RECORDED);
+        assertThat(status(eventId)).isEqualTo(CONFLICT);
+        assertThat(status(otherEventId)).isEqualTo(RECORDED);
         assertThat(changeLogService.getEntries(serviceInstanceId)).hasSize(2);
     }
 }

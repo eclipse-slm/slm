@@ -9,7 +9,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.eclipse.slm.service_management.features.service_deployment.api.provenance.InstanceProvenanceAccess;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.OCCURRED_AT;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.serviceAccountToken;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,7 +47,8 @@ class DeviceAuditEventsRestControllerTest {
         serviceInstancePersistence = mock(ServiceInstancePersistence.class);
         ObjectProvider<ChangeLogService> changeLogServiceProvider = mock(ObjectProvider.class);
         properties = new DeviceAuditEventProperties();
-        var handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence,
+        var provenanceAccess = mock(InstanceProvenanceAccess.class);
+        var handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
                 new DeviceAuditEventValidator(properties), properties, changeLogServiceProvider);
         mockMvc = MockMvcBuilders.standaloneSetup(new DeviceAuditEventsRestController(handler)).build();
 
@@ -66,10 +72,10 @@ class DeviceAuditEventsRestControllerTest {
     void acceptsAValidBatch() throws Exception {
         var eventId = UUID.randomUUID();
         var body = """
-                [{"eventId":"%s","occurredAt":"2026-12-15T10:15:30Z","source":"edge-guard@host-1",
+                [{"eventId":"%s","occurredAt":"%s","source":"edge-guard@host-1",
                   "actor":"agent-7","action":"CHANGE_BLOCKED","policyId":"p","policyVersion":"1","policyHash":"h",
                   "summary":"blocked","details":{"rule":"max-cpu","limit":80},"sequence":12}]
-                """.formatted(eventId);
+                """.formatted(eventId, OCCURRED_AT);
 
         mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
@@ -80,9 +86,9 @@ class DeviceAuditEventsRestControllerTest {
     @Test
     void rejectsAnInvalidBatchWithErrorsPerEvent() throws Exception {
         var body = """
-                [{"eventId":"%s","occurredAt":"2026-12-15T10:15:30Z","source":"s","action":"ESCALATED"},
-                 {"eventId":"nope","occurredAt":"2026-12-15T10:15:30Z","source":"s","action":""}]
-                """.formatted(UUID.randomUUID());
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"},
+                 {"eventId":"nope","occurredAt":"%s","source":"s","action":""}]
+                """.formatted(UUID.randomUUID(), OCCURRED_AT, OCCURRED_AT);
 
         mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
@@ -101,6 +107,41 @@ class DeviceAuditEventsRestControllerTest {
         mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void rateLimitIsAnswered429WithRetryAfter() throws Exception {
+        properties.setRateLimitPerMinute(1);
+        var body = """
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"},
+                 {"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
+                """.formatted(UUID.randomUUID(), OCCURRED_AT, UUID.randomUUID(), OCCURRED_AT);
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void storageLimitIsAnswered507() throws Exception {
+        properties.setMaxEventsPerInstance(0);
+        var body = """
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
+                """.formatted(UUID.randomUUID(), OCCURRED_AT);
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isInsufficientStorage())
+                .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void nonJwtAuthenticationIsAnswered403() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                "api-key-user", null, List.of(new SimpleGrantedAuthority("ROLE_API_KEY"))));
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content("[]"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

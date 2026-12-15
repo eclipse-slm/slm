@@ -15,8 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DeviceAuditEventChangeLogMapperTest {
 
     private static DeviceAuditEventEntity event(String actor, String policyId) {
-        var entity = new DeviceAuditEventEntity(UUID.randomUUID());
-        entity.setServiceInstanceId(UUID.randomUUID());
+        var entity = new DeviceAuditEventEntity(UUID.randomUUID(), UUID.randomUUID());
         entity.setOccurredAt(Instant.parse("2026-12-15T10:15:30.123456Z"));
         entity.setReceivedAt(Instant.parse("2026-12-15T12:00:00Z"));
         entity.setSubmittedBy("service-account-edge-guard");
@@ -38,7 +37,10 @@ class DeviceAuditEventChangeLogMapperTest {
 
         var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event, Map.of(), Map.of());
 
-        assertThat(entry.getEntryId()).isEqualTo(event.getEventId());
+        assertThat(entry.getEntryId())
+                .isEqualTo(DeviceAuditEventIds.changeLogEntryId(event.getServiceInstanceId(), event.getEventId()))
+                .isNotEqualTo(event.getEventId());
+        assertThat(entry.getEntryId().version()).isEqualTo(5);
         assertThat(entry.getOccurredAt()).isEqualTo(Instant.parse("2026-12-15T10:15:30.123Z"));
         assertThat(entry.getAction()).isEqualTo("LOCAL_ROLLBACK");
         assertThat(entry.getActor().getType()).isEqualTo(ChangeLogActorType.DEVICE);
@@ -48,7 +50,10 @@ class DeviceAuditEventChangeLogMapperTest {
         assertThat(entry.getFromVersion()).isEqualTo("1.1.0");
         assertThat(entry.getToVersion()).isEqualTo("1.0.0");
         assertThat(entry.getSummary()).isEqualTo("Rolled back");
-        assertThat(entry.getDetails()).containsExactly(Map.entry("submittedBy", "service-account-edge-guard"));
+        assertThat(entry.getDetails()).containsOnly(
+                Map.entry("submittedBy", "service-account-edge-guard"),
+                Map.entry("deviceEventId", event.getEventId().toString()),
+                Map.entry("origin", "DEVICE_REPORT"));
     }
 
     @Test
@@ -77,6 +82,8 @@ class DeviceAuditEventChangeLogMapperTest {
         additional.put("sequence", 42);
         additional.put("host", "host-1");
         additional.put("submittedBy", "spoofed");
+        details.put("origin", "spoofed");
+        details.put("deviceEventId", "spoofed");
 
         var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event(null, "p"), details, additional);
 
@@ -89,6 +96,8 @@ class DeviceAuditEventChangeLogMapperTest {
                 .containsEntry("sequence", "from-details")
                 .containsEntry("host", "host-1")
                 .containsEntry("submittedBy", "service-account-edge-guard")
+                .containsEntry("origin", "DEVICE_REPORT")
+                .doesNotContainValue("spoofed")
                 .doesNotContainKey("nothing");
     }
 

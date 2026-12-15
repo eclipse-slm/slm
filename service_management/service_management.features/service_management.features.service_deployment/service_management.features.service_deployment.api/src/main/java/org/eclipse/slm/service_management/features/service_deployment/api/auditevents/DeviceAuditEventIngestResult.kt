@@ -7,6 +7,10 @@ import java.util.UUID
 data class DeviceAuditEventIngestResult(
     @field:Schema(description = "Event ids stored by this request")
     val accepted: List<UUID>,
-    @field:Schema(description = "Event ids that were already stored before (or occurred twice in this batch); not stored again")
-    val duplicates: List<UUID>
+    @field:Schema(description = "Event ids that were already stored for this service instance with the same content "
+            + "(or occurred twice in this batch); not stored again")
+    val duplicates: List<UUID>,
+    @field:Schema(description = "Event ids that were already stored for this service instance with OTHER content "
+            + "(or occurred twice in this batch with other content); the stored event is kept, the submitted one is dropped")
+    val conflicts: List<UUID> = emptyList()
 )

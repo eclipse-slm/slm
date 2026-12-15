@@ -6,12 +6,15 @@ import java.util.UUID
 
 @Schema(description = "A device audit event as stored by Service Management")
 data class StoredDeviceAuditEvent(
+    @field:Schema(description = "Event id as submitted by the device (unique per service instance)")
     val eventId: UUID,
+    @field:Schema(description = "Id of the change log entry of this event: UUIDv5(namespace = serviceInstanceId, name = eventId)")
+    val changeLogEntryId: UUID,
     val serviceInstanceId: UUID,
     val occurredAt: Instant,
     @field:Schema(description = "When Service Management received the event")
     val receivedAt: Instant,
-    @field:Schema(description = "Authenticated principal (preferred_username, else subject of the token) that submitted the event")
+    @field:Schema(description = "Subject (sub) of the token that submitted the event, else its client id; no personal names")
     val submittedBy: String,
     val source: String?,
     val actor: String?,

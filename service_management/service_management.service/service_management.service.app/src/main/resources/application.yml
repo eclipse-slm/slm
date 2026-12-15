@@ -242,19 +242,32 @@ service-management:
     # period are dropped. The grace covers queue wait, repository fetch and image pull.
     stale-grace-minutes: 90
 
-# Audit events that devices report late (POST /services/instances/{id}/audit-events, store-and-forward)
-service-instances:
+  # Audit events that devices report late (POST /services/instances/{id}/audit-events, store-and-forward)
   audit-events:
     # Events per request; larger batches are answered with HTTP 413 and have to be split by the device
     max-batch-size: 500
-    # Size of the details of one event (bytes of its JSON)
-    max-details-bytes: 16384
+    # Sum of the JSON sizes of the events of one request (HTTP 413 above)
+    max-request-bytes: 2097152
+    # Size of the details (and of the additional fields) of one event (bytes of its JSON)
+    max-details-bytes: 8192
     max-action-length: 128
     # source, actor, policy id/version/hash, from/to version (columns are VARCHAR(255))
     max-field-length: 255
     max-summary-length: 4096
+    # occurredAt window: at most this far in the future (device clock skew) and at most this old. max-age must be at
+    # least as long as a device may buffer events while offline, otherwise its buffer is rejected after an outage.
+    max-future-skew: 5m
+    max-age: 30d
+    # Stored events per service instance (HTTP 507 above)
+    max-events-per-instance: 100000
+    # Submitted events per service instance and minute (HTTP 429 with Retry-After above); 0 disables the limit.
+    # Kept in memory (single replica).
+    rate-limit-per-minute: 600
     # Page size limit of GET /services/instances/{id}/audit-events
     max-page-size: 500
+    # Job that appends PENDING events (change log unavailable or append failed) to the change log (ISO-8601 duration)
+    change-log-retry-interval: PT5M
+    change-log-retry-batch-size: 500
 
 ### Logging
 logging:
