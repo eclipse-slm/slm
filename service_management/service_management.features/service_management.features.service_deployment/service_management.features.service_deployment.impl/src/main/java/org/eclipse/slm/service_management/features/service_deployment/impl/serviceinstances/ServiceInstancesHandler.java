@@ -131,13 +131,22 @@ public class ServiceInstancesHandler {
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
             JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, null, jwtAuthenticationToken);
+    }
+
+    /** @param reason optional free text recorded in the history of the instance */
+    public void updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+                                               JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
+            JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
         var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
 
         Optional<ServiceOfferingVersion> currentServiceOfferingVersionOptional;
         if ((currentServiceOfferingVersionOptional
                 = serviceOffering.hasVersionWithId(targetServiceOfferingVersionId)).isPresent()) {
-            serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, currentServiceOfferingVersionOptional.get());
+            serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, currentServiceOfferingVersionOptional.get(),
+                    ServiceOrderType.UPDATE, reason);
         }
         else {
             throw new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId() +"' has no version " +
