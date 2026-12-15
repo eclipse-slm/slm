@@ -1,0 +1,67 @@
+package org.eclipse.slm.resource_management.common.device_interfaces;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.eclipse.slm.common.access.UserContext;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Interfaces of a resource (where its services are reached, which values they offer); they appear in its AID. */
+@RestController
+@RequestMapping("/resources/{resourceId}/interfaces")
+@Tag(name = "Resource interfaces")
+public class DeviceInterfacesRestController {
+
+    private final DeviceInterfaceService service;
+
+    public DeviceInterfacesRestController(DeviceInterfaceService service) {
+        this.service = service;
+    }
+
+    private static UserContext user() {
+        return UserContext.fromJwt((JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @GetMapping
+    @Operation(summary = "Get the interfaces entered at the resource")
+    public List<DeviceInterface> get(@PathVariable UUID resourceId) {
+        return service.list(resourceId, user());
+    }
+
+    @PutMapping
+    @Operation(summary = "Replace all interfaces entered at the resource")
+    public List<DeviceInterface> replaceAll(@PathVariable UUID resourceId, @RequestBody List<DeviceInterface> interfaces) {
+        return service.replaceAll(resourceId, interfaces, user());
+    }
+
+    @PutMapping("/{name}")
+    @Operation(summary = "Create or replace one interface of the resource")
+    public DeviceInterface put(@PathVariable UUID resourceId, @PathVariable String name, @RequestBody DeviceInterface itf) {
+        if (itf.name() != null && !itf.name().equals(name)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The name in the body differs from the one in the path");
+        }
+        var named = new DeviceInterface(name, itf.title(), itf.protocol(), itf.host(), itf.port(), itf.path(),
+                itf.contentType(), itf.purposes(), itf.security(), itf.dataPoints());
+        return service.put(resourceId, named, user());
+    }
+
+    @DeleteMapping("/{name}")
+    @Operation(summary = "Delete one interface of the resource")
+    public ResponseEntity<Void> delete(@PathVariable UUID resourceId, @PathVariable String name) {
+        service.delete(resourceId, name, user());
+        return ResponseEntity.noContent().build();
+    }
+}
