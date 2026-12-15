@@ -1,0 +1,67 @@
+package org.eclipse.slm.service_management.features.service_deployment.api.auditevents;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Audit events that devices report late (store-and-forward), e.g. a local guard on an edge device that applied,
+ * rolled back or blocked changes on its own while it was offline. Mounted below the service instances API
+ * ({@link DeviceAuditEventsRestApiConfig#BASE_PATH}).
+ */
+public interface DeviceAuditEventsRestApi {
+
+    @RequestMapping(value = "/{serviceInstanceId}/audit-events", method = RequestMethod.POST)
+    @Operation(summary = "Report audit events of a device for a service instance (store-and-forward)",
+            description = "Validates the whole batch first: if any event is invalid, nothing is stored and the "
+                    + "response lists the errors per event (HTTP 400), so the device keeps the batch and can fix "
+                    + "or drop the invalid entries. Idempotent over eventId: events that are already stored are "
+                    + "reported as duplicates and not stored again. Every accepted event is also appended to the "
+                    + "change log (provenance) of the service instance.")
+    @ApiResponse(responseCode = "200", description = "Batch accepted",
+            content = @Content(schema = @Schema(implementation = DeviceAuditEventIngestResult.class)))
+    @ApiResponse(responseCode = "400", description = "At least one event is invalid; nothing was stored",
+            content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
+    @ApiResponse(responseCode = "404", description = "Service instance not found or not accessible",
+            content = @Content)
+    @ApiResponse(responseCode = "413", description = "Batch has more events than allowed; split it",
+            content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
+    ResponseEntity<DeviceAuditEventIngestResult> reportAuditEvents(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
+            @RequestBody List<DeviceAuditEvent> events
+    ) throws ServiceInstanceNotFoundException;
+
+    @RequestMapping(value = "/{serviceInstanceId}/audit-events", method = RequestMethod.GET)
+    @Operation(summary = "Get the audit events reported by devices for a service instance",
+            description = "Paged, newest (occurredAt) first.")
+    @ApiResponse(responseCode = "200", description = "One page of events")
+    @ApiResponse(responseCode = "404", description = "Service instance not found or not accessible",
+            content = @Content)
+    ResponseEntity<DeviceAuditEventPage> getAuditEvents(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
+            @Parameter(description = "Only events with this action")
+            @RequestParam(name = "action", required = false) String action,
+            @Parameter(description = "Only events that occurred at or after this time (ISO-8601)")
+            @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @Parameter(description = "Only events that occurred before this time (ISO-8601)")
+            @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @Parameter(description = "Page number, starting at 0")
+            @RequestParam(name = "page", required = false, defaultValue = "0") int page,
+            @Parameter(description = "Page size (capped by the configured maximum)")
+            @RequestParam(name = "size", required = false, defaultValue = "100") int size
+    ) throws ServiceInstanceNotFoundException;
+}

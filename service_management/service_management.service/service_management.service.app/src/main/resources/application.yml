@@ -242,6 +242,20 @@ service-management:
     # period are dropped. The grace covers queue wait, repository fetch and image pull.
     stale-grace-minutes: 90
 
+# Audit events that devices report late (POST /services/instances/{id}/audit-events, store-and-forward)
+service-instances:
+  audit-events:
+    # Events per request; larger batches are answered with HTTP 413 and have to be split by the device
+    max-batch-size: 500
+    # Size of the details of one event (bytes of its JSON)
+    max-details-bytes: 16384
+    max-action-length: 128
+    # source, actor, policy id/version/hash, from/to version (columns are VARCHAR(255))
+    max-field-length: 255
+    max-summary-length: 4096
+    # Page size limit of GET /services/instances/{id}/audit-events
+    max-page-size: 500
+
 ### Logging
 logging:
   level:
