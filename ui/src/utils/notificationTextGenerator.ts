@@ -79,6 +79,9 @@ class NotificationTextGenerator {
                     case ServiceInstanceEventType.Updated: {
                         return `Service '${serviceInstanceEventNotification.serviceInstance.id}' updated`
                     }
+                    default: {
+                        return `Service '${serviceInstanceEventNotification.serviceInstance.id}' rolled back`
+                    }
                 }
             }
 

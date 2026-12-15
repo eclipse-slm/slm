@@ -6,6 +6,8 @@ enum class ServiceInstanceEventType : MessageEventType {
 
     CREATED,
     UPDATED,
+    /** After an update or rollback to an earlier version, additionally to UPDATED. */
+    ROLLED_BACK,
     DELETED
 
 }

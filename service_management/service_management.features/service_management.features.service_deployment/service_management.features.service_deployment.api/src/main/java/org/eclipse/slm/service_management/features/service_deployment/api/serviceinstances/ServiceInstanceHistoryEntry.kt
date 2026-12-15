@@ -20,5 +20,6 @@ data class ServiceInstanceHistoryEntry(
     /** True for the version the instance currently runs on (latest successful entry). */
     val current: Boolean,
     /** True for the entry whose version a default rollback (without target) would restore. */
-    val rollbackTarget: Boolean
+    val rollbackTarget: Boolean,
+    val verificationState: org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState?
 )
