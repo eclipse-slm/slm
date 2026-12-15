@@ -334,6 +334,7 @@ components:
       - "JOBS"
       - "RESOURCES"
       - "SERVICES"
+      - "AGENTS"
       type: "string"
     NotificationEventType:
       enum:
@@ -357,6 +358,8 @@ components:
       - "CAPABILITY"
       - "DISCOVERY"
       - "FIRMWARE_UPDATE"
+      - "AGENT_ACTION"
+      - "APPROVAL"
       type: "string"
     ResourceDTO:
       properties:

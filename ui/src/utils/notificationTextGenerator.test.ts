@@ -24,3 +24,23 @@ describe('cluster notifications', () => {
     expect(NotificationTextGenerator.generateLocalizedText(cluster('CREATED', null), null)).toBe("Cluster 'unknown' created")
   })
 })
+
+describe('agent notifications', () => {
+  function agent (subCategory: string, payload: Record<string, unknown>) {
+    return { category: 'AGENTS', subCategory, eventType: 'CREATED', payload } as never
+  }
+
+  it('describes executed agent actions', () => {
+    const text = NotificationTextGenerator.generateLocalizedText(
+      agent('AGENT_ACTION', { agent: 'claude (slm-mcp)', summary: 'Installed capability docker', tool: 'slm_install_capability' }), null)
+    expect(text).toBe('claude (slm-mcp): Installed capability docker')
+  })
+
+  it('describes approval requests and decisions', () => {
+    const payload = { agent: 'monitor', tool: 'slm_delete_resource' }
+    expect(NotificationTextGenerator.generateLocalizedText(agent('APPROVAL', { ...payload, status: 'PENDING' }), null))
+      .toBe("monitor requests approval for 'slm_delete_resource'")
+    expect(NotificationTextGenerator.generateLocalizedText(agent('APPROVAL', { ...payload, status: 'REJECTED' }), null))
+      .toBe("Rejected: 'slm_delete_resource' of monitor")
+  })
+})
