@@ -1,37 +1,120 @@
 # Release Process
 
-## Capabilities & Profilers
-Ensure that all capabilities and profilers initialized via the [Resource Management Initializer](/init)
-use tagged versions rather than branch names. This ensures that  the correct versions are used when creating releases and that changes made to the capabilities 
-and profilers after the release do not affect the released version.
+This is the release checklist of **Eclipse SLM** across all repositories. The other repositories only link here.
 
-## Ansible Execution Environment
-* The base image `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:<base version>` (default image of jobs) has its **own
-  version** in `ee/base/VERSION` of [eclipse-slm/slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service),
-  independent of the SLM version. The CI of that repository pushes it once per version (a published version is never
-  overwritten) plus `main` / `latest`. A change of `ee/base/` requires bumping `VERSION`; `ansible-service.jobs.default-image` and the
-  capability Dockerfiles move to the new version deliberately. No bump is needed for an SLM release.
-* Capability and profiler images `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` are built by their repositories
-  (`execution-environment/`, reusable workflow `build-execution-environment.yml` of eclipse-slm/slm-ansible-service) for every tag. The
-  `image` of an AnsibleAction in the init files (`capabilities.json`, `profiler.json`) uses the same tag as its `ref`,
-  so the tag must exist for every repository referenced there.
-* `ANSIBLE_SERVICE.EE_VERSION` of the [ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm) follows
-  `SLM_VERSION`; it only replaces `${slm.version}` in inline entries of the init files. It does not determine the base image tag.
+## Version scheme
 
-## Stack and installer
-* The images of the third-party components (Keycloak, Consul, Vault, Traefik, ...) are built from
-  [eclipse-slm/slm-stack](https://github.com/eclipse-slm/slm-stack) with the version of the upstream component.
-* The installer images `ghcr.io/eclipse-slm/slm-installer/*` have the SLM version as tag. For a release, set the version in
-  `build/.env`, `slm-installer.sh`, `installer/.env` and `installer/backend/version.py` of
-  [eclipse-slm/slm-installer](https://github.com/eclipse-slm/slm-installer) as well, and build the images before the core
-  release is deployed to staging (the staging workflow of the core installs this version with the installer image of the
-  same version).
+All repositories use [Semantic Versioning](https://semver.org) without prefix or suffix:
 
-## Release Version
-+ Create a new release branch from the `develop` branch with the name `release/X.X.X-RELEASE`, where X.X.X is the version number of the release.
-* Update the version number in all relevant files (e.g., pom.xml, etc.) from X.X.X-SNAPSHOT to X.X.X-RELEASE.
-* Once the release is complete, merge the release branch back into the `main` branch and create a tag for the release (e.g., X.X.X-RELEASE).
-* After merging the release branch into `main`, merge it into `develop` and update the version number in the `develop` branch to the next SNAPSHOT 
-  version (e.g., X.X.X-SNAPSHOT).
-* Create a new release in the GitHub repository for the [core project](https://github.com/eclipse-slm/slm/releases) with the tag X.X.X-RELEASE and include 
-release notes that summarize the changes and improvements made in the release.
+| Kind | Version | Example | Where |
+|---|---|---|---|
+| Release | `X.Y.Z` | `1.5.0` | git tag = Maven version = image tag = npm version |
+| Release candidate | `X.Y.Z-rc.N` | `1.5.0-rc.1` | only for the **SLM version** (core, installer, slm-e), see below |
+| Development | `X.Y.Z-SNAPSHOT` | `1.6.0-SNAPSHOT` | `develop` / `main` of every repository; npm `X.Y.Z-snapshot.<run>` (dist-tag `next`) |
+| Branch build | branch name with `/` -> `-` | `feature-xyz` | images of `feature/*` and `fix/*` |
+
+- No `v` prefix and no `-RELEASE` suffix (used up to `1.4.0-RELEASE` for the core artifacts and images; the git tag
+  was already `1.4.0`). SemVer tools (Dependabot, npm, Galaxy, Docker metadata) treat `-RELEASE` as a pre-release that
+  sorts *before* `X.Y.Z`.
+- RCs are `-rc.N` (lower case, dot, number from 1) so that `rc.10` sorts after `rc.2`. An RC is never overwritten:
+  a fix leads to `rc.N+1`.
+- Published versions are immutable (Maven Central, GHCR, npm). A broken release is fixed by a patch release.
+
+### The SLM version and component versions
+
+The **SLM version** is the version of [eclipse-slm/slm](https://github.com/eclipse-slm/slm) (`<revision>` in the root
+pom) and of the installer that installs it ([eclipse-slm/slm-installer](https://github.com/eclipse-slm/slm-installer),
+`SLM_VERSION`). slm-e uses the same version. All other repositories have their **own** version and are released
+before the core, in dependency order, directly as `X.Y.Z` (no RCs; a problem found in the RC test leads to a patch
+release of the component and the next RC):
+
+| Repository | Version | How it is released |
+|---|---|---|
+| [vault-client](https://github.com/eclipse-slm/vault-client), [consul-client](https://github.com/eclipse-slm/consul-client), [aas-sdk](https://github.com/eclipse-slm/aas-sdk), [slm-common](https://github.com/eclipse-slm/slm-common) | own | tag `X.Y.Z` on a commit of `main` with version `X.Y.Z-SNAPSHOT`; `release.yml` sets the version from the tag, publishes to Maven Central and creates the GitHub release. Then raise `main` to the next snapshot |
+| [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) | own (`ee/base/VERSION`: own scheme `<ansible-core>-<n>`) | commit `<revision>X.Y.Z` on `main`, push the tag `X.Y.Z` **first**, then `main`: `build.yml` publishes Maven artifacts and the image `ansible-service:X.Y.Z`. Then commit the next snapshot |
+| [information-receiving-service](https://github.com/eclipse-slm/information-receiving-service), [slm-monitoring-prometheus-aas](https://github.com/eclipse-slm/slm-monitoring-prometheus-aas), [resource-self-description-service](https://github.com/eclipse-slm/resource-self-description-service) | own | commit the release version in the pom on `main` (the image tag is the pom version), tag `X.Y.Z`, then commit the next snapshot |
+| `slm-ansible-role-*`, capabilities `slm-dc-*`, profilers `slm-pr-*` | own | tag `X.Y.Z` on `main`; capability/profiler repositories build `ansible-ee-<name>:X.Y.Z` for the tag |
+| [ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm) | own (`galaxy.yml`) | branch `release/X.Y.Z` from `main`, pin the released images, set `version` in `galaxy.yml`, tag `X.Y.Z` there; `main` keeps the snapshot images for the staging of `develop` |
+| [slm-stack](https://github.com/eclipse-slm/slm-stack) | upstream version of each image | not part of a release; the collection pins the images |
+
+## Checklist
+
+Replace `1.5.0` / `1.6.0` below with the release and the next version. Each step names the workflow that runs.
+
+### 1. Prepare and freeze
+
+- [ ] Announce a freeze: no merges into `develop` of slm and slm-e and into `main` of the component repositories
+      until their tag is set. Dependabot auto-merges run on Saturdays: plan the component tags before or check them.
+- [ ] `develop` of slm and slm-e and `main` of slm-installer are green (Build Core incl. staging).
+- [ ] Find the components with changes since their last tag: `git log <last tag>..origin/main` per repository.
+
+### 2. Release the components (dependency order)
+
+1. [ ] Libraries: vault-client, consul-client, aas-sdk (only if changed).
+2. [ ] slm-common (uses the library releases; no `-SNAPSHOT` dependency is allowed in a release build).
+3. [ ] slm-ansible-service (uses slm-common).
+4. [ ] information-receiving-service, slm-monitoring-prometheus-aas (use aas-sdk); other services only if their images
+       are pinned in the collection.
+5. [ ] Ansible roles the installer and slm-e require (`installer/ansible/requirements.yml` of slm-installer,
+       `stack/src/installer/**/requirements.yml` of slm-e): tag every role with changes.
+6. [ ] Capabilities and profilers referenced in `resource_management.service.initializer/src/main/resources/init`
+       (`capabilities.json`, `profiler.json`): tag the repositories with changes, wait for their `ansible-ee-<name>` image,
+       update `ref` and `image` (same tag) and `ProfilerInitRunnerTest`. The base image `ee-base` needs no bump.
+7. [ ] ansible-collection-slm: on `release/X.Y.Z` (from `main`) pin the images of step 3/4 in
+       `roles/env/defaults/main.yml` (`ANSIBLE_SERVICE_VERSION`, IRS, monitoring; `grep SNAPSHOT` may only find unused
+       entries), set `galaxy.yml` `version`, tag `X.Y.Z` on that branch.
+
+### 3. Release branches and release candidate
+
+1. [ ] slm: raise the component versions on `develop` (`slm.common.version`, `ansible.service.version`,
+       `aas.sdk.version`, `vault.client.version`, `consul.client.version` in the root pom).
+2. [ ] slm: branch `release/1.5.0` from `develop`, set `<revision>1.5.0-rc.1</revision>`.
+3. [ ] slm-installer: branch `release/1.5.0` from `main`, run `build/set-slm-version.sh 1.5.0-rc.1` and pin the collection
+       and all roles in `installer/ansible/requirements.yml` to their tags. The push builds the installer images
+       `1.5.0-rc.1` (`build.yml`). Tag `1.5.0-rc.1` once they are on ghcr.io.
+4. [ ] Open `develop` again: `<revision>1.6.0-SNAPSHOT</revision>` in slm, `build/set-slm-version.sh 1.6.0-SNAPSHOT` on
+       slm-installer `main` and the same version in slm-e `develop` (pom `revision`/`slm.version`, installer files), in
+       one go so that the staging of `develop` finds its installer image. End the freeze.
+5. [ ] slm: tag `1.5.0-rc.1` on the release branch and push the tag **before** the branch (or start Build Core by hand on
+       `release/1.5.0` afterwards). Build Core checks tag = revision, publishes Maven artifacts, images and npm (dist-tag
+       `rc`) and installs the RC on the staging VM of `main`.
+6. [ ] Create a GitHub **pre-release** `1.5.0-rc.1` with the draft release notes.
+7. [ ] slm-e: branch `release/1.5.0`, versions `1.5.0-rc.1` (pom `revision` and `slm.version`, installer), tag; staging.
+8. [ ] Test: staging of `main` green, plus a fresh installation with the installer `1.5.0-rc.1` on a test VM.
+       A fix goes to the release branch (and `develop`) and leads to `rc.2`.
+
+### 4. Final release
+
+1. [ ] slm: `<revision>1.5.0</revision>` on `release/1.5.0`, merge it into `main` with a merge commit (no squash),
+       tag `1.5.0` on that commit and push the tag **before** `main`. Build Core publishes the release and installs it on
+       the staging VM of `main`.
+2. [ ] slm-installer: `build/set-slm-version.sh 1.5.0` on `release/1.5.0`, wait for the images, tag `1.5.0`. The release
+       branch stays as maintenance branch; `main` keeps the next snapshot and unpinned roles.
+3. [ ] slm-e: same as slm-installer (`1.5.0` on `release/1.5.0`, tag).
+4. [ ] GitHub release `1.5.0` in slm (marked latest; publishes the documentation of `1.5` via `build-docs.yml`) with
+       release notes: highlights, **breaking changes** (an SLM is installed fresh, there is no upgrade of an existing
+       installation), the component versions of this release and the installer command.
+5. [ ] Merge `main` back into `develop` (keep `1.6.0-SNAPSHOT`).
+6. [ ] Patch releases (`1.5.1`) are made from `release/1.5.0` of slm and slm-installer with the same steps.
+
+### Release notes of 1.5.0
+
+- Must include the note from the
+  [slm-installer README](https://github.com/eclipse-slm/slm-installer#installations-with-installer-images-before-2026-12-12):
+  installer images built before 2026-12-12 (including all releases up to 1.4.0) logged passwords, tokens and client
+  secrets in plain text, so existing installations should remove the old installer containers and their logs.
+
+## Notes on the build chain
+
+- The installer images `ghcr.io/eclipse-slm/slm-installer/*` carry the SLM version as tag and install the collection
+  and the roles at image build time, so a role or collection fix reaches an installation only with a new installer
+  image. Build the installer images of a version before Build Core of the core deploys it to staging (the staging
+  workflow uses the installer image with the same version).
+- `ANSIBLE_SERVICE.EE_VERSION` of the collection follows `SLM_VERSION`; it only replaces `${slm.version}` in inline
+  entries of the init files and does not determine the base image tag.
+- The images of the third-party components (Keycloak, Consul, OpenBao, Traefik, ...) come from slm-stack with the
+  upstream version and are pinned in the collection (`stack-versions.yml` checks the pins).
+- Maven Central validates every published POM: name, description, url, licenses, developers and scm must be present.
+  The repositories flatten their POMs (`${revision}`), so `flatten-maven-plugin` must run with `flattenMode` `ossrh`
+  (the default mode drops these elements) and every module needs its own `<name>` (it is not inherited). A rejected
+  deployment publishes nothing, so the tag can be set again after the fix.
