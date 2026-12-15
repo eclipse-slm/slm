@@ -99,9 +99,9 @@
     </profiles>
 
     <properties>
-        <revision>1.5.0-SNAPSHOT</revision>
+        <revision>1.6.0-SNAPSHOT</revision>
         <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) !-->
-        <slm.common.version>1.0.0-SNAPSHOT</slm.common.version>
+        <slm.common.version>1.0.0</slm.common.version>
 
         <java.version>21</java.version>
         <kotlin.version>2.5.0</kotlin.version>
@@ -152,9 +152,9 @@
         <apache.httpcomponents-client5.version>5.6.6</apache.httpcomponents-client5.version>
         <apache.httpcomponents-client5.core.version>5.5.1</apache.httpcomponents-client5.core.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
-        <aas.sdk.version>2.0.0-SNAPSHOT</aas.sdk.version>
+        <aas.sdk.version>2.0.0</aas.sdk.version>
         <vault.client.version>1.2.0</vault.client.version>
-        <ansible.service.version>1.0.0-SNAPSHOT</ansible.service.version>
+        <ansible.service.version>1.0.0</ansible.service.version>
         <consul.client.version>1.1.0</consul.client.version>
         <minio.version>9.0.4</minio.version>
         <commons.io.version>2.22.0</commons.io.version>
@@ -803,6 +803,8 @@
                 <artifactId>flatten-maven-plugin</artifactId>
                 <version>1.10.1</version>
                 <configuration>
+                    <!-- ossrh keeps name, description, url, scm and developers, which Maven Central requires -->
+                    <flattenMode>ossrh</flattenMode>
                     <updatePomFile>true</updatePomFile>
                 </configuration>
                 <executions>

@@ -17,10 +17,10 @@
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-codesys",
-    "ref": "2.1.0"
+    "ref": "2.1.1"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
-    "ref": "2.1.0"
+    "ref": "2.1.1"
   }
 ]
