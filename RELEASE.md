@@ -113,3 +113,7 @@ Replace `1.5.0` / `1.6.0` below with the release and the next version. Each step
   entries of the init files and does not determine the base image tag.
 - The images of the third-party components (Keycloak, Consul, OpenBao, Traefik, ...) come from slm-stack with the
   upstream version and are pinned in the collection (`stack-versions.yml` checks the pins).
+- Maven Central validates every published POM: name, description, url, licenses, developers and scm must be present.
+  The repositories flatten their POMs (`${revision}`), so `flatten-maven-plugin` must run with `flattenMode` `ossrh`
+  (the default mode drops these elements) and every module needs its own `<name>` (it is not inherited). A rejected
+  deployment publishes nothing, so the tag can be set again after the fix.
