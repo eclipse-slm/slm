@@ -9,6 +9,16 @@
         variant="underlined"
       />
       <v-spacer />
+      <v-btn
+        class="ma-2"
+        color="secondary"
+        prepend-icon="mdi-update"
+        :disabled="rolloutOfferingId === undefined"
+        :title="selectedServiceInstanceIds.length > 0 && rolloutOfferingId === undefined ? $t('ServiceRollouts.bulkActionHint') : undefined"
+        @click="rolloutDialog = true"
+      >
+        {{ $t('ServiceRollouts.bulkAction', {n: selectedServiceInstanceIds.length}) }}
+      </v-btn>
       <v-spacer />
       <v-btn-toggle
         v-model="groupByServiceInstanceGroups"
@@ -36,9 +46,11 @@
 
     <v-data-table
       id="table-service-instances"
+      v-model="selectedServiceInstanceIds"
       :headers="headers"
       :items="groupedServices"
-      item-key="rowId"
+      item-value="id"
+      show-select
       :search="searchServices"
       :row-props="rowClass"
       :group-by="groupByServiceInstanceGroups ? [{key: 'groupName'}] : []"
@@ -135,6 +147,14 @@
       @closed="selectedResource = null"
     />
 
+    <ServiceRolloutDialog
+      v-if="rolloutOfferingId !== undefined"
+      :show="rolloutDialog"
+      :service-offering-id="rolloutOfferingId"
+      :service-instance-ids="selectedServiceInstanceIds"
+      @closed="rolloutDialog = false"
+    />
+
     <confirm-dialog
       v-if="serviceVersionChange.dialog"
       :show="serviceVersionChange.dialog"
@@ -151,6 +171,8 @@ import ServiceInstanceDeleteDialog from '@/components/services/ServiceInstanceDe
 import DeviceInfoView from '@/components/resources/deviceinfo/DeviceInfoView.vue'
 import RowActionsMenu from '@/components/tables/RowActionsMenu.vue'
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
+import ServiceRolloutDialog from "@/components/service_rollouts/ServiceRolloutDialog.vue";
+import {commonServiceOfferingId} from "@/components/service_rollouts/serviceRollouts";
 import {serviceInstanceMixin} from "@/components/services/serviceInstanceMixin";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
@@ -165,7 +187,7 @@ export default {
     comments: {
       ServiceInstanceDeleteDialog,
     },
-    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog },
+    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog, ServiceRolloutDialog },
     mixins: [ serviceInstanceMixin ],
     emits: ['service-instance-clicked'],
     setup(){
@@ -200,12 +222,19 @@ export default {
         },
         groupedServices: [],
         groupByServiceInstanceGroups: 0,
-        searchServices: undefined
+        searchServices: undefined,
+        selectedServiceInstanceIds: [],
+        rolloutDialog: false
       }
     },
     computed: {
       services () {
         return this.serviceInstancesStore.services
+      },
+      /** Offering of the selected instances for a rollout; undefined if none or instances of several are selected. */
+      rolloutOfferingId () {
+        const selected = this.services.filter(service => this.selectedServiceInstanceIds.includes(service.id))
+        return commonServiceOfferingId(selected)
       },
 
     },

@@ -136,6 +136,13 @@ export const defaultNavigation: NavItem[] = [
         visible: true,
     },
     {
+        id: 'main-menu-button-service-rollouts',
+        titleKey: 'drawer.section.services.rollouts.title',
+        icon: 'mdi-update',
+        to: '/services/rollouts',
+        visible: true,
+    },
+    {
         id: 'main-menu-button-service-vendors',
         titleKey: 'drawer.section.services.serviceVendor.title',
         icon: 'mdi-toolbox',

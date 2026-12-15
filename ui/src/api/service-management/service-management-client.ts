@@ -6,6 +6,7 @@ import {
     ServiceOfferingsApi,
     ServiceOfferingVersionsApi,
     ServiceRepositoriesApi,
+    ServiceRolloutsApi,
     ServiceVendorsApi,
     UsersApi
 } from "@/api/service-management/client";
@@ -24,6 +25,7 @@ class ServiceManagementClient {
     usersApi = new UsersApi(undefined, this.api);
     serviceCategoriesApi = new ServiceCategoriesApi(undefined, this.api);
     serviceRepositoriesApi = new ServiceRepositoriesApi(undefined, this.api);
+    serviceRolloutsApi = new ServiceRolloutsApi(undefined, this.api);
 
 }
 

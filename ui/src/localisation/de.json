@@ -87,5 +87,55 @@
     "Deployment_Type": "Bereitstellungstyp",
     "Service_Options": "Serviceoptionen",
     "Requirements": "Anforderungen"
+  },
+  "ServiceRollouts": {
+    "title": "Rollouts",
+    "rollout": "Rollout",
+    "bulkAction": "Aktualisieren / zurücksetzen ({n})",
+    "bulkActionHint": "Instanzen eines Service-Angebots auswählen",
+    "rollOutVersion": "Version ausrollen…",
+    "dialogTitle": "'{name}' aktualisieren / zurücksetzen",
+    "selectedInstances": "{n} ausgewählte Service-Instanz(en)",
+    "allInstances": "Alle Service-Instanzen des Angebots",
+    "mode": "Vorgang",
+    "modes": {
+      "UPDATE_TO_VERSION": "Auf Version aktualisieren",
+      "ROLLBACK_TO_PREVIOUS": "Auf vorherige Version zurücksetzen",
+      "ROLLBACK_TO_VERSION": "Auf Version zurücksetzen"
+    },
+    "targetVersion": "Zielversion",
+    "currentVersionFilter": "Nur Instanzen mit aktueller Version",
+    "maxParallel": "Max. parallel",
+    "maxFailures": "Pausieren nach Fehlern",
+    "maxFailuresHint": "Das Rollout pausiert, sobald so viele Instanzen fehlgeschlagen sind",
+    "reason": "Grund",
+    "preview": "Vorschau",
+    "start": "Rollout starten",
+    "close": "Schließen",
+    "planned": "{pending} von {total} Instanz(en) werden geändert, {skipped} übersprungen",
+    "started": "Rollout gestartet",
+    "notFound": "Rollout nicht gefunden",
+    "actionFailed": "Aktion fehlgeschlagen",
+    "job": "Job",
+    "progress": "{done} / {total}",
+    "progressDetail": "{done} von {total} erledigt: {succeeded} erfolgreich, {failed} fehlgeschlagen, {skipped} übersprungen, {running} laufend, {pending} ausstehend",
+    "headers": {
+      "created": "Erstellt",
+      "finished": "Beendet",
+      "offering": "Service-Angebot",
+      "mode": "Vorgang",
+      "state": "Status",
+      "progress": "Fortschritt",
+      "actions": "Aktionen",
+      "instance": "Instanz",
+      "resource": "Ressource",
+      "version": "Version",
+      "message": "Meldung"
+    },
+    "actions": {
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "cancel": "Rollout abbrechen"
+    }
   }
 }

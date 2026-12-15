@@ -40,6 +40,18 @@
             </v-btn>
           </v-col>
         </v-row>
+        <v-row>
+          <v-col>
+            <v-btn
+              class="mx-3"
+              variant="outlined"
+              prepend-icon="mdi-update"
+              @click="rolloutDialog = true"
+            >
+              {{ $t('ServiceRollouts.rollOutVersion') }}
+            </v-btn>
+          </v-col>
+        </v-row>
       </v-col>
 
       <v-col
@@ -80,6 +92,14 @@
     <div v-else>
       Loading...
     </div>
+
+    <ServiceRolloutDialog
+      v-if="serviceOfferingId"
+      :show="rolloutDialog"
+      :service-offering-id="serviceOfferingId"
+      :initial-version-id="selectedServiceOfferingVersionId"
+      @closed="rolloutDialog = false"
+    />
   </v-container>
 </template>
 
@@ -89,6 +109,7 @@ import ServiceCard from '@/components/service_offerings/ServiceOfferingCardGrid'
 import ServiceDetailsOverview from '@/components/service_offerings/ServiceOfferingDetailsOverview'
 import ServiceDetailsRequirements from '@/components/service_offerings/ServiceOfferingDetailsRequirements.vue'
 import ApiState from '@/api/apiState'
+import ServiceRolloutDialog from '@/components/service_rollouts/ServiceRolloutDialog.vue'
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 
 export default {
@@ -97,6 +118,7 @@ export default {
       ServiceCard,
       ServiceDetailsOverview,
       ServiceDetailsRequirements,
+      ServiceRolloutDialog,
     },
     props: {
       serviceOfferingId: {
@@ -117,6 +139,7 @@ export default {
     data () {
       return {
         SelectedServiceOverview: true,
+        rolloutDialog: false,
         apiState: ApiState.INIT,
         selectedServiceOfferingVersionId: null
       }
