@@ -110,4 +110,15 @@ class ServiceInstancesHandlerHistoryTest {
         seq.add(order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.FAILED, 4));
         assertThat(ServiceInstancesHandler.defaultRollbackTarget(seq)).isEmpty();
     }
+
+    @Test
+    void rollbackToVersionTheInstanceNeverRanOnIsRejected() {
+        var other = new ServiceOfferingVersion(UUID.randomUUID(), v1.getServiceOffering(), "3.0.0",
+                new DockerContainerDeploymentDefinition());
+        v1.getServiceOffering().getVersions().add(other);
+
+        assertThatThrownBy(() -> handler.rollbackServiceInstance(instance.getId(), other.getId(), null, jwt()))
+                .isInstanceOf(ServiceInstanceUpdateException.class);
+        verifyNoInteractions(serviceUpdateHandler);
+    }
 }

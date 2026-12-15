@@ -32,6 +32,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -85,7 +87,15 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 .filter(so -> so.getServiceOrderResult().equals(ServiceOrderResult.SUCCESSFULL))
                 .sorted(Comparator.comparing(ServiceOrder::getCreated).reversed())
                 .collect(Collectors.toList());
-        var latestServiceOrder = successfulServiceOrdersSortedDescendingCreated.get(0);
+        if (successfulServiceOrdersSortedDescendingCreated.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service instance '" + serviceInstance.getId()
+                    + "' has no successful order to take the service options from");
+        }
+        // Options belong to a version: take those of the last successful order on the target version if there is one
+        // (rollback), otherwise those of the latest order
+        var latestServiceOrder = successfulServiceOrdersSortedDescendingCreated.stream()
+                .filter(so -> serviceOfferingVersion.getId().equals(so.getServiceOfferingVersionId()))
+                .findFirst().orElse(successfulServiceOrdersSortedDescendingCreated.get(0));
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, latestServiceOrder.getDeploymentCapabilityServiceId());
         var deploymentCapability = (DeploymentCapability)serviceHoster.getCapabilityService().getCapability();

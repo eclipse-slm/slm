@@ -205,6 +205,15 @@ public class ServiceInstancesHandler {
                     .orElseThrow(() -> new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId
                             + "' has no previous version to roll back to"));
         }
+        var finalTargetVersionId = targetVersionId;
+        var ranBefore = this.getOrdersOfServiceInstance(serviceInstanceId).stream()
+                .anyMatch(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
+                        && finalTargetVersionId.equals(o.getServiceOfferingVersionId()));
+        if (!ranBefore) {
+            // A rollback needs no approval, so it may only restore a version the instance has run on before
+            throw new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId
+                    + "' never ran on version '" + targetVersionId + "', use an update instead of a rollback");
+        }
         var targetVersion = serviceOffering.hasVersionWithId(targetVersionId)
                 .orElseThrow(() -> new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId()
                         + "' has no version with id '" + targetServiceOfferingVersionId + "'"));
@@ -234,6 +243,12 @@ public class ServiceInstancesHandler {
                     }
                 });
         return stack.size() >= 2 ? Optional.of(stack.get(stack.size() - 2)) : Optional.empty();
+    }
+
+    public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException {
+        this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        return this.getOrdersOfServiceInstance(serviceInstanceId);
     }
 
     public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId) {
