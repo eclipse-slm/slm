@@ -186,4 +186,14 @@ class PostDeploymentVerifierTest {
 
         verifyNoInteractions(updateHandler);
     }
+
+    @Test
+    void lateResultForVersionTheInstanceLeftMeanwhileDoesNotRollBackTheNewVersion() throws Exception {
+        instance.setServiceOfferingVersionId(UUID.randomUUID()); // user updated to v3 while the check ran
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.ABORTED);
+        verifyNoInteractions(updateHandler);
+    }
 }

@@ -473,6 +473,7 @@ components:
       enum:
       - "CREATED"
       - "UPDATED"
+      - "ROLLED_BACK"
       - "DELETED"
       type: "string"
   securitySchemes:

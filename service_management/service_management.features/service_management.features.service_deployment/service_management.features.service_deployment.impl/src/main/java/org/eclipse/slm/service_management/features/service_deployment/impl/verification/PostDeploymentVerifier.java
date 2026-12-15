@@ -153,6 +153,13 @@ public class PostDeploymentVerifier {
         if (order == null || order.getVerificationState() != VerificationState.PENDING) {
             return;
         }
+        var currentInstance = this.serviceInstancePersistence.getByIdUnfiltered(order.getServiceInstanceId()).orElse(null);
+        if (currentInstance == null
+                || !order.getServiceOfferingVersionId().equals(currentInstance.getServiceOfferingVersionId())) {
+            // The result belongs to a version the instance no longer runs on (changed while the check was running)
+            this.finish(order, VerificationState.ABORTED);
+            return;
+        }
         if (result == CheckResult.PASSED) {
             order.setVerificationPassedChecks(order.getVerificationPassedChecks() + 1);
             this.serviceOrderJpaRepository.save(order);
