@@ -124,7 +124,8 @@ export default defineConfig({
               text: "Service Management",
               collapsed: true,
               items: [
-                { text: "Service Offerings", link: "/docs/usage/service-management/service-offerings" }
+                { text: "Service Offerings", link: "/docs/usage/service-management/service-offerings" },
+                { text: "Autonomy Policies", link: "/docs/usage/service-management/autonomy-policies" }
               ]
             },
           ],

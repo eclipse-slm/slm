@@ -24,3 +24,24 @@ describe('cluster notifications', () => {
     expect(NotificationTextGenerator.generateLocalizedText(cluster('CREATED', null), null)).toBe("Cluster 'unknown' created")
   })
 })
+
+function autonomy (payload: Record<string, unknown> | null) {
+  return { category: 'SERVICES', subCategory: 'AUTONOMY', eventType: 'UPDATED', payload } as never
+}
+
+describe('autonomy notifications', () => {
+  it('shows the message of the payload', () => {
+    const payload = {
+      policyId: 'p-1', policyVersion: 2, policyName: 'Line limits', kind: 'AUTO_APPROVED',
+      changeRequestId: 'cr-1', message: "Change request 'cr-1' approved automatically by policy 'Line limits' v2",
+    }
+    expect(NotificationTextGenerator.generateLocalizedText(autonomy(payload), null))
+      .toBe("Change request 'cr-1' approved automatically by policy 'Line limits' v2")
+  })
+
+  it('falls back to policy name and kind without message', () => {
+    expect(NotificationTextGenerator.generateLocalizedText(autonomy({ policyName: 'Line limits', kind: 'REVIEW_OVERDUE' }), null))
+      .toBe("Autonomy policy 'Line limits': REVIEW_OVERDUE")
+    expect(NotificationTextGenerator.generateLocalizedText(autonomy(null), null)).toBe("Autonomy policy 'unknown': UPDATED")
+  })
+})

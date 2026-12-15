@@ -44,6 +44,161 @@
         },
         "services": {
           "title": "Services"
+        },
+        "autonomyPolicies": {
+          "title": "Autonomy Policies",
+          "intro": "An autonomy policy is a versioned, human-approved envelope for a set of resources and service instances. Change requests inside the envelope are approved automatically.",
+          "loadFailed": "The autonomy policies could not be loaded",
+          "create": "New policy",
+          "refresh": "Refresh",
+          "empty": "No autonomy policies defined",
+          "cancel": "Cancel",
+          "remove": "Remove",
+          "reason": "Reason",
+          "durationHint": "ISO 8601 duration, e.g. PT1H, P1D, P30D",
+          "killSwitch": "Switch autonomy off",
+          "levelSelect": "Autonomy level",
+          "column": {
+            "name": "Name",
+            "status": "Status",
+            "version": "Version",
+            "scope": "Scope",
+            "level": "Autonomy level",
+            "contentHash": "Content hash",
+            "approved": "Approved"
+          },
+          "status": {
+            "DRAFT": "Draft",
+            "APPROVED": "Approved",
+            "SUPERSEDED": "Superseded",
+            "REVOKED": "Revoked"
+          },
+          "level": {
+            "PROPOSE_ONLY": "Propose only",
+            "ENVELOPE": "Envelope",
+            "EXTENDED_ENVELOPE": "Extended envelope",
+            "unknown": "Unknown"
+          },
+          "decision": {
+            "AUTO_APPROVE": "Approved automatically",
+            "REQUIRE_HUMAN": "Requires human approval",
+            "ABSTAIN": "No policy applies (abstain)"
+          },
+          "overdue": {
+            "LOWER_TO_PROPOSE_ONLY": "Lower to propose only",
+            "NOTIFY_ONLY": "Notify only"
+          },
+          "levelChange": {
+            "title": "Set autonomy level of '{name}' to {level}",
+            "killSwitchTitle": "Switch autonomy of '{name}' off",
+            "killSwitchText": "The level is set to 'Propose only': no change request is approved automatically any more. Every user may do this.",
+            "raiseText": "Raising the autonomy level requires the slm-admin role and an approved policy version.",
+            "lowerText": "Lowering the autonomy level is allowed for every user.",
+            "confirm": "Set level",
+            "done": "Autonomy level set to {level}"
+          },
+          "edit": {
+            "titleCreate": "New autonomy policy (draft)",
+            "titleEdit": "Edit autonomy policy",
+            "draftHint": "Changes update the draft version.",
+            "newVersionHint": "Saving creates a new draft version; the approved version stays in force until the draft is approved.",
+            "jsonMode": "Edit as JSON",
+            "json": "Policy specification (JSON)",
+            "jsonInvalid": "Invalid JSON: {error}",
+            "jsonNotAnObject": "The JSON must be an object",
+            "name": "Name",
+            "description": "Description",
+            "scope": "Scope",
+            "resources": "Resources",
+            "serviceInstances": "Service instances",
+            "envelope": "Envelope",
+            "extendedEnvelope": "Extended envelope (used at level 'Extended envelope')",
+            "review": "Review",
+            "reviewWindow": "Review window",
+            "onOverdue": "When the review is overdue",
+            "notifyUserIds": "Notify users (user ids)",
+            "notifyUserIdsHint": "Press Enter after each id",
+            "saveDraft": "Save draft",
+            "saved": "Draft saved"
+          },
+          "envelope": {
+            "maxRiskClass": "Max. risk class",
+            "maxRiskClassHint": "Change requests up to this risk class",
+            "maxChanges": "Max. changes",
+            "window": "per time window",
+            "allowStacking": "Allow stacking",
+            "allowedChanges": "Allowed changes",
+            "addAllowedChange": "Add allowed change",
+            "key": "Key",
+            "min": "Min",
+            "max": "Max",
+            "maxStep": "Max. step",
+            "allowedValues": "Allowed values",
+            "requiredEvidence": "Required evidence",
+            "addRequiredEvidence": "Add required evidence",
+            "evidenceType": "Evidence type",
+            "evidenceStatus": "Status"
+          },
+          "details": {
+            "versions": "Versions",
+            "audit": "Audit log",
+            "dryRun": "Test a change",
+            "editDraft": "Edit draft",
+            "newVersion": "New version",
+            "approve": "Approve",
+            "approved": "Version {version} approved",
+            "revoke": "Revoke",
+            "revokeTitle": "Revoke the approved version of '{name}'",
+            "revokeText": "Without an approved version no change request is approved automatically by this policy.",
+            "revoked": "Policy revoked",
+            "column": {
+              "version": "Version",
+              "status": "Status",
+              "contentHash": "Content hash",
+              "created": "Created",
+              "approved": "Approved"
+            }
+          },
+          "audit": {
+            "empty": "No audit entries",
+            "column": {
+              "timestamp": "Time",
+              "action": "Action",
+              "actor": "Actor",
+              "version": "Version",
+              "changeRequestId": "Change request",
+              "details": "Details"
+            },
+            "actions": {
+              "POLICY_CREATED": "Policy created",
+              "POLICY_UPDATED": "Draft updated",
+              "POLICY_APPROVED": "Version approved",
+              "POLICY_SUPERSEDED": "Version superseded",
+              "POLICY_REVOKED": "Policy revoked",
+              "LEVEL_CHANGED": "Level changed",
+              "AUTO_APPROVED": "Change approved automatically",
+              "ESCALATED": "Escalated to a human",
+              "REVIEW_OVERDUE": "Review overdue"
+            }
+          },
+          "dryRun": {
+            "hint": "Dry run: evaluates a change proposal against the approved policy of the target. Nothing is recorded.",
+            "targetKind": "Target type",
+            "targetKinds": {
+              "resource": "Resource",
+              "serviceInstance": "Service instance"
+            },
+            "target": "Target (id)",
+            "riskClass": "Risk class",
+            "oldValue": "Old value",
+            "newValue": "New value",
+            "addChange": "Add change",
+            "evidence": "Evidence",
+            "evidenceRef": "Reference",
+            "addEvidence": "Add evidence",
+            "evaluate": "Evaluate",
+            "evaluatedBy": "Policy version {version}, autonomy level {level}"
+          }
         }
       },
 
