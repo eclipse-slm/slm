@@ -9,4 +9,5 @@ public enum NotificationSubCategory {
     DISCOVERY,
     FIRMWARE_UPDATE,
     AUTONOMY,
+    CHANGE_REQUEST,
 }

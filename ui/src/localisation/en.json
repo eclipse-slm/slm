@@ -199,6 +199,9 @@
             "evaluate": "Evaluate",
             "evaluatedBy": "Policy version {version}, autonomy level {level}"
           }
+        },
+        "changeRequests": {
+          "title": "Change Requests"
         }
       },
 
@@ -218,6 +221,9 @@
         },
         "profilers":{
           "title": "Profilers"
+        },
+        "change-management":{
+          "title": "Change Management"
         },
         "ansible-service":{
           "title": "Ansible Service",
