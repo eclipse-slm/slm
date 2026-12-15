@@ -2,9 +2,12 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Index
 import jakarta.persistence.Table
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus
 import java.time.Instant
 import java.util.UUID
 
@@ -73,6 +76,7 @@ class DeviceAuditEventEntity(eventId: UUID? = null) {
     @field:Column(name = "content_hash", length = 64, nullable = false)
     var contentHash: String? = null
 
-    @field:Column(name = "change_log_recorded", nullable = false)
-    var changeLogRecorded: Boolean = false
+    @field:Enumerated(EnumType.STRING)
+    @field:Column(name = "change_log_status", length = 16, nullable = false)
+    var changeLogStatus: DeviceAuditEventChangeLogStatus = DeviceAuditEventChangeLogStatus.PENDING
 }

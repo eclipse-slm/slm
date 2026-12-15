@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +87,10 @@ public class DeviceAuditEventValidator {
             check.error("occurredAt", "is required");
         } else {
             occurredAt = parseInstant(event.getOccurredAt().trim());
+            if (occurredAt != null) {
+                // Milliseconds, like the change log: the stored event and its change log entry stay identical
+                occurredAt = occurredAt.truncatedTo(ChronoUnit.MILLIS);
+            }
             if (occurredAt == null) {
                 check.error("occurredAt", "must be an ISO-8601 date-time with offset, e.g. 2026-12-15T10:15:30Z");
             }

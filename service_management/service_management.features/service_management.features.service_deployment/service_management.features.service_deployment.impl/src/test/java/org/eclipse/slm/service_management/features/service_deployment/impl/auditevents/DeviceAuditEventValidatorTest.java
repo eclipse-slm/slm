@@ -33,7 +33,7 @@ class DeviceAuditEventValidatorTest {
         var eventId = UUID.randomUUID();
         var event = event(eventId);
         event.setAction("  LOCAL_ROLLBACK ");
-        event.setOccurredAt("2026-12-15T11:15:30+01:00");
+        event.setOccurredAt("2026-12-15T11:15:30.123456789+01:00");
         event.setAdditionalField("sequence", 42);
 
         var result = validator.validate(List.of(event));
@@ -41,7 +41,7 @@ class DeviceAuditEventValidatorTest {
         assertThat(result).hasSize(1);
         var validated = result.get(0);
         assertThat(validated.eventId()).isEqualTo(eventId);
-        assertThat(validated.occurredAt()).isEqualTo(Instant.parse("2026-12-15T10:15:30Z"));
+        assertThat(validated.occurredAt()).isEqualTo(Instant.parse("2026-12-15T10:15:30.123Z"));
         assertThat(validated.action()).isEqualTo("LOCAL_ROLLBACK");
         assertThat(validated.details()).containsEntry("reason", "offline");
         assertThat(validated.additionalFields()).containsEntry("sequence", 42);

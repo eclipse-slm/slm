@@ -2,11 +2,13 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEvent;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventIngestResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventPage;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.StoredDeviceAuditEvent;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogConflictException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +29,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -48,9 +51,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     <li>Validation: the whole batch is validated before anything is stored ({@link DeviceAuditEventValidator}).</li>
  *     <li>Idempotency: the eventId is the primary key. An eventId that is already stored is a duplicate and is not
  *     stored again, even if its content differs (logged as warning).</li>
- *     <li>Change log: every accepted event is appended to the {@link ChangeLogService}. If there is no
- *     implementation or the append fails, the event is still stored (with {@code changeLogRecorded = false}); the
- *     append is retried when the device submits the event again.</li>
+ *     <li>Change log: every accepted event is appended to the {@link ChangeLogService}, with an entry built from the
+ *     stored event only ({@link DeviceAuditEventChangeLogMapper}), so a retry is identical to the first attempt. The
+ *     change log status of the event is kept ({@link DeviceAuditEventChangeLogStatus}): if there is no change log or
+ *     the append fails (e.g. database or AAS temporarily unavailable), the event stays {@code PENDING} and the append
+ *     is retried when the device submits the event again. A conflict (the change log holds the entryId with other
+ *     content) is logged as error and marked {@code CONFLICT}, not retried; the request does not fail.</li>
  * </ul>
  */
 @Component
@@ -103,7 +109,7 @@ public class DeviceAuditEventHandler {
         var validatedEvents = this.validator.validate(events);
 
         var submittedBy = submittedBy(jwtAuthenticationToken);
-        var receivedAt = Instant.now(this.clock);
+        var receivedAt = Instant.now(this.clock).truncatedTo(ChronoUnit.MILLIS);
         var accepted = new ArrayList<UUID>();
         var duplicates = new ArrayList<UUID>();
         var seenInBatch = new HashSet<UUID>();
@@ -131,7 +137,7 @@ public class DeviceAuditEventHandler {
                 continue;
             }
             accepted.add(event.eventId());
-            this.appendToChangeLog(serviceInstanceId, event, entity);
+            this.appendToChangeLog(entity);
         }
 
         LOG.info("Device audit events for service instance [id='{}'] submitted by '{}': {} accepted, {} duplicates",
@@ -168,16 +174,15 @@ public class DeviceAuditEventHandler {
                             + "content that differs from the stored event (stored for service instance [id='{}']); "
                             + "the stored event is kept", event.eventId(), serviceInstanceId,
                     existing.getServiceInstanceId());
-            return;
         }
-        if (!existing.getChangeLogRecorded()) {
-            // An earlier append failed or there was no change log: retry, the change log is idempotent over entryId
-            this.appendToChangeLog(serviceInstanceId, event, existing);
+        if (existing.getChangeLogStatus() == DeviceAuditEventChangeLogStatus.PENDING
+                && serviceInstanceId.equals(existing.getServiceInstanceId())) {
+            // An earlier append failed or there was no change log: retry with the entry built from the stored event
+            this.appendToChangeLog(existing);
         }
     }
 
-    private void appendToChangeLog(UUID serviceInstanceId, ValidatedDeviceAuditEvent event,
-                                   DeviceAuditEventEntity entity) {
+    private void appendToChangeLog(DeviceAuditEventEntity entity) {
         var changeLogService = this.changeLogServiceProvider.getIfAvailable();
         if (changeLogService == null) {
             if (this.missingChangeLogServiceLogged.compareAndSet(false, true)) {
@@ -186,15 +191,32 @@ public class DeviceAuditEventHandler {
             }
             return;
         }
+        var serviceInstanceId = entity.getServiceInstanceId();
+        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(entity,
+                this.fromJson(entity.getDetails()), this.fromJson(entity.getAdditionalFields()));
         try {
-            var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event, entity.getSubmittedBy());
             changeLogService.append(serviceInstanceId, entry);
-            entity.setChangeLogRecorded(true);
-            this.repository.save(entity);
+            this.updateChangeLogStatus(entity, DeviceAuditEventChangeLogStatus.RECORDED);
+        } catch (ChangeLogConflictException e) {
+            LOG.error("Device audit event [eventId='{}'] of service instance [id='{}'] conflicts with an existing "
+                    + "change log entry with the same id and other content; the event is stored, but not in the "
+                    + "change log", entity.getEventId(), serviceInstanceId);
+            this.updateChangeLogStatus(entity, DeviceAuditEventChangeLogStatus.CONFLICT);
         } catch (RuntimeException e) {
             LOG.warn("Appending device audit event [eventId='{}'] to the change log of service instance [id='{}'] "
-                    + "failed, retried when the event is submitted again: {}", event.eventId(), serviceInstanceId,
-                    e.toString());
+                    + "failed, retried when the event is submitted again: {}", entity.getEventId(),
+                    serviceInstanceId, e.toString());
+        }
+    }
+
+    private void updateChangeLogStatus(DeviceAuditEventEntity entity, DeviceAuditEventChangeLogStatus status) {
+        entity.setChangeLogStatus(status);
+        try {
+            this.repository.save(entity);
+        } catch (RuntimeException e) {
+            // Stays PENDING in the database: a later retry is a duplicate for the change log, which is fine
+            LOG.warn("Storing the change log status of device audit event [eventId='{}'] failed: {}",
+                    entity.getEventId(), e.toString());
         }
     }
 
@@ -226,7 +248,7 @@ public class DeviceAuditEventHandler {
         entity.setDetails(this.toJson(event.details()));
         entity.setAdditionalFields(this.toJson(event.additionalFields()));
         entity.setContentHash(contentHash);
-        entity.setChangeLogRecorded(false);
+        entity.setChangeLogStatus(DeviceAuditEventChangeLogStatus.PENDING);
         return entity;
     }
 
@@ -237,7 +259,7 @@ public class DeviceAuditEventHandler {
                 entity.getPolicyId(), entity.getPolicyVersion(), entity.getPolicyHash(),
                 entity.getFromVersion(), entity.getToVersion(), entity.getSummary(),
                 this.fromJson(entity.getDetails()), this.fromJson(entity.getAdditionalFields()),
-                entity.getChangeLogRecorded());
+                entity.getChangeLogStatus());
     }
 
     /** SHA-256 over the canonical JSON (sorted keys) of the event and the service instance it was submitted for. */

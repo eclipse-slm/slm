@@ -5,13 +5,16 @@ import org.eclipse.slm.service_management.features.service_deployment.api.proven
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogEntry
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogPolicy
 import tools.jackson.databind.json.JsonMapper
+import java.time.temporal.ChronoUnit
 
 /**
- * Maps a device audit event to an entry of the change log (provenance) of the service instance.
+ * Maps a STORED device audit event to an entry of the change log (provenance) of its service instance. The entry is
+ * built only from what is stored (never from a resent payload), so a retried append is identical to the first one;
+ * the change log treats the same entryId with other content as a conflict.
  *
- * - entryId = eventId, occurredAt = occurredAt, action = action (receivedAt is set by the change log itself)
- * - actor = AGENT with subject = actor if the event names an actor, else DEVICE with subject = the authenticated
- *   principal; source = source in both cases
+ * - entryId = eventId, occurredAt = occurredAt (milliseconds), action = action (receivedAt is set by the change log)
+ * - actor = AGENT with subject = actor if the event names an actor, else DEVICE with subject = the principal that
+ *   submitted the event; source = source in both cases
  * - policy = (policyId, policyVersion, policyHash) if policyId is set; without policyId, policyVersion and policyHash
  *   go to details
  * - details = the details of the event, plus its fields without a dedicated property (details win on equal keys),
@@ -24,37 +27,46 @@ object DeviceAuditEventChangeLogMapper {
 
     private val jsonMapper: JsonMapper = JsonMapper.builder().build()
 
+    /**
+     * @param details          the stored details of the event (parsed from [DeviceAuditEventEntity.details])
+     * @param additionalFields the stored additional fields (parsed from [DeviceAuditEventEntity.additionalFields])
+     */
     @JvmStatic
-    fun toChangeLogEntry(event: ValidatedDeviceAuditEvent, submittedBy: String): ChangeLogEntry {
+    fun toChangeLogEntry(
+        event: DeviceAuditEventEntity,
+        details: Map<String, Any?>,
+        additionalFields: Map<String, Any?>
+    ): ChangeLogEntry {
+        val submittedBy = event.submittedBy!!
         val actor = if (event.actor != null) {
-            ChangeLogActor(type = ChangeLogActorType.AGENT, subject = event.actor, source = event.source)
+            ChangeLogActor(type = ChangeLogActorType.AGENT, subject = event.actor!!, source = event.source)
         } else {
             ChangeLogActor(type = ChangeLogActorType.DEVICE, subject = submittedBy, source = event.source)
         }
 
-        val details = linkedMapOf<String, String>()
-        event.details.forEach { (key, value) -> toDetailValue(value)?.let { details[key] = it } }
-        event.additionalFields.forEach { (key, value) ->
-            if (!details.containsKey(key)) toDetailValue(value)?.let { details[key] = it }
+        val entryDetails = linkedMapOf<String, String>()
+        details.forEach { (key, value) -> toDetailValue(value)?.let { entryDetails[key] = it } }
+        additionalFields.forEach { (key, value) ->
+            if (!entryDetails.containsKey(key)) toDetailValue(value)?.let { entryDetails[key] = it }
         }
 
         val policy = event.policyId?.let { ChangeLogPolicy(id = it, version = event.policyVersion, hash = event.policyHash) }
         if (policy == null) {
-            event.policyVersion?.let { details.putIfAbsent("policyVersion", it) }
-            event.policyHash?.let { details.putIfAbsent("policyHash", it) }
+            event.policyVersion?.let { entryDetails.putIfAbsent("policyVersion", it) }
+            event.policyHash?.let { entryDetails.putIfAbsent("policyHash", it) }
         }
-        details[DETAIL_SUBMITTED_BY] = submittedBy
+        entryDetails[DETAIL_SUBMITTED_BY] = submittedBy
 
         return ChangeLogEntry(
             entryId = event.eventId,
-            occurredAt = event.occurredAt,
-            action = event.action,
+            occurredAt = event.occurredAt!!.truncatedTo(ChronoUnit.MILLIS),
+            action = event.action!!,
             actor = actor,
             policy = policy,
             fromVersion = event.fromVersion,
             toVersion = event.toVersion,
             summary = event.summary,
-            details = details
+            details = entryDetails
         )
     }
 

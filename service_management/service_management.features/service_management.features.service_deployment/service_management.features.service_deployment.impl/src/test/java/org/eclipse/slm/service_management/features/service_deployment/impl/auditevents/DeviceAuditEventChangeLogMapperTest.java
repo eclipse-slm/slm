@@ -14,21 +14,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class DeviceAuditEventChangeLogMapperTest {
 
-    private static ValidatedDeviceAuditEvent event(String actor, String policyId, Map<String, Object> details,
-                                                   Map<String, Object> additionalFields) {
-        return new ValidatedDeviceAuditEvent(UUID.randomUUID(), Instant.parse("2026-12-15T10:15:30Z"),
-                "edge-guard@host-1", actor, "LOCAL_ROLLBACK", policyId, "3", "sha256:abc", "1.1.0", "1.0.0",
-                "Rolled back", details, additionalFields);
+    private static DeviceAuditEventEntity event(String actor, String policyId) {
+        var entity = new DeviceAuditEventEntity(UUID.randomUUID());
+        entity.setServiceInstanceId(UUID.randomUUID());
+        entity.setOccurredAt(Instant.parse("2026-12-15T10:15:30.123456Z"));
+        entity.setReceivedAt(Instant.parse("2026-12-15T12:00:00Z"));
+        entity.setSubmittedBy("service-account-edge-guard");
+        entity.setSource("edge-guard@host-1");
+        entity.setActor(actor);
+        entity.setAction("LOCAL_ROLLBACK");
+        entity.setPolicyId(policyId);
+        entity.setPolicyVersion("3");
+        entity.setPolicyHash("sha256:abc");
+        entity.setFromVersion("1.1.0");
+        entity.setToVersion("1.0.0");
+        entity.setSummary("Rolled back");
+        return entity;
     }
 
     @Test
     void eventWithoutActorIsRecordedAsDeviceWithThePrincipalAsSubject() {
-        var event = event(null, "policy-1", Map.of(), Map.of());
+        var event = event(null, "policy-1");
 
-        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event, "service-account-edge-guard");
+        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event, Map.of(), Map.of());
 
-        assertThat(entry.getEntryId()).isEqualTo(event.eventId());
-        assertThat(entry.getOccurredAt()).isEqualTo(event.occurredAt());
+        assertThat(entry.getEntryId()).isEqualTo(event.getEventId());
+        assertThat(entry.getOccurredAt()).isEqualTo(Instant.parse("2026-12-15T10:15:30.123Z"));
         assertThat(entry.getAction()).isEqualTo("LOCAL_ROLLBACK");
         assertThat(entry.getActor().getType()).isEqualTo(ChangeLogActorType.DEVICE);
         assertThat(entry.getActor().getSubject()).isEqualTo("service-account-edge-guard");
@@ -42,9 +53,9 @@ class DeviceAuditEventChangeLogMapperTest {
 
     @Test
     void eventWithActorIsRecordedAsAgent() {
-        var event = event("agent:planner-7", "policy-1", Map.of(), Map.of());
+        var event = event("agent:planner-7", "policy-1");
 
-        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event, "service-account-edge-guard");
+        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event, Map.of(), Map.of());
 
         assertThat(entry.getActor().getType()).isEqualTo(ChangeLogActorType.AGENT);
         assertThat(entry.getActor().getSubject()).isEqualTo("agent:planner-7");
@@ -67,7 +78,7 @@ class DeviceAuditEventChangeLogMapperTest {
         additional.put("host", "host-1");
         additional.put("submittedBy", "spoofed");
 
-        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event(null, "p", details, additional), "sa");
+        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event(null, "p"), details, additional);
 
         assertThat(entry.getDetails())
                 .containsEntry("reason", "offline")
@@ -77,13 +88,13 @@ class DeviceAuditEventChangeLogMapperTest {
                 .containsEntry("list", "[\"x\",\"y\"]")
                 .containsEntry("sequence", "from-details")
                 .containsEntry("host", "host-1")
-                .containsEntry("submittedBy", "sa")
+                .containsEntry("submittedBy", "service-account-edge-guard")
                 .doesNotContainKey("nothing");
     }
 
     @Test
     void policyVersionAndHashWithoutPolicyIdGoToDetails() {
-        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event(null, null, Map.of(), Map.of()), "sa");
+        var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event(null, null), Map.of(), Map.of());
 
         assertThat(entry.getPolicy()).isNull();
         assertThat(entry.getDetails())

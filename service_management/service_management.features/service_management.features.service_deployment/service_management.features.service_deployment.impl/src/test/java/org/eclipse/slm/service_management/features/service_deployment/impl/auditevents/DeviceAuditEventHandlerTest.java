@@ -8,6 +8,8 @@ import org.eclipse.slm.service_management.features.service_deployment.api.proven
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
+import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogConflictException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,10 +25,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.CONFLICT;
+import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.PENDING;
+import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.RECORDED;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.event;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.serviceAccountToken;
@@ -101,7 +107,7 @@ class DeviceAuditEventHandlerTest {
         assertThat(entity.getOccurredAt()).isEqualTo(Instant.parse("2026-12-15T10:15:30Z"));
         assertThat(entity.getSubmittedBy()).isEqualTo("service-account-edge-guard");
         assertThat(entity.getContentHash()).hasSize(64);
-        assertThat(entity.getChangeLogRecorded()).isTrue();
+        assertThat(entity.getChangeLogStatus()).isEqualTo(RECORDED);
 
         var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
         verify(changeLogService).append(eq(serviceInstanceId), entry.capture());
@@ -117,7 +123,7 @@ class DeviceAuditEventHandlerTest {
         var eventId = UUID.randomUUID();
         var event = event(eventId);
         var stored = storedEntity(eventId, handler.contentHash(serviceInstanceId,
-                new DeviceAuditEventValidator(properties).validate(List.of(event)).get(0)), true);
+                new DeviceAuditEventValidator(properties).validate(List.of(event)).get(0)), RECORDED);
         when(repository.findById(eventId)).thenReturn(Optional.of(stored));
 
         var result = handler.ingest(serviceInstanceId, List.of(event), token);
@@ -129,16 +135,53 @@ class DeviceAuditEventHandlerTest {
     }
 
     @Test
-    void storedEventWithOtherContentIsStillADuplicate() throws Exception {
+    void storedEventWithOtherContentIsStillADuplicateAndRetriedWithTheStoredContent() throws Exception {
         var eventId = UUID.randomUUID();
-        when(repository.findById(eventId)).thenReturn(Optional.of(storedEntity(eventId, "other-hash", false)));
+        when(repository.findById(eventId)).thenReturn(Optional.of(storedEntity(eventId, "other-hash", PENDING)));
 
         var result = handler.ingest(serviceInstanceId, List.of(event(eventId)), token);
 
         assertThat(result.getDuplicates()).containsExactly(eventId);
         verify(repository, never()).saveAndFlush(any());
-        // Content differs: the stored event is kept as is, also no change log retry with the new content
+        // The pending append is retried with the stored event, never with the resent payload
+        var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLogService).append(eq(serviceInstanceId), entry.capture());
+        assertThat(entry.getValue().getAction()).isEqualTo("LOCAL_ROLLBACK");
+        assertThat(entry.getValue().getPolicy()).isNull();
+    }
+
+    @Test
+    void duplicateOfAnEventOfAnotherInstanceIsNotRetried() throws Exception {
+        var eventId = UUID.randomUUID();
+        var stored = storedEntity(eventId, "other-hash", PENDING);
+        stored.setServiceInstanceId(UUID.randomUUID());
+        when(repository.findById(eventId)).thenReturn(Optional.of(stored));
+
+        var result = handler.ingest(serviceInstanceId, List.of(event(eventId)), token);
+
+        assertThat(result.getDuplicates()).containsExactly(eventId);
         verifyNoInteractions(changeLogService);
+    }
+
+    @Test
+    void changeLogConflictKeepsTheEventAndIsNotRetried() throws Exception {
+        var eventId = UUID.randomUUID();
+        var event = event(eventId);
+        doThrow(new ChangeLogConflictException(eventId)).when(changeLogService).append(any(), any());
+
+        var result = handler.ingest(serviceInstanceId, List.of(event), token);
+
+        assertThat(result.getAccepted()).containsExactly(eventId);
+        var saved = ArgumentCaptor.forClass(DeviceAuditEventEntity.class);
+        verify(repository).saveAndFlush(saved.capture());
+        var stored = saved.getValue();
+        assertThat(stored.getChangeLogStatus()).isEqualTo(CONFLICT);
+        verify(repository).save(stored);
+
+        // Resubmit: duplicate, no further append
+        when(repository.findById(eventId)).thenReturn(Optional.of(stored));
+        handler.ingest(serviceInstanceId, List.of(event), token);
+        verify(changeLogService, times(1)).append(any(), any());
     }
 
     @Test
@@ -204,7 +247,7 @@ class DeviceAuditEventHandlerTest {
         assertThat(result.getAccepted()).hasSize(2).contains(eventId);
         var saved = ArgumentCaptor.forClass(DeviceAuditEventEntity.class);
         verify(repository, times(2)).saveAndFlush(saved.capture());
-        assertThat(saved.getAllValues()).allSatisfy(e -> assertThat(e.getChangeLogRecorded()).isFalse());
+        assertThat(saved.getAllValues()).allSatisfy(e -> assertThat(e.getChangeLogStatus()).isEqualTo(PENDING));
     }
 
     @Test
@@ -219,18 +262,24 @@ class DeviceAuditEventHandlerTest {
         var saved = ArgumentCaptor.forClass(DeviceAuditEventEntity.class);
         verify(repository).saveAndFlush(saved.capture());
         var stored = saved.getValue();
-        assertThat(stored.getChangeLogRecorded()).isFalse();
+        assertThat(stored.getChangeLogStatus()).isEqualTo(PENDING);
+        var firstEntry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLogService).append(eq(serviceInstanceId), firstEntry.capture());
 
-        // Resubmit: duplicate, change log append is retried and the event marked as recorded
+        // Resubmit (later, other details): duplicate, the append is retried with the identical entry
         org.mockito.Mockito.reset(changeLogService);
         when(changeLogService.append(any(), any())).thenReturn(new ChangeLogEntryResult(eventId, false, 1L));
         when(repository.findById(eventId)).thenReturn(Optional.of(stored));
+        var resent = event(eventId);
+        resent.setDetails(Map.of("reason", "changed on the device"));
 
-        var resubmit = handler.ingest(serviceInstanceId, List.of(event), token);
+        var resubmit = handler.ingest(serviceInstanceId, List.of(resent), token);
 
         assertThat(resubmit.getDuplicates()).containsExactly(eventId);
-        verify(changeLogService).append(eq(serviceInstanceId), any());
-        assertThat(stored.getChangeLogRecorded()).isTrue();
+        var retryEntry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLogService).append(eq(serviceInstanceId), retryEntry.capture());
+        assertThat(retryEntry.getValue()).isEqualTo(firstEntry.getValue());
+        assertThat(stored.getChangeLogStatus()).isEqualTo(RECORDED);
         verify(repository).save(stored);
     }
 
@@ -238,7 +287,7 @@ class DeviceAuditEventHandlerTest {
     void getEventsCapsThePageSizeAndMapsStoredEvents() throws Exception {
         properties.setMaxPageSize(50);
         var eventId = UUID.randomUUID();
-        var entity = storedEntity(eventId, "hash", true);
+        var entity = storedEntity(eventId, "hash", RECORDED);
         entity.setDetails("{\"reason\":\"offline\"}");
         entity.setAdditionalFields("{\"sequence\":42}");
         var pageable = ArgumentCaptor.forClass(Pageable.class);
@@ -254,7 +303,7 @@ class DeviceAuditEventHandlerTest {
         assertThat(item.getEventId()).isEqualTo(eventId);
         assertThat(item.getDetails()).containsEntry("reason", "offline");
         assertThat(item.getAdditionalFields()).containsEntry("sequence", 42);
-        assertThat(item.getChangeLogRecorded()).isTrue();
+        assertThat(item.getChangeLogStatus()).isEqualTo(RECORDED);
     }
 
     @Test
@@ -266,7 +315,8 @@ class DeviceAuditEventHandlerTest {
         assertThat(DeviceAuditEventHandler.submittedBy(tokenWithoutName)).isEqualTo("subject-1");
     }
 
-    private DeviceAuditEventEntity storedEntity(UUID eventId, String contentHash, boolean changeLogRecorded) {
+    private DeviceAuditEventEntity storedEntity(UUID eventId, String contentHash,
+                                                DeviceAuditEventChangeLogStatus changeLogStatus) {
         var entity = new DeviceAuditEventEntity(eventId);
         entity.setServiceInstanceId(serviceInstanceId);
         entity.setOccurredAt(Instant.parse("2026-12-15T10:15:30Z"));
@@ -275,7 +325,7 @@ class DeviceAuditEventHandlerTest {
         entity.setSource("edge-guard@host-1");
         entity.setAction("LOCAL_ROLLBACK");
         entity.setContentHash(contentHash);
-        entity.setChangeLogRecorded(changeLogRecorded);
+        entity.setChangeLogStatus(changeLogStatus);
         entity.setDetails(null);
         return entity;
     }
