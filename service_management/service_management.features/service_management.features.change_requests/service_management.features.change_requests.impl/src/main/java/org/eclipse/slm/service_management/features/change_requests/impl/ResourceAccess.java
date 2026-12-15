@@ -32,6 +32,21 @@ class ResourceAccess {
         return resourceId != null && this.readable(caller, List.of(resourceId)).contains(resourceId);
     }
 
+    /** The owner groups of the resource (empty if they cannot be read). */
+    Set<String> ownerGroups(Caller caller, UUID resourceId) {
+        if (resourceId == null) {
+            return Set.of();
+        }
+        try {
+            var response = this.resourceManagementClientFactory.createWithBearerTokenAuth(caller.token()).resources()
+                    .getOwnerGroupsOfResource(resourceId);
+            return response.getBody() == null ? Set.of() : response.getBody();
+        } catch (Exception e) {
+            LOG.warn("Owner groups of resource [{}] could not be read ({})", resourceId, e.getClass().getSimpleName());
+            return Set.of();
+        }
+    }
+
     Set<UUID> readable(Caller caller, Collection<UUID> resourceIds) {
         var result = new HashSet<UUID>();
         if (resourceIds.isEmpty()) {

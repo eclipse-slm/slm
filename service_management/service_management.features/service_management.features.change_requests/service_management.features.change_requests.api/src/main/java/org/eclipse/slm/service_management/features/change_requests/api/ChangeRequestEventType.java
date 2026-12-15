@@ -1,6 +1,8 @@
 package org.eclipse.slm.service_management.features.change_requests.api;
 
-public enum ChangeRequestEventType {
+import org.eclipse.slm.common.messaging.MessageEventType;
+
+public enum ChangeRequestEventType implements MessageEventType {
     CREATED,
     SUBMITTED,
     APPROVAL_GIVEN,

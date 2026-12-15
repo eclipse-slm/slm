@@ -141,6 +141,12 @@ class ChangeRequestEntity {
     @Convert(converter = Converters.StringListConverter.class)
     List<String> escalationReasons = new ArrayList<>();
 
+    /** Owner groups of the target resource when the request was created: who is notified. */
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    @Convert(converter = Converters.StringListConverter.class)
+    List<String> resourceOwnerGroups = new ArrayList<>();
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "change_request_job", joinColumns = @JoinColumn(name = "change_request_id"),
             indexes = @Index(name = "idx_change_request_job_id", columnList = "job_id"))

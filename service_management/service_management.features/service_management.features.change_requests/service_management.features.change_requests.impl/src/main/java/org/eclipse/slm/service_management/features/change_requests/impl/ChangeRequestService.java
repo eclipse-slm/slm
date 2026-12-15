@@ -128,6 +128,8 @@ public class ChangeRequestService implements ChangeRequestQueries {
             throw new AccessDeniedException("No access to resource [" + entity.targetResourceId + "]");
         }
 
+        entity.resourceOwnerGroups = new ArrayList<>(this.resourceAccess.ownerGroups(caller, entity.targetResourceId));
+
         var riskClassLevel = request.riskClass() != null ? request.riskClass()
                 : this.changeControlService.getSettings().defaultRiskClass();
         var riskClass = this.riskClassService.get(riskClassLevel);

@@ -14,6 +14,12 @@
     <!-- Model, SPIs and the change control guard of change requests. No dependency on the other features, so that
          service_deployment (guard) and other features (e.g. approval policies) can depend on it. !-->
     <dependencies>
+        <!-- ChangeRequestEventMessage for the notification service !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.messaging</artifactId>
+            <version>${slm.common.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
