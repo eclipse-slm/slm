@@ -1,0 +1,151 @@
+package org.eclipse.slm.service_management.features.autonomy_policies.impl;
+
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyLevel;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeRequestHistory;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+/**
+ * Evaluates a change proposal against an approved autonomy policy. Pure logic without persistence: the policy, the
+ * current autonomy level and the change request history are passed in.
+ */
+public final class AutonomyPolicyEvaluator {
+
+    private AutonomyPolicyEvaluator() {
+    }
+
+    public static AutonomyEvaluation evaluate(ChangeProposal proposal, AutonomyPolicy policy, AutonomyLevel level,
+                                              ChangeRequestHistory history, Instant now) {
+        if (policy == null) {
+            return AutonomyEvaluation.abstain();
+        }
+        var spec = policy.spec();
+        var reasons = new ArrayList<String>();
+
+        if (level == AutonomyLevel.PROPOSE_ONLY) {
+            reasons.add("Autonomy level of the target is PROPOSE_ONLY");
+            return requireHuman(policy, level, reasons);
+        }
+
+        var envelope = level == AutonomyLevel.EXTENDED_ENVELOPE && spec.extendedEnvelope() != null
+                ? spec.extendedEnvelope() : spec.envelope();
+
+        if (proposal.riskClass() == null) {
+            reasons.add("Risk class of the change is unknown");
+        } else if (proposal.riskClass() > envelope.maxRiskClass()) {
+            reasons.add("Risk class " + proposal.riskClass() + " exceeds the maximum " + envelope.maxRiskClass()
+                    + " of the envelope");
+        }
+
+        if (proposal.changes().isEmpty()) {
+            reasons.add("The change request contains no structured changes");
+        }
+        for (var change : proposal.changes()) {
+            checkChange(change, envelope.allowedChanges(), reasons);
+        }
+
+        for (var required : envelope.requiredEvidence()) {
+            var present = proposal.evidence().stream().anyMatch(e ->
+                    required.type().equalsIgnoreCase(e.type()) && required.status().equalsIgnoreCase(e.status()));
+            if (!present) {
+                reasons.add("Required evidence missing: " + required.type() + " with status " + required.status());
+            }
+        }
+
+        var targetIds = targetIds(proposal);
+        if (envelope.rateLimit() != null) {
+            var since = now.minus(Duration.parse(envelope.rateLimit().window()));
+            var count = history.countAutoApprovedSince(policy.policyId(), targetIds, since);
+            if (count >= envelope.rateLimit().maxChanges()) {
+                reasons.add("Rate limit reached: " + count + " automatic approvals within "
+                        + envelope.rateLimit().window() + " (max " + envelope.rateLimit().maxChanges() + ")");
+            }
+        }
+
+        if (!envelope.stackingAllowed() && history.hasUnreviewedAutoApproval(targetIds)) {
+            reasons.add("An earlier automatic approval on this target is not yet reviewed (no stacking)");
+        }
+
+        if (!reasons.isEmpty()) {
+            return requireHuman(policy, level, reasons);
+        }
+
+        Instant reviewDueAt = null;
+        if (spec.review() != null && spec.review().window() != null) {
+            reviewDueAt = now.plus(Duration.parse(spec.review().window()));
+        }
+        return new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE, policy.policyId(), policy.version(), level,
+                policy.approverRef(), reviewDueAt, List.of(), envelope.executionGate());
+    }
+
+    static List<UUID> targetIds(ChangeProposal proposal) {
+        return Stream.of(proposal.targetResourceId(), proposal.targetServiceInstanceId())
+                .filter(java.util.Objects::nonNull).toList();
+    }
+
+    private static AutonomyEvaluation requireHuman(AutonomyPolicy policy, AutonomyLevel level, List<String> reasons) {
+        return new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, policy.policyId(), policy.version(), level,
+                null, null, List.copyOf(reasons), null);
+    }
+
+    private static void checkChange(ChangeProposal.Change change, List<AutonomyPolicySpec.AllowedChange> allowedChanges,
+                                    List<String> reasons) {
+        var allowed = allowedChanges.stream().filter(a -> a.key().equals(change.key())).findFirst();
+        if (allowed.isEmpty()) {
+            reasons.add("Change of '" + change.key() + "' is not allowed by the envelope");
+            return;
+        }
+        var rule = allowed.get();
+        if (rule.allowedValues() != null && !rule.allowedValues().isEmpty()) {
+            if (!rule.allowedValues().contains(change.newValue())) {
+                reasons.add("Value '" + change.newValue() + "' of '" + change.key() + "' is not one of "
+                        + rule.allowedValues());
+            }
+        }
+        if (rule.min() == null && rule.max() == null && rule.maxStep() == null) {
+            return;
+        }
+        var newValue = parseNumber(change.newValue());
+        if (newValue == null) {
+            reasons.add("Value '" + change.newValue() + "' of '" + change.key() + "' is not a number");
+            return;
+        }
+        if (rule.min() != null && newValue.compareTo(BigDecimal.valueOf(rule.min())) < 0) {
+            reasons.add("Value " + change.newValue() + " of '" + change.key() + "' is below the minimum " + rule.min());
+        }
+        if (rule.max() != null && newValue.compareTo(BigDecimal.valueOf(rule.max())) > 0) {
+            reasons.add("Value " + change.newValue() + " of '" + change.key() + "' is above the maximum " + rule.max());
+        }
+        if (rule.maxStep() != null) {
+            var oldValue = parseNumber(change.oldValue());
+            if (oldValue == null) {
+                reasons.add("Old value of '" + change.key() + "' is unknown, step size cannot be checked");
+            } else if (newValue.subtract(oldValue).abs().compareTo(BigDecimal.valueOf(rule.maxStep())) > 0) {
+                reasons.add("Step of '" + change.key() + "' from " + change.oldValue() + " to " + change.newValue()
+                        + " exceeds the maximum step " + rule.maxStep());
+            }
+        }
+    }
+
+    private static BigDecimal parseNumber(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+}

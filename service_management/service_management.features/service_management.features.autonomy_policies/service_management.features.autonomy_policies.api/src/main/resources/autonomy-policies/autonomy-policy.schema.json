@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eclipse.dev/slm/schemas/autonomy-policy.schema.json",
+  "title": "SLM autonomy policy (one version)",
+  "description": "Pre-approved envelope within which change requests on the covered targets are approved automatically. contentHash is the SHA-256 (hex) of the canonical JSON of spec (keys sorted, no whitespace, null values omitted).",
+  "type": "object",
+  "required": ["policyId", "version", "status", "contentHash", "spec"],
+  "properties": {
+    "policyId": { "type": "string", "format": "uuid", "description": "Stable across versions" },
+    "version": { "type": "integer", "minimum": 1 },
+    "status": { "enum": ["DRAFT", "APPROVED", "SUPERSEDED", "REVOKED"] },
+    "contentHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "createdBy": { "type": "string" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "approvedBy": { "type": "string" },
+    "approvedAt": { "type": "string", "format": "date-time" },
+    "spec": { "$ref": "#/$defs/spec" }
+  },
+  "$defs": {
+    "spec": {
+      "type": "object",
+      "required": ["name", "scope", "envelope"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "scope": {
+          "type": "object",
+          "description": "A change request is covered if its target resource or target service instance is listed",
+          "properties": {
+            "resourceIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+            "serviceInstanceIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+          }
+        },
+        "envelope": { "$ref": "#/$defs/envelope", "description": "Applies at autonomy level 1 (ENVELOPE)" },
+        "extendedEnvelope": { "$ref": "#/$defs/envelope", "description": "Applies at autonomy level 2 (EXTENDED_ENVELOPE); defaults to envelope" },
+        "review": {
+          "type": "object",
+          "properties": {
+            "window": { "type": "string", "description": "ISO-8601 duration, e.g. PT8H; without it no review is required" },
+            "onOverdue": { "enum": ["LOWER_TO_PROPOSE_ONLY", "NOTIFY_ONLY"], "default": "LOWER_TO_PROPOSE_ONLY" },
+            "notifyUserIds": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "envelope": {
+      "type": "object",
+      "required": ["maxRiskClass", "allowedChanges"],
+      "properties": {
+        "maxRiskClass": { "type": "integer", "minimum": 0 },
+        "allowedChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key"],
+            "properties": {
+              "key": { "type": "string", "minLength": 1 },
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "maxStep": { "type": "number", "minimum": 0, "description": "Maximum absolute difference between old and new value" },
+              "allowedValues": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "rateLimit": {
+          "type": "object",
+          "required": ["maxChanges", "window"],
+          "properties": {
+            "maxChanges": { "type": "integer", "minimum": 0 },
+            "window": { "type": "string", "description": "ISO-8601 duration" }
+          }
+        },
+        "requiredEvidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "status"],
+            "properties": { "type": { "type": "string" }, "status": { "type": "string" } }
+          }
+        },
+        "allowStacking": { "type": "boolean", "default": false },
+        "executionGate": { "type": "object", "description": "Opaque gate passed on to the deployment job (e.g. production window)" }
+      }
+    }
+  }
+}

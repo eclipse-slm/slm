@@ -14,5 +14,6 @@
     <modules>
         <module>service_management.features.service_offerings</module>
         <module>service_management.features.service_deployment</module>
+        <module>service_management.features.autonomy_policies</module>
     </modules>
 </project>

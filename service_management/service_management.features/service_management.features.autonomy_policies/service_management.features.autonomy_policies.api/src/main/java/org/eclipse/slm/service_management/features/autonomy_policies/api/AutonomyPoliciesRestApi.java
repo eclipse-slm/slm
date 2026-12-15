@@ -1,0 +1,82 @@
+package org.eclipse.slm.service_management.features.autonomy_policies.api;
+
+import io.swagger.v3.oas.annotations.Operation;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface AutonomyPoliciesRestApi {
+
+    @RequestMapping(value = "", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get the latest version of every autonomy policy")
+    ResponseEntity<List<AutonomyPolicy>> getAutonomyPolicies();
+
+    @RequestMapping(value = "", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Create an autonomy policy (version 1 as draft)")
+    ResponseEntity<AutonomyPolicy> createAutonomyPolicy(@RequestBody AutonomyPolicySpec spec);
+
+    @RequestMapping(value = "/schema", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get the JSON schema of an autonomy policy")
+    ResponseEntity<String> getAutonomyPolicySchema();
+
+    @RequestMapping(value = "/effective", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get the approved autonomy policy covering a resource or service instance, if any")
+    ResponseEntity<AutonomyPolicy> getEffectiveAutonomyPolicy(
+            @RequestParam(name = "resourceId", required = false) UUID resourceId,
+            @RequestParam(name = "serviceInstanceId", required = false) UUID serviceInstanceId);
+
+    @RequestMapping(value = "/evaluate", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Dry run: would this change proposal be approved automatically, and if not, why")
+    ResponseEntity<AutonomyEvaluation> evaluateChangeProposal(@RequestBody ChangeProposal proposal);
+
+    @RequestMapping(value = "/{policyId}/versions", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get all versions of an autonomy policy")
+    ResponseEntity<List<AutonomyPolicy>> getAutonomyPolicyVersions(@PathVariable(name = "policyId") UUID policyId);
+
+    @RequestMapping(value = "/{policyId}/versions/{version}", method = RequestMethod.GET,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get one version of an autonomy policy")
+    ResponseEntity<AutonomyPolicy> getAutonomyPolicyVersion(@PathVariable(name = "policyId") UUID policyId,
+                                                            @PathVariable(name = "version") int version);
+
+    @RequestMapping(value = "/{policyId}/draft", method = RequestMethod.PUT, produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Update the draft of an autonomy policy; creates a new draft version if the latest is approved")
+    ResponseEntity<AutonomyPolicy> updateAutonomyPolicyDraft(@PathVariable(name = "policyId") UUID policyId,
+                                                             @RequestBody AutonomyPolicySpec spec);
+
+    @RequestMapping(value = "/{policyId}/versions/{version}/approve", method = RequestMethod.POST,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Approve a draft version; supersedes the previously approved version")
+    ResponseEntity<AutonomyPolicy> approveAutonomyPolicyVersion(@PathVariable(name = "policyId") UUID policyId,
+                                                                @PathVariable(name = "version") int version);
+
+    @RequestMapping(value = "/{policyId}/revoke", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Revoke the approved version of an autonomy policy; its targets fall back to human approval")
+    ResponseEntity<AutonomyPolicy> revokeAutonomyPolicy(@PathVariable(name = "policyId") UUID policyId,
+                                                        @RequestParam(name = "reason", required = false) String reason);
+
+    @RequestMapping(value = "/{policyId}/autonomy-level", method = RequestMethod.GET,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get the autonomy level of the targets of a policy")
+    ResponseEntity<AutonomyLevelState> getAutonomyLevel(@PathVariable(name = "policyId") UUID policyId);
+
+    @RequestMapping(value = "/{policyId}/autonomy-level", method = RequestMethod.PUT,
+            produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Switch the autonomy level; lowering it to PROPOSE_ONLY is the kill switch")
+    ResponseEntity<AutonomyLevelState> setAutonomyLevel(@PathVariable(name = "policyId") UUID policyId,
+                                                        @RequestBody AutonomyLevelUpdate update);
+
+    @RequestMapping(value = "/{policyId}/audit", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get the audit log of an autonomy policy")
+    ResponseEntity<List<AutonomyAuditEntry>> getAutonomyPolicyAudit(@PathVariable(name = "policyId") UUID policyId);
+}
