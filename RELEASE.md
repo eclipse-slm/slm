@@ -68,24 +68,29 @@ Replace `1.5.0` / `1.6.0` below with the release and the next version. Each step
 
 1. [ ] slm: raise the component versions on `develop` (`slm.common.version`, `ansible.service.version`,
        `aas.sdk.version`, `vault.client.version`, `consul.client.version` in the root pom).
-2. [ ] slm: branch `release/1.5.0` from `develop`, set `<revision>1.5.0-rc.1</revision>`.
+2. [ ] slm: branch `release/1.5.0` from `develop`, run `.github/scripts/set-version.sh 1.5.0-rc.1` (pom, UI image,
+       OpenAPI specs of the services, installation docs).
 3. [ ] slm-installer: branch `release/1.5.0` from `main`, run `build/set-slm-version.sh 1.5.0-rc.1` and pin the collection
        and all roles in `installer/ansible/requirements.yml` to their tags. The push builds the installer images
        `1.5.0-rc.1` (`build.yml`). Tag `1.5.0-rc.1` once they are on ghcr.io.
-4. [ ] Open `develop` again: `<revision>1.6.0-SNAPSHOT</revision>` in slm, `build/set-slm-version.sh 1.6.0-SNAPSHOT` on
-       slm-installer `main` and the same version in slm-e `develop` (pom `revision`/`slm.version`, installer files), in
-       one go so that the staging of `develop` finds its installer image. End the freeze.
+4. [ ] Open `develop` again, in this order: `build/set-slm-version.sh 1.6.0-SNAPSHOT` on slm-installer `main` (wait for
+       its images, the staging of `develop` needs them), `.github/scripts/set-version.sh 1.6.0-SNAPSHOT` on slm `develop`,
+       and once Build Core of `develop` has published the new snapshots to Maven Central, `stack/set-version.sh
+       1.6.0-SNAPSHOT` on slm-e `develop`. Bump the Molecule scenarios of ansible-collection-slm (`SLM_VERSION`) too. End
+       the freeze.
 5. [ ] slm: tag `1.5.0-rc.1` on the release branch and push the tag **before** the branch (or start Build Core by hand on
        `release/1.5.0` afterwards). Build Core checks tag = revision, publishes Maven artifacts, images and npm (dist-tag
        `rc`) and installs the RC on the staging VM of `main`.
 6. [ ] Create a GitHub **pre-release** `1.5.0-rc.1` with the draft release notes.
-7. [ ] slm-e: branch `release/1.5.0`, versions `1.5.0-rc.1` (pom `revision` and `slm.version`, installer), tag; staging.
+7. [ ] slm-e (after the core RC is on Maven Central): branch `release/1.5.0`, `stack/set-version.sh 1.5.0-rc.1`, pin the
+       collection and roles in its `requirements.yml` files, push the tag `1.5.0-rc.1` before the branch; Build Core installs
+       the main staging VM of slm-e.
 8. [ ] Test: staging of `main` green, plus a fresh installation with the installer `1.5.0-rc.1` on a test VM.
        A fix goes to the release branch (and `develop`) and leads to `rc.2`.
 
 ### 4. Final release
 
-1. [ ] slm: `<revision>1.5.0</revision>` on `release/1.5.0`, merge it into `main` with a merge commit (no squash),
+1. [ ] slm: `.github/scripts/set-version.sh 1.5.0` on `release/1.5.0`, merge it into `main` with a merge commit (no squash),
        tag `1.5.0` on that commit and push the tag **before** `main`. Build Core publishes the release and installs it on
        the staging VM of `main`.
 2. [ ] slm-installer: `build/set-slm-version.sh 1.5.0` on `release/1.5.0`, wait for the images, tag `1.5.0`. The release
