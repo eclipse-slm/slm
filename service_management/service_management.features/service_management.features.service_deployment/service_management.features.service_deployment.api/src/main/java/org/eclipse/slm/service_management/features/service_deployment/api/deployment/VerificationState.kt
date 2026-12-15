@@ -8,6 +8,8 @@ enum class VerificationState {
     PASSED,
     /** A check failed, the service was rolled back (or the rollback was attempted). */
     FAILED,
+    /** The window ended without a single passed check (checks errored, e.g. device unreachable or no CHECK action). */
+    INCONCLUSIVE,
     /** Verification stopped, e.g. because the instance was changed or deleted meanwhile. */
     ABORTED
 }

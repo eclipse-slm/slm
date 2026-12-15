@@ -23,5 +23,6 @@ class ServiceInstanceEventNotification(
 enum class ServiceInstanceEventType : EventType {
     CREATED,
     UPDATED,
+    ROLLED_BACK,
     DELETED
 }

@@ -42,4 +42,7 @@ open class ServiceOfferingVersionDTOApi {
 
     @JsonProperty("servicePorts", required = false)
     var servicePorts: List<Int> = mutableListOf()
+
+    @JsonProperty("postDeploymentCheck", required = false)
+    var postDeploymentCheck: PostDeploymentCheckRule? = null
 }

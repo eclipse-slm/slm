@@ -63,4 +63,7 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     /** Time of the last started check while PENDING. */
     var lastCheckAt: Date? = null
 
+    /** Number of checks that passed during the observation window. */
+    var verificationPassedChecks: Int = 0
+
 }

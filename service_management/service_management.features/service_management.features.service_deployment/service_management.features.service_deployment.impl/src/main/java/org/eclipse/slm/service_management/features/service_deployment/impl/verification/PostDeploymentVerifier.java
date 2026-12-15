@@ -41,6 +41,9 @@ import java.util.function.Supplier;
 @Component
 public class PostDeploymentVerifier {
 
+    /** Recorded as trigger of automatic rollbacks. */
+    public static final String SYSTEM_ACTOR = "system:post-deployment-check";
+
     private static final Logger LOG = LoggerFactory.getLogger(PostDeploymentVerifier.class);
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
@@ -92,8 +95,13 @@ public class PostDeploymentVerifier {
         }
     }
 
-    void process(ServiceOrder order) throws Exception {
-        if (this.inFlight.contains(order.getId())) {
+    void process(ServiceOrder listedOrder) throws Exception {
+        if (this.inFlight.contains(listedOrder.getId())) {
+            return;
+        }
+        // The listed copy may be stale (a check result may have been saved since): work on the stored order
+        var order = this.serviceOrderJpaRepository.findById(listedOrder.getId()).orElse(null);
+        if (order == null || order.getVerificationState() != VerificationState.PENDING) {
             return;
         }
         var now = new Date(this.clock.millis());
@@ -106,7 +114,8 @@ public class PostDeploymentVerifier {
         }
         var serviceInstance = optionalInstance.get();
         if (!now.before(order.getVerificationDeadline())) {
-            this.finish(order, VerificationState.PASSED);
+            this.finish(order, order.getVerificationPassedChecks() > 0
+                    ? VerificationState.PASSED : VerificationState.INCONCLUSIVE);
             return;
         }
         var rule = this.serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId())
@@ -127,7 +136,7 @@ public class PostDeploymentVerifier {
         var spec = new CheckSpec(CheckMode.ALL_PASSED_DURING_WINDOW, rule.getParameters(), rule.getIntervalSeconds(),
                 rule.getWindowMinutes(), null);
         this.serviceCheckRunner.runOnce(this.systemAuthentication.get(), serviceInstance, spec)
-                .whenComplete((result, error) -> {
+                .whenCompleteAsync((result, error) -> {
                     try {
                         this.onCheckResult(order.getId(), error != null ? CheckResult.ERROR : result, rule);
                     } catch (Exception e) {
@@ -140,11 +149,16 @@ public class PostDeploymentVerifier {
     }
 
     void onCheckResult(UUID orderId, CheckResult result, PostDeploymentCheckRule rule) throws Exception {
-        if (result == CheckResult.PASSED || (result == CheckResult.ERROR && !rule.getRollbackOnError())) {
-            return;
-        }
         var order = this.serviceOrderJpaRepository.findById(orderId).orElse(null);
         if (order == null || order.getVerificationState() != VerificationState.PENDING) {
+            return;
+        }
+        if (result == CheckResult.PASSED) {
+            order.setVerificationPassedChecks(order.getVerificationPassedChecks() + 1);
+            this.serviceOrderJpaRepository.save(order);
+            return;
+        }
+        if (result == CheckResult.ERROR && !rule.getRollbackOnError()) {
             return;
         }
         this.finish(order, VerificationState.FAILED);
@@ -161,14 +175,27 @@ public class PostDeploymentVerifier {
         var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
         var targetVersion = targetVersionId == null ? null : serviceOffering.hasVersionWithId(targetVersionId).orElse(null);
         if (targetVersion == null) {
-            LOG.error("Post-deployment check of service instance [id='{}'] {}, but there is no previous version to "
-                    + "roll back to", serviceInstance.getId(), result);
+            this.recordRollbackProblem(order, "Post-deployment check " + result
+                    + ", but there is no previous version to roll back to");
             return;
         }
         var reason = "Automatic rollback: post-deployment check " + result + " (update order " + order.getId() + ")";
         LOG.warn("Service instance [id='{}']: {}", serviceInstance.getId(), reason);
-        this.serviceUpdateHandler.updateServiceInstance(this.systemAuthentication.get(), serviceInstance, targetVersion,
-                ServiceOrderType.ROLLBACK, reason);
+        try {
+            var jobRun = this.serviceUpdateHandler.updateServiceInstance(this.systemAuthentication.get(),
+                    serviceInstance, targetVersion, ServiceOrderType.ROLLBACK, reason);
+            jobRun.getServiceOrder().setTriggeredBy(SYSTEM_ACTOR);
+        } catch (Exception e) {
+            this.recordRollbackProblem(order, "Post-deployment check " + result + ", but the rollback could not be "
+                    + "started (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** The instance stays on the failed version: leave a trace on the order (shown in the history) and in the log. */
+    private void recordRollbackProblem(ServiceOrder order, String message) {
+        LOG.error("Service instance [id='{}']: {}", order.getServiceInstanceId(), message);
+        order.setReason(message);
+        this.serviceOrderJpaRepository.save(order);
     }
 
     private void finish(ServiceOrder order, VerificationState state) {

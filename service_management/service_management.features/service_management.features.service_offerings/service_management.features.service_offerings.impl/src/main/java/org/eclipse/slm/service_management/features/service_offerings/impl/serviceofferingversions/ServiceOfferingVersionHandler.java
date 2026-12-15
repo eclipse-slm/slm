@@ -200,6 +200,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         savedVersion.setServiceRequirements(new ArrayList<>(update.getServiceRequirements()));
         savedVersion.setServiceRepositories(new ArrayList<>(update.getServiceRepositories()));
         savedVersion.setServicePorts(new ArrayList<>(update.getServicePorts()));
+        savedVersion.setPostDeploymentCheck(update.getPostDeploymentCheck());
 
         var newDeploymentDefinition = update.getDeploymentDefinition();
         if (newDeploymentDefinition != null) {

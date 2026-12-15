@@ -68,6 +68,9 @@ class PostDeploymentVerifierTest {
         updateOrder.setVerificationDeadline(new Date(now.getTime() + 600_000));
         when(orders.findByServiceInstanceId(instance.getId())).thenReturn(List.of(deploy, updateOrder));
         when(orders.findById(updateOrder.getId())).thenReturn(Optional.of(updateOrder));
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any()))
+                .thenReturn(new org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun(
+                        "u", instance.getId(), new ServiceOrder(), instance.getResourceId(), v1));
 
         verifier = new PostDeploymentVerifier(orders, persistence, offeringHandler, runner, updateHandler,
                 () -> jwt(), Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
@@ -123,7 +126,40 @@ class PostDeploymentVerifierTest {
     }
 
     @Test
+    void windowWithoutAnyPassedCheckIsInconclusive() throws Exception {
+        updateOrder.setVerificationDeadline(new Date(now.getTime() - 1));
+
+        verifier.process(updateOrder);
+
+        assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.INCONCLUSIVE);
+    }
+
+    @Test
+    void failedRollbackStartIsRecordedOnTheOrder() throws Exception {
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any()))
+                .thenThrow(new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.CONFLICT));
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.FAILED);
+        assertThat(updateOrder.getReason()).contains("could not be started");
+    }
+
+    @Test
+    void passedChecksAreCountedAndWindowPasses() throws Exception {
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.PASSED, rule);
+        updateOrder.setVerificationDeadline(new Date(now.getTime() - 1));
+
+        verifier.process(updateOrder);
+
+        assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.PASSED);
+        verifyNoInteractions(runner);
+    }
+
+    @Test
     void passesAfterWindowWithoutFurtherCheck() throws Exception {
+        updateOrder.setVerificationPassedChecks(2);
         updateOrder.setVerificationDeadline(new Date(now.getTime() - 1));
 
         verifier.process(updateOrder);
