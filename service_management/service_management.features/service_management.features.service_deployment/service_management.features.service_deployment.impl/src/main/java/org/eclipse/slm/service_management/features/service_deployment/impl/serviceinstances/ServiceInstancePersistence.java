@@ -80,6 +80,10 @@ public class ServiceInstancePersistence {
         return repository.findById(serviceInstanceId).map(mapper::toDomain);
     }
 
+    public List<ServiceInstance> getAllUnfiltered() {
+        return repository.findAll().stream().map(mapper::toDomain).toList();
+    }
+
     public Set<String> getOwnerGroups(UUID serviceInstanceId) {
         return accessControlService.getSubjectsForObject(
                 ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId);

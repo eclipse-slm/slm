@@ -60,7 +60,9 @@ class ServiceJobEventHandlerTest {
         deploymentHandler = mock(ServiceDeploymentHandler.class);
         updateHandler = mock(ServiceUpdateHandler.class);
         undeploymentHandler = mock(ServiceUndeploymentHandler.class);
-        handler = new ServiceJobEventHandler(registry, deploymentHandler, updateHandler, undeploymentHandler);
+        handler = new ServiceJobEventHandler(registry, deploymentHandler, updateHandler, undeploymentHandler,
+                mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ServiceOperationRecorder.class),
+                mock(org.springframework.context.ApplicationEventPublisher.class));
         action = new AnsibleAction(REPO, "main", "deploy.yml", Set.of(ConnectionType.ssh));
         ansibleJobId = UUID.randomUUID();
         when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(job(ansibleJobId));
