@@ -299,7 +299,8 @@ public class AutonomyPolicyService {
                     .map(c -> c.key() + ": " + c.oldValue() + " -> " + c.newValue())
                     .collect(Collectors.joining(", "));
             audit(policy.policyId(), policy.version(), AutonomyAuditAction.AUTO_APPROVED, proposal.changeRequestId(),
-                    changes + (result.reviewDueAt() == null ? "" : "; review due " + result.reviewDueAt()));
+                    // What was changed is recorded on the change request (referenced by id), not copied here
+                    result.reviewDueAt() == null ? null : "review due " + result.reviewDueAt());
             notifier.notify(reviewers(spec), new AutonomyNotification(policy.policyId(), policy.version(), spec.name(),
                     AutonomyAuditAction.AUTO_APPROVED, proposal.changeRequestId(),
                     "Change approved automatically within '" + spec.name() + "': " + changes
