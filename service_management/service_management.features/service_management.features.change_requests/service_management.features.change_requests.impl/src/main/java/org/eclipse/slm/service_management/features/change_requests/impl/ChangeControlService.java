@@ -27,7 +27,8 @@ public class ChangeControlService {
     public ChangeControlSettings getSettings() {
         var entity = this.settingsRepository.findById(ChangeControlSettingsEntity.SINGLETON_ID)
                 .orElseGet(ChangeControlSettingsEntity::new);
-        return new ChangeControlSettings(entity.enabledGlobally, entity.executeOnApproval, entity.defaultRiskClass);
+        return new ChangeControlSettings(entity.enabledGlobally, entity.executeOnApproval, entity.defaultRiskClass,
+                entity.approvalValidityHours, entity.agentRollbacksPerDay);
     }
 
     @Transactional
@@ -37,6 +38,12 @@ public class ChangeControlService {
         entity.enabledGlobally = settings.enabledGlobally();
         entity.executeOnApproval = settings.executeOnApproval();
         entity.defaultRiskClass = settings.defaultRiskClass();
+        if (settings.approvalValidityHours() < 0 || settings.agentRollbacksPerDay() < 0) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Negative values are not allowed");
+        }
+        entity.approvalValidityHours = settings.approvalValidityHours();
+        entity.agentRollbacksPerDay = settings.agentRollbacksPerDay();
         this.settingsRepository.save(entity);
         return this.getSettings();
     }

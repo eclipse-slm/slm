@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.change_requests.impl;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeManagementRoles;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeControlGuard;
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestRequiredException;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
 import org.springframework.security.access.AccessDeniedException;
@@ -31,18 +32,17 @@ public class ChangeControlGuardImpl implements ChangeControlGuard {
 
     @Override
     public void check(ServiceOperation operation) {
-        var execution = ChangeRequestExecutionContext.current();
+        var execution = ChangeRequestExecutionScope.current();
         if (execution.isPresent()) {
             var e = execution.get();
-            // strict: only exactly the target of the change request
-            var resourceMatches = e.targetResourceId() != null
-                    && Objects.equals(e.targetResourceId(), operation.resourceId());
+            // strict: only exactly the affected targets of the change request
+            var resourceMatches = operation.resourceId() != null && e.resourceIds().contains(operation.resourceId());
             var instanceMatches = operation.action() == ChangeRequestAction.DEPLOY
-                    || (e.targetServiceInstanceId() != null
-                        && Objects.equals(e.targetServiceInstanceId(), operation.serviceInstanceId()));
+                    || (operation.serviceInstanceId() != null
+                        && e.serviceInstanceIds().contains(operation.serviceInstanceId()));
             if (!resourceMatches || !instanceMatches) {
                 throw new ChangeRequestRequiredException("Operation " + operation.action() + " on resource ["
-                        + operation.resourceId() + "] does not match the target of change request ["
+                        + operation.resourceId() + "] does not match the targets of change request ["
                         + e.changeRequestId() + "]");
             }
             return;

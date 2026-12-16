@@ -58,6 +58,12 @@ components:
       type: "object"
     ChangeControlSettings:
       properties:
+        agentRollbacksPerDay:
+          format: "int32"
+          type: "integer"
+        approvalValidityHours:
+          format: "int32"
+          type: "integer"
         defaultRiskClass:
           format: "int32"
           type: "integer"
@@ -211,6 +217,19 @@ components:
       properties:
         action:
           $ref: "#/components/schemas/ChangeRequestAction"
+        affectedResourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        affectedServiceInstanceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        approvalExpiresAt:
+          format: "date-time"
+          type: "string"
         approvals:
           items:
             $ref: "#/components/schemas/Approval"
@@ -221,6 +240,8 @@ components:
           items:
             $ref: "#/components/schemas/Change"
           type: "array"
+        contentHash:
+          type: "string"
         createdAt:
           format: "date-time"
           type: "string"
@@ -244,6 +265,8 @@ components:
           items:
             $ref: "#/components/schemas/Evidence"
           type: "array"
+        executedOnBehalfOf:
+          type: "string"
         executionDetail:
           type: "string"
         finishedAt:
@@ -292,6 +315,8 @@ components:
         submittedAt:
           format: "date-time"
           type: "string"
+        targetRef:
+          type: "string"
         targetResourceId:
           format: "uuid"
           type: "string"
@@ -314,6 +339,7 @@ components:
       - "UPDATE"
       - "ROLLBACK"
       - "UNDEPLOY"
+      - "ROLLOUT"
       type: "string"
     ChangeRequestCreateRequest:
       properties:
@@ -352,6 +378,8 @@ components:
           type: "array"
         submit:
           type: "boolean"
+        targetRef:
+          type: "string"
         targetResourceId:
           format: "uuid"
           type: "string"

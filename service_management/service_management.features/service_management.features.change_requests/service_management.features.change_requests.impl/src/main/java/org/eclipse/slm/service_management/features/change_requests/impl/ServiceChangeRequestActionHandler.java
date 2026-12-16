@@ -1,0 +1,222 @@
+package org.eclipse.slm.service_management.features.change_requests.impl;
+
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ResolvedTarget;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOfferingOrderHandler;
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
+import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Action handler for DEPLOY, UPDATE, ROLLBACK and UNDEPLOY of single service instances: resolves the target with the
+ * rights of the requester and runs the operation through the same handlers as the REST API, with the identity it is
+ * given (the SLM's slm-system). The {@link ChangeControlGuardImpl} lets the operation pass because it runs inside the
+ * execution scope of the change request.
+ */
+@Component
+class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
+
+    private final ServiceOfferingOrderHandler serviceOfferingOrderHandler;
+
+    private final ServiceInstancesHandler serviceInstancesHandler;
+
+    private final ServiceOfferingVersionHandler serviceOfferingVersionHandler;
+
+    private final ServiceJobRegistry serviceJobRegistry;
+
+    private final ObjectProvider<VersionContentHash> versionContentHash;
+
+    ServiceChangeRequestActionHandler(ServiceOfferingOrderHandler serviceOfferingOrderHandler,
+                                      ServiceInstancesHandler serviceInstancesHandler,
+                                      ServiceOfferingVersionHandler serviceOfferingVersionHandler,
+                                      ServiceJobRegistry serviceJobRegistry,
+                                      ObjectProvider<VersionContentHash> versionContentHash) {
+        this.serviceOfferingOrderHandler = serviceOfferingOrderHandler;
+        this.serviceInstancesHandler = serviceInstancesHandler;
+        this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
+        this.serviceJobRegistry = serviceJobRegistry;
+        this.versionContentHash = versionContentHash;
+    }
+
+    @Override
+    public boolean supports(ChangeRequestAction action) {
+        return action == ChangeRequestAction.DEPLOY || action == ChangeRequestAction.UPDATE
+                || action == ChangeRequestAction.ROLLBACK || action == ChangeRequestAction.UNDEPLOY;
+    }
+
+    @Override
+    public ResolvedTarget resolve(ChangeRequestCreateRequest request, Authentication requester) {
+        var jwt = jwt(requester);
+        try {
+            if (request.action() == ChangeRequestAction.DEPLOY) {
+                require(request.targetResourceId() != null, "DEPLOY needs targetResourceId");
+                require(request.deploymentCapabilityServiceId() != null, "DEPLOY needs deploymentCapabilityServiceId");
+                require(request.serviceOfferingId() != null, "DEPLOY needs serviceOfferingId");
+                require(request.toVersionId() != null, "DEPLOY needs toVersionId");
+                this.serviceOfferingVersionHandler.getServiceOfferingVersionById(request.serviceOfferingId(),
+                        request.toVersionId());
+                return new ResolvedTarget(request.targetResourceId(), null, null, List.of(request.targetResourceId()),
+                        List.of(), request.serviceOfferingId(), request.deploymentCapabilityServiceId(), null,
+                        request.toVersionId());
+            }
+            require(request.targetServiceInstanceId() != null, request.action() + " needs targetServiceInstanceId");
+            if (request.action() != ChangeRequestAction.UNDEPLOY) {
+                require(request.toVersionId() != null, request.action() + " needs toVersionId");
+            }
+            var instance = this.serviceInstancesHandler.getServiceInstanceOfUser(request.targetServiceInstanceId(),
+                    jwt);
+            if (request.toVersionId() != null) {
+                this.serviceOfferingVersionHandler.getServiceOfferingVersionById(instance.getServiceOfferingId(),
+                        request.toVersionId());
+            }
+            return new ResolvedTarget(instance.getResourceId(), instance.getId(), null,
+                    List.of(instance.getResourceId()), List.of(instance.getId()), instance.getServiceOfferingId(),
+                    null, instance.getServiceOfferingVersionId(), request.toVersionId());
+        } catch (ResponseStatusException | AccessDeniedException e) {
+            throw e;
+        } catch (Exception e) {
+            // e.g. ServiceInstanceNotFoundException (also if not accessible), ServiceOfferingVersionNotFoundException
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, describe(e), e);
+        }
+    }
+
+    @Override
+    public String contentHash(ChangeRequest cr) {
+        var content = new StringBuilder()
+                .append("action=").append(cr.action())
+                .append("\nresource=").append(cr.targetResourceId())
+                .append("\ninstance=").append(cr.targetServiceInstanceId())
+                .append("\ncapabilityService=").append(cr.deploymentCapabilityServiceId())
+                .append("\noffering=").append(cr.serviceOfferingId())
+                .append("\nfromVersion=").append(cr.fromVersionId())
+                .append("\ntoVersion=").append(cr.toVersionId());
+        if (cr.serviceOfferingId() != null && cr.toVersionId() != null) {
+            var versionHash = this.versionContentHash.stream().findFirst()
+                    .flatMap(h -> h.hashOf(cr.serviceOfferingId(), cr.toVersionId()));
+            content.append("\nversionContent=").append(versionHash.orElse("unknown"));
+        }
+        var options = new ArrayList<>(cr.serviceOptionValues() == null ? List.<ServiceOptionValueInput>of()
+                : cr.serviceOptionValues());
+        options.sort(Comparator.comparing(o -> Objects.toString(o.serviceOptionId())));
+        for (var option : options) {
+            content.append("\noption.").append(option.serviceOptionId()).append('=').append(option.value());
+        }
+        return sha256(content.toString());
+    }
+
+    @Override
+    public ExecutionResult execute(ChangeRequest cr, Authentication executor) {
+        var jwt = jwt(executor);
+        try {
+            return switch (cr.action()) {
+                case DEPLOY -> this.deploy(cr, jwt);
+                case UPDATE, ROLLBACK -> {
+                    this.requireUnchangedSinceApproval(cr, jwt);
+                    this.serviceInstancesHandler.updateServiceInstanceToVersion(cr.targetServiceInstanceId(),
+                            cr.toVersionId(), jwt);
+                    yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
+                }
+                case UNDEPLOY -> {
+                    this.serviceInstancesHandler.deleteServiceInstanceOfUser(cr.targetServiceInstanceId(), jwt);
+                    yield this.started(ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, cr.targetServiceInstanceId());
+                }
+                default -> throw new IllegalArgumentException("Unsupported action " + cr.action());
+            };
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, describe(e), e);
+        }
+    }
+
+    /** The instance must still run the version the change request was approved for. */
+    private void requireUnchangedSinceApproval(ChangeRequest cr, JwtAuthenticationToken jwt) throws Exception {
+        if (cr.fromVersionId() == null) {
+            return;
+        }
+        var instance = this.serviceInstancesHandler.getServiceInstanceOfUser(cr.targetServiceInstanceId(), jwt);
+        if (!cr.fromVersionId().equals(instance.getServiceOfferingVersionId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service instance [" + cr.targetServiceInstanceId()
+                    + "] no longer runs version [" + cr.fromVersionId() + "] the change request was approved for");
+        }
+    }
+
+    private ExecutionResult deploy(ChangeRequest cr, JwtAuthenticationToken jwt) throws Exception {
+        var serviceOrder = new ServiceOrder();
+        serviceOrder.setDeploymentCapabilityServiceId(cr.deploymentCapabilityServiceId());
+        var values = new ArrayList<ServiceOptionValue>();
+        for (var value : cr.serviceOptionValues()) {
+            values.add(new ServiceOptionValue(value.serviceOptionId(), value.value()));
+        }
+        serviceOrder.setServiceOptionValues(values);
+        this.serviceOfferingOrderHandler.orderServiceOfferingById(cr.serviceOfferingId(), cr.toVersionId(),
+                serviceOrder, jwt);
+        return this.started(ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceOrder.getServiceInstanceId());
+    }
+
+    private ExecutionResult started(String correlationType, UUID serviceInstanceId) {
+        var jobId = this.serviceJobRegistry.find(ServiceJobRun.key(correlationType, serviceInstanceId.toString()))
+                .map(ServiceJobRun::getAnsibleJobId)
+                .map(UUID::toString)
+                .orElse(null);
+        return new ExecutionResult(serviceInstanceId, jobId);
+    }
+
+    private static JwtAuthenticationToken jwt(Authentication authentication) {
+        if (authentication instanceof JwtAuthenticationToken jwt) {
+            return jwt;
+        }
+        throw new AccessDeniedException("Service operations need a token");
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+        }
+    }
+
+    static String sha256(String content) {
+        try {
+            return "sha256:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(content.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A message for the change request that never contains token contents (class name if no message). */
+    static String describe(Throwable e) {
+        if (e instanceof ResponseStatusException rse && rse.getReason() != null) {
+            return rse.getReason();
+        }
+        var message = e.getMessage();
+        return message == null || message.isBlank() || message.contains("Bearer") || message.contains("eyJ")
+                ? e.getClass().getSimpleName() : message;
+    }
+}

@@ -19,4 +19,8 @@ class ChangeControlSettingsEntity {
     boolean executeOnApproval = true;
 
     int defaultRiskClass = 1;
+
+    int approvalValidityHours = 72;
+
+    int agentRollbacksPerDay = 1;
 }

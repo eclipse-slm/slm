@@ -1,0 +1,36 @@
+package org.eclipse.slm.service_management.features.change_requests.api.spi;
+
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
+import org.springframework.security.core.Authentication;
+
+/**
+ * Carries out the actions of change requests. The service management brings the handler for DEPLOY, UPDATE, ROLLBACK
+ * and UNDEPLOY; other features add their own (e.g. ROLLOUT for fleet rollouts). Exactly one handler per action.
+ */
+public interface ChangeRequestActionHandler {
+
+    boolean supports(ChangeRequestAction action);
+
+    /**
+     * Validates the request and resolves its target with the rights of the requester (throws
+     * {@code ResponseStatusException} / {@code AccessDeniedException} if the target does not exist or the requester
+     * has no rights on it).
+     */
+    ResolvedTarget resolve(ChangeRequestCreateRequest request, Authentication requester);
+
+    /**
+     * Hash over everything the approval covers (version content, option values, target set, …). Computed on submit
+     * and again right before the execution; a difference means the content changed after the decision and the change
+     * request fails.
+     */
+    String contentHash(ChangeRequest changeRequest);
+
+    /**
+     * Starts the approved change request with the identity of the SLM ({@code slm-system}; the rights of requester
+     * and approvers were checked at the decision). Runs inside {@link
+     * org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope}.
+     */
+    ExecutionResult execute(ChangeRequest changeRequest, Authentication executor);
+}

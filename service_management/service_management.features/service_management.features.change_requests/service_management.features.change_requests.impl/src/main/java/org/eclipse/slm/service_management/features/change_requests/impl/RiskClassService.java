@@ -28,12 +28,18 @@ public class RiskClassService {
 
     private static final Logger LOG = LoggerFactory.getLogger(RiskClassService.class);
 
+    /**
+     * Without other configuration only administrators approve (slm-admin); slm-approver can be given to further
+     * persons. Service accounts, API keys and agents never approve.
+     */
+    static final Set<String> APPROVERS = Set.of(ChangeManagementRoles.ADMIN, ChangeManagementRoles.APPROVER);
+
     static final List<RiskClass> DEFAULTS = List.of(
             new RiskClass(0, "Minimal", "No noticeable effect; approved automatically if evidence is attached and "
-                    + "passed (not for agents)", 0, Set.of(ChangeManagementRoles.APPROVER), Set.of(), true, true),
-            new RiskClass(1, "Low", "One approval", 1, Set.of(ChangeManagementRoles.APPROVER), Set.of(), true, false),
-            new RiskClass(2, "High", "Four eyes", 2, Set.of(ChangeManagementRoles.APPROVER), Set.of(), true, false),
-            new RiskClass(3, "Critical", "Four eyes, closed to agents", 2, Set.of(ChangeManagementRoles.APPROVER),
+                    + "passed (not for agents)", 0, APPROVERS, Set.of(), true, true),
+            new RiskClass(1, "Low", "One approval", 1, APPROVERS, Set.of(), true, false),
+            new RiskClass(2, "High", "Four eyes", 2, APPROVERS, Set.of(), true, false),
+            new RiskClass(3, "Critical", "Four eyes, closed to agents", 2, APPROVERS,
                     Set.of(), false, false));
 
     private final RiskClassJpaRepository repository;
