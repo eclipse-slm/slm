@@ -53,7 +53,7 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                     var escalated = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation(
                             org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision.REQUIRE_HUMAN,
                             result.policyId(), result.policyVersion(), result.autonomyLevel(), null, null,
-                            List.of("Affected targets not covered by the policy alone: " + uncovered), null);
+                            List.of("Affected targets not covered by the policy alone: " + uncovered));
                     service.recordEvaluation(proposal, escalated);
                     yield new ApprovalEvaluation.RequireHuman(escalated.reasons());
                 }

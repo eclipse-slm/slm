@@ -280,7 +280,7 @@ public class AutonomyPolicyService {
             var first = covering.get(0);
             return new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, first.policyId(), first.version(),
                     null, null, null, List.of("The target is covered by " + covering.size() + " autonomy policies ("
-                    + covering.stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", ")) + ")"), null);
+                    + covering.stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", ")) + ")"));
         }
         var policy = Optional.of(covering.get(0));
         var level = findLevel(policy.get().policyId()).getLevel();
@@ -406,13 +406,9 @@ public class AutonomyPolicyService {
         }
     }
 
-    /** Highest risk class a policy approves automatically (over the envelope and the extended envelope). */
+    /** Highest risk class a policy approves automatically. */
     static int maxRiskClass(AutonomyPolicySpec spec) {
-        var max = spec.envelope().maxRiskClass();
-        if (spec.extendedEnvelope() != null) {
-            max = Math.max(max, spec.extendedEnvelope().maxRiskClass());
-        }
-        return max;
+        return spec.envelope().maxRiskClass();
     }
 
     /**

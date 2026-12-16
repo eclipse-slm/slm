@@ -31,9 +31,6 @@ public final class PolicySpecValidator {
         } else {
             validateEnvelope("envelope", spec.envelope(), errors);
         }
-        if (spec.extendedEnvelope() != null) {
-            validateEnvelope("extendedEnvelope", spec.extendedEnvelope(), errors);
-        }
         if (spec.review() != null && spec.review().window() != null) {
             validateDuration("review.window", spec.review().window(), errors);
         }
@@ -77,11 +74,6 @@ public final class PolicySpecValidator {
             if (evidence.type() == null || evidence.type().isBlank() || evidence.status() == null || evidence.status().isBlank()) {
                 errors.add(path + ".requiredEvidence: type and status are required");
             }
-        }
-        if (envelope.executionGate() != null) {
-            // Reserved for the job gate (e.g. production window). Until the deployment job can wait for a gate, a policy
-            // with a gate is rejected instead of silently ignoring it.
-            errors.add(path + ".executionGate is not supported yet");
         }
     }
 

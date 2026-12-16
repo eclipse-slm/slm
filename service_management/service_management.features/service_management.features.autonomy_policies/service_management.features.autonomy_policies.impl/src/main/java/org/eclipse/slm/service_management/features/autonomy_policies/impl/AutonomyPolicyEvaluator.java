@@ -38,8 +38,7 @@ public final class AutonomyPolicyEvaluator {
             return requireHuman(policy, level, reasons);
         }
 
-        var envelope = level == AutonomyLevel.EXTENDED_ENVELOPE && spec.extendedEnvelope() != null
-                ? spec.extendedEnvelope() : spec.envelope();
+        var envelope = spec.envelope();
 
         if (proposal.riskClass() == null) {
             reasons.add("Risk class of the change is unknown");
@@ -98,7 +97,7 @@ public final class AutonomyPolicyEvaluator {
             reviewDueAt = now.plus(Duration.parse(spec.review().window()));
         }
         return new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE, policy.policyId(), policy.version(), level,
-                policy.approverRef(), reviewDueAt, List.of(), envelope.executionGate());
+                policy.approverRef(), reviewDueAt, List.of());
     }
 
     static List<UUID> targetIds(ChangeProposal proposal) {
@@ -108,7 +107,7 @@ public final class AutonomyPolicyEvaluator {
 
     private static AutonomyEvaluation requireHuman(AutonomyPolicy policy, AutonomyLevel level, List<String> reasons) {
         return new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, policy.policyId(), policy.version(), level,
-                null, null, List.copyOf(reasons), null);
+                null, null, List.copyOf(reasons));
     }
 
     private static void checkChange(ChangeProposal.Change change, List<AutonomyPolicySpec.AllowedChange> allowedChanges,

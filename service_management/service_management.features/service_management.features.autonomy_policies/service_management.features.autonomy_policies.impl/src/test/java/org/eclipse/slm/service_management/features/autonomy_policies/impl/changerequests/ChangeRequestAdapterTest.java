@@ -67,7 +67,7 @@ class ChangeRequestAdapterTest {
         var other = UUID.randomUUID();
         var cr = changeRequest(UUID.randomUUID(), List.of(other), ReviewStatus.NOT_REQUIRED, null);
         when(service.evaluateForChangeRequest(any())).thenReturn(new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE,
-                POLICY, 2, AutonomyLevel.ENVELOPE, "policy:" + POLICY + "@2", null, List.of(), null));
+                POLICY, 2, AutonomyLevel.ENVELOPE, "policy:" + POLICY + "@2", null, List.of()));
         when(service.getCoveringPolicies(null, other)).thenReturn(List.of());
         assertThat(evaluator.evaluate(cr, CLASS_1)).isInstanceOf(ApprovalEvaluation.RequireHuman.class);
     }
@@ -79,14 +79,14 @@ class ChangeRequestAdapterTest {
         var cr = changeRequest(UUID.randomUUID(), ReviewStatus.NOT_REQUIRED, null);
 
         var approve = new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE, POLICY, 2, AutonomyLevel.ENVELOPE,
-                "policy:" + POLICY + "@2", NOW.plusSeconds(3600), List.of(), null);
+                "policy:" + POLICY + "@2", NOW.plusSeconds(3600), List.of());
         when(service.evaluateForChangeRequest(any())).thenReturn(approve);
         assertThat(evaluator.evaluate(cr, CLASS_1))
                 .isEqualTo(new ApprovalEvaluation.AutoApprove("policy:" + POLICY + "@2", NOW.plusSeconds(3600)));
         verify(service).recordEvaluation(any(), eq(approve));
 
         var human = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, POLICY, 2, AutonomyLevel.ENVELOPE,
-                null, null, List.of("too large"), null);
+                null, null, List.of("too large"));
         when(service.evaluateForChangeRequest(any())).thenReturn(human);
         assertThat(evaluator.evaluate(cr, CLASS_1)).isEqualTo(new ApprovalEvaluation.RequireHuman(List.of("too large")));
         // for a non-human requester the policy restricts even a class that approves by itself

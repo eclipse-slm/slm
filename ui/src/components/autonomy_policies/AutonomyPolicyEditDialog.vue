@@ -108,20 +108,6 @@
           </div>
           <autonomy-envelope-form v-model="spec.envelope!" />
 
-          <v-switch
-            :model-value="!!spec.extendedEnvelope"
-            :label="t(`${prefix}.edit.extendedEnvelope`)"
-            color="primary"
-            class="mt-4"
-            density="compact"
-            hide-details
-            @update:model-value="toggleExtendedEnvelope(!!$event)"
-          />
-          <autonomy-envelope-form
-            v-if="spec.extendedEnvelope"
-            v-model="spec.extendedEnvelope"
-          />
-
           <div class="text-title-medium mt-4 mb-2">
             {{ t(`${prefix}.edit.review`) }}
           </div>
@@ -193,7 +179,6 @@ import {useI18n} from "vue-i18n";
 import type {AutonomyPolicy, AutonomyPolicySpec} from "@/api/service-management/client";
 import AutonomyEnvelopeForm from "@/components/autonomy_policies/AutonomyEnvelopeForm.vue";
 import {
-    completeEnvelope,
     completeSpec,
     normalizeSpec,
     requestErrorMessage,
@@ -282,10 +267,6 @@ function toggleJsonMode(on: boolean) {
         spec.value = completeSpec(parsed);
         jsonMode.value = false;
     }
-}
-
-function toggleExtendedEnvelope(on: boolean) {
-    spec.value.extendedEnvelope = on ? completeEnvelope(undefined) : undefined;
 }
 
 async function save() {

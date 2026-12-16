@@ -60,12 +60,6 @@ class AutonomyPolicyEvaluatorTest {
     }
 
     @Test
-    void extendedEnvelopeAppliesAtLevelTwo() {
-        var result = eval(proposal("5", "12"), AutonomyLevel.EXTENDED_ENVELOPE);
-        assertThat(result.decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
-    }
-
-    @Test
     void unknownKeyIsEscalated() {
         var p = new ChangeProposal(null, null, RESOURCE, null, 1,
                 List.of(new ChangeProposal.Change("logic", null, "new", "SLM")),
@@ -105,9 +99,6 @@ class AutonomyPolicyEvaluatorTest {
         history.autoApproved = 0;
         history.unreviewed = true;
         assertThat(eval(proposal("5", "6"), AutonomyLevel.ENVELOPE).reasons()).anyMatch(r -> r.contains("no stacking"));
-        // the extended envelope allows stacking and has no rate limit
-        assertThat(eval(proposal("5", "6"), AutonomyLevel.EXTENDED_ENVELOPE).decision())
-                .isEqualTo(AutonomyDecision.AUTO_APPROVE);
     }
 
     @Test

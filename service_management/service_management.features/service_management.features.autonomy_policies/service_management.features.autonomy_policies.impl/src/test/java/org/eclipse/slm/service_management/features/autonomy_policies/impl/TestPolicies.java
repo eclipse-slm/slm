@@ -29,9 +29,7 @@ final class TestPolicies {
                                 new AllowedChange("mode", null, null, null, List.of("normal", "slow"))),
                         new RateLimit(2, "PT8H"),
                         List.of(new RequiredEvidence("TWIN_TEST", "PASSED", null)),
-                        null, null),
-                new Envelope(2, null, List.of(new AllowedChange("timeout_s", 1.0, 20.0, null, null)),
-                        null, List.of(), true, null),
+                        null),
                 new Review("PT4H", OverdueReviewAction.LOWER_TO_PROPOSE_ONLY, List.of("user-1")));
     }
 

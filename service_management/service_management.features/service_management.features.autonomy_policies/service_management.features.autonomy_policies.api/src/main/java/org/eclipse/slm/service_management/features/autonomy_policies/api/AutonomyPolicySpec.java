@@ -1,7 +1,6 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 import java.util.UUID;
@@ -15,8 +14,6 @@ import java.util.UUID;
  * @param description      optional description
  * @param scope            targets (resources and/or service instances) the policy applies to
  * @param envelope         envelope for {@link AutonomyLevel#ENVELOPE}
- * @param extendedEnvelope optional envelope for {@link AutonomyLevel#EXTENDED_ENVELOPE}; if absent, level 2 uses
- *                         {@code envelope}
  * @param review           review of automatic approvals
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -25,7 +22,6 @@ public record AutonomyPolicySpec(
         String description,
         Scope scope,
         Envelope envelope,
-        Envelope extendedEnvelope,
         Review review
 ) {
 
@@ -63,8 +59,6 @@ public record AutonomyPolicySpec(
      * @param requiredEvidence evidence the change request must carry (e.g. a green test report)
      * @param allowStacking    if false (default), no change is approved automatically while an earlier automatic
      *                         approval on the same target is not yet reviewed
-     * @param executionGate    optional gate the deployment job waits for (e.g. production window); passed on
-     *                         unchanged to the job of the change request
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Envelope(
@@ -73,8 +67,7 @@ public record AutonomyPolicySpec(
             List<AllowedChange> allowedChanges,
             RateLimit rateLimit,
             List<RequiredEvidence> requiredEvidence,
-            Boolean allowStacking,
-            JsonNode executionGate
+            Boolean allowStacking
     ) {
         public Envelope {
             allowedChanges = allowedChanges == null ? List.of() : List.copyOf(allowedChanges);

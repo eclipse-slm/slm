@@ -160,7 +160,7 @@ class AutonomyPolicyServiceIT {
         assertThatThrownBy(() -> service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null))
                 .isInstanceOf(AutonomyPolicyForbiddenException.class);
         actAs("approver", true);
-        service.setLevel(policy.policyId(), AutonomyLevel.EXTENDED_ENVELOPE, null);
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
         actAs("someone", false);
         var killed = service.setLevel(policy.policyId(), AutonomyLevel.PROPOSE_ONLY, "kill switch");
         assertThat(killed.level()).isEqualTo(AutonomyLevel.PROPOSE_ONLY);
@@ -191,7 +191,7 @@ class AutonomyPolicyServiceIT {
     @Test
     void invalidSpecIsRejected() {
         var invalid = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec(
-                "", null, null, null, null, null);
+                "", null, null, null, null);
         assertThatThrownBy(() -> service.create(invalid)).isInstanceOf(AutonomyPolicyInvalidException.class)
                 .hasMessageContaining("name").hasMessageContaining("scope").hasMessageContaining("envelope");
     }
@@ -233,7 +233,7 @@ class AutonomyPolicyServiceIT {
                 "instance", null,
                 new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Scope(
                         java.util.List.of(), java.util.List.of(instance)),
-                spec(RESOURCE).envelope(), null, null));
+                spec(RESOURCE).envelope(), null));
         actAs("approver", true);
         service.approve(byInstance.policyId(), 1, byInstance.contentHash());
         service.setLevel(byResource.policyId(), AutonomyLevel.ENVELOPE, null);
@@ -245,14 +245,14 @@ class AutonomyPolicyServiceIT {
     }
 
     @Test
-    void unrestrictedKeyAndExecutionGateAreRejected() {
+    void unrestrictedKeyIsRejected() {
         var envelope = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Envelope(1, null,
                 java.util.List.of(new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec
                         .AllowedChange("anything", null, null, null, null)),
-                null, null, null, tools.jackson.databind.json.JsonMapper.shared().readTree("{\"timeoutMinutes\":5}"));
+                null, null, null);
         var invalid = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec("x", null,
-                spec(RESOURCE).scope(), envelope, null, null);
+                spec(RESOURCE).scope(), envelope, null);
         assertThatThrownBy(() -> service.create(invalid)).isInstanceOf(AutonomyPolicyInvalidException.class)
-                .hasMessageContaining("would allow any value").hasMessageContaining("executionGate is not supported");
+                .hasMessageContaining("would allow any value");
     }
 }

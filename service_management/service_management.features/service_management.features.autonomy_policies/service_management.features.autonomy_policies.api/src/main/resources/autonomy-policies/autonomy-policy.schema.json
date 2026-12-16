@@ -32,7 +32,6 @@
           }
         },
         "envelope": { "$ref": "#/$defs/envelope", "description": "Applies at autonomy level 1 (ENVELOPE)" },
-        "extendedEnvelope": { "$ref": "#/$defs/envelope", "description": "Applies at autonomy level 2 (EXTENDED_ENVELOPE); defaults to envelope" },
         "review": {
           "type": "object",
           "properties": {
@@ -86,8 +85,7 @@
             }
           }
         },
-        "allowStacking": { "type": "boolean", "default": false },
-        "executionGate": { "type": "object", "description": "Reserved, not supported yet (rejected)" }
+        "allowStacking": { "type": "boolean", "default": false }
       }
     }
   }
