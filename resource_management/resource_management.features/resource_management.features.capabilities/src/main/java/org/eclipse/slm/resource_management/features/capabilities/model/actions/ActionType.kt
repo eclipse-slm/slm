@@ -10,5 +10,6 @@ enum class ActionType {
     DEPLOY,
     UNDEPLOY,
     UPDATE,
-    RUN
+    RUN,
+    CHECK
 }
