@@ -63,7 +63,11 @@ class ChangeControlGuardImplTest {
     void controlledResourceNeedsChangeRequest() {
         authenticate("ROLE_slm-user", "ROLE_slm-operator");
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.UNDEPLOY, CONTROLLED)))
-                .isInstanceOf(ChangeRequestRequiredException.class);
+                .isInstanceOf(ChangeRequestRequiredException.class)
+                // clients tell this conflict from others by the header
+                .satisfies(e -> org.assertj.core.api.Assertions.assertThat(
+                        ((ChangeRequestRequiredException) e).getHeaders().getFirst(ChangeRequestRequiredException.HEADER))
+                        .isEqualTo("true"));
         authenticate("API_KEY");
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, CONTROLLED)))
                 .isInstanceOf(ChangeRequestRequiredException.class);
