@@ -55,6 +55,7 @@ public class ChangeLogSubmodel extends DefaultSubmodel {
             }
             fields.add(prop("DiffRef", e.getDiffRef()));
             fields.add(prop("JobId", e.getJobId()));
+            fields.add(prop("OrderId", e.getOrderId() == null ? null : e.getOrderId().toString()));
             if (e.getPolicy() != null) {
                 fields.add(prop("PolicyId", e.getPolicy().getId()));
                 fields.add(prop("PolicyVersion", e.getPolicy().getVersion()));

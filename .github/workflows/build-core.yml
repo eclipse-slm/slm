@@ -48,14 +48,25 @@ jobs:
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           git fetch --tags --force
-          STABLE_SEMVER_REGEX='^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
-          LEGACY_RELEASE_REGEX='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-RELEASE$'
+          # Version scheme (RELEASE.md): a release is tagged X.Y.Z on main, a release candidate X.Y.Z-rc.N on its
+          # release/X.Y.Z branch. The tag must equal <revision> of the tagged commit.
+          REVISION=$(grep -oPm1 '(?<=<revision>)[^<]+' pom.xml)
+          RELEASE_REGEX='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          RC_REGEX='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$'
 
           HAS_RELEASE_TAG=false
+          HAS_RC_TAG=false
           while IFS= read -r tag; do
-            if [[ "$tag" =~ $STABLE_SEMVER_REGEX || "$tag" =~ $LEGACY_RELEASE_REGEX ]]; then
+            if [[ "$tag" =~ $RELEASE_REGEX ]]; then
               HAS_RELEASE_TAG=true
-              break
+            elif [[ "$tag" =~ $RC_REGEX ]]; then
+              HAS_RC_TAG=true
+            else
+              continue
+            fi
+            if [[ "$tag" != "$REVISION" ]]; then
+              echo "::error::Tag $tag is on a commit with revision $REVISION; tag and revision must be equal"
+              exit 1
             fi
           done < <(git tag --points-at "$GITHUB_SHA")
 
@@ -74,6 +85,11 @@ jobs:
             SHOULD_SNAPSHOT_DEPLOY=true
             SHOULD_RUN_STAGING=true
           elif [[ "$GITHUB_REF_NAME" == "main" && "$HAS_RELEASE_TAG" == "true" ]]; then
+            SHOULD_RELEASE_DEPLOY=true
+            SHOULD_RUN_STAGING=true
+          elif [[ "$GITHUB_REF_NAME" =~ ^release/ && "$HAS_RC_TAG" == "true" ]]; then
+            # release candidate: published like a release (Maven Central, images, npm dist-tag next) and installed
+            # on the staging VM of main
             SHOULD_RELEASE_DEPLOY=true
             SHOULD_RUN_STAGING=true
           else
@@ -102,7 +118,7 @@ jobs:
 
           echo "branch_tag=$BRANCH_TAG" >> "$GITHUB_OUTPUT"
           echo "skip_docker_images=$SKIP_DOCKER_IMAGES" >> "$GITHUB_OUTPUT"
-          echo "slm_version=$(grep -oPm1 '(?<=<revision>)[^<]+' pom.xml)" >> "$GITHUB_OUTPUT"
+          echo "slm_version=$REVISION" >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
@@ -318,7 +334,7 @@ jobs:
         run: find . -type f -path "*test-reports/*-output.txt" -exec tail -n +1 {} +
 
   central-snapshots:
-    # Uploads the library modules (consumed by slm-e) to the Central snapshot repository. Image push, UI publish
+    # Uploads the library modules (consumed by downstream projects) to the Central snapshot repository. Image push, UI publish
     # and staging do not wait for it. It runs only after 'build' succeeded (including its tests), so a failing
     # build never reaches Central. Releases are uploaded by 'build' in one Maven invocation (one Central
     # deployment, no half-published release).
@@ -438,8 +454,8 @@ jobs:
           REV=$(mvn -q help:evaluate -Dexpression=revision -DforceStdout)
           OUT=$(node ui/scripts/npm-version.mjs "$REV" "${{ github.run_number }}")
           echo "$OUT" >> "$GITHUB_OUTPUT"
-          if [[ "${{ needs.prepare.outputs.should_release_deploy }}" == "true" && "$OUT" != "dist_tag=latest" ]]; then
-            echo "Release run computed '$OUT' for revision '$REV', expected dist_tag=latest" >&2
+          if [[ "${{ needs.prepare.outputs.should_release_deploy }}" == "true" && "$OUT" != "dist_tag=latest" && "$OUT" != "dist_tag=rc" ]]; then
+            echo "Release run computed '$OUT' for revision '$REV', expected dist_tag=latest or rc" >&2
             exit 1
           fi
       - name: Publish to npmjs.com

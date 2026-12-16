@@ -42,6 +42,8 @@ public class ChangeLogServiceImpl implements ChangeLogService {
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+            // absent fields are left out, so entries written before a field was added keep their payload
+            .changeDefaultPropertyInclusion(v -> v.withValueInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL))
             .build();
 
     private final ChangeLogEntryRepository entries;
@@ -222,7 +224,7 @@ public class ChangeLogServiceImpl implements ChangeLogService {
                 e.getEvidenceRefs(), e.getApprovals().stream().map(a -> new ChangeLogApproval(a.getApproverType(),
                 a.getApproverRef(), a.getDecidedAt() == null ? null : a.getDecidedAt().truncatedTo(ChronoUnit.MILLIS),
                 a.getDecision())).toList(), e.getJobId(), e.getPolicy(), e.getFromVersion(), e.getToVersion(),
-                e.getSummary(), e.getDetails());
+                e.getSummary(), e.getDetails(), e.getOrderId());
     }
 
     private static String toJson(ChangeLogEntry e) {

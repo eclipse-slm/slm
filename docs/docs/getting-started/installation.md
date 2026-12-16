@@ -79,7 +79,7 @@ Set the required variables in your shell:
 ```sh
 export SLM_HOSTNAME=slm.local
 export SLM_IP=192.168.1.10
-export SLM_VERSION=1.5.0-SNAPSHOT
+export SLM_VERSION=1.6.0-SNAPSHOT
 export INSTALL_DIRECTORY=/opt/eclipse-slm
 ```
 
@@ -163,7 +163,7 @@ The script removes all SLM containers and volumes and finally deletes the instal
 Set in your current shell the environment variables `SLM_VERSION` (tag of the installer image) and `INSTALL_DIRECTORY`
 (the install directory used for the installation), e.g.:
 ```sh
-export SLM_VERSION=1.5.0-SNAPSHOT
+export SLM_VERSION=1.6.0-SNAPSHOT
 export INSTALL_DIRECTORY=/opt/eclipse-slm
 ```
 

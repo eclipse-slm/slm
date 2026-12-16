@@ -92,6 +92,19 @@ class ChangeLogServiceImplTest {
     }
 
     @Test
+    void orderIdRoundTripsAndAbsentFieldsAreNotStored() {
+        var instance = UUID.randomUUID();
+        var order = UUID.randomUUID();
+        var base = entry(UUID.randomUUID(), "X");
+        service.append(instance, new ChangeLogEntry(base.getEntryId(), base.getOccurredAt(), "X", null, null, null, null,
+                null, List.of(), List.of(), null, null, null, null, null, Map.of(), order));
+        entityManager.clear();
+        assertThat(service.getEntries(instance).get(0).getEntry().getOrderId()).isEqualTo(order);
+        assertThat(jdbc.queryForObject("select payload from change_log_entry where entry_id = ?", String.class,
+                base.getEntryId().toString())).doesNotContain("null");
+    }
+
+    @Test
     void headHashChangesWithEveryAppend() {
         var instance = UUID.randomUUID();
         service.append(instance, entry(UUID.randomUUID(), "A"));
