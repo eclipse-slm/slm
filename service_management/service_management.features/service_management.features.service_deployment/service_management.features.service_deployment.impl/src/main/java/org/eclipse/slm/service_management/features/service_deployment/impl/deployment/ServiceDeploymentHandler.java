@@ -152,29 +152,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             }
             break;
             case FILE_ARCHIVE: {
-                var archive = (FileArchiveDeploymentDefinition) serviceOfferingVersion.getDeploymentDefinition();
-                if (archive.getArchivePath().isEmpty()) {
-                    throw new InvalidServiceOfferingDefinitionException("No archive uploaded to service offering version '"
-                            + serviceOfferingVersion.getVersion() + "'");
-                }
-                // Offering-specific variables first, the variables of the core below always win
-                var optionValues = serviceOptionValuesByKey(serviceOfferingVersion, serviceOrder);
-                for (var variable : archive.getVariables().entrySet()) {
-                    var value = variable.getValue();
-                    vars.put(variable.getKey(), value instanceof String text ? substituteOptionValues(text, optionValues) : value);
-                }
-                for (var variable : archive.getSecretVariables().entrySet()) {
-                    secretVars.put(variable.getKey(), substituteOptionValues(variable.getValue(), optionValues));
-                }
-                vars.put("service_id", serviceId.toString());
-                vars.put("service_name", serviceName);
-                vars.put("service_version", serviceOfferingVersion.getVersion());
-                vars.put("artifact_sha256", archive.getSha256());
-                vars.put("artifact_filename", archive.getArchiveFilename());
-                vars.put("archive_type", archive.getArchiveType());
-                // Short-lived pre-signed URL, a secret of the job
-                secretVars.put("artifact_url", this.minioClient.getPresignedGetUrl(CODESYS_BUCKET,
-                        archive.getArchivePath(), CODESYS_URL_VALIDITY));
+                FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
+                        serviceOrder.getServiceOptionValues(), serviceId, serviceName, vars, secretVars);
             }
             break;
             default:
@@ -245,30 +224,6 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         servicePorts.addAll(serviceOfferingVersion.getServicePorts());
 
         return servicePorts;
-    }
-
-    private static Map<String, String> serviceOptionValuesByKey(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)
-            throws ServiceOptionNotFoundException {
-        var result = new HashMap<String, String>();
-        for (var optionValue : serviceOrder.getServiceOptionValues()) {
-            result.put(serviceOfferingVersion.getServiceOptionOfValue(optionValue).getKey(), String.valueOf(optionValue.getValue()));
-        }
-        return result;
-    }
-
-    /** Replaces {@code ${<service option key>}} by the value of the order; an unknown key is an invalid definition. */
-    static String substituteOptionValues(String text, Map<String, String> optionValues) throws InvalidServiceOfferingDefinitionException {
-        var matcher = java.util.regex.Pattern.compile("\\$\\{([^}]+)}").matcher(text);
-        var result = new StringBuilder();
-        while (matcher.find()) {
-            var value = optionValues.get(matcher.group(1));
-            if (value == null) {
-                throw new InvalidServiceOfferingDefinitionException("No value of service option '" + matcher.group(1) + "' for variable");
-            }
-            matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(value));
-        }
-        matcher.appendTail(result);
-        return result.toString();
     }
 
     private DockerComposeFile getDeployableComposeFile(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)
