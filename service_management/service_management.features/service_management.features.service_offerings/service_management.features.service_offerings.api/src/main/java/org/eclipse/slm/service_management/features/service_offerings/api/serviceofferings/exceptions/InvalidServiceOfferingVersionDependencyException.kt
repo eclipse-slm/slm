@@ -3,6 +3,6 @@ package org.eclipse.slm.service_management.features.service_offerings.api.servic
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.ResponseStatus
 
-/** A dependency of a service offering version is not valid (no or unknown service offering, own offering, invalid version range, cycle) */
+/** A dependency of a service offering version is not valid (no service offering, own offering, invalid version range, cycle) */
 @ResponseStatus(value = HttpStatus.BAD_REQUEST)
 class InvalidServiceOfferingVersionDependencyException(message: String?) : RuntimeException(message)

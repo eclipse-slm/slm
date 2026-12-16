@@ -354,7 +354,7 @@ public class ServiceOfferingVersionHandlerIT {
         entityManager.flush();
         entityManager.clear();
 
-        // Like an older client (slm-e, initializer) that does not know the field
+        // Like an older client that does not know the field
         var update = this.dto(versionId, "1.0.1", this.dockerContainer("nginx", "1.27", List.of(), List.of()));
         assertThat(update.getDependencies()).isNull();
         this.serviceOfferingVersionHandler.createOrUpdateServiceOfferingVersionWithId(update);
