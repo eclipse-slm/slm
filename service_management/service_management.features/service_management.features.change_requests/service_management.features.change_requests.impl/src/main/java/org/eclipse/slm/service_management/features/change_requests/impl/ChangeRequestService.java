@@ -28,6 +28,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.spi.Chang
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -96,6 +97,13 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     /** Identity of the SLM (role slm-system) for executions; without it the deciding person's token is used. */
     private Supplier<JwtAuthenticationToken> systemAuthentication;
+
+    private ObjectProvider<VersionContentHash> versionContentHash;
+
+    @Autowired(required = false)
+    void setVersionContentHash(ObjectProvider<VersionContentHash> versionContentHash) {
+        this.versionContentHash = versionContentHash;
+    }
 
     @Autowired(required = false)
     void setVersionHistory(ObjectProvider<ServiceInstanceVersionHistory> versionHistory) {
@@ -586,17 +594,29 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             return null;
         }
         var ranBefore = history.versionsRunBefore(entity.targetServiceInstanceId);
-        if (!ranBefore.contains(entity.toVersionId)) {
+        var ran = ranBefore.stream().filter(v -> entity.toVersionId.equals(v.serviceOfferingVersionId())).findFirst();
+        // "ran before" counts only for the same content: a version that was changed since then is new content
+        if (ran.isEmpty() || !this.sameContentAsWhenItRan(entity, ran.get())) {
             return null;
         }
         if (entity.requesterType == RequesterType.HUMAN) {
             return ROLLBACK_APPROVER_REF + ":version-ran-before";
         }
-        if (!entity.toVersionId.equals(ranBefore.get(0))) {
+        if (!entity.toVersionId.equals(ranBefore.get(0).serviceOfferingVersionId())) {
             return null;
         }
         return this.withinAgentRollbackLimit(entity, List.of(entity.targetServiceInstanceId))
                 ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+    }
+
+    private boolean sameContentAsWhenItRan(ChangeRequestEntity entity,
+                                           ServiceInstanceVersionHistory.RanVersion ran) {
+        var hashes = this.versionContentHash == null ? null : this.versionContentHash.getIfAvailable();
+        if (hashes == null || ran.contentHash() == null) {
+            return false;   // content cannot be compared: a person decides
+        }
+        return hashes.hashOf(entity.serviceOfferingId, entity.toVersionId).map(ran.contentHash()::equals)
+                .orElse(false);
     }
 
     /** A change of several targets that only goes back to the directly previous versions (handler decides). */

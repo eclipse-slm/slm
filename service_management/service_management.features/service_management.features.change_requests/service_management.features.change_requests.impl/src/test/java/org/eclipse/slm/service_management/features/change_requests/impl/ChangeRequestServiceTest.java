@@ -60,6 +60,7 @@ class ChangeRequestServiceTest {
     private final java.util.concurrent.atomic.AtomicReference<String> contentHash =
             new java.util.concurrent.atomic.AtomicReference<>("hash-1");
     private final java.util.List<UUID> versionsRunBefore = new ArrayList<>();
+    private final Map<UUID, String> currentContent = new HashMap<>();
     private final MutableClock clock = new MutableClock();
 
     static final class MutableClock extends java.time.Clock {
@@ -126,8 +127,14 @@ class ChangeRequestServiceTest {
                 new RiskClassApproverResolver(riskClassService), provider, handlers, resourceAccess,
                 mock(ApplicationEventPublisher.class), clock);
         ObjectProvider<ServiceInstanceVersionHistory> history = mock(ObjectProvider.class);
-        when(history.getIfAvailable()).thenReturn(id -> List.copyOf(versionsRunBefore));
+        when(history.getIfAvailable()).thenReturn(id -> versionsRunBefore.stream()
+                .map(v -> new ServiceInstanceVersionHistory.RanVersion(v, "content-" + v)).toList());
         service.setVersionHistory(history);
+        ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash> hashes =
+                mock(ObjectProvider.class);
+        when(hashes.getIfAvailable()).thenReturn((offering, version) ->
+                Optional.of(currentContent.getOrDefault(version, "content-" + version)));
+        service.setVersionContentHash(hashes);
     }
 
     private static Caller caller(String subject, String... roles) {
@@ -318,6 +325,15 @@ class ChangeRequestServiceTest {
         var cr = service.create(rollback(UUID.randomUUID(), older), ALICE);
         assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
         assertThat(cr.approvals()).singleElement().satisfies(a -> assertThat(a.approverType()).isEqualTo(ApproverType.POLICY));
+    }
+
+    @Test
+    void rollbackToAVersionWhoseContentChangedNeedsApproval() {
+        var previous = UUID.randomUUID();
+        versionsRunBefore.add(previous);
+        currentContent.put(previous, "overwritten");
+        assertThat(service.create(rollback(UUID.randomUUID(), previous), ALICE).state())
+                .isEqualTo(ChangeRequestState.SUBMITTED);
     }
 
     @Test
