@@ -16,7 +16,8 @@ final class ChangeRequestMapper {
 
     static ChangeRequest toDto(ChangeRequestEntity e) {
         return new ChangeRequest(e.id, e.title, e.description, e.type, e.action, e.state, e.targetResourceId,
-                e.targetServiceInstanceId, e.deploymentCapabilityServiceId, e.serviceOfferingId, e.fromVersionId,
+                e.targetServiceInstanceId, e.targetRef, uuids(e.affectedResourceIds),
+                uuids(e.affectedServiceInstanceIds), e.deploymentCapabilityServiceId, e.serviceOfferingId, e.fromVersionId,
                 e.toVersionId, List.copyOf(e.serviceOptionValues), e.riskClass, e.requiredApprovals,
                 new Requester(e.requesterSubject, e.requesterName, e.requesterType),
                 e.requestedViaChannel == null && e.requestedViaClientId == null && e.requestedViaAgentName == null ? null
@@ -25,7 +26,16 @@ final class ChangeRequestMapper {
                 e.modelName == null && e.modelVersion == null && e.modelHash == null ? null
                         : new ModelInfo(e.modelName, e.modelVersion, e.modelHash),
                 e.diffRef, e.diffText, List.copyOf(e.changes), List.copyOf(e.evidence), List.copyOf(e.approvals),
-                List.copyOf(e.escalationReasons), new ArrayList<>(e.jobIds), e.executionDetail, e.reviewStatus,
+                List.copyOf(e.escalationReasons), new ArrayList<>(e.jobIds), e.executionDetail, e.contentHash,
+                e.approvalExpiresAt, e.executedOnBehalfOf, e.reviewStatus,
                 e.reviewDueAt, e.archived, e.createdAt, e.submittedAt, e.decidedAt, e.finishedAt, List.copyOf(e.log));
+    }
+
+    static List<java.util.UUID> uuids(List<String> ids) {
+        return ids == null ? List.of() : ids.stream().map(java.util.UUID::fromString).toList();
+    }
+
+    static List<String> strings(java.util.Collection<java.util.UUID> ids) {
+        return ids == null ? new ArrayList<>() : new ArrayList<>(ids.stream().map(java.util.UUID::toString).toList());
     }
 }

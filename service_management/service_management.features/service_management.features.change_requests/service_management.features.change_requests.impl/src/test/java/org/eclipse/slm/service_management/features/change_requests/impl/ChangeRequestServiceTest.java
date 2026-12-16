@@ -35,6 +35,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ResolvedTarget;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,7 +56,18 @@ class ChangeRequestServiceTest {
     private ChangeRequestJpaRepository repository;
     private RiskClassService riskClassService;
     private ChangeControlService changeControlService;
-    private ChangeRequestExecutor executor;
+    private ChangeRequestActionHandler executor;
+    private final java.util.concurrent.atomic.AtomicReference<String> contentHash =
+            new java.util.concurrent.atomic.AtomicReference<>("hash-1");
+    private final java.util.List<UUID> versionsRunBefore = new ArrayList<>();
+    private final MutableClock clock = new MutableClock();
+
+    static final class MutableClock extends java.time.Clock {
+        Instant now = Instant.parse("2026-12-16T10:00:00Z");
+        @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+        @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+        @Override public Instant instant() { return now; }
+    }
     private ResourceAccess resourceAccess;
     private final List<ApprovalPolicyEvaluator> evaluators = new ArrayList<>();
     private ChangeRequestService service;
@@ -79,15 +94,21 @@ class ChangeRequestServiceTest {
         when(riskClassService.getAll()).thenReturn(RiskClassService.DEFAULTS);
 
         changeControlService = mock(ChangeControlService.class);
-        when(changeControlService.getSettings()).thenAnswer(inv -> new ChangeControlSettings(true, executeOnApproval, defaultRiskClass));
+        when(changeControlService.getSettings()).thenAnswer(inv -> new ChangeControlSettings(true, executeOnApproval, defaultRiskClass, 72, 1));
 
-        executor = mock(ChangeRequestExecutor.class);
-        when(executor.execute(any(), any())).thenReturn(new ChangeRequestExecutor.Result(UUID.randomUUID(), "job-1"));
-        org.mockito.Mockito.doAnswer(inv -> {
-            ChangeRequestEntity e = inv.getArgument(0);
-            e.targetResourceId = RESOURCE;
-            return null;
-        }).when(executor).resolveTarget(any(), any(), any());
+        executor = mock(ChangeRequestActionHandler.class);
+        when(executor.supports(any())).thenReturn(true);
+        when(executor.execute(any(), any())).thenReturn(new ExecutionResult(UUID.randomUUID(), "job-1"));
+        when(executor.contentHash(any())).thenAnswer(inv -> contentHash.get());
+        when(executor.resolve(any(), any())).thenAnswer(inv -> {
+            ChangeRequestCreateRequest r = inv.getArgument(0);
+            var instance = r.targetServiceInstanceId();
+            return new ResolvedTarget(RESOURCE, instance, r.targetRef(), List.of(RESOURCE),
+                    instance == null ? List.of() : List.of(instance), null, null, null, r.toVersionId());
+        });
+        when(repository.findByTarget(any(), any(), any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> inv.getArgument(0).equals(e.targetServiceInstanceId))
+                .filter(e -> inv.getArgument(2) == null || !e.createdAt.isBefore(inv.<Instant>getArgument(2))).toList());
 
         resourceAccess = mock(ResourceAccess.class);
         when(resourceAccess.mayRead(any(), any())).thenReturn(true);
@@ -96,9 +117,14 @@ class ChangeRequestServiceTest {
         when(provider.orderedStream()).thenAnswer(inv -> Stream.concat(evaluators.stream(),
                 Stream.of(new RiskClassApprovalEvaluator())));
 
+        ObjectProvider<ChangeRequestActionHandler> handlers = mock(ObjectProvider.class);
+        when(handlers.orderedStream()).thenAnswer(inv -> Stream.of(executor));
         service = new ChangeRequestService(repository, riskClassService, changeControlService,
-                new RiskClassApproverResolver(riskClassService), provider, executor, resourceAccess,
-                mock(ApplicationEventPublisher.class));
+                new RiskClassApproverResolver(riskClassService), provider, handlers, resourceAccess,
+                mock(ApplicationEventPublisher.class), clock);
+        ObjectProvider<ServiceInstanceVersionHistory> history = mock(ObjectProvider.class);
+        when(history.getIfAvailable()).thenReturn(id -> List.copyOf(versionsRunBefore));
+        service.setVersionHistory(history);
     }
 
     private static Caller caller(String subject, String... roles) {
@@ -120,7 +146,7 @@ class ChangeRequestServiceTest {
 
     private static ChangeRequestCreateRequest update(int riskClass, List<Evidence> evidence) {
         return new ChangeRequestCreateRequest("Change setting", "Reason for the change",
-                ChangeRequestAction.UPDATE, null, UUID.randomUUID(), null, null, UUID.randomUUID(), null, riskClass,
+                ChangeRequestAction.UPDATE, null, UUID.randomUUID(), null, null, null, UUID.randomUUID(), null, riskClass,
                 null, null, null, null, "diff", List.of(), evidence, null);
     }
 
@@ -270,11 +296,85 @@ class ChangeRequestServiceTest {
     }
 
     @Test
-    void rollbackProposedByAgentOrPersonNeedsApproval() {
-        var request = new ChangeRequestCreateRequest("Back to 1.0.0", null, ChangeRequestAction.ROLLBACK, null,
-                UUID.randomUUID(), null, null, UUID.randomUUID(), null, 2, null, null, null, null, null, null, null, null);
+    void rollbackToAVersionThatNeverRanNeedsApproval() {
+        var request = rollback(UUID.randomUUID(), UUID.randomUUID());
         assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
         assertThat(service.create(request, ALICE).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+    }
+
+    private static ChangeRequestCreateRequest rollback(UUID instance, UUID version) {
+        return new ChangeRequestCreateRequest("Back", null, ChangeRequestAction.ROLLBACK, null, instance, null, null,
+                null, version, null, 2, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    void personsRollBackToAnyVersionThatRanBeforeWithoutApproval() {
+        var previous = UUID.randomUUID();
+        var older = UUID.randomUUID();
+        versionsRunBefore.addAll(List.of(previous, older));
+        var cr = service.create(rollback(UUID.randomUUID(), older), ALICE);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(cr.approvals()).singleElement().satisfies(a -> assertThat(a.approverType()).isEqualTo(ApproverType.POLICY));
+    }
+
+    @Test
+    void agentsRollBackOnlyToThePreviousVersionAndOnlyOncePerDay() {
+        var previous = UUID.randomUUID();
+        var older = UUID.randomUUID();
+        versionsRunBefore.addAll(List.of(previous, older));
+        var instance = UUID.randomUUID();
+        assertThat(service.create(rollback(instance, older), AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(rollback(instance, previous), AGENT).state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(service.create(rollback(instance, previous), AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        clock.now = clock.now.plus(java.time.Duration.ofHours(25));
+        assertThat(service.create(rollback(instance, previous), AGENT).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
+    void expiredApprovalIsNotExecuted() {
+        executeOnApproval = false;
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        clock.now = clock.now.plus(java.time.Duration.ofHours(73));
+        var result = service.execute(cr.id(), CAROL);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).contains("expired");
+        verify(executor, never()).execute(any(), any());
+    }
+
+    @Test
+    void changedContentAfterApprovalIsNotExecuted() {
+        executeOnApproval = false;
+        var cr = service.create(update(1, List.of()), AGENT);
+        assertThat(store.get(cr.id()).contentHash).isEqualTo("hash-1");
+        service.approve(cr.id(), null, ALICE);
+        contentHash.set("hash-2");
+        var result = service.execute(cr.id(), CAROL);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).contains("content hash");
+    }
+
+    @Test
+    void executionRunsAsSystemOnBehalfOfTheLastApprover() {
+        var system = new JwtAuthenticationToken(Jwt.withTokenValue("system").header("alg", "none").subject("sm")
+                .claim("preferred_username", "service-account-service-management").build());
+        service.setSystemAuthentication(() -> system);
+        var cr = service.create(update(1, List.of()), AGENT);
+        var result = service.approve(cr.id(), null, ALICE);
+        assertThat(result.executedOnBehalfOf()).isEqualTo("alice");
+        verify(executor).execute(any(), org.mockito.ArgumentMatchers.eq(system));
+    }
+
+    @Test
+    void handlerCompletesLongRunningRequest() {
+        when(executor.execute(any(), any())).thenReturn(new ExecutionResult(null, null, true));
+        var request = new ChangeRequestCreateRequest("Rollout", null, ChangeRequestAction.ROLLOUT, null, null,
+                "rollout-1", null, null, null, null, 1, null, null, null, null, null, null, null, null);
+        var cr = service.create(request, CAROL);
+        service.approve(cr.id(), null, ALICE);
+        assertThat(store.get(cr.id()).state).isEqualTo(ChangeRequestState.EXECUTING);
+        service.complete(cr.id(), true, null);
+        assertThat(store.get(cr.id()).state).isEqualTo(ChangeRequestState.SUCCEEDED);
     }
 
     @Test
@@ -296,16 +396,10 @@ class ChangeRequestServiceTest {
     @Test
     void versionChangeIsDerivedByTheService() {
         var request = new ChangeRequestCreateRequest("Update", null, ChangeRequestAction.UPDATE, null,
-                UUID.randomUUID(), null, null, UUID.randomUUID(), null, 1, null, null, null, null, null,
+                UUID.randomUUID(), null, null, null, UUID.randomUUID(), null, 1, null, null, null, null, null,
                 List.of(new org.eclipse.slm.service_management.features.change_requests.api.Change("version", "x", "y"),
                         new org.eclipse.slm.service_management.features.change_requests.api.Change("timeout", "3", "5")),
                 null, false);
-        org.mockito.Mockito.doAnswer(inv -> {
-            ChangeRequestEntity e = inv.getArgument(0);
-            e.targetResourceId = RESOURCE;
-            e.toVersionId = request.toVersionId();
-            return null;
-        }).when(executor).resolveTarget(any(), any(), any());
         var cr = service.create(request, AGENT);
         assertThat(cr.changes()).extracting(c -> c.key() + "=" + c.newValue() + ":" + c.recordedBy())
                 .containsExactly("version=" + request.toVersionId() + ":SLM", "timeout=5:REQUESTER");
@@ -338,7 +432,7 @@ class ChangeRequestServiceTest {
     @Test
     void emergencyOnlyForAdminsAndNeedsReason() {
         var request = new ChangeRequestCreateRequest("Hotfix", "Line down", ChangeRequestAction.UPDATE, null,
-                UUID.randomUUID(), null, null, UUID.randomUUID(), null, 2, null, null, null, null, null, null, null, null);
+                UUID.randomUUID(), null, null, null, UUID.randomUUID(), null, 2, null, null, null, null, null, null, null, null);
         assertThatThrownBy(() -> service.executeEmergency(request, ALICE)).isInstanceOf(AccessDeniedException.class);
         var cr = service.executeEmergency(request, ADMIN);
         assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);

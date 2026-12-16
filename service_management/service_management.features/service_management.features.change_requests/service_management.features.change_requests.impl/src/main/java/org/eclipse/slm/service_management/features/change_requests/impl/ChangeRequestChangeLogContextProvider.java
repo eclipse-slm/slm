@@ -63,19 +63,17 @@ public class ChangeRequestChangeLogContextProvider implements ChangeLogContextPr
                             : new ChangeLogPolicy(ref.substring(0, at), ref.substring(at + 1), null);
                 })
                 .orElse(null);
+        // A6: the change request records what was intended and approved; the change log references it by id and
+        // copies only what has to stay readable outside the SLM (no justification, structured changes, diff content)
         var details = new LinkedHashMap<String, String>();
         details.put("riskClass", String.valueOf(cr.riskClass()));
-        details.put("changeRequestType", cr.type().name());
-        if (cr.trigger() != null && cr.trigger().type() != null) {
-            details.put("triggerType", cr.trigger().type());
+        details.put("changeRequestId", String.valueOf(cr.id()));
+        if (cr.executedOnBehalfOf() != null) {
+            details.put("onBehalfOf", cr.executedOnBehalfOf());
         }
-        if (cr.requestedVia() != null && cr.requestedVia().clientId() != null) {
-            details.put("requestedViaClientId", cr.requestedVia().clientId());
-        }
-        cr.changes().forEach(c -> details.put("change." + c.key(), c.oldValue() + " -> " + c.newValue()));
         // Only the context fields are used, entryId/action/jobId/versions/timestamps are set by the change log
         return new ChangeLogEntry(UUID.randomUUID(), Instant.EPOCH, "CHANGE_REQUEST", actor,
                 cr.trigger() == null ? null : cr.trigger().ref(), cr.id(), model, cr.diffRef(), evidence, approvals,
-                null, policy, null, null, cr.title(), details);
+                null, policy, null, null, null, details);
     }
 }

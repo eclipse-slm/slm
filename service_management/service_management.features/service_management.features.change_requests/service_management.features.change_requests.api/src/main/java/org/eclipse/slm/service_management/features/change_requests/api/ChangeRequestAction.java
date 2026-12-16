@@ -6,12 +6,17 @@ public enum ChangeRequestAction {
     DEPLOY,
     /** Change the version of a service instance. */
     UPDATE,
-    /** Go back to an earlier version of a service instance. Rollbacks need no approval, they are only recorded. */
+    /**
+     * Go back to a version that already ran on the service instance. Needs no approval for persons (any such version)
+     * and agents (only the directly previous one, limited); other targets are approved like an update.
+     */
     ROLLBACK,
     /** Remove a service instance. */
-    UNDEPLOY;
+    UNDEPLOY,
+    /** Change several targets at once (e.g. a fleet rollout), executed by the action handler of its {@code targetRef}. */
+    ROLLOUT;
 
-    /** Whether the action needs an approved change request on targets under change control. */
+    /** Whether a direct operation (without change request) needs an approved change request under change control. */
     public boolean requiresApproval() {
         return this != ROLLBACK;
     }

@@ -40,7 +40,27 @@
           v-model="settingsForm.defaultRiskClass"
           :items="riskClassItems"
           label="Default risk class"
-          hint="For change requests that do not name a class"
+          hint="For change requests that do not name a class; also the lowest class anyone but an administrator can choose"
+          persistent-hint
+          variant="outlined"
+          class="cm-default-class mb-4"
+        />
+        <v-text-field
+          v-model.number="settingsForm.approvalValidityHours"
+          type="number"
+          min="0"
+          label="Approval valid for (hours)"
+          hint="An approved change that is not executed within this time expires; 0 = never"
+          persistent-hint
+          variant="outlined"
+          class="cm-default-class mb-4"
+        />
+        <v-text-field
+          v-model.number="settingsForm.agentRollbacksPerDay"
+          type="number"
+          min="0"
+          label="Rollbacks of agents without approval (per instance and day)"
+          hint="Only to the directly previous version; persons may roll back to any version that ran before"
           persistent-hint
           variant="outlined"
           class="cm-default-class"
@@ -261,7 +281,9 @@ const riskClassItems = computed(() => store.riskClasses.map(rc => ({
 const settingsChanged = computed(() => !!settingsForm.value && !!store.settings && (
   settingsForm.value.enabledGlobally !== store.settings.enabledGlobally
   || settingsForm.value.executeOnApproval !== store.settings.executeOnApproval
-  || settingsForm.value.defaultRiskClass !== store.settings.defaultRiskClass));
+  || settingsForm.value.defaultRiskClass !== store.settings.defaultRiskClass
+  || settingsForm.value.approvalValidityHours !== store.settings.approvalValidityHours
+  || settingsForm.value.agentRollbacksPerDay !== store.settings.agentRollbacksPerDay));
 
 function resourceName(id?: string): string | undefined {
   return id ? (resourceDevicesStore.resourceById(id)?.hostname ?? undefined) : undefined;

@@ -73,6 +73,24 @@ class ChangeRequestEntity {
 
     UUID targetServiceInstanceId;
 
+    String targetRef;
+
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    @Convert(converter = Converters.StringListConverter.class)
+    List<String> affectedResourceIds = new ArrayList<>();
+
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    @Convert(converter = Converters.StringListConverter.class)
+    List<String> affectedServiceInstanceIds = new ArrayList<>();
+
+    String contentHash;
+
+    Instant approvalExpiresAt;
+
+    String executedOnBehalfOf;
+
     UUID deploymentCapabilityServiceId;
 
     UUID serviceOfferingId;

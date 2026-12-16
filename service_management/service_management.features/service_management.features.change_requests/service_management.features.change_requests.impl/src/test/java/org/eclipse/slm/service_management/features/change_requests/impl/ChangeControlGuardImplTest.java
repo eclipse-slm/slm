@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.change_requests.impl;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestRequiredException;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,8 +80,10 @@ class ChangeControlGuardImplTest {
     @Test
     void executionOfChangeRequestPassesForItsTargetOnly() {
         authenticate("ROLE_slm-user", "ROLE_slm-agent");
-        var execution = new ChangeRequestExecutionContext.Execution(UUID.randomUUID(), CONTROLLED, null);
-        ChangeRequestExecutionContext.runAs(execution, () -> {
+        var execution = new ChangeRequestExecutionScope.Execution(UUID.randomUUID(),
+                org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestType.STANDARD,
+                java.util.Set.of(CONTROLLED), java.util.Set.of(), null);
+        ChangeRequestExecutionScope.runAs(execution, () -> {
             assertThatCode(() -> guard.check(op(ChangeRequestAction.DEPLOY, CONTROLLED))).doesNotThrowAnyException();
             assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
                     .isInstanceOf(ChangeRequestRequiredException.class);
