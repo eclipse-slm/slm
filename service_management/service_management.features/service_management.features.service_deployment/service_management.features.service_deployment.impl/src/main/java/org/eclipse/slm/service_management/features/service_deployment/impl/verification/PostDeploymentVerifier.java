@@ -190,12 +190,21 @@ public class PostDeploymentVerifier {
         LOG.warn("Service instance [id='{}']: {}", serviceInstance.getId(), reason);
         try {
             var jobRun = this.serviceUpdateHandler.updateServiceInstance(this.systemAuthentication.get(),
-                    serviceInstance, targetVersion, ServiceOrderType.ROLLBACK, reason);
+                    serviceInstance, targetVersion, ServiceOrderType.ROLLBACK, reason,
+                    onBehalfOfOf(order), order.getChangeRequestId());
             jobRun.getServiceOrder().setTriggeredBy(SYSTEM_ACTOR);
         } catch (Exception e) {
             this.recordRollbackProblem(order, "Post-deployment check " + result + ", but the rollback could not be "
                     + "started (" + e.getClass().getSimpleName() + ")");
         }
+    }
+
+    /**
+     * The user whose rights were checked when the failed update was decided: the rollback restores a version the
+     * instance ran on before, but runs with the narrow system role, so it records on whose behalf it runs.
+     */
+    private static String onBehalfOfOf(ServiceOrder updateOrder) {
+        return updateOrder.getOnBehalfOf() != null ? updateOrder.getOnBehalfOf() : updateOrder.getTriggeredBy();
     }
 
     /** The instance stays on the failed version: leave a trace on the order (shown in the history) and in the log. */

@@ -27,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.ServiceJobTestData.jwt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -68,7 +69,7 @@ class PostDeploymentVerifierTest {
         updateOrder.setVerificationDeadline(new Date(now.getTime() + 600_000));
         when(orders.findByServiceInstanceId(instance.getId())).thenReturn(List.of(deploy, updateOrder));
         when(orders.findById(updateOrder.getId())).thenReturn(Optional.of(updateOrder));
-        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any()))
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun(
                         "u", instance.getId(), new ServiceOrder(), instance.getResourceId(), v1));
 
@@ -111,7 +112,7 @@ class PostDeploymentVerifierTest {
 
         assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.FAILED);
         verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK),
-                argThat(r -> r.contains("FAILED")));
+                argThat(r -> r.contains("FAILED")), eq(updateOrder.getTriggeredBy()), isNull());
     }
 
     @Test
@@ -122,7 +123,7 @@ class PostDeploymentVerifierTest {
 
         verifier.onCheckResult(updateOrder.getId(), CheckResult.ERROR,
                 new PostDeploymentCheckRule(Map.of(), 10, 30, true));
-        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), any());
+        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), any(), any(), any());
     }
 
     @Test
@@ -136,7 +137,7 @@ class PostDeploymentVerifierTest {
 
     @Test
     void failedRollbackStartIsRecordedOnTheOrder() throws Exception {
-        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any()))
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.CONFLICT));
 
