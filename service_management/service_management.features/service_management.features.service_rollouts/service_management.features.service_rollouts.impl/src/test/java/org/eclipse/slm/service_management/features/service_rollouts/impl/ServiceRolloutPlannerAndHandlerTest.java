@@ -1,6 +1,8 @@
 package org.eclipse.slm.service_management.features.service_rollouts.impl;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceHistoryEntry;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutMode;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutNotFoundException;
@@ -13,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
@@ -94,6 +97,56 @@ class ServiceRolloutPlannerAndHandlerTest {
         assertThat(preview.getTargets().get(0).getMessage()).isEqualTo(ServiceRolloutPlanner.MESSAGE_NO_PREVIOUS_VERSION);
         assertThatThrownBy(() -> f.handler.create(f.request(ServiceRolloutMode.ROLLBACK_TO_PREVIOUS, null), f.jwt(CREATOR, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No service instance to change");
+    }
+
+    @Test
+    void rollbackToVersionOnlyToVersionsThatRanOnTheInstance() throws Exception {
+        var f = new RolloutTestFixture(3);
+        f.instances.forEach(i -> i.setServiceOfferingVersionId(f.v2.getId()));
+        var ranOnV1 = f.instances.get(0).getId();
+        var failedOnV1 = f.instances.get(1).getId();
+        when(f.serviceInstancesHandler.getHistoryOfServiceInstance(any(), any())).thenAnswer(inv -> {
+            UUID id = inv.getArgument(0);
+            var entries = new ArrayList<ServiceInstanceHistoryEntry>();
+            entries.add(new ServiceInstanceHistoryEntry(UUID.randomUUID(), new Date(), null, f.v2.getId(), "2.0.0",
+                    ServiceOrderResult.SUCCESSFULL, null, null, null, true, false));
+            if (id.equals(ranOnV1) || id.equals(failedOnV1)) {
+                entries.add(new ServiceInstanceHistoryEntry(UUID.randomUUID(), new Date(), null, f.v1.getId(), "1.0.0",
+                        id.equals(ranOnV1) ? ServiceOrderResult.SUCCESSFULL : ServiceOrderResult.FAILED,
+                        null, null, null, false, id.equals(ranOnV1)));
+            }
+            return entries;
+        });
+
+        var preview = f.handler.preview(f.request(ServiceRolloutMode.ROLLBACK_TO_VERSION, f.v1.getId()), f.jwt(CREATOR, false));
+
+        assertThat(preview.getTargets()).extracting(ServiceRolloutTarget::getState).containsExactly(PENDING, SKIPPED, SKIPPED);
+        assertThat(preview.getTargets().get(1).getMessage()).isEqualTo(ServiceRolloutPlanner.MESSAGE_VERSION_NEVER_RAN);
+        assertThat(preview.getTargets().get(2).getMessage()).isEqualTo(ServiceRolloutPlanner.MESSAGE_VERSION_NEVER_RAN);
+    }
+
+    @Test
+    void agentsMayOnlyRollBackToThePreviousVersionOnFewTargets() throws Exception {
+        var f = new RolloutTestFixture(RolloutTestFixture.AGENT_MAX_TARGETS + 1);
+        var agent = f.agentJwt("agent-uuid");
+
+        assertThat(status(() -> f.handler.create(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()), agent))).isEqualTo(403);
+        assertThat(status(() -> f.handler.preview(f.request(ServiceRolloutMode.ROLLBACK_TO_VERSION, f.v1.getId()), agent))).isEqualTo(403);
+
+        var all = f.request(ServiceRolloutMode.ROLLBACK_TO_PREVIOUS, null);
+        assertThat(status(() -> f.handler.preview(all, agent))).isEqualTo(400);
+
+        var explicit = f.request(ServiceRolloutMode.ROLLBACK_TO_PREVIOUS, null);
+        explicit.setServiceInstanceIds(f.instances.stream().map(ServiceInstance::getId).toList());
+        assertThat(status(() -> f.handler.preview(explicit, agent))).isEqualTo(400);
+
+        explicit.setServiceInstanceIds(f.instances.subList(0, RolloutTestFixture.AGENT_MAX_TARGETS).stream()
+                .map(ServiceInstance::getId).toList());
+        assertThat(f.handler.preview(explicit, agent).getTargets()).hasSize(RolloutTestFixture.AGENT_MAX_TARGETS);
+
+        // the same selection is fine for a user without the role
+        assertThat(f.handler.preview(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()), f.jwt(CREATOR, false))
+                .getTargets()).hasSize(RolloutTestFixture.AGENT_MAX_TARGETS + 1);
     }
 
     @Test

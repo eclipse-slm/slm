@@ -19,6 +19,7 @@ import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceR
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTargetState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -45,7 +46,9 @@ import java.util.UUID;
  *     <li>Running targets are synced with their update job: running while the job is registered in the
  *     {@link ServiceJobRegistry}, then the result of its service order decides ({@code SUCCEEDED} / {@code FAILED}).
  *     If neither the job nor the order is found for {@link #LOST_RESULT_TIMEOUT} (job dropped as stale, service
- *     restarted), the target fails.</li>
+ *     restarted), the target fails. A successful job only counts once its post-deployment verification passed
+ *     ({@link ServiceRolloutTargetVerification}); an automatic rollback by the verification fails the target and
+ *     pauses the rollout regardless of {@code maxFailures}.</li>
  *     <li>Once {@code maxFailures} targets failed (since the last resume) a running rollout pauses.</li>
  *     <li>A running rollout starts pending targets while fewer than {@code maxParallel} run. Starting is claim, start,
  *     link (see {@link #startTarget}), so a started job is always found again (orphan recovery in
@@ -80,6 +83,7 @@ public class ServiceRolloutExecutor {
     static final String MESSAGE_CREDENTIALS_MISSING = "The authorization of the rollout expired or was lost by a "
             + "restart of the service management. Resume the rollout to continue.";
     static final String MESSAGE_CANCELLED = "Cancelled";
+    static final String MESSAGE_VERIFICATION_PENDING = "Job succeeded, waiting for the post-deployment verification";
     static final String MESSAGE_RESULT_LOST = "No result of the job received (dropped as stale or the service "
             + "management restarted)";
 
@@ -100,6 +104,8 @@ public class ServiceRolloutExecutor {
     /** A rollout paused for longer than this drops its token; resuming it stores the token of the resume request. */
     private final Duration pausedTokenRetention;
 
+    private final ServiceRolloutTargetVerification targetVerification;
+
     private final Clock clock;
 
     @Autowired
@@ -111,10 +117,12 @@ public class ServiceRolloutExecutor {
                                   ServiceJobRegistry serviceJobRegistry,
                                   ServiceOrderJpaRepository serviceOrderJpaRepository,
                                   @Value("${service-management.rollouts.paused-token-retention-minutes:60}")
-                                  long pausedTokenRetentionMinutes) {
+                                  long pausedTokenRetentionMinutes,
+                                  ObjectProvider<ServiceRolloutTargetVerification> targetVerification) {
         this(serviceRolloutJpaRepository, serviceRolloutPlanner, serviceRolloutCredentials, serviceInstancesHandler,
                 serviceOfferingHandler, serviceJobRegistry, serviceOrderJpaRepository,
-                Duration.ofMinutes(pausedTokenRetentionMinutes), Clock.systemUTC());
+                Duration.ofMinutes(pausedTokenRetentionMinutes),
+                targetVerification.getIfAvailable(() -> ServiceRolloutTargetVerification.NONE), Clock.systemUTC());
     }
 
     ServiceRolloutExecutor(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
@@ -125,6 +133,7 @@ public class ServiceRolloutExecutor {
                            ServiceJobRegistry serviceJobRegistry,
                            ServiceOrderJpaRepository serviceOrderJpaRepository,
                            Duration pausedTokenRetention,
+                           ServiceRolloutTargetVerification targetVerification,
                            Clock clock) {
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
         this.serviceRolloutPlanner = serviceRolloutPlanner;
@@ -134,6 +143,7 @@ public class ServiceRolloutExecutor {
         this.serviceJobRegistry = serviceJobRegistry;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.pausedTokenRetention = pausedTokenRetention;
+        this.targetVerification = targetVerification;
         this.clock = clock;
     }
 
@@ -241,7 +251,9 @@ public class ServiceRolloutExecutor {
                 target.setAnsibleJobId(order.get().getAnsibleJobId());
             }
             if (order.get().getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL) {
-                this.finish(target, ServiceRolloutTargetState.SUCCEEDED, null);
+                if (!this.applyVerification(rollout, target, now)) {
+                    return; // verification still running
+                }
             } else {
                 this.finish(target, ServiceRolloutTargetState.FAILED, "The job of the "
                         + (rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION ? "update" : "rollback")
@@ -257,6 +269,36 @@ public class ServiceRolloutExecutor {
         if (lastSeen == null || lastSeen.toInstant().plus(LOST_RESULT_TIMEOUT).isBefore(now)) {
             this.finish(target, ServiceRolloutTargetState.FAILED, MESSAGE_RESULT_LOST);
         }
+    }
+
+    /**
+     * Finishes a target whose job succeeded according to its post-deployment verification; false while the
+     * verification is still running (the target stays running).
+     */
+    private boolean applyVerification(ServiceRollout rollout, ServiceRolloutTarget target, java.time.Instant now) {
+        var verification = this.targetVerification.verificationOf(target.getServiceOrderId());
+        var outcome = verification == null ? ServiceRolloutTargetVerification.Outcome.NONE : verification.outcome();
+        var detail = verification == null || verification.message() == null ? "" : ": " + verification.message();
+        switch (outcome) {
+            case NONE, PASSED -> this.finish(target, ServiceRolloutTargetState.SUCCEEDED, null);
+            case PENDING -> {
+                target.setLastSeenRunningAt(Date.from(now));
+                target.setMessage(MESSAGE_VERIFICATION_PENDING);
+                return false;
+            }
+            case FAILED -> this.finish(target, ServiceRolloutTargetState.FAILED,
+                    "Post-deployment verification did not pass" + detail);
+            case ROLLED_BACK -> {
+                this.finish(target, ServiceRolloutTargetState.FAILED,
+                        "Post-deployment verification failed, the service instance was rolled back" + detail);
+                if (rollout.getState() == ServiceRolloutState.RUNNING) {
+                    rollout.pause("Paused: service instance '" + target.getServiceInstanceId() + "' was rolled back "
+                            + "automatically after its post-deployment check", this.now());
+                    LOG.info("Rollout [id='{}'] paused: {}", rollout.getId(), rollout.getStateMessage());
+                }
+            }
+        }
+        return true;
     }
 
     /** The newest service order of the instance created for the claim of {@code target}. */
@@ -358,6 +400,18 @@ public class ServiceRolloutExecutor {
         target.setToVersion(to.get().getVersion());
         if (to.get().getId().equals(instance.getServiceOfferingVersionId())) {
             this.finish(target, ServiceRolloutTargetState.SKIPPED, ServiceRolloutPlanner.MESSAGE_ALREADY_ON_VERSION);
+            return rollout;
+        }
+        boolean mayRollBack;
+        try {
+            mayRollBack = this.serviceRolloutPlanner.mayRollBackTo(rollout, instance, to.get(), jwt);
+        } catch (Exception e) {
+            LOG.warn("Rollout [id='{}']: history of service instance [id='{}'] not read ({}), retrying",
+                    rollout.getId(), instance.getId(), describe(e));
+            return rollout;
+        }
+        if (!mayRollBack) {
+            this.finish(target, ServiceRolloutTargetState.SKIPPED, ServiceRolloutPlanner.MESSAGE_VERSION_NEVER_RAN);
             return rollout;
         }
         var check = this.serviceRolloutPlanner.check(rollout, target, instance);

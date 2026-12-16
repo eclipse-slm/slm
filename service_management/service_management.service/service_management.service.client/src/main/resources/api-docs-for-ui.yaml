@@ -2021,6 +2021,9 @@ paths:
       tags:
       - "Service Rollouts"
     post:
+      description: "400 if nothing would change or a limit is exceeded; 403 if a caller\
+        \ with the role slm-agent asks for another mode than ROLLBACK_TO_PREVIOUS\
+        \ (agents are also limited to few targets)"
       operationId: "createServiceRollout"
       requestBody:
         content:

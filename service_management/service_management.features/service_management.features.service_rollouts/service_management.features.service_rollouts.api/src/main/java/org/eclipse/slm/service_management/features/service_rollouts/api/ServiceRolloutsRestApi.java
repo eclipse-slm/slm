@@ -24,7 +24,9 @@ public interface ServiceRolloutsRestApi {
     ResponseEntity<ServiceRollout> previewServiceRollout(@RequestBody ServiceRolloutRequest request);
 
     @RequestMapping(value = "", method = RequestMethod.POST)
-    @Operation(summary = "Create and start a rollout; it runs in the background on behalf of the creator")
+    @Operation(summary = "Create and start a rollout; it runs in the background on behalf of the creator",
+            description = "400 if nothing would change or a limit is exceeded; 403 if a caller with the role slm-agent "
+                    + "asks for another mode than ROLLBACK_TO_PREVIOUS (agents are also limited to few targets)")
     ResponseEntity<ServiceRollout> createServiceRollout(@RequestBody ServiceRolloutRequest request);
 
     @RequestMapping(value = "", method = RequestMethod.GET)

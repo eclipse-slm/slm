@@ -176,6 +176,74 @@ class ServiceRolloutExecutorTest {
                 eq("Rollout " + rollout.getId() + ": security fix"), any());
     }
 
+    private static ServiceRolloutTargetVerification.Result verification(ServiceRolloutTargetVerification.Outcome outcome) {
+        return ServiceRolloutTargetVerification.Result.of(outcome);
+    }
+
+    @Test
+    void targetSucceedsOnlyOnceItsVerificationPassed() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var rollout = tick(f, f.createUpdate(1, 1));
+        var orderId = rollout.getTargets().get(0).getServiceOrderId();
+        f.verifications.put(orderId, verification(ServiceRolloutTargetVerification.Outcome.PENDING));
+        f.finishJob(f.instances.get(0).getId(), ServiceOrderResult.SUCCESSFULL);
+
+        f.clock.advance(ServiceRolloutExecutor.LOST_RESULT_TIMEOUT.multipliedBy(3));
+        rollout = tick(f, rollout);
+        assertThat(states(rollout)).containsExactly(RUNNING, PENDING); // waits, counts towards maxParallel
+        assertThat(rollout.getTargets().get(0).getMessage()).isEqualTo(ServiceRolloutExecutor.MESSAGE_VERIFICATION_PENDING);
+
+        f.verifications.put(orderId, verification(ServiceRolloutTargetVerification.Outcome.PASSED));
+        rollout = tick(f, rollout);
+        assertThat(states(rollout)).containsExactly(SUCCEEDED, RUNNING);
+        assertThat(rollout.getTargets().get(0).getMessage()).isNull();
+    }
+
+    @Test
+    void automaticRollbackByTheVerificationPausesTheRolloutRegardlessOfMaxFailures() throws Exception {
+        var f = new RolloutTestFixture(3);
+        var rollout = tick(f, f.createUpdate(1, 5));
+        f.verifications.put(rollout.getTargets().get(0).getServiceOrderId(),
+                new ServiceRolloutTargetVerification.Result(ServiceRolloutTargetVerification.Outcome.ROLLED_BACK, "health check failed"));
+        f.finishJob(f.instances.get(0).getId(), ServiceOrderResult.SUCCESSFULL);
+
+        rollout = tick(f, rollout);
+
+        assertThat(states(rollout)).containsExactly(FAILED, PENDING, PENDING);
+        assertThat(rollout.getTargets().get(0).getMessage()).contains("rolled back").contains("health check failed");
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PAUSED);
+        assertThat(rollout.getStateMessage()).contains(f.instances.get(0).getId().toString());
+    }
+
+    @Test
+    void failedVerificationWithoutRollbackCountsAsFailure() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var rollout = tick(f, f.createUpdate(1, 5));
+        f.verifications.put(rollout.getTargets().get(0).getServiceOrderId(),
+                verification(ServiceRolloutTargetVerification.Outcome.FAILED));
+        f.finishJob(f.instances.get(0).getId(), ServiceOrderResult.SUCCESSFULL);
+
+        rollout = tick(f, rollout);
+
+        assertThat(states(rollout)).containsExactly(FAILED, RUNNING);
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.RUNNING);
+    }
+
+    @Test
+    void rollbackToAVersionThatNeverRanIsSkippedAtStart() throws Exception {
+        var f = new RolloutTestFixture(1);
+        f.instances.get(0).setServiceOfferingVersionId(f.v2.getId());
+        var rollout = f.handler.create(f.request(ServiceRolloutMode.ROLLBACK_TO_VERSION, f.v1.getId()),
+                f.jwt(RolloutTestFixture.CREATOR, false));
+        when(f.serviceInstancesHandler.getHistoryOfServiceInstance(any(), any())).thenReturn(List.of());
+
+        rollout = tick(f, rollout);
+
+        assertThat(states(rollout)).containsExactly(SKIPPED);
+        assertThat(rollout.getTargets().get(0).getMessage()).isEqualTo(ServiceRolloutPlanner.MESSAGE_VERSION_NEVER_RAN);
+        verify(f.serviceInstancesHandler, never()).rollbackServiceInstance(any(), any(), any(), any());
+    }
+
     @Test
     void cancelSkipsPendingTargetsAndEndsWhenRunningOnesFinished() throws Exception {
         var f = new RolloutTestFixture(3);

@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.service_rollouts.impl;
 
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceHistoryEntry;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
@@ -39,6 +40,11 @@ public class ServiceRolloutPlanner {
     static final String MESSAGE_ALREADY_ON_VERSION = "Already on the target version";
     static final String MESSAGE_NO_PREVIOUS_VERSION = "No previous version to roll back to";
     static final String MESSAGE_IN_OTHER_ROLLOUT = "Part of another active rollout";
+    static final String MESSAGE_VERSION_NEVER_RAN = "The target version never ran on this service instance: a rollback "
+            + "(no approval needed) can only restore a version the instance ran on before, use an update instead";
+
+    /** Realm role of agents (automated callers): they may only roll back to the previous version, on few targets. */
+    public static final String ROLE_SLM_AGENT = "ROLE_slm-agent";
 
     private final ServiceInstancesHandler serviceInstancesHandler;
 
@@ -54,18 +60,23 @@ public class ServiceRolloutPlanner {
     /** Upper bound of the targets of a rollout (explicit instance ids, or all selected instances). */
     private final int maxTargets;
 
+    /** Upper bound of the targets of a rollout created by a caller with the role {@code slm-agent}. */
+    private final int agentMaxTargets;
+
     public ServiceRolloutPlanner(ServiceInstancesHandler serviceInstancesHandler,
                                  ServiceOfferingHandler serviceOfferingHandler,
                                  ServiceRolloutJpaRepository serviceRolloutJpaRepository,
                                  ObjectProvider<ServiceRolloutTargetCheck> targetChecks,
                                  @Value("${service-management.rollouts.max-parallel:20}") int maxParallelLimit,
-                                 @Value("${service-management.rollouts.max-targets:1000}") int maxTargets) {
+                                 @Value("${service-management.rollouts.max-targets:1000}") int maxTargets,
+                                 @Value("${service-management.rollouts.agent-max-targets:10}") int agentMaxTargets) {
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
         this.targetChecks = targetChecks;
         this.maxParallelLimit = maxParallelLimit;
         this.maxTargets = maxTargets;
+        this.agentMaxTargets = agentMaxTargets;
     }
 
     /**
@@ -73,13 +84,20 @@ public class ServiceRolloutPlanner {
      * {@code SKIPPED} with the reason in the message.
      *
      * @throws ResponseStatusException 400 for an invalid request (also more than the configured maximum of targets or
-     *                                 of {@code maxParallel}), 404 if the offering or a selected instance does not
+     *                                 of {@code maxParallel}), 403 if a caller with the role {@code slm-agent} asks
+     *                                 for another mode than {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS}, 404 if the offering or a selected instance does not
      *                                 exist or the user has no access to the instance
      */
     public ServiceRollout plan(ServiceRolloutRequest request, JwtAuthenticationToken jwtAuthenticationToken) {
         if (request.getServiceOfferingId() == null || request.getMode() == null) {
             throw badRequest("serviceOfferingId and mode are required");
         }
+        var agent = isAgent(jwtAuthenticationToken);
+        if (agent && request.getMode() != ServiceRolloutMode.ROLLBACK_TO_PREVIOUS) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Callers with the role slm-agent can only create rollouts with mode ROLLBACK_TO_PREVIOUS");
+        }
+        var maxTargets = agent ? Math.min(this.agentMaxTargets, this.maxTargets) : this.maxTargets;
         var offering = this.getOffering(request.getServiceOfferingId());
         if (needsTargetVersion(request.getMode())) {
             if (request.getTargetServiceOfferingVersionId() == null) {
@@ -99,8 +117,8 @@ public class ServiceRolloutPlanner {
             throw badRequest("maxParallel must not be greater than " + this.maxParallelLimit);
         }
         if (request.getServiceInstanceIds() != null
-                && new HashSet<>(request.getServiceInstanceIds()).size() > this.maxTargets) {
-            throw badRequest(tooManyTargets());
+                && new HashSet<>(request.getServiceInstanceIds()).size() > maxTargets) {
+            throw badRequest(tooManyTargets(maxTargets, agent));
         }
         if (request.getReason() != null && request.getReason().length() > 1000) {
             throw badRequest("reason must not be longer than 1000 characters");
@@ -118,8 +136,8 @@ public class ServiceRolloutPlanner {
         rollout.setCreatedBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
 
         var instances = this.selectInstances(request, offering, rollout, jwtAuthenticationToken);
-        if (instances.size() > this.maxTargets) {
-            throw badRequest(tooManyTargets() + " (" + instances.size() + " selected), select fewer instances or "
+        if (instances.size() > maxTargets) {
+            throw badRequest(tooManyTargets(maxTargets, agent) + " (" + instances.size() + " selected), select fewer instances or "
                     + "filter by the current version");
         }
         var busy = new HashSet<>(this.serviceRolloutJpaRepository.findServiceInstanceIdsOfTargets(
@@ -155,6 +173,15 @@ public class ServiceRolloutPlanner {
             target.setToVersion(to.get().getVersion());
             if (to.get().getId().equals(instance.getServiceOfferingVersionId())) {
                 skip(target, MESSAGE_ALREADY_ON_VERSION);
+                continue;
+            }
+            try {
+                if (!this.mayRollBackTo(rollout, instance, to.get(), jwtAuthenticationToken)) {
+                    skip(target, MESSAGE_VERSION_NEVER_RAN);
+                    continue;
+                }
+            } catch (ServiceInstanceNotFoundException | ServiceOfferingNotFoundException e) {
+                skip(target, e.getMessage());
                 continue;
             }
             var check = this.check(rollout, target, instance);
@@ -216,6 +243,28 @@ public class ServiceRolloutPlanner {
         return offering.hasVersionWithId(rollout.getTargetServiceOfferingVersionId());
     }
 
+    /**
+     * Rollbacks need no approval, so {@link ServiceRolloutMode#ROLLBACK_TO_VERSION} may only restore a version the
+     * instance ran on before (successful entry in its history). True for the other modes ({@code ROLLBACK_TO_PREVIOUS}
+     * takes its version from the history anyway, updates are not restricted here).
+     */
+    public boolean mayRollBackTo(ServiceRollout rollout, ServiceInstance instance, ServiceOfferingVersion to,
+                                 JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException {
+        if (rollout.getMode() != ServiceRolloutMode.ROLLBACK_TO_VERSION) {
+            return true;
+        }
+        return this.serviceInstancesHandler.getHistoryOfServiceInstance(instance.getId(), jwtAuthenticationToken)
+                .stream()
+                .anyMatch(e -> e.getResult() == ServiceOrderResult.SUCCESSFULL
+                        && to.getId().equals(e.getServiceOfferingVersionId()));
+    }
+
+    static boolean isAgent(JwtAuthenticationToken jwtAuthenticationToken) {
+        return jwtAuthenticationToken.getAuthorities().stream()
+                .anyMatch(a -> ROLE_SLM_AGENT.equals(a.getAuthority()));
+    }
+
     /** Applies the {@link ServiceRolloutTargetCheck} beans; the first result that does not allow the target wins. */
     public ServiceRolloutTargetCheckResult check(ServiceRollout rollout, ServiceRolloutTarget target,
                                                  ServiceInstance instance) {
@@ -235,8 +284,8 @@ public class ServiceRolloutPlanner {
         return warning != null ? warning : ServiceRolloutTargetCheckResult.allow();
     }
 
-    private String tooManyTargets() {
-        return "A rollout can have at most " + this.maxTargets + " targets";
+    private static String tooManyTargets(int maxTargets, boolean agent) {
+        return "A rollout can have at most " + maxTargets + " targets" + (agent ? " if created by an agent" : "");
     }
 
     ServiceOffering getOffering(UUID serviceOfferingId) {

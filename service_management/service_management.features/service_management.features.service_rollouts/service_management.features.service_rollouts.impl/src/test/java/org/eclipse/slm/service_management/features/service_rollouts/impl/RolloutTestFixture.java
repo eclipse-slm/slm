@@ -3,7 +3,9 @@ package org.eclipse.slm.service_management.features.service_rollouts.impl;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceHistoryEntry;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
@@ -42,6 +44,7 @@ class RolloutTestFixture {
     static final String OTHER_USER = "other-uuid";
     static final int MAX_PARALLEL = 20;
     static final int MAX_TARGETS = 5;
+    static final int AGENT_MAX_TARGETS = 2;
     static final int MAX_PAGE_SIZE = 50;
     static final Duration PAUSED_TOKEN_RETENTION = Duration.ofMinutes(60);
 
@@ -57,6 +60,8 @@ class RolloutTestFixture {
     final Map<String, ServiceJobRun> runs = new ConcurrentHashMap<>();
     final Map<UUID, ServiceOrder> orders = new ConcurrentHashMap<>();
     final Map<UUID, ServiceRollout> rollouts = new LinkedHashMap<>();
+    /** Post-deployment verification per service order (default: none). */
+    final Map<UUID, ServiceRolloutTargetVerification.Result> verifications = new ConcurrentHashMap<>();
 
     final ServiceOffering offering = new ServiceOffering(UUID.randomUUID());
     final ServiceOfferingVersion v1;
@@ -82,6 +87,10 @@ class RolloutTestFixture {
         }
         when(serviceInstancesHandler.getServiceInstancesOfUser(any())).thenAnswer(inv -> List.copyOf(instances));
         when(serviceInstancesHandler.getServiceInstanceOfUser(any(), any())).thenAnswer(inv -> instance(inv.getArgument(0)));
+        // every instance was deployed with v1 (and never ran on v2)
+        when(serviceInstancesHandler.getHistoryOfServiceInstance(any(), any())).thenAnswer(inv -> List.of(
+                new ServiceInstanceHistoryEntry(UUID.randomUUID(), new Date(), null, v1.getId(), "1.0.0",
+                        ServiceOrderResult.SUCCESSFULL, null, null, null, true, false)));
 
         doAnswer(inv -> {
             startJob(inv.getArgument(0), inv.getArgument(1));
@@ -110,9 +119,12 @@ class RolloutTestFixture {
 
         credentials = new InMemoryServiceRolloutCredentials(Duration.ofSeconds(120), clock);
         planner = new ServiceRolloutPlanner(serviceInstancesHandler, serviceOfferingHandler, rolloutRepository, provider,
-                MAX_PARALLEL, MAX_TARGETS);
+                MAX_PARALLEL, MAX_TARGETS, AGENT_MAX_TARGETS);
         executor = new ServiceRolloutExecutor(rolloutRepository, planner, credentials, serviceInstancesHandler,
-                serviceOfferingHandler, serviceJobRegistry, orderRepository, PAUSED_TOKEN_RETENTION, clock);
+                serviceOfferingHandler, serviceJobRegistry, orderRepository, PAUSED_TOKEN_RETENTION,
+                orderId -> verifications.getOrDefault(orderId,
+                        ServiceRolloutTargetVerification.Result.of(ServiceRolloutTargetVerification.Outcome.NONE)),
+                clock);
         handler = new ServiceRolloutHandler(rolloutRepository, planner, credentials, serviceInstancesHandler,
                 MAX_PAGE_SIZE, clock);
     }
@@ -168,10 +180,18 @@ class RolloutTestFixture {
     }
 
     JwtAuthenticationToken jwt(String subject, boolean admin, Duration validity) {
+        return jwt(subject, validity, admin ? List.of(KeycloakTokenUtil.ROLE_SLM_ADMIN) : List.of());
+    }
+
+    /** Token of an agent (realm role slm-agent). */
+    JwtAuthenticationToken agentJwt(String subject) {
+        return jwt(subject, Duration.ofHours(1), List.of(ServiceRolloutPlanner.ROLE_SLM_AGENT));
+    }
+
+    JwtAuthenticationToken jwt(String subject, Duration validity, List<String> roles) {
         var jwt = Jwt.withTokenValue("token-" + subject).header("alg", "none").subject(subject)
                 .issuedAt(clock.instant()).expiresAt(clock.instant().plus(validity)).build();
-        var authorities = admin ? List.of(new SimpleGrantedAuthority(KeycloakTokenUtil.ROLE_SLM_ADMIN))
-                : List.<SimpleGrantedAuthority>of();
+        var authorities = roles.stream().map(SimpleGrantedAuthority::new).toList();
         return new JwtAuthenticationToken(jwt, authorities, subject);
     }
 
