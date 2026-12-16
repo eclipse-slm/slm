@@ -100,6 +100,11 @@ components:
         occurredAt:
           format: "date-time"
           type: "string"
+        orderId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         policy:
           oneOf:
           - $ref: "#/components/schemas/ChangeLogPolicy"
