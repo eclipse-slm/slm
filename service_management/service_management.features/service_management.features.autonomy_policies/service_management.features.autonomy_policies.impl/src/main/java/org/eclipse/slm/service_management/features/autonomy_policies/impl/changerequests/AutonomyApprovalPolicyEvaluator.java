@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests;
 
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal;
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.AutonomyPolicyService;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
@@ -13,6 +14,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Hooks the autonomy policies into the approval of change requests. Asked before the built-in risk class rule:
@@ -45,6 +47,16 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
         return switch (result.decision()) {
             case ABSTAIN -> ApprovalEvaluation.abstain();
             case AUTO_APPROVE -> {
+                var uncovered = uncoveredAffectedTargets(changeRequest, result.approverRef());
+                if (!uncovered.isEmpty()) {
+                    // e.g. a rollout over several instances: the policy has to cover every affected target
+                    var escalated = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation(
+                            org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision.REQUIRE_HUMAN,
+                            result.policyId(), result.policyVersion(), result.autonomyLevel(), null, null,
+                            List.of("Affected targets not covered by the policy alone: " + uncovered), null);
+                    service.recordEvaluation(proposal, escalated);
+                    yield new ApprovalEvaluation.RequireHuman(escalated.reasons());
+                }
                 service.recordEvaluation(proposal, result);
                 yield new ApprovalEvaluation.AutoApprove(result.approverRef(), result.reviewDueAt());
             }
@@ -58,6 +70,28 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                 yield new ApprovalEvaluation.RequireHuman(List.copyOf(result.reasons()));
             }
         };
+    }
+
+    /** Affected targets besides the main target that the approving policy does not cover alone. */
+    private List<UUID> uncoveredAffectedTargets(ChangeRequest cr, String approverRef) {
+        var policyId = AutonomyPolicy.policyIdOfApproverRef(approverRef);
+        var uncovered = new java.util.ArrayList<UUID>();
+        for (var resourceId : cr.affectedResourceIds() == null ? List.<UUID>of() : cr.affectedResourceIds()) {
+            if (!resourceId.equals(cr.targetResourceId()) && !coveredOnlyBy(policyId, resourceId, null)) {
+                uncovered.add(resourceId);
+            }
+        }
+        for (var instanceId : cr.affectedServiceInstanceIds() == null ? List.<UUID>of() : cr.affectedServiceInstanceIds()) {
+            if (!instanceId.equals(cr.targetServiceInstanceId()) && !coveredOnlyBy(policyId, null, instanceId)) {
+                uncovered.add(instanceId);
+            }
+        }
+        return uncovered;
+    }
+
+    private boolean coveredOnlyBy(UUID policyId, UUID resourceId, UUID serviceInstanceId) {
+        var covering = service.getCoveringPolicies(resourceId, serviceInstanceId);
+        return covering.size() == 1 && covering.get(0).policyId().equals(policyId);
     }
 
     private static boolean isHuman(ChangeRequest cr) {

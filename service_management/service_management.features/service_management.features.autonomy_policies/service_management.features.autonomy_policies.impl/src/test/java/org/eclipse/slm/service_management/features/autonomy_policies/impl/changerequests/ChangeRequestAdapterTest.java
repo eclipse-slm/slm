@@ -12,6 +12,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.Change;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.Evidence;
 import org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
 import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation;
@@ -41,16 +42,34 @@ class ChangeRequestAdapterTest {
     private static final RiskClass CLASS_0_AUTO = new RiskClass(0, "read", null, 0, Set.of(), Set.of(), true, true);
 
     static ChangeRequest changeRequest(UUID id, ReviewStatus reviewStatus, Instant reviewDueAt, Approval... approvals) {
-        return new ChangeRequest(id, "t", null, null, null, null, TARGET, null, null, null, null, null, List.of(),
+        return changeRequest(id, List.of(), reviewStatus, reviewDueAt, approvals);
+    }
+
+    static ChangeRequest changeRequest(UUID id, List<UUID> affectedInstances, ReviewStatus reviewStatus,
+                                       Instant reviewDueAt, Approval... approvals) {
+        return new ChangeRequest(id, "t", null, null, null, null, TARGET, null, null, List.of(TARGET),
+                affectedInstances, null, null, null, null, List.of(),
                 1, 1, null, null, null, null, null, null,
-                List.of(new Change("timeout_s", "5", "7")),
-                List.of(new Evidence("TWIN_TEST", EvidenceStatus.PASSED, "job", null)),
-                List.of(approvals), List.of(), List.of(), null, reviewStatus, reviewDueAt, false, NOW, NOW, NOW, null,
-                List.of());
+                List.of(new Change("timeout_s", "5", "7", RecordedBy.SLM)),
+                List.of(new Evidence("TWIN_TEST", EvidenceStatus.PASSED, "job", null, RecordedBy.SLM)),
+                List.of(approvals), List.of(), List.of(), null, null, null, null, reviewStatus, reviewDueAt, false,
+                NOW, NOW, NOW, null, List.of());
     }
 
     static Approval policyApproval(String ref) {
         return new Approval(ApproverType.POLICY, ref, null, ApprovalDecision.APPROVED, null, NOW);
+    }
+
+    @Test
+    void everyAffectedTargetMustBeCoveredByTheApprovingPolicy() {
+        var service = mock(AutonomyPolicyService.class);
+        var evaluator = new AutonomyApprovalPolicyEvaluator(service);
+        var other = UUID.randomUUID();
+        var cr = changeRequest(UUID.randomUUID(), List.of(other), ReviewStatus.NOT_REQUIRED, null);
+        when(service.evaluateForChangeRequest(any())).thenReturn(new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE,
+                POLICY, 2, AutonomyLevel.ENVELOPE, "policy:" + POLICY + "@2", null, List.of(), null));
+        when(service.getCoveringPolicies(null, other)).thenReturn(List.of());
+        assertThat(evaluator.evaluate(cr, CLASS_1)).isInstanceOf(ApprovalEvaluation.RequireHuman.class);
     }
 
     @Test
