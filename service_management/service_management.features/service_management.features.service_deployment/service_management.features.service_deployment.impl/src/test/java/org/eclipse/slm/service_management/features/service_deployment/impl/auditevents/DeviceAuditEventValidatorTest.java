@@ -164,6 +164,20 @@ class DeviceAuditEventValidatorTest {
     }
 
     @Test
+    void referencesMustBeUuids() {
+        var event = event(UUID.randomUUID());
+        event.setOrderId("order-1");
+        event.setChangeRequestId(UUID.randomUUID().toString());
+        event.setJobId("job-1");
+
+        var exception = catchThrowableOfType(DeviceAuditEventValidationException.class,
+                () -> validator.validate(List.of(event)));
+
+        assertThat(exception.getErrors()).extracting(DeviceAuditEventError::getField)
+                .containsExactly("orderId", "jobId");
+    }
+
+    @Test
     void reservedActionsAreRejected() {
         var deploy = event(UUID.randomUUID());
         deploy.setAction("DEPLOY");

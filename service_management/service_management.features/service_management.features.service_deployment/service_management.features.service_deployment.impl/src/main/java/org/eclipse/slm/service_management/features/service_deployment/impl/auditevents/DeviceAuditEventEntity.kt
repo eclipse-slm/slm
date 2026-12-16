@@ -83,6 +83,16 @@ class DeviceAuditEventEntity() {
     @field:Column(name = "summary", columnDefinition = "TEXT")
     var summary: String? = null
 
+    /** References to the order, change request and job (ids only, no content). */
+    @field:Column(name = "order_id", length = 36)
+    var orderId: UUID? = null
+
+    @field:Column(name = "change_request_id", length = 36)
+    var changeRequestId: UUID? = null
+
+    @field:Column(name = "job_id", length = 36)
+    var jobId: UUID? = null
+
     /** details as JSON object. */
     @field:Column(name = "details", columnDefinition = "LONGTEXT")
     var details: String? = null

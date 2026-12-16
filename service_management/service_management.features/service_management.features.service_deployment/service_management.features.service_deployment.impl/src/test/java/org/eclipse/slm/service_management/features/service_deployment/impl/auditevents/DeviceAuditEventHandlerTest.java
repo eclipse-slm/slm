@@ -12,6 +12,8 @@ import org.eclipse.slm.service_management.features.service_deployment.api.proven
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.InstanceProvenanceAccess;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogConflictException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogReservedActionException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
@@ -67,6 +69,7 @@ class DeviceAuditEventHandlerTest {
     private DeviceAuditEventJpaRepository repository;
     private ServiceInstancePersistence serviceInstancePersistence;
     private InstanceProvenanceAccess provenanceAccess;
+    private ServiceOrderJpaRepository serviceOrderRepository;
     private ChangeLogService changeLogService;
     private ObjectProvider<ChangeLogService> changeLogServiceProvider;
     private DeviceAuditEventProperties properties;
@@ -83,13 +86,15 @@ class DeviceAuditEventHandlerTest {
         repository = mock(DeviceAuditEventJpaRepository.class);
         serviceInstancePersistence = mock(ServiceInstancePersistence.class);
         provenanceAccess = mock(InstanceProvenanceAccess.class);
+        serviceOrderRepository = mock(ServiceOrderJpaRepository.class);
+        when(serviceOrderRepository.findById(any())).thenReturn(Optional.empty());
         changeLogService = mock(ChangeLogService.class);
         changeLogServiceProvider = mock(ObjectProvider.class);
         when(changeLogServiceProvider.getIfAvailable()).thenReturn(changeLogService);
         properties = new DeviceAuditEventProperties();
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
         handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
-                new DeviceAuditEventValidator(properties, clock), properties, changeLogServiceProvider, clock);
+                serviceOrderRepository, new DeviceAuditEventValidator(properties, clock), properties, changeLogServiceProvider, clock);
 
         // Owner group snapshot in the provenance; the live instance check grants the same
         when(provenanceAccess.exists(serviceInstanceId)).thenReturn(true);
@@ -271,6 +276,56 @@ class DeviceAuditEventHandlerTest {
                 .isInstanceOf(DeviceAuditEventValidationException.class);
         verify(repository, never()).saveAndFlush(any());
         verifyNoInteractions(changeLogService);
+    }
+
+    @Test
+    void referencesAreStoredAndMappedByIdOnly() throws Exception {
+        var orderId = UUID.randomUUID();
+        var changeRequestId = UUID.randomUUID();
+        var jobId = UUID.randomUUID();
+        var order = new ServiceOrder(orderId);
+        order.setServiceInstanceId(serviceInstanceId);
+        when(serviceOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        var event = event(UUID.randomUUID());
+        event.setOrderId(orderId.toString());
+        event.setChangeRequestId(changeRequestId.toString());
+        event.setJobId(jobId.toString());
+
+        handler.ingest(serviceInstanceId, List.of(event), token);
+
+        var entity = captureSaved();
+        assertThat(entity.getOrderId()).isEqualTo(orderId);
+        assertThat(entity.getChangeRequestId()).isEqualTo(changeRequestId);
+        assertThat(entity.getJobId()).isEqualTo(jobId);
+        var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLogService).append(eq(serviceInstanceId), entry.capture());
+        assertThat(entry.getValue().getRequestRef()).isEqualTo("service-order:" + orderId);
+        assertThat(entry.getValue().getChangeRequestId()).isEqualTo(changeRequestId);
+        assertThat(entry.getValue().getJobId()).isEqualTo(jobId.toString());
+        assertThat(entry.getValue().getDetails()).doesNotContainKeys("orderId", "changeRequestId", "jobId");
+        assertThat(handler.toStoredEvent(entity).getOrderId()).isEqualTo(orderId);
+    }
+
+    @Test
+    void orderOfAnotherInstanceIsRejectedUnknownOrderIsAccepted() throws Exception {
+        var foreignOrderId = UUID.randomUUID();
+        var foreignOrder = new ServiceOrder(foreignOrderId);
+        foreignOrder.setServiceInstanceId(UUID.randomUUID());
+        when(serviceOrderRepository.findById(foreignOrderId)).thenReturn(Optional.of(foreignOrder));
+        var foreign = event(UUID.randomUUID());
+        foreign.setOrderId(foreignOrderId.toString());
+        var unknown = event(UUID.randomUUID());
+        unknown.setOrderId(UUID.randomUUID().toString());
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(unknown, foreign), token))
+                .isInstanceOfSatisfying(DeviceAuditEventValidationException.class, e -> assertThat(e.getErrors())
+                        .singleElement().satisfies(error -> {
+                            assertThat(error.getIndex()).isEqualTo(1);
+                            assertThat(error.getField()).isEqualTo("orderId");
+                        }));
+        verify(repository, never()).saveAndFlush(any());
+
+        assertThat(handler.ingest(serviceInstanceId, List.of(unknown), token).getAccepted()).hasSize(1);
     }
 
     @Test

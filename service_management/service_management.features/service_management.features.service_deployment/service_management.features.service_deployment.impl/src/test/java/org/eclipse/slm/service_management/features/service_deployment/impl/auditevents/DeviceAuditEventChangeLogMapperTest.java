@@ -50,6 +50,9 @@ class DeviceAuditEventChangeLogMapperTest {
         assertThat(entry.getFromVersion()).isEqualTo("1.1.0");
         assertThat(entry.getToVersion()).isEqualTo("1.0.0");
         assertThat(entry.getSummary()).isEqualTo("Rolled back");
+        assertThat(entry.getRequestRef()).isNull();
+        assertThat(entry.getChangeRequestId()).isNull();
+        assertThat(entry.getJobId()).isNull();
         assertThat(entry.getDetails()).containsOnly(
                 Map.entry("submittedBy", "service-account-edge-guard"),
                 Map.entry("deviceEventId", event.getEventId().toString()),

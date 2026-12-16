@@ -3,6 +3,8 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEvent;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventError;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventValidationException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventIngestResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventPage;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageLimitException;
@@ -10,6 +12,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.InstanceProvenanceAccess;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogConflictException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogReservedActionException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
@@ -51,7 +54,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     <li>Access: via {@link InstanceProvenanceAccess} (owner group snapshot, also after the undeployment), or the
  *     access check of the live instance (for instances the provenance does not know yet). Otherwise the instance is
  *     reported as not found.</li>
- *     <li>Validation: the whole batch is validated before anything is stored ({@link DeviceAuditEventValidator}).</li>
+ *     <li>Validation: the whole batch is validated before anything is stored ({@link DeviceAuditEventValidator}).
+ *     orderId, changeRequestId and jobId are references by id (no content is copied); an orderId of another service
+ *     instance is rejected, the other references are only checked for their format.</li>
  *     <li>Limits: events per minute and service instance (HTTP 429) and stored events per service instance
  *     (HTTP 507), both checked before anything of the batch is stored.</li>
  *     <li>Idempotency: event ids are unique per service instance. An event id that is already stored is a duplicate
@@ -74,6 +79,7 @@ public class DeviceAuditEventHandler {
     private final DeviceAuditEventJpaRepository repository;
     private final ServiceInstancePersistence serviceInstancePersistence;
     private final InstanceProvenanceAccess instanceProvenanceAccess;
+    private final ServiceOrderJpaRepository serviceOrderRepository;
     private final DeviceAuditEventValidator validator;
     private final DeviceAuditEventProperties properties;
     private final ObjectProvider<ChangeLogService> changeLogServiceProvider;
@@ -90,16 +96,18 @@ public class DeviceAuditEventHandler {
     public DeviceAuditEventHandler(DeviceAuditEventJpaRepository repository,
                                    ServiceInstancePersistence serviceInstancePersistence,
                                    InstanceProvenanceAccess instanceProvenanceAccess,
+                                   ServiceOrderJpaRepository serviceOrderRepository,
                                    DeviceAuditEventValidator validator,
                                    DeviceAuditEventProperties properties,
                                    ObjectProvider<ChangeLogService> changeLogServiceProvider) {
-        this(repository, serviceInstancePersistence, instanceProvenanceAccess, validator, properties,
+        this(repository, serviceInstancePersistence, instanceProvenanceAccess, serviceOrderRepository, validator, properties,
                 changeLogServiceProvider, Clock.systemUTC());
     }
 
     DeviceAuditEventHandler(DeviceAuditEventJpaRepository repository,
                             ServiceInstancePersistence serviceInstancePersistence,
                             InstanceProvenanceAccess instanceProvenanceAccess,
+                            ServiceOrderJpaRepository serviceOrderRepository,
                             DeviceAuditEventValidator validator,
                             DeviceAuditEventProperties properties,
                             ObjectProvider<ChangeLogService> changeLogServiceProvider,
@@ -107,6 +115,7 @@ public class DeviceAuditEventHandler {
         this.repository = repository;
         this.serviceInstancePersistence = serviceInstancePersistence;
         this.instanceProvenanceAccess = instanceProvenanceAccess;
+        this.serviceOrderRepository = serviceOrderRepository;
         this.validator = validator;
         this.properties = properties;
         this.changeLogServiceProvider = changeLogServiceProvider;
@@ -121,6 +130,7 @@ public class DeviceAuditEventHandler {
             throws ServiceInstanceNotFoundException {
         this.checkAccess(serviceInstanceId, jwtAuthenticationToken);
         var validatedEvents = this.validator.validate(events);
+        this.checkOrderReferences(serviceInstanceId, validatedEvents);
         this.rateLimiter.acquire(serviceInstanceId, validatedEvents.size(), this.properties.getRateLimitPerMinute());
 
         var submittedBy = submittedBy(jwtAuthenticationToken);
@@ -203,6 +213,32 @@ public class DeviceAuditEventHandler {
             LOG.info("Retried the change log append of {} pending device audit events", pending.size());
         }
         return pending.size();
+    }
+
+    /**
+     * An orderId must not reference an order of another service instance (400 with the errors per event). Unknown
+     * order ids are accepted (e.g. an order that is not stored yet). changeRequestId and jobId are not verified: the
+     * SLM core has no store to check them against (jobs live in the ansible service).
+     */
+    private void checkOrderReferences(UUID serviceInstanceId, List<ValidatedDeviceAuditEvent> events) {
+        var errors = new ArrayList<DeviceAuditEventError>();
+        var checked = new HashMap<UUID, Boolean>();
+        for (int i = 0; i < events.size(); i++) {
+            var orderId = events.get(i).orderId();
+            if (orderId == null) {
+                continue;
+            }
+            var foreign = checked.computeIfAbsent(orderId, id -> this.serviceOrderRepository.findById(id)
+                    .map(order -> !serviceInstanceId.equals(order.getServiceInstanceId()))
+                    .orElse(false));
+            if (foreign) {
+                errors.add(new DeviceAuditEventError(i, events.get(i).eventId().toString(), "orderId",
+                        "references an order of another service instance"));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new DeviceAuditEventValidationException(errors);
+        }
     }
 
     private void collect(Outcome outcome, UUID eventId, List<UUID> duplicates, List<UUID> conflicts) {
@@ -316,6 +352,9 @@ public class DeviceAuditEventHandler {
         entity.setFromVersion(event.fromVersion());
         entity.setToVersion(event.toVersion());
         entity.setSummary(event.summary());
+        entity.setOrderId(event.orderId());
+        entity.setChangeRequestId(event.changeRequestId());
+        entity.setJobId(event.jobId());
         entity.setDetails(this.toJson(event.details()));
         entity.setAdditionalFields(this.toJson(event.additionalFields()));
         entity.setContentHash(contentHash);
@@ -330,6 +369,7 @@ public class DeviceAuditEventHandler {
                 entity.getSubmittedBy(), entity.getSource(), entity.getActor(), entity.getAction(),
                 entity.getPolicyId(), entity.getPolicyVersion(), entity.getPolicyHash(),
                 entity.getFromVersion(), entity.getToVersion(), entity.getSummary(),
+                entity.getOrderId(), entity.getChangeRequestId(), entity.getJobId(),
                 this.fromJson(entity.getDetails()), this.fromJson(entity.getAdditionalFields()),
                 entity.getChangeLogStatus());
     }
@@ -348,6 +388,9 @@ public class DeviceAuditEventHandler {
         content.put("fromVersion", event.fromVersion());
         content.put("toVersion", event.toVersion());
         content.put("summary", event.summary());
+        content.put("orderId", event.orderId() == null ? null : event.orderId().toString());
+        content.put("changeRequestId", event.changeRequestId() == null ? null : event.changeRequestId().toString());
+        content.put("jobId", event.jobId() == null ? null : event.jobId().toString());
         content.put("details", event.details());
         content.put("additionalFields", event.additionalFields());
         try {

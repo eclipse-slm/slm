@@ -47,6 +47,15 @@ class DeviceAuditEvent {
 
     var summary: String? = null
 
+    @field:Schema(description = "Id of the SLM service order the event refers to (reference only, no content)", format = "uuid")
+    var orderId: String? = null
+
+    @field:Schema(description = "Id of the change request the event refers to (reference only, no content)", format = "uuid")
+    var changeRequestId: String? = null
+
+    @field:Schema(description = "Id of the job the event refers to (reference only, no content)", format = "uuid")
+    var jobId: String? = null
+
     @field:Schema(
         description = "Free-form details (JSON object)",
         types = ["object", "null"],

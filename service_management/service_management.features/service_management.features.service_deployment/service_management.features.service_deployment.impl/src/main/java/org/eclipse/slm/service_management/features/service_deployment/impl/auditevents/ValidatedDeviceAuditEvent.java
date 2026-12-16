@@ -17,6 +17,9 @@ public record ValidatedDeviceAuditEvent(
         String fromVersion,
         String toVersion,
         String summary,
+        UUID orderId,
+        UUID changeRequestId,
+        UUID jobId,
         Map<String, Object> details,
         Map<String, Object> additionalFields
 ) {

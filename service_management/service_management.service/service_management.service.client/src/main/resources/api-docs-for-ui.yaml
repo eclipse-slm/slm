@@ -206,6 +206,13 @@ components:
           type:
           - "string"
           - "null"
+        changeRequestId:
+          description: "Id of the change request the event refers to (reference only,\
+            \ no content)"
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         details:
           additionalProperties: true
           description: "Free-form details (JSON object)"
@@ -222,10 +229,23 @@ components:
           type:
           - "string"
           - "null"
+        jobId:
+          description: "Id of the job the event refers to (reference only, no content)"
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         occurredAt:
           description: "When the event happened on the device (ISO-8601 with offset,\
             \ e.g. 2026-12-15T10:15:30Z)"
           format: "date-time"
+          type:
+          - "string"
+          - "null"
+        orderId:
+          description: "Id of the SLM service order the event refers to (reference\
+            \ only, no content)"
+          format: "uuid"
           type:
           - "string"
           - "null"
@@ -1120,6 +1140,11 @@ components:
           $ref: "#/components/schemas/DeviceAuditEventChangeLogStatus"
           description: "Whether the event is in the change log (provenance) of the\
             \ service instance"
+        changeRequestId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         details:
           additionalProperties: {}
           type: "object"
@@ -1131,9 +1156,19 @@ components:
           type:
           - "string"
           - "null"
+        jobId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         occurredAt:
           format: "date-time"
           type: "string"
+        orderId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         policyHash:
           type:
           - "string"

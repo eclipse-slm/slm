@@ -136,6 +136,10 @@ public class DeviceAuditEventValidator {
         var toVersion = check.string("toVersion", event.getToVersion(), properties.getMaxFieldLength(), false);
         var summary = check.string("summary", event.getSummary(), properties.getMaxSummaryLength(), false);
 
+        var orderId = check.uuid("orderId", event.getOrderId());
+        var changeRequestId = check.uuid("changeRequestId", event.getChangeRequestId());
+        var jobId = check.uuid("jobId", event.getJobId());
+
         Map<String, Object> details = Map.of();
         if (event.getDetails() != null) {
             if (event.getDetails() instanceof Map<?, ?> map) {
@@ -166,7 +170,7 @@ public class DeviceAuditEventValidator {
             return null;
         }
         return new ValidatedDeviceAuditEvent(eventId, occurredAt, source, actor, action, policyId, policyVersion,
-                policyHash, fromVersion, toVersion, summary, details, additionalFields);
+                policyHash, fromVersion, toVersion, summary, orderId, changeRequestId, jobId, details, additionalFields);
     }
 
     private int jsonSize(Object value) {
@@ -200,6 +204,19 @@ public class DeviceAuditEventValidator {
 
         void error(String field, String message) {
             errors.add(new DeviceAuditEventError(index, eventId, field, message));
+        }
+
+        /** Optional UUID, null if absent or blank. */
+        UUID uuid(String field, String value) {
+            if (isBlank(value)) {
+                return null;
+            }
+            try {
+                return UUID.fromString(value.trim());
+            } catch (IllegalArgumentException e) {
+                this.error(field, "must be a UUID");
+                return null;
+            }
         }
 
         /** Trimmed value, null if absent or blank (and not required). */

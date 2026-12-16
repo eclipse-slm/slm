@@ -25,6 +25,9 @@ data class StoredDeviceAuditEvent(
     val fromVersion: String?,
     val toVersion: String?,
     val summary: String?,
+    val orderId: UUID?,
+    val changeRequestId: UUID?,
+    val jobId: UUID?,
     val details: Map<String, Any?>,
     @field:Schema(description = "Submitted fields without a dedicated property")
     val additionalFields: Map<String, Any?>,

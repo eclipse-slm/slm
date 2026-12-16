@@ -49,6 +49,7 @@ class DeviceAuditEventsRestControllerTest {
         properties = new DeviceAuditEventProperties();
         var provenanceAccess = mock(InstanceProvenanceAccess.class);
         var handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
+                mock(org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository.class),
                 new DeviceAuditEventValidator(properties), properties, changeLogServiceProvider);
         mockMvc = MockMvcBuilders.standaloneSetup(new DeviceAuditEventsRestController(handler)).build();
 

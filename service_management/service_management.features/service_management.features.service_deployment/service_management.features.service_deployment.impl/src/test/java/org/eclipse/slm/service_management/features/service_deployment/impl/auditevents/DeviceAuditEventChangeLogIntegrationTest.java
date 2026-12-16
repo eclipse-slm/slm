@@ -53,6 +53,7 @@ class DeviceAuditEventChangeLogIntegrationTest {
     @Autowired InstanceProvenanceService provenance;
     @Autowired DeviceAuditEventJpaRepository repository;
     @MockitoBean ServiceInstancePersistence serviceInstancePersistence;
+    @MockitoBean org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository serviceOrderRepository;
 
     private final UUID serviceInstanceId = UUID.randomUUID();
     private final org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken token =
@@ -74,6 +75,10 @@ class DeviceAuditEventChangeLogIntegrationTest {
         var eventId = UUID.randomUUID();
         var event = event(eventId);
         event.setOccurredAt(OCCURRED_AT.plusNanos(123456000).toString());
+        var changeRequestId = UUID.randomUUID();
+        var jobId = UUID.randomUUID();
+        event.setChangeRequestId(changeRequestId.toString());
+        event.setJobId(jobId.toString());
 
         var first = handler.ingest(serviceInstanceId, List.of(event), token);
         var second = handler.ingest(serviceInstanceId, List.of(event), token);
@@ -86,6 +91,8 @@ class DeviceAuditEventChangeLogIntegrationTest {
             assertThat(stored.getOrigin()).isEqualTo("EXTERNAL");
             assertThat(stored.getEntry().getOccurredAt()).isEqualTo(OCCURRED_AT.plusMillis(123));
             assertThat(stored.getEntry().getActor().getType()).isEqualTo(ChangeLogActorType.DEVICE);
+            assertThat(stored.getEntry().getChangeRequestId()).isEqualTo(changeRequestId);
+            assertThat(stored.getEntry().getJobId()).isEqualTo(jobId.toString());
             assertThat(stored.getEntry().getDetails())
                     .containsEntry("deviceEventId", eventId.toString())
                     .containsEntry("origin", "DEVICE_REPORT")
@@ -93,7 +100,11 @@ class DeviceAuditEventChangeLogIntegrationTest {
         });
         assertThat(changeLogService.verify(serviceInstanceId)).isTrue();
         assertThat(status(eventId)).isEqualTo(RECORDED);
-        assertThat(handler.getEvents(serviceInstanceId, null, null, null, 0, 10, token).getTotalElements()).isEqualTo(1);
+        var page = handler.getEvents(serviceInstanceId, null, null, null, 0, 10, token);
+        assertThat(page.getItems()).singleElement().satisfies(item -> {
+            assertThat(item.getChangeRequestId()).isEqualTo(changeRequestId);
+            assertThat(item.getJobId()).isEqualTo(jobId);
+        });
     }
 
     @Test
