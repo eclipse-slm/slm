@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 class DeviceInterfaceServiceTest {
 
     private final UUID resourceId = UUID.randomUUID();
-    private final UserContext user = new UserContext(List.of(), false, "token");
+    private final UserContext user = new UserContext(java.util.Set.of(), false, "token");
     private final DeviceInterfaceJpaRepository repository = mock(DeviceInterfaceJpaRepository.class);
     private final ResourceJpaRepository resources = mock(ResourceJpaRepository.class);
     private final ResourcesManager resourcesManager = mock(ResourcesManager.class);
