@@ -101,6 +101,26 @@ class ChangeLogServiceImplTest {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void parallelAppendsKeepASingleVerifiableChain() throws Exception {
+        var instance = UUID.randomUUID();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 24; i++) {
+                futures.add(pool.submit(() -> service.append(instance, entry(UUID.randomUUID(), "PARALLEL"))));
+            }
+            for (var f : futures) f.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            pool.shutdown();
+        }
+        assertThat(service.getEntries(instance)).hasSize(24);
+        assertThat(service.getEntries(instance)).extracting(e -> e.getSequence())
+                .containsExactlyElementsOf(java.util.stream.LongStream.rangeClosed(1, 24).boxed().toList());
+        assertThat(service.verify(instance)).isTrue();
+    }
+
+    @Test
     void manipulationIsDetected() {
         var instance = UUID.randomUUID();
         service.append(instance, entry(UUID.randomUUID(), "INSTALLED"));
