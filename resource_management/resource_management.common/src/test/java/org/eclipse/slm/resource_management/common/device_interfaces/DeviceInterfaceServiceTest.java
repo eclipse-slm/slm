@@ -86,6 +86,26 @@ class DeviceInterfaceServiceTest {
     }
 
     @Test
+    void anIncompleteBodyIs400AndASingleNewInterfaceRespectsTheLimit() {
+        var noName = new DeviceInterface("a", null, "tcp", "h", 1, null, null, null, null,
+                java.util.Arrays.asList(new DeviceInterface.DataPoint(null, null, null, null, null)));
+        assertThatThrownBy(() -> service.put(resourceId, noName, user)).isInstanceOf(ResponseStatusException.class);
+        var withNull = new DeviceInterface("a", null, "tcp", "h", 1, null, null, null, null, java.util.Arrays.asList((DeviceInterface.DataPoint) null));
+        assertThatThrownBy(() -> service.put(resourceId, withNull, user)).isInstanceOf(ResponseStatusException.class);
+
+        var full = new ArrayList<DeviceInterfaceEntity>();
+        for (var i = 0; i < 50; i++) {
+            full.add(DeviceInterfaceMapping.toEntity(resourceId, tcp("i" + i), new DeviceInterfaceEntity()));
+        }
+        when(repository.findByResourceIdOrderByName(resourceId)).thenReturn(full);
+        when(repository.findByResourceIdAndName(resourceId, "new")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.put(resourceId, tcp("new"), user)).hasMessageContaining("At most");
+        when(repository.findByResourceIdAndName(resourceId, "i1")).thenReturn(Optional.of(full.get(1)));
+        service.put(resourceId, tcp("i1"), user);
+        verify(repository).save(full.get(1));
+    }
+
+    @Test
     void replaceAllDeletesTheInterfacesThatAreNotInTheNewList() {
         var kept = DeviceInterfaceMapping.toEntity(resourceId, tcp("kept"), new DeviceInterfaceEntity());
         var gone = DeviceInterfaceMapping.toEntity(resourceId, tcp("gone"), new DeviceInterfaceEntity());

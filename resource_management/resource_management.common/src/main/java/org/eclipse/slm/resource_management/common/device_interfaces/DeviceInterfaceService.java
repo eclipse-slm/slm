@@ -74,7 +74,11 @@ public class DeviceInterfaceService {
     public DeviceInterface put(UUID resourceId, DeviceInterface itf, UserContext user) {
         resourcesManager.getResourceByIdOrThrow(resourceId, user);
         validate(resourceId, itf);
-        var entity = repository.findByResourceIdAndName(resourceId, itf.name()).orElseGet(DeviceInterfaceEntity::new);
+        var existing = repository.findByResourceIdAndName(resourceId, itf.name());
+        if (existing.isEmpty() && repository.findByResourceIdOrderByName(resourceId).size() >= DeviceInterfaceMapping.MAX_INTERFACES) {
+            throw badRequest("At most " + DeviceInterfaceMapping.MAX_INTERFACES + " interfaces per resource");
+        }
+        var entity = existing.orElseGet(DeviceInterfaceEntity::new);
         var saved = repository.save(DeviceInterfaceMapping.toEntity(resourceId, itf, entity));
         events.publishEvent(new ProvidedServicesChangedEvent(resourceId));
         return DeviceInterfaceMapping.toDto(saved);
@@ -103,8 +107,8 @@ public class DeviceInterfaceService {
         var host = resource.getIp() != null && !resource.getIp().isBlank() ? resource.getIp() : resource.getHostname();
         try {
             DeviceInterfaceMapping.toSpec(itf, host);
-        } catch (IllegalArgumentException e) {
-            throw badRequest(e.getMessage());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw badRequest(e instanceof NullPointerException ? "The interface is incomplete" : e.getMessage());
         }
     }
 

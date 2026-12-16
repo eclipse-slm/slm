@@ -35,6 +35,8 @@ final class DeviceInterfaceMapping {
     static final int MAX_PURPOSES = 20;
     static final int MAX_DATA_POINTS = 200;
     static final int MAX_INTERFACES = 50;
+    /** The column holds 64 KB of JSON. */
+    static final int MAX_DATA_POINTS_JSON = 60_000;
     static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]{0,31}");
 
     private static final ObjectMapper JSON = JsonMapper.builder().build();
@@ -50,6 +52,9 @@ final class DeviceInterfaceMapping {
 
     /** The AID interface; {@code defaultHost} is used if the interface has no host. @throws IllegalArgumentException if invalid */
     static AidInterfaceSpec toSpec(DeviceInterface itf, String defaultHost) {
+        if (itf == null) {
+            throw new IllegalArgumentException("The interface is missing");
+        }
         validateName(itf.name());
         if (itf.port() == null) {
             throw new IllegalArgumentException("port is required");
@@ -86,7 +91,13 @@ final class DeviceInterfaceMapping {
             throw new IllegalArgumentException("The interface has no host and the resource has neither IP nor host name");
         }
         var dataPoints = new ArrayList<AidDataPoint>();
+        if (itf.dataPoints() != null && write(itf.dataPoints()).length() > MAX_DATA_POINTS_JSON) {
+            throw new IllegalArgumentException("The data points are too large (more than " + MAX_DATA_POINTS_JSON + " characters)");
+        }
         for (var dp : itf.dataPoints() == null ? List.<DeviceInterface.DataPoint>of() : itf.dataPoints()) {
+            if (dp == null || dp.name() == null || dp.address() == null) {
+                throw new IllegalArgumentException("Every data point needs a name and an address");
+            }
             limit("data point address", dp.address(), MAX_TEXT);
             limit("data point unit", dp.unit(), 32);
             dataPoints.add(new AidDataPoint(dp.name(), dp.address(), dp.valueType(), dp.unit(), Boolean.TRUE.equals(dp.writable())));
@@ -100,7 +111,11 @@ final class DeviceInterfaceMapping {
     /** Parses a request body; @throws IllegalArgumentException if it is not valid JSON of this shape or has unknown fields */
     static DeviceInterface parse(String json) {
         try {
-            return STRICT.readValue(json, DeviceInterface.class);
+            var result = STRICT.readValue(json, DeviceInterface.class);
+            if (result == null) {
+                throw new IllegalArgumentException("Invalid interface: the body is empty");
+            }
+            return result;
         } catch (JacksonException e) {
             throw new IllegalArgumentException("Invalid interface: " + e.getOriginalMessage(), e);
         }
@@ -108,7 +123,11 @@ final class DeviceInterfaceMapping {
 
     static List<DeviceInterface> parseList(String json) {
         try {
-            return STRICT.readValue(json, new TypeReference<List<DeviceInterface>>() { });
+            var result = STRICT.readValue(json, new TypeReference<List<DeviceInterface>>() { });
+            if (result == null || result.stream().anyMatch(java.util.Objects::isNull)) {
+                throw new IllegalArgumentException("Invalid interfaces: a list without empty entries is expected");
+            }
+            return result;
         } catch (JacksonException e) {
             throw new IllegalArgumentException("Invalid interfaces: " + e.getOriginalMessage(), e);
         }

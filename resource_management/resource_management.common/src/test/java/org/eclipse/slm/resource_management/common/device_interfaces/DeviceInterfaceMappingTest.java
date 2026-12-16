@@ -85,6 +85,15 @@ class DeviceInterfaceMappingTest {
     }
 
     @Test
+    void emptyAndOversizedBodiesAreInvalidNotCrashes() {
+        assertThatThrownBy(() -> DeviceInterfaceMapping.parse("null")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> DeviceInterfaceMapping.parseList("[null]")).isInstanceOf(IllegalArgumentException.class);
+        var long200 = java.util.stream.IntStream.range(0, 200).mapToObj(i -> new DeviceInterface.DataPoint("p" + i, "x".repeat(255), "string", "u".repeat(32), false)).toList();
+        assertThatThrownBy(() -> DeviceInterfaceMapping.toSpec(
+                new DeviceInterface("a", null, "tcp", "h", 1, null, null, null, null, long200), "h")).hasMessageContaining("too large");
+    }
+
+    @Test
     void roundtripsThroughTheEntity() {
         var entity = DeviceInterfaceMapping.toEntity(java.util.UUID.randomUUID(), opcua(), new DeviceInterfaceEntity());
 
