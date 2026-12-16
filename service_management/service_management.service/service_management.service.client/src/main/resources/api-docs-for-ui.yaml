@@ -668,6 +668,11 @@ components:
           type:
           - "string"
           - "null"
+        changeRequestId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           type: "string"
@@ -679,6 +684,10 @@ components:
         id:
           format: "uuid"
           type: "string"
+        onBehalfOf:
+          type:
+          - "string"
+          - "null"
         reason:
           type:
           - "string"
