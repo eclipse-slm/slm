@@ -81,6 +81,24 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             ServiceOrderType type,
             String reason)
             throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        return this.updateServiceInstance(jwtAuthenticationToken, serviceInstance, serviceOfferingVersion, type, reason,
+                null, null);
+    }
+
+    /**
+     * @param onBehalfOf      subject of the user whose rights were checked at decision time, when the caller passes a
+     *                        system token (time-shifted job, approved change request, automatic rollback); else null
+     * @param changeRequestId change request that authorised the order, or null
+     */
+    public UpdateJobRun updateServiceInstance(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            ServiceInstance serviceInstance,
+            ServiceOfferingVersion serviceOfferingVersion,
+            ServiceOrderType type,
+            String reason,
+            String onBehalfOf,
+            UUID changeRequestId)
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
 
         var serviceOrders = serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId());
         var successfulServiceOrdersSortedDescendingCreated = serviceOrders.stream()
@@ -128,6 +146,8 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 updateServiceOrder.setType(type);
                 updateServiceOrder.setTriggeredBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
                 updateServiceOrder.setReason(reason);
+                updateServiceOrder.setOnBehalfOf(onBehalfOf);
+                updateServiceOrder.setChangeRequestId(changeRequestId);
                 var updateJobRun = new UpdateJobRun(
                         KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                         updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);

@@ -172,9 +172,10 @@ class ServiceUpdateHandlerTest {
 
     @Test
     void updateAndRollbackRecordVersionTypeAndJobInOrder() throws Exception {
+        var changeRequestId = java.util.UUID.randomUUID();
         var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,
                 org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK,
-                "post-deployment check failed");
+                "post-deployment check failed", "approver-sub", changeRequestId);
         when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
 
         serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
@@ -187,5 +188,7 @@ class ServiceUpdateHandlerTest {
         assertThat(order.getTriggeredBy()).isEqualTo(USER_UUID);
         assertThat(order.getReason()).isEqualTo("post-deployment check failed");
         assertThat(order.getAnsibleJobId()).isEqualTo(ansibleJobId);
+        assertThat(order.getOnBehalfOf()).isEqualTo("approver-sub");
+        assertThat(order.getChangeRequestId()).isEqualTo(changeRequestId);
     }
 }
