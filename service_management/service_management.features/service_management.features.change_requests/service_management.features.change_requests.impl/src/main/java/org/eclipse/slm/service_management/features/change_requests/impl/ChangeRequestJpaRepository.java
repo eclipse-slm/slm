@@ -30,4 +30,11 @@ interface ChangeRequestJpaRepository extends JpaRepository<ChangeRequestEntity, 
     @Query("select c from ChangeRequestEntity c where c.reviewStatus = :status and c.reviewDueAt < :dueBefore")
     List<ChangeRequestEntity> findByReviewStatusAndReviewDueAtBefore(@Param("status") ReviewStatus status,
                                                                      @Param("dueBefore") Instant dueBefore);
+
+    /** Rollbacks and rollouts of agents created since the given time (approval-free ones are filtered by the caller). */
+    @Query("select c from ChangeRequestEntity c where c.requesterType = org.eclipse.slm.service_management.features."
+            + "change_requests.api.RequesterType.AGENT and c.createdAt >= :since and c.action in ("
+            + "org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLBACK, "
+            + "org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLOUT)")
+    List<ChangeRequestEntity> findApprovalFreeAgentRollbacksSince(@Param("since") Instant since);
 }

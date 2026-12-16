@@ -258,7 +258,8 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toDto(entity));
         this.log(entity, ChangeRequestEventType.SUBMITTED, caller.name(), null);
 
-        var rollbackRule = entity.action == ChangeRequestAction.ROLLBACK ? this.approvalFreeRollback(entity) : null;
+        var rollbackRule = entity.action == ChangeRequestAction.ROLLBACK ? this.approvalFreeRollback(entity)
+                : this.approvalFreeRolloutBack(entity);
         if (rollbackRule != null) {
             this.approveByRule(entity, rollbackRule, null);
             entity.executedOnBehalfOf = entity.requesterSubject;
@@ -594,14 +595,38 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (!entity.toVersionId.equals(ranBefore.get(0))) {
             return null;
         }
+        return this.withinAgentRollbackLimit(entity, List.of(entity.targetServiceInstanceId))
+                ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+    }
+
+    /** A change of several targets that only goes back to the directly previous versions (handler decides). */
+    private String approvalFreeRolloutBack(ChangeRequestEntity entity) {
+        if (!this.handlerFor(entity.action).isRollbackToPrevious(ChangeRequestMapper.toDto(entity))) {
+            return null;
+        }
+        if (entity.requesterType != RequesterType.AGENT) {
+            return ROLLBACK_APPROVER_REF + ":previous-version";
+        }
+        return this.withinAgentRollbackLimit(entity, ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds))
+                ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+    }
+
+    /** Agents: at most agentRollbacksPerDay approval-free rollbacks per service instance and 24 hours. */
+    private boolean withinAgentRollbackLimit(ChangeRequestEntity entity, List<UUID> instances) {
         var limit = this.changeControlService.getSettings().agentRollbacksPerDay();
         var since = this.clock.instant().minus(java.time.Duration.ofDays(1));
-        var used = this.repository.findByTarget(entity.targetServiceInstanceId, ALL_STATES, since).stream()
-                .filter(c -> !c.id.equals(entity.id) && c.action == ChangeRequestAction.ROLLBACK
-                        && c.requesterType == RequesterType.AGENT
-                        && c.approvals.stream().anyMatch(a -> a.approverRef().startsWith(ROLLBACK_APPROVER_REF)))
-                .count();
-        return used < limit ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+        var earlier = this.repository.findApprovalFreeAgentRollbacksSince(since).stream()
+                .filter(c -> !c.id.equals(entity.id))
+                .filter(c -> c.approvals.stream().anyMatch(a -> a.approverRef().startsWith(ROLLBACK_APPROVER_REF)))
+                .toList();
+        for (var instance : instances) {
+            var used = earlier.stream().filter(c -> instance.equals(c.targetServiceInstanceId)
+                    || c.affectedServiceInstanceIds.contains(instance.toString())).count();
+            if (used >= limit) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private ChangeRequestActionHandler handlerFor(ChangeRequestAction action) {

@@ -106,6 +106,9 @@ class ChangeRequestServiceTest {
             return new ResolvedTarget(RESOURCE, instance, r.targetRef(), List.of(RESOURCE),
                     instance == null ? List.of() : List.of(instance), null, null, null, r.toVersionId());
         });
+        when(repository.findApprovalFreeAgentRollbacksSince(any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> e.requesterType == RequesterType.AGENT && !e.createdAt.isBefore(inv.<Instant>getArgument(0))
+                        && (e.action == ChangeRequestAction.ROLLBACK || e.action == ChangeRequestAction.ROLLOUT)).toList());
         when(repository.findByTarget(any(), any(), any())).thenAnswer(inv -> store.values().stream()
                 .filter(e -> inv.getArgument(0).equals(e.targetServiceInstanceId))
                 .filter(e -> inv.getArgument(2) == null || !e.createdAt.isBefore(inv.<Instant>getArgument(2))).toList());
@@ -363,6 +366,19 @@ class ChangeRequestServiceTest {
         var result = service.approve(cr.id(), null, ALICE);
         assertThat(result.executedOnBehalfOf()).isEqualTo("alice");
         verify(executor).execute(any(), org.mockito.ArgumentMatchers.eq(system));
+    }
+
+    @Test
+    void rolloutBackToPreviousVersionsIsApprovalFreeWithinTheAgentLimit() {
+        when(executor.isRollbackToPrevious(any())).thenReturn(true);
+        var instance = UUID.randomUUID();
+        org.mockito.Mockito.doReturn(new ResolvedTarget(null, null, "rollout-1",
+                List.of(RESOURCE), List.of(instance), null, null, null, null)).when(executor).resolve(any(), any());
+        var request = new ChangeRequestCreateRequest("Back", null, ChangeRequestAction.ROLLOUT, null, null,
+                "rollout-1", null, null, null, null, 1, null, null, null, null, null, null, null, null);
+        assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(request, ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
     }
 
     @Test

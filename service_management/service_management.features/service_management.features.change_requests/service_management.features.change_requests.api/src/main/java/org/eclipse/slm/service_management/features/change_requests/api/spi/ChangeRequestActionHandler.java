@@ -33,4 +33,13 @@ public interface ChangeRequestActionHandler {
      * org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope}.
      */
     ExecutionResult execute(ChangeRequest changeRequest, Authentication executor);
+
+    /**
+     * Whether the change request only takes every affected service instance back to its directly previous version
+     * (e.g. a rollout in mode "rollback to previous"). Such a change needs no approval; for agents the limit of
+     * rollbacks per instance and day applies. Handlers of single-instance rollbacks need not implement it.
+     */
+    default boolean isRollbackToPrevious(ChangeRequest changeRequest) {
+        return false;
+    }
 }
