@@ -253,6 +253,49 @@ components:
         name:
           type: "string"
       type: "object"
+    ServiceInstanceHistoryEntry:
+      properties:
+        ansibleJobId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        current:
+          type: "boolean"
+        orderId:
+          format: "uuid"
+          type: "string"
+        reason:
+          type:
+          - "string"
+          - "null"
+        result:
+          oneOf:
+          - $ref: "#/components/schemas/ServiceOrderResult"
+          - type: "null"
+        rollbackTarget:
+          type: "boolean"
+        serviceOfferingVersionId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        timestamp:
+          format: "date-time"
+          type: "string"
+        triggeredBy:
+          type:
+          - "string"
+          - "null"
+        type:
+          oneOf:
+          - $ref: "#/components/schemas/ServiceOrderType"
+          - type: "null"
+        version:
+          type:
+          - "string"
+          - "null"
+      type: "object"
     ServiceOffering:
       properties:
         coverImage:
@@ -620,6 +663,16 @@ components:
       type: "object"
     ServiceOrder:
       properties:
+        ansibleJobId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        changeRequestId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           type: "string"
@@ -631,7 +684,20 @@ components:
         id:
           format: "uuid"
           type: "string"
+        onBehalfOf:
+          type:
+          - "string"
+          - "null"
+        reason:
+          type:
+          - "string"
+          - "null"
         serviceInstanceId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        serviceOfferingVersionId:
           format: "uuid"
           type:
           - "string"
@@ -644,11 +710,25 @@ components:
           oneOf:
           - $ref: "#/components/schemas/ServiceOrderResult"
           - type: "null"
+        triggeredBy:
+          type:
+          - "string"
+          - "null"
+        type:
+          oneOf:
+          - $ref: "#/components/schemas/ServiceOrderType"
+          - type: "null"
       type: "object"
     ServiceOrderResult:
       enum:
       - "FAILED"
       - "SUCCESSFULL"
+      type: "string"
+    ServiceOrderType:
+      enum:
+      - "DEPLOY"
+      - "UPDATE"
+      - "ROLLBACK"
       type: "string"
     ServiceRepository:
       properties:
@@ -1004,6 +1084,29 @@ paths:
       summary: "Set groups for service instance"
       tags:
       - "Service Instances"
+  /services/instances/{serviceInstanceId}/history:
+    get:
+      operationId: "getHistoryOfServiceInstance"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ServiceInstanceHistoryEntry"
+                type: "array"
+          description: "OK"
+      summary: "Get version history of service instance (deployments, updates, rollbacks),\
+        \ newest first"
+      tags:
+      - "Service Instances"
   /services/instances/{serviceInstanceId}/orders:
     get:
       operationId: "getOrdersOfServiceInstance"
@@ -1024,6 +1127,34 @@ paths:
                 type: "array"
           description: "OK"
       summary: "Get orders of service instance"
+      tags:
+      - "Service Instances"
+  /services/instances/{serviceInstanceId}/rollback:
+    post:
+      operationId: "rollbackServiceInstance"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "targetServiceOfferingVersionId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "reason"
+        required: false
+        schema:
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Roll service instance back to a previous version (default: last successful\
+        \ other version)"
       tags:
       - "Service Instances"
   /services/instances/{serviceInstanceId}/versions:
