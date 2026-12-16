@@ -76,6 +76,12 @@ class ServiceOfferingVersion(
     @Column(name = "service_ports", columnDefinition = "LONGTEXT")
     var servicePorts: List<Int> = mutableListOf()
 
+    /** Hash of everything that changes what is installed, see [ServiceOfferingVersionContentHash]. Calculated, read-only. */
+    @get:jakarta.persistence.Transient
+    @get:JsonProperty("contentHash", access = JsonProperty.Access.READ_ONLY)
+    val contentHash: String
+        get() = ServiceOfferingVersionContentHash.of(this)
+
     @Throws(ServiceOptionNotFoundException::class)
     fun getServiceOptionOfValue(serviceOptionValue: ServiceOptionValue): ServiceOption
     {

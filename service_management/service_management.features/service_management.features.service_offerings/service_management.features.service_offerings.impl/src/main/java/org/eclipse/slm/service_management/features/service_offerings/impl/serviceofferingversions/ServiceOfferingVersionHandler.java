@@ -32,6 +32,13 @@ import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.FileArtifactDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.filearchive.FileArchiveDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionUsage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -51,6 +58,15 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
     private final ServiceOfferingGitRepositoryJpaRepository serviceOfferingGitRepositoryJpaRepository;
 
     private final MinioClient minioClient;
+
+    /** Bucket of the uploaded files of service offering versions. */
+    public static final String BUCKET_NAME = "slm";
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private List<ServiceOfferingVersionUsage> versionUsages = new ArrayList<>();
+
+    @org.springframework.beans.factory.annotation.Value("${slm.service-management.file-archive.max-size:200MB}")
+    private org.springframework.util.unit.DataSize maxFileSize = org.springframework.util.unit.DataSize.ofMegabytes(200);
 
     public ServiceOfferingVersionHandler(ServiceOfferingVersionJpaRepository serviceOfferingVersionJpaRepository,
                                          ServiceOfferingHandler serviceOfferingHandler,
@@ -203,11 +219,17 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
 
         var newDeploymentDefinition = update.getDeploymentDefinition();
         if (newDeploymentDefinition != null) {
-            // The CODESYS application path is set by the file upload, keep it if the update does not carry one
-            if (newDeploymentDefinition instanceof CodesysDeploymentDefinition newCodesys
-                    && (newCodesys.getApplicationPath() == null || newCodesys.getApplicationPath().isEmpty())
-                    && savedVersion.getDeploymentDefinition() instanceof CodesysDeploymentDefinition savedCodesys) {
-                newCodesys.setApplicationPath(savedCodesys.getApplicationPath());
+            // Path, name and hash of an uploaded file are set by the file upload, never by an update
+            if (newDeploymentDefinition instanceof FileArtifactDeploymentDefinition newFile
+                    && savedVersion.getDeploymentDefinition() instanceof FileArtifactDeploymentDefinition savedFile
+                    && newDeploymentDefinition.getClass() == savedVersion.getDeploymentDefinition().getClass()) {
+                newFile.setFilePath(savedFile.getFilePath());
+                newFile.setFileName(savedFile.getFileName());
+                newFile.setSha256(savedFile.getSha256());
+                if (newDeploymentDefinition instanceof FileArchiveDeploymentDefinition newArchive
+                        && savedFile instanceof FileArchiveDeploymentDefinition savedArchive) {
+                    newArchive.setArchiveType(savedArchive.getArchiveType());
+                }
             }
             savedVersion.setDeploymentDefinition(newDeploymentDefinition);
         }
@@ -229,36 +251,67 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         }
 
         var serviceOfferingVersion = serviceOfferingVersionOptional.get();
-        var deploymentDefinition = serviceOfferingVersionOptional.get().getDeploymentDefinition();
-        if( deploymentDefinition != null && deploymentDefinition.getDeploymentType() == DeploymentType.CODESYS){
-
-            if(!FilenameUtils.getExtension(file.getOriginalFilename()).equals("zip")){
-                throw new IllegalArgumentException("File Format not supported");
-            }
-
-            var bucketName = "slm";
-            var path = "/service-offering/" + serviceOfferingId + "/version/" + serviceOfferingVersionId + "/";
-            var objectName = path + "application.zip";
-            var codesysDeploymentDefinition = (CodesysDeploymentDefinition)deploymentDefinition;
-
-            if (!codesysDeploymentDefinition.getApplicationPath().isEmpty() && minioClient.objectExist(bucketName, codesysDeploymentDefinition.getApplicationPath())){
-                minioClient.removeObject(bucketName, codesysDeploymentDefinition.getApplicationPath());
-            }
-
-            try {
-                minioClient.putObject(bucketName, objectName, file.getInputStream(), file.getSize(), file.getContentType());
-            } catch (IOException e) {
-                throw new MinioUploadException(bucketName, objectName);
-            }
-
-            codesysDeploymentDefinition.setApplicationPath(objectName);
-            serviceOfferingVersion.setDeploymentDefinition(codesysDeploymentDefinition);
-
-            // The version already belongs to the service offering. Saving the offering again with the version added
-            // would merge a second, stale copy of it (entities are detached between repository calls, no open-in-view).
-            this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
+        var deploymentDefinition = serviceOfferingVersion.getDeploymentDefinition();
+        if (!(deploymentDefinition instanceof FileArtifactDeploymentDefinition fileDefinition)) {
+            return;
         }
 
+        var originalFilename = file.getOriginalFilename() == null ? "" : FilenameUtils.getName(file.getOriginalFilename());
+        String objectName;
+        if (deploymentDefinition instanceof CodesysDeploymentDefinition) {
+            if(!FilenameUtils.getExtension(originalFilename).equals("zip")){
+                throw new IllegalArgumentException("File Format not supported");
+            }
+            objectName = versionPath(serviceOfferingId, serviceOfferingVersionId) + "application.zip";
+        } else {
+            var archiveType = FileArchiveValidator.archiveTypeOf(originalFilename);
+            if (archiveType == null) {
+                throw new IllegalArgumentException("File Format not supported, expected .tar.gz, .tgz or .zip");
+            }
+            if (file.getSize() > this.maxFileSize.toBytes()) {
+                throw new IllegalArgumentException("File is larger than the limit of " + this.maxFileSize);
+            }
+            try (var in = file.getInputStream()) {
+                FileArchiveValidator.validate(archiveType, in);
+            } catch (IOException e) {
+                throw new IllegalArgumentException("File could not be read", e);
+            }
+            var archiveDefinition = (FileArchiveDeploymentDefinition) deploymentDefinition;
+            archiveDefinition.setArchiveType(archiveType);
+            objectName = versionPath(serviceOfferingId, serviceOfferingVersionId) + "archive." + archiveType;
+        }
+
+        // The files of a version that is already used (ordered, instantiated, approved) are fixed: new version instead
+        for (var usage : this.versionUsages) {
+            if (usage.isInUse(serviceOfferingVersionId)) {
+                throw new ServiceOfferingVersionFileLockedException(serviceOfferingVersionId);
+            }
+        }
+
+        if (!fileDefinition.getFilePath().isEmpty() && minioClient.objectExist(BUCKET_NAME, fileDefinition.getFilePath())){
+            minioClient.removeObject(BUCKET_NAME, fileDefinition.getFilePath());
+        }
+
+        String sha256;
+        try (var in = new DigestInputStream(file.getInputStream(), MessageDigest.getInstance("SHA-256"))) {
+            minioClient.putObject(BUCKET_NAME, objectName, in, file.getSize(), file.getContentType());
+            sha256 = HexFormat.of().formatHex(in.getMessageDigest().digest());
+        } catch (IOException | NoSuchAlgorithmException e) {
+            throw new MinioUploadException(BUCKET_NAME, objectName);
+        }
+
+        fileDefinition.setFilePath(objectName);
+        fileDefinition.setFileName(originalFilename);
+        fileDefinition.setSha256(sha256);
+        serviceOfferingVersion.setDeploymentDefinition(deploymentDefinition);
+
+        serviceOfferingVersion = this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
+        serviceOffering.getVersions().add(serviceOfferingVersion);
+        this.serviceOfferingHandler.saveServiceOffering(serviceOffering);
+    }
+
+    private static String versionPath(UUID serviceOfferingId, UUID serviceOfferingVersionId) {
+        return "/service-offering/" + serviceOfferingId + "/version/" + serviceOfferingVersionId + "/";
     }
 
     public ServiceOfferingFile getServiceOfferingFile(UUID serviceOfferingId, UUID serviceOfferingVersionId, String fileName) throws Exception {
@@ -266,8 +319,6 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             throw new IllegalArgumentException("Filename is empty");
         }
 
-        var serviceOffering = this.serviceOfferingHandler
-                .getServiceOfferingById(serviceOfferingId);
         var serviceOfferingVersionOptional = this.serviceOfferingVersionJpaRepository
                 .findById(serviceOfferingVersionId);
 
@@ -276,21 +327,13 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         }
 
         var deploymentDefinition = serviceOfferingVersionOptional.get().getDeploymentDefinition();
-        if( deploymentDefinition != null && deploymentDefinition.getDeploymentType() == DeploymentType.CODESYS){
-            var bucketName = "slm";
-            var path = "/service-offering/" + serviceOfferingId + "/version/" + serviceOfferingVersionId + "/";
-            var objectName = "application.zip";
-            var codesysDeploymentDefinition = (CodesysDeploymentDefinition)deploymentDefinition;
-
-            if (codesysDeploymentDefinition.getApplicationPath().isEmpty() &&
-                    !minioClient.objectExist(bucketName, codesysDeploymentDefinition.getApplicationPath()) &&
-                    (path + objectName).equals(codesysDeploymentDefinition.getApplicationPath())
-            ){
-                throw new IllegalArgumentException("Application Path is empty");
+        if (deploymentDefinition instanceof FileArtifactDeploymentDefinition fileDefinition) {
+            if (fileDefinition.getFilePath().isEmpty() || !minioClient.objectExist(BUCKET_NAME, fileDefinition.getFilePath())) {
+                throw new IllegalArgumentException("No file uploaded");
             }
-
-            var inputStream = minioClient.getObject(bucketName, codesysDeploymentDefinition.getApplicationPath());
-            return new ServiceOfferingFile(codesysDeploymentDefinition.getApplicationPath(), inputStream);
+            var inputStream = minioClient.getObject(BUCKET_NAME, fileDefinition.getFilePath());
+            var downloadName = fileDefinition.getFileName().isEmpty() ? fileName : fileDefinition.getFileName();
+            return new ServiceOfferingFile(downloadName, inputStream);
         }
 
         throw new IllegalArgumentException("No file found");
@@ -306,16 +349,12 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         // By id: the entities are detached and compare by identity, the instances in the collection are other ones
         serviceOffering.getVersions().removeIf(v -> v.getId().equals(serviceOfferingVersionId));
 
-        if(serviceOfferingVersion.getDeploymentType() == DeploymentType.CODESYS){
-            var deployment = (CodesysDeploymentDefinition)serviceOfferingVersion.getDeploymentDefinition();
-
-            if(deployment != null && !deployment.getApplicationPath().isEmpty()){
-                var bucket = "slm";
-                try {
-                    minioClient.removeObject(bucket, deployment.getApplicationPath());
-                } catch (MinioRemoveObjectException | MinioObjectPathNameException | MinioBucketNameException e) {
-                    LOG.error("Could not remove Object " + deployment.getApplicationPath(), e);
-                }
+        if (serviceOfferingVersion.getDeploymentDefinition() instanceof FileArtifactDeploymentDefinition fileDefinition
+                && !fileDefinition.getFilePath().isEmpty()) {
+            try {
+                minioClient.removeObject(BUCKET_NAME, fileDefinition.getFilePath());
+            } catch (MinioRemoveObjectException | MinioObjectPathNameException | MinioBucketNameException e) {
+                LOG.error("Could not remove Object " + fileDefinition.getFilePath(), e);
             }
         }
 

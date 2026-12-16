@@ -42,4 +42,7 @@ open class ServiceOfferingVersionDTOApi {
 
     @JsonProperty("servicePorts", required = false)
     var servicePorts: List<Int> = mutableListOf()
+
+    @JsonProperty("contentHash", required = false, access = JsonProperty.Access.READ_ONLY)
+    var contentHash: String? = null
 }
