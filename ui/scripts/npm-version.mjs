@@ -6,12 +6,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export function toNpmVersion(revision, runNumber) {
-  const match = /^(\d+\.\d+\.\d+)(-SNAPSHOT|-RELEASE)?$/.exec(revision)
+  // Version scheme (RELEASE.md): X.Y.Z-SNAPSHOT (development), X.Y.Z-rc.N (release candidate), X.Y.Z (release)
+  const match = /^(\d+\.\d+\.\d+)(?:(-SNAPSHOT)|(-rc\.[1-9]\d*))?$/.exec(revision)
   if (!match) throw new Error(`Unsupported revision "${revision}"`)
-  const [, base, snapshot] = match
-  return snapshot === '-SNAPSHOT'
-    ? { version: `${base}-snapshot.${runNumber}`, distTag: 'next' }
-    : { version: base, distTag: 'latest' }
+  const [, base, snapshot, rc] = match
+  if (snapshot) return { version: `${base}-snapshot.${runNumber}`, distTag: 'next' }
+  if (rc) return { version: `${base}${rc}`, distTag: 'rc' }
+  return { version: base, distTag: 'latest' }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

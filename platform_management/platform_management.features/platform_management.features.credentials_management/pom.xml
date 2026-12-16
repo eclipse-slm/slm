@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>platform_management.features.credentials_management</artifactId>
+
+    <name>Eclipse SLM - platform_management.features.credentials_management</name>
     <version>${revision}</version>
     <packaging>pom</packaging>
 
