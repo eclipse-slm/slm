@@ -60,9 +60,7 @@ class ServiceCheckRunnerTest {
     @Test
     @SuppressWarnings("unchecked")
     void submitsCheckActionWithParametersAndMapsSuccessToPassed() {
-        var future = runner.runOnce(jwt(), instance, new CheckSpec(
-                org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckMode.ALL_PASSED_DURING_WINDOW,
-                Map.of("threshold", 5), 30, 10, null));
+        var future = runner.runOnce(jwt(), instance, new CheckSpec(Map.of("threshold", 5)));
 
         var action = ArgumentCaptor.forClass(AnsibleActionDTO.class);
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
