@@ -90,17 +90,30 @@ Replace `1.5.0` / `1.6.0` below with the release and the next version. Each step
 
 ### 4. Final release
 
-1. [ ] slm: `.github/scripts/set-version.sh 1.5.0` on `release/1.5.0`, merge it into `main` with a merge commit (no squash),
-       tag `1.5.0` on that commit and push the tag **before** `main`. Build Core publishes the release and installs it on
-       the staging VM of `main`.
-2. [ ] slm-installer: `build/set-slm-version.sh 1.5.0` on `release/1.5.0`, wait for the images, tag `1.5.0`. The release
+1. [ ] slm-installer: `build/set-slm-version.sh 1.5.0` on `release/1.5.0`, push, wait for the images `1.5.0` on ghcr.io,
+       tag `1.5.0`. First, because the staging of the core installs the installer image of the same version. The release
        branch stays as maintenance branch; `main` keeps the next snapshot and unpinned roles.
-3. [ ] slm-e: same as slm-installer (`1.5.0` on `release/1.5.0`, tag).
-4. [ ] GitHub release `1.5.0` in slm (marked latest; publishes the documentation of `1.5` via `build-docs.yml`) with
-       release notes: highlights, **breaking changes** (an SLM is installed fresh, there is no upgrade of an existing
-       installation), the component versions of this release and the installer command.
-5. [ ] Merge `main` back into `develop` (keep `1.6.0-SNAPSHOT`).
-6. [ ] Patch releases (`1.5.1`) are made from `release/1.5.0` of slm and slm-installer with the same steps.
+2. [ ] slm: `.github/scripts/set-version.sh 1.5.0` on `release/1.5.0`, merge it into `main` with a merge commit (no
+       squash), tag `1.5.0` on that commit and push the tag **before** `main`. Build Core publishes the release (Maven
+       Central, images, npm `latest`) and installs it on the staging VM of `main`.
+3. [ ] slm-e (once the core release is on Maven Central): `stack/set-version.sh 1.5.0` on `release/1.5.0`, merge it into
+       `main`, tag `1.5.0` (tag first); Build Core installs the main staging VM of slm-e.
+4. [ ] GitHub releases (see below): the full release `1.5.0` in slm (marked latest; publishes the documentation of `1.5`
+       via `build-docs.yml`), short releases in slm-installer, ansible-collection-slm (if it got a new version) and slm-e.
+5. [ ] Merge `main` back into `develop` (keep `1.6.0-SNAPSHOT`), in slm and slm-e.
+6. [ ] Patch releases (`1.5.1`) are made from `release/1.5.0` of slm, slm-installer and slm-e with the same steps.
+
+### GitHub releases
+
+| Repository | GitHub release |
+|---|---|
+| slm | The release with the full notes: highlights, **breaking changes** (an SLM is installed fresh, there is no upgrade of an existing installation), the component versions of the release, the installer command. RCs as pre-release |
+| slm-installer | Short: the download command of `slm-installer.sh` from the tag and a link to the release of slm (`gh release create X.Y.Z --notes ...`) |
+| ansible-collection-slm | Generated notes (`--generate-notes`, changes since the previous tag) plus a link to the release of slm |
+| slm-e | Short: "SLM-E X.Y.Z on Eclipse SLM X.Y.Z" with a link to the release of slm and the installer image tag |
+| Libraries, slm-common | Created by their `release.yml` |
+| slm-ansible-service, information-receiving-service, slm-monitoring-prometheus-aas | `gh release create X.Y.Z --verify-tag --generate-notes` after the tag |
+| Roles, capabilities, profilers | None: they are referenced by tag only |
 
 ### Release notes of 1.5.0
 
