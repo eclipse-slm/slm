@@ -75,6 +75,8 @@ class DeviceAuditEventChangeLogIntegrationTest {
         var eventId = UUID.randomUUID();
         var event = event(eventId);
         event.setOccurredAt(OCCURRED_AT.plusNanos(123456000).toString());
+        var orderId = UUID.randomUUID();
+        event.setOrderId(orderId.toString());
         var changeRequestId = UUID.randomUUID();
         var jobId = UUID.randomUUID();
         event.setChangeRequestId(changeRequestId.toString());
@@ -91,6 +93,8 @@ class DeviceAuditEventChangeLogIntegrationTest {
             assertThat(stored.getOrigin()).isEqualTo("EXTERNAL");
             assertThat(stored.getEntry().getOccurredAt()).isEqualTo(OCCURRED_AT.plusMillis(123));
             assertThat(stored.getEntry().getActor().getType()).isEqualTo(ChangeLogActorType.DEVICE);
+            assertThat(stored.getEntry().getOrderId()).isEqualTo(orderId);
+            assertThat(stored.getEntry().getRequestRef()).isNull();
             assertThat(stored.getEntry().getChangeRequestId()).isEqualTo(changeRequestId);
             assertThat(stored.getEntry().getJobId()).isEqualTo(jobId.toString());
             assertThat(stored.getEntry().getDetails())

@@ -299,7 +299,8 @@ class DeviceAuditEventHandlerTest {
         assertThat(entity.getJobId()).isEqualTo(jobId);
         var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
         verify(changeLogService).append(eq(serviceInstanceId), entry.capture());
-        assertThat(entry.getValue().getRequestRef()).isEqualTo("service-order:" + orderId);
+        assertThat(entry.getValue().getOrderId()).isEqualTo(orderId);
+        assertThat(entry.getValue().getRequestRef()).isNull();
         assertThat(entry.getValue().getChangeRequestId()).isEqualTo(changeRequestId);
         assertThat(entry.getValue().getJobId()).isEqualTo(jobId.toString());
         assertThat(entry.getValue().getDetails()).doesNotContainKeys("orderId", "changeRequestId", "jobId");

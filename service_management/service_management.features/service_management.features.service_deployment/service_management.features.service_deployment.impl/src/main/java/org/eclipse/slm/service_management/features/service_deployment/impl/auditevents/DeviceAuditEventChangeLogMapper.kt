@@ -17,8 +17,8 @@ import java.time.temporal.ChronoUnit
  * - occurredAt = occurredAt (milliseconds), action = action (receivedAt is set by the change log)
  * - actor = AGENT with subject = actor if the event names an actor, else DEVICE with subject = submittedBy (token
  *   subject / client id); source = source in both cases
- * - references by id, no content: changeRequestId = changeRequestId, jobId = jobId, requestRef =
- *   "[REQUEST_REF_ORDER_PREFIX]<orderId>" (the change log has no dedicated order field)
+ * - references by id, no content: orderId, changeRequestId and jobId map to the fields of the same name;
+ *   requestRef stays unset
  * - policy = (policyId, policyVersion, policyHash) if policyId is set; without policyId, policyVersion and policyHash
  *   go to details
  * - details = the details of the event, plus its fields without a dedicated property (details win on equal keys),
@@ -32,7 +32,6 @@ object DeviceAuditEventChangeLogMapper {
     const val DETAIL_DEVICE_EVENT_ID = "deviceEventId"
     const val DETAIL_ORIGIN = "origin"
     const val ORIGIN_DEVICE_REPORT = "DEVICE_REPORT"
-    const val REQUEST_REF_ORDER_PREFIX = "service-order:"
 
     private val jsonMapper: JsonMapper = JsonMapper.builder().build()
 
@@ -73,14 +72,14 @@ object DeviceAuditEventChangeLogMapper {
             occurredAt = event.occurredAt!!.truncatedTo(ChronoUnit.MILLIS),
             action = event.action!!,
             actor = actor,
-            requestRef = event.orderId?.let { REQUEST_REF_ORDER_PREFIX + it },
             changeRequestId = event.changeRequestId,
             jobId = event.jobId?.toString(),
             policy = policy,
             fromVersion = event.fromVersion,
             toVersion = event.toVersion,
             summary = event.summary,
-            details = entryDetails
+            details = entryDetails,
+            orderId = event.orderId
         )
     }
 
