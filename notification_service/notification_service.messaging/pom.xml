@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>notification_service.messaging</artifactId>
+
+    <name>Eclipse SLM - notification_service.messaging</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 

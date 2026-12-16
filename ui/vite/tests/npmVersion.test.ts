@@ -9,10 +9,12 @@ describe('toNpmVersion', () => {
   it('maps a release revision to itself on the latest tag', () => {
     expect(toNpmVersion('1.5.0', 42)).toEqual({ version: '1.5.0', distTag: 'latest' })
   })
-  it('maps the legacy X.Y.Z-RELEASE revision to X.Y.Z on the latest tag', () => {
-    expect(toNpmVersion('1.4.0-RELEASE', 7)).toEqual({ version: '1.4.0', distTag: 'latest' })
+  it('maps a release candidate revision to itself on the rc tag', () => {
+    expect(toNpmVersion('1.5.0-rc.2', 7)).toEqual({ version: '1.5.0-rc.2', distTag: 'rc' })
   })
   it('rejects unsupported revisions', () => {
     expect(() => toNpmVersion('1.5', 1)).toThrow('Unsupported revision "1.5"')
+    expect(() => toNpmVersion('1.4.0-RELEASE', 1)).toThrow('Unsupported revision "1.4.0-RELEASE"')
+    expect(() => toNpmVersion('1.5.0-RC1', 1)).toThrow('Unsupported revision "1.5.0-RC1"')
   })
 })

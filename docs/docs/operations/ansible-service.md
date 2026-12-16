@@ -88,7 +88,8 @@ PUT /ansible-service/admin/registries
 - An image that is already present on the Docker host is not pulled again, so changing a registry does not affect
   installations that already run.
 
-The SLM-E installer registers `ghcr.io/slm-e/` this way before it creates the capabilities.
+An installer that uses capabilities with execution environment images from a private registry registers that registry
+this way before it creates the capabilities.
 
 ## Callers and tokens
 
