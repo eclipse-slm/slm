@@ -16,7 +16,6 @@ import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceR
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutState;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTarget;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTargetState;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -52,8 +51,6 @@ public class ServiceRolloutPlanner {
 
     private final ServiceRolloutJpaRepository serviceRolloutJpaRepository;
 
-    private final ObjectProvider<ServiceRolloutTargetCheck> targetChecks;
-
     /** Upper bound of {@code maxParallel}. */
     private final int maxParallelLimit;
 
@@ -66,14 +63,12 @@ public class ServiceRolloutPlanner {
     public ServiceRolloutPlanner(ServiceInstancesHandler serviceInstancesHandler,
                                  ServiceOfferingHandler serviceOfferingHandler,
                                  ServiceRolloutJpaRepository serviceRolloutJpaRepository,
-                                 ObjectProvider<ServiceRolloutTargetCheck> targetChecks,
                                  @Value("${service-management.rollouts.max-parallel:20}") int maxParallelLimit,
                                  @Value("${service-management.rollouts.max-targets:1000}") int maxTargets,
                                  @Value("${service-management.rollouts.agent-max-targets:10}") int agentMaxTargets) {
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
-        this.targetChecks = targetChecks;
         this.maxParallelLimit = maxParallelLimit;
         this.maxTargets = maxTargets;
         this.agentMaxTargets = agentMaxTargets;
@@ -184,11 +179,6 @@ public class ServiceRolloutPlanner {
                 skip(target, e.getMessage());
                 continue;
             }
-            var check = this.check(rollout, target, instance);
-            switch (check.decision()) {
-                case SKIP, BLOCK -> skip(target, check.message());
-                case ALLOW -> target.setMessage(check.message());
-            }
         }
         return rollout;
     }
@@ -263,25 +253,6 @@ public class ServiceRolloutPlanner {
     static boolean isAgent(JwtAuthenticationToken jwtAuthenticationToken) {
         return jwtAuthenticationToken.getAuthorities().stream()
                 .anyMatch(a -> ROLE_SLM_AGENT.equals(a.getAuthority()));
-    }
-
-    /** Applies the {@link ServiceRolloutTargetCheck} beans; the first result that does not allow the target wins. */
-    public ServiceRolloutTargetCheckResult check(ServiceRollout rollout, ServiceRolloutTarget target,
-                                                 ServiceInstance instance) {
-        ServiceRolloutTargetCheckResult warning = null;
-        for (var check : this.targetChecks.orderedStream().toList()) {
-            var result = check.check(rollout, target, instance);
-            if (result == null) {
-                continue;
-            }
-            if (result.decision() != ServiceRolloutTargetCheckResult.Decision.ALLOW) {
-                return result;
-            }
-            if (result.message() != null && warning == null) {
-                warning = result;
-            }
-        }
-        return warning != null ? warning : ServiceRolloutTargetCheckResult.allow();
     }
 
     private static String tooManyTargets(int maxTargets, boolean agent) {

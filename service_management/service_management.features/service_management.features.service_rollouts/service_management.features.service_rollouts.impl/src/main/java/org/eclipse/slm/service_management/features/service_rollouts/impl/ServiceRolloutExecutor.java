@@ -414,18 +414,6 @@ public class ServiceRolloutExecutor {
             this.finish(target, ServiceRolloutTargetState.SKIPPED, ServiceRolloutPlanner.MESSAGE_VERSION_NEVER_RAN);
             return rollout;
         }
-        var check = this.serviceRolloutPlanner.check(rollout, target, instance);
-        switch (check.decision()) {
-            case SKIP -> {
-                this.finish(target, ServiceRolloutTargetState.SKIPPED, check.message());
-                return rollout;
-            }
-            case BLOCK -> {
-                this.finish(target, ServiceRolloutTargetState.FAILED, check.message());
-                return rollout;
-            }
-            case ALLOW -> target.setMessage(check.message());
-        }
 
         // Claim
         var now = this.now();

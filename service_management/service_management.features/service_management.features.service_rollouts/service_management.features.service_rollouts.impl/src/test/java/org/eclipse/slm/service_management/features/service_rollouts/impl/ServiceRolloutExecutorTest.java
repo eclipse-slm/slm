@@ -412,22 +412,4 @@ class ServiceRolloutExecutorTest {
         verify(f.serviceInstancesHandler).rollbackServiceInstance(eq(instance.getId()), eq(f.v1.getId()),
                 startsWith("Rollout " + rollout.getId() + ": bad model"), any());
     }
-
-    @Test
-    void targetChecksCanSkipOrBlockAtStart() throws Exception {
-        var f = new RolloutTestFixture(3);
-        var rollout = f.createUpdate(3, 5);
-        var skipped = f.instances.get(0).getId();
-        var blocked = f.instances.get(1).getId();
-        f.checks.add((r, t, i) -> {
-            if (i.getId().equals(skipped)) return ServiceRolloutTargetCheckResult.skip("not needed");
-            if (i.getId().equals(blocked)) return ServiceRolloutTargetCheckResult.block("has dependents");
-            return ServiceRolloutTargetCheckResult.allow();
-        });
-
-        rollout = tick(f, rollout);
-
-        assertThat(states(rollout)).containsExactly(SKIPPED, FAILED, RUNNING);
-        assertThat(rollout.getTargets().get(1).getMessage()).isEqualTo("has dependents");
-    }
 }

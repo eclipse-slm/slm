@@ -17,7 +17,6 @@ import org.eclipse.slm.service_management.features.service_offerings.impl.servic
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRollout;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutMode;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutRequest;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -55,7 +54,6 @@ class RolloutTestFixture {
     final ServiceRolloutJpaRepository rolloutRepository = mock(ServiceRolloutJpaRepository.class);
     final ServiceJobRegistry serviceJobRegistry = mock(ServiceJobRegistry.class);
     final ServiceOrderJpaRepository orderRepository = mock(ServiceOrderJpaRepository.class);
-    final List<ServiceRolloutTargetCheck> checks = new ArrayList<>();
 
     final Map<String, ServiceJobRun> runs = new ConcurrentHashMap<>();
     final Map<UUID, ServiceOrder> orders = new ConcurrentHashMap<>();
@@ -114,11 +112,8 @@ class RolloutTestFixture {
         when(rolloutRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(rollouts.get(inv.<UUID>getArgument(0))));
         when(rolloutRepository.findServiceInstanceIdsOfTargets(any(), any())).thenReturn(List.of());
 
-        ObjectProvider<ServiceRolloutTargetCheck> provider = mock(ObjectProvider.class);
-        when(provider.orderedStream()).thenAnswer(inv -> checks.stream());
-
         credentials = new InMemoryServiceRolloutCredentials(Duration.ofSeconds(120), clock);
-        planner = new ServiceRolloutPlanner(serviceInstancesHandler, serviceOfferingHandler, rolloutRepository, provider,
+        planner = new ServiceRolloutPlanner(serviceInstancesHandler, serviceOfferingHandler, rolloutRepository,
                 MAX_PARALLEL, MAX_TARGETS, AGENT_MAX_TARGETS);
         executor = new ServiceRolloutExecutor(rolloutRepository, planner, credentials, serviceInstancesHandler,
                 serviceOfferingHandler, serviceJobRegistry, orderRepository, PAUSED_TOKEN_RETENTION,
