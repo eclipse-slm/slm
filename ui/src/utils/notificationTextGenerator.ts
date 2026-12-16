@@ -117,7 +117,7 @@ class NotificationTextGenerator {
         return `Unhandled notification event of type '${eventNotification.type}`
     }
 
-    /** The payload carries clusterId, clusterName and clusterType (resource management). */
+    /** The payload carries agent, summary and tool (an agent acting on behalf of a user). */
     static agentText(notification: StoredNotification): string {
         const payload = notification.payload ?? {}
         const agent = (payload['agent'] ?? 'An agent') as string
@@ -139,6 +139,7 @@ class NotificationTextGenerator {
         }
     }
 
+    /** The payload carries clusterId, clusterName and clusterType (resource management). */
     static clusterText(notification: StoredNotification): string {
         const payload = notification.payload ?? {}
         const name = (payload['clusterName'] ?? payload['clusterId'] ?? 'unknown') as string

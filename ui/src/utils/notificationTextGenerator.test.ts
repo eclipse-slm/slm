@@ -32,15 +32,15 @@ describe('agent notifications', () => {
 
   it('describes executed agent actions', () => {
     const text = NotificationTextGenerator.generateLocalizedText(
-      agent('AGENT_ACTION', { agent: 'assistant-1', summary: 'Installed capability docker', tool: 'slm_install_capability' }), null)
+      agent('AGENT_ACTION', { agent: 'assistant-1', summary: 'Installed capability docker', tool: 'install_item' }), null)
     expect(text).toBe('assistant-1: Installed capability docker')
   })
 
   it('describes approval requests and decisions', () => {
-    const payload = { agent: 'monitor', tool: 'slm_delete_resource' }
+    const payload = { agent: 'monitor', tool: 'delete_item' }
     expect(NotificationTextGenerator.generateLocalizedText(agent('APPROVAL', { ...payload, status: 'PENDING' }), null))
-      .toBe("monitor requests approval for 'slm_delete_resource'")
+      .toBe("monitor requests approval for 'delete_item'")
     expect(NotificationTextGenerator.generateLocalizedText(agent('APPROVAL', { ...payload, status: 'REJECTED' }), null))
-      .toBe("Rejected: 'slm_delete_resource' of monitor")
+      .toBe("Rejected: 'delete_item' of monitor")
   })
 })
