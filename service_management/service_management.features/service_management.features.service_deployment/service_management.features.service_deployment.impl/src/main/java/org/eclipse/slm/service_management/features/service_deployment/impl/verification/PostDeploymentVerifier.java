@@ -1,6 +1,5 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.verification;
 
-import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckMode;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckSpec;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
@@ -133,8 +132,7 @@ public class PostDeploymentVerifier {
         order.setLastCheckAt(now);
         this.serviceOrderJpaRepository.save(order);
         this.inFlight.add(order.getId());
-        var spec = new CheckSpec(CheckMode.ALL_PASSED_DURING_WINDOW, rule.getParameters(), rule.getIntervalSeconds(),
-                rule.getWindowMinutes(), null);
+        var spec = new CheckSpec(rule.getParameters());
         this.serviceCheckRunner.runOnce(this.systemAuthentication.get(), serviceInstance, spec)
                 .whenCompleteAsync((result, error) -> {
                     try {
