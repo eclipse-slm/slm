@@ -56,7 +56,8 @@ reasons are shown on the change request ("why a human has to decide").
   version the approver reviewed, so a draft changed in the meantime is not approved.
 - A target covered by more than one approved policy (e.g. one for the resource, one for a service instance on it) is
   never approved automatically.
-- Every action is recorded in an append-only audit log per policy.
+- Every action is recorded in an append-only audit log per policy. Decisions on change requests refer to the change
+  request by id; what was changed is recorded there, not copied into the audit log.
 
 ## Example
 
