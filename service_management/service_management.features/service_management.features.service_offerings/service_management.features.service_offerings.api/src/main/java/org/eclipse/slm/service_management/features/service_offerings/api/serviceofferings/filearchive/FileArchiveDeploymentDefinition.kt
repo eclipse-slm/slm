@@ -20,6 +20,17 @@ class FileArchiveDeploymentDefinition : DeploymentDefinition(DeploymentType.FILE
     @JsonProperty("archiveFilename")
     var archiveFilename = ""
 
+    /**
+     * Free, offering-specific playbook variables, passed unchanged as top-level playbook variables (the core does not
+     * interpret the keys). String values may reference service option values of the order as `${<option key>}`.
+     */
+    @JsonProperty("variables")
+    var variables: Map<String, Any?> = mutableMapOf()
+
+    /** Like [variables], but passed as secret variables (`slm_secrets.params.<key>`). Prefer `${<option key>}` references over fixed secrets. */
+    @JsonProperty("secretVariables")
+    var secretVariables: Map<String, String> = mutableMapOf()
+
     @JsonProperty("sha256")
     override var sha256 = ""
 

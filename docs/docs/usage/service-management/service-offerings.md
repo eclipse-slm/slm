@@ -23,7 +23,10 @@ For `FILE_ARCHIVE` (and `CODESYS`) the file is uploaded to the service offering 
 (no absolute paths, no `..`, no links in tar archives, size limit `slm.service-management.file-archive.max-size`, default
 200 MB) and calculates its SHA-256. The deployment playbook receives the variables `service_id`, `service_name`,
 `service_version`, `artifact_sha256`, `artifact_filename`, `archive_type` (`tar.gz` or `zip`) and the secret `artifact_url`,
-a short-lived pre-signed download URL. As soon as a service instance exists for a version, its file can no longer be
+a short-lived pre-signed download URL. Offering-specific parameters go into the free maps `variables` (passed unchanged as
+top-level playbook variables) and `secretVariables` (secret, `slm_secrets.params.<key>`) of the deployment definition; the
+core does not interpret the keys, and string values may reference service option values as `${<option key>}`. The variables
+of the core above take precedence. As soon as a service instance exists for a version, its file can no longer be
 replaced (HTTP 409); create a new version instead.
 
 Every version carries a read-only `contentHash`: a SHA-256 over everything that changes what is installed (deployment
