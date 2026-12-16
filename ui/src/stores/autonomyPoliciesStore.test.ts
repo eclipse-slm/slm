@@ -74,8 +74,7 @@ describe('autonomyPoliciesStore', () => {
 describe('autonomy policy helpers', () => {
     it('isRaise compares the level order', () => {
         expect(isRaise('PROPOSE_ONLY', 'ENVELOPE')).toBe(true)
-        expect(isRaise('ENVELOPE', 'EXTENDED_ENVELOPE')).toBe(true)
-        expect(isRaise('EXTENDED_ENVELOPE', 'PROPOSE_ONLY')).toBe(false)
+        expect(isRaise('ENVELOPE', 'PROPOSE_ONLY')).toBe(false)
         expect(isRaise(undefined, 'PROPOSE_ONLY')).toBe(false)
     })
 
@@ -102,7 +101,6 @@ describe('autonomy policy helpers', () => {
         expect(normalized.envelope?.maxRiskClass).toBeUndefined()
         expect(normalized.envelope?.allowedChanges).toEqual([{key: 'speed', min: 1, max: undefined, maxStep: 5, allowedValues: undefined}])
         expect(normalized.envelope?.requiredEvidence).toEqual([{type: 'test', status: 'PASSED'}])
-        expect(normalized.extendedEnvelope).toBeUndefined()
         expect(normalized.review?.notifyUserIds).toEqual(['u1'])
         expect(scopeSize(normalized)).toBe(1)
     })

@@ -22,8 +22,6 @@ const prefix = 'drawer.section.services.autonomyPolicies';
 
 const icon = computed(() => {
     switch (props.level) {
-        case 'EXTENDED_ENVELOPE':
-            return 'mdi-robot-excited-outline';
         case 'ENVELOPE':
             return 'mdi-robot-outline';
         default:

@@ -12,7 +12,7 @@ whether a human has to approve it before it is executed.
 | Policy | A named envelope for a set of targets (resources and/or service instances). |
 | Version | Policies are versioned. A version starts as `DRAFT`, becomes `APPROVED` (immutable from then on), later `SUPERSEDED` by a newer approved version or `REVOKED`. |
 | Envelope | The conditions a change must meet to be approved automatically (see below). |
-| Autonomy level | Per policy: `PROPOSE_ONLY` (0, every change needs a human), `ENVELOPE` (1), `EXTENDED_ENVELOPE` (2, uses the optional extended envelope). |
+| Autonomy level | Per policy: `PROPOSE_ONLY` (0, every change needs a human), `ENVELOPE` (1, changes within the envelope are approved automatically). |
 | Review | An automatically approved change has to be confirmed or reverted by a human within the review window. |
 
 A target can be covered by at most one approved policy. A new policy starts at level `PROPOSE_ONLY`; autonomy has to be
@@ -36,8 +36,9 @@ All conditions must hold for an automatic approval:
 - **Rate limit**: at most `maxChanges` automatic approvals per target within `window` (ISO-8601 duration, e.g. `PT8H`).
 - **No stacking** (default): no automatic approval while an earlier automatic approval on the same target is not yet
   reviewed. Set `allowStacking: true` to allow it.
-- **Execution gate**: reserved for a gate the deployment job waits for (e.g. a production window). Not supported yet;
-  a policy that sets it is rejected.
+
+A policy decides only whether a change is approved automatically, not when it runs: execution windows (e.g. a
+production window) are configured on the target.
 
 If a policy covers the target but a condition fails, the change request is escalated to the normal approval and the
 reasons are shown on the change request ("why a human has to decide").

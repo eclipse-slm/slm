@@ -16,7 +16,7 @@ import type {
 } from "@/api/service-management/client";
 
 /** Order of the autonomy levels, lowest first (raising needs slm-admin, lowering is allowed for everybody). */
-export const AUTONOMY_LEVELS: AutonomyLevel[] = ['PROPOSE_ONLY', 'ENVELOPE', 'EXTENDED_ENVELOPE'];
+export const AUTONOMY_LEVELS: AutonomyLevel[] = ['PROPOSE_ONLY', 'ENVELOPE'];
 
 export function isRaise(from: AutonomyLevel | undefined, to: AutonomyLevel): boolean {
     return AUTONOMY_LEVELS.indexOf(to) > AUTONOMY_LEVELS.indexOf(from ?? 'PROPOSE_ONLY');
@@ -24,8 +24,6 @@ export function isRaise(from: AutonomyLevel | undefined, to: AutonomyLevel): boo
 
 export function autonomyLevelColor(level: AutonomyLevel | undefined): string {
     switch (level) {
-        case 'EXTENDED_ENVELOPE':
-            return 'error';
         case 'ENVELOPE':
             return 'warning';
         default:
@@ -183,7 +181,6 @@ export function completeSpec(spec: AutonomyPolicySpec | undefined): AutonomyPoli
             serviceInstanceIds: [...(source.scope?.serviceInstanceIds ?? [])],
         },
         envelope: completeEnvelope(source.envelope),
-        extendedEnvelope: source.extendedEnvelope ? completeEnvelope(source.extendedEnvelope) : undefined,
         review: {...empty.review, ...source.review, notifyUserIds: [...(source.review?.notifyUserIds ?? [])]},
     };
 }
@@ -244,7 +241,6 @@ export function normalizeSpec(spec: AutonomyPolicySpec): AutonomyPolicySpec {
             serviceInstanceIds: [...(spec.scope?.serviceInstanceIds ?? [])],
         },
         envelope: normalizeEnvelope(spec.envelope),
-        extendedEnvelope: normalizeEnvelope(spec.extendedEnvelope),
         review,
     };
 }

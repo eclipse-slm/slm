@@ -122,7 +122,6 @@
           "level": {
             "PROPOSE_ONLY": "Nur vorschlagen",
             "ENVELOPE": "Rahmen",
-            "EXTENDED_ENVELOPE": "Erweiterter Rahmen",
             "unknown": "Unbekannt"
           },
           "decision": {
@@ -158,7 +157,6 @@
             "resources": "Ressourcen",
             "serviceInstances": "Service-Instanzen",
             "envelope": "Rahmen",
-            "extendedEnvelope": "Erweiterter Rahmen (gilt auf der Stufe 'Erweiterter Rahmen')",
             "review": "Überprüfung",
             "reviewWindow": "Überprüfungsintervall",
             "onOverdue": "Bei überfälliger Überprüfung",

@@ -16,12 +16,10 @@ class PolicyJsonTest {
         var minimal = new AutonomyPolicySpec("Ä", null,
                 new AutonomyPolicySpec.Scope(List.of(RESOURCE), null),
                 new AutonomyPolicySpec.Envelope(1, null, List.of(new AutonomyPolicySpec.AllowedChange("t", 2.0, 7.5, null, null)),
-                        null, null, null, tools.jackson.databind.json.JsonMapper.shared()
-                                .readTree("{\"window\":{\"to\":null,\"from\":\"22:00\"},\"timeoutMinutes\":30}")),
-                null, null);
+                        null, null, null),
+                null);
         var json = PolicyJson.toCanonicalJson(minimal);
         assertThat(json).isEqualTo("{\"envelope\":{\"allowedChanges\":[{\"key\":\"t\",\"max\":7.5,\"min\":2.0}],"
-                + "\"executionGate\":{\"timeoutMinutes\":30,\"window\":{\"from\":\"22:00\"}},"
                 + "\"maxRiskClass\":1,\"requiredEvidence\":[]},\"name\":\"Ä\","
                 + "\"scope\":{\"resourceIds\":[\"11111111-1111-1111-1111-111111111111\"],\"serviceInstanceIds\":[]}}");
         // Test vector for other implementations (e.g. a local guard), computed with
@@ -37,5 +35,5 @@ class PolicyJsonTest {
         assertThat(again).isEqualTo(json);
     }
 
-    static final String PYTHON_HASH = "b4b15d2de84587c798661c5e5ff997e36ab424da748720cebbc28e0668ec4b7b";
+    static final String PYTHON_HASH = "6798b36696023690532edb23d5622a218017e564619a55900ee706dea47bce5a";
 }

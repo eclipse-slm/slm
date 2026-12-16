@@ -10,10 +10,7 @@ public enum AutonomyLevel {
     PROPOSE_ONLY(0),
 
     /** Change requests within the envelope of the policy are approved automatically. */
-    ENVELOPE(1),
-
-    /** Like {@link #ENVELOPE}, but with the extended envelope of the policy (if it defines one). */
-    EXTENDED_ENVELOPE(2);
+    ENVELOPE(1);
 
     private final int value;
 

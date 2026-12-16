@@ -76,7 +76,6 @@
           "level": {
             "PROPOSE_ONLY": "Propose only",
             "ENVELOPE": "Envelope",
-            "EXTENDED_ENVELOPE": "Extended envelope",
             "unknown": "Unknown"
           },
           "decision": {
@@ -112,7 +111,6 @@
             "resources": "Resources",
             "serviceInstances": "Service instances",
             "envelope": "Envelope",
-            "extendedEnvelope": "Extended envelope (used at level 'Extended envelope')",
             "review": "Review",
             "reviewWindow": "Review window",
             "onOverdue": "When the review is overdue",

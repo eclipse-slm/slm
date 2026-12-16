@@ -281,7 +281,7 @@ public class AutonomyPolicyService {
             var first = covering.get(0);
             return new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, first.policyId(), first.version(),
                     null, null, null, List.of("The target is covered by " + covering.size() + " autonomy policies ("
-                    + covering.stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", ")) + ")"), null);
+                    + covering.stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", ")) + ")"));
         }
         var policy = Optional.of(covering.get(0));
         var level = findLevel(policy.get().policyId()).getLevel();

@@ -69,8 +69,6 @@ components:
           $ref: "#/components/schemas/AutonomyLevel"
         decision:
           $ref: "#/components/schemas/AutonomyDecision"
-        executionGate:
-          $ref: "#/components/schemas/JsonNode"
         policyId:
           format: "uuid"
           type: "string"
@@ -89,7 +87,6 @@ components:
       enum:
       - "PROPOSE_ONLY"
       - "ENVELOPE"
-      - "EXTENDED_ENVELOPE"
       type: "string"
     AutonomyLevelState:
       properties:
@@ -143,8 +140,6 @@ components:
         description:
           type: "string"
         envelope:
-          $ref: "#/components/schemas/Envelope"
-        extendedEnvelope:
           $ref: "#/components/schemas/Envelope"
         name:
           type: "string"
@@ -326,8 +321,6 @@ components:
           items:
             $ref: "#/components/schemas/AllowedChange"
           type: "array"
-        executionGate:
-          $ref: "#/components/schemas/JsonNode"
         maxRiskClass:
           format: "int32"
           type: "integer"
@@ -351,7 +344,6 @@ components:
         type:
           type: "string"
       type: "object"
-    JsonNode: {}
     KubernetesDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
