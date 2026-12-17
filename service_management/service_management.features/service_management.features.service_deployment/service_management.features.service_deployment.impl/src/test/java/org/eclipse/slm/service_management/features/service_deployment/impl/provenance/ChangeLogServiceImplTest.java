@@ -146,6 +146,17 @@ class ChangeLogServiceImplTest {
     }
 
     @Test
+    void manipulatedOriginIsDetected() {
+        var instance = UUID.randomUUID();
+        service.append(instance, entry(UUID.randomUUID(), "INSTALLED"));
+        repository.flush();
+        assertThat(jdbc.update("update change_log_entry set origin = 'SLM' where service_instance_id = ?", instance.toString()))
+                .isEqualTo(1);
+        entityManager.clear();
+        assertThat(service.verify(instance)).isFalse();
+    }
+
+    @Test
     void pruneKeepsChainVerifiable() throws Exception {
         var instance = UUID.randomUUID();
         for (int i = 0; i < 5; i++) service.append(instance, entry(UUID.randomUUID(), "CHANGED"));

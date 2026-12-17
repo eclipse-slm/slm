@@ -130,4 +130,44 @@ class ServiceOperationRecorderTest {
         assertThat(entry.getValue().getChangeRequestId()).isEqualTo(context.getChangeRequestId());
         assertThat(entry.getValue().getDetails()).containsEntry("k", "v").containsEntry("result", "SUCCESSFUL");
     }
+
+    @Test
+    void orderOnBehalfOfMakesTheActorSystemAndCarriesChangeRequest() {
+        var order = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder();
+        order.setOnBehalfOf("user-sub-1");
+        var cr = UUID.randomUUID();
+        order.setChangeRequestId(cr);
+        var run = new UndeploymentJobRun(ServiceJobTestData.USER_UUID, instanceId, resourceId);
+        var instance = new ServiceInstance(instanceId, List.of(), Map.of(), resourceId, UUID.randomUUID(),
+                UUID.randomUUID(), versionId, List.of(), List.of());
+        var deployment = new DeploymentJobRun(ServiceJobTestData.USER_UUID, instance, order);
+
+        recorder.record(deployment, ServiceJobTestData.event(jobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_DEPLOY, instanceId), new ServiceOperationRecorder.Before(null));
+
+        var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLog).appendBySlm(eq(instanceId), entry.capture());
+        assertThat(entry.getValue().getActor().getType())
+                .isEqualTo(org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogActorType.SYSTEM);
+        assertThat(entry.getValue().getDetails()).containsEntry("onBehalfOf", "user-sub-1");
+        assertThat(entry.getValue().getChangeRequestId()).isEqualTo(cr);
+    }
+
+    @Test
+    void rollbackIsRecordedAsRollback() {
+        var order = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder();
+        order.setType(org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK);
+        var version = mock(org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion.class);
+        when(version.getVersion()).thenReturn("1.0.0");
+        when(version.getId()).thenReturn(versionId);
+        var run = new org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun(
+                ServiceJobTestData.USER_UUID, instanceId, order, resourceId, version);
+
+        recorder.record(run, ServiceJobTestData.event(jobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, instanceId), new ServiceOperationRecorder.Before("2.0.0"));
+
+        var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLog).appendBySlm(eq(instanceId), entry.capture());
+        assertThat(entry.getValue().getAction()).isEqualTo("ROLLBACK");
+    }
 }

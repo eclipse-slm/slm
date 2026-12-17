@@ -36,6 +36,7 @@ components:
       - "AGENT"
       - "DEVICE"
       - "POLICY"
+      - "SYSTEM"
       type: "string"
     ChangeLogApproval:
       properties:
