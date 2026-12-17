@@ -992,6 +992,10 @@ components:
           type:
           - "string"
           - "null"
+        verificationLastResult:
+          type:
+          - "string"
+          - "null"
         verificationPassedChecks:
           format: "int32"
           type: "integer"
