@@ -650,8 +650,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     /**
      * The rule that approves a rollback without a person, or null if it needs an approval. A rollback is a single
      * ROLLBACK, or a change request whose action handler names its {@link ChangeRequestActionHandler#rollbackTargets
-     * rollback targets} (e.g. a rollout back to a version) or declares it {@link
-     * ChangeRequestActionHandler#isRollbackToPrevious goes back to the directly previous versions}.
+     * rollback targets} (e.g. a rollout back to a version or to the previous versions).
      */
     private String approvalFreeRollback(ChangeRequestEntity entity) {
         if (entity.action == ChangeRequestAction.ROLLBACK) {
@@ -664,30 +663,40 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             return this.approvalFreeRollbackTo(entity, List.of(new ChangeRequestActionHandler.RollbackTarget(
                     entity.targetServiceInstanceId, entity.serviceOfferingId, entity.toVersionId)));
         }
-        var handler = this.handlerFor(entity.action);
-        var changeRequest = ChangeRequestMapper.toInternalDto(entity);
-        var targets = handler.rollbackTargets(changeRequest);
-        if (targets != null && !targets.isEmpty()) {
-            return entity.requesterType == RequesterType.SYSTEM ? ROLLBACK_APPROVER_REF + ":system"
-                    : this.approvalFreeRollbackTo(entity, targets);
+        var targets = this.handlerFor(entity.action).rollbackTargets(ChangeRequestMapper.toInternalDto(entity));
+        if (targets == null || targets.isEmpty()) {
+            return null;
         }
-        return this.approvalFreeRolloutBack(entity, handler.isRollbackToPrevious(changeRequest));
+        return entity.requesterType == RequesterType.SYSTEM ? ROLLBACK_APPROVER_REF + ":system"
+                : this.approvalFreeRollbackTo(entity, targets);
     }
 
     /**
      * Rule A3 for every target: persons may go back without approval to any version that already ran on the instance
      * (with the same content); agents only to the directly previous version and at most {@code agentRollbacksPerDay}
-     * times per instance and 24 hours. Every target has to meet it, otherwise a person decides.
+     * times per instance and 24 hours. Every target has to meet it, otherwise a person decides. The targets have to be
+     * exactly the affected service instances of the change request: a list that leaves one out exempts nothing.
      */
     private String approvalFreeRollbackTo(ChangeRequestEntity entity,
                                           List<ChangeRequestActionHandler.RollbackTarget> targets) {
         var history = this.versionHistory == null ? null : this.versionHistory.getIfAvailable();
-        if (history == null) {
+        if (history == null || targets.stream().anyMatch(java.util.Objects::isNull)) {
+            return null;
+        }
+        var affected = new java.util.HashSet<>(ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds));
+        if (entity.targetServiceInstanceId != null) {
+            affected.add(entity.targetServiceInstanceId);
+        }
+        var named = targets.stream().map(ChangeRequestActionHandler.RollbackTarget::serviceInstanceId)
+                .collect(java.util.stream.Collectors.toSet());
+        if (!named.equals(affected)) {
+            LOG.warn("Change request [id='{}']: rollback targets {} differ from the affected service instances {}, "
+                    + "a person decides", entity.id, named, affected);
             return null;
         }
         var allDirectlyPrevious = true;
         for (var target : targets) {
-            if (target == null || target.serviceInstanceId() == null || target.serviceOfferingVersionId() == null) {
+            if (target.serviceInstanceId() == null || target.serviceOfferingVersionId() == null) {
                 return null;
             }
             var ranBefore = history.versionsRunBefore(target.serviceInstanceId());
@@ -717,18 +726,6 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         }
         return hashes.hashOf(target.serviceOfferingId(), target.serviceOfferingVersionId())
                 .map(ran.contentHash()::equals).orElse(false);
-    }
-
-    /** A change of several targets that only goes back to the directly previous versions (handler decides). */
-    private String approvalFreeRolloutBack(ChangeRequestEntity entity, boolean rollbackToPrevious) {
-        if (!rollbackToPrevious) {
-            return null;
-        }
-        if (entity.requesterType != RequesterType.AGENT) {
-            return ROLLBACK_APPROVER_REF + ":previous-version";
-        }
-        return this.withinAgentRollbackLimit(entity, ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds))
-                ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
     }
 
     /** Agents: at most agentRollbacksPerDay approval-free rollbacks per service instance and 24 hours. */

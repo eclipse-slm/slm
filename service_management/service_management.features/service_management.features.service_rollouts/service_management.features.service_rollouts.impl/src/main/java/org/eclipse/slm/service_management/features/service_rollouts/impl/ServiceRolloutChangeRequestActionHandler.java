@@ -20,6 +20,7 @@ import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceR
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -54,11 +55,9 @@ import java.util.UUID;
  *     plan.</li>
  *     <li>{@link #execute}: starts the rollout ({@code PENDING}); its targets run later as the SLM itself and the
  *     executor completes the change request when the rollout ends ({@code completesLater}).</li>
- *     <li>A rollout in mode {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS} only takes every instance back to its
- *     previous version ({@link #isRollbackToPrevious}): no approval needed, for agents within their limits.</li>
- *     <li>A rollout in mode {@link ServiceRolloutMode#ROLLBACK_TO_VERSION} names its {@link #rollbackTargets}: no
- *     approval needed if every target already ran the version (rule of single-instance rollbacks), otherwise a person
- *     decides.</li>
+ *     <li>A rollout back to a version or to the previous versions names its {@link #rollbackTargets} (every planned
+ *     target with the version it goes back to): the change management applies the rule of single-instance rollbacks
+ *     to each, no approval only if every target meets it.</li>
  *     <li>A rejected or withdrawn change request cancels the waiting rollout, one that failed before the start fails
  *     it.</li>
  * </ul>
@@ -78,6 +77,7 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
 
     private final Clock clock;
 
+    @Autowired
     public ServiceRolloutChangeRequestActionHandler(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
                                                     ServiceRolloutPlanner serviceRolloutPlanner,
                                                     ObjectProvider<ChangeRequestQueries> changeRequestQueries) {
@@ -198,22 +198,16 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
         }
     }
 
-    @Override
-    public boolean isRollbackToPrevious(ChangeRequest changeRequest) {
-        return this.serviceRolloutJpaRepository.findById(parse(changeRequest.targetRef()))
-                .map(rollout -> rollout.getMode() == ServiceRolloutMode.ROLLBACK_TO_PREVIOUS)
-                .orElse(false);
-    }
-
     /**
-     * A rollout in mode {@link ServiceRolloutMode#ROLLBACK_TO_VERSION}: every planned target with the version it goes
-     * back to, so the change management applies the rule of single-instance rollbacks to each (no approval only if
-     * every target already ran that version). Empty for the other modes.
+     * A rollout back to a version or to the previous versions: every planned target with the version it goes back to
+     * (for {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS} the directly previous version of each instance, resolved
+     * when the rollout was planned), so the change management applies the rule of single-instance rollbacks to each.
+     * Empty for updates.
      */
     @Override
     public List<RollbackTarget> rollbackTargets(ChangeRequest changeRequest) {
         var rollout = this.serviceRolloutJpaRepository.findById(parse(changeRequest.targetRef())).orElse(null);
-        if (rollout == null || rollout.getMode() != ServiceRolloutMode.ROLLBACK_TO_VERSION) {
+        if (rollout == null || rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION) {
             return List.of();
         }
         var targets = pendingTargets(rollout);

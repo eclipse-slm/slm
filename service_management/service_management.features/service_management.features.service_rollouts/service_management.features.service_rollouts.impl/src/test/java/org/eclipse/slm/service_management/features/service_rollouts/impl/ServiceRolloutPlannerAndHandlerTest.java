@@ -289,32 +289,39 @@ class ServiceRolloutPlannerAndHandlerTest {
                 .isEqualTo(rollout.getId().toString());
     }
 
-    @Test
-    void rollbackToVersionNamesEveryTargetForTheRollbackRule() throws Exception {
+    /** Rollbacks name every planned target with the version it goes back to (the rule is applied per target). */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(ServiceRolloutMode.class)
+    void rollbacksNameEveryTargetForTheRollbackRule(ServiceRolloutMode mode) throws Exception {
         var f = new RolloutTestFixture(2);
         f.changeRequests.autoApprove = false;
         f.instances.forEach(i -> {
             f.addOrder(i.getId(), f.v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL);
             i.setServiceOfferingVersionId(f.v2.getId());
         });
+        if (mode == ServiceRolloutMode.UPDATE_TO_VERSION) {
+            f.instances.forEach(i -> i.setServiceOfferingVersionId(f.v1.getId()));
+        }
+        var target = switch (mode) {
+            case UPDATE_TO_VERSION -> f.v2.getId();
+            case ROLLBACK_TO_VERSION -> f.v1.getId();
+            case ROLLBACK_TO_PREVIOUS -> null;
+        };
 
-        var rollout = f.handler.create(f.request(ServiceRolloutMode.ROLLBACK_TO_VERSION, f.v1.getId()), f.jwt(CREATOR, false));
+        var rollout = f.handler.create(f.request(mode, target), f.jwt(CREATOR, false));
 
-        var changeRequest = f.changeRequests.only();
-        assertThat(f.actionHandler.isRollbackToPrevious(changeRequest)).isFalse();
-        assertThat(f.actionHandler.rollbackTargets(changeRequest)).containsExactlyElementsOf(f.instances.stream()
-                .map(i -> new org.eclipse.slm.service_management.features.change_requests.api.spi
-                        .ChangeRequestActionHandler.RollbackTarget(i.getId(), rollout.getServiceOfferingId(), f.v1.getId()))
-                .toList());
-    }
-
-    @Test
-    void updatesAndRollbacksToThePreviousVersionNameNoRollbackTargets() throws Exception {
-        var f = new RolloutTestFixture(1);
-        f.changeRequests.autoApprove = false;
-        f.handler.create(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()), f.jwt(CREATOR, false));
-
-        assertThat(f.actionHandler.rollbackTargets(f.changeRequests.only())).isEmpty();
+        var rollbackTargets = f.actionHandler.rollbackTargets(f.changeRequests.only());
+        if (mode == ServiceRolloutMode.UPDATE_TO_VERSION) {
+            assertThat(rollbackTargets).isEmpty();
+            assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PENDING_APPROVAL);
+        } else {
+            // also for ROLLBACK_TO_PREVIOUS: the directly previous version of each instance, resolved at planning
+            assertThat(rollbackTargets).containsExactlyElementsOf(f.instances.stream()
+                    .map(i -> new org.eclipse.slm.service_management.features.change_requests.api.spi
+                            .ChangeRequestActionHandler.RollbackTarget(i.getId(), rollout.getServiceOfferingId(), f.v1.getId()))
+                    .toList());
+            assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PENDING);
+        }
     }
 
     @Test
@@ -339,7 +346,7 @@ class ServiceRolloutPlannerAndHandlerTest {
 
         var rollout = f.handler.create(f.request(ServiceRolloutMode.ROLLBACK_TO_PREVIOUS, null), agent);
 
-        assertThat(f.actionHandler.isRollbackToPrevious(f.changeRequests.only())).isTrue();
+        assertThat(f.actionHandler.rollbackTargets(f.changeRequests.only())).hasSize(RolloutTestFixture.AGENT_MAX_TARGETS);
         assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PENDING);
         assertThat(f.changeRequests.only().requester().subject()).isEqualTo(agent.getToken().getSubject());
 

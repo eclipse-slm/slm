@@ -529,105 +529,138 @@ class ChangeRequestServiceTest {
         assertThat(service.executionOf(cr.id())).isEmpty();
     }
 
-    @Test
-    void rolloutBackToPreviousVersionsIsApprovalFreeWithinTheAgentLimit() {
-        when(executor.isRollbackToPrevious(any())).thenReturn(true);
-        var instance = UUID.randomUUID();
-        org.mockito.Mockito.doReturn(new ResolvedTarget(null, null, "rollout-1",
-                List.of(RESOURCE), List.of(instance), null, null, null, null)).when(executor).resolve(any(), any());
-        var request = new ChangeRequestCreateRequest("Back", null, ChangeRequestAction.ROLLOUT, null, null,
-                "rollout-1", null, null, null, null, 1, null, null, null, null, null, null, null, null);
-        assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.EXECUTING);
-        assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
-        assertThat(service.create(request, ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
-    }
-
     /** A change request of action ROLLOUT whose handler names the given rollback targets (all to {@code version}). */
     private ChangeRequestCreateRequest rolloutBackTo(UUID version, UUID... instances) {
+        return rolloutBackTo(version, List.of(instances), List.of(instances));
+    }
+
+    /** As above, with the affected service instances of the change request given separately from the named targets. */
+    private ChangeRequestCreateRequest rolloutBackTo(UUID version, List<UUID> named, List<UUID> affected) {
         var offering = UUID.randomUUID();
-        when(executor.rollbackTargets(any())).thenReturn(Stream.of(instances)
+        when(executor.rollbackTargets(any())).thenReturn(named.stream()
                 .map(i -> new ChangeRequestActionHandler.RollbackTarget(i, offering, version)).toList());
-        org.mockito.Mockito.doReturn(new ResolvedTarget(null, null, "rollout-2", List.of(RESOURCE), List.of(instances),
+        org.mockito.Mockito.doReturn(new ResolvedTarget(null, null, "rollout-2", List.of(RESOURCE), affected,
                 offering, null, null, version)).when(executor).resolve(any(), any());
         return new ChangeRequestCreateRequest("Back to version", null, ChangeRequestAction.ROLLOUT, null, null,
                 "rollout-2", null, null, null, null, 1, null, null, null, null, null, null, null, null);
     }
 
-    @Test
-    void rolloutBackToAVersionEveryTargetRanIsApprovalFreeForPersons() {
-        var previous = UUID.randomUUID();
-        var older = UUID.randomUUID();
+    /** History of the two targets of {@link #rollbackRuleForEveryTarget} (newest first, first = directly previous). */
+    enum TargetHistory {
+        /** The version is the directly previous one of both targets. */
+        PREVIOUS_ON_ALL,
+        /** Both targets ran the version, on the first it is older than the directly previous one. */
+        RAN_ON_ALL_NOT_PREVIOUS_ON_ONE,
+        /** The second target never ran the version. */
+        NEVER_RAN_ON_ONE,
+        /** Both ran it, but its content changed since. */
+        CONTENT_CHANGED
+    }
+
+    /**
+     * Rule A3 for every target of a change request with rollback targets (e.g. a rollout back to a version or to the
+     * previous versions): persons to any version every target ran with the same content, agents only to the directly
+     * previous version of every target.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} / {1} -> {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "PERSON, PREVIOUS_ON_ALL,               EXECUTING, :version-ran-before",
+            "PERSON, RAN_ON_ALL_NOT_PREVIOUS_ON_ONE, EXECUTING, :version-ran-before",
+            "PERSON, NEVER_RAN_ON_ONE,              SUBMITTED, ",
+            "PERSON, CONTENT_CHANGED,               SUBMITTED, ",
+            "AGENT,  PREVIOUS_ON_ALL,               EXECUTING, :previous-version",
+            "AGENT,  RAN_ON_ALL_NOT_PREVIOUS_ON_ONE, SUBMITTED, ",
+            "AGENT,  NEVER_RAN_ON_ONE,              SUBMITTED, ",
+            "AGENT,  CONTENT_CHANGED,               SUBMITTED, ",
+            "DEVICE, PREVIOUS_ON_ALL,               EXECUTING, :previous-version",
+            "DEVICE, RAN_ON_ALL_NOT_PREVIOUS_ON_ONE, SUBMITTED, ",
+    })
+    void rollbackRuleForEveryTarget(String requester, TargetHistory history, ChangeRequestState expected,
+                                    String approverRefSuffix) {
+        var version = UUID.randomUUID();
+        var other = UUID.randomUUID();
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
-        versionsRunBeforeOf.put(first, List.of(previous, older));
-        versionsRunBeforeOf.put(second, List.of(older));
+        switch (history) {
+            case PREVIOUS_ON_ALL -> {
+                versionsRunBeforeOf.put(first, List.of(version, other));
+                versionsRunBeforeOf.put(second, List.of(version));
+            }
+            case RAN_ON_ALL_NOT_PREVIOUS_ON_ONE -> {
+                versionsRunBeforeOf.put(first, List.of(other, version));
+                versionsRunBeforeOf.put(second, List.of(version));
+            }
+            case NEVER_RAN_ON_ONE -> {
+                versionsRunBeforeOf.put(first, List.of(version));
+                versionsRunBeforeOf.put(second, List.of(other));
+            }
+            case CONTENT_CHANGED -> {
+                versionsRunBeforeOf.put(first, List.of(version));
+                versionsRunBeforeOf.put(second, List.of(version));
+                currentContent.put(version, "overwritten");
+            }
+        }
+        var caller = switch (requester) {
+            case "PERSON" -> ALICE;
+            case "AGENT" -> AGENT;
+            default -> caller("device", "slm-user", "slm-device");
+        };
 
-        var cr = service.create(rolloutBackTo(older, first, second), ALICE);
+        var cr = service.create(rolloutBackTo(version, first, second), caller);
 
-        assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
-        assertThat(cr.approvals()).singleElement().satisfies(a -> {
-            assertThat(a.approverType()).isEqualTo(ApproverType.POLICY);
-            assertThat(a.approverRef()).endsWith(":version-ran-before");
-        });
-        assertThat(cr.executedOnBehalfOf()).isEqualTo("alice");
+        assertThat(cr.requester().type()).isEqualTo(requester.equals("PERSON") ? RequesterType.HUMAN : RequesterType.AGENT);
+        assertThat(cr.state()).isEqualTo(expected);
+        if (approverRefSuffix != null) {
+            assertThat(cr.approvals()).singleElement().satisfies(a -> {
+                assertThat(a.approverType()).isEqualTo(ApproverType.POLICY);
+                assertThat(a.approverRef()).endsWith(approverRefSuffix);
+            });
+            assertThat(cr.executedOnBehalfOf()).isEqualTo(caller.subject());
+        } else {
+            assertThat(cr.approvals()).isEmpty();
+        }
     }
 
     @Test
-    void rolloutBackToAVersionOneTargetNeverRanNeedsApproval() {
-        var older = UUID.randomUUID();
-        var ran = UUID.randomUUID();
-        var neverRan = UUID.randomUUID();
-        versionsRunBeforeOf.put(ran, List.of(older));
-        versionsRunBeforeOf.put(neverRan, List.of(UUID.randomUUID()));
-
-        assertThat(service.create(rolloutBackTo(older, ran, neverRan), ALICE).state())
-                .isEqualTo(ChangeRequestState.SUBMITTED);
-    }
-
-    @Test
-    void rolloutBackToAVersionWhoseContentChangedNeedsApproval() {
-        var older = UUID.randomUUID();
-        var instance = UUID.randomUUID();
-        versionsRunBeforeOf.put(instance, List.of(older));
-        currentContent.put(older, "overwritten");
-
-        assertThat(service.create(rolloutBackTo(older, instance), ALICE).state())
-                .isEqualTo(ChangeRequestState.SUBMITTED);
-    }
-
-    @Test
-    void agentsRollOutBackOnlyToTheDirectlyPreviousVersionOfEveryTarget() {
+    void agentRollbacksOfSeveralTargetsCountTowardsTheDailyLimitOfEach() {
         var previous = UUID.randomUUID();
-        var older = UUID.randomUUID();
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
-        // older ran on both, but it is the directly previous version only of the second
-        versionsRunBeforeOf.put(first, List.of(previous, older));
-        versionsRunBeforeOf.put(second, List.of(older));
-        assertThat(service.create(rolloutBackTo(older, first, second), AGENT).state())
+        versionsRunBeforeOf.put(first, List.of(previous));
+        versionsRunBeforeOf.put(second, List.of(previous));
+        assertThat(service.create(rolloutBackTo(previous, first, second), AGENT).state())
+                .isEqualTo(ChangeRequestState.EXECUTING);
+        // the limit (1 per instance and day) is used up for both instances, also for a single rollback
+        assertThat(service.create(rolloutBackTo(previous, first, second), AGENT).state())
                 .isEqualTo(ChangeRequestState.SUBMITTED);
-
-        // the directly previous version of every target: no approval, within the limit per instance and day
-        versionsRunBeforeOf.put(first, List.of(older, previous));
-        var cr = service.create(rolloutBackTo(older, first, second), AGENT);
-        assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
-        assertThat(cr.approvals()).singleElement()
-                .satisfies(a -> assertThat(a.approverRef()).endsWith(":previous-version"));
-        assertThat(service.create(rolloutBackTo(older, first, second), AGENT).state())
-                .isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(rollback(second, previous), AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(rolloutBackTo(previous, first, second), ALICE).state())
+                .isEqualTo(ChangeRequestState.EXECUTING);
     }
 
     @Test
-    void devicesAreClassifiedAsAgentsForRollbacksToo() {
-        var older = UUID.randomUUID();
-        var instance = UUID.randomUUID();
-        versionsRunBeforeOf.put(instance, List.of(UUID.randomUUID(), older));
-        var device = caller("device", "slm-user", "slm-device");
+    void rollbackTargetsThatLeaveOutAnAffectedInstanceExemptNothing() {
+        var previous = UUID.randomUUID();
+        var first = UUID.randomUUID();
+        var leftOut = UUID.randomUUID();
+        versionsRunBeforeOf.put(first, List.of(previous));
+        versionsRunBeforeOf.put(leftOut, List.of(UUID.randomUUID()));   // would need an approval
 
-        var cr = service.create(rolloutBackTo(older, instance), device);
+        var cr = service.create(rolloutBackTo(previous, List.of(first), List.of(first, leftOut)), ALICE);
 
-        assertThat(cr.requester().type()).isEqualTo(RequesterType.AGENT);
         assertThat(cr.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(rolloutBackTo(previous, List.of(first, leftOut, UUID.randomUUID()),
+                List.of(first, leftOut)), ALICE).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+    }
+
+    @Test
+    void changeRequestsWithoutRollbackTargetsFollowTheRiskClass() {
+        // e.g. a rollout that updates: the handler names no rollback targets
+        org.mockito.Mockito.doReturn(new ResolvedTarget(null, null, "rollout-3", List.of(RESOURCE),
+                List.of(UUID.randomUUID()), null, null, null, null)).when(executor).resolve(any(), any());
+        var request = new ChangeRequestCreateRequest("Update", null, ChangeRequestAction.ROLLOUT, null, null,
+                "rollout-3", null, null, null, null, 1, null, null, null, null, null, null, null, null);
+        assertThat(service.create(request, ALICE).state()).isEqualTo(ChangeRequestState.SUBMITTED);
     }
 
     @Test

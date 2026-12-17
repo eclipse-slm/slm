@@ -265,7 +265,9 @@ class RolloutTestFixture {
                     null, null);
             targets.put(id, target);
             requests.put(id, with(cr, ChangeRequestState.SUBMITTED, actionHandler.contentHash(cr), null));
-            if (autoApprove || actionHandler.isRollbackToPrevious(cr)) {
+            // a rollback that names its targets stands for one the rule of the change management exempts (the rule
+            // itself is tested with the change request service)
+            if (autoApprove || !actionHandler.rollbackTargets(cr).isEmpty()) {
                 return approve(id, requesterSubject);
             }
             return requests.get(id);
@@ -350,6 +352,11 @@ class RolloutTestFixture {
 
         @Override
         public Optional<ChangeRequest> findByJobId(String jobId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<org.eclipse.slm.service_management.features.change_requests.api.RiskClass> findRiskClass(int level) {
             return Optional.empty();
         }
 
