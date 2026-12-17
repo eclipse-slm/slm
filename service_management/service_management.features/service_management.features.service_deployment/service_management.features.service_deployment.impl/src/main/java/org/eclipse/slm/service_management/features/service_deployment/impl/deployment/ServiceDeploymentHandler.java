@@ -173,7 +173,6 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 new ArrayList<>()
         );
 
-        serviceOrder.setContentHash(serviceOfferingVersion.getContentHash());
         var deploymentJobRun = new DeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance, serviceOrder);
         this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,

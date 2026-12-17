@@ -169,7 +169,6 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
         updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
         updateServiceOrder.setServiceOfferingVersionId(serviceOfferingVersion.getId());
-        updateServiceOrder.setContentHash(serviceOfferingVersion.getContentHash());
         updateServiceOrder.setType(type);
         updateServiceOrder.setTriggeredBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
         updateServiceOrder.setReason(reason);
