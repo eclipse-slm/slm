@@ -1591,7 +1591,8 @@ paths:
         \ as duplicates (same content) or conflicts (other content) and not stored\
         \ again. Every accepted event is also appended to the change log (provenance)\
         \ of the service instance. Works after the undeployment of the instance as\
-        \ well."
+        \ well. Requires the Keycloak realm role slm-device in addition to access\
+        \ to the service instance."
       operationId: "reportAuditEvents"
       parameters:
       - in: "path"
@@ -1622,7 +1623,8 @@ paths:
                 $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
           description: "At least one event is invalid; nothing was stored"
         "403":
-          description: "Not authenticated with a Keycloak access token (e.g. API key)"
+          description: "Not authenticated with a Keycloak access token (e.g. API key),\
+            \ or the token lacks the realm role slm-device"
         "404":
           description: "Service instance not found or not accessible"
         "413":

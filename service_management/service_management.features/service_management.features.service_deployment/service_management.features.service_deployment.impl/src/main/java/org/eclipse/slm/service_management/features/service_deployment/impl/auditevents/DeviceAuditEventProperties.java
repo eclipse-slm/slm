@@ -10,14 +10,17 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "service-management.audit-events")
 public class DeviceAuditEventProperties {
 
-    /** Maximum number of events per request (more: HTTP 413, the device has to split the batch). */
-    private int maxBatchSize = 500;
+    /**
+     * Maximum number of events per request (more: HTTP 413, the device has to split the batch). Should not exceed
+     * {@link #rateLimitPerMinute}: a batch larger than the rate limit is answered with HTTP 413 as well.
+     */
+    private int maxBatchSize = 50;
 
     /** Maximum size of a request: sum of the JSON sizes of its events, in bytes (more: HTTP 413). */
-    private long maxRequestBytes = 2L * 1024 * 1024;
+    private long maxRequestBytes = 512L * 1024;
 
     /** Maximum size of the details (and of the additional fields) of one event, in bytes of their JSON. */
-    private int maxDetailsBytes = 8 * 1024;
+    private int maxDetailsBytes = 4 * 1024;
 
     /** Maximum length of action. */
     private int maxActionLength = 128;
@@ -26,7 +29,7 @@ public class DeviceAuditEventProperties {
     private int maxFieldLength = 255;
 
     /** Maximum length of summary. */
-    private int maxSummaryLength = 4096;
+    private int maxSummaryLength = 1024;
 
     /** occurredAt may be at most this far in the future (clock skew of the device). */
     private Duration maxFutureSkew = Duration.ofMinutes(5);
@@ -37,11 +40,14 @@ public class DeviceAuditEventProperties {
      */
     private Duration maxAge = Duration.ofDays(30);
 
-    /** Maximum number of stored events per service instance (more: HTTP 507). */
-    private long maxEventsPerInstance = 100_000;
+    /**
+     * Maximum number of stored events per service instance (more: HTTP 507). Every accepted event also becomes an
+     * entry of the change log of the instance (and of its AAS), so this bounds what a device can add there.
+     */
+    private long maxEventsPerInstance = 5_000;
 
     /** Maximum number of submitted events per service instance and minute (more: HTTP 429); 0 disables the limit. */
-    private int rateLimitPerMinute = 600;
+    private int rateLimitPerMinute = 60;
 
     /** Maximum page size when reading events. */
     private int maxPageSize = 500;

@@ -36,7 +36,10 @@ final class AuditEventTestData {
         return event;
     }
 
-    /** Token of a service account (client credentials) that is member of the given groups. */
+    /** Authority of the realm role a caller needs to report events. */
+    static final String DEVICE_AUTHORITY = "ROLE_slm-device";
+
+    /** Token of a service account (client credentials) with the role slm-device that is member of the given groups. */
     static JwtAuthenticationToken serviceAccountToken(String clientId, List<String> groups) {
         var jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")
@@ -45,11 +48,11 @@ final class AuditEventTestData {
                 .claim("azp", clientId)
                 .claim("groups", groups)
                 .build();
-        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_default-roles-fabos")),
-                "service-account-" + clientId);
+        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_default-roles-fabos"),
+                new SimpleGrantedAuthority(DEVICE_AUTHORITY)), "service-account-" + clientId);
     }
 
-    /** Token of a service account with a fixed subject. */
+    /** Token of a service account with the role slm-device and a fixed subject. */
     static JwtAuthenticationToken serviceAccountToken(String clientId, String subject, List<String> groups) {
         var jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")
@@ -58,6 +61,18 @@ final class AuditEventTestData {
                 .claim("azp", clientId)
                 .claim("groups", groups)
                 .build();
-        return new JwtAuthenticationToken(jwt, List.of(), "service-account-" + clientId);
+        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority(DEVICE_AUTHORITY)),
+                "service-account-" + clientId);
+    }
+
+    /** Token of a user (e.g. a member of the owner group) without the role slm-device. */
+    static JwtAuthenticationToken userTokenWithoutDeviceRole(List<String> groups) {
+        var jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(UUID.randomUUID().toString())
+                .claim("preferred_username", "jane.doe")
+                .claim("groups", groups)
+                .build();
+        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_slm-user")), "jane.doe");
     }
 }

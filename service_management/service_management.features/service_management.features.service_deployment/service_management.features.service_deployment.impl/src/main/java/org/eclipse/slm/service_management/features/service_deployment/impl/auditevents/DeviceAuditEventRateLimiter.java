@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.auditevents;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventBatchTooLargeException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventRateLimitException;
 
 import java.time.Clock;
@@ -24,11 +25,16 @@ class DeviceAuditEventRateLimiter {
     /**
      * Counts the events against the limit of the current minute.
      *
-     * @throws DeviceAuditEventRateLimitException if they do not fit; nothing is counted then
+     * @throws DeviceAuditEventRateLimitException     if they do not fit; nothing is counted then
+     * @throws DeviceAuditEventBatchTooLargeException if the batch alone exceeds the limit (it would never fit)
      */
     void acquire(UUID serviceInstanceId, int events, int limitPerMinute) {
         if (limitPerMinute <= 0 || events == 0) {
             return;
+        }
+        if (events > limitPerMinute) {
+            throw new DeviceAuditEventBatchTooLargeException("Batch has " + events + " events, but at most "
+                    + limitPerMinute + " are accepted per minute and service instance; split it");
         }
         var nowMillis = this.clock.millis();
         var minute = nowMillis / 60_000;

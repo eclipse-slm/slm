@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.OCCURRED_AT;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.serviceAccountToken;
+import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.userTokenWithoutDeviceRole;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -114,11 +115,14 @@ class DeviceAuditEventsRestControllerTest {
     void rateLimitIsAnswered429WithRetryAfter() throws Exception {
         properties.setRateLimitPerMinute(1);
         var body = """
-                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"},
-                 {"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
-                """.formatted(UUID.randomUUID(), OCCURRED_AT, UUID.randomUUID(), OCCURRED_AT);
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
+                """;
 
-        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(UUID.randomUUID(), OCCURRED_AT)))
+                .andExpect(status().isOk());
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted(UUID.randomUUID(), OCCURRED_AT)))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"))
                 .andExpect(jsonPath("$.message").exists());
@@ -143,6 +147,32 @@ class DeviceAuditEventsRestControllerTest {
 
         mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content("[]"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void reportingWithoutTheDeviceRoleIsAnswered403() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(userTokenWithoutDeviceRole(List.of("/users/x")));
+        var body = """
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
+                """.formatted(UUID.randomUUID(), OCCURRED_AT);
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("slm-device")));
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void readingWithoutTheDeviceRoleIsAllowed() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(userTokenWithoutDeviceRole(List.of("/users/x")));
+        when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class),
+                any(org.springframework.data.domain.Pageable.class)))
+                .thenAnswer(i -> new org.springframework.data.domain.PageImpl<>(List.of(),
+                        (org.springframework.data.domain.Pageable) i.getArgument(1), 0));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test

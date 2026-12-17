@@ -32,14 +32,16 @@ public interface DeviceAuditEventsRestApi {
                     + "or drop the invalid entries. Idempotent over eventId per service instance: events that are "
                     + "already stored are reported as duplicates (same content) or conflicts (other content) and not "
                     + "stored again. Every accepted event is also appended to the change log (provenance) of the "
-                    + "service instance. Works after the undeployment of the instance as well.")
+                    + "service instance. Works after the undeployment of the instance as well. Requires the Keycloak "
+                    + "realm role slm-device in addition to access to the service instance.")
     @ApiResponse(responseCode = "200", description = "Batch accepted",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventIngestResult.class)))
     @ApiResponse(responseCode = "400", description = "At least one event is invalid; nothing was stored",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     @ApiResponse(responseCode = "404", description = "Service instance not found or not accessible",
             content = @Content)
-    @ApiResponse(responseCode = "403", description = "Not authenticated with a Keycloak access token (e.g. API key)",
+    @ApiResponse(responseCode = "403", description = "Not authenticated with a Keycloak access token (e.g. API key), "
+            + "or the token lacks the realm role slm-device",
             content = @Content)
     @ApiResponse(responseCode = "413", description = "Batch has more events or bytes than allowed; split it",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))

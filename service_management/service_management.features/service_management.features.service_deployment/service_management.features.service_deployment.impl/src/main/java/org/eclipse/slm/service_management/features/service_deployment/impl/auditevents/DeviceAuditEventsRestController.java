@@ -15,6 +15,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.servic
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -56,6 +57,12 @@ public class DeviceAuditEventsRestController implements DeviceAuditEventsRestApi
     public ResponseEntity<DeviceAuditEventBatchRejection> handleValidation(DeviceAuditEventValidationException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new DeviceAuditEventBatchRejection(e.getMessage(), e.getErrors()));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<DeviceAuditEventBatchRejection> handleAccessDenied(AccessDeniedException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new DeviceAuditEventBatchRejection(e.getMessage(), List.of()));
     }
 
     @ExceptionHandler(DeviceAuditEventBatchTooLargeException.class)

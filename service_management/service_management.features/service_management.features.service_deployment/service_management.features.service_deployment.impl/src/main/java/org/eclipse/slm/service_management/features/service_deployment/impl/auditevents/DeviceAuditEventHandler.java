@@ -8,6 +8,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventIngestResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventPage;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageLimitException;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventsRestApiConfig;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.StoredDeviceAuditEvent;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.InstanceProvenanceAccess;
@@ -23,6 +24,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -51,6 +54,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * of the service instance.
  *
  * <ul>
+ *     <li>Role: reporting needs the realm role {@value DeviceAuditEventsRestApiConfig#DEVICE_ROLE} (HTTP 403 without
+ *     it), in addition to access to the instance. Reading needs access only.</li>
  *     <li>Access: via {@link InstanceProvenanceAccess} (owner group snapshot, also after the undeployment), or the
  *     access check of the live instance (for instances the provenance does not know yet). Otherwise the instance is
  *     reported as not found.</li>
@@ -128,6 +133,7 @@ public class DeviceAuditEventHandler {
     public DeviceAuditEventIngestResult ingest(UUID serviceInstanceId, List<DeviceAuditEvent> events,
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException {
+        checkDeviceRole(jwtAuthenticationToken);
         this.checkAccess(serviceInstanceId, jwtAuthenticationToken);
         var validatedEvents = this.validator.validate(events);
         this.checkOrderReferences(serviceInstanceId, validatedEvents);
@@ -238,6 +244,18 @@ public class DeviceAuditEventHandler {
         }
         if (!errors.isEmpty()) {
             throw new DeviceAuditEventValidationException(errors);
+        }
+    }
+
+    /** Reporting is reserved to identities with the realm role {@code slm-device} (authority ROLE_slm-device). */
+    static void checkDeviceRole(JwtAuthenticationToken jwtAuthenticationToken) {
+        var authority = "ROLE_" + DeviceAuditEventsRestApiConfig.DEVICE_ROLE;
+        var hasRole = jwtAuthenticationToken.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(authority::equals);
+        if (!hasRole) {
+            throw new AccessDeniedException("Reporting device audit events requires the realm role '"
+                    + DeviceAuditEventsRestApiConfig.DEVICE_ROLE + "'");
         }
     }
 

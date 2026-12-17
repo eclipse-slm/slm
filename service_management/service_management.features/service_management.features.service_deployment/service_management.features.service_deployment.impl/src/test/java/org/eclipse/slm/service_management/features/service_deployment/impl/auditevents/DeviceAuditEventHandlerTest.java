@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventBatchTooLargeException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -46,6 +48,7 @@ import static org.eclipse.slm.service_management.features.service_deployment.api
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.OCCURRED_AT;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.event;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.serviceAccountToken;
+import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.userTokenWithoutDeviceRole;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -242,6 +245,54 @@ class DeviceAuditEventHandlerTest {
         assertThatThrownBy(() -> handler.getEvents(serviceInstanceId, null, null, null, 0, 10, otherToken))
                 .isInstanceOf(ServiceInstanceNotFoundException.class);
         verifyNoInteractions(repository, changeLogService);
+    }
+
+    @Test
+    void reportingWithoutTheDeviceRoleIsDeniedEvenForTheOwnerGroup() {
+        var ownerWithoutRole = userTokenWithoutDeviceRole(List.of(OWNER_GROUP));
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), ownerWithoutRole))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("slm-device");
+        verifyNoInteractions(repository, changeLogService, provenanceAccess, serviceInstancePersistence);
+    }
+
+    @Test
+    void readingNeedsNoDeviceRole() throws Exception {
+        var ownerWithoutRole = userTokenWithoutDeviceRole(List.of(OWNER_GROUP));
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenAnswer(i -> new PageImpl<>(List.of(), (Pageable) i.getArgument(1), 0));
+
+        assertThat(handler.getEvents(serviceInstanceId, null, null, null, 0, 10, ownerWithoutRole).getTotalElements())
+                .isZero();
+    }
+
+    @Test
+    void deviceRoleWithoutAccessToTheInstanceIsNotFound() {
+        var deviceOfAnotherOwner = serviceAccountToken("other-device", List.of("/users/someone-else"));
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), deviceOfAnotherOwner))
+                .isInstanceOf(ServiceInstanceNotFoundException.class);
+        verifyNoInteractions(repository, changeLogService);
+    }
+
+    @Test
+    void batchLargerThanTheRateLimitIsTooLargeNotRateLimited() {
+        properties.setRateLimitPerMinute(2);
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId,
+                List.of(event(UUID.randomUUID()), event(UUID.randomUUID()), event(UUID.randomUUID())), token))
+                .isInstanceOf(DeviceAuditEventBatchTooLargeException.class);
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void defaultsBoundWhatADeviceCanAddToTheChangeLog() {
+        var defaults = new DeviceAuditEventProperties();
+        assertThat(defaults.getMaxEventsPerInstance()).isEqualTo(5_000);
+        assertThat(defaults.getRateLimitPerMinute()).isEqualTo(60);
+        assertThat(defaults.getMaxBatchSize()).isLessThanOrEqualTo(defaults.getRateLimitPerMinute());
+        assertThat(defaults.getMaxFieldLength()).isLessThanOrEqualTo(255);
     }
 
     @Test

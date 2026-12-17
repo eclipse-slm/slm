@@ -8,4 +8,10 @@ public class DeviceAuditEventsRestApiConfig {
 
     public static final String TAG = "Service Instance Audit Events";
 
+    /**
+     * Keycloak realm role a caller needs to report (POST) audit events, in addition to access to the service
+     * instance. Reading them needs no extra role.
+     */
+    public static final String DEVICE_ROLE = "slm-device";
+
 }
