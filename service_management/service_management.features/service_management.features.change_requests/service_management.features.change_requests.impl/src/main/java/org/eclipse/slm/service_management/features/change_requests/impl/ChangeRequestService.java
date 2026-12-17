@@ -28,6 +28,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.spi.Chang
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestProposals;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -70,7 +71,8 @@ import java.util.UUID;
  * propose classes closed to them. Every step is logged on the request and published as {@link ChangeRequestEvent}.
  */
 @Service
-public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion, ChangeRequestExecutions {
+public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion, ChangeRequestExecutions,
+        ChangeRequestProposals {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeRequestService.class);
 
@@ -309,6 +311,16 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             this.publish(entity, ChangeRequestEventType.ESCALATED);
         }
         return entity;
+    }
+
+    @Override
+    public ChangeRequest propose(ChangeRequestCreateRequest request, Authentication requester) {
+        return this.create(request, Caller.of(requester));
+    }
+
+    @Override
+    public ChangeRequest withdraw(UUID changeRequestId, Authentication caller) {
+        return this.withdraw(changeRequestId, Caller.of(caller));
     }
 
     public ChangeRequest withdraw(UUID id, Caller caller) {
@@ -701,16 +713,18 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
                 .filter(c -> includeArchived || !c.archived)
                 .filter(c -> states == null || states.isEmpty() || states.contains(c.state))
                 .filter(c -> targetId == null || targetId.equals(c.targetResourceId)
-                        || targetId.equals(c.targetServiceInstanceId))
+                        || targetId.equals(c.targetServiceInstanceId)
+                        || c.affectedResourceIds.contains(targetId.toString())
+                        || c.affectedServiceInstanceIds.contains(targetId.toString()))
                 .filter(c -> !awaitingMyDecision || this.awaitsDecisionOf(c, caller))
                 .toList();
         if (caller.isAdmin()) {
             return candidates.stream().map(ChangeRequestMapper::toDto).toList();
         }
         var readable = this.resourceAccess.readable(caller, candidates.stream()
-                .map(c -> c.targetResourceId).filter(Objects::nonNull).toList());
+                .flatMap(c -> affectedResources(c).stream()).filter(Objects::nonNull).distinct().toList());
         return candidates.stream()
-                .filter(c -> caller.subject().equals(c.requesterSubject) || readable.contains(c.targetResourceId))
+                .filter(c -> caller.subject().equals(c.requesterSubject) || this.mayReadTargets(c, readable))
                 .map(ChangeRequestMapper::toDto)
                 .toList();
     }
@@ -853,10 +867,24 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (caller.isAdmin() || caller.subject().equals(entity.requesterSubject)) {
             return;
         }
-        if (!this.resourceAccess.mayRead(caller, entity.targetResourceId)) {
+        var mayRead = entity.targetResourceId != null ? this.resourceAccess.mayRead(caller, entity.targetResourceId)
+                : this.mayReadTargets(entity, this.resourceAccess.readable(caller, affectedResources(entity)));
+        if (!mayRead) {
             // not found instead of forbidden: do not reveal change requests of foreign resources
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Change request [" + entity.id + "] not found");
         }
+    }
+
+    /**
+     * Whether the caller may read the targets of the change request: its target resource, or for a change of several
+     * targets without a single one (e.g. a rollout) every affected resource.
+     */
+    private boolean mayReadTargets(ChangeRequestEntity entity, Set<UUID> readable) {
+        if (entity.targetResourceId != null) {
+            return readable.contains(entity.targetResourceId);
+        }
+        var resources = affectedResources(entity);
+        return !resources.isEmpty() && readable.containsAll(resources);
     }
 
     private static void requireRequesterOrAdmin(ChangeRequestEntity entity, Caller caller) {

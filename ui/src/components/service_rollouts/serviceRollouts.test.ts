@@ -24,6 +24,7 @@ describe('serviceRollouts', () => {
     expect(isRolloutInProgress(rollout('CANCELLED', ['RUNNING', 'SKIPPED']))).toBe(true);
     expect(isRolloutInProgress(rollout('CANCELLED', ['SUCCEEDED', 'SKIPPED']))).toBe(false);
     expect(isRolloutInProgress(rollout('COMPLETED', ['SUCCEEDED']))).toBe(false);
+    expect(isRolloutInProgress(rollout('PENDING_APPROVAL', ['PENDING']))).toBe(true);
   });
 
   it('finds the common offering of selected instances', () => {
@@ -36,6 +37,7 @@ describe('serviceRollouts', () => {
     expect(rolloutStateColor('FAILED')).toBe('error');
     expect(rolloutStateColor('SUCCEEDED')).toBe('success');
     expect(rolloutStateColor('PENDING')).toBe('grey');
+    expect(rolloutStateColor('PENDING_APPROVAL')).toBe('secondary');
     expect(modeNeedsTargetVersion('ROLLBACK_TO_PREVIOUS')).toBe(false);
     expect(modeNeedsTargetVersion('UPDATE_TO_VERSION')).toBe(true);
   });

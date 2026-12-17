@@ -48,8 +48,18 @@ class ServiceRollout(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 1000)
     var stateMessage: String? = null
 
-    /** Keycloak id of the user who created the rollout; the rollout runs on their behalf. */
+    /**
+     * Keycloak id of the user who created the rollout. Their access to the target instances is checked when the
+     * rollout is planned; the targets then run as the SLM itself (role slm-system) and are recorded on behalf of them.
+     */
     var createdBy: String? = null
+
+    /**
+     * The change request of the rollout (one for all targets, action ROLLOUT): what was asked for and approved. The
+     * service orders of the targets reference it.
+     */
+    @Column(length = 36)
+    var changeRequestId: UUID? = null
 
     var created: Date = Calendar.getInstance().time
 
@@ -57,7 +67,7 @@ class ServiceRollout(id: UUID? = null) : AbstractBaseEntityUuid(id) {
 
     var finished: Date? = null
 
-    /** Since when the rollout is paused; null if it is not paused. Its token is dropped when it is paused too long. */
+    /** Since when the rollout is paused; null if it is not paused. */
     var pausedAt: Date? = null
 
     /** Free text recorded with the rollout and passed to the updates / rollbacks (instance history: "Rollout <id>: <reason>"). */
@@ -80,7 +90,7 @@ class ServiceRollout(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @jakarta.persistence.Transient
     var canControl: Boolean = false
 
-    /** Whether the user of the request may resume the rollout (creator only, it runs on their behalf). Not stored. */
+    /** Whether the user of the request may resume the rollout (creator, admins; same as [canControl]). Not stored. */
     @jakarta.persistence.Transient
     var canResume: Boolean = false
 
@@ -108,6 +118,7 @@ class ServiceRollout(id: UUID? = null) : AbstractBaseEntityUuid(id) {
         copy.state = state
         copy.stateMessage = stateMessage
         copy.createdBy = createdBy
+        copy.changeRequestId = changeRequestId
         copy.created = created
         copy.started = started
         copy.finished = finished

@@ -54,6 +54,8 @@ class ServiceRolloutsRestControllerTest {
         var created = mvc.perform(post("/services/rollouts").contentType(MediaType.APPLICATION_JSON)
                         .content(body("UPDATE_TO_VERSION", f.v2.getId())))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("PENDING"))
+                .andExpect(jsonPath("$.changeRequestId").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
         String id = com.jayway.jsonpath.JsonPath.read(created, "$.id");
 

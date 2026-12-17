@@ -2,7 +2,9 @@ package org.eclipse.slm.service_management.features.service_rollouts.impl;
 
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
-import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceHistoryEntry;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutMode;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutNotFoundException;
@@ -88,8 +90,7 @@ class ServiceRolloutPlannerAndHandlerTest {
 
     @Test
     void rollbackToPreviousWithoutHistorySkipsTarget() throws Exception {
-        var f = new RolloutTestFixture(1);
-        when(f.serviceInstancesHandler.getHistoryOfServiceInstance(any(), any())).thenReturn(List.of());
+        var f = new RolloutTestFixture(1);   // only deployed, never updated
 
         var preview = f.handler.preview(f.request(ServiceRolloutMode.ROLLBACK_TO_PREVIOUS, null), f.jwt(CREATOR, false));
 
@@ -103,26 +104,32 @@ class ServiceRolloutPlannerAndHandlerTest {
     void rollbackToVersionOnlyToVersionsThatRanOnTheInstance() throws Exception {
         var f = new RolloutTestFixture(3);
         f.instances.forEach(i -> i.setServiceOfferingVersionId(f.v2.getId()));
-        var ranOnV1 = f.instances.get(0).getId();
         var failedOnV1 = f.instances.get(1).getId();
-        when(f.serviceInstancesHandler.getHistoryOfServiceInstance(any(), any())).thenAnswer(inv -> {
-            UUID id = inv.getArgument(0);
-            var entries = new ArrayList<ServiceInstanceHistoryEntry>();
-            entries.add(new ServiceInstanceHistoryEntry(UUID.randomUUID(), new Date(), null, f.v2.getId(), "2.0.0",
-                    ServiceOrderResult.SUCCESSFULL, null, null, null, true, false));
-            if (id.equals(ranOnV1) || id.equals(failedOnV1)) {
-                entries.add(new ServiceInstanceHistoryEntry(UUID.randomUUID(), new Date(), null, f.v1.getId(), "1.0.0",
-                        id.equals(ranOnV1) ? ServiceOrderResult.SUCCESSFULL : ServiceOrderResult.FAILED,
-                        null, null, null, false, id.equals(ranOnV1)));
-            }
-            return entries;
-        });
+        var neverOnV1 = f.instances.get(2).getId();
+        f.ordersOf(failedOnV1).forEach(o -> o.setServiceOrderResult(ServiceOrderResult.FAILED));
+        f.ordersOf(neverOnV1).forEach(o -> o.setServiceOfferingVersionId(f.v2.getId()));
+        f.instances.forEach(i -> f.addOrder(i.getId(), f.v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL));
 
         var preview = f.handler.preview(f.request(ServiceRolloutMode.ROLLBACK_TO_VERSION, f.v1.getId()), f.jwt(CREATOR, false));
 
         assertThat(preview.getTargets()).extracting(ServiceRolloutTarget::getState).containsExactly(PENDING, SKIPPED, SKIPPED);
-        assertThat(preview.getTargets().get(1).getMessage()).isEqualTo(ServiceRolloutPlanner.MESSAGE_VERSION_NEVER_RAN);
-        assertThat(preview.getTargets().get(2).getMessage()).isEqualTo(ServiceRolloutPlanner.MESSAGE_VERSION_NEVER_RAN);
+        assertThat(preview.getTargets().get(1).getMessage()).startsWith(ServiceRolloutPlanner.MESSAGE_ROLLBACK_BLOCKED)
+                .contains("never ran");
+        assertThat(preview.getTargets().get(2).getMessage()).startsWith(ServiceRolloutPlanner.MESSAGE_ROLLBACK_BLOCKED);
+    }
+
+    @Test
+    void rollbackToVersionWhoseContentChangedIsSkipped() throws Exception {
+        var f = new RolloutTestFixture(1);
+        var instance = f.instances.get(0);
+        f.ordersOf(instance.getId()).forEach(o -> o.setContentHash("sha256:other"));
+        f.addOrder(instance.getId(), f.v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL);
+        instance.setServiceOfferingVersionId(f.v2.getId());
+
+        var preview = f.handler.preview(f.request(ServiceRolloutMode.ROLLBACK_TO_PREVIOUS, null), f.jwt(CREATOR, false));
+
+        assertThat(preview.getTargets().get(0).getState()).isEqualTo(SKIPPED);
+        assertThat(preview.getTargets().get(0).getMessage()).contains("has changed since");
     }
 
     @Test
@@ -176,15 +183,138 @@ class ServiceRolloutPlannerAndHandlerTest {
     }
 
     @Test
-    void createStoresRolloutAndCreatorToken() throws Exception {
+    void createProposesOneChangeRequestForTheWholeRollout() throws Exception {
         var f = new RolloutTestFixture(2);
+        f.changeRequests.autoApprove = false;
+        var request = f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId());
+        request.setReason("security fix");
 
-        var rollout = f.createUpdate(2, 1);
+        var rollout = f.handler.create(request, f.jwt(CREATOR, false));
 
-        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PENDING);
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PENDING_APPROVAL);
         assertThat(f.rollout(rollout.getId())).isSameAs(rollout);
-        assertThat(f.credentials.get(rollout.getId())).get()
-                .extracting(jwt -> jwt.getToken().getSubject()).isEqualTo(CREATOR);
+        var changeRequest = f.changeRequests.only();
+        assertThat(rollout.getChangeRequestId()).isEqualTo(changeRequest.id());
+        assertThat(changeRequest.action()).isEqualTo(ChangeRequestAction.ROLLOUT);
+        assertThat(changeRequest.targetRef()).isEqualTo(rollout.getId().toString());
+        assertThat(changeRequest.title()).isEqualTo("Rollout of Offering: update to version 2.0.0 (2 service instances)");
+        assertThat(changeRequest.description()).startsWith("security fix");
+        assertThat(changeRequest.toVersionId()).isEqualTo(f.v2.getId());
+        assertThat(changeRequest.affectedServiceInstanceIds()).containsExactlyElementsOf(
+                f.instances.stream().map(ServiceInstance::getId).toList());
+        assertThat(changeRequest.affectedResourceIds()).containsExactlyElementsOf(
+                f.instances.stream().map(ServiceInstance::getResourceId).toList());
+        assertThat(changeRequest.contentHash()).startsWith("sha256:");
+
+        // waiting for approval: the executor does not touch it
+        f.executor.tick();
+        assertThat(f.rollout(rollout.getId()).getState()).isEqualTo(ServiceRolloutState.PENDING_APPROVAL);
+        verify(f.serviceInstancesHandler, never()).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any());
+
+        f.changeRequests.approve(changeRequest.id(), "approver-uuid");
+        assertThat(f.rollout(rollout.getId()).getState()).isEqualTo(ServiceRolloutState.PENDING);
+        assertThat(f.changeRequests.only().state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
+    void approvalIsBoundToThePlan() throws Exception {
+        var f = new RolloutTestFixture(2);
+        f.changeRequests.autoApprove = false;
+        var rollout = f.createUpdate(1, 1);
+        var hash = f.changeRequests.only().contentHash();
+
+        rollout.setMaxParallel(2);
+        assertThat(f.actionHandler.contentHash(f.changeRequests.only())).isNotEqualTo(hash);
+        rollout.setMaxParallel(1);
+        assertThat(f.actionHandler.contentHash(f.changeRequests.only())).isEqualTo(hash);
+        rollout.getTargets().get(1).setState(SKIPPED);
+        assertThat(f.actionHandler.contentHash(f.changeRequests.only())).isNotEqualTo(hash);
+
+        // executing with a changed plan fails the change request, which fails the rollout
+        f.changeRequests.approve(rollout.getChangeRequestId(), "approver-uuid");
+        assertThat(f.changeRequests.only().state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(f.rollout(rollout.getId()).getState()).isEqualTo(ServiceRolloutState.FAILED);
+        assertThat(f.rollout(rollout.getId()).getTargets()).extracting(ServiceRolloutTarget::getState)
+                .containsOnly(SKIPPED);
+    }
+
+    @Test
+    void rejectedChangeRequestCancelsTheRolloutAndCancelWithdrawsIt() throws Exception {
+        var f = new RolloutTestFixture(2);
+        f.changeRequests.autoApprove = false;
+        var rejected = f.createUpdate(1, 1);
+        f.changeRequests.reject(rejected.getChangeRequestId());
+        assertThat(f.rollout(rejected.getId()).getState()).isEqualTo(ServiceRolloutState.CANCELLED);
+        assertThat(f.rollout(rejected.getId()).getStateMessage()).contains("rejected");
+        assertThat(f.rollout(rejected.getId()).getFinished()).isNotNull();
+
+        var g = new RolloutTestFixture(1);
+        g.changeRequests.autoApprove = false;
+        var cancelled = g.createUpdate(1, 1);
+        assertThat(status(() -> g.handler.pause(cancelled.getId(), g.jwt(CREATOR, false)))).isEqualTo(409);
+        g.handler.cancel(cancelled.getId(), g.jwt(CREATOR, false));
+        assertThat(g.changeRequests.only().state()).isEqualTo(ChangeRequestState.WITHDRAWN);
+        assertThat(g.rollout(cancelled.getId()).getState()).isEqualTo(ServiceRolloutState.CANCELLED);
+        assertThat(g.changeRequests.completions).isEmpty();
+    }
+
+    @Test
+    void rolloutIsNotKeptIfItsChangeRequestIsRefused() throws Exception {
+        var f = new RolloutTestFixture(1);
+        var proposals = mock(org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestProposals.class);
+        when(proposals.propose(any(), any())).thenThrow(new ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "risk class closed to agents"));
+        var handler = new ServiceRolloutHandler(f.rolloutRepository, f.planner, proposals, f.changeRequests,
+                f.serviceInstancesHandler, RolloutTestFixture.MAX_PAGE_SIZE, f.clock);
+
+        assertThat(status(() -> handler.create(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()),
+                f.jwt(CREATOR, false)))).isEqualTo(403);
+        assertThat(f.rollouts).isEmpty();
+    }
+
+    @Test
+    void onlyTheCreatorCanProposeARolloutOnce() throws Exception {
+        var f = new RolloutTestFixture(1);
+        f.changeRequests.autoApprove = false;
+        var rollout = f.createUpdate(1, 1);
+        var request = new org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest(
+                "again", null, ChangeRequestAction.ROLLOUT, null, null, rollout.getId().toString(), null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
+
+        assertThat(status(() -> f.actionHandler.resolve(request, f.jwt(CREATOR, false)))).isEqualTo(409);
+        rollout.setChangeRequestId(null);
+        assertThatThrownBy(() -> f.actionHandler.resolve(request, f.jwt(OTHER_USER, true)))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThat(f.actionHandler.resolve(request, f.jwt(CREATOR, false)).targetRef())
+                .isEqualTo(rollout.getId().toString());
+    }
+
+    @Test
+    void agentRollbackToPreviousNeedsNoApprovalWithinItsLimits() throws Exception {
+        var f = new RolloutTestFixture(RolloutTestFixture.AGENT_MAX_TARGETS);
+        f.changeRequests.autoApprove = false;
+        f.instances.forEach(i -> {
+            f.addOrder(i.getId(), f.v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL);
+            i.setServiceOfferingVersionId(f.v2.getId());
+        });
+        var agent = f.agentJwt("agent-uuid");
+
+        var rollout = f.handler.create(f.request(ServiceRolloutMode.ROLLBACK_TO_PREVIOUS, null), agent);
+
+        assertThat(f.actionHandler.isRollbackToPrevious(f.changeRequests.only())).isTrue();
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PENDING);
+        assertThat(f.changeRequests.only().requester().subject()).isEqualTo(agent.getToken().getSubject());
+
+        // more targets than agents may change: refused when the change request is resolved
+        rollout.setState(ServiceRolloutState.PENDING_APPROVAL);
+        rollout.setChangeRequestId(null);
+        var extra = new org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTarget();
+        extra.setServiceInstanceId(UUID.randomUUID());
+        rollout.getTargets().add(extra);
+        var request = new org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest(
+                "again", null, ChangeRequestAction.ROLLOUT, null, null, rollout.getId().toString(), null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
+        assertThat(status(() -> f.actionHandler.resolve(request, agent))).isEqualTo(400);
     }
 
     @Test
@@ -197,7 +327,7 @@ class ServiceRolloutPlannerAndHandlerTest {
         var admin = f.handler.get(rollout.getId(), f.jwt(OTHER_USER, true));
         assertThat(admin.getTargets()).hasSize(2);
         assertThat(admin.getCanControl()).isTrue();
-        assertThat(admin.getCanResume()).isFalse();
+        assertThat(admin.getCanResume()).isTrue();
 
         var page = PageRequest.of(0, 20);
         when(f.rolloutRepository.findAllOfOffering(any(), any())).thenReturn(new PageImpl<>(List.of(rollout), page, 1));
@@ -284,22 +414,22 @@ class ServiceRolloutPlannerAndHandlerTest {
     }
 
     @Test
-    void onlyTheCreatorCanResumeAndOnlyPausedRollouts() throws Exception {
+    void creatorAndAdminsCanResumeOnlyPausedRollouts() throws Exception {
         var f = new RolloutTestFixture(1);
         var rollout = f.createUpdate(1, 1);
         var admin = f.jwt(OTHER_USER, true);
 
         assertThat(status(() -> f.handler.resume(rollout.getId(), f.jwt(CREATOR, false)))).isEqualTo(409);
         f.handler.pause(rollout.getId(), admin);
-        assertThat(status(() -> f.handler.resume(rollout.getId(), admin))).isEqualTo(403);
-
-        var resumed = f.handler.resume(rollout.getId(), f.jwt(CREATOR, false));
+        var resumed = f.handler.resume(rollout.getId(), admin);
         assertThat(resumed.getState()).isEqualTo(ServiceRolloutState.PENDING);
+        f.handler.pause(rollout.getId(), admin);
+        assertThat(f.handler.resume(rollout.getId(), f.jwt(CREATOR, false)).getState())
+                .isEqualTo(ServiceRolloutState.PENDING);
 
         var cancelled = f.handler.cancel(rollout.getId(), admin);
         assertThat(cancelled.getState()).isEqualTo(ServiceRolloutState.CANCELLED);
         assertThat(cancelled.getFinished()).isNotNull();
-        assertThat(f.credentials.get(rollout.getId())).isEmpty();
         assertThat(status(() -> f.handler.pause(rollout.getId(), admin))).isEqualTo(409);
     }
 

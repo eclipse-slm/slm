@@ -1,9 +1,7 @@
 package org.eclipse.slm.service_management.features.service_rollouts.impl;
 
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
-import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
-import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceHistoryEntry;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
@@ -31,7 +29,8 @@ import java.util.UUID;
 
 /**
  * Resolves the targets of a rollout (preview and create) and, for the executor, the version a target is changed to.
- * All lookups run with the user's JWT, so only instances the user can access are planned.
+ * The instances are selected with the user's JWT, so only instances the user can access are planned; the versions
+ * come from the orders of each instance (no further access check needed, the executor runs as the SLM itself).
  */
 @Component
 public class ServiceRolloutPlanner {
@@ -39,8 +38,8 @@ public class ServiceRolloutPlanner {
     static final String MESSAGE_ALREADY_ON_VERSION = "Already on the target version";
     static final String MESSAGE_NO_PREVIOUS_VERSION = "No previous version to roll back to";
     static final String MESSAGE_IN_OTHER_ROLLOUT = "Part of another active rollout";
-    static final String MESSAGE_VERSION_NEVER_RAN = "The target version never ran on this service instance: a rollback "
-            + "(no approval needed) can only restore a version the instance ran on before, use an update instead";
+    static final String MESSAGE_ROLLBACK_BLOCKED = "A rollback (no approval needed) can only restore a version the "
+            + "service instance ran on before with the same content, use an update instead: ";
 
     /** Realm role of agents (automated callers): they may only roll back to the previous version, on few targets. */
     public static final String ROLE_SLM_AGENT = "ROLE_slm-agent";
@@ -88,11 +87,8 @@ public class ServiceRolloutPlanner {
             throw badRequest("serviceOfferingId and mode are required");
         }
         var agent = isAgent(jwtAuthenticationToken);
-        if (agent && request.getMode() != ServiceRolloutMode.ROLLBACK_TO_PREVIOUS) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Callers with the role slm-agent can only create rollouts with mode ROLLBACK_TO_PREVIOUS");
-        }
-        var maxTargets = agent ? Math.min(this.agentMaxTargets, this.maxTargets) : this.maxTargets;
+        this.requireAllowedMode(request.getMode(), agent);
+        var maxTargets = this.maxTargets(agent);
         var offering = this.getOffering(request.getServiceOfferingId());
         if (needsTargetVersion(request.getMode())) {
             if (request.getTargetServiceOfferingVersionId() == null) {
@@ -136,7 +132,8 @@ public class ServiceRolloutPlanner {
                     + "filter by the current version");
         }
         var busy = new HashSet<>(this.serviceRolloutJpaRepository.findServiceInstanceIdsOfTargets(
-                List.of(ServiceRolloutState.PENDING, ServiceRolloutState.RUNNING, ServiceRolloutState.PAUSED),
+                List.of(ServiceRolloutState.PENDING_APPROVAL, ServiceRolloutState.PENDING, ServiceRolloutState.RUNNING,
+                        ServiceRolloutState.PAUSED),
                 List.of(ServiceRolloutTargetState.PENDING, ServiceRolloutTargetState.RUNNING)));
 
         var position = 0;
@@ -153,13 +150,7 @@ public class ServiceRolloutPlanner {
                 skip(target, MESSAGE_IN_OTHER_ROLLOUT);
                 continue;
             }
-            Optional<ServiceOfferingVersion> to;
-            try {
-                to = this.resolveTargetVersion(rollout, instance, offering, jwtAuthenticationToken);
-            } catch (ServiceInstanceNotFoundException | ServiceOfferingNotFoundException e) {
-                skip(target, e.getMessage());
-                continue;
-            }
+            var to = this.resolveTargetVersion(rollout, instance, offering);
             if (to.isEmpty()) {
                 skip(target, MESSAGE_NO_PREVIOUS_VERSION);
                 continue;
@@ -170,14 +161,9 @@ public class ServiceRolloutPlanner {
                 skip(target, MESSAGE_ALREADY_ON_VERSION);
                 continue;
             }
-            try {
-                if (!this.mayRollBackTo(rollout, instance, to.get(), jwtAuthenticationToken)) {
-                    skip(target, MESSAGE_VERSION_NEVER_RAN);
-                    continue;
-                }
-            } catch (ServiceInstanceNotFoundException | ServiceOfferingNotFoundException e) {
-                skip(target, e.getMessage());
-                continue;
+            var blocked = this.rollbackBlockedReason(rollout, instance, to.get());
+            if (blocked.isPresent()) {
+                skip(target, MESSAGE_ROLLBACK_BLOCKED + blocked.get());
             }
         }
         return rollout;
@@ -214,43 +200,59 @@ public class ServiceRolloutPlanner {
 
     /**
      * The version {@code instance} is changed to: the rollout's target version, or for
-     * {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS} the default rollback target of the instance history. Empty if
-     * there is no previous version.
+     * {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS} the version it ran on before its current one
+     * ({@link ServiceInstancesHandler#defaultRollbackTarget}). Empty if there is no previous version.
      */
     public Optional<ServiceOfferingVersion> resolveTargetVersion(ServiceRollout rollout, ServiceInstance instance,
-                                                                 ServiceOffering offering,
-                                                                 JwtAuthenticationToken jwtAuthenticationToken)
-            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException {
+                                                                 ServiceOffering offering) {
         if (rollout.getMode() == ServiceRolloutMode.ROLLBACK_TO_PREVIOUS) {
-            return this.serviceInstancesHandler.getHistoryOfServiceInstance(instance.getId(), jwtAuthenticationToken)
-                    .stream()
-                    .filter(ServiceInstanceHistoryEntry::getRollbackTarget)
-                    .map(ServiceInstanceHistoryEntry::getServiceOfferingVersionId)
-                    .filter(java.util.Objects::nonNull)
-                    .findFirst()
+            return ServiceInstancesHandler.defaultRollbackTarget(
+                            this.serviceInstancesHandler.getOrdersOfServiceInstance(instance.getId()))
                     .flatMap(offering::hasVersionWithId);
         }
         return offering.hasVersionWithId(rollout.getTargetServiceOfferingVersionId());
     }
 
     /**
-     * Rollbacks need no approval, so {@link ServiceRolloutMode#ROLLBACK_TO_VERSION} may only restore a version the
-     * instance ran on before (successful entry in its history). True for the other modes ({@code ROLLBACK_TO_PREVIOUS}
-     * takes its version from the history anyway, updates are not restricted here).
+     * Rollbacks need no approval of their own, so the rollback modes may only restore a version the instance ran on
+     * before with the same content (the rule of the per-instance rollback,
+     * {@link ServiceInstancesHandler#rollbackBlockedReason}). Why the rollback to {@code to} is not allowed, empty if
+     * it is or for updates.
      */
-    public boolean mayRollBackTo(ServiceRollout rollout, ServiceInstance instance, ServiceOfferingVersion to,
-                                 JwtAuthenticationToken jwtAuthenticationToken)
-            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException {
-        if (rollout.getMode() != ServiceRolloutMode.ROLLBACK_TO_VERSION) {
-            return true;
+    public Optional<String> rollbackBlockedReason(ServiceRollout rollout, ServiceInstance instance,
+                                                  ServiceOfferingVersion to) {
+        if (rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION) {
+            return Optional.empty();
         }
-        return this.serviceInstancesHandler.getHistoryOfServiceInstance(instance.getId(), jwtAuthenticationToken)
-                .stream()
-                .anyMatch(e -> e.getResult() == ServiceOrderResult.SUCCESSFULL
-                        && to.getId().equals(e.getServiceOfferingVersionId()));
+        return ServiceInstancesHandler.rollbackBlockedReason(
+                this.serviceInstancesHandler.getOrdersOfServiceInstance(instance.getId()), to);
     }
 
-    static boolean isAgent(JwtAuthenticationToken jwtAuthenticationToken) {
+    /**
+     * Rules for agents (realm role {@code slm-agent}): only {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS}, on at most
+     * {@code agent-max-targets} targets. Checked when the rollout is planned and again when its change request is
+     * created.
+     */
+    void requireAgentLimits(ServiceRolloutMode mode, int targets, boolean agent) {
+        this.requireAllowedMode(mode, agent);
+        var maxTargets = this.maxTargets(agent);
+        if (targets > maxTargets) {
+            throw badRequest(tooManyTargets(maxTargets, agent));
+        }
+    }
+
+    private void requireAllowedMode(ServiceRolloutMode mode, boolean agent) {
+        if (agent && mode != ServiceRolloutMode.ROLLBACK_TO_PREVIOUS) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Callers with the role slm-agent can only create rollouts with mode ROLLBACK_TO_PREVIOUS");
+        }
+    }
+
+    private int maxTargets(boolean agent) {
+        return agent ? Math.min(this.agentMaxTargets, this.maxTargets) : this.maxTargets;
+    }
+
+    static boolean isAgent(org.springframework.security.core.Authentication jwtAuthenticationToken) {
         return jwtAuthenticationToken.getAuthorities().stream()
                 .anyMatch(a -> ROLE_SLM_AGENT.equals(a.getAuthority()));
     }

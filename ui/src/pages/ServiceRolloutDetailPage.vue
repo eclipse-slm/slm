@@ -79,6 +79,14 @@ onUnmounted(() => clearInterval(timer));
                     <span class="ml-2 text-caption">{{ rollout.stateMessage }}</span>
                   </td>
                 </tr>
+                <tr v-if="rollout.changeRequestId">
+                  <td>{{ t('ServiceRollouts.changeRequest') }}</td>
+                  <td>
+                    <router-link :to="`/change-requests/${rollout.changeRequestId}`">
+                      {{ t('ServiceRollouts.showChangeRequest') }}
+                    </router-link>
+                  </td>
+                </tr>
                 <tr>
                   <td>{{ t('ServiceRollouts.headers.mode') }}</td>
                   <td>

@@ -17,7 +17,10 @@ export function useServiceRolloutActions(onChanged: (rollout: ServiceRollout) =>
     });
   }
 
-  /** Pause / cancel for creator and admins (canControl), resume for the creator only (canResume). */
+  /**
+   * Pause / resume / cancel for creator and admins (canControl / canResume). Cancelling a rollout that waits for
+   * approval withdraws its change request.
+   */
   function actions(rollout: ServiceRollout): RowAction[] {
     const id = rollout.id!;
     const state = rollout.state;
@@ -35,7 +38,8 @@ export function useServiceRolloutActions(onChanged: (rollout: ServiceRollout) =>
       },
       {
         key: 'cancel', title: t('ServiceRollouts.actions.cancel'), icon: 'mdi-cancel', color: 'error',
-        hidden: !canControl || (state !== 'PENDING' && state !== 'RUNNING' && state !== 'PAUSED'),
+        hidden: !canControl
+          || (state !== 'PENDING_APPROVAL' && state !== 'PENDING' && state !== 'RUNNING' && state !== 'PAUSED'),
         onClick: () => run(ServiceManagementClient.serviceRolloutsApi.cancelServiceRollout(id)),
       },
     ];

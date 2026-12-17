@@ -14,7 +14,8 @@ import java.util.UUID;
 /**
  * Fleet update / rollback: update or roll back many service instances of one service offering in one operation.
  * Rollouts are visible to their creator and to admins, and read-only to users who can access at least one of their
- * target instances (with those targets only). Pause and cancel: creator and admins; resume: creator.
+ * target instances (with those targets only). Pause, resume and cancel: creator and admins. A rollout is one change
+ * request (action ROLLOUT) for all its targets; the targets run as the SLM itself on behalf of the creator.
  */
 public interface ServiceRolloutsRestApi {
 
@@ -24,9 +25,13 @@ public interface ServiceRolloutsRestApi {
     ResponseEntity<ServiceRollout> previewServiceRollout(@RequestBody ServiceRolloutRequest request);
 
     @RequestMapping(value = "", method = RequestMethod.POST)
-    @Operation(summary = "Create and start a rollout; it runs in the background on behalf of the creator",
-            description = "400 if nothing would change or a limit is exceeded; 403 if a caller with the role slm-agent "
-                    + "asks for another mode than ROLLBACK_TO_PREVIOUS (agents are also limited to few targets)")
+    @Operation(summary = "Create a rollout and its change request; it starts once the change request is approved "
+            + "and executed (state PENDING_APPROVAL until then) and runs in the background on behalf of the creator",
+            description = "The change request covers the planned targets, versions, maxParallel, maxFailures and "
+                    + "reason (content hash). A rollback to the previous versions needs no approval. 400 if nothing "
+                    + "would change or a limit is exceeded; 403 if a caller with the role slm-agent asks for another "
+                    + "mode than ROLLBACK_TO_PREVIOUS (agents are also limited to few targets) or the change request "
+                    + "is refused (e.g. a risk class closed to agents)")
     ResponseEntity<ServiceRollout> createServiceRollout(@RequestBody ServiceRolloutRequest request);
 
     @RequestMapping(value = "", method = RequestMethod.GET)
@@ -51,13 +56,14 @@ public interface ServiceRolloutsRestApi {
             @PathVariable(name = "serviceRolloutId") UUID serviceRolloutId) throws ServiceRolloutNotFoundException;
 
     @RequestMapping(value = "/{serviceRolloutId}/resume", method = RequestMethod.POST)
-    @Operation(summary = "Resume a paused rollout (creator only): failures so far no longer count towards maxFailures, "
-            + "the rollout continues with the authorization of this request")
+    @Operation(summary = "Resume a paused rollout (creator and admins): failures so far no longer count towards "
+            + "maxFailures, the rollout continues within its change request")
     ResponseEntity<ServiceRollout> resumeServiceRollout(
             @PathVariable(name = "serviceRolloutId") UUID serviceRolloutId) throws ServiceRolloutNotFoundException;
 
     @RequestMapping(value = "/{serviceRolloutId}/cancel", method = RequestMethod.POST)
-    @Operation(summary = "Cancel a rollout: pending targets are skipped, running ones finish")
+    @Operation(summary = "Cancel a rollout: pending targets are skipped, running ones finish; a rollout waiting for "
+            + "approval withdraws its change request")
     ResponseEntity<ServiceRollout> cancelServiceRollout(
             @PathVariable(name = "serviceRolloutId") UUID serviceRolloutId) throws ServiceRolloutNotFoundException;
 }

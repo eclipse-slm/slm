@@ -2,7 +2,13 @@ package org.eclipse.slm.service_management.features.service_rollouts.api
 
 /** State of a [ServiceRollout]. */
 enum class ServiceRolloutState {
-    /** Created, not yet picked up by the executor. */
+    /**
+     * Created together with its change request (one for the whole rollout), which is not approved yet. Starts
+     * ([PENDING]) when the change request is executed; cancelled if it is rejected or withdrawn.
+     */
+    PENDING_APPROVAL,
+
+    /** Approved (its change request is executing), not yet picked up by the executor. */
     PENDING,
 
     /** Targets are started, up to maxParallel at a time. */
@@ -10,7 +16,7 @@ enum class ServiceRolloutState {
 
     /**
      * No new targets are started (running ones are still tracked): paused by a user, after maxFailures failed targets
-     * or because the authorization of the rollout is no longer available. Can be resumed or cancelled.
+     * or after a target was rolled back automatically by its post-deployment check. Can be resumed or cancelled.
      */
     PAUSED,
 
@@ -24,5 +30,5 @@ enum class ServiceRolloutState {
     CANCELLED;
 
     val isActive: Boolean
-        get() = this == PENDING || this == RUNNING || this == PAUSED
+        get() = this == PENDING_APPROVAL || this == PENDING || this == RUNNING || this == PAUSED
 }

@@ -119,7 +119,7 @@ function onStart() {
   busy.value = true;
   error.value = null;
   ServiceManagementClient.serviceRolloutsApi.createServiceRollout(request()).then(response => {
-    $toast.info(t('ServiceRollouts.started'));
+    $toast.info(t(response.data.state === 'PENDING_APPROVAL' ? 'ServiceRollouts.awaitingApproval' : 'ServiceRollouts.started'));
     emit('created', response.data);
     emit('closed');
     router.push(`/services/rollouts/${response.data.id}`);

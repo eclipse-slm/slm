@@ -10,6 +10,8 @@ export function rolloutStateColor(state?: string): string {
       return 'error';
     case 'PAUSED':
       return 'warning';
+    case 'PENDING_APPROVAL':
+      return 'secondary';
     case 'RUNNING':
       return 'info';
     default:
@@ -45,8 +47,10 @@ export function rolloutProgress(rollout?: ServiceRollout | null): RolloutProgres
   };
 }
 
+/** Not ended yet: waiting for the approval of its change request, pending, running or paused. */
 export function isRolloutActive(rollout?: ServiceRollout | null): boolean {
-  return rollout?.state === 'PENDING' || rollout?.state === 'RUNNING' || rollout?.state === 'PAUSED';
+  return rollout?.state === 'PENDING_APPROVAL' || rollout?.state === 'PENDING' || rollout?.state === 'RUNNING'
+    || rollout?.state === 'PAUSED';
 }
 
 /** Whether a rollout still changes something: active, or cancelled with running targets. */

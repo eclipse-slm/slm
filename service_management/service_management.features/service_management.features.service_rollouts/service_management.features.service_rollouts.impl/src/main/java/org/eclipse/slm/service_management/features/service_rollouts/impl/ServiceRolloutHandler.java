@@ -1,9 +1,14 @@
 package org.eclipse.slm.service_management.features.service_rollouts.impl;
 
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestProposals;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRollout;
+import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutMode;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutNotFoundException;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutPage;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutRequest;
@@ -29,10 +34,12 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
- * Create, preview, read and control rollouts. A rollout is visible to its creator and to admins; both may pause and
- * cancel it. Only the creator may resume it, because it runs on the creator's behalf (with the JWT of the resume
- * request). Other users who can access at least one target instance (instance access check of the service management)
- * see the rollout read-only, with those targets only.
+ * Create, preview, read and control rollouts. Creating a rollout creates one change request for the whole rollout
+ * (action ROLLOUT, see {@link ServiceRolloutChangeRequestActionHandler}); the rollout waits in
+ * {@code PENDING_APPROVAL} until the change request is executed. A rollout is visible to its creator and to admins;
+ * both may pause, resume and cancel it (it runs as the SLM itself, on behalf of the creator, not with their token).
+ * Other users who can access at least one target instance (instance access check of the service management) see the
+ * rollout read-only, with those targets only.
  */
 @Component
 public class ServiceRolloutHandler {
@@ -45,7 +52,9 @@ public class ServiceRolloutHandler {
 
     private final ServiceRolloutPlanner serviceRolloutPlanner;
 
-    private final ServiceRolloutCredentials serviceRolloutCredentials;
+    private final ChangeRequestProposals changeRequestProposals;
+
+    private final ChangeRequestCompletion changeRequestCompletion;
 
     private final ServiceInstancesHandler serviceInstancesHandler;
 
@@ -57,23 +66,26 @@ public class ServiceRolloutHandler {
     @Autowired
     public ServiceRolloutHandler(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
                                  ServiceRolloutPlanner serviceRolloutPlanner,
-                                 ServiceRolloutCredentials serviceRolloutCredentials,
+                                 ChangeRequestProposals changeRequestProposals,
+                                 ChangeRequestCompletion changeRequestCompletion,
                                  ServiceInstancesHandler serviceInstancesHandler,
                                  @Value("${service-management.rollouts.max-page-size:100}") int maxPageSize) {
-        this(serviceRolloutJpaRepository, serviceRolloutPlanner, serviceRolloutCredentials, serviceInstancesHandler,
-                maxPageSize, Clock.systemUTC());
+        this(serviceRolloutJpaRepository, serviceRolloutPlanner, changeRequestProposals, changeRequestCompletion,
+                serviceInstancesHandler, maxPageSize, Clock.systemUTC());
     }
 
     ServiceRolloutHandler(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
                           ServiceRolloutPlanner serviceRolloutPlanner,
-                          ServiceRolloutCredentials serviceRolloutCredentials,
+                          ChangeRequestProposals changeRequestProposals,
+                          ChangeRequestCompletion changeRequestCompletion,
                           ServiceInstancesHandler serviceInstancesHandler,
                           int maxPageSize,
                           Clock clock) {
         this.clock = clock;
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
         this.serviceRolloutPlanner = serviceRolloutPlanner;
-        this.serviceRolloutCredentials = serviceRolloutCredentials;
+        this.changeRequestProposals = changeRequestProposals;
+        this.changeRequestCompletion = changeRequestCompletion;
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.maxPageSize = maxPageSize;
     }
@@ -82,19 +94,80 @@ public class ServiceRolloutHandler {
         return this.serviceRolloutPlanner.plan(request, jwt);
     }
 
-    /** @throws ResponseStatusException 400 if no target would change */
+    /**
+     * Plans the rollout, stores it in {@code PENDING_APPROVAL} and proposes its change request with the caller's
+     * token (approval rules of the risk class; a rollback to the previous versions needs no approval). If the change
+     * request is approved right away and executed on approval, the rollout is already {@code PENDING} on return.
+     *
+     * @throws ResponseStatusException 400 if no target would change; errors of the change request (e.g. 403 for a
+     *                                 risk class closed to agents) are passed on and the rollout is not kept
+     */
     public ServiceRollout create(ServiceRolloutRequest request, JwtAuthenticationToken jwt) {
         var rollout = this.serviceRolloutPlanner.plan(request, jwt);
-        if (rollout.getTargets().stream().noneMatch(t -> t.getState() == ServiceRolloutTargetState.PENDING)) {
+        var pending = rollout.countTargets(ServiceRolloutTargetState.PENDING);
+        if (pending == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "No service instance to change (none selected, or all skipped, see the preview)");
         }
+        rollout.setState(ServiceRolloutState.PENDING_APPROVAL);
         rollout = this.serviceRolloutJpaRepository.save(rollout);
-        this.serviceRolloutCredentials.store(rollout.getId(), jwt);
-        LOG.info("Rollout [id='{}'] of service offering [id='{}'] created by user '{}': {} with {} target(s)",
-                rollout.getId(), rollout.getServiceOfferingId(), rollout.getCreatedBy(), rollout.getMode(),
-                rollout.getTargets().size());
+        var rolloutId = rollout.getId();
+        UUID changeRequestId;
+        try {
+            changeRequestId = this.changeRequestProposals.propose(this.changeRequestOf(rollout, pending), jwt).id();
+        } catch (RuntimeException e) {
+            // nothing was started: the rollout without change request is not kept
+            this.serviceRolloutJpaRepository.deleteById(rolloutId);
+            throw e;
+        }
+        rollout = this.linkChangeRequest(rolloutId, changeRequestId);
+        LOG.info("Rollout [id='{}'] of service offering [id='{}'] created by user '{}': {} with {} target(s), change "
+                        + "request [id='{}'], {}", rollout.getId(), rollout.getServiceOfferingId(),
+                rollout.getCreatedBy(), rollout.getMode(), rollout.getTargets().size(), changeRequestId,
+                rollout.getState());
         return this.fullView(rollout, jwt);
+    }
+
+    /** The change request for the rollout: one for all targets, its content is resolved from the stored rollout. */
+    private ChangeRequestCreateRequest changeRequestOf(ServiceRollout rollout, int targets) {
+        var offering = this.serviceRolloutPlanner.getOffering(rollout.getServiceOfferingId());
+        var what = switch (rollout.getMode()) {
+            case UPDATE_TO_VERSION -> "update to version "
+                    + ServiceRolloutPlanner.versionLabel(offering, rollout.getTargetServiceOfferingVersionId());
+            case ROLLBACK_TO_VERSION -> "rollback to version "
+                    + ServiceRolloutPlanner.versionLabel(offering, rollout.getTargetServiceOfferingVersionId());
+            case ROLLBACK_TO_PREVIOUS -> "rollback to the previous versions";
+        };
+        var title = "Rollout of " + offering.getName() + ": " + what + " (" + targets + " service instance"
+                + (targets == 1 ? "" : "s") + ")";
+        var description = (rollout.getReason() == null || rollout.getReason().isBlank() ? "" : rollout.getReason() + "\n\n")
+                + "Rollout " + rollout.getId() + ": " + targets + " service instance(s), at most "
+                + rollout.getMaxParallel() + " at a time, pauses after " + rollout.getMaxFailures()
+                + " failed target(s) or an automatic rollback.";
+        var toVersion = rollout.getMode() == ServiceRolloutMode.ROLLBACK_TO_PREVIOUS ? null
+                : rollout.getTargetServiceOfferingVersionId();
+        return new ChangeRequestCreateRequest(title, description, ChangeRequestAction.ROLLOUT, null, null,
+                rollout.getId().toString(), null, rollout.getServiceOfferingId(), toVersion, null, null, null, null,
+                null, null, null, null, null, null);
+    }
+
+    /** Records the change request on the rollout (the execution may have recorded it already). */
+    private ServiceRollout linkChangeRequest(UUID rolloutId, UUID changeRequestId) {
+        for (var attempt = 1; ; attempt++) {
+            var rollout = this.serviceRolloutJpaRepository.findById(rolloutId)
+                    .orElseThrow(() -> conflict("Rollout [" + rolloutId + "] was removed"));
+            if (changeRequestId.equals(rollout.getChangeRequestId())) {
+                return rollout;
+            }
+            rollout.setChangeRequestId(changeRequestId);
+            try {
+                return this.serviceRolloutJpaRepository.save(rollout);
+            } catch (OptimisticLockingFailureException e) {
+                if (attempt >= MAX_ATTEMPTS) {
+                    throw e;
+                }
+            }
+        }
     }
 
     /**
@@ -145,7 +218,7 @@ public class ServiceRolloutHandler {
     private ServiceRollout fullView(ServiceRollout rollout, JwtAuthenticationToken jwt) {
         rollout.setHiddenTargets(0);
         rollout.setCanControl(true);
-        rollout.setCanResume(isCreator(rollout, jwt));
+        rollout.setCanResume(true);
         return rollout;
     }
 
@@ -172,18 +245,16 @@ public class ServiceRolloutHandler {
                 return;
             }
             if (rollout.getState() != ServiceRolloutState.PENDING && rollout.getState() != ServiceRolloutState.RUNNING) {
+                // PENDING_APPROVAL: nothing runs yet, the change request decides (or cancel)
                 throw conflict("Rollout in state " + rollout.getState() + " cannot be paused");
             }
             rollout.pause("Paused by user", Date.from(this.clock.instant()));
         });
     }
 
+    /** Creator or admin: the targets keep running as the SLM on behalf of the creator, within the change request. */
     public ServiceRollout resume(UUID id, JwtAuthenticationToken jwt) throws ServiceRolloutNotFoundException {
-        var rollout = this.change(id, jwt, r -> {
-            if (!isCreator(r, jwt)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Only the creator can resume a rollout, it runs on their behalf");
-            }
+        return this.change(id, jwt, r -> {
             if (r.getState() != ServiceRolloutState.PAUSED) {
                 throw conflict("Rollout in state " + r.getState() + " cannot be resumed");
             }
@@ -192,12 +263,17 @@ public class ServiceRolloutHandler {
             r.setPausedAt(null);
             r.setFailureBaseline(r.countTargets(ServiceRolloutTargetState.FAILED));
         });
-        this.serviceRolloutCredentials.store(rollout.getId(), jwt);
-        return rollout;
     }
 
+    /**
+     * Cancels the rollout: pending targets are skipped, running ones are tracked until they end. A rollout waiting for
+     * approval withdraws its change request; the change request of a started rollout completes (failed) once no
+     * target runs any more.
+     */
     public ServiceRollout cancel(UUID id, JwtAuthenticationToken jwt) throws ServiceRolloutNotFoundException {
+        var previous = new ServiceRolloutState[1];
         var rollout = this.change(id, jwt, r -> {
+            previous[0] = r.getState();
             if (r.getState() == ServiceRolloutState.CANCELLED) {
                 return;
             }
@@ -218,8 +294,22 @@ public class ServiceRolloutHandler {
                 r.setFinished(now);
             }
         });
-        this.serviceRolloutCredentials.discard(rollout.getId());
+        if (previous[0] == ServiceRolloutState.PENDING_APPROVAL && rollout.getChangeRequestId() != null) {
+            this.withdrawChangeRequest(rollout, jwt);
+        } else if (previous[0] != ServiceRolloutState.CANCELLED) {
+            ServiceRolloutExecutor.reportEnd(this.changeRequestCompletion, rollout);
+        }
         return rollout;
+    }
+
+    private void withdrawChangeRequest(ServiceRollout rollout, JwtAuthenticationToken jwt) {
+        try {
+            this.changeRequestProposals.withdraw(rollout.getChangeRequestId(), jwt);
+        } catch (RuntimeException e) {
+            // e.g. decided meanwhile: its execution finds the rollout cancelled and fails
+            LOG.warn("Rollout [id='{}']: change request [id='{}'] not withdrawn ({})", rollout.getId(),
+                    rollout.getChangeRequestId(), e.getClass().getSimpleName());
+        }
     }
 
     /** Applies {@code change} to the current state of the rollout; retried on concurrent changes by the executor. */

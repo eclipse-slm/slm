@@ -468,6 +468,40 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void changeOfSeveralTargetsIsVisibleAndDecidableOnlyWithAccessToAllOfThem() {
+        var other = UUID.randomUUID();
+        org.mockito.Mockito.doReturn(new ResolvedTarget(null, null, "rollout-2", List.of(RESOURCE, other),
+                List.of(UUID.randomUUID(), UUID.randomUUID()), null, null, null, null)).when(executor).resolve(any(), any());
+        var request = new ChangeRequestCreateRequest("Rollout", null, ChangeRequestAction.ROLLOUT, null, null,
+                "rollout-2", null, null, null, null, 1, null, null, null, null, null, null, null, null);
+        var cr = service.create(request, CAROL);
+        when(repository.findAllByOrderByCreatedAtDesc()).thenAnswer(inv -> List.copyOf(store.values()));
+
+        when(resourceAccess.readable(any(), any())).thenReturn(java.util.Set.of(RESOURCE));
+        assertThatThrownBy(() -> service.get(cr.id(), ALICE)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.approve(cr.id(), null, ALICE)).isInstanceOf(ResponseStatusException.class);
+        assertThat(service.list(ALICE, null, null, false, false)).isEmpty();
+
+        when(resourceAccess.readable(any(), any())).thenReturn(java.util.Set.of(RESOURCE, other));
+        assertThat(service.get(cr.id(), ALICE).id()).isEqualTo(cr.id());
+        assertThat(service.list(ALICE, null, other, false, false)).extracting(c -> c.id()).containsExactly(cr.id());
+        assertThat(service.approve(cr.id(), null, ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
+    void proposalsOfOtherFeaturesFollowTheSameRules() {
+        var jwt = new JwtAuthenticationToken(Jwt.withTokenValue("token-agent").header("alg", "none").subject("agent")
+                .claim("preferred_username", "agent").build(),
+                List.of(new SimpleGrantedAuthority("ROLE_slm-agent")));
+        var cr = service.propose(update(1, List.of()), jwt);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(cr.requester().type()).isEqualTo(RequesterType.AGENT);
+
+        assertThat(service.withdraw(cr.id(), (org.springframework.security.core.Authentication) jwt).state())
+                .isEqualTo(ChangeRequestState.WITHDRAWN);
+    }
+
+    @Test
     void raisingTheRiskClassDropsEarlierApprovals() {
         var cr = service.create(update(2, List.of()), CAROL);
         service.approve(cr.id(), null, ALICE);

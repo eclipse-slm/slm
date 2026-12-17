@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.service_rollouts.impl;
 
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
@@ -21,7 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -37,10 +40,12 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
- * Runs the rollouts in the background. Each tick ({@code service-management.rollouts.executor-interval-ms}) handles
- * every active rollout (and cancelled ones with running targets):
+ * Runs the approved rollouts in the background. Each tick ({@code service-management.rollouts.executor-interval-ms})
+ * handles every active rollout (and cancelled ones with running targets); rollouts waiting for the approval of their
+ * change request ({@code PENDING_APPROVAL}) are not touched:
  * <ol>
  *     <li>{@code PENDING} becomes {@code RUNNING}.</li>
  *     <li>Running targets are synced with their update job: running while the job is registered in the
@@ -54,15 +59,16 @@ import java.util.UUID;
  *     link (see {@link #startTarget}), so a started job is always found again (orphan recovery in
  *     {@link #syncTarget}).</li>
  *     <li>A rollout without pending or running targets ends: {@code COMPLETED}, or {@code FAILED} if a target
- *     failed.</li>
+ *     failed; its change request is completed with the outcome ({@link ChangeRequestCompletion}).</li>
  * </ol>
  *
- * <p>All state is in the database; only the creator's JWT is kept in memory ({@link ServiceRolloutCredentials}). If it
- * is missing (restart) or about to expire, the rollout pauses until the creator resumes it. The token is dropped as soon
- * as the rollout ends (completed, failed, cancelled) or has been paused for longer than
- * {@code service-management.rollouts.paused-token-retention-minutes} (default 60); a resume stores the token of the
- * resume request. Optimistic locking
- * conflicts with concurrent REST calls (pause, cancel) end the tick of that rollout; the next tick continues.
+ * <p>The targets run as the SLM itself (system authentication, role {@code slm-system}), never with a stored user
+ * token: the rights of the creator were checked when the rollout was planned and the change request approved. Each
+ * update / rollback runs inside the execution of the rollout's change request
+ * ({@link ChangeRequestExecutionScope#runAs}), so change control lets it pass for exactly the approved instances, and
+ * its service order records the creator as {@code onBehalfOf} and the change request id. All state is in the database.
+ * Optimistic locking conflicts with concurrent REST calls (pause, cancel) end the tick of that rollout; the next tick
+ * continues.
  */
 @Component
 public class ServiceRolloutExecutor {
@@ -78,11 +84,14 @@ public class ServiceRolloutExecutor {
     /** Clock tolerance when matching service orders created for a claim. */
     static final Duration CLOCK_TOLERANCE = Duration.ofSeconds(5);
 
-    static final String MESSAGE_NO_ACCESS =
-            "Service instance not found or the creator of the rollout has no access to it";
-    static final String MESSAGE_CREDENTIALS_MISSING = "The authorization of the rollout expired or was lost by a "
-            + "restart of the service management. Resume the rollout to continue.";
+    static final String MESSAGE_NOT_FOUND = "Service instance not found";
+    static final String MESSAGE_NO_SYSTEM_IDENTITY = "No system identity is configured to run rollouts";
+    static final String MESSAGE_NOT_EXECUTING = "The change request of the rollout is not executing, the rollout "
+            + "cannot start further targets";
+    static final String MESSAGE_CHANGED_SINCE_APPROVAL = "The service instance changed since the rollout was "
+            + "approved (version now '%s', approved from '%s' to '%s'), not changed";
     static final String MESSAGE_CANCELLED = "Cancelled";
+    static final String MESSAGE_NOT_APPROVED = "Not changed: the change request of the rollout was not executed";
     static final String MESSAGE_VERIFICATION_PENDING = "Job succeeded, waiting for the post-deployment verification";
     static final String MESSAGE_RESULT_LOST = "No result of the job received (dropped as stale or the service "
             + "management restarted)";
@@ -90,8 +99,6 @@ public class ServiceRolloutExecutor {
     private final ServiceRolloutJpaRepository serviceRolloutJpaRepository;
 
     private final ServiceRolloutPlanner serviceRolloutPlanner;
-
-    private final ServiceRolloutCredentials serviceRolloutCredentials;
 
     private final ServiceInstancesHandler serviceInstancesHandler;
 
@@ -101,50 +108,61 @@ public class ServiceRolloutExecutor {
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
 
-    /** A rollout paused for longer than this drops its token; resuming it stores the token of the resume request. */
-    private final Duration pausedTokenRetention;
-
     private final ServiceRolloutTargetVerification targetVerification;
+
+    private final ChangeRequestExecutions changeRequestExecutions;
+
+    private final ChangeRequestCompletion changeRequestCompletion;
+
+    /** Identity of the SLM (role slm-system) the targets run with; null if not configured. */
+    private Supplier<JwtAuthenticationToken> systemAuthentication;
 
     private final Clock clock;
 
     @Autowired
     public ServiceRolloutExecutor(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
                                   ServiceRolloutPlanner serviceRolloutPlanner,
-                                  ServiceRolloutCredentials serviceRolloutCredentials,
                                   ServiceInstancesHandler serviceInstancesHandler,
                                   ServiceOfferingHandler serviceOfferingHandler,
                                   ServiceJobRegistry serviceJobRegistry,
                                   ServiceOrderJpaRepository serviceOrderJpaRepository,
-                                  @Value("${service-management.rollouts.paused-token-retention-minutes:60}")
-                                  long pausedTokenRetentionMinutes,
-                                  ObjectProvider<ServiceRolloutTargetVerification> targetVerification) {
-        this(serviceRolloutJpaRepository, serviceRolloutPlanner, serviceRolloutCredentials, serviceInstancesHandler,
-                serviceOfferingHandler, serviceJobRegistry, serviceOrderJpaRepository,
-                Duration.ofMinutes(pausedTokenRetentionMinutes),
-                targetVerification.getIfAvailable(() -> ServiceRolloutTargetVerification.NONE), Clock.systemUTC());
+                                  ObjectProvider<ServiceRolloutTargetVerification> targetVerification,
+                                  ChangeRequestExecutions changeRequestExecutions,
+                                  ChangeRequestCompletion changeRequestCompletion) {
+        this(serviceRolloutJpaRepository, serviceRolloutPlanner, serviceInstancesHandler, serviceOfferingHandler,
+                serviceJobRegistry, serviceOrderJpaRepository,
+                targetVerification.getIfAvailable(() -> ServiceRolloutTargetVerification.NONE),
+                changeRequestExecutions, changeRequestCompletion, null, Clock.systemUTC());
     }
 
     ServiceRolloutExecutor(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
                            ServiceRolloutPlanner serviceRolloutPlanner,
-                           ServiceRolloutCredentials serviceRolloutCredentials,
                            ServiceInstancesHandler serviceInstancesHandler,
                            ServiceOfferingHandler serviceOfferingHandler,
                            ServiceJobRegistry serviceJobRegistry,
                            ServiceOrderJpaRepository serviceOrderJpaRepository,
-                           Duration pausedTokenRetention,
                            ServiceRolloutTargetVerification targetVerification,
+                           ChangeRequestExecutions changeRequestExecutions,
+                           ChangeRequestCompletion changeRequestCompletion,
+                           Supplier<JwtAuthenticationToken> systemAuthentication,
                            Clock clock) {
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
         this.serviceRolloutPlanner = serviceRolloutPlanner;
-        this.serviceRolloutCredentials = serviceRolloutCredentials;
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceJobRegistry = serviceJobRegistry;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
-        this.pausedTokenRetention = pausedTokenRetention;
         this.targetVerification = targetVerification;
+        this.changeRequestExecutions = changeRequestExecutions;
+        this.changeRequestCompletion = changeRequestCompletion;
+        this.systemAuthentication = systemAuthentication;
         this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    void setSystemAuthentication(@Qualifier("systemAuthenticationSupplier")
+                                 Supplier<JwtAuthenticationToken> systemAuthentication) {
+        this.systemAuthentication = systemAuthentication;
     }
 
     @Scheduled(fixedDelayString = "${service-management.rollouts.executor-interval-ms:10000}",
@@ -188,18 +206,7 @@ public class ServiceRolloutExecutor {
 
         if (this.complete(rollout)) {
             rollout = this.save(rollout);
-        }
-        this.dropTokenIfPausedTooLong(rollout);
-    }
-
-    /** A rollout paused for longer than the retention does not keep its token (resume stores a new one). */
-    private void dropTokenIfPausedTooLong(ServiceRollout rollout) {
-        if (rollout.getState() != ServiceRolloutState.PAUSED) {
-            return;
-        }
-        var pausedAt = rollout.getPausedAt();
-        if (pausedAt == null || !pausedAt.toInstant().plus(this.pausedTokenRetention).isAfter(this.clock.instant())) {
-            this.serviceRolloutCredentials.discard(rollout.getId());
+            reportEnd(this.changeRequestCompletion, rollout);
         }
     }
 
@@ -333,18 +340,37 @@ public class ServiceRolloutExecutor {
                 .filter(t -> t.getState() == ServiceRolloutTargetState.PENDING)
                 .map(ServiceRolloutTarget::getId)
                 .toList();
+        if (pendingIds.isEmpty()
+                || rollout.countTargets(ServiceRolloutTargetState.RUNNING) >= rollout.getMaxParallel()) {
+            return rollout;
+        }
+        var execution = rollout.getChangeRequestId() == null ? Optional.<ChangeRequestExecutionScope.Execution>empty()
+                : this.changeRequestExecutions.executionOf(rollout.getChangeRequestId());
+        if (execution.isEmpty()) {
+            rollout.pause(MESSAGE_NOT_EXECUTING, this.now());
+            LOG.warn("Rollout [id='{}'] paused: change request [id='{}'] is not executing", rollout.getId(),
+                    rollout.getChangeRequestId());
+            return this.save(rollout);
+        }
+        if (this.systemAuthentication == null) {
+            rollout.pause(MESSAGE_NO_SYSTEM_IDENTITY, this.now());
+            LOG.warn("Rollout [id='{}'] paused: {}", rollout.getId(), MESSAGE_NO_SYSTEM_IDENTITY);
+            return this.save(rollout);
+        }
+        JwtAuthenticationToken system;
+        try {
+            system = this.systemAuthentication.get();
+        } catch (RuntimeException e) {
+            LOG.warn("Rollout [id='{}']: no system token ({}), retrying on the next tick", rollout.getId(),
+                    e.getClass().getSimpleName());
+            return rollout;
+        }
         for (var targetId : pendingIds) {
             if (rollout.getState() != ServiceRolloutState.RUNNING
                     || rollout.countTargets(ServiceRolloutTargetState.RUNNING) >= rollout.getMaxParallel()) {
                 break;
             }
-            var jwt = this.serviceRolloutCredentials.get(rollout.getId());
-            if (jwt.isEmpty()) {
-                rollout.pause(MESSAGE_CREDENTIALS_MISSING, this.now());
-                LOG.info("Rollout [id='{}'] paused: authorization missing or expiring", rollout.getId());
-                return this.save(rollout);
-            }
-            rollout = this.startTarget(rollout, targetId, jwt.get());
+            rollout = this.startTarget(rollout, targetId, system, execution.get());
             this.pauseOnFailures(rollout);
             rollout = this.save(rollout);
         }
@@ -352,23 +378,26 @@ public class ServiceRolloutExecutor {
     }
 
     /**
-     * Checks a pending target and starts its update / rollback with the creator's JWT. The access to the instance is
-     * checked again with that JWT, i.e. with the groups / roles in that token: a revoked access is only noticed once
-     * the rollout runs with a newer token (resume). Checks that cannot be evaluated (e.g. offering lookup
-     * failed) or another running operation of the instance leave the target pending for the next tick.
+     * Checks a pending target and starts its update / rollback as the SLM itself ({@code system}) inside the execution
+     * of the rollout's change request. The access of the creator to the instance was checked when the rollout was
+     * planned (with their token) and is part of what was approved; it is not checked again here. Approval is bound to
+     * the plan: a target whose instance no longer runs the planned version, or whose version to change to resolves
+     * differently now, is skipped. Checks that cannot be evaluated (e.g. offering lookup failed) or another running
+     * operation of the instance leave the target pending for the next tick.
      *
      * <p>Claim, start, link: the target is saved as {@code RUNNING} without job before the operation is started, and
      * the job (service order of the update) is linked right after. If the link is lost, {@link #syncTarget} finds the
      * job again.
      */
-    ServiceRollout startTarget(ServiceRollout rollout, UUID targetId, JwtAuthenticationToken jwt) {
+    ServiceRollout startTarget(ServiceRollout rollout, UUID targetId, JwtAuthenticationToken system,
+                               ChangeRequestExecutionScope.Execution execution) {
         var target = rollout.getTarget(targetId);
 
         ServiceInstance instance;
         try {
-            instance = this.serviceInstancesHandler.getServiceInstanceOfUser(target.getServiceInstanceId(), jwt);
+            instance = this.serviceInstancesHandler.getServiceInstanceOfUser(target.getServiceInstanceId(), system);
         } catch (ServiceInstanceNotFoundException e) {
-            this.finish(target, ServiceRolloutTargetState.FAILED, MESSAGE_NO_ACCESS);
+            this.finish(target, ServiceRolloutTargetState.FAILED, MESSAGE_NOT_FOUND);
             return rollout;
         }
         if (!rollout.getServiceOfferingId().equals(instance.getServiceOfferingId())) {
@@ -382,38 +411,39 @@ public class ServiceRolloutExecutor {
 
         ServiceOffering offering;
         Optional<ServiceOfferingVersion> to;
+        Optional<String> blocked;
         try {
             offering = this.serviceOfferingHandler.getServiceOfferingById(rollout.getServiceOfferingId());
-            to = this.serviceRolloutPlanner.resolveTargetVersion(rollout, instance, offering, jwt);
+            to = this.serviceRolloutPlanner.resolveTargetVersion(rollout, instance, offering);
+            blocked = to.isEmpty() ? Optional.empty()
+                    : this.serviceRolloutPlanner.rollbackBlockedReason(rollout, instance, to.get());
         } catch (Exception e) {
             LOG.warn("Rollout [id='{}']: target version of service instance [id='{}'] not resolved ({}), retrying",
                     rollout.getId(), instance.getId(), describe(e));
             return rollout;
         }
-        target.setFromServiceOfferingVersionId(instance.getServiceOfferingVersionId());
-        target.setFromVersion(ServiceRolloutPlanner.versionLabel(offering, instance.getServiceOfferingVersionId()));
-        if (to.isEmpty()) {
-            this.finish(target, ServiceRolloutTargetState.SKIPPED, ServiceRolloutPlanner.MESSAGE_NO_PREVIOUS_VERSION);
+        var plannedFrom = target.getFromServiceOfferingVersionId();
+        var plannedTo = target.getToServiceOfferingVersionId();
+        var currentFrom = instance.getServiceOfferingVersionId();
+        if (to.isPresent() && to.get().getId().equals(currentFrom)) {
+            this.finish(target, ServiceRolloutTargetState.SKIPPED, ServiceRolloutPlanner.MESSAGE_ALREADY_ON_VERSION);
+            return rollout;
+        }
+        if (to.isEmpty() || (plannedFrom != null && !plannedFrom.equals(currentFrom))
+                || (plannedTo != null && !plannedTo.equals(to.get().getId()))) {
+            // the approval covers the planned change of this instance only
+            this.finish(target, ServiceRolloutTargetState.SKIPPED, String.format(MESSAGE_CHANGED_SINCE_APPROVAL,
+                    ServiceRolloutPlanner.versionLabel(offering, currentFrom), target.getFromVersion(),
+                    target.getToVersion()));
+            return rollout;
+        }
+        if (blocked.isPresent()) {
+            this.finish(target, ServiceRolloutTargetState.SKIPPED,
+                    ServiceRolloutPlanner.MESSAGE_ROLLBACK_BLOCKED + blocked.get());
             return rollout;
         }
         target.setToServiceOfferingVersionId(to.get().getId());
         target.setToVersion(to.get().getVersion());
-        if (to.get().getId().equals(instance.getServiceOfferingVersionId())) {
-            this.finish(target, ServiceRolloutTargetState.SKIPPED, ServiceRolloutPlanner.MESSAGE_ALREADY_ON_VERSION);
-            return rollout;
-        }
-        boolean mayRollBack;
-        try {
-            mayRollBack = this.serviceRolloutPlanner.mayRollBackTo(rollout, instance, to.get(), jwt);
-        } catch (Exception e) {
-            LOG.warn("Rollout [id='{}']: history of service instance [id='{}'] not read ({}), retrying",
-                    rollout.getId(), instance.getId(), describe(e));
-            return rollout;
-        }
-        if (!mayRollBack) {
-            this.finish(target, ServiceRolloutTargetState.SKIPPED, ServiceRolloutPlanner.MESSAGE_VERSION_NEVER_RAN);
-            return rollout;
-        }
 
         // Claim
         var now = this.now();
@@ -425,15 +455,9 @@ public class ServiceRolloutExecutor {
         rollout = this.save(rollout);
         target = rollout.getTarget(targetId);
 
-        // Start
+        // Start: as the SLM, inside the execution of the change request, on behalf of the creator
         try {
-            if (rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION) {
-                this.serviceInstancesHandler.updateServiceInstanceToVersion(instance.getId(),
-                        target.getToServiceOfferingVersionId(), this.reasonOf(rollout), jwt);
-            } else {
-                this.serviceInstancesHandler.rollbackServiceInstance(instance.getId(),
-                        target.getToServiceOfferingVersionId(), this.reasonOf(rollout), jwt);
-            }
+            this.startOperation(rollout, instance.getId(), target.getToServiceOfferingVersionId(), system, execution);
         } catch (ResponseStatusException e) {
             if (e.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
                 // another operation of the instance started in the meantime: not a failure, try again later
@@ -458,6 +482,42 @@ public class ServiceRolloutExecutor {
             this.link(target, run.get());
         }
         return rollout;
+    }
+
+    /**
+     * Starts the update / rollback of one instance. A later gate of the target (e.g. a production window) may hold the
+     * job back instead of starting it; the target then stays open until the job runs.
+     */
+    private void startOperation(ServiceRollout rollout, UUID serviceInstanceId, UUID toVersionId,
+                                JwtAuthenticationToken system, ChangeRequestExecutionScope.Execution execution)
+            throws Exception {
+        try {
+            ChangeRequestExecutionScope.runAs(execution, () -> {
+                try {
+                    if (rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION) {
+                        this.serviceInstancesHandler.updateServiceInstanceToVersion(serviceInstanceId, toVersionId,
+                                this.reasonOf(rollout), rollout.getCreatedBy(), rollout.getChangeRequestId(), system);
+                    } else {
+                        this.serviceInstancesHandler.rollbackServiceInstance(serviceInstanceId, toVersionId,
+                                this.reasonOf(rollout), rollout.getCreatedBy(), rollout.getChangeRequestId(), system);
+                    }
+                    return null;
+                } catch (RuntimeException e) {
+                    throw e;
+                } catch (Exception e) {
+                    throw new CheckedOperationException(e);
+                }
+            });
+        } catch (CheckedOperationException e) {
+            throw (Exception) e.getCause();
+        }
+    }
+
+    /** Carries a checked exception of an operation through {@link ChangeRequestExecutionScope#runAs}. */
+    private static final class CheckedOperationException extends RuntimeException {
+        CheckedOperationException(Exception cause) {
+            super(cause);
+        }
     }
 
     private String reasonOf(ServiceRollout rollout) {
@@ -506,9 +566,27 @@ public class ServiceRolloutExecutor {
             }
         }
         rollout.setFinished(this.now());
-        this.serviceRolloutCredentials.discard(rollout.getId());
         LOG.info("Rollout [id='{}'] ended: {}", rollout.getId(), rollout.getState());
         return true;
+    }
+
+    /** Completes the change request of an ended rollout (succeeded only if all targets succeeded or were skipped). */
+    static void reportEnd(ChangeRequestCompletion changeRequestCompletion, ServiceRollout rollout) {
+        if (rollout.getChangeRequestId() == null || rollout.getFinished() == null) {
+            return;
+        }
+        var detail = "Rollout " + rollout.getId() + " " + rollout.getState() + ": "
+                + rollout.countTargets(ServiceRolloutTargetState.SUCCEEDED) + " succeeded, "
+                + rollout.countTargets(ServiceRolloutTargetState.FAILED) + " failed, "
+                + rollout.countTargets(ServiceRolloutTargetState.SKIPPED) + " skipped"
+                + (rollout.getStateMessage() == null ? "" : " (" + rollout.getStateMessage() + ")");
+        try {
+            changeRequestCompletion.complete(rollout.getChangeRequestId(),
+                    rollout.getState() == ServiceRolloutState.COMPLETED, truncate(detail));
+        } catch (RuntimeException e) {
+            LOG.error("Rollout [id='{}']: completing change request [id='{}'] failed ({})", rollout.getId(),
+                    rollout.getChangeRequestId(), e.getClass().getSimpleName());
+        }
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------------------

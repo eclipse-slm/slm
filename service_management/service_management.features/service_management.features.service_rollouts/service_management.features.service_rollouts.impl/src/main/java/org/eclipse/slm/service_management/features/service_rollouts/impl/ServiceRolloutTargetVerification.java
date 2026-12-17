@@ -7,8 +7,8 @@ import java.util.UUID;
  * {@code SUCCEEDED} once its verification {@link Outcome#PASSED} or if there is none ({@link Outcome#NONE}); while it
  * is {@link Outcome#PENDING} the target stays {@code RUNNING} (and counts towards {@code maxParallel}).
  *
- * <p>Extension point: the default (no bean) is "no verification". The post-deployment check of the service management
- * (eclipse-slm/slm#260) provides a bean that maps the verification state of the service order.
+ * <p>Extension point: {@link ServiceOrderTargetVerification} maps the post-deployment check of the service management
+ * (verification state of the service order); without a bean there is no verification.
  */
 @FunctionalInterface
 public interface ServiceRolloutTargetVerification {
