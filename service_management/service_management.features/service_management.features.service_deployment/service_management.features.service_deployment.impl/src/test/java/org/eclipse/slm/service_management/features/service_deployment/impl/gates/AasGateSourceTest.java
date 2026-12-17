@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AasGateSourceTest {
 
     private final AasGateSource source = new AasGateSource(null, null, () -> null,
-            AasGateSource.withHostOf(Set.of("aas-environment", "resource-management"),
+            AasGateSource.withOriginOf(Set.of("http://aas-environment:8081", "http://resource-management:9010"),
                     "https://slm.example.com:443/service-management"), Duration.ofSeconds(5));
 
     private static SubmodelDescriptor descriptor(String href) {
@@ -32,7 +32,7 @@ class AasGateSourceTest {
     void trustsInternalHostsAndThePublicHostOfTheSlm() {
         assertThat(source.trustedHref(descriptor("http://aas-environment:8081/aas/environment/submodels/eA")))
                 .startsWith("http://aas-environment");
-        assertThat(source.trustedHref(descriptor("https://SLM.example.com:443/aas/environment/submodels/eA")))
+        assertThat(source.trustedHref(descriptor("https://SLM.example.com/aas/environment/submodels/eA")))
                 .startsWith("https://SLM.example.com");
     }
 
@@ -40,6 +40,15 @@ class AasGateSourceTest {
     void refusesOtherHostsAndMissingEndpoints() {
         assertThatThrownBy(() -> source.trustedHref(descriptor("http://evil.example.org/submodels/eA")))
                 .isInstanceOf(GateAasSource.GateSourceException.class).hasMessageContaining("evil.example.org");
+        // same host, other port or scheme: not trusted (the service sends its own token there)
+        assertThatThrownBy(() -> source.trustedHref(descriptor("http://aas-environment:9999/submodels/eA")))
+                .isInstanceOf(GateAasSource.GateSourceException.class);
+        assertThatThrownBy(() -> source.trustedHref(descriptor("https://aas-environment:8081/submodels/eA")))
+                .isInstanceOf(GateAasSource.GateSourceException.class);
+        assertThatThrownBy(() -> source.trustedHref(descriptor("http://slm.example.com/submodels/eA")))
+                .isInstanceOf(GateAasSource.GateSourceException.class);
+        assertThatThrownBy(() -> source.trustedHref(descriptor("http://user@aas-environment:8081/submodels/eA")))
+                .isInstanceOf(GateAasSource.GateSourceException.class);
         assertThatThrownBy(() -> source.trustedHref(descriptor("not a url")))
                 .isInstanceOf(GateAasSource.GateSourceException.class);
         assertThatThrownBy(() -> source.trustedHref(descriptor(null)))
@@ -48,7 +57,9 @@ class AasGateSourceTest {
 
     @Test
     void invalidDeploymentUrlAddsNothing() {
-        assertThat(AasGateSource.withHostOf(Set.of("a"), "::")).containsExactly("a");
-        assertThat(AasGateSource.withHostOf(Set.of("a"), "")).containsExactly("a");
+        assertThat(AasGateSource.withOriginOf(Set.of("http://a:1"), "::")).containsExactly("http://a:1");
+        assertThat(AasGateSource.withOriginOf(Set.of("http://a:1"), "")).containsExactly("http://a:1");
+        // the public URL counts with its default port
+        assertThat(AasGateSource.withOriginOf(Set.of(), "https://SLM.example.com/x")).containsExactly("https://slm.example.com:443");
     }
 }

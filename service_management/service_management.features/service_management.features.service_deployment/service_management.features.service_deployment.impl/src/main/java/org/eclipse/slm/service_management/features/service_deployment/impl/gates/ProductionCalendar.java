@@ -128,6 +128,11 @@ public final class ProductionCalendar {
         return WindowState.closed(null);
     }
 
+    /** Whether the calendar has at least one event with a start (shift or window); an empty calendar has none. */
+    public boolean hasEvents() {
+        return this.events().stream().anyMatch(event -> this.startOf(event).isPresent());
+    }
+
     private List<VEvent> events() {
         return this.calendar.getComponents(Component.VEVENT);
     }

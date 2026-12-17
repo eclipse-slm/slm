@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedJobsRestController;
 
@@ -63,6 +66,9 @@ public class ServiceOfferingVersionDeploymentRestController {
     @RequestMapping(value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/order", method = RequestMethod.POST)
     @Operation(summary = "Order service offering version", description = "200: the deployment job was started. "
             + "202: it waits for the production window of the target resource (Location: the gated job).")
+    @ApiResponse(responseCode = "200", description = "The deployment job was started (no body)")
+    @ApiResponse(responseCode = "202", description = "The deployment waits for the production window of the target "
+            + "resource; Location: the gated job", content = @Content(schema = @Schema(implementation = GatedServiceJob.class)))
     @AuthorizedAsSlmUser
     public ResponseEntity<GatedServiceJob> orderServiceOfferingVersionById(
             @PathVariable(name = "serviceOfferingId") UUID serviceOfferingId,

@@ -25,18 +25,28 @@ service jobs on a resource wait until such a time.
 
 A waiting job is checked every poll interval of its profile and at the start of the next calendar window. When the
 window opens, the job is built and started at that moment (credentials and download links are created then, not
-when it was requested). It runs as the SLM system user *on behalf of* the user who requested it: that user's rights
-were checked when the job was requested, and the service instance belongs to them.
+when it was requested). It runs as the SLM system user *on behalf of* the user who requested it.
+
+**Rights are checked when the job is requested**, exactly as for a job that starts right away: access to the instance
+or resource, the role `slm-operator`, and change control (agents and devices cannot let a job wait, and an operation
+that needs an approved change request is refused at once with HTTP 409). Nothing is stored or replaced before these
+checks pass. When the window opens, change control is checked again (e.g. if the resource came under change control
+meanwhile), but the roles and access rights of the requester are not: a user who loses them while their job waits
+should have it cancelled by an administrator.
 
 - **Timeout:** if the window does not open before the timeout of the profile, the job ends as `TIMED_OUT`.
-- **Cancel:** the requester, users with access to the instance and administrators can cancel a waiting job.
-- **One waiting job per instance:** a second update while one waits is refused (HTTP 409). A rollback or an undeploy
-  replaces the waiting job.
+- **Cancel:** the requester, users who may run jobs on the instance and administrators can cancel a waiting job; a
+  job of a change request only administrators (cancelling it fails the approved change request). Agents and devices
+  cannot cancel jobs.
+- **One waiting job per instance:** a second update while one waits is refused (HTTP 409). A rollback, an undeploy or
+  a job that skips the window (see below) replaces the waiting job.
 - **Another job still running** on the instance when the window opens: the waiting job starts at the next check.
 - **Profile changed** while jobs wait: the new settings apply from the next check. Removing the assignment of a
   resource does not release waiting jobs; they keep their profile until they start, time out or are cancelled.
 
-States of a waiting job: `WAITING`, `STARTED`, `TIMED_OUT`, `CANCELLED`, `FAILED`.
+States of a waiting job: `WAITING`, `STARTING` (being submitted, can no longer be cancelled), `STARTED`, `TIMED_OUT`,
+`CANCELLED`, `FAILED`. A job that was `STARTING` when the service management stopped is not started again (it may
+already have been submitted) but ends as `FAILED`; check the instance before requesting it again.
 
 ### Jobs that skip the window
 
@@ -52,7 +62,13 @@ All are logged and sent as event `GATE_BYPASSED` with the reason.
 A job of an approved (standard) change request waits for the window like any other job; the change request stays
 *executing* meanwhile. When the window opens, the job starts within the change request, so change control lets it
 pass for exactly the approved targets. If the change request is no longer executing by then, the job does not start.
-If the job times out or is cancelled, the change request fails with that reason.
+If the job times out or is cancelled, the change request fails with that reason. Only the job of the change request
+completes it: other jobs on the same instance that finish meanwhile do not.
+
+The approval of a change request is valid for a limited time (`approvalValidityHours` of change control, default 72).
+A job of a change request therefore waits at most until its window timeout or until the approval expires, whichever
+comes first; after that the change request fails ("The approval expired at …") and the job does not start. The same
+applies if an autonomy policy that approved the change request is switched off meanwhile.
 
 ## Profiles
 
@@ -67,7 +83,7 @@ Administrators manage profiles under **Admin → Production windows** or via
 | `minRemainingWindowMinutes` | Only start if the window stays open at least this long |
 | `maxCalendarAgeMinutes` | Closed if the calendar was not updated within this time (`DTSTAMP`/`LAST-MODIFIED`); empty: no limit |
 | `conditions` | Values in the AAS that must hold as well, see below |
-| `timeoutMinutes` | How long a job waits at most (default 1440) |
+| `timeoutMinutes` | How long a job waits at most (default 1440, at most 43200 = 30 days) |
 | `pollIntervalSeconds` | How often a waiting job is checked (default 60, at least 10) |
 
 A profile without window variables and without `nonProductionTime` ignores the calendar and only uses conditions.
@@ -90,13 +106,19 @@ A condition compares a property in a submodel of the resource:
 
 Operators: `EQUALS`, `NOT_EQUALS`, `IN`, `NOT_IN`, `LESS_THAN`, `GREATER_THAN` (numeric, compared with the first
 value). With `timestampPath` the property at that path (an `xs:dateTime` in the same submodel) must be at most
-`maxAgeSeconds` old, so a value nobody maintains any more keeps the window closed.
+`maxAgeSeconds` old, so a value nobody maintains any more keeps the window closed. Timestamps more than 5 minutes in
+the future (also the `DTSTAMP` of the calendar) close the window as well.
+
+Prefer allow-lists (`EQUALS`, `IN`): with `NOT_EQUALS` / `NOT_IN` an unexpected or garbled value opens the window.
+The window is also closed if the resource has more than one submodel with the semantic id of the calendar or a
+condition, and if `nonProductionTime` is set but the calendar has no events at all.
 
 ### Assignment
 
 `PUT /services/production-windows/assignments/{resourceId}` with `{"profileId": "..."}`, or several at once with
 `PUT /services/production-windows/assignments`. `GET /services/production-windows/resources/{resourceId}/state`
-shows whether the window of a resource is open now and when the next one starts.
+shows whether the window of a resource is open now and when the next one starts (administrators, and users who can
+access the resource). Profiles and assignments can only be read by administrators.
 
 ## Providing the data (contract for adapters)
 
@@ -114,9 +136,9 @@ An adapter (MES, planning system, machine driver) keeps the data in the AAS of t
      calendar submodel of a line or plant (registered in the submodel registry); the whole calendar is inherited.
 2. **Registration:** register the submodel descriptor at the shell `Resource_<resource id>` in the AAS registry
    (the SLM keeps descriptors that others added). Inherited calendars only need to be in the submodel registry.
-3. **Endpoints:** the SLM only reads submodels from hosts in `service-management.job-gates.trusted-hosts` and from the
-   host of its own public URL (`deployment.url`, which BaSyx also uses for the descriptors it registers), and does not
-   follow redirects.
+3. **Endpoints:** the SLM only reads submodels from the origins (scheme, host and port) in
+   `service-management.job-gates.trusted-origins` and from the origin of its own public URL (`deployment.url`, which
+   BaSyx also uses for the descriptors it registers), and does not follow redirects.
 4. **Conditions:** write the properties (and their timestamps) into a submodel of the resource and register it the
    same way.
 
@@ -143,7 +165,7 @@ starts, times out or fails, and when someone else cancels it or a rollback or un
 
 | Property | Default | Meaning |
 |---|---|---|
-| `service-management.job-gates.trusted-hosts` | `aas-environment,resource-management` | Hosts the SLM reads submodels from, in addition to the host of `deployment.url` |
+| `service-management.job-gates.trusted-origins` | `http://aas-environment:8081,http://resource-management:9010` | Origins (`scheme://host:port`) the SLM reads submodels from with its own token, in addition to the origin of `deployment.url` |
 | `service-management.job-gates.aas-timeout` | `10s` | Timeout of AAS requests |
 | `service-management.job-gates.default-time-zone` | `UTC` | Time zone of calendar times without `TZID` |
 | `service-management.job-gates.horizon` | `31d` | How far ahead the next window is searched |

@@ -41,6 +41,9 @@ public class JobGateEvaluator {
         this.horizon = horizon;
     }
 
+    /** Timestamps further in the future than this are not trusted (they would count as fresh forever). */
+    static final Duration CLOCK_SKEW = Duration.ofMinutes(5);
+
     public Evaluation evaluate(UUID resourceId, JobGateProfile profile) {
         var now = this.clock.instant();
         try {
@@ -53,8 +56,17 @@ public class JobGateEvaluator {
                             + profile.getCalendarSemanticId() + ")", null);
                 }
                 var calendar = ProductionCalendar.parse(document.get().ics(), this.defaultZone);
+                if (profile.getNonProductionTime() && !calendar.hasEvents()) {
+                    // without shifts every time would be non-production time: fail closed
+                    return Evaluation.closed("Production calendar " + document.get().submodelId()
+                            + " has no events (shifts or windows)", null);
+                }
+                var lastUpdate = calendar.lastUpdate();
+                if (lastUpdate.isPresent() && lastUpdate.get().isAfter(now.plus(CLOCK_SKEW))) {
+                    return Evaluation.closed("Production calendar " + document.get().submodelId()
+                            + " was updated in the future (" + lastUpdate.get() + ")", null);
+                }
                 if (profile.getMaxCalendarAgeMinutes() != null) {
-                    var lastUpdate = calendar.lastUpdate();
                     if (lastUpdate.isEmpty() || lastUpdate.get()
                             .isBefore(now.minus(Duration.ofMinutes(profile.getMaxCalendarAgeMinutes())))) {
                         return Evaluation.closed("Production calendar " + document.get().submodelId()
@@ -96,6 +108,9 @@ public class JobGateEvaluator {
                     .flatMap(GateAasSource::parseTimestamp);
             if (timestamp.isEmpty() || timestamp.get().isBefore(now.minusSeconds(condition.getMaxAgeSeconds()))) {
                 return "Condition '" + name + "': value older than " + condition.getMaxAgeSeconds() + " s";
+            }
+            if (timestamp.get().isAfter(now.plus(CLOCK_SKEW))) {
+                return "Condition '" + name + "': timestamp in the future (" + timestamp.get() + ")";
             }
         }
         if (!matches(condition.getOperator(), value.get(), condition)) {

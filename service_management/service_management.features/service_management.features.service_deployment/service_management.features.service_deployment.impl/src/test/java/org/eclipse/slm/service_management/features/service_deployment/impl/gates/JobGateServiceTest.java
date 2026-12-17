@@ -193,4 +193,72 @@ class JobGateServiceTest {
         job.setRequestedBy("u");
         return job;
     }
+
+    private org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeControlGuard guard() {
+        var guard = mock(org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeControlGuard.class);
+        service.setChangeControlGuard(guard);
+        return guard;
+    }
+
+    @Test
+    void agentCannotLetAJobWaitNorReplaceWaitingJobs() {
+        assignWindow();
+        when(evaluator.evaluate(any(), any())).thenReturn(JobGateEvaluator.Evaluation.closed("closed", null));
+        var waiting = waitingJob(GatedJobType.UPDATE);
+        when(jobs.findByServiceInstanceIdAndState(instanceId, GatedJobState.WAITING)).thenReturn(List.of(waiting));
+        doThrow(new org.springframework.security.access.AccessDeniedException("agents propose a change request"))
+                .when(guard()).check(any());
+
+        assertThatThrownBy(() -> service.gate(GatedJobType.ROLLBACK, resourceId, instanceId, null, null, jwt(), j -> { }))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+
+        assertThat(waiting.getState()).isEqualTo(GatedJobState.WAITING);
+        verify(jobs, never()).save(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void changeControlRefusesAtOnceAlsoWhenTheWindowIsClosed() {
+        assignWindow();
+        when(evaluator.evaluate(any(), any())).thenReturn(JobGateEvaluator.Evaluation.closed("closed", null));
+        var guard = guard();
+        doThrow(new org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestRequiredException(
+                "needs an approved change request")).when(guard).check(any());
+
+        assertThatThrownBy(this::gateUpdate)
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        verify(jobs, never()).save(any());
+        var operation = org.mockito.ArgumentCaptor.forClass(
+                org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation.class);
+        verify(guard).check(operation.capture());
+        assertThat(operation.getValue().action())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE);
+        assertThat(operation.getValue().resourceId()).isEqualTo(resourceId);
+        assertThat(operation.getValue().serviceInstanceId()).isEqualTo(instanceId);
+    }
+
+    @Test
+    void bypassReplacesWaitingJobsInsteadOf409() {
+        assignWindow();
+        bypasses.add(request -> "emergency change request");
+        var waiting = waitingJob(GatedJobType.UPDATE);
+        when(jobs.findByServiceInstanceIdAndState(instanceId, GatedJobState.WAITING)).thenReturn(List.of(waiting));
+
+        assertThat(gateUpdate()).isEmpty();
+
+        assertThat(waiting.getState()).isEqualTo(GatedJobState.CANCELLED);
+        verify(events).send(eq(waiting), eq(JobGateEventType.GATE_CANCELLED), any());
+        verify(events).send(any(), eq(JobGateEventType.GATE_BYPASSED), eq("emergency change request"));
+    }
+
+    @Test
+    void cancelOfAJobThatIsStartingIsAConflict() {
+        var waiting = waitingJob(GatedJobType.UPDATE);
+        when(jobs.findById(waiting.getId())).thenReturn(Optional.of(waiting));
+        doThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(GatedServiceJob.class, waiting.getId()))
+                .when(jobs).save(any());
+
+        assertThatThrownBy(() -> service.cancel(waiting.getId(), "user"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+    }
 }

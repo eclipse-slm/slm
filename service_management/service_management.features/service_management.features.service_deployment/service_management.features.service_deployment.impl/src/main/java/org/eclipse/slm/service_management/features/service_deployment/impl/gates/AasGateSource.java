@@ -33,7 +33,8 @@ import java.util.function.Supplier;
 
 /**
  * {@link GateAasSource} on the AAS Registry and the submodel endpoints it names. Endpoints are called only on the
- * hosts of {@code service-management.job-gates.trusted-hosts} (default {@code aas-environment,resource-management}),
+ * origins (scheme, host and port) of {@code service-management.job-gates.trusted-origins} (default
+ * {@code http://aas-environment:8081,http://resource-management:9010}) and of {@code deployment.url},
  * without following redirects and with bounded responses, with the token of the service account of the service
  * management (role slm-system).
  */
@@ -50,47 +51,64 @@ public class AasGateSource implements GateAasSource {
     private final AasRegistryClient aasRegistryClient;
     private final SubmodelRegistryClient submodelRegistryClient;
     private final Supplier<JwtAuthenticationToken> systemAuthentication;
-    private final Set<String> trustedHosts;
+    private final Set<String> trustedOrigins;
     private final Duration timeout;
 
     @Autowired
     public AasGateSource(AasRegistryClientFactory aasRegistryClientFactory,
                          SubmodelRegistryClientFactory submodelRegistryClientFactory,
                          @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
-                         @Value("${service-management.job-gates.trusted-hosts:aas-environment,resource-management}") Set<String> trustedHosts,
+                         @Value("${service-management.job-gates.trusted-origins:http://aas-environment:8081,http://resource-management:9010}") Set<String> trustedOrigins,
                          @Value("${service-management.job-gates.aas-timeout:10s}") Duration timeout,
                          @Value("${deployment.url:}") String deploymentUrl) {
         this(AasClientSupport.aasRegistryClient(aasRegistryClientFactory),
                 AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory),
-                systemAuthentication, withHostOf(trustedHosts, deploymentUrl), timeout);
+                systemAuthentication, withOriginOf(trustedOrigins, deploymentUrl), timeout);
     }
 
     /**
-     * The trusted hosts plus the host of the public URL of this SLM: the AAS components of the SLM register their
+     * The trusted origins plus the origin of the public URL of this SLM: the AAS components of the SLM register their
      * submodels with their external URL (e.g. BaSyx with {@code BASYX_EXTERNALURL}).
      */
-    static Set<String> withHostOf(Set<String> trustedHosts, String url) {
-        var hosts = new HashSet<>(trustedHosts);
-        if (url != null && !url.isBlank()) {
-            try {
-                var host = URI.create(url.trim()).getHost();
-                if (host != null) {
-                    hosts.add(host);
-                }
-            } catch (IllegalArgumentException e) {
-                // no valid deployment URL: only the configured hosts
+    static Set<String> withOriginOf(Set<String> trustedOrigins, String url) {
+        var origins = new HashSet<String>();
+        for (var origin : trustedOrigins) {
+            var normalized = origin(origin);
+            if (normalized != null) {
+                origins.add(normalized);
             }
         }
-        return hosts;
+        var own = origin(url);
+        if (own != null) {
+            origins.add(own);
+        }
+        return origins;
+    }
+
+    /** {@code scheme://host:port} in lower case with the default port of http / https, null if not an http(s) URL. */
+    static String origin(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            var uri = URI.create(url.trim());
+            var scheme = uri.getScheme() == null ? null : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (uri.getHost() == null || !("http".equals(scheme) || "https".equals(scheme)) || uri.getUserInfo() != null) {
+                return null;
+            }
+            var port = uri.getPort() != -1 ? uri.getPort() : ("https".equals(scheme) ? 443 : 80);
+            return scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     AasGateSource(AasRegistryClient aasRegistryClient, SubmodelRegistryClient submodelRegistryClient,
-                  Supplier<JwtAuthenticationToken> systemAuthentication, Set<String> trustedHosts, Duration timeout) {
+                  Supplier<JwtAuthenticationToken> systemAuthentication, Set<String> trustedOrigins, Duration timeout) {
         this.aasRegistryClient = aasRegistryClient;
         this.submodelRegistryClient = submodelRegistryClient;
         this.systemAuthentication = systemAuthentication;
-        this.trustedHosts = new HashSet<>();
-        trustedHosts.forEach(h -> this.trustedHosts.add(h.trim().toLowerCase(Locale.ROOT)));
+        this.trustedOrigins = withOriginOf(trustedOrigins, null);
         this.timeout = timeout;
     }
 
@@ -146,9 +164,15 @@ public class AasGateSource implements GateAasSource {
         if (shell.isEmpty() || shell.get().getSubmodelDescriptors() == null) {
             return Optional.empty();
         }
-        return shell.get().getSubmodelDescriptors().stream()
+        var matching = shell.get().getSubmodelDescriptors().stream()
                 .filter(d -> hasSemanticId(d.getSemanticId(), semanticId))
-                .findFirst();
+                .toList();
+        if (matching.size() > 1) {
+            // ambiguous: whoever registered a second one could decide the window; fail closed
+            throw new GateSourceException("Resource has " + matching.size() + " submodels with semantic id '"
+                    + semanticId + "', expected one");
+        }
+        return matching.stream().findFirst();
     }
 
     private Optional<String> readCalendarFile(SubmodelServiceClient client) {
@@ -217,7 +241,7 @@ public class AasGateSource implements GateAasSource {
         return this.openClient(descriptor, this.trustedHref(descriptor));
     }
 
-    /** The first endpoint of the descriptor, if its host is trusted. */
+    /** The first endpoint of the descriptor, if its origin (scheme, host, port) is trusted. */
     String trustedHref(SubmodelDescriptor descriptor) {
         var href = descriptor.getEndpoints() == null ? null : descriptor.getEndpoints().stream()
                 .map(e -> e.getProtocolInformation() == null ? null : e.getProtocolInformation().getHref())
@@ -226,15 +250,10 @@ public class AasGateSource implements GateAasSource {
         if (href == null) {
             throw new GateSourceException("Submodel '" + descriptor.getId() + "' has no endpoint");
         }
-        String host;
-        try {
-            host = URI.create(href).getHost();
-        } catch (IllegalArgumentException e) {
-            host = null;
-        }
-        if (host == null || !this.trustedHosts.contains(host.toLowerCase(Locale.ROOT))) {
-            throw new GateSourceException("Submodel '" + descriptor.getId() + "' is served by host '" + host
-                    + "', which is not in service-management.job-gates.trusted-hosts");
+        var origin = origin(href);
+        if (origin == null || !this.trustedOrigins.contains(origin)) {
+            throw new GateSourceException("Submodel '" + descriptor.getId() + "' is served by '" + origin
+                    + "', which is not in service-management.job-gates.trusted-origins");
         }
         return href;
     }

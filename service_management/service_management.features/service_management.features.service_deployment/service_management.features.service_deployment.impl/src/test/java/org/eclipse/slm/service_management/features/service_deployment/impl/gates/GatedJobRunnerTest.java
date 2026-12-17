@@ -68,6 +68,7 @@ class GatedJobRunnerTest {
     @BeforeEach
     void setUp() throws Exception {
         jobs = mock(GatedServiceJobJpaRepository.class);
+        when(jobs.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
         profiles = mock(JobGateProfileJpaRepository.class);
         evaluator = mock(JobGateEvaluator.class);
         jobGateService = mock(JobGateService.class);
@@ -290,5 +291,50 @@ class GatedJobRunnerTest {
         job.setState(GatedJobState.CANCELLED);
         runner.process(job);
         verifyNoInteractions(evaluator, jobGateService);
+    }
+
+    @Test
+    void cancelledMeanwhileIsNotStarted() throws Exception {
+        var job = job(GatedJobType.UPDATE);
+        windowOpen(true);
+        // a cancel saved a newer version of the job between loading and claiming it
+        when(jobs.saveAndFlush(any())).thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(
+                GatedServiceJob.class, job.getId()));
+
+        runner.process(job);
+
+        verifyNoInteractions(updateHandler);
+        verify(jobGateService, never()).finish(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void jobIsClaimedAsStartingBeforeItStarts() throws Exception {
+        var job = job(GatedJobType.UPDATE);
+        windowOpen(true);
+        var stateAtStart = new java.util.concurrent.atomic.AtomicReference<GatedJobState>();
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any())).thenAnswer(i -> {
+            stateAtStart.set(job.getState());
+            var run = mock(UpdateJobRun.class);
+            when(run.getServiceOrder()).thenReturn(startedOrder);
+            return run;
+        });
+
+        runner.process(job);
+
+        assertThat(stateAtStart.get()).isEqualTo(GatedJobState.STARTING);
+        verify(jobGateService).finish(eq(job), eq(GatedJobState.STARTED), any(), eq(JobGateEventType.GATE_OPENED), any());
+    }
+
+    @Test
+    void interruptedStartsFailAfterRestartAndAreNotStartedAgain() {
+        var job = job(GatedJobType.UPDATE);
+        job.setState(GatedJobState.STARTING);
+        when(jobs.findByState(GatedJobState.STARTING)).thenReturn(java.util.List.of(job));
+
+        runner.failInterruptedStarts();
+
+        verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED),
+                startsWith("Start interrupted"));
+        verifyNoInteractions(updateHandler);
     }
 }

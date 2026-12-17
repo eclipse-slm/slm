@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.gates
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import jakarta.persistence.*
 import org.eclipse.slm.common.model.AbstractBaseEntityUuid
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue
@@ -47,7 +48,12 @@ class GatedServiceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 36)
     var deploymentCapabilityServiceId: UUID? = null
 
-    /** Deployment only: the resolved service option values of the order. */
+    /**
+     * Deployment only: the resolved service option values of the order. Never returned by the API (they can contain
+     * passwords); only used to build the job when the window opens.
+     */
+    @get:JsonIgnore
+    @set:JsonIgnore
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "LONGTEXT")
     var serviceOptionValues: List<ServiceOptionValue>? = null
@@ -107,12 +113,18 @@ enum class GatedJobType {
 enum class GatedJobState {
     /** Waits for the production window. */
     WAITING,
+    /**
+     * The window opened and the job is being submitted. Set atomically (version of the entity) before the start, so a
+     * concurrent cancel fails instead of being overwritten; left over after a restart, it becomes FAILED and is not
+     * started again.
+     */
+    STARTING,
     /** The window opened and the service job was submitted (its result is in the order / history of the instance). */
     STARTED,
     /** The window did not open before the deadline; the job did not start. */
     TIMED_OUT,
     /** Cancelled by a user, or replaced by a rollback or undeployment of the same instance. */
     CANCELLED,
-    /** The window opened, but submitting the job failed. */
+    /** Submitting the job failed or was refused, or the start was interrupted by a restart. */
     FAILED
 }

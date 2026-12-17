@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.common.access.AccessMode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.access.UserContext;
@@ -92,7 +93,14 @@ public class GatedJobsRestController {
     @Operation(summary = "Cancel a waiting gated service job (409 if it does not wait)")
     public ResponseEntity<GatedServiceJob> cancelGatedJob(@PathVariable("gatedJobId") UUID gatedJobId) {
         var jwt = jwt();
-        this.accessible(gatedJobId, jwt);
+        var job = this.accessible(gatedJobId, jwt);
+        if (!this.mayCancel(job, jwt)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an admin, the requester or a user who may "
+                    + "run jobs on the service instance can cancel gated job '" + gatedJobId + "'; a job of a change "
+                    + "request only an admin");
+        }
+        // agents, devices and callers without slm-operator never cancel (same rule as for starting jobs)
+        this.jobGateService.checkMayChangeJobsOf(job);
         var cancelled = this.jobGateService.cancel(gatedJobId, KeycloakTokenUtil.getUserUuid(jwt))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         return ResponseEntity.ok(cancelled);
@@ -108,11 +116,30 @@ public class GatedJobsRestController {
 
     private boolean mayAccess(GatedServiceJob job, JwtAuthenticationToken jwt) {
         var userContext = UserContext.fromJwt(jwt);
-        if (userContext.isAdmin() || job.getRequestedBy().equals(KeycloakTokenUtil.getUserUuid(jwt))) {
+        if (userContext.isAdmin() || job.getRequestedBy().equals(KeycloakTokenUtil.getUserUuid(jwt).toString())) {
             return true;
         }
-        return job.getServiceInstanceId() != null
-                && this.serviceInstancePersistence.getById(job.getServiceInstanceId(), userContext).isPresent();
+        return job.getServiceInstanceId() != null && this.serviceInstancePersistence
+                .getById(job.getServiceInstanceId(), userContext, AccessMode.READ).isPresent();
+    }
+
+    /**
+     * Cancelling a job of a change request fails the approved change request: admins only. Other jobs: admins, the
+     * requester, or users who may run jobs on the instance.
+     */
+    private boolean mayCancel(GatedServiceJob job, JwtAuthenticationToken jwt) {
+        var userContext = UserContext.fromJwt(jwt);
+        if (userContext.isAdmin()) {
+            return true;
+        }
+        if (job.getChangeRequestId() != null) {
+            return false;
+        }
+        if (job.getRequestedBy().equals(KeycloakTokenUtil.getUserUuid(jwt).toString())) {
+            return true;
+        }
+        return job.getServiceInstanceId() != null && this.serviceInstancePersistence
+                .getById(job.getServiceInstanceId(), userContext, AccessMode.EXECUTE).isPresent();
     }
 
     private static JwtAuthenticationToken jwt() {

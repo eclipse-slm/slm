@@ -1,5 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdmin;
@@ -39,10 +44,13 @@ public class JobGatesRestController {
     private final JobGateAssignmentJpaRepository assignmentRepository;
     private final GatedServiceJobJpaRepository gatedJobRepository;
     private final JobGateEvaluator evaluator;
+    private final ResourceManagementClientFactory resourceManagementClientFactory;
 
     public JobGatesRestController(JobGateProfileJpaRepository profileRepository,
                                   JobGateAssignmentJpaRepository assignmentRepository,
-                                  GatedServiceJobJpaRepository gatedJobRepository, JobGateEvaluator evaluator) {
+                                  GatedServiceJobJpaRepository gatedJobRepository, JobGateEvaluator evaluator,
+                                  ResourceManagementClientFactory resourceManagementClientFactory) {
+        this.resourceManagementClientFactory = resourceManagementClientFactory;
         this.profileRepository = profileRepository;
         this.assignmentRepository = assignmentRepository;
         this.gatedJobRepository = gatedJobRepository;
@@ -50,14 +58,14 @@ public class JobGatesRestController {
     }
 
     @GetMapping("/profiles")
-    @AuthorizedAsSlmUser
+    @AuthorizedAsSlmAdmin
     @Operation(summary = "Get production window profiles")
     public ResponseEntity<List<JobGateProfile>> getProfiles() {
         return ResponseEntity.ok(this.profileRepository.findAll());
     }
 
     @GetMapping("/profiles/{profileId}")
-    @AuthorizedAsSlmUser
+    @AuthorizedAsSlmAdmin
     @Operation(summary = "Get a production window profile")
     public ResponseEntity<JobGateProfile> getProfile(@PathVariable("profileId") UUID profileId) {
         return ResponseEntity.ok(this.profile(profileId));
@@ -102,7 +110,7 @@ public class JobGatesRestController {
     }
 
     @GetMapping("/assignments")
-    @AuthorizedAsSlmUser
+    @AuthorizedAsSlmAdmin
     @Operation(summary = "Get the production window profiles of the resources")
     public ResponseEntity<List<JobGateAssignment>> getAssignments() {
         return ResponseEntity.ok(this.assignmentRepository.findAll());
@@ -144,6 +152,11 @@ public class JobGatesRestController {
     @AuthorizedAsSlmUser
     @Operation(summary = "Whether the production window of a resource is open now (404 if it has none)")
     public ResponseEntity<JobGateEvaluator.Evaluation> getState(@PathVariable("resourceId") UUID resourceId) {
+        // Admins, or users who can access the resource (asked with their own token; no access: as if no window)
+        var jwt = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        if (!UserContext.fromJwt(jwt).isAdmin() && !this.mayAccessResource(resourceId, jwt)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Resource '" + resourceId + "' has no production window");
+        }
         var assignment = this.assignmentRepository.findById(resourceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Resource '" + resourceId + "' has no production window"));
@@ -171,6 +184,18 @@ public class JobGatesRestController {
         to.setPollIntervalSeconds(from.getPollIntervalSeconds());
     }
 
+    /** A job waits at most 30 days: longer, the request it was authorised by is no longer current. */
+    static final int MAX_TIMEOUT_MINUTES = 30 * 24 * 60;
+
+    private boolean mayAccessResource(UUID resourceId, JwtAuthenticationToken jwt) {
+        try {
+            var client = this.resourceManagementClientFactory.createWithBearerTokenAuth(KeycloakTokenUtil.getToken(jwt));
+            return client.resources().getResource(resourceId).getBody() != null;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     static void validate(JobGateProfile profile) {
         if (profile.getName() == null || profile.getName().isBlank()) {
             throw bad("name is required");
@@ -186,8 +211,8 @@ public class JobGatesRestController {
         if (profile.getWindowVariables().isEmpty() && !profile.getNonProductionTime() && profile.getConditions().isEmpty()) {
             throw bad("A profile needs window variables, nonProductionTime or conditions");
         }
-        if (profile.getTimeoutMinutes() <= 0) {
-            throw bad("timeoutMinutes must be positive");
+        if (profile.getTimeoutMinutes() <= 0 || profile.getTimeoutMinutes() > MAX_TIMEOUT_MINUTES) {
+            throw bad("timeoutMinutes must be between 1 and " + MAX_TIMEOUT_MINUTES + " (30 days)");
         }
         if (profile.getPollIntervalSeconds() < 10) {
             throw bad("pollIntervalSeconds must be at least 10");

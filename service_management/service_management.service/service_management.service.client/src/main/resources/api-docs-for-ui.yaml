@@ -1024,6 +1024,7 @@ components:
     GatedJobState:
       enum:
       - "WAITING"
+      - "STARTING"
       - "STARTED"
       - "TIMED_OUT"
       - "CANCELLED"
@@ -1120,12 +1121,6 @@ components:
           format: "uuid"
           type:
           - "string"
-          - "null"
-        serviceOptionValues:
-          items:
-            $ref: "#/components/schemas/ServiceOptionValue"
-          type:
-          - "array"
           - "null"
         serviceOrderId:
           format: "uuid"
@@ -3352,7 +3347,14 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/GatedServiceJob"
-          description: "OK"
+          description: "The job was started (no body)"
+        "202":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedServiceJob"
+          description: "The job waits for the production window of the resource; Location:\
+            \ the gated job"
       summary: "Delete a service instance"
       tags:
       - "Service Instances"
@@ -3647,7 +3649,14 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/GatedServiceJob"
-          description: "OK"
+          description: "The job was started (no body)"
+        "202":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedServiceJob"
+          description: "The job waits for the production window of the resource; Location:\
+            \ the gated job"
       summary: "Roll service instance back to a previous version (default: last successful\
         \ other version)"
       tags:
@@ -3695,7 +3704,14 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/GatedServiceJob"
-          description: "OK"
+          description: "The job was started (no body)"
+        "202":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedServiceJob"
+          description: "The job waits for the production window of the resource; Location:\
+            \ the gated job"
       summary: "Change service instance to version"
       tags:
       - "Service Instances"
@@ -4317,7 +4333,14 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/GatedServiceJob"
-          description: "OK"
+          description: "The deployment job was started (no body)"
+        "202":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedServiceJob"
+          description: "The deployment waits for the production window of the target\
+            \ resource; Location: the gated job"
       summary: "Order service offering version"
       tags:
       - "Service Offering Versions"

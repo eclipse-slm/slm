@@ -16,6 +16,11 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeControlGuard;
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAssignment;
+import org.springframework.dao.OptimisticLockingFailureException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Date;
@@ -48,6 +53,8 @@ public class JobGateService {
     private final List<GatedJobLifecycle> lifecycles;
     private final Clock clock;
 
+    private ChangeControlGuard changeControlGuard;
+
     @Autowired
     public JobGateService(JobGateAssignmentJpaRepository assignmentRepository,
                           JobGateProfileJpaRepository profileRepository,
@@ -72,8 +79,16 @@ public class JobGateService {
         this.clock = clock;
     }
 
+    /** Optional: without the change requests module there is no change control. */
+    @Autowired(required = false)
+    public void setChangeControlGuard(ChangeControlGuard changeControlGuard) {
+        this.changeControlGuard = changeControlGuard;
+    }
+
     /**
-     * Call on the thread of the request, after the rights of the caller were checked and before the job is built.
+     * Call on the thread of the request, after the access of the caller to the instance was checked and before the job
+     * is built. Checks change control and roles of the caller first ({@link ChangeControlGuard}), so a job that waits
+     * was authorised like one that starts right away.
      *
      * @param onBehalfOf      user the caller acts for (system callers), else null: the caller itself
      * @param changeRequestId change request that authorised the job, or null
@@ -84,40 +99,42 @@ public class JobGateService {
     public Optional<GatedServiceJob> gate(GatedJobType type, UUID resourceId, UUID serviceInstanceId,
                                           String onBehalfOf, UUID changeRequestId, JwtAuthenticationToken jwt,
                                           Consumer<GatedServiceJob> fill) {
+        // Change control and roles first, on the thread of the request with the caller's authentication: a waiting
+        // job starts later without the caller's authentication, so nothing may be stored or replaced before this
+        this.checkChangeControl(type, resourceId, serviceInstanceId);
+
+        var assignment = resourceId == null ? Optional.<JobGateAssignment>empty()
+                : this.assignmentRepository.findById(resourceId);
+        var requestedBy = onBehalfOf != null ? onBehalfOf : KeycloakTokenUtil.getUserUuid(jwt).toString();
+        if (assignment.isPresent()) {
+            var request = new GatedJobRequest(type, resourceId, serviceInstanceId, changeRequestId);
+            for (var bypass : this.bypasses) {
+                var reason = bypass.bypassReason(request);
+                if (reason != null) {
+                    // the job starts now, so jobs of the instance that still wait must not run after it
+                    if (serviceInstanceId != null) {
+                        this.cancelWaitingJobsOfInstance(serviceInstanceId, "Replaced by " + type + " that skips the "
+                                + "production window");
+                    }
+                    var job = this.newJob(type, resourceId, serviceInstanceId, requestedBy, changeRequestId, fill);
+                    LOG.warn("Production window of resource [id='{}'] skipped for {} of instance [id='{}'] requested by '{}': {}",
+                            resourceId, type, serviceInstanceId, requestedBy, reason);
+                    this.eventSender.send(job, JobGateEventType.GATE_BYPASSED, reason);
+                    return Optional.empty();
+                }
+            }
+        }
         if (serviceInstanceId != null) {
             this.handleWaitingJobsOfInstance(type, serviceInstanceId);
         }
-        if (resourceId == null) {
-            return Optional.empty();
-        }
-        var assignment = this.assignmentRepository.findById(resourceId);
         if (assignment.isEmpty()) {
             return Optional.empty();
         }
         var profile = this.profileRepository.findById(assignment.get().getProfileId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Production window profile '"
                         + assignment.get().getProfileId() + "' of resource '" + resourceId + "' does not exist"));
-
-        var requestedBy = onBehalfOf != null ? onBehalfOf : KeycloakTokenUtil.getUserUuid(jwt).toString();
-        var job = new GatedServiceJob();
-        job.setType(type);
-        job.setResourceId(resourceId);
-        job.setServiceInstanceId(serviceInstanceId);
-        job.setRequestedBy(requestedBy);
-        job.setChangeRequestId(changeRequestId);
+        var job = this.newJob(type, resourceId, serviceInstanceId, requestedBy, changeRequestId, fill);
         job.setProfileId(profile.getId());
-        fill.accept(job);
-
-        var request = new GatedJobRequest(type, resourceId, serviceInstanceId, changeRequestId);
-        for (var bypass : this.bypasses) {
-            var reason = bypass.bypassReason(request);
-            if (reason != null) {
-                LOG.warn("Production window of resource [id='{}'] skipped for {} of instance [id='{}'] requested by '{}': {}",
-                        resourceId, type, serviceInstanceId, requestedBy, reason);
-                this.eventSender.send(job, JobGateEventType.GATE_BYPASSED, reason);
-                return Optional.empty();
-            }
-        }
 
         var evaluation = this.evaluator.evaluate(resourceId, profile);
         if (evaluation.open()) {
@@ -174,8 +191,52 @@ public class JobGateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + gatedJobId + "' is "
                     + job.get().getState() + ", only waiting jobs can be cancelled");
         }
-        return Optional.of(this.finish(job.get(), GatedJobState.CANCELLED, cancelledBy, JobGateEventType.GATE_CANCELLED,
-                "Cancelled by " + cancelledBy));
+        try {
+            return Optional.of(this.finish(job.get(), GatedJobState.CANCELLED, cancelledBy,
+                    JobGateEventType.GATE_CANCELLED, "Cancelled by " + cancelledBy));
+        } catch (OptimisticLockingFailureException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + gatedJobId
+                    + "' is starting or changed meanwhile, only waiting jobs can be cancelled");
+        }
+    }
+
+    private GatedServiceJob newJob(GatedJobType type, UUID resourceId, UUID serviceInstanceId, String requestedBy,
+                                   UUID changeRequestId, Consumer<GatedServiceJob> fill) {
+        var job = new GatedServiceJob();
+        job.setType(type);
+        job.setResourceId(resourceId);
+        job.setServiceInstanceId(serviceInstanceId);
+        job.setRequestedBy(requestedBy);
+        job.setChangeRequestId(changeRequestId);
+        fill.accept(job);
+        return job;
+    }
+
+    /**
+     * Checks that the caller may change waiting jobs of the instance (cancel): the roles needed to start a rollback of
+     * it (agents and devices never, persons need slm-operator); change control itself does not refuse it.
+     */
+    public void checkMayChangeJobsOf(GatedServiceJob job) {
+        this.checkChangeControl(GatedJobType.ROLLBACK, job.getResourceId(), job.getServiceInstanceId());
+    }
+
+    private void checkChangeControl(GatedJobType type, UUID resourceId, UUID serviceInstanceId) {
+        if (this.changeControlGuard == null) {
+            return;
+        }
+        var action = switch (type) {
+            case DEPLOY -> ChangeRequestAction.DEPLOY;
+            case UPDATE -> ChangeRequestAction.UPDATE;
+            case ROLLBACK -> ChangeRequestAction.ROLLBACK;
+            case UNDEPLOY -> ChangeRequestAction.UNDEPLOY;
+        };
+        this.changeControlGuard.check(new ServiceOperation(action, resourceId, serviceInstanceId));
+    }
+
+    private void cancelWaitingJobsOfInstance(UUID serviceInstanceId, String detail) {
+        for (var job : this.gatedJobRepository.findByServiceInstanceIdAndState(serviceInstanceId, GatedJobState.WAITING)) {
+            this.finish(job, GatedJobState.CANCELLED, "replaced", JobGateEventType.GATE_CANCELLED, detail);
+        }
     }
 
     private void handleWaitingJobsOfInstance(GatedJobType type, UUID serviceInstanceId) {

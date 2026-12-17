@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances;
 
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,6 +31,9 @@ public interface ServiceInstancesRestApi {
 
     @RequestMapping(value = "/{serviceInstanceId}", method = RequestMethod.DELETE)
     @Operation(summary = "Delete a service instance")
+    @ApiResponse(responseCode = "200", description = "The job was started (no body)")
+    @ApiResponse(responseCode = "202", description = "The job waits for the production window of the resource; "
+            + "Location: the gated job", content = @Content(schema = @Schema(implementation = GatedServiceJob.class)))
     ResponseEntity<GatedServiceJob> deleteServiceInstance(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId
     ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
@@ -41,6 +47,9 @@ public interface ServiceInstancesRestApi {
 
     @RequestMapping(value = "/{serviceInstanceId}/versions", method = RequestMethod.POST)
     @Operation(summary = "Change service instance to version")
+    @ApiResponse(responseCode = "200", description = "The job was started (no body)")
+    @ApiResponse(responseCode = "202", description = "The job waits for the production window of the resource; "
+            + "Location: the gated job", content = @Content(schema = @Schema(implementation = GatedServiceJob.class)))
     ResponseEntity<GatedServiceJob> updateServiceInstanceToVersion(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
             @RequestParam(name = "targetServiceOfferingVersionId") UUID targetServiceOfferingVersionId
@@ -56,6 +65,9 @@ public interface ServiceInstancesRestApi {
 
     @RequestMapping(value = "/{serviceInstanceId}/rollback", method = RequestMethod.POST)
     @Operation(summary = "Roll service instance back to a previous version (default: last successful other version)")
+    @ApiResponse(responseCode = "200", description = "The job was started (no body)")
+    @ApiResponse(responseCode = "202", description = "The job waits for the production window of the resource; "
+            + "Location: the gated job", content = @Content(schema = @Schema(implementation = GatedServiceJob.class)))
     ResponseEntity<GatedServiceJob> rollbackServiceInstance(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
             @RequestParam(name = "targetServiceOfferingVersionId", required = false) UUID targetServiceOfferingVersionId,

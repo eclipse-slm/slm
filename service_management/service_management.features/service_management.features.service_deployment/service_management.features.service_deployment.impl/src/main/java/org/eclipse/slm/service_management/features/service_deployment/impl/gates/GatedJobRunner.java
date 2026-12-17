@@ -25,6 +25,9 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.dao.OptimisticLockingFailureException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Date;
@@ -96,6 +99,23 @@ public class GatedJobRunner {
         this.clock = clock;
     }
 
+    /**
+     * A job that was STARTING when the service management stopped may or may not have been submitted: it is not
+     * started again (that could run the operation twice), but ends as FAILED, so the requester checks the instance.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void failInterruptedStarts() {
+        for (var job : this.gatedJobRepository.findByState(GatedJobState.STARTING)) {
+            try {
+                this.jobGateService.finish(job, GatedJobState.FAILED, null, JobGateEventType.GATE_FAILED,
+                        "Start interrupted by a restart of the service management; check the service instance "
+                                + "before requesting the job again");
+            } catch (RuntimeException e) {
+                LOG.warn("Failing interrupted gated job [id='{}'] failed ({})", job.getId(), e.getClass().getSimpleName());
+            }
+        }
+    }
+
     @Scheduled(fixedDelayString = "${service-management.job-gates.tick-ms:10000}",
             initialDelayString = "${service-management.job-gates.tick-ms:10000}")
     public void tick() {
@@ -145,12 +165,22 @@ public class GatedJobRunner {
         this.start(job);
     }
 
-    private void start(GatedServiceJob job) {
-        if (this.serviceJobRegistry.find(ServiceJobRun.key(correlationTypeOf(job.getType()),
-                String.valueOf(job.getServiceInstanceId()))).isPresent()) {
+    private void start(GatedServiceJob waitingJob) {
+        if (this.serviceJobRegistry.find(ServiceJobRun.key(correlationTypeOf(waitingJob.getType()),
+                String.valueOf(waitingJob.getServiceInstanceId()))).isPresent()) {
             // An operation of the same kind is still running on the instance: try again at the next evaluation
-            job.setLastEvaluation("Window open, but another " + job.getType() + " of the service instance is running");
-            this.gatedJobRepository.save(job);
+            waitingJob.setLastEvaluation("Window open, but another " + waitingJob.getType()
+                    + " of the service instance is running");
+            this.gatedJobRepository.save(waitingJob);
+            return;
+        }
+        // Claim the job: fails if it was cancelled or replaced meanwhile (version of the entity)
+        final GatedServiceJob job;
+        try {
+            waitingJob.setState(GatedJobState.STARTING);
+            job = this.gatedJobRepository.saveAndFlush(waitingJob);
+        } catch (OptimisticLockingFailureException e) {
+            LOG.info("Gated job [id='{}'] changed meanwhile (cancelled or replaced), not started", waitingJob.getId());
             return;
         }
         try {

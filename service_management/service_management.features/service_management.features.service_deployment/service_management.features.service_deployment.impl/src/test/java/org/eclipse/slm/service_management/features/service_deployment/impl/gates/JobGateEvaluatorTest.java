@@ -166,4 +166,39 @@ class JobGateEvaluatorTest {
         assertThat(JobGateEvaluator.matches(GateConditionOperator.NOT_IN, "FAULT", in)).isFalse();
         assertThat(JobGateEvaluator.matches(GateConditionOperator.NOT_EQUALS, "RUNNING", in)).isTrue();
     }
+
+    @Test
+    void closedWhenCalendarIsDatedInTheFuture() {
+        // a DTSTAMP in the future would otherwise count as fresh forever
+        profile.setMaxCalendarAgeMinutes(30);
+        calendarIs(calendar("20261216T093000Z/20261216T113000Z", "20271216T090000Z"));
+        var result = evaluator.evaluate(resourceId, profile);
+        assertThat(result.open()).isFalse();
+        assertThat(result.detail()).contains("in the future");
+    }
+
+    @Test
+    void nonProductionTimeIsClosedWithoutEvents() {
+        profile.setWindowVariables(new java.util.ArrayList<>());
+        profile.setNonProductionTime(true);
+        calendarIs("""
+                BEGIN:VCALENDAR
+                VERSION:2.0
+                PRODID:-//test//EN
+                END:VCALENDAR
+                """);
+        var result = evaluator.evaluate(resourceId, profile);
+        assertThat(result.open()).isFalse();
+        assertThat(result.detail()).contains("has no events");
+    }
+
+    @Test
+    void conditionWithTimestampInTheFutureIsNotMet() {
+        conditionsOnly(condition(GateConditionOperator.IN, List.of("IDLE"), "LastUpdate", 120));
+        when(source.readValue(resourceId, SM, "State")).thenReturn(Optional.of("IDLE"));
+        when(source.readValue(resourceId, SM, "LastUpdate")).thenReturn(Optional.of("2027-01-01T00:00:00Z"));
+        var result = evaluator.evaluate(resourceId, profile);
+        assertThat(result.open()).isFalse();
+        assertThat(result.detail()).contains("in the future");
+    }
 }

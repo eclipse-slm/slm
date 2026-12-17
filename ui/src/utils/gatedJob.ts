@@ -8,7 +8,7 @@ export interface JobResponse {
 
 /**
  * Service jobs (deploy, update, rollback, undeploy) answer 202 with the header
- * `Location: /services/gated-jobs/{id}` (and no body) when they wait for the production window of their resource,
+ * `Location: /services/gated-jobs/{id}` (body: the gated job) when they wait for the production window of their resource,
  * 200 when they started right away.
  */
 export function isWaitingForProductionWindow(response?: JobResponse | null): boolean {
@@ -47,6 +47,7 @@ function headerValue(headers: JobResponse['headers'], name: string): unknown {
 export function gatedJobStateColor(state?: GatedJobState | string | null): string {
     switch (state) {
         case 'WAITING': return 'info';
+        case 'STARTING': return 'info';
         case 'STARTED': return 'success';
         case 'TIMED_OUT': return 'orange-darken-2';
         case 'CANCELLED': return 'grey';
