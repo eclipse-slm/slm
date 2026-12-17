@@ -1,6 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
@@ -56,6 +58,7 @@ class GatedJobRunnerTest {
     private JobGateProfile profile;
     private ServiceInstance instance;
     private final ServiceOfferingVersion version = mock(ServiceOfferingVersion.class);
+    private final ServiceOrder startedOrder = new ServiceOrder(UUID.randomUUID());
     private final org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken system = jwt();
 
     @BeforeEach
@@ -80,6 +83,12 @@ class GatedJobRunnerTest {
         when(persistence.getByIdUnfiltered(instance.getId())).thenReturn(Optional.of(instance));
         when(versionHandler.getServiceOfferingVersionById(any(), any())).thenReturn(version);
         when(registry.find(any())).thenReturn(Optional.empty());
+        var updateRun = mock(UpdateJobRun.class);
+        when(updateRun.getServiceOrder()).thenReturn(startedOrder);
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any())).thenReturn(updateRun);
+        var deploymentRun = mock(DeploymentJobRun.class);
+        when(deploymentRun.getServiceOrder()).thenReturn(startedOrder);
+        when(deploymentHandler.deployServiceOfferingToResource(any(), any(), any())).thenReturn(deploymentRun);
     }
 
     private GatedServiceJob job(GatedJobType type) {
@@ -156,6 +165,7 @@ class GatedJobRunnerTest {
         verify(updateHandler).updateServiceInstance(system, instance, version, ServiceOrderType.ROLLBACK, "fix",
                 "user-1", job.getChangeRequestId());
         verify(jobGateService).finish(eq(job), eq(GatedJobState.STARTED), any(), eq(JobGateEventType.GATE_OPENED), any());
+        assertThat(job.getServiceOrderId()).isEqualTo(startedOrder.getId());
     }
 
     @Test
@@ -169,6 +179,7 @@ class GatedJobRunnerTest {
         assertThat(order.getValue().getDeploymentCapabilityServiceId()).isEqualTo(job.getDeploymentCapabilityServiceId());
         assertThat(order.getValue().getOnBehalfOf()).isEqualTo("user-1");
         assertThat(order.getValue().getChangeRequestId()).isEqualTo(job.getChangeRequestId());
+        assertThat(job.getServiceOrderId()).isEqualTo(startedOrder.getId());
     }
 
     @Test

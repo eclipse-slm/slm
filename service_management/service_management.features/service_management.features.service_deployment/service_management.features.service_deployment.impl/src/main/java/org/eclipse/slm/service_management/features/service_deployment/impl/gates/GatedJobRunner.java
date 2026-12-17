@@ -25,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -149,8 +150,8 @@ public class GatedJobRunner {
         try {
             var system = this.systemAuthentication.get();
             switch (job.getType()) {
-                case DEPLOY -> this.startDeployment(job, system);
-                case UPDATE, ROLLBACK -> this.startUpdate(job, system);
+                case DEPLOY -> job.setServiceOrderId(this.startDeployment(job, system));
+                case UPDATE, ROLLBACK -> job.setServiceOrderId(this.startUpdate(job, system));
                 case UNDEPLOY -> this.startUndeployment(job, system);
             }
         } catch (ResponseStatusException e) {
@@ -174,7 +175,7 @@ public class GatedJobRunner {
         };
     }
 
-    private void startDeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
+    private UUID startDeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
         var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(job.getServiceOfferingId(),
                 job.getServiceOfferingVersionId());
         var order = new ServiceOrder();
@@ -185,18 +186,18 @@ public class GatedJobRunner {
         order.setReason(job.getReason());
         order.setOnBehalfOf(job.getRequestedBy());
         order.setChangeRequestId(job.getChangeRequestId());
-        this.serviceDeploymentHandler.deployServiceOfferingToResource(system, version, order);
+        return this.serviceDeploymentHandler.deployServiceOfferingToResource(system, version, order).getServiceOrder().getId();
     }
 
-    private void startUpdate(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
+    private UUID startUpdate(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
         var instance = this.serviceInstancePersistence.getByIdUnfiltered(job.getServiceInstanceId())
                 .orElseThrow(() -> new IllegalStateException("Service instance no longer exists"));
         var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(instance.getServiceOfferingId(),
                 job.getServiceOfferingVersionId());
         var type = job.getType() == GatedJobType.ROLLBACK
                 ? ServiceOrderType.ROLLBACK : ServiceOrderType.UPDATE;
-        this.serviceUpdateHandler.updateServiceInstance(system, instance, version, type, job.getReason(),
-                job.getRequestedBy(), job.getChangeRequestId());
+        return this.serviceUpdateHandler.updateServiceInstance(system, instance, version, type, job.getReason(),
+                job.getRequestedBy(), job.getChangeRequestId()).getServiceOrder().getId();
     }
 
     private void startUndeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {

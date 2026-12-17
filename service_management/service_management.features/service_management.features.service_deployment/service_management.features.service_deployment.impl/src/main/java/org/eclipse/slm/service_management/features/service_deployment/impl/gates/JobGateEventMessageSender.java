@@ -17,6 +17,6 @@ public class JobGateEventMessageSender extends GenericMessageSender<JobGateEvent
 
     public void send(GatedServiceJob job, JobGateEventType type, String detail) {
         this.sendMessage(new JobGateEventMessage(job.getId(), job.getType(), job.getResourceId(),
-                job.getServiceInstanceId(), job.getChangeRequestId(), job.getRequestedBy(), detail, type));
+                job.getServiceInstanceId(), job.getChangeRequestId(), job.getRequestedBy(), detail, type, job.getServiceOrderId()));
     }
 }

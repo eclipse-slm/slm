@@ -61,6 +61,9 @@ class GatedServiceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
 
     var changeRequestId: UUID? = null
 
+    /** Service order the job started (set with STARTED; none for UNDEPLOY, which has no order). */
+    var serviceOrderId: UUID? = null
+
     @Column(length = 36, nullable = false)
     var profileId: UUID? = null
 

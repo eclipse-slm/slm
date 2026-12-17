@@ -28,7 +28,10 @@ class JobGateEventMessage @JsonCreator constructor(
     /** Why the window was closed (WAITING, TIMEOUT) or why the job was cancelled or failed. */
     @JsonProperty("detail") val detail: String?,
 
-    @JsonProperty("eventType") eventType: JobGateEventType?
+    @JsonProperty("eventType") eventType: JobGateEventType?,
+
+    /** Service order the job started (GATE_OPENED of DEPLOY, UPDATE, ROLLBACK), otherwise null. */
+    @JsonProperty("serviceOrderId") val serviceOrderId: UUID? = null
 
 ) : AbstractEventMessage<JobGateEventType>(EXCHANGE_NAME, ROUTING_KEY_PREFIX, eventType), Serializable {
 
