@@ -18,7 +18,9 @@ whether a human has to approve it before it is executed.
 A policy applies to every change request on a covered target, whoever submitted it: a change request of a person
 inside the envelope is approved by the policy as well, so no second person has to approve it (the review window still
 applies). This also holds when the person is the one who approved the policy: the requester is not compared with the
-policy's approver, so such a change is seen by nobody else before it runs (only in the review). A change of a person
+policy's approver, so such a change is seen by nobody else before it runs (only in the review); the envelope itself
+was agreed by two persons through the four-eyes rule on the policy, unless `require-distinct-approver` is switched off.
+Automatic approvals of persons and agents count against the same rate limit and stacking rule of the target. A change of a person
 that the policy does not approve takes the normal way of its risk class, without policy reasons (a class that approves
 by itself still does). For agents and service accounts the policy decides on a covered target: outside the envelope
 the change request goes to people and shows the reasons, even in a class that would approve by itself.

@@ -145,7 +145,7 @@ class ChangeRequestAdapterTest {
         assertThat(evaluator.evaluate(cr, twoApprovals)).isInstanceOf(ApprovalEvaluation.Abstain.class);
         verify(service, never()).recordEvaluation(any(), any());
 
-        // inside the envelope the policy approves a person's change as well (user decision)
+        // inside the envelope the policy approves a person's change as well (intended)
         assertThat(evaluator.evaluate(cr, CLASS_1))
                 .isEqualTo(new ApprovalEvaluation.AutoApprove("policy:" + POLICY + "@2", null));
     }
