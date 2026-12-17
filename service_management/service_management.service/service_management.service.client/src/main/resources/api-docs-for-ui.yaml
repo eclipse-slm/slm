@@ -39,6 +39,7 @@ components:
       - "DOCKER_COMPOSE"
       - "KUBERNETES"
       - "CODESYS"
+      - "FILE_ARCHIVE"
       type: "string"
     DeploymentVariableType:
       enum:
@@ -166,8 +167,6 @@ components:
         parameters:
           additionalProperties: {}
           type: "object"
-        rollbackOnError:
-          type: "boolean"
         windowMinutes:
           format: "int32"
           type: "integer"

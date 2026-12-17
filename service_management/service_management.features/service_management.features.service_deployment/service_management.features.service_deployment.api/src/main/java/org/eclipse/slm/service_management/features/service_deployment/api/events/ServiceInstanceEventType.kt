@@ -8,6 +8,8 @@ enum class ServiceInstanceEventType : MessageEventType {
     UPDATED,
     /** After an update or rollback to an earlier version, additionally to UPDATED. */
     ROLLED_BACK,
+    /** The post-deployment check could not be evaluated or the automatic rollback could not be started. */
+    CHECK_NEEDS_ATTENTION,
     DELETED
 
 }

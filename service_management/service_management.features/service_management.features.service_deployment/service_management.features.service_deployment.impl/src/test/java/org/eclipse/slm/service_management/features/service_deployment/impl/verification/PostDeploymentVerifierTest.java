@@ -42,6 +42,7 @@ class PostDeploymentVerifierTest {
     private ServiceOfferingVersion v1, v2;
     private ServiceOrder updateOrder;
     private PostDeploymentCheckRule rule;
+    private org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender eventSender;
     private final Date now = new Date(1_800_000_000_000L);
 
     @BeforeEach
@@ -50,11 +51,12 @@ class PostDeploymentVerifierTest {
         persistence = mock(ServiceInstancePersistence.class);
         runner = mock(ServiceCheckRunner.class);
         updateHandler = mock(ServiceUpdateHandler.class);
+        eventSender = mock(org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender.class);
         var offeringHandler = mock(ServiceOfferingHandler.class);
         var offering = new ServiceOffering(UUID.randomUUID());
         v1 = new ServiceOfferingVersion(UUID.randomUUID(), offering, "1.0.0", new DockerContainerDeploymentDefinition());
         v2 = new ServiceOfferingVersion(UUID.randomUUID(), offering, "2.0.0", new DockerContainerDeploymentDefinition());
-        rule = new PostDeploymentCheckRule(Map.of("limit", 3), 10, 30, false);
+        rule = new PostDeploymentCheckRule(Map.of("limit", 3), 10, 30);
         v2.setPostDeploymentCheck(rule);
         offering.getVersions().add(v1);
         offering.getVersions().add(v2);
@@ -74,7 +76,7 @@ class PostDeploymentVerifierTest {
                         "u", instance.getId(), new ServiceOrder(), instance.getResourceId(), v1));
 
         verifier = new PostDeploymentVerifier(orders, persistence, offeringHandler, runner, updateHandler,
-                () -> jwt(), Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
+                () -> jwt(), eventSender, Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
     }
 
     private ServiceOrder order(ServiceOfferingVersion v, ServiceOrderType t, int day) {
@@ -116,14 +118,12 @@ class PostDeploymentVerifierTest {
     }
 
     @Test
-    void errorOnlyRollsBackIfRuleSaysSo() throws Exception {
+    void errorNeverRollsBack() throws Exception {
         verifier.onCheckResult(updateOrder.getId(), CheckResult.ERROR, rule);
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.ERROR, rule);
+
         verifyNoInteractions(updateHandler);
         assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.PENDING);
-
-        verifier.onCheckResult(updateOrder.getId(), CheckResult.ERROR,
-                new PostDeploymentCheckRule(Map.of(), 10, 30, true));
-        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), any(), any(), any());
     }
 
     @Test
@@ -133,6 +133,11 @@ class PostDeploymentVerifierTest {
         verifier.process(updateOrder);
 
         assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.INCONCLUSIVE);
+        assertThat(updateOrder.getReason()).contains("Not verified");
+        verify(eventSender).sendMessage(eq(instance),
+                eq(org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType.CHECK_NEEDS_ATTENTION),
+                any());
+        verifyNoInteractions(updateHandler);
     }
 
     @Test
@@ -145,6 +150,9 @@ class PostDeploymentVerifierTest {
 
         assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.FAILED);
         assertThat(updateOrder.getReason()).contains("could not be started");
+        verify(eventSender).sendMessage(eq(instance),
+                eq(org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType.CHECK_NEEDS_ATTENTION),
+                any());
     }
 
     @Test

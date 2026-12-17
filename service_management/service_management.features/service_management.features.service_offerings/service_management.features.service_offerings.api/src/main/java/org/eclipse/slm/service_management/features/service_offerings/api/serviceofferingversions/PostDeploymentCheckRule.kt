@@ -9,11 +9,12 @@ package org.eclipse.slm.service_management.features.service_offerings.api.servic
  * @property parameters playbook variables for the CHECK action
  * @property windowMinutes observation window after the update; all checks have to pass
  * @property intervalSeconds pause between two checks
- * @property rollbackOnError whether a check with result ERROR (e.g. unreachable, timed out) also rolls back
+ *
+ * A check that could not run (result ERROR, e.g. unreachable or timed out) never rolls back: the version is then
+ * recorded as not verified and the owners are notified.
  */
 data class PostDeploymentCheckRule(
     val parameters: Map<String, Any> = emptyMap(),
     val windowMinutes: Int = 10,
-    val intervalSeconds: Int = 30,
-    val rollbackOnError: Boolean = false
+    val intervalSeconds: Int = 30
 )

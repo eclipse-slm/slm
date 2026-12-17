@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.verification;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckSpec;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
@@ -14,6 +15,8 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -51,6 +54,7 @@ public class PostDeploymentVerifier {
     private final ServiceCheckRunner serviceCheckRunner;
     private final ServiceUpdateHandler serviceUpdateHandler;
     private final Supplier<JwtAuthenticationToken> systemAuthentication;
+    private final ServiceInstanceEventMessageSender eventMessageSender;
     private final Clock clock;
 
     /** Orders with a check in flight. */
@@ -62,22 +66,25 @@ public class PostDeploymentVerifier {
                                   ServiceOfferingHandler serviceOfferingHandler,
                                   ServiceCheckRunner serviceCheckRunner,
                                   ServiceUpdateHandler serviceUpdateHandler,
-                                  @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication) {
+                                  @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
+                                  ServiceInstanceEventMessageSender eventMessageSender) {
         this(serviceOrderJpaRepository, serviceInstancePersistence, serviceOfferingHandler, serviceCheckRunner,
-                serviceUpdateHandler, systemAuthentication, Clock.systemUTC());
+                serviceUpdateHandler, systemAuthentication, eventMessageSender, Clock.systemUTC());
     }
 
     PostDeploymentVerifier(ServiceOrderJpaRepository serviceOrderJpaRepository,
                            ServiceInstancePersistence serviceInstancePersistence,
                            ServiceOfferingHandler serviceOfferingHandler, ServiceCheckRunner serviceCheckRunner,
                            ServiceUpdateHandler serviceUpdateHandler,
-                           Supplier<JwtAuthenticationToken> systemAuthentication, Clock clock) {
+                           Supplier<JwtAuthenticationToken> systemAuthentication,
+                           ServiceInstanceEventMessageSender eventMessageSender, Clock clock) {
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstancePersistence = serviceInstancePersistence;
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceCheckRunner = serviceCheckRunner;
         this.serviceUpdateHandler = serviceUpdateHandler;
         this.systemAuthentication = systemAuthentication;
+        this.eventMessageSender = eventMessageSender;
         this.clock = clock;
     }
 
@@ -113,8 +120,16 @@ public class PostDeploymentVerifier {
         }
         var serviceInstance = optionalInstance.get();
         if (!now.before(order.getVerificationDeadline())) {
-            this.finish(order, order.getVerificationPassedChecks() > 0
-                    ? VerificationState.PASSED : VerificationState.INCONCLUSIVE);
+            if (order.getVerificationPassedChecks() > 0) {
+                this.finish(order, VerificationState.PASSED);
+            } else {
+                // The check never ran successfully (e.g. it could not be started): the version is not verified. No
+                // automatic rollback, but visible in the history and as notification.
+                order.setReason("Not verified: no post-deployment check run finished within the window (the check "
+                        + "could not run). The version stays installed.");
+                this.finish(order, VerificationState.INCONCLUSIVE);
+                this.notifyNeedsAttention(serviceInstance, order);
+            }
             return;
         }
         var rule = this.serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId())
@@ -163,7 +178,8 @@ public class PostDeploymentVerifier {
             this.serviceOrderJpaRepository.save(order);
             return;
         }
-        if (result == CheckResult.ERROR && !rule.getRollbackOnError()) {
+        if (result == CheckResult.ERROR) {
+            // The check could not run: no rollback; if no run passes until the deadline the order is not verified
             return;
         }
         this.finish(order, VerificationState.FAILED);
@@ -210,6 +226,17 @@ public class PostDeploymentVerifier {
         LOG.error("Service instance [id='{}']: {}", order.getServiceInstanceId(), message);
         order.setReason(message);
         this.serviceOrderJpaRepository.save(order);
+        this.serviceInstancePersistence.getByIdUnfiltered(order.getServiceInstanceId())
+                .ifPresent(instance -> this.notifyNeedsAttention(instance, order));
+    }
+
+    private void notifyNeedsAttention(ServiceInstance serviceInstance, ServiceOrder order) {
+        try {
+            var ownerGroups = this.serviceInstancePersistence.getOwnerGroups(serviceInstance.getId());
+            this.eventMessageSender.sendMessage(serviceInstance, ServiceInstanceEventType.CHECK_NEEDS_ATTENTION, ownerGroups);
+        } catch (Exception e) {
+            LOG.warn("Notification for order [id='{}'] failed ({})", order.getId(), e.getClass().getSimpleName());
+        }
     }
 
     private void finish(ServiceOrder order, VerificationState state) {

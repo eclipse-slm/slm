@@ -24,5 +24,6 @@ enum class ServiceInstanceEventType : EventType {
     CREATED,
     UPDATED,
     ROLLED_BACK,
+    CHECK_NEEDS_ATTENTION,
     DELETED
 }

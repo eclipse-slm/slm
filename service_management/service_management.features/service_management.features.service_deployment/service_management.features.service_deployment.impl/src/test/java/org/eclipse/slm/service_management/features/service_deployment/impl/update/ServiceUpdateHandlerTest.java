@@ -195,7 +195,7 @@ class ServiceUpdateHandlerTest {
     @Test
     void successfulUpdateToVersionWithRuleStartsVerificationButRollbackDoesNot() throws Exception {
         targetVersion.setPostDeploymentCheck(
-                new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.PostDeploymentCheckRule(Map.of(), 5, 30, false));
+                new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.PostDeploymentCheckRule(Map.of(), 5, 30));
         var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
         when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
         serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
