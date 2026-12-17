@@ -54,8 +54,12 @@ When a rollout is planned (preview and create), its targets are checked like sin
   stop halfway. Checked as a whole, all three targets are affected.
 
 With enforcement `ENFORCE` every affected target is **skipped** with the violations as message; the other targets
-are planned as usual, and skipping the affected ones keeps the dependents fulfilled. If no target is left, creating
-the rollout is refused with HTTP 409 (the preview shows the skipped targets and why). With `WARN` the affected targets
+are planned as usual, and skipping the affected ones keeps the dependents fulfilled. This is conservative: all
+instances that fulfil a dependent now are skipped, although keeping one of them would be enough, because the planner
+does not choose which of them may change. To change the others anyway, roll out in two steps (first a selection that
+leaves one fulfilling instance out, later the rest once the dependent no longer needs the old version), or narrow the
+target selection. If no target is left, creating the rollout is refused with HTTP 409 (the preview shows the skipped
+targets and why). With `WARN` the affected targets
 stay planned and their messages carry the warning.
 
 When a target starts, its update / rollback runs the check again as a safety net. With `ENFORCE` a violation then

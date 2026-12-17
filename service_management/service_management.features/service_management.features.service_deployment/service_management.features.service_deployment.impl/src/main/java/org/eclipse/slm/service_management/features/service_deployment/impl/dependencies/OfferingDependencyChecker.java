@@ -354,18 +354,21 @@ public class OfferingDependencyChecker {
                     continue;
                 }
                 var where = sameResource ? " on resource '" + dependent.resourceId() + "'" : "";
+                // a version without name matches no range; it is not told
+                var targetVersions = target.getVersion() == null ? List.<String>of() : List.of(target.getVersion());
+                var targetLabel = target.getVersion() == null ? "'" + target.getId() + "'" : target.getVersion();
                 var violation = visible
                         ? new OfferingDependencyViolation(dependent.serviceOfferingVersionId(), dependency,
-                            OfferingDependencyViolationReason.BREAKS_DEPENDENT, List.of(target.getVersion()),
+                            OfferingDependencyViolationReason.BREAKS_DEPENDENT, targetVersions,
                             "Service instance '" + dependent.serviceInstanceId() + "' of '"
                                     + this.offeringName(dependent.serviceOfferingId()) + "' requires '" + offeringName
-                                    + "' in version " + range + where + ", which version " + target.getVersion()
+                                    + "' in version " + range + where + ", which version " + targetLabel
                                     + " does not satisfy and no other instance does")
                         : new OfferingDependencyViolation(null, null,
-                            OfferingDependencyViolationReason.BREAKS_DEPENDENT, List.of(target.getVersion()),
+                            OfferingDependencyViolationReason.BREAKS_DEPENDENT, targetVersions,
                             "A service instance you can not access depends on '" + offeringName + "'" + where
                                     + " in a version that would no longer run after the change to version "
-                                    + target.getVersion());
+                                    + targetLabel);
                 result.computeIfAbsent(instance.getId(), id -> new ArrayList<>()).add(violation);
             }
         }

@@ -287,4 +287,23 @@ class OfferingDependencyCheckerTest {
                 .singleElement().satisfies(violation -> assertThat(violation.message())
                         .contains(agentInstance.getId().toString()));
     }
+
+    @Test
+    void targetVersionWithoutNameBreaksTheDependentWithoutTellingAVersion() {
+        var agentVersion = version(agent, "2.0.0", needsModelServer(">=1.2.0", ServiceOfferingVersionDependencyScope.SAME_RESOURCE));
+        instance(agentVersion, resource);
+        var modelServerInstance = instance(version(modelServer, "1.4.0"), resource);
+        // e.g. a row whose version column is empty (the entity declares it non-null, the database may not)
+        var unnamed = mock(ServiceOfferingVersion.class);
+        when(unnamed.getId()).thenReturn(UUID.randomUUID());
+        when(unnamed.getVersion()).thenReturn(null);
+
+        assertThat(checker(OfferingDependencyEnforcement.WARN).checkDependentsAfter(modelServer.getId(),
+                Map.of(modelServerInstance.getId(), unnamed), user).get(modelServerInstance.getId()))
+                .singleElement().satisfies(violation -> {
+                    assertThat(violation.reason()).isEqualTo(OfferingDependencyViolationReason.BREAKS_DEPENDENT);
+                    assertThat(violation.foundVersions()).isEmpty();
+                    assertThat(violation.message()).contains(unnamed.getId().toString());
+                });
+    }
 }
