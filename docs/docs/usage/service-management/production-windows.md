@@ -42,9 +42,17 @@ States of a waiting job: `WAITING`, `STARTED`, `TIMED_OUT`, `CANCELLED`, `FAILED
 
 - **Automatic rollback** after a failed post-deployment check: it undoes an update that just ran in the window, so
   it starts right away.
-- **Extensions** can let a job skip the window (Java SPI `JobGateBypass`, e.g. for an approved emergency change).
+- **Emergency change requests**: executed by an administrator and reviewed afterwards, they start right away.
+- **Extensions** can let a job skip the window (Java SPI `JobGateBypass`).
 
-Both are logged and sent as event `GATE_BYPASSED` with the reason.
+All are logged and sent as event `GATE_BYPASSED` with the reason.
+
+### Change requests
+
+A job of an approved (standard) change request waits for the window like any other job; the change request stays
+*executing* meanwhile. When the window opens, the job starts within the change request, so change control lets it
+pass for exactly the approved targets. If the change request is no longer executing by then, the job does not start.
+If the job times out or is cancelled, the change request fails with that reason.
 
 ## Profiles
 

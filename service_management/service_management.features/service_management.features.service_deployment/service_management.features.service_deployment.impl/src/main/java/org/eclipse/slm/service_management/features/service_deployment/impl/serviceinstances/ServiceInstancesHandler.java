@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.serv
 import tools.jackson.core.JacksonException;
 
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
@@ -82,28 +83,40 @@ public class ServiceInstancesHandler {
 
     public ServiceInstance getServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException {
+        return this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.READ);
+    }
+
+    /** The instance if the user may access it in the given mode (see {@link ServiceInstancePersistence#getById(UUID, UserContext, AccessMode)}). */
+    ServiceInstance getServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken,
+                                             AccessMode mode) throws ServiceInstanceNotFoundException {
         var userContext = UserContext.fromJwt(jwtAuthenticationToken);
-        return this.serviceInstancePersistence.getById(serviceInstanceId, userContext)
+        return this.serviceInstancePersistence.getById(serviceInstanceId, userContext, mode)
                 .orElseThrow(() -> new ServiceInstanceNotFoundException(serviceInstanceId));
     }
 
     /** @return the job waiting for the production window, or empty if the undeployment job was started */
     public Optional<GatedServiceJob> deleteServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
+        return this.deleteServiceInstanceOfUser(serviceInstanceId, null, null, jwtAuthenticationToken);
+    }
 
-        var userContext = UserContext.fromJwt(jwtAuthenticationToken);
-        var serviceInstance = this.serviceInstancePersistence.getById(serviceInstanceId, userContext)
-                .orElseThrow(() -> new ServiceInstanceNotFoundException(serviceInstanceId));
+    /** As above; {@code onBehalfOf} and {@code changeRequestId} are recorded in the change log of the instance. */
+    public Optional<GatedServiceJob> deleteServiceInstanceOfUser(UUID serviceInstanceId, String onBehalfOf, UUID changeRequestId,
+                                            JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
 
+        // EXECUTE: the undeployment runs as a job (also as system for an approved change request)
+        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.EXECUTE);
         var gated = this.jobGateService.gate(GatedJobType.UNDEPLOY, serviceInstance.getResourceId(), serviceInstanceId,
-                null, null, jwtAuthenticationToken, job -> {
+                onBehalfOf, changeRequestId, jwtAuthenticationToken, job -> {
                     job.setServiceOfferingId(serviceInstance.getServiceOfferingId());
                     job.setServiceOfferingVersionId(serviceInstance.getServiceOfferingVersionId());
                 });
         if (gated.isPresent()) {
             return gated;
         }
-        this.serviceUndeploymentHandler.deleteService(jwtAuthenticationToken, serviceInstance);
+        this.serviceUndeploymentHandler.deleteService(jwtAuthenticationToken, serviceInstance, onBehalfOf,
+                changeRequestId);
         return Optional.empty();
     }
 
@@ -171,7 +184,7 @@ public class ServiceInstancesHandler {
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
             JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
-        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.EXECUTE);
         var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
 
         Optional<ServiceOfferingVersion> currentServiceOfferingVersionOptional;
@@ -250,7 +263,7 @@ public class ServiceInstancesHandler {
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException,
             JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException,
             CapabilityServiceNotFoundException {
-        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.EXECUTE);
         var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
 
         var targetVersionId = targetServiceOfferingVersionId;
@@ -388,7 +401,7 @@ public class ServiceInstancesHandler {
 
     public void setGroupsForServiceInstance(JwtAuthenticationToken jwtAuthenticationToken, List<UUID> groupIds, UUID serviceInstanceId)
             throws ServiceInstanceNotFoundException, ServiceInstanceGroupNotFoundException {
-        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.WRITE);
 
         for (var groupId : groupIds) {
             var optionalGroup = serviceInstanceGroupJpaRepository.findById(groupId);

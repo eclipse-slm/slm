@@ -123,6 +123,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         // deployment variable AAS_CLIENT_ID depends on it
         var serviceInstanceId = UUID.randomUUID();
         serviceOrder.setServiceInstanceId(serviceInstanceId);
+        serviceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
         // Check if values for all required service options are provided and get values for template variables
         for (var serviceOptionCategory : serviceOfferingVersion.getServiceOptionCategories()) {
             for (var serviceOption : serviceOptionCategory.getServiceOptions()) {
@@ -206,6 +207,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                     job.setDeploymentCapabilityServiceId(serviceOrder.getDeploymentCapabilityServiceId());
                     job.setServiceOptionValues(new ArrayList<>(serviceOrder.getServiceOptionValues()));
                     job.setReason(serviceOrder.getReason());
+                    job.setOwners(serviceOrder.getOwners() == null ? null : new ArrayList<>(serviceOrder.getOwners()));
                 });
         if (gated.isPresent()) {
             return gated;

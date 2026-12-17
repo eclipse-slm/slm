@@ -1,0 +1,134 @@
+package org.eclipse.slm.service_management.features.change_requests.impl;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeControlSettings;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestsRestApiConfig;
+import org.eclipse.slm.service_management.features.change_requests.api.ResourceChangeControl;
+import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdmin;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUser;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Configuration of the change management: risk classes, global settings, resources under change control. */
+@RestController
+@RequestMapping(ChangeRequestsRestApiConfig.CHANGE_MANAGEMENT_BASE_PATH)
+@Tag(name = ChangeRequestsRestApiConfig.TAG)
+@AuthorizedAsSlmUser
+public class ChangeManagementRestController {
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ChangeManagementRestController.class);
+
+
+    /** What the caller may do, for the UI. */
+    public record MyPermissions(boolean agent, boolean operator, boolean admin, List<Integer> approvableRiskClasses) {
+    }
+
+    /** Body of {@code PUT /resources/{id}}. */
+    public record ResourceChangeControlRequest(boolean enabled) {
+    }
+
+    private final RiskClassService riskClassService;
+
+    private final ChangeControlService changeControlService;
+
+    public ChangeManagementRestController(RiskClassService riskClassService, ChangeControlService changeControlService) {
+        this.riskClassService = riskClassService;
+        this.changeControlService = changeControlService;
+    }
+
+    @GetMapping("/my-permissions")
+    @Operation(summary = "What the caller may do in the change management")
+    public ResponseEntity<MyPermissions> getMyPermissions() {
+        var caller = Caller.current();
+        var approvable = this.riskClassService.getAll().stream()
+                .filter(rc -> RiskClassApproverResolver.matches(rc, caller))
+                .map(RiskClass::level)
+                .toList();
+        return ResponseEntity.ok(new MyPermissions(caller.isAgent(), caller.isOperator(), caller.isAdmin(), approvable));
+    }
+
+    @GetMapping("/risk-classes")
+    @Operation(summary = "Get the risk classes with their approval rules")
+    public ResponseEntity<List<RiskClass>> getRiskClasses() {
+        return ResponseEntity.ok(this.riskClassService.getAll());
+    }
+
+    @PutMapping("/risk-classes/{level}")
+    @AuthorizedAsSlmAdmin
+    @Operation(summary = "Create or change a risk class")
+    public ResponseEntity<RiskClass> putRiskClass(@PathVariable("level") int level, @RequestBody RiskClass riskClass) {
+        if (riskClass.level() != level) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Level in path and body differ");
+        }
+        return ResponseEntity.ok(this.riskClassService.save(riskClass));
+    }
+
+    @DeleteMapping("/risk-classes/{level}")
+    @AuthorizedAsSlmAdmin
+    @Operation(summary = "Delete a risk class")
+    public ResponseEntity<Void> deleteRiskClass(@PathVariable("level") int level) {
+        this.riskClassService.delete(level);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/settings")
+    @Operation(summary = "Get the global settings of the change control")
+    public ResponseEntity<ChangeControlSettings> getSettings() {
+        return ResponseEntity.ok(this.changeControlService.getSettings());
+    }
+
+    @PutMapping("/settings")
+    @AuthorizedAsSlmAdmin
+    @Operation(summary = "Change the global settings of the change control")
+    public ResponseEntity<ChangeControlSettings> putSettings(@RequestBody ChangeControlSettings settings) {
+        this.riskClassService.get(settings.defaultRiskClass());
+        LOG.warn("Change control settings changed by '{}': {}", Caller.current().name(), settings);
+        return ResponseEntity.ok(this.changeControlService.saveSettings(settings));
+    }
+
+    @GetMapping("/resources")
+    @AuthorizedAsSlmAdmin
+    @Operation(summary = "Get the resources with their own change control setting")
+    public ResponseEntity<List<ResourceChangeControl>> getResourceSettings() {
+        return ResponseEntity.ok(this.changeControlService.getResourceSettings());
+    }
+
+    @GetMapping("/resources/{resourceId}")
+    @Operation(summary = "Whether the resource is under change control (its own setting or the global one)")
+    public ResponseEntity<ResourceChangeControl> getResourceSetting(@PathVariable("resourceId") UUID resourceId) {
+        return ResponseEntity.ok(new ResourceChangeControl(resourceId,
+                this.changeControlService.isUnderChangeControl(resourceId)));
+    }
+
+    @PutMapping("/resources/{resourceId}")
+    @AuthorizedAsSlmAdmin
+    @Operation(summary = "Put the resource under change control or exempt it (overrides the global setting)")
+    public ResponseEntity<ResourceChangeControl> putResourceSetting(@PathVariable("resourceId") UUID resourceId,
+                                                                    @RequestBody ResourceChangeControlRequest request) {
+        LOG.warn("Change control of resource [id='{}'] set to {} by '{}'", resourceId,
+                request.enabled() ? "enabled" : "exempt", Caller.current().name());
+        return ResponseEntity.ok(this.changeControlService.saveResourceSetting(resourceId, request.enabled()));
+    }
+
+    @DeleteMapping("/resources/{resourceId}")
+    @AuthorizedAsSlmAdmin
+    @Operation(summary = "Remove the setting of the resource (the global setting applies)")
+    public ResponseEntity<Void> deleteResourceSetting(@PathVariable("resourceId") UUID resourceId) {
+        LOG.warn("Own change control setting of resource [id='{}'] removed by '{}'", resourceId, Caller.current().name());
+        this.changeControlService.deleteResourceSetting(resourceId);
+        return ResponseEntity.noContent().build();
+    }
+}

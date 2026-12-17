@@ -55,6 +55,11 @@ class GatedServiceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 1000)
     var reason: String? = null
 
+    /** Deployment only: owners of the instance from the order (e.g. of an approved change request), else null. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "LONGTEXT")
+    var owners: List<String>? = null
+
     /** Keycloak subject of the user whose rights were checked when the job was requested. */
     @Column(nullable = false)
     var requestedBy: String = ""

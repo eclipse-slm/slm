@@ -1,0 +1,88 @@
+package org.eclipse.slm.service_management.features.change_requests.impl;
+
+import org.eclipse.slm.service_management.features.change_requests.api.Approval;
+import org.eclipse.slm.service_management.features.change_requests.api.ApprovalDecision;
+import org.eclipse.slm.service_management.features.change_requests.api.ApproverType;
+import org.eclipse.slm.service_management.features.change_requests.api.Change;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestType;
+import org.eclipse.slm.service_management.features.change_requests.api.Evidence;
+import org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
+import org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ActiveProfiles("test")
+class ChangeRequestJpaRepositoryIT {
+
+    @Autowired
+    private ChangeRequestJpaRepository repository;
+
+    @Autowired
+    private RiskClassJpaRepository riskClassRepository;
+
+    @Test
+    void storesAndQueriesChangeRequests() {
+        var resource = UUID.randomUUID();
+        var entity = new ChangeRequestEntity(UUID.randomUUID());
+        entity.title = "Timeout";
+        entity.type = ChangeRequestType.STANDARD;
+        entity.action = ChangeRequestAction.UPDATE;
+        entity.state = ChangeRequestState.EXECUTING;
+        entity.targetResourceId = resource;
+        entity.targetServiceInstanceId = UUID.randomUUID();
+        entity.toVersionId = UUID.randomUUID();
+        entity.createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        entity.changes = new java.util.ArrayList<>(List.of(new Change("timeout", "0", "5")));
+        entity.evidence = new java.util.ArrayList<>(List.of(new Evidence("TWIN_TEST", EvidenceStatus.PASSED, "r", null)));
+        entity.approvals = new java.util.ArrayList<>(List.of(new Approval(ApproverType.POLICY, "policy:p@1", "p",
+                ApprovalDecision.APPROVED, null, Instant.now().truncatedTo(ChronoUnit.MILLIS))));
+        entity.serviceOptionValues = new java.util.ArrayList<>(List.of(new ServiceOptionValueInput("env|PORT", 8080)));
+        entity.jobIds.add("job-42");
+        repository.saveAndFlush(entity);
+
+        var loaded = repository.findByJobId("job-42").orElseThrow();
+        assertThat(loaded.changes).containsExactly(new Change("timeout", "0", "5"));
+        assertThat(loaded.evidence.get(0).status()).isEqualTo(EvidenceStatus.PASSED);
+        assertThat(loaded.approvals.get(0).approverRef()).isEqualTo("policy:p@1");
+        assertThat(loaded.serviceOptionValues.get(0).serviceOptionId()).isEqualTo("env|PORT");
+
+        assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.EXECUTING), Instant.EPOCH)).hasSize(1);
+        assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.DRAFT), Instant.EPOCH)).isEmpty();
+        assertThat(repository.findByStateAndTargetServiceInstanceId(ChangeRequestState.EXECUTING,
+                entity.targetServiceInstanceId)).hasSize(1);
+
+        var usage = new ChangeRequestVersionUsage(repository);
+        assertThat(usage.isInUse(entity.toVersionId)).isTrue();
+        assertThat(usage.isInUse(UUID.randomUUID())).isFalse();
+        loaded.state = ChangeRequestState.SUCCEEDED;
+        repository.saveAndFlush(loaded);
+        assertThat(usage.isInUse(entity.toVersionId)).isFalse();
+    }
+
+    @Test
+    void storesRiskClasses() {
+        var service = new RiskClassService(riskClassRepository);
+        service.seedDefaults();
+        service.save(new RiskClass(1, "Param", null, 1, Set.of("shift-lead"), Set.of("/maintenance"), true, false));
+        assertThat(service.getAll()).hasSize(4);
+        assertThat(service.get(1).approverRoles()).containsExactly("shift-lead");
+        assertThat(service.get(3).agentsMayPropose()).isFalse();
+    }
+}

@@ -44,6 +44,9 @@
         },
         "services": {
           "title": "Services"
+        },
+        "changeRequests": {
+          "title": "Change Requests"
         }
       },
 
@@ -66,6 +69,9 @@
         },
         "production-windows": {
           "title": "Production Windows"
+        },
+        "change-management":{
+          "title": "Change Management"
         },
         "ansible-service":{
           "title": "Ansible Service",

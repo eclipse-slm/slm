@@ -55,6 +55,21 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
      */
     var onBehalfOf: String? = null
 
+    /**
+     * OAuth client (authorized party of the token) through which the order was requested, e.g. the UI or an agent
+     * gateway acting with the user's token.
+     */
+    var requestedVia: String? = null
+
+    /**
+     * Owners of the new service instance (access policy subjects, e.g. "/users/<subject>" or owner groups of the
+     * target resource), if not the token's user (e.g. a change request that runs as system). Ownership only; rights
+     * and audit use [onBehalfOf].
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "LONGTEXT")
+    var owners: List<String>? = null
+
     /** Change request that authorised this order, if any. */
     var changeRequestId: java.util.UUID? = null
 

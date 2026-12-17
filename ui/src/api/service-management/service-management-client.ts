@@ -1,6 +1,7 @@
 import {
     GatedServiceJobsApi,
     ProductionWindowsApi,
+    ChangeRequestsApi,
     ServiceCategoriesApi,
     ServiceInstanceGroupsApi,
     ServiceInstancesApi,
@@ -28,6 +29,8 @@ class ServiceManagementClient {
     serviceRepositoriesApi = new ServiceRepositoriesApi(undefined, this.api);
     gatedServiceJobsApi = new GatedServiceJobsApi(undefined, this.api);
     productionWindowsApi = new ProductionWindowsApi(undefined, this.api);
+    // Change requests and change management (risk classes, settings, change control per resource)
+    changeRequestsApi = new ChangeRequestsApi(undefined, this.api);
 
 }
 

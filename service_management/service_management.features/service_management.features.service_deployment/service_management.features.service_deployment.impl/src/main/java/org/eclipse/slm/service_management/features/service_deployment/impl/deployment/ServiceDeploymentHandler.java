@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
@@ -95,6 +96,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.DEPLOY, serviceHoster.getCapabilityService().getCapability());
         var resourceId = getResourceIdOfServiceHoster(serviceHoster);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
+        // Before credentials for the instance are issued; checked again when the job is submitted
+        this.checkChangeControl(ChangeRequestAction.DEPLOY, resourceId, serviceId);
 
         Map<String, String> serviceMetaData = new HashMap<>();
         List<Integer> servicePorts = new ArrayList<>();
@@ -300,19 +303,21 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         serviceOrder.setTriggeredBy(userUuid);
         serviceOrder.setAnsibleJobId(event.getJobId());
         // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
-        // A deployment that ran as system (e.g. started when the production window opened) belongs to the user it
-        // ran on behalf of, not to the service account
+        // a job that runs as system for others belongs to them: the owners of an approved change request, or the user
+        // a deployment started for when the production window opened
         var owner = serviceOrder.getOnBehalfOf() != null ? serviceOrder.getOnBehalfOf() : userUuid;
-        var fullPathOwnerGroupId = "/users/" + owner;
+        var owners = serviceOrder.getOwners() != null && !serviceOrder.getOwners().isEmpty()
+                ? new java.util.LinkedHashSet<>(serviceOrder.getOwners())
+                : new java.util.LinkedHashSet<>(java.util.List.of("/users/" + owner));
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
-            LOG.info("Service '" + serviceInstance.getId() + "' deployed for user '" + userUuid + "'");
+            LOG.info("Service '" + serviceInstance.getId() + "' deployed for " + owners);
 
-            this.serviceInstancePersistence.create(serviceInstance, fullPathOwnerGroupId);
+            this.serviceInstancePersistence.create(serviceInstance, owners);
 
             serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
             this.serviceInstanceEventMessageSender.sendMessage(
-                    serviceInstance, ServiceInstanceEventType.CREATED, Set.of(fullPathOwnerGroupId));
+                    serviceInstance, ServiceInstanceEventType.CREATED, Set.copyOf(owners));
         }
         else {
             serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);

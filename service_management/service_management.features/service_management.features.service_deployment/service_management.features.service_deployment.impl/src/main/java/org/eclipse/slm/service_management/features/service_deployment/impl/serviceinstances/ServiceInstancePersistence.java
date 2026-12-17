@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.springframework.stereotype.Component;
@@ -32,13 +33,22 @@ public class ServiceInstancePersistence {
     // owner forever, a policy without an instance grants access to nothing.
     @Transactional
     public ServiceInstance create(ServiceInstance serviceInstance, String fullPathOwnerGroupId) {
+        return this.create(serviceInstance, java.util.List.of(fullPathOwnerGroupId));
+    }
+
+    /** As above with several owners (e.g. all owner groups of the target resource): one policy per owner. */
+    @Transactional
+    public ServiceInstance create(ServiceInstance serviceInstance, java.util.Collection<String> owners) {
         var entity = mapper.toEntity(serviceInstance);
         repository.save(entity);
-        accessControlService.createSingleObjectPolicy(
-                SERVICE_INSTANCE_POLICY_PREFIX + serviceInstance.getId(),
-                fullPathOwnerGroupId,
-                ServiceInstanceObjectTypes.SERVICE_INSTANCE,
-                serviceInstance.getId());
+        var index = 0;
+        for (var owner : owners) {
+            accessControlService.createSingleObjectPolicy(
+                    SERVICE_INSTANCE_POLICY_PREFIX + serviceInstance.getId() + (index++ == 0 ? "" : "-" + index),
+                    owner,
+                    ServiceInstanceObjectTypes.SERVICE_INSTANCE,
+                    serviceInstance.getId());
+        }
         return mapper.toDomain(entity);
     }
 
@@ -69,8 +79,17 @@ public class ServiceInstancePersistence {
     }
 
     public Optional<ServiceInstance> getById(UUID serviceInstanceId, UserContext userContext) {
+        return this.getById(serviceInstanceId, userContext, AccessMode.WRITE);
+    }
+
+    /**
+     * The instance if the user may access it in the given mode. The policies grant the same for every mode; the mode
+     * only decides whether the system role bypasses them (READ and EXECUTE: yes, e.g. an approved change request that
+     * runs as system; WRITE: no).
+     */
+    public Optional<ServiceInstance> getById(UUID serviceInstanceId, UserContext userContext, AccessMode mode) {
         if (!accessControlService.hasAccess(
-                ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId, userContext)) {
+                ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId, userContext, mode)) {
             return Optional.empty();
         }
         return repository.findById(serviceInstanceId).map(mapper::toDomain);

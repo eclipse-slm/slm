@@ -205,6 +205,7 @@ public class GatedJobRunner {
         order.setReason(job.getReason());
         order.setOnBehalfOf(job.getRequestedBy());
         order.setChangeRequestId(job.getChangeRequestId());
+        order.setOwners(job.getOwners() == null ? null : new ArrayList<>(job.getOwners()));
         return this.serviceDeploymentHandler.deployServiceOfferingToResource(system, version, order).getServiceOrder().getId();
     }
 
@@ -222,6 +223,6 @@ public class GatedJobRunner {
     private void startUndeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
         var instance = this.serviceInstancePersistence.getByIdUnfiltered(job.getServiceInstanceId())
                 .orElseThrow(() -> new IllegalStateException("Service instance no longer exists"));
-        this.serviceUndeploymentHandler.deleteService(system, instance);
+        this.serviceUndeploymentHandler.deleteService(system, instance, job.getRequestedBy(), job.getChangeRequestId());
     }
 }

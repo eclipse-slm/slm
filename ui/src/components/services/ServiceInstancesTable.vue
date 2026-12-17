@@ -157,6 +157,14 @@
       @canceled="serviceVersionChange.dialog = false"
       @confirmed="onServiceInstanceVersionChangedConfirmed"
     />
+
+    <ChangeRequestProposalDialog
+      :show="changeRequestProposal !== null"
+      :draft="changeRequestProposal?.draft"
+      :reason="changeRequestProposal?.reason"
+      @canceled="changeRequestProposal = null"
+      @submitted="changeRequestProposal = null"
+    />
   </v-container>
 </template>
 
@@ -175,13 +183,15 @@ import ServiceManagementClient from "@/api/service-management/service-management
 import logRequestError from "@/api/restApiHelper";
 import {useGatedJobsStore} from "@/stores/gatedJobsStore";
 import {isWaitingForProductionWindow} from "@/utils/gatedJob";
+import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
+import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
 
 export default {
     name: 'ServiceInstancesTable',
     comments: {
       ServiceInstanceDeleteDialog,
     },
-    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog },
+    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog, ChangeRequestProposalDialog },
     mixins: [ serviceInstanceMixin ],
     emits: ['service-instance-clicked'],
     setup(){
@@ -216,6 +226,8 @@ export default {
           serviceInstance: null,
           targetServiceVersion: null
         },
+        // set when change control rejects an update or undeploy: offers to submit it as a change request
+        changeRequestProposal: null,
         groupedServices: [],
         groupByServiceInstanceGroups: 0,
         searchServices: undefined
@@ -306,19 +318,34 @@ export default {
         this.serviceToDelete = null
       },
       onServiceDeleteConfirmed () {
-        const serviceToDelete = this.serviceToDelete
+        const serviceInstance = this.serviceToDelete
         this.serviceToDelete = null
-        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(serviceToDelete.id).then(response => {
+        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(serviceInstance.id).then(response => {
           if (isWaitingForProductionWindow(response)) {
             // The instance keeps running until the window opens
             this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
             this.gatedJobsStore.getWaitingJobs()
             return
           }
-          this.serviceInstancesStore.setServiceMarkedForDelete(serviceToDelete);
+          this.serviceInstancesStore.setServiceMarkedForDelete(serviceInstance);
           this.serviceInstancesStore.updateStore()
           this.$toast.info('Service deletion started')
-        }).catch(logRequestError)
+        }).catch(error => {
+          this.serviceToDelete = null
+          this.offerChangeRequestOrLog(error, {
+            action: 'UNDEPLOY',
+            title: `Undeploy service instance ${serviceInstance.id}`,
+            targetServiceInstanceId: serviceInstance.id,
+          })
+        })
+      },
+
+      offerChangeRequestOrLog (error, draft) {
+        if (isChangeRequestRequired(error)) {
+          this.changeRequestProposal = { draft, reason: errorMessage(error) }
+        } else {
+          logRequestError(error)
+        }
       },
 
       onServiceOfferingTextClicked (serviceOfferingId) {
@@ -336,10 +363,12 @@ export default {
       },
 
       onServiceInstanceVersionChangedConfirmed() {
+        const serviceInstance = this.serviceVersionChange.serviceInstance
+        const target = this.serviceVersionChange.targetServiceVersion
         this.serviceVersionChange.dialog = false
         ServiceManagementClient.serviceInstancesApi.updateServiceInstanceToVersion(
-            this.serviceVersionChange.serviceInstance.id,
-            this.serviceVersionChange.targetServiceVersion.serviceOfferingVersionId
+            serviceInstance.id,
+            target.serviceOfferingVersionId
         ).then(response => {
           if (isWaitingForProductionWindow(response)) {
             this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
@@ -347,10 +376,12 @@ export default {
           } else {
             this.$toast.info('Version change started')
           }
-        }).catch(error => {
-          this.$toast.error('Version change request failed')
-          logRequestError(error)
-        })
+        }).catch(error => this.offerChangeRequestOrLog(error, {
+          action: 'UPDATE',
+          title: `Update service instance ${serviceInstance.id} to version ${target.version}`,
+          targetServiceInstanceId: serviceInstance.id,
+          toVersionId: target.serviceOfferingVersionId,
+        }))
       },
 
       onServiceInstanceClicked (event, serviceInstance) {

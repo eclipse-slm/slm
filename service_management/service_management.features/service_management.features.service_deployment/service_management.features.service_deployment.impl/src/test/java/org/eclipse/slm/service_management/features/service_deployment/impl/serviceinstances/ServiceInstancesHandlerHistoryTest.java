@@ -47,7 +47,7 @@ class ServiceInstancesHandlerHistoryTest {
         when(offeringHandler.getServiceOfferingById(offering.getId())).thenReturn(offering);
         instance = new ServiceInstance(UUID.randomUUID(), new ArrayList<>(), new HashMap<>(), UUID.randomUUID(),
                 UUID.randomUUID(), offering.getId(), v2.getId(), new ArrayList<>(), new ArrayList<>());
-        when(persistence.getById(eq(instance.getId()), any())).thenReturn(Optional.of(instance));
+        when(persistence.getById(eq(instance.getId()), any(), any())).thenReturn(Optional.of(instance));
         when(orders.findByServiceInstanceId(instance.getId())).thenReturn(orderList);
         // No production window: the gate lets every job through (Mockito answers Optional.empty())
         handler = new ServiceInstancesHandler(null, serviceUpdateHandler, null, offeringHandler, orders, persistence, null,
@@ -83,6 +83,16 @@ class ServiceInstancesHandlerHistoryTest {
         handler.rollbackServiceInstance(instance.getId(), null, "why", jwt());
 
         verify(serviceUpdateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), eq("why"), isNull(), isNull());
+    }
+
+    @Test
+    void readsLookUpTheInstanceForReadingAndJobsForExecuting() throws Exception {
+        // EXECUTE/READ let the system role through (approved change request that runs as system), WRITE does not
+        handler.getServiceInstanceOfUser(instance.getId(), jwt());
+        verify(persistence).getById(eq(instance.getId()), any(), eq(org.eclipse.slm.common.access.AccessMode.READ));
+
+        handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt());
+        verify(persistence).getById(eq(instance.getId()), any(), eq(org.eclipse.slm.common.access.AccessMode.EXECUTE));
     }
 
     @Test

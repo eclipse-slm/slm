@@ -5,5 +5,6 @@ public enum NotificationCategory {
     RESOURCES,
     SERVICES,
     /** Actions of AI agents and the approvals they wait for. */
-    AGENTS
+    AGENTS,
+    CHANGE_REQUESTS
 }

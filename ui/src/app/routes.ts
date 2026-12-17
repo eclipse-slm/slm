@@ -161,6 +161,17 @@ export const defaultRoutes: RouteRecordRaw[] = [
         path: '/services/instances',
         component: () => import('@/pages/ServiceInstancesPage.vue'),
       },
+      // Change Requests
+      {
+        name: 'Change Requests',
+        path: '/change-requests',
+        component: () => import('@/pages/ChangeRequestsPage.vue'),
+      },
+      {
+        name: 'Change Request Details',
+        path: '/change-requests/:id',
+        component: () => import('@/pages/ChangeRequestDetailPage.vue'),
+      },
       // Admin
       {
         name: 'Admin',
@@ -208,6 +219,12 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'AdminAnsibleService',
         path: '/admin/ansible-service',
         component: () => import('@/pages/AdminAnsibleServicePage.vue'),
+        meta: { adminPermissionRequired: true },
+      },
+      {
+        name: 'AdminChangeManagement',
+        path: '/admin/change-management',
+        component: () => import('@/pages/AdminChangeManagementPage.vue'),
         meta: { adminPermissionRequired: true },
       },
       {

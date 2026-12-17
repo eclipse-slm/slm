@@ -60,6 +60,16 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
     public void deleteService(JwtAuthenticationToken jwtAuthenticationToken, ServiceInstance serviceInstance)
             throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, CapabilityServiceNotFoundException {
+        this.deleteService(jwtAuthenticationToken, serviceInstance, null, null);
+    }
+
+    /**
+     * @param onBehalfOf      person whose rights were checked when the token is the system token, else null
+     * @param changeRequestId change request that authorised the undeployment, or null
+     */
+    public void deleteService(JwtAuthenticationToken jwtAuthenticationToken, ServiceInstance serviceInstance,
+                              String onBehalfOf, java.util.UUID changeRequestId)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, CapabilityServiceNotFoundException {
         var serviceOfferingVersion = serviceOfferingVersionHandler
                 .getServiceOfferingVersionById(serviceInstance.getServiceOfferingId(), serviceInstance.getServiceOfferingVersionId());
 
@@ -87,6 +97,9 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
         var undeploymentJobRun = new UndeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(), serviceInstance.getResourceId());
+        undeploymentJobRun.setOnBehalfOf(onBehalfOf);
+        undeploymentJobRun.setChangeRequestId(changeRequestId);
+        undeploymentJobRun.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
         if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService) {
             // on the members of the cluster, see runAnsibleCapabilityAction(..., ServiceHoster, ...)
             this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,

@@ -335,6 +335,7 @@ components:
       - "RESOURCES"
       - "SERVICES"
       - "AGENTS"
+      - "CHANGE_REQUESTS"
       type: "string"
     NotificationEventType:
       enum:
@@ -360,6 +361,7 @@ components:
       - "FIRMWARE_UPDATE"
       - "AGENT_ACTION"
       - "APPROVAL"
+      - "CHANGE_REQUEST"
       - "PRODUCTION_WINDOW"
       type: "string"
     ResourceDTO:

@@ -107,6 +107,7 @@ class GatedJobRunnerTest {
         job.setProfileId(profile.getId());
         job.setRequestedBy("user-1");
         job.setChangeRequestId(UUID.randomUUID());
+        job.setOwners(java.util.List.of("/groups/line-1"));
         job.setReason("fix");
         job.setDeadline(Date.from(NOW.plusSeconds(3600)));
         when(jobs.findById(job.getId())).thenReturn(Optional.of(job));
@@ -183,6 +184,7 @@ class GatedJobRunnerTest {
         assertThat(order.getValue().getDeploymentCapabilityServiceId()).isEqualTo(job.getDeploymentCapabilityServiceId());
         assertThat(order.getValue().getOnBehalfOf()).isEqualTo("user-1");
         assertThat(order.getValue().getChangeRequestId()).isEqualTo(job.getChangeRequestId());
+        assertThat(order.getValue().getOwners()).isEqualTo(job.getOwners());
         assertThat(job.getServiceOrderId()).isEqualTo(startedOrder.getId());
     }
 
@@ -191,7 +193,7 @@ class GatedJobRunnerTest {
         var job = job(GatedJobType.UNDEPLOY);
         windowOpen(true);
         runner.process(job);
-        verify(undeploymentHandler).deleteService(system, instance);
+        verify(undeploymentHandler).deleteService(system, instance, job.getRequestedBy(), job.getChangeRequestId());
     }
 
     @Test
