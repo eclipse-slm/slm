@@ -192,6 +192,13 @@ export const defaultNavigation: NavItem[] = [
                 visible: isAdmin,
             },
             {
+                id: 'main-menu-button-admin-production-windows',
+                titleKey: 'drawer.section.admin.production-windows.title',
+                icon: 'mdi-calendar-clock',
+                to: 'production-windows',
+                visible: isAdmin,
+            },
+            {
                 id: 'main-menu-button-admin-ansible-service',
                 titleKey: 'drawer.section.admin.ansible-service.title',
                 icon: 'mdi-ansible',
