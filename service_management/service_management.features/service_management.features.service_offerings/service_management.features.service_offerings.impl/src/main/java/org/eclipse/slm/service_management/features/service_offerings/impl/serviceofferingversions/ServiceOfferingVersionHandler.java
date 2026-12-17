@@ -269,14 +269,12 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
                 LOG.info("Service offering version " + serviceOfferingVersion + " of service offering " + serviceOffering + " updated");
                 publisher.publishEvent(new ServiceOfferingVersionEvent(this, serviceOfferingVersion.getId(), ServiceOfferingVersionEvent.Operation.UPDATE));
             } else {
-                // Path, name and hash of an uploaded file are set by the file upload, never taken from a request
-                if (serviceOfferingVersion.getDeploymentDefinition() instanceof FileArtifactDeploymentDefinition newFile) {
-                    newFile.setFilePath("");
-                    newFile.setFileName("");
-                    newFile.setSha256("");
-                    if (newFile instanceof FileArchiveDeploymentDefinition newArchive) {
-                        newArchive.setArchiveType("");
-                    }
+                // Path, name, type and hash of an uploaded archive are set by the file upload, never taken from a request
+                if (serviceOfferingVersion.getDeploymentDefinition() instanceof FileArchiveDeploymentDefinition newArchive) {
+                    newArchive.setFilePath("");
+                    newArchive.setFileName("");
+                    newArchive.setSha256("");
+                    newArchive.setArchiveType("");
                 }
                 serviceOfferingVersion.setServiceOffering(serviceOffering);
                 serviceOffering.getVersions().add(serviceOfferingVersion);
