@@ -78,6 +78,42 @@ class AidPublicationTest {
     }
 
     @Test
+    void mergesTheInterfacesOfAllSourcesAndKeepsTheFirstOfADuplicate() {
+        var other = new ResourceServiceInterfaces() {
+            @Override
+            public List<AidInterfaceSpec> interfacesOf(UUID id) {
+                return List.of(metrics(9999),
+                        new AidInterfaceSpec("device__command", "command", AidProtocol.TCP, "10.0.0.5", 3000, null, null,
+                                List.of(), AidSecurityScheme.NOSEC, List.of()));
+            }
+
+            @Override
+            public Set<UUID> resourcesWithInterfaces() {
+                return Set.of(UUID.randomUUID());
+            }
+        };
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("a", (ResourceServiceInterfaces) new ResourceServiceInterfaces() {
+            @Override
+            public List<AidInterfaceSpec> interfacesOf(UUID id) {
+                return List.of(metrics(9100));
+            }
+
+            @Override
+            public Set<UUID> resourcesWithInterfaces() {
+                return Set.of(resourceId);
+            }
+        });
+        beans.addBean("b", other);
+        var merged = new AidSubmodelProvider(mock(ResourceAccess.class), beans.getBeanProvider(ResourceServiceInterfaces.class));
+
+        var submodel = merged.build(resourceId).orElseThrow();
+        assertThat(submodel.getSubmodelElements()).extracting(e -> e.getIdShort())
+                .containsExactly("node_exporter__metrics", "device__command");
+        assertThat(merged.resourcesWithInterfaces()).hasSize(2).contains(resourceId);
+    }
+
+    @Test
     void firstInterfacesRegisterAndPublishCreatedThenUpdatedThenDeleted() throws Exception {
         interfaces.add(metrics(9100));
         publication.onProvidedServicesChanged(new ProvidedServicesChangedEvent(resourceId));

@@ -27,4 +27,30 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Enumerated(EnumType.STRING)
     var serviceOrderResult: ServiceOrderResult? = null
 
+    /** Version of the service offering this order brought the instance to (null for orders created before the history existed). */
+    @Column(length = 36)
+    var serviceOfferingVersionId: UUID? = null
+
+    @Enumerated(EnumType.STRING)
+    var type: ServiceOrderType? = null
+
+    /** User (Keycloak id) or system actor that triggered the order. */
+    var triggeredBy: String? = null
+
+    /** Why the order was triggered (e.g. the reason of an automatic rollback). */
+    @Column(length = 1000)
+    var reason: String? = null
+
+    /**
+     * Keycloak subject of the user whose rights were checked when the order was decided (submitter, or approver when
+     * a change request executes). Set if the order runs as system without that user's token.
+     */
+    var onBehalfOf: String? = null
+
+    /** Change request that authorised this order, if any. */
+    var changeRequestId: java.util.UUID? = null
+
+    @Column(length = 36)
+    var ansibleJobId: UUID? = null
+
 }

@@ -1,0 +1,24 @@
+package org.eclipse.slm.service_management.features.service_deployment.api.dependencies;
+
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependency;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A dependency of a service offering version that is not fulfilled.
+ *
+ * @param serviceOfferingVersionId version whose dependency is violated
+ * @param dependency               the violated dependency
+ * @param reason                   why it is violated
+ * @param foundVersions            versions of the running instances of the required offering that do not match the
+ *                                 range (empty for {@link OfferingDependencyViolationReason#MISSING})
+ * @param message                  human-readable description
+ */
+public record OfferingDependencyViolation(
+        UUID serviceOfferingVersionId,
+        ServiceOfferingVersionDependency dependency,
+        OfferingDependencyViolationReason reason,
+        List<String> foundVersions,
+        String message) {
+}
