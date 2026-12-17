@@ -1376,9 +1376,11 @@ components:
           type:
           - "string"
           - "null"
-        ownerSubject:
+        owners:
+          items:
+            type: "string"
           type:
-          - "string"
+          - "array"
           - "null"
         reason:
           type:
