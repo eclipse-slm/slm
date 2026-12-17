@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_offerings.impl.servi
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.service_management.features.service_offerings.api.aas.ServiceOfferingVersionsSubmodelRepositoryHTTPApiConfig;
+import org.eclipse.slm.service_management.features.service_offerings.impl.aas.BillOfMaterialsSubmodelProvider;
 import org.eclipse.slm.service_management.features.service_offerings.impl.aas.SoftwareNameplateSubmodelProvider;
 import org.eclipse.slm.service_management.features.service_offerings.impl.requirements.RequirementsSubmodelProvider;
 import org.springframework.context.annotation.Bean;
@@ -18,10 +19,11 @@ public class ServiceOfferingVersionsAasConfiguration {
      */
     @Bean
     public AasEndpoint serviceOfferingVersionsEndpoint(SoftwareNameplateSubmodelProvider softwareNameplate,
-                                                       RequirementsSubmodelProvider requirements) {
+                                                       RequirementsSubmodelProvider requirements,
+                                                       BillOfMaterialsSubmodelProvider billOfMaterials) {
         return AasEndpoint.builder(ServiceOfferingVersionsSubmodelRepositoryHTTPApiConfig.BASE_PATH)
                 .apiVersion(ApiVersion.V3_0)
-                .submodels(softwareNameplate, requirements)
+                .submodels(softwareNameplate, requirements, billOfMaterials)
                 .build();
     }
 }

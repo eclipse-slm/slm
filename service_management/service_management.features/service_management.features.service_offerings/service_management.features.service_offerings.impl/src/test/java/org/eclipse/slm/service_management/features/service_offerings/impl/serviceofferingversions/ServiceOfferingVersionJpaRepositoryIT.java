@@ -1,8 +1,12 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependency;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependencyScope;
+import java.util.List;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceOfferingCategory;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionBillOfMaterials;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.compose.DockerComposeDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerRestartPolicy;
@@ -31,6 +35,9 @@ public class ServiceOfferingVersionJpaRepositoryIT {
 
     @Autowired
     protected ServiceOfferingVersionJpaRepository serviceOfferingVersionJpaRepository;
+
+    @Autowired
+    protected ServiceOfferingVersionBillOfMaterialsJpaRepository billOfMaterialsJpaRepository;
 
     @Autowired
     private TestEntityManager entityManager;
@@ -83,6 +90,50 @@ public class ServiceOfferingVersionJpaRepositoryIT {
                     .usingRecursiveFieldByFieldElementComparator()
                     .contains(testServiceOfferingVersion1)
                     .contains(testServiceOfferingVersion2);
+        }
+
+        @DisplayName("Dependencies are stored with the version, the bill of materials in its own table")
+        @Test
+        public void dependenciesAndBillOfMaterialsAreStored() {
+            var serviceOfferingVersionId = UUID.randomUUID();
+            var testServiceOfferingVersion = new ServiceOfferingVersion(
+                    serviceOfferingVersionId, sampleServiceOffering1, "1.0.0", new DockerContainerDeploymentDefinition());
+            var dependency = new ServiceOfferingVersionDependency(sampleServiceOffering2.getId(), ">=1.2.0 <2.0.0",
+                    ServiceOfferingVersionDependencyScope.SAME_RESOURCE);
+            testServiceOfferingVersion.setDependencies(List.of(dependency));
+            entityManager.persist(testServiceOfferingVersion);
+            var bom = "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"components\":[]}";
+            entityManager.persist(new ServiceOfferingVersionBillOfMaterials(serviceOfferingVersionId, bom));
+            entityManager.flush();
+            entityManager.clear();
+
+            var loaded = serviceOfferingVersionJpaRepository.findById(serviceOfferingVersionId).orElseThrow();
+            assertThat(loaded.getDependencies()).singleElement().satisfies(d -> {
+                assertThat(d.getServiceOfferingId()).isEqualTo(sampleServiceOffering2.getId());
+                assertThat(d.getVersionRange()).isEqualTo(">=1.2.0 <2.0.0");
+                assertThat(d.getScope()).isEqualTo(ServiceOfferingVersionDependencyScope.SAME_RESOURCE);
+            });
+            assertThat(billOfMaterialsJpaRepository.findContentByServiceOfferingVersionId(serviceOfferingVersionId)).contains(bom);
+            assertThat(billOfMaterialsJpaRepository.findServiceOfferingVersionIdsIn(List.of(serviceOfferingVersionId, UUID.randomUUID())))
+                    .containsExactly(serviceOfferingVersionId);
+        }
+
+        @DisplayName("The bill of materials is deleted with its version (ON DELETE CASCADE)")
+        @Test
+        public void billOfMaterialsIsDeletedWithItsVersion() {
+            var serviceOfferingVersionId = UUID.randomUUID();
+            entityManager.persist(new ServiceOfferingVersion(
+                    serviceOfferingVersionId, sampleServiceOffering1, "1.0.0", new DockerContainerDeploymentDefinition()));
+            entityManager.persist(new ServiceOfferingVersionBillOfMaterials(serviceOfferingVersionId,
+                    "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\"}"));
+            entityManager.flush();
+            entityManager.clear();
+
+            serviceOfferingVersionJpaRepository.deleteById(serviceOfferingVersionId);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(billOfMaterialsJpaRepository.existsById(serviceOfferingVersionId)).isFalse();
         }
 
         @DisplayName("Find service offering version by id")

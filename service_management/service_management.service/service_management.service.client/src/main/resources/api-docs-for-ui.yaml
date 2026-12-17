@@ -137,6 +137,27 @@ components:
           format: "uuid"
           type: "string"
       type: "object"
+    OfferingDependencyViolation:
+      properties:
+        dependency:
+          $ref: "#/components/schemas/ServiceOfferingVersionDependency"
+        foundVersions:
+          items:
+            type: "string"
+          type: "array"
+        message:
+          type: "string"
+        reason:
+          $ref: "#/components/schemas/OfferingDependencyViolationReason"
+        serviceOfferingVersionId:
+          format: "uuid"
+          type: "string"
+      type: "object"
+    OfferingDependencyViolationReason:
+      enum:
+      - "MISSING"
+      - "VERSION_MISMATCH"
+      type: "string"
     RequirementLogicType:
       enum:
       - "ANY"
@@ -447,6 +468,10 @@ components:
         created:
           format: "date-time"
           type: "string"
+        dependencies:
+          items:
+            $ref: "#/components/schemas/ServiceOfferingVersionDependency"
+          type: "array"
         deploymentDefinition:
           oneOf:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
@@ -497,11 +522,22 @@ components:
       type: "object"
     ServiceOfferingVersionDTOApi:
       properties:
+        billOfMaterials:
+          type:
+          - "string"
+          - "null"
+          writeOnly: true
         created:
           format: "date-time"
           readOnly: true
           type:
           - "string"
+          - "null"
+        dependencies:
+          items:
+            $ref: "#/components/schemas/ServiceOfferingVersionDependency"
+          type:
+          - "array"
           - "null"
         deploymentDefinition:
           oneOf:
@@ -510,6 +546,11 @@ components:
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
+        hasBillOfMaterials:
+          readOnly: true
+          type:
+          - "boolean"
+          - "null"
         id:
           format: "uuid"
           type:
@@ -564,6 +605,25 @@ components:
       required:
       - "version"
       type: "object"
+    ServiceOfferingVersionDependency:
+      properties:
+        scope:
+          $ref: "#/components/schemas/ServiceOfferingVersionDependencyScope"
+        serviceOfferingId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        versionRange:
+          type: "string"
+      required:
+      - "serviceOfferingId"
+      type: "object"
+    ServiceOfferingVersionDependencyScope:
+      enum:
+      - "SAME_RESOURCE"
+      - "ANY"
+      type: "string"
     ServiceOption:
       properties:
         defaultValue: {}
@@ -1578,6 +1638,121 @@ paths:
           description: "OK"
       summary: "Create new service offering version with specified id or update existing\
         \ one"
+      tags:
+      - "Service Offering Versions"
+  /services/offerings/{serviceOfferingId}/versions/{serviceOfferingVersionId}/bill-of-materials:
+    delete:
+      operationId: "deleteServiceOfferingVersionBillOfMaterials"
+      parameters:
+      - in: "path"
+        name: "serviceOfferingId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "serviceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Remove the bill of materials of a service offering version"
+      tags:
+      - "Service Offering Versions"
+    get:
+      operationId: "getServiceOfferingVersionBillOfMaterials"
+      parameters:
+      - in: "path"
+        name: "serviceOfferingId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "serviceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: "string"
+          description: "OK"
+      summary: "Get the bill of materials (CycloneDX JSON) of a service offering version"
+      tags:
+      - "Service Offering Versions"
+    put:
+      operationId: "setServiceOfferingVersionBillOfMaterials"
+      parameters:
+      - in: "path"
+        name: "serviceOfferingId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "serviceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: "string"
+          application/vnd.cyclonedx+json:
+            schema:
+              type: "string"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+      summary: "Set or replace the bill of materials (CycloneDX JSON with bomFormat\
+        \ and specVersion) of a service offering version"
+      tags:
+      - "Service Offering Versions"
+  /services/offerings/{serviceOfferingId}/versions/{serviceOfferingVersionId}/dependency-check:
+    get:
+      description: "resourceId has to be a resource the caller may read (404 otherwise).\
+        \ Versions of service instances the caller can not access are not reported."
+      operationId: "checkServiceOfferingVersionDependencies"
+      parameters:
+      - in: "path"
+        name: "serviceOfferingId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "serviceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "resourceId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/OfferingDependencyViolation"
+                type: "array"
+          description: "OK"
+      summary: "Check the dependencies of a service offering version on other service\
+        \ offerings for a deployment to a resource"
       tags:
       - "Service Offering Versions"
   /services/offerings/{serviceOfferingId}/versions/{serviceOfferingVersionId}/file:
