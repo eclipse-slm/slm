@@ -1,27 +1,25 @@
 # Release Process
 
-The authoritative checklist is [RELEASE.md](https://github.com/eclipse-slm/slm/blob/develop/RELEASE.md) in the
-repository. In short:
+The authoritative checklist for all repositories is [RELEASE.md](https://github.com/eclipse-slm/slm/blob/develop/RELEASE.md)
+in the repository. In short:
 
-1. **Pin external content.** All capabilities and profilers imported by the Resource Management initializer must
-   reference tags instead of branches, so that a release always installs the same playbooks.
-2. **Check the execution environment images.** The `image` of every action in the init files (`capabilities.json`,
-   `profiler.json`) uses the same tag as its `ref`, so the image `ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>` must
-   exist for every referenced repository (built by the repository for each tag). The base image
-   `ghcr.io/eclipse-slm/slm-ansible-service/ee-base` is built in [slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service) and has its own version (`ee/base/VERSION` there); it needs no
-   bump for an SLM release.
-3. **Create a release branch** `release/<version>` from `develop` and change the version from `-SNAPSHOT` to the release
-   version.
-4. **Merge into `main` and tag** the release. CI builds and publishes the Maven artifacts (Maven Central), the container
-   images (`ghcr.io/eclipse-slm/...`) and the UI npm package.
-5. **Merge back into `develop`** and set the next `-SNAPSHOT` version.
-6. **Publish a GitHub release** with release notes. Publishing the release also publishes the documentation of this
-   version under `https://eclipse-slm.github.io/slm/version/<major.minor>/`.
+- **Versions** follow Semantic Versioning without prefix or suffix: releases `X.Y.Z` (git tag = Maven version = image
+  tag = npm version), release candidates `X.Y.Z-rc.N`, development `X.Y.Z-SNAPSHOT`. The SLM version is shared by the
+  core and the installer; libraries, services, roles, capabilities and the Ansible collection have their own versions.
+- **Components first:** libraries, slm-common, slm-ansible-service, services, roles, capabilities and the Ansible
+  collection are tagged before the core, in dependency order.
+- **Release candidate:** a release branch `release/<version>` of the core and of slm-installer carries
+  `<version>-rc.N`; tagging it publishes the RC and installs it on the staging VM of `main`. `develop` moves to the
+  next snapshot at the same time.
+- **Release:** the release branch is merged into `main` and tagged `<version>`. CI publishes the Maven artifacts
+  (Maven Central), the container images (`ghcr.io/eclipse-slm/...`) and the UI npm package. Publishing the GitHub
+  release also publishes the documentation of this version under
+  `https://eclipse-slm.github.io/slm/version/<major.minor>/`.
 
 ## Continuous integration
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `build-core.yml` | Push to `main`, `develop`, `release/*`, `feature/*`, `fix/*`; pull requests | Builds and tests backend and UI; publishes snapshots (`develop`), releases (tags on `main`) and branch images; for `develop` and `main` it calls the staging workflow of [slm-installer](https://github.com/eclipse-slm/slm-installer), which installs the version on a staging VM and runs the end-to-end tests |
+| `build-core.yml` | Push to `main`, `develop`, `release/*`, `feature/*`, `fix/*`; pull requests | Builds and tests backend and UI; publishes snapshots (`develop`), release candidates (`X.Y.Z-rc.N` tags on `release/*`), releases (`X.Y.Z` tags on `main`) and branch images; for `develop`, `main` and release candidates it calls the staging workflow of [slm-installer](https://github.com/eclipse-slm/slm-installer), which installs the version on a staging VM and runs the end-to-end tests |
 | `build-docs.yml` | Push to `main`, `develop`; published release | Builds and publishes this documentation |
 | `cleanup-branch-images.yml` | Deletion of `feature/*` / `fix/*` branches | Deletes the branch images from GHCR |

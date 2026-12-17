@@ -73,6 +73,12 @@
               <v-icon>mdi-adjust</v-icon>
               Submodels
             </v-tab>
+
+            <!-- Interfaces -->
+            <v-tab :value="8">
+              <v-icon>mdi-lan-connect</v-icon>
+              Interfaces
+            </v-tab>
           </v-tabs>
 
           <v-tabs-window v-model="tab">
@@ -134,6 +140,15 @@
                 :resource-id="resource.id"
               />
             </v-tabs-window-item>
+
+            <!-- Interfaces -->
+            <v-tabs-window-item
+              :value="8"
+            >
+              <DeviceInfoInterfacesView
+                :resource-id="resource.id"
+              />
+            </v-tabs-window-item>
           </v-tabs-window>
         </v-card-text>
 
@@ -158,6 +173,7 @@ import DeviceInfoHardwareView from "@/components/resources/deviceinfo/DeviceInfo
 import DeviceInfoCommonView from "@/components/resources/deviceinfo/common/DeviceInfoCommonView.vue";
 import DeviceInfoFirmwareView from "@/components/resources/deviceinfo/firmware/DeviceInfoFirmwareView.vue";
 import DeviceInfoCapabilitiesView from "@/components/resources/deviceinfo/DeviceInfoCapabilitiesView.vue";
+import DeviceInfoInterfacesView from "@/components/resources/deviceinfo/DeviceInfoInterfacesView.vue";
 import DeviceInfoCredentialsView from "@/components/resources/deviceinfo/DeviceInfoCredentialsView.vue";
 
 const emit = defineEmits(['closed']);
@@ -195,6 +211,9 @@ watch(() => props.resource, () => {
       break;
     case 'submodels':
       tab.value = 5;
+      break;
+    case 'interfaces':
+      tab.value = 8;
       break;
     default:
       tab.value = 1;

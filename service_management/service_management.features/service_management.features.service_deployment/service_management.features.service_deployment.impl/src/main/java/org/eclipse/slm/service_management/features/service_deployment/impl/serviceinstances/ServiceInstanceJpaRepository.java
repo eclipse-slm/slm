@@ -11,4 +11,6 @@ import java.util.UUID;
 public interface ServiceInstanceJpaRepository extends JpaRepository<ServiceInstanceEntity, UUID> {
 
     List<ServiceInstanceEntity> findByIdIn(Set<UUID> ids);
+
+    List<ServiceInstanceEntity> findByResourceId(UUID resourceId);
 }

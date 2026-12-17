@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>resource_management.common</artifactId>
+
+    <name>Eclipse SLM - resource_management.common</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 

@@ -45,3 +45,23 @@ describe('autonomy notifications', () => {
     expect(NotificationTextGenerator.generateLocalizedText(autonomy(null), null)).toBe("Autonomy policy 'unknown': UPDATED")
   })
 })
+
+describe('agent notifications', () => {
+  function agent (subCategory: string, payload: Record<string, unknown>) {
+    return { category: 'AGENTS', subCategory, eventType: 'CREATED', payload } as never
+  }
+
+  it('describes executed agent actions', () => {
+    const text = NotificationTextGenerator.generateLocalizedText(
+      agent('AGENT_ACTION', { agent: 'assistant-1', summary: 'Installed capability docker', tool: 'install_item' }), null)
+    expect(text).toBe('assistant-1: Installed capability docker')
+  })
+
+  it('describes approval requests and decisions', () => {
+    const payload = { agent: 'monitor', tool: 'delete_item' }
+    expect(NotificationTextGenerator.generateLocalizedText(agent('APPROVAL', { ...payload, status: 'PENDING' }), null))
+      .toBe("monitor requests approval for 'delete_item'")
+    expect(NotificationTextGenerator.generateLocalizedText(agent('APPROVAL', { ...payload, status: 'REJECTED' }), null))
+      .toBe("Rejected: 'delete_item' of monitor")
+  })
+})

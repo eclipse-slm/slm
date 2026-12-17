@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 /** The interfaces that the capability services of a resource reported, for its AID. */
 @Component
+@org.springframework.core.annotation.Order(10)
 public class CapabilityServiceInterfaces implements ResourceServiceInterfaces {
 
     private static final Logger LOG = LoggerFactory.getLogger(CapabilityServiceInterfaces.class);

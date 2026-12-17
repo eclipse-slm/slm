@@ -28,6 +28,9 @@ class NotificationTextGenerator {
         if (notification.subCategory === 'AUTONOMY') {
             return NotificationTextGenerator.autonomyText(notification)
         }
+        if (notification.subCategory === 'AGENT_ACTION' || notification.subCategory === 'APPROVAL') {
+            return NotificationTextGenerator.agentText(notification)
+        }
 
         switch (eventNotification.type) {
 
@@ -115,6 +118,28 @@ class NotificationTextGenerator {
         }
 
         return `Unhandled notification event of type '${eventNotification.type}`
+    }
+
+    /** The payload carries agent, summary and tool (an agent acting on behalf of a user). */
+    static agentText(notification: StoredNotification): string {
+        const payload = notification.payload ?? {}
+        const agent = (payload['agent'] ?? 'An agent') as string
+        if (notification.subCategory === 'AGENT_ACTION') {
+            return `${agent}: ${(payload['summary'] ?? payload['tool'] ?? 'action executed') as string}`
+        }
+        const tool = (payload['tool'] ?? 'an action') as string
+        switch (payload['status']) {
+            case 'PENDING':
+                return `${agent} requests approval for '${tool}'`
+            case 'EXECUTED':
+                return `Approved and executed: '${tool}' of ${agent}`
+            case 'REJECTED':
+                return `Rejected: '${tool}' of ${agent}`
+            case 'FAILED':
+                return `Approved but failed: '${tool}' of ${agent}`
+            default:
+                return `Approval for '${tool}' of ${agent}: ${(payload['status'] ?? notification.eventType) as string}`
+        }
     }
 
     /** The payload carries clusterId, clusterName and clusterType (resource management). */

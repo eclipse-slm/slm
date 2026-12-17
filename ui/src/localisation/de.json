@@ -79,7 +79,46 @@
     "Documents": "Dokumente",
     "Service_Requirements": "Serviceanforderungen",
     "Overview": "Überblick",
-    "ChooseDeploymentType": "Wählen Sie einen Bereitstellungstype"
+    "ChooseDeploymentType": "Wählen Sie einen Bereitstellungstype",
+    "Bill_Of_Materials": "Stückliste",
+    "Dependencies": "Abhängigkeiten"
+  },
+
+  "BillOfMaterials": {
+    "Title": "Stückliste (SBOM)",
+    "None": "Diese Version hat keine Stückliste.",
+    "Upload": "Hochladen",
+    "Download": "Herunterladen",
+    "Remove": "Entfernen",
+    "File": "CycloneDX-JSON-Datei",
+    "Uploaded": "Stückliste hochgeladen",
+    "Removed": "Stückliste entfernt",
+    "UploadFailed": "Hochladen der Stückliste fehlgeschlagen",
+    "Format": "Format",
+    "Subject": "Beschreibt",
+    "Name": "Name",
+    "Version": "Version",
+    "Type": "Typ",
+    "Licenses": "Lizenzen",
+    "ModelCard": "Model Card",
+    "Task": "Aufgabe",
+    "ArchitectureFamily": "Architekturfamilie",
+    "Quantization": "Quantisierung",
+    "Datasets": "Datensätze"
+  },
+
+  "OfferingDependencies": {
+    "Title": "Abhängigkeiten",
+    "Hint": "Service-Instanzen anderer Service-Angebote, die laufen müssen, wenn eine Instanz dieser Version bereitgestellt wird.",
+    "None": "Diese Version hat keine Abhängigkeiten.",
+    "ServiceOffering": "Service-Angebot",
+    "VersionRange": "Versionsbereich",
+    "VersionRangeHint": "z. B. >=1.2.0 <2.0.0, leer für jede Version",
+    "Scope": "Geltungsbereich",
+    "SAME_RESOURCE": "Gleiche Ressource",
+    "ANY": "Beliebig",
+    "Add": "Abhängigkeit hinzufügen",
+    "InvalidVersionRange": "Ungültiger Versionsbereich"
   },
 
   "ServiceStepper": {

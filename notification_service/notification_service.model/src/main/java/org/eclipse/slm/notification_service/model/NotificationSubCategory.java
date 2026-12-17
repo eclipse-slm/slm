@@ -8,5 +8,9 @@ public enum NotificationSubCategory {
     CAPABILITY,
     DISCOVERY,
     FIRMWARE_UPDATE,
+    /** An AI agent executed a change on behalf of the user. */
+    AGENT_ACTION,
+    /** An AI agent waits for the approval of a human. */
+    APPROVAL,
     AUTONOMY,
 }

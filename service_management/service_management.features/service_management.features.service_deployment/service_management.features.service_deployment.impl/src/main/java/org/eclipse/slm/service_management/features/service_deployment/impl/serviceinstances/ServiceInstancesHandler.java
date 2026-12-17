@@ -15,6 +15,9 @@ import org.eclipse.slm.service_management.features.service_deployment.api.servic
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceHistoryEntry;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionNotFoundException;
@@ -128,18 +131,149 @@ public class ServiceInstancesHandler {
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
             JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, null, jwtAuthenticationToken);
+    }
+
+    /** @param reason optional free text recorded in the history of the instance */
+    public void updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+                                               JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
+            JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, reason, null, null,
+                jwtAuthenticationToken);
+    }
+
+    /**
+     * @param onBehalfOf      subject of the user whose rights were checked at decision time when {@code jwt} is the
+     *                        system token, else null
+     * @param changeRequestId change request that authorised the update, or null
+     */
+    public void updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+                                               String onBehalfOf, UUID changeRequestId,
+                                               JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
+            JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
         var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
 
         Optional<ServiceOfferingVersion> currentServiceOfferingVersionOptional;
         if ((currentServiceOfferingVersionOptional
                 = serviceOffering.hasVersionWithId(targetServiceOfferingVersionId)).isPresent()) {
-            serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, currentServiceOfferingVersionOptional.get());
+            serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, currentServiceOfferingVersionOptional.get(),
+                    ServiceOrderType.UPDATE, reason, onBehalfOf, changeRequestId);
         }
         else {
             throw new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId() +"' has no version " +
                     "with id '" + targetServiceOfferingVersionId + "'");
         }
+    }
+
+    /**
+     * History of an instance: every deployment, update and rollback (also failed ones), newest first. Orders created
+     * before the history existed have no version or type.
+     */
+    public List<ServiceInstanceHistoryEntry> getHistoryOfServiceInstance(UUID serviceInstanceId,
+                                                                         JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException {
+        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
+        var orders = this.getOrdersOfServiceInstance(serviceInstanceId).stream()
+                .sorted(Comparator.comparing(ServiceOrder::getCreated).reversed())
+                .toList();
+        var currentOrderId = orders.stream()
+                .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL)
+                .findFirst().map(ServiceOrder::getId).orElse(null);
+
+        var rollbackTarget = defaultRollbackTarget(orders).orElse(null);
+        var rollbackTargetOrderId = rollbackTarget == null ? null : orders.stream()
+                .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
+                        && rollbackTarget.equals(o.getServiceOfferingVersionId()))
+                .findFirst().map(ServiceOrder::getId).orElse(null);
+
+        return orders.stream().map(o -> {
+            String version = o.getServiceOfferingVersionId() == null ? null
+                    : serviceOffering.hasVersionWithId(o.getServiceOfferingVersionId())
+                            .map(ServiceOfferingVersion::getVersion).orElse(null);
+            return new ServiceInstanceHistoryEntry(o.getId(), o.getCreated(), o.getType(),
+                    o.getServiceOfferingVersionId(), version, o.getServiceOrderResult(), o.getTriggeredBy(),
+                    o.getReason(), o.getAnsibleJobId(), o.getId().equals(currentOrderId),
+                    o.getId().equals(rollbackTargetOrderId));
+        }).toList();
+    }
+
+    /**
+     * Rolls the instance back: to the given version, or (null) to the most recent successfully deployed version that
+     * differs from the current one. Runs as update job with type {@link ServiceOrderType#ROLLBACK}.
+     */
+    public void rollbackServiceInstance(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+                                        JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException,
+            JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException,
+            CapabilityServiceNotFoundException {
+        this.rollbackServiceInstance(serviceInstanceId, targetServiceOfferingVersionId, reason, null, null,
+                jwtAuthenticationToken);
+    }
+
+    /** As above; {@code onBehalfOf} and {@code changeRequestId} are recorded on the order (see ServiceOrder). */
+    public void rollbackServiceInstance(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+                                        String onBehalfOf, UUID changeRequestId,
+                                        JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException,
+            JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException,
+            CapabilityServiceNotFoundException {
+        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
+
+        var targetVersionId = targetServiceOfferingVersionId;
+        if (targetVersionId == null) {
+            targetVersionId = defaultRollbackTarget(this.getOrdersOfServiceInstance(serviceInstanceId))
+                    .orElseThrow(() -> new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId
+                            + "' has no previous version to roll back to"));
+        }
+        var finalTargetVersionId = targetVersionId;
+        var ranBefore = this.getOrdersOfServiceInstance(serviceInstanceId).stream()
+                .anyMatch(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
+                        && finalTargetVersionId.equals(o.getServiceOfferingVersionId()));
+        if (!ranBefore) {
+            // A rollback needs no approval, so it may only restore a version the instance has run on before
+            throw new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId
+                    + "' never ran on version '" + targetVersionId + "', use an update instead of a rollback");
+        }
+        var targetVersion = serviceOffering.hasVersionWithId(targetVersionId)
+                .orElseThrow(() -> new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId()
+                        + "' has no version with id '" + targetServiceOfferingVersionId + "'"));
+        serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, targetVersion,
+                ServiceOrderType.ROLLBACK, reason, onBehalfOf, changeRequestId);
+    }
+
+    /**
+     * Version the instance ran on before its current one, with stack semantics: successful deployments and updates
+     * push their version, a rollback pops back to its target. So after v1 -> v2 -> rollback to v1 there is no previous
+     * version left (the default never flips back to the version that was just rolled back).
+     */
+    static Optional<UUID> defaultRollbackTarget(List<ServiceOrder> orders) {
+        var stack = new ArrayList<UUID>();
+        orders.stream()
+                .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
+                        && o.getServiceOfferingVersionId() != null)
+                .sorted(Comparator.comparing(ServiceOrder::getCreated))
+                .forEach(o -> {
+                    var versionId = o.getServiceOfferingVersionId();
+                    if (o.getType() == ServiceOrderType.ROLLBACK && stack.contains(versionId)) {
+                        while (!stack.get(stack.size() - 1).equals(versionId)) {
+                            stack.remove(stack.size() - 1);
+                        }
+                    } else if (stack.isEmpty() || !stack.get(stack.size() - 1).equals(versionId)) {
+                        stack.add(versionId);
+                    }
+                });
+        return stack.size() >= 2 ? Optional.of(stack.get(stack.size() - 2)) : Optional.empty();
+    }
+
+    public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException {
+        this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        return this.getOrdersOfServiceInstance(serviceInstanceId);
     }
 
     public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId) {
