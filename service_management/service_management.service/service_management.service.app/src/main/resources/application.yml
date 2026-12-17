@@ -57,6 +57,12 @@ database:
 spring:
   application:
     name: service_management
+  task:
+    scheduling:
+      pool:
+        # several scheduled jobs (post-deployment checks, production windows with AAS reads, retention) must not wait
+        # for each other
+        size: 4
   main:
     allow-bean-definition-overriding: true
   # Disable spring.config by comment when using "dev" profile, otherwise the application will fail to start because of missing consul configuration

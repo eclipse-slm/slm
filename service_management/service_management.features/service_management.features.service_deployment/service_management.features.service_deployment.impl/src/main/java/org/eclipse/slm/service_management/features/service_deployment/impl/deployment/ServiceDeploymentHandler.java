@@ -72,6 +72,15 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
 
+    /**
+     * Resource (device or cluster) of the capability service a deployment goes to, read with the caller's rights (so
+     * it also checks that the caller may use the capability service).
+     */
+    public UUID getResourceIdOfCapabilityService(JwtAuthenticationToken jwtAuthenticationToken, UUID capabilityServiceId)
+            throws CapabilityServiceNotFoundException {
+        return getResourceIdOfServiceHoster(this.getServiceHoster(jwtAuthenticationToken, capabilityServiceId));
+    }
+
     public DeploymentJobRun deployServiceOfferingToResource(
             JwtAuthenticationToken jwtAuthenticationToken,
             ServiceOfferingVersion serviceOfferingVersion,
@@ -303,10 +312,12 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         serviceOrder.setTriggeredBy(userUuid);
         serviceOrder.setAnsibleJobId(event.getJobId());
         // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
-        // a job that runs as system for others (e.g. an approved change request) belongs to them
+        // a job that runs as system for others belongs to them: the owners of an approved change request, or the user
+        // a deployment started for when the production window opened
+        var owner = serviceOrder.getOnBehalfOf() != null ? serviceOrder.getOnBehalfOf() : userUuid;
         var owners = serviceOrder.getOwners() != null && !serviceOrder.getOwners().isEmpty()
                 ? new java.util.LinkedHashSet<>(serviceOrder.getOwners())
-                : new java.util.LinkedHashSet<>(java.util.List.of("/users/" + userUuid));
+                : new java.util.LinkedHashSet<>(java.util.List.of("/users/" + owner));
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
             LOG.info("Service '" + serviceInstance.getId() + "' deployed for " + owners);

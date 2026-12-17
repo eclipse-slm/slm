@@ -14,4 +14,6 @@ public enum NotificationSubCategory {
     APPROVAL,
     AUTONOMY,
     CHANGE_REQUEST,
+    /** A service job that waited for the production window of its resource started or ended without starting. */
+    PRODUCTION_WINDOW,
 }

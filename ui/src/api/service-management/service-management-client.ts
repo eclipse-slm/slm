@@ -1,4 +1,6 @@
 import {
+    GatedServiceJobsApi,
+    ProductionWindowsApi,
     AutonomyPoliciesApi,
     ChangeRequestsApi,
     ServiceCategoriesApi,
@@ -8,6 +10,7 @@ import {
     ServiceOfferingsApi,
     ServiceOfferingVersionsApi,
     ServiceRepositoriesApi,
+    ServiceRolloutsApi,
     ServiceVendorsApi,
     UsersApi
 } from "@/api/service-management/client";
@@ -26,6 +29,9 @@ class ServiceManagementClient {
     usersApi = new UsersApi(undefined, this.api);
     serviceCategoriesApi = new ServiceCategoriesApi(undefined, this.api);
     serviceRepositoriesApi = new ServiceRepositoriesApi(undefined, this.api);
+    serviceRolloutsApi = new ServiceRolloutsApi(undefined, this.api);
+    gatedServiceJobsApi = new GatedServiceJobsApi(undefined, this.api);
+    productionWindowsApi = new ProductionWindowsApi(undefined, this.api);
     autonomyPoliciesApi = new AutonomyPoliciesApi(undefined, this.api);
     // Change requests and change management (risk classes, settings, change control per resource)
     changeRequestsApi = new ChangeRequestsApi(undefined, this.api);

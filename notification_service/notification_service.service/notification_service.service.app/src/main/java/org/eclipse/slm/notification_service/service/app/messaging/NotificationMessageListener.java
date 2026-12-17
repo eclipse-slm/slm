@@ -8,6 +8,7 @@ import org.eclipse.slm.notification_service.model.Notification;
 import org.eclipse.slm.notification_service.persistence.api.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -45,7 +46,15 @@ public class NotificationMessageListener extends GenericMessageListener<Notifica
                 notificationMessage.getPayload()
         );
 
-        notificationRepository.save(notification);
+        try {
+            notificationRepository.save(notification);
+        } catch (DataIntegrityViolationException e) {
+            // the database refuses this notification (e.g. a value the schema does not know): retrying cannot help,
+            // drop it instead of redelivering the message forever
+            LOG.error("Notification of category {}/{} refused by the database, dropped: {}",
+                    notificationMessage.getCategory(), notificationMessage.getSubCategory(), e.getMostSpecificCause().getMessage());
+            return;
+        }
         notificationWsService.notifyFrontend(notification);
         LOG.info("Create new notification: " + notification);
     }

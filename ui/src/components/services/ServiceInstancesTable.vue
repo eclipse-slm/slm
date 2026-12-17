@@ -9,6 +9,16 @@
         variant="underlined"
       />
       <v-spacer />
+      <v-btn
+        class="ma-2"
+        color="secondary"
+        prepend-icon="mdi-update"
+        :disabled="rolloutOfferingId === undefined"
+        :title="selectedServiceInstanceIds.length > 0 && rolloutOfferingId === undefined ? $t('ServiceRollouts.bulkActionHint') : undefined"
+        @click="rolloutDialog = true"
+      >
+        {{ $t('ServiceRollouts.bulkAction', {n: selectedServiceInstanceIds.length}) }}
+      </v-btn>
       <v-spacer />
       <v-btn-toggle
         v-model="groupByServiceInstanceGroups"
@@ -36,9 +46,11 @@
 
     <v-data-table
       id="table-service-instances"
+      v-model="selectedServiceInstanceIds"
       :headers="headers"
       :items="groupedServices"
-      item-key="rowId"
+      item-value="id"
+      show-select
       :search="searchServices"
       :row-props="rowClass"
       :group-by="groupByServiceInstanceGroups ? [{key: 'groupName'}] : []"
@@ -56,6 +68,20 @@
             {{ item.value }}
           </td>
         </tr>
+      </template>
+
+      <template #item.id="{ item : serviceInstance }">
+        {{ serviceInstance.id }}
+        <v-chip
+          v-if="waitingJobOfServiceInstance(serviceInstance.id)"
+          size="x-small"
+          color="info"
+          prepend-icon="mdi-calendar-clock"
+          class="ml-1"
+        >
+          {{ $t(`ProductionWindows.JobTypes.${waitingJobOfServiceInstance(serviceInstance.id).type}`) }}:
+          {{ $t('ProductionWindows.Jobs.Waiting') }}
+        </v-chip>
       </template>
 
       <template #item.offering="{ item : serviceInstance }">
@@ -135,6 +161,14 @@
       @closed="selectedResource = null"
     />
 
+    <ServiceRolloutDialog
+      v-if="rolloutOfferingId !== undefined"
+      :show="rolloutDialog"
+      :service-offering-id="rolloutOfferingId"
+      :service-instance-ids="selectedServiceInstanceIds"
+      @closed="rolloutDialog = false"
+    />
+
     <confirm-dialog
       v-if="serviceVersionChange.dialog"
       :show="serviceVersionChange.dialog"
@@ -159,6 +193,8 @@ import ServiceInstanceDeleteDialog from '@/components/services/ServiceInstanceDe
 import DeviceInfoView from '@/components/resources/deviceinfo/DeviceInfoView.vue'
 import RowActionsMenu from '@/components/tables/RowActionsMenu.vue'
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
+import ServiceRolloutDialog from "@/components/service_rollouts/ServiceRolloutDialog.vue";
+import {commonServiceOfferingId} from "@/components/service_rollouts/serviceRollouts";
 import {serviceInstanceMixin} from "@/components/services/serviceInstanceMixin";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
@@ -167,6 +203,8 @@ import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
+import {useGatedJobsStore} from "@/stores/gatedJobsStore";
+import {isWaitingForProductionWindow} from "@/utils/gatedJob";
 import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
 import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
 
@@ -175,7 +213,7 @@ export default {
     comments: {
       ServiceInstanceDeleteDialog,
     },
-    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog, ChangeRequestProposalDialog },
+    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog, ServiceRolloutDialog, ChangeRequestProposalDialog },
     mixins: [ serviceInstanceMixin ],
     emits: ['service-instance-clicked'],
     setup(){
@@ -186,7 +224,9 @@ export default {
       const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
       const {resourceById} = storeToRefs(resourceDevicesStore)
       const {clusterById} = storeToRefs(useResourceClustersStore())
-      return {serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById};
+      const gatedJobsStore = useGatedJobsStore()
+      const {waitingJobOfServiceInstance} = storeToRefs(gatedJobsStore)
+      return {serviceInstancesStore, resourceDevicesStore, gatedJobsStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById, waitingJobOfServiceInstance};
     },
     data () {
       return {
@@ -212,12 +252,19 @@ export default {
         changeRequestProposal: null,
         groupedServices: [],
         groupByServiceInstanceGroups: 0,
-        searchServices: undefined
+        searchServices: undefined,
+        selectedServiceInstanceIds: [],
+        rolloutDialog: false
       }
     },
     computed: {
       services () {
         return this.serviceInstancesStore.services
+      },
+      /** Offering of the selected instances for a rollout; undefined if none or instances of several are selected. */
+      rolloutOfferingId () {
+        const selected = this.services.filter(service => this.selectedServiceInstanceIds.includes(service.id))
+        return commonServiceOfferingId(selected)
       },
 
     },
@@ -301,10 +348,16 @@ export default {
       },
       onServiceDeleteConfirmed () {
         const serviceInstance = this.serviceToDelete
-        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(serviceInstance.id).then(() => {
+        this.serviceToDelete = null
+        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(serviceInstance.id).then(response => {
+          if (isWaitingForProductionWindow(response)) {
+            // The instance keeps running until the window opens
+            this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
+            this.gatedJobsStore.getWaitingJobs()
+            return
+          }
           this.serviceInstancesStore.setServiceMarkedForDelete(serviceInstance);
           this.serviceInstancesStore.updateStore()
-          this.serviceToDelete = null
           this.$toast.info('Service deletion started')
         }).catch(error => {
           this.serviceToDelete = null
@@ -345,7 +398,14 @@ export default {
         ServiceManagementClient.serviceInstancesApi.updateServiceInstanceToVersion(
             serviceInstance.id,
             target.serviceOfferingVersionId
-        ).then().catch(error => this.offerChangeRequestOrLog(error, {
+        ).then(response => {
+          if (isWaitingForProductionWindow(response)) {
+            this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
+            this.gatedJobsStore.getWaitingJobs()
+          } else {
+            this.$toast.info('Version change started')
+          }
+        }).catch(error => this.offerChangeRequestOrLog(error, {
           action: 'UPDATE',
           title: `Update service instance ${serviceInstance.id} to version ${target.version}`,
           targetServiceInstanceId: serviceInstance.id,

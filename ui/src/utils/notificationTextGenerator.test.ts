@@ -65,3 +65,20 @@ describe('agent notifications', () => {
       .toBe("Rejected: 'delete_item' of monitor")
   })
 })
+
+describe('production window notifications', () => {
+  function gated (payload: Record<string, unknown>) {
+    return { category: 'SERVICES', subCategory: 'PRODUCTION_WINDOW', eventType: 'FAILED', payload } as never
+  }
+
+  it('describes start, timeout and cancel of waiting jobs', () => {
+    expect(NotificationTextGenerator.generateLocalizedText(gated({ event: 'GATE_OPENED', jobType: 'DEPLOY' }), null))
+      .toBe('Production window open, waiting deploy started')
+    expect(NotificationTextGenerator.generateLocalizedText(
+      gated({ event: 'GATE_TIMEOUT', jobType: 'UPDATE', detail: 'Production window did not open' }), null))
+      .toBe('Waiting update timed out: Production window did not open')
+    expect(NotificationTextGenerator.generateLocalizedText(
+      gated({ event: 'GATE_CANCELLED', jobType: 'UPDATE', detail: 'Replaced by UNDEPLOY of the instance' }), null))
+      .toBe('Waiting update cancelled: Replaced by UNDEPLOY of the instance')
+  })
+})

@@ -15,6 +15,16 @@ whether a human has to approve it before it is executed.
 | Autonomy level | Per policy: `PROPOSE_ONLY` (0, every change needs a human), `ENVELOPE` (1, changes within the envelope are approved automatically). A global level is the upper bound for all policies. |
 | Review | An automatically approved change has to be confirmed or reverted by a human within the review window. |
 
+A policy applies to every change request on a covered target, whoever submitted it: a change request of a person
+inside the envelope is approved by the policy as well, so no second person has to approve it (the review window still
+applies). This also holds when the person is the one who approved the policy: the requester is not compared with the
+policy's approver, so such a change is seen by nobody else before it runs (only in the review); the envelope itself
+was agreed by two persons through the four-eyes rule on the policy, unless `require-distinct-approver` is switched off.
+Automatic approvals of persons and agents count against the same rate limit and stacking rule of the target. A change of a person
+that the policy does not approve takes the normal way of its risk class, without policy reasons (a class that approves
+by itself still does). For agents and service accounts the policy decides on a covered target: outside the envelope
+the change request goes to people and shows the reasons, even in a class that would approve by itself.
+
 A target can be covered by at most one approved policy. A new policy starts at level `PROPOSE_ONLY`; autonomy has to be
 switched on explicitly after approval.
 
@@ -77,8 +87,8 @@ All conditions must hold for an automatic approval:
 A policy decides only whether a change is approved automatically, not when it runs: execution windows (e.g. a
 production window) are configured on the target.
 
-If a policy covers the target but a condition fails, the change request is escalated to the normal approval and the
-reasons are shown on the change request ("why a human has to decide").
+If a policy covers the target but a condition fails, the change request of an agent or service account is escalated
+to the normal approval and the reasons are shown on the change request ("why a human has to decide").
 
 ## Review and kill switches
 

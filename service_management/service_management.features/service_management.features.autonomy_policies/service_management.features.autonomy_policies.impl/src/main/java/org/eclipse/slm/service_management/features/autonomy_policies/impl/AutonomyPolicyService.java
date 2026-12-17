@@ -354,17 +354,18 @@ public class AutonomyPolicyService {
      */
     @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
     public Optional<String> approvalNoLongerHolds(UUID policyId, Integer version) {
+        // revoking also switches the level off: check it first so that the reason names the revocation
+        var revoked = version == null || versions.findByPolicyIdAndVersion(policyId, version)
+                .map(v -> v.getStatus() == AutonomyPolicyStatus.REVOKED).orElse(true);
+        if (revoked) {
+            return Optional.of("Policy " + policyId + " version " + version + " was revoked after the automatic approval");
+        }
         if (globalLevel() == AutonomyLevel.PROPOSE_ONLY) {
             return Optional.of("Autonomy was switched off globally after the automatic approval");
         }
         var level = levels.findById(policyId).map(AutonomyLevelEntity::getLevel).orElse(AutonomyLevel.PROPOSE_ONLY);
         if (level == AutonomyLevel.PROPOSE_ONLY) {
             return Optional.of("Autonomy of policy " + policyId + " was switched off after the automatic approval");
-        }
-        var revoked = version == null || versions.findByPolicyIdAndVersion(policyId, version)
-                .map(v -> v.getStatus() == AutonomyPolicyStatus.REVOKED).orElse(true);
-        if (revoked) {
-            return Optional.of("Policy " + policyId + " version " + version + " was revoked after the automatic approval");
         }
         return Optional.empty();
     }

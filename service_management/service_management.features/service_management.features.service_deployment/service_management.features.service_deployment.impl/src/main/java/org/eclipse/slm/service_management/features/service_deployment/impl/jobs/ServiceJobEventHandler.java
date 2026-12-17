@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.jobs;
 
+import java.util.UUID;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckJobRun;
@@ -134,10 +135,22 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
             this.eventPublisher.publishEvent(new ServiceOperationFinishedEvent(type, jobRun.getServiceInstanceId(),
                     event.getJobId() == null ? null : event.getJobId().toString(),
                     event.getStatus() == org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus.SUCCESSFUL,
-                    Instant.now(), jobRun.getUserUuid()));
+                    Instant.now(), jobRun.getUserUuid(), changeRequestIdOf(jobRun)));
         } catch (RuntimeException e) {
             LOG.error("Publishing ServiceOperationFinishedEvent of service instance [id='{}'] failed ({})",
                     jobRun.getServiceInstanceId(), e.getClass().getSimpleName());
         }
+    }
+
+    /** Change request that authorised the job run, null for job runs outside a change request. */
+    static UUID changeRequestIdOf(ServiceJobRun jobRun) {
+        if (jobRun instanceof DeploymentJobRun deployment) {
+            return deployment.getServiceOrder().getChangeRequestId();
+        } else if (jobRun instanceof UpdateJobRun update) {
+            return update.getServiceOrder().getChangeRequestId();
+        } else if (jobRun instanceof UndeploymentJobRun undeployment) {
+            return undeployment.getChangeRequestId();
+        }
+        return null;
     }
 }
