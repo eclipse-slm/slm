@@ -1,5 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
+import java.util.Optional;
+
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.common.parent.service.controller.SystemVariableHandler;
 import org.eclipse.slm.common.access.UserContext;
@@ -59,6 +64,8 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
 
     private final OfferingDependencyChecker offeringDependencyChecker;
 
+    private final JobGateService jobGateService;
+
     public ServiceOfferingOrderHandler(ServiceOfferingHandler serviceOfferingHandler,
                                        ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                        ServiceDeploymentHandler serviceDeploymentHandler,
@@ -66,7 +73,8 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                                        ServiceOfferingVersionRequirementsHandler serviceOfferingVersionRequirementsHandler,
                                        SystemVariableHandler systemVariableHandler,
                                        ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer,
-                                       OfferingDependencyChecker offeringDependencyChecker) {
+                                       OfferingDependencyChecker offeringDependencyChecker,
+                                       JobGateService jobGateService) {
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceDeploymentHandler = serviceDeploymentHandler;
@@ -75,6 +83,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         this.systemVariableHandler = systemVariableHandler;
         this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.offeringDependencyChecker = offeringDependencyChecker;
+        this.jobGateService = jobGateService;
     }
 
     /**
@@ -100,7 +109,8 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         serviceOrder.setServiceOptionValues(serviceOptionValues);
     }
 
-    public void orderServiceOfferingById(UUID serviceOfferingId, UUID serviceOfferingVersionId,
+    @Override
+    public Optional<GatedServiceJob> orderServiceOfferingById(UUID serviceOfferingId, UUID serviceOfferingVersionId,
                                          ServiceOrder serviceOrder,
                                          JwtAuthenticationToken jwtAuthenticationToken)
             throws SSLException, JacksonException, ServiceOptionNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
@@ -186,7 +196,22 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
             }
         }
 
+        // Production window of the target resource (resolved with the caller's rights)
+        var resourceId = this.serviceDeploymentHandler.getResourceIdOfCapabilityService(jwtAuthenticationToken,
+                serviceOrder.getDeploymentCapabilityServiceId());
+        var gated = this.jobGateService.gate(GatedJobType.DEPLOY, resourceId, serviceInstanceId,
+                serviceOrder.getOnBehalfOf(), serviceOrder.getChangeRequestId(), jwtAuthenticationToken, job -> {
+                    job.setServiceOfferingId(serviceOfferingId);
+                    job.setServiceOfferingVersionId(serviceOfferingVersionId);
+                    job.setDeploymentCapabilityServiceId(serviceOrder.getDeploymentCapabilityServiceId());
+                    job.setServiceOptionValues(new ArrayList<>(serviceOrder.getServiceOptionValues()));
+                    job.setReason(serviceOrder.getReason());
+                });
+        if (gated.isPresent()) {
+            return gated;
+        }
         this.serviceDeploymentHandler.deployServiceOfferingToResource(jwtAuthenticationToken, serviceOfferingVersion, serviceOrder);
+        return Optional.empty();
     }
 
     /**

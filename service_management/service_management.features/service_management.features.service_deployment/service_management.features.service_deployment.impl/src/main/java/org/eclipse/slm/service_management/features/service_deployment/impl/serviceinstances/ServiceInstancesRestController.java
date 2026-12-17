@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedJobsRestController;
+
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.AvailableServiceInstanceVersionChange;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
@@ -54,9 +56,8 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
             ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
 
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        this.serviceInstancesHandler.deleteServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
-
-        return ResponseEntity.ok().build();
+        return GatedJobsRestController.acceptedOrOk(
+                this.serviceInstancesHandler.deleteServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken));
     }
 
     @Override
@@ -79,9 +80,8 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
             ServiceInstanceUpdateException, SSLException, JacksonException, ServiceOptionNotFoundException,
             InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        this.serviceInstancesHandler.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, jwtAuthenticationToken);
-
-        return ResponseEntity.ok().build();
+        return GatedJobsRestController.acceptedOrOk(this.serviceInstancesHandler.updateServiceInstanceToVersion(
+                serviceInstanceId, targetServiceOfferingVersionId, jwtAuthenticationToken));
     }
 
     @Override
@@ -101,8 +101,8 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
             ServiceInstanceUpdateException, JacksonException, ServiceOptionNotFoundException,
             InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        this.serviceInstancesHandler.rollbackServiceInstance(serviceInstanceId, targetServiceOfferingVersionId, reason, jwtAuthenticationToken);
-        return ResponseEntity.ok().build();
+        return GatedJobsRestController.acceptedOrOk(this.serviceInstancesHandler.rollbackServiceInstance(
+                serviceInstanceId, targetServiceOfferingVersionId, reason, jwtAuthenticationToken));
     }
 
     @Override

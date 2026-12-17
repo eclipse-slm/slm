@@ -153,6 +153,9 @@
         <apache.httpcomponents-client5.core.version>5.5.1</apache.httpcomponents-client5.core.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
         <aas.sdk.version>2.1.0-SNAPSHOT</aas.sdk.version>
+        <!-- iCalendar (RFC 5545) of the IDTA 02067 production calendars, see the job gates of service_management;
+             4.1.1: the newest version with a license in ClearlyDefined (BSD-3-Clause) -->
+        <ical4j.version>4.1.1</ical4j.version>
         <vault.client.version>1.2.0</vault.client.version>
         <ansible.service.version>1.0.0</ansible.service.version>
         <consul.client.version>1.1.0</consul.client.version>
@@ -191,6 +194,11 @@
                 <version>${spring.boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.mnode.ical4j</groupId>
+                <artifactId>ical4j</artifactId>
+                <version>${ical4j.version}</version>
             </dependency>
             <!-- AAS SDK BOM: must come before spring-cloud-dependencies, otherwise Feign 13.17 wins over 13.19 !-->
             <dependency>

@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedJobsRestController;
+
 import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -58,7 +60,8 @@ public class ServiceOfferingVersionDeploymentRestController {
     }
 
     @RequestMapping(value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/order", method = RequestMethod.POST)
-    @Operation(summary = "Order service offering version")
+    @Operation(summary = "Order service offering version", description = "200: the deployment job was started. "
+            + "202: it waits for the production window of the target resource (Location: the gated job).")
     @AuthorizedAsSlmUser
     public ResponseEntity<Void> orderServiceOfferingVersionById(
             @PathVariable(name = "serviceOfferingId") UUID serviceOfferingId,
@@ -68,17 +71,19 @@ public class ServiceOfferingVersionDeploymentRestController {
             ServiceOfferingVersionNotFoundException, InvalidServiceOfferingDefinitionException {
 
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        // Set by internal callers only (change requests, jobs started as system), never by a client
+        serviceOrder.setOnBehalfOf(null);
+        serviceOrder.setChangeRequestId(null);
         try {
-            this.serviceOfferingOrderHandler.orderServiceOfferingById(
+            var gated = this.serviceOfferingOrderHandler.orderServiceOfferingById(
                     serviceOfferingId,
                     serviceOfferingVersionId,
                     serviceOrder,
                     jwtAuthenticationToken);
+            return GatedJobsRestController.acceptedOrOk(gated);
         } catch (CapabilityServiceNotFoundException ex) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, ex.getMessage(), ex);
         }
-
-        return ResponseEntity.ok().build();
     }
 
     @RequestMapping(

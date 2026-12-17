@@ -70,6 +70,15 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
 
+    /**
+     * Resource (device or cluster) of the capability service a deployment goes to, read with the caller's rights (so
+     * it also checks that the caller may use the capability service).
+     */
+    public UUID getResourceIdOfCapabilityService(JwtAuthenticationToken jwtAuthenticationToken, UUID capabilityServiceId)
+            throws CapabilityServiceNotFoundException {
+        return getResourceIdOfServiceHoster(this.getServiceHoster(jwtAuthenticationToken, capabilityServiceId));
+    }
+
     public DeploymentJobRun deployServiceOfferingToResource(
             JwtAuthenticationToken jwtAuthenticationToken,
             ServiceOfferingVersion serviceOfferingVersion,
@@ -284,7 +293,10 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         serviceOrder.setTriggeredBy(userUuid);
         serviceOrder.setAnsibleJobId(event.getJobId());
         // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
-        var fullPathOwnerGroupId = "/users/" + userUuid;
+        // A deployment that ran as system (e.g. started when the production window opened) belongs to the user it
+        // ran on behalf of, not to the service account
+        var owner = serviceOrder.getOnBehalfOf() != null ? serviceOrder.getOnBehalfOf() : userUuid;
+        var fullPathOwnerGroupId = "/users/" + owner;
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
             LOG.info("Service '" + serviceInstance.getId() + "' deployed for user '" + userUuid + "'");
