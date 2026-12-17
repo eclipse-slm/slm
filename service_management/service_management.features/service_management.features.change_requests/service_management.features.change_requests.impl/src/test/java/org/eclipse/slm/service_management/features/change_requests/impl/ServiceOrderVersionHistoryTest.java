@@ -61,7 +61,19 @@ class ServiceOrderVersionHistoryTest {
         order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.FAILED, "h2");
         order(v3, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h3");
 
-        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).isEmpty();
+        // v1 is still the directly previous version, but without a run that passed its check: no hash
+        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).containsExactly(new RanVersion(v1, null));
+    }
+
+    @Test
+    void aPreviousVersionThatFailedItsCheckStaysFirstSoAnOlderOneIsNotTakenForIt() {
+        order(v1, ServiceOrderType.DEPLOY, ServiceOrderResult.SUCCESSFULL, "h1");
+        order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h2")
+                .setVerificationState(VerificationState.FAILED);
+        order(v3, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h3");
+
+        assertThat(ServiceOrderVersionHistory.ranBefore(orders))
+                .containsExactly(new RanVersion(v2, null), new RanVersion(v1, "h1"));
     }
 
     @Test
