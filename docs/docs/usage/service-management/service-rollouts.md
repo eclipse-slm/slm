@@ -39,7 +39,20 @@ expired or was revoked), the rollout ends as `CANCELLED`.
 | `WAITING` | The update / rollback waits for the production window of the instance's resource. |
 | `RUNNING` | The job runs (or its post-deployment check is pending). |
 | `SUCCEEDED` / `FAILED` | The job and its post-deployment check succeeded / failed. |
-| `SKIPPED` | Not changed: already on the version, nothing to roll back to, or the rollout was cancelled. |
+| `SKIPPED` | Not changed: already on the version, nothing to roll back to, the change would violate a dependency between service offerings, or the rollout was cancelled. |
+
+## Dependencies between service offerings
+
+When a rollout is planned (preview and create), each target is checked like a single update or rollback (see
+[dependencies](./service-offerings.md#updates-rollbacks-and-rollouts)): the dependencies of the version it is changed
+to, and the dependents on other offerings it would break. With enforcement `ENFORCE` a target that would violate a
+dependency is **skipped** with the violations as message, the other targets are planned as usual. With `WARN` it stays
+planned and its message carries the warning. Each target is checked against the instances as they run at planning
+time, not against the state after the targets before it.
+
+When a target starts, its update / rollback runs the check again. A violation then (e.g. a dependent was deployed
+meanwhile, or an earlier target of the same rollout changed the picture) **fails the target** with the reason; it
+counts towards `maxFailures`.
 
 ## Production windows
 

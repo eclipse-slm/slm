@@ -11,6 +11,8 @@ import org.eclipse.slm.service_management.features.service_deployment.api.gates.
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateEventType;
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceDeploymentHandler;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_deployment.impl.undeployment.ServiceUndeploymentHandler;
@@ -39,7 +41,9 @@ import java.util.function.Supplier;
  * Evaluates the waiting {@link GatedServiceJob}s (every {@code service-management.job-gates.tick-ms}, default 10 s;
  * each job at the poll interval of its profile and at the start of the next calendar window) and starts a job when
  * its window opens: the job is built only now, as system (service account, role slm-system) on behalf of the user
- * who requested it. A job whose deadline passed times out. Assumes one replica of the service management, like the
+ * who requested it. Before the start the dependencies between service offerings are checked again
+ * ({@link OfferingDependencyChecker}, as system): with enforcement ENFORCE a violation fails the job. A job whose
+ * deadline passed times out. Assumes one replica of the service management, like the
  * job registry.
  */
 @Component
@@ -60,6 +64,7 @@ public class GatedJobRunner {
     private final ServiceJobRegistry serviceJobRegistry;
     private final List<GatedJobLifecycle> lifecycles;
     private final Clock clock;
+    private final OfferingDependencyChecker offeringDependencyChecker;
 
     @Autowired
     public GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository,
@@ -70,10 +75,12 @@ public class GatedJobRunner {
                           ServiceInstancePersistence serviceInstancePersistence,
                           ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                           @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
-                          ServiceJobRegistry serviceJobRegistry, List<GatedJobLifecycle> lifecycles) {
+                          ServiceJobRegistry serviceJobRegistry, List<GatedJobLifecycle> lifecycles,
+                          OfferingDependencyChecker offeringDependencyChecker) {
         this(gatedJobRepository, profileRepository, evaluator, jobGateService, serviceDeploymentHandler,
                 serviceUpdateHandler, serviceUndeploymentHandler, serviceInstancePersistence,
-                serviceOfferingVersionHandler, systemAuthentication, serviceJobRegistry, lifecycles, Clock.systemUTC());
+                serviceOfferingVersionHandler, systemAuthentication, serviceJobRegistry, lifecycles,
+                offeringDependencyChecker, Clock.systemUTC());
     }
 
     GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository, JobGateProfileJpaRepository profileRepository,
@@ -83,7 +90,8 @@ public class GatedJobRunner {
                    ServiceInstancePersistence serviceInstancePersistence,
                    ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                    Supplier<JwtAuthenticationToken> systemAuthentication, ServiceJobRegistry serviceJobRegistry,
-                   List<GatedJobLifecycle> lifecycles, Clock clock) {
+                   List<GatedJobLifecycle> lifecycles, OfferingDependencyChecker offeringDependencyChecker,
+                   Clock clock) {
         this.lifecycles = List.copyOf(lifecycles);
         this.gatedJobRepository = gatedJobRepository;
         this.profileRepository = profileRepository;
@@ -97,6 +105,7 @@ public class GatedJobRunner {
         this.systemAuthentication = systemAuthentication;
         this.serviceJobRegistry = serviceJobRegistry;
         this.clock = clock;
+        this.offeringDependencyChecker = offeringDependencyChecker;
     }
 
     /**
@@ -227,6 +236,8 @@ public class GatedJobRunner {
     private UUID startDeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
         var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(job.getServiceOfferingId(),
                 job.getServiceOfferingVersionId());
+        // Checked when the job was requested; again now, the instances may have changed while the job waited
+        this.offeringDependencyChecker.checkAndEnforce(version, job.getResourceId(), UserContext.fromJwt(system));
         var order = new ServiceOrder();
         order.setServiceInstanceId(job.getServiceInstanceId());
         order.setDeploymentCapabilityServiceId(job.getDeploymentCapabilityServiceId());
@@ -244,6 +255,8 @@ public class GatedJobRunner {
                 .orElseThrow(() -> new IllegalStateException("Service instance no longer exists"));
         var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(instance.getServiceOfferingId(),
                 job.getServiceOfferingVersionId());
+        // Checked when the job was requested; again now, the instances may have changed while the job waited
+        this.offeringDependencyChecker.checkVersionChangeAndEnforce(instance, version, UserContext.fromJwt(system));
         var type = job.getType() == GatedJobType.ROLLBACK
                 ? ServiceOrderType.ROLLBACK : ServiceOrderType.UPDATE;
         return this.serviceUpdateHandler.updateServiceInstance(system, instance, version, type, job.getReason(),

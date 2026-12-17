@@ -173,10 +173,28 @@
       v-if="serviceVersionChange.dialog"
       :show="serviceVersionChange.dialog"
       :title="`Change version of service instance '${serviceVersionChange.serviceInstance.id}'?`"
-      :text="`Do you want to change to version '${serviceVersionChange.targetServiceVersion.version}'?`"
       @canceled="serviceVersionChange.dialog = false"
       @confirmed="onServiceInstanceVersionChangedConfirmed"
-    />
+    >
+      <template #content>
+        Do you want to change to version '{{ serviceVersionChange.targetServiceVersion.version }}'?
+        <v-alert
+          v-if="serviceVersionChange.dependencyWarnings.length > 0"
+          class="mt-4"
+          type="warning"
+          variant="tonal"
+          density="compact"
+          title="Dependencies between service offerings"
+        >
+          <div
+            v-for="warning in serviceVersionChange.dependencyWarnings"
+            :key="warning"
+          >
+            {{ warning }}
+          </div>
+        </v-alert>
+      </template>
+    </confirm-dialog>
 
     <ChangeRequestProposalDialog
       :show="changeRequestProposal !== null"
@@ -205,6 +223,7 @@ import ServiceManagementClient from "@/api/service-management/service-management
 import logRequestError from "@/api/restApiHelper";
 import {useGatedJobsStore} from "@/stores/gatedJobsStore";
 import {isWaitingForProductionWindow} from "@/utils/gatedJob";
+import {versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
 import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
 import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
 
@@ -246,7 +265,8 @@ export default {
         serviceVersionChange: {
           dialog: false,
           serviceInstance: null,
-          targetServiceVersion: null
+          targetServiceVersion: null,
+          dependencyWarnings: []
         },
         // set when change control rejects an update or undeploy: offers to submit it as a change request
         changeRequestProposal: null,
@@ -389,6 +409,13 @@ export default {
         this.serviceVersionChange.dialog = true
         this.serviceVersionChange.serviceInstance = serviceInstance
         this.serviceVersionChange.targetServiceVersion = availableUpdate
+        this.serviceVersionChange.dependencyWarnings = []
+        versionChangeDependencyWarnings(ServiceManagementClient.serviceInstancesApi, serviceInstance.id,
+            availableUpdate.serviceOfferingVersionId).then(warnings => {
+          if (this.serviceVersionChange.targetServiceVersion === availableUpdate) {
+            this.serviceVersionChange.dependencyWarnings = warnings
+          }
+        })
       },
 
       onServiceInstanceVersionChangedConfirmed() {

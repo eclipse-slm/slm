@@ -367,6 +367,34 @@ For `SAME_RESOURCE` all service instances on the resource count, also those of o
 server). The result only tells the versions of instances the user can access: if only instances of others in a
 version out of range are there, the violation is a version mismatch without versions.
 
+### Updates, rollbacks and rollouts
+
+An update or rollback of a service instance to another version is checked the same way, with the same enforcement,
+in both directions:
+
+- **Dependencies of the target version:** as if the target version were ordered on the instance's resource. Example:
+  updating an agent to a version that needs model server `>=3.0.0` on the same resource, where only `2.0.0` runs.
+- **Dependents the change would break** (reason `BREAKS_DEPENDENT`): another service instance depends on the
+  instance's offering, its dependency is fulfilled by the current version of the instance, not by the target version,
+  and by no other instance of the offering in the scope of the dependency (on the same resource for `SAME_RESOURCE`,
+  anywhere for `ANY`). Example: rolling a model server back to `1.0.0` while an agent on the same resource needs
+  `>=2.0.0`. A dependent whose dependency is not fulfilled before the change does not block it. Dependents of other
+  users count as well, but the message names only instances the user can access.
+
+With `ENFORCE` the update or rollback is rejected with HTTP 409 and the violations, with `WARN` it is logged and runs.
+The check runs wherever the update or rollback comes from: the REST API and UI, an approved change request, or a
+[rollout](./service-rollouts.md). If the job has to wait for a [production window](./production-windows.md), the
+check runs before the job is stored (a violating job never waits) and again when the window opens, against the
+instances that run then; a violation at that point fails the waiting job with the reason. The same re-check applies
+to waiting deployments. The automatic rollback after a failed post-deployment check is not checked: it restores the
+version the instance ran on before.
+
+The check can be run without changing the instance:
+`GET /services/instances/{instanceId}/versions/{versionId}/dependency-check`. The UI uses it to show the violations as
+a warning in the confirmation dialogs of a version change and of a rollback.
+
+Undeploying an instance does not check its dependents.
+
 In the UI the dependencies are edited in the last step of the version wizard and shown in the **Dependencies** tab of
 the offering details.
 

@@ -48,6 +48,7 @@ class ServiceRolloutsWiringTest {
     @MockitoBean AgentRecognizer agentRecognizer;
     @MockitoBean org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedServiceJobJpaRepository gatedServiceJobJpaRepository;
     @MockitoBean org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService jobGateService;
+    @MockitoBean org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker offeringDependencyChecker;
 
     @Autowired
     ApplicationContext context;

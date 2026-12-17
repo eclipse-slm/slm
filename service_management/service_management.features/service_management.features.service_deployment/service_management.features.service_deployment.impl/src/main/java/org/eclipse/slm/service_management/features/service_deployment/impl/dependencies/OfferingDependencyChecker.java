@@ -17,10 +17,8 @@ import org.eclipse.slm.service_management.features.service_offerings.impl.servic
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -169,20 +167,120 @@ public class OfferingDependencyChecker {
      * {@link OfferingDependencyEnforcement}: logs violations (WARN) or rejects with HTTP 409 (ENFORCE).
      *
      * @return the violations (only with WARN, ENFORCE throws if there are any)
-     * @throws ResponseStatusException 409 with ENFORCE if a dependency is not fulfilled
+     * @throws OfferingDependencyViolationException 409 with ENFORCE if a dependency is not fulfilled
      */
     public List<OfferingDependencyViolation> checkAndEnforce(ServiceOfferingVersion serviceOfferingVersion,
                                                              @Nullable UUID resourceId, UserContext userContext) {
         var violations = this.check(serviceOfferingVersion, resourceId, userContext);
+        return this.enforce("Dependencies of service offering version " + serviceOfferingVersion + " not fulfilled: ",
+                violations);
+    }
+
+    /**
+     * Checks an update or rollback of {@code serviceInstance} to {@code targetVersion} in both directions:
+     * <ul>
+     *     <li>the dependencies of the target version, as if it were ordered on the instance's resource
+     *     ({@link #check(ServiceOfferingVersion, UUID, UserContext)});</li>
+     *     <li>the dependents the change would break ({@link OfferingDependencyViolationReason#BREAKS_DEPENDENT}):
+     *     instances whose dependency on the instance's offering is fulfilled by the current version of the instance,
+     *     not by the target version, and by no other instance of the offering in the scope of the dependency (same
+     *     resource for SAME_RESOURCE, any instance for ANY). A dependent that is not fulfilled before the change is
+     *     not reported, the change does not make it worse.</li>
+     * </ul>
+     * The dependents are not filtered by user (like SAME_RESOURCE in the forward direction): an instance of another
+     * user can block the change, but only accessible dependents are named in the message.
+     */
+    public List<OfferingDependencyViolation> checkVersionChange(ServiceInstance serviceInstance,
+                                                                ServiceOfferingVersion targetVersion,
+                                                                UserContext userContext) {
+        var violations = new ArrayList<>(this.check(targetVersion, serviceInstance.getResourceId(), userContext));
+        violations.addAll(this.checkDependents(serviceInstance, targetVersion, userContext));
+        return violations;
+    }
+
+    /**
+     * {@link #checkVersionChange} with the configured {@link OfferingDependencyEnforcement}, as for ordering: logs
+     * violations (WARN) or rejects with HTTP 409 (ENFORCE).
+     *
+     * @return the violations (only with WARN, ENFORCE throws if there are any)
+     * @throws OfferingDependencyViolationException 409 with ENFORCE if a dependency would not be fulfilled
+     */
+    public List<OfferingDependencyViolation> checkVersionChangeAndEnforce(ServiceInstance serviceInstance,
+                                                                          ServiceOfferingVersion targetVersion,
+                                                                          UserContext userContext) {
+        var violations = this.checkVersionChange(serviceInstance, targetVersion, userContext);
+        return this.enforce("Changing service instance '" + serviceInstance.getId() + "' to version '"
+                + targetVersion.getVersion() + "' violates dependencies between service offerings: ", violations);
+    }
+
+    private List<OfferingDependencyViolation> enforce(String messagePrefix, List<OfferingDependencyViolation> violations) {
         if (violations.isEmpty()) {
             return violations;
         }
-        var message = "Dependencies of service offering version " + serviceOfferingVersion + " not fulfilled: "
+        var message = messagePrefix
                 + violations.stream().map(OfferingDependencyViolation::message).collect(Collectors.joining("; "));
         if (this.enforcement == OfferingDependencyEnforcement.ENFORCE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, message);
+            throw new OfferingDependencyViolationException(message, violations);
         }
         LOG.warn(message);
+        return violations;
+    }
+
+    private List<OfferingDependencyViolation> checkDependents(ServiceInstance serviceInstance,
+                                                              ServiceOfferingVersion targetVersion,
+                                                              UserContext userContext) {
+        var currentVersion = this.versionName(serviceInstance.getServiceOfferingVersionId()).orElse(null);
+        if (currentVersion == null) {
+            return List.of();
+        }
+        List<ServiceInstance> otherInstancesOfOffering = null;
+        Set<UUID> accessibleInstanceIds = null;
+        var versionNames = new HashMap<UUID, Optional<String>>();
+        var violations = new ArrayList<OfferingDependencyViolation>();
+        for (var dependent : this.findDependents(serviceInstance.getServiceOfferingId(), targetVersion.getId())) {
+            if (Boolean.TRUE.equals(dependent.satisfiedByVersion())
+                    || serviceInstance.getId().equals(dependent.serviceInstanceId())) {
+                continue;
+            }
+            var dependency = dependent.dependency();
+            var sameResource = dependency.getScope() == ServiceOfferingVersionDependencyScope.SAME_RESOURCE;
+            if (sameResource && !Objects.equals(dependent.resourceId(), serviceInstance.getResourceId())) {
+                continue;
+            }
+            var range = VersionRange.parse(dependency.getVersionRange());
+            if (!range.matches(currentVersion)) {
+                // not fulfilled by this instance now, so the change does not break it
+                continue;
+            }
+            if (otherInstancesOfOffering == null) {
+                otherInstancesOfOffering = this.serviceInstancePersistence.getAllUnfiltered().stream()
+                        .filter(instance -> Objects.equals(instance.getServiceOfferingId(), serviceInstance.getServiceOfferingId())
+                                && !serviceInstance.getId().equals(instance.getId()))
+                        .toList();
+            }
+            var fulfilledByAnother = otherInstancesOfOffering.stream()
+                    .filter(instance -> !sameResource || Objects.equals(instance.getResourceId(), serviceInstance.getResourceId()))
+                    .map(instance -> versionNames.computeIfAbsent(instance.getServiceOfferingVersionId(), this::versionName))
+                    .flatMap(Optional::stream)
+                    .anyMatch(range::matches);
+            if (fulfilledByAnother) {
+                continue;
+            }
+            if (accessibleInstanceIds == null) {
+                accessibleInstanceIds = this.serviceInstancePersistence.getAccessible(userContext).stream()
+                        .map(ServiceInstance::getId).collect(Collectors.toSet());
+            }
+            var who = accessibleInstanceIds.contains(dependent.serviceInstanceId())
+                    ? "Service instance '" + dependent.serviceInstanceId() + "' of '"
+                        + this.offeringName(dependent.serviceOfferingId()) + "'"
+                    : "A service instance of another user";
+            var where = sameResource ? "on resource '" + serviceInstance.getResourceId() + "'" : "";
+            violations.add(new OfferingDependencyViolation(dependent.serviceOfferingVersionId(), dependency,
+                    OfferingDependencyViolationReason.BREAKS_DEPENDENT, List.of(targetVersion.getVersion()),
+                    who + " requires '" + this.offeringName(serviceInstance.getServiceOfferingId()) + "' in version "
+                            + range + (where.isEmpty() ? "" : " " + where) + ", which version "
+                            + targetVersion.getVersion() + " does not satisfy and no other instance does"));
+        }
         return violations;
     }
 

@@ -10,6 +10,9 @@ import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceR
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutNotFoundException;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutState;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTarget;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyEnforcement;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolation;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolationReason;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -74,6 +77,39 @@ class ServiceRolloutPlannerAndHandlerTest {
         assertThat(explicit.getTargets()).extracting(ServiceRolloutTarget::getServiceInstanceId)
                 .containsExactly(f.instances.get(2).getId(), f.instances.get(1).getId());
         assertThat(explicit.getTargets()).extracting(ServiceRolloutTarget::getState).containsExactly(SKIPPED, PENDING);
+    }
+
+    @Test
+    void targetThatWouldViolateADependencyIsSkippedWithEnforce() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var violating = f.instances.get(1);
+        when(f.dependencyChecker.checkVersionChange(eq(violating), eq(f.v2), any())).thenReturn(List.of(
+                new OfferingDependencyViolation(UUID.randomUUID(), null,
+                        OfferingDependencyViolationReason.BREAKS_DEPENDENT, List.of("2.0.0"), "agent needs < 2.0.0")));
+
+        var preview = f.handler.preview(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()), f.jwt(CREATOR, false));
+
+        assertThat(preview.getTargets()).extracting(ServiceRolloutTarget::getState).containsExactly(PENDING, SKIPPED);
+        assertThat(preview.getTargets().get(1).getMessage())
+                .isEqualTo(ServiceRolloutPlanner.MESSAGE_DEPENDENCIES_VIOLATED + "agent needs < 2.0.0");
+        verify(f.dependencyChecker).checkVersionChange(eq(f.instances.get(0)), eq(f.v2), any());
+    }
+
+    @Test
+    void targetThatWouldViolateADependencyStaysPlannedWithAWarningWithWarn() throws Exception {
+        var f = new RolloutTestFixture(1);
+        when(f.dependencyChecker.getEnforcement()).thenReturn(OfferingDependencyEnforcement.WARN);
+        when(f.dependencyChecker.checkVersionChange(any(), any(), any())).thenReturn(List.of(
+                new OfferingDependencyViolation(f.v2.getId(), null, OfferingDependencyViolationReason.MISSING,
+                        List.of(), "model server missing")));
+
+        var preview = f.handler.preview(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()), f.jwt(CREATOR, false));
+
+        assertThat(preview.getTargets()).singleElement().satisfies(target -> {
+            assertThat(target.getState()).isEqualTo(PENDING);
+            assertThat(target.getMessage()).isEqualTo(ServiceRolloutPlanner.MESSAGE_DEPENDENCIES_WARNING
+                    + "model server missing");
+        });
     }
 
     @Test

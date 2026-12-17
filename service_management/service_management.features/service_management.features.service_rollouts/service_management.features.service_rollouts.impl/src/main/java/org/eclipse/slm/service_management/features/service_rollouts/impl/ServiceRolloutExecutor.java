@@ -12,6 +12,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.servic
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyViolationException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
@@ -65,6 +66,8 @@ import java.util.function.Supplier;
  *     <li>A running rollout starts pending targets while fewer than {@code maxParallel} run. Starting is claim, start,
  *     link (see {@link #startTarget}), so a started job is always found again (orphan recovery in
  *     {@link #syncTarget}).</li>
+ *     <li>A target starts through the per-instance update / rollback, which checks the dependencies between service
+ *     offerings again; a violation (enforcement ENFORCE) fails the target with the violations as message.</li>
  *     <li>A rollout without pending or running targets ends: {@code COMPLETED}, or {@code FAILED} if a target
  *     failed; its change request is completed with the outcome ({@link ChangeRequestCompletion}).</li>
  * </ol>
@@ -574,6 +577,10 @@ public class ServiceRolloutExecutor {
         try {
             gated = this.startOperation(rollout, instance.getId(), target.getToServiceOfferingVersionId(), system,
                     execution);
+        } catch (OfferingDependencyViolationException e) {
+            // also a 409, but not transient: the change would violate dependencies between service offerings
+            this.finish(target, ServiceRolloutTargetState.FAILED, describe(e));
+            return rollout;
         } catch (ResponseStatusException e) {
             if (e.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
                 // another operation of the instance started in the meantime: not a failure, try again later

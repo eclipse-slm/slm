@@ -8,11 +8,15 @@ import java.util.UUID;
 /**
  * A dependency of a service offering version that is not fulfilled.
  *
- * @param serviceOfferingVersionId version whose dependency is violated
+ * @param serviceOfferingVersionId version whose dependency is violated (for
+ *                                 {@link OfferingDependencyViolationReason#BREAKS_DEPENDENT} the version of the
+ *                                 dependent instance)
  * @param dependency               the violated dependency
  * @param reason                   why it is violated
  * @param foundVersions            versions of the running instances of the required offering that do not match the
- *                                 range (empty for {@link OfferingDependencyViolationReason#MISSING})
+ *                                 range (empty for {@link OfferingDependencyViolationReason#MISSING}, the target
+ *                                 version of the update / rollback for
+ *                                 {@link OfferingDependencyViolationReason#BREAKS_DEPENDENT})
  * @param message                  human-readable description
  */
 public record OfferingDependencyViolation(

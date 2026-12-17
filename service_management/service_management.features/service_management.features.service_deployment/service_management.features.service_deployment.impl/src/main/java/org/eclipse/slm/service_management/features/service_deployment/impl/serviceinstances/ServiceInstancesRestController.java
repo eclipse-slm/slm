@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolation;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedJobsRestController;
 
@@ -83,6 +84,16 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         return GatedJobsRestController.acceptedOrOk(this.serviceInstancesHandler.updateServiceInstanceToVersion(
                 serviceInstanceId, targetServiceOfferingVersionId, jwtAuthenticationToken));
+    }
+
+    @Override
+    public ResponseEntity<List<OfferingDependencyViolation>> checkServiceInstanceVersionChangeDependencies(
+            UUID serviceInstanceId,
+            UUID targetServiceOfferingVersionId
+    ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        return ResponseEntity.ok(this.serviceInstancesHandler.checkVersionChangeDependencies(serviceInstanceId,
+                targetServiceOfferingVersionId, jwtAuthenticationToken));
     }
 
     @Override
