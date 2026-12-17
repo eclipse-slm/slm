@@ -475,9 +475,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     private ChangeRequestEntity runExecution(ChangeRequestEntity entity, Caller caller) {
         var handler = this.handlerFor(entity.action);
-        var now = this.clock.instant();
-        if (entity.approvalExpiresAt != null && now.isAfter(entity.approvalExpiresAt)) {
-            return this.failBeforeStart(entity, "The approval expired at " + entity.approvalExpiresAt);
+        var expired = this.approvalExpired(entity);
+        if (expired.isPresent()) {
+            return this.failBeforeStart(entity, expired.get());
         }
         var revoked = this.approvalRevoked(entity);
         if (revoked.isPresent()) {
@@ -533,6 +533,14 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         reload = this.repository.save(reload);
         this.publish(reload, ChangeRequestEventType.JOB_STARTED);
         return reload;
+    }
+
+    /** Reason if the approval was not executed within {@code approvalValidityHours}. */
+    private Optional<String> approvalExpired(ChangeRequestEntity entity) {
+        if (entity.approvalExpiresAt != null && this.clock.instant().isAfter(entity.approvalExpiresAt)) {
+            return Optional.of("The approval expired at " + entity.approvalExpiresAt);
+        }
+        return Optional.empty();
     }
 
     /** Reason why the approvals of the change request no longer hold (see {@link ApprovalValidity}). */
@@ -954,7 +962,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         var entity = executing.get();
         // e.g. a job held back until a window opens: it must not start once the approval no longer holds, and the
         // change request ends here instead of depending on what the caller does with "empty"
-        var revoked = this.approvalRevoked(entity);
+        var revoked = this.approvalExpired(entity).or(() -> this.approvalRevoked(entity));
         if (revoked.isPresent()) {
             LOG.info("Change request [id='{}']: approval no longer holds ({})", entity.id, revoked.get());
             this.finish(entity, false, revoked.get());

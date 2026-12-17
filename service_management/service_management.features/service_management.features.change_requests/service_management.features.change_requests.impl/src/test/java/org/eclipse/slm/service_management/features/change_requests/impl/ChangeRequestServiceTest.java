@@ -407,6 +407,18 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void heldBackOperationDoesNotStartOnceTheApprovalExpired() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        assertThat(service.executionOf(cr.id())).isPresent();
+        clock.now = clock.now.plus(java.time.Duration.ofHours(73));
+        assertThat(service.executionOf(cr.id())).isEmpty();
+        var failed = service.get(cr.id(), ALICE);
+        assertThat(failed.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(failed.executionDetail()).contains("expired");
+    }
+
+    @Test
     void failingValidityCheckCountsAsRevoked() {
         executeOnApproval = false;
         @SuppressWarnings("unchecked")
