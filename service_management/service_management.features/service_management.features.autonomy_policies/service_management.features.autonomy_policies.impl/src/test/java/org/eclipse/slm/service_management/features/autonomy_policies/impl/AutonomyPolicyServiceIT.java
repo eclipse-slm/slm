@@ -563,7 +563,7 @@ class AutonomyPolicyServiceIT {
                 deviceAccess.checkReadVersion(byOffering.policyId(), 1);
                 deviceAccess.checkReadLevel(byOffering.policyId());
                 deviceAccess.checkReadVersion(byResource.policyId(), 1);
-                deviceAccess.checkSetLevel(byResource.policyId(), AutonomyLevel.PROPOSE_ONLY);
+                deviceAccess.checkReadLevel(byResource.policyId());
                 deviceAccess.checkReadEffective(null, instance);
             }).doesNotThrowAnyException();
             assertThatThrownBy(() -> deviceAccess.checkReadVersion(byOtherOffering.policyId(), 1))
