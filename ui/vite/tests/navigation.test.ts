@@ -40,6 +40,7 @@ describe('navigation', () => {
       ['main-menu-button-service-offering', '/services/offerings', undefined],
       ['main-menu-button-service-instances', '/services/instances', undefined],
       ['main-menu-button-autonomy-policies', '/services/autonomy-policies', undefined],
+      ['main-menu-button-change-requests', '/change-requests', undefined],
       ['main-menu-button-service-vendors', '/services/vendors', undefined],
       ['main-menu-divider-admin', undefined, undefined],
       ['main-menu-button-admin', undefined, [
@@ -49,6 +50,7 @@ describe('navigation', () => {
         ['main-menu-button-admin-capabilities', 'capabilities', undefined],
         ['main-menu-button-admin-profilers', 'profilers', undefined],
         ['main-menu-button-admin-ansible-service', 'ansible-service', undefined],
+        ['main-menu-button-admin-change-management', 'change-management', undefined],
         ['main-menu-button-admin-users', 'users', undefined],
       ]],
     ])

@@ -185,11 +185,30 @@ public class ServiceDeploymentHandlerTest {
                 event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceId));
 
         verify(serviceInstancePersistence).create(
-                deploymentJobRun.getServiceInstance(), "/users/" + USER_UUID);
+                deploymentJobRun.getServiceInstance(), new java.util.LinkedHashSet<>(List.of("/users/" + USER_UUID)));
         verify(serviceInstanceEventMessageSender).sendMessage(deploymentJobRun.getServiceInstance(),
                 ServiceInstanceEventType.CREATED, Set.of("/users/" + USER_UUID));
         assertThat(deploymentJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.SUCCESSFULL);
         verify(serviceOrderJpaRepository).save(deploymentJobRun.getServiceOrder());
+    }
+
+    @Test
+    public void instanceDeployedAsSystemForAPersonBelongsToThatPerson() {
+        var order = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder();
+        order.setOnBehalfOf("approver-sub");
+        order.setOwners(List.of("/groups/line-1", "/users/agent-sa"));
+        var instanceId = UUID.randomUUID();
+        var instance = new org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance(
+                instanceId, List.of(), Map.of(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), List.of(), List.of());
+        var run = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun(
+                "system-sub", instance, order);
+
+        serviceDeploymentHandler.onDeploymentJobFinished(run,
+                event(UUID.randomUUID(), AnsibleJobStatus.SUCCESSFUL, ServiceJobRun.CORRELATION_TYPE_DEPLOY, instanceId));
+
+        verify(serviceInstancePersistence).create(instance,
+                new java.util.LinkedHashSet<>(List.of("/groups/line-1", "/users/agent-sa")));
     }
 
     @Test

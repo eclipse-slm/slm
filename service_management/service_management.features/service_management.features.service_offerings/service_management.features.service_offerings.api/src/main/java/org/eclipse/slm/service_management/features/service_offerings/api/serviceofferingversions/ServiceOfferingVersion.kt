@@ -77,6 +77,11 @@ class ServiceOfferingVersion(
     @Column(name = "service_ports", columnDefinition = "LONGTEXT")
     var servicePorts: List<Int> = mutableListOf()
 
+    /** Check run after an update to this version, with automatic rollback if it fails (null: no check). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "post_deployment_check", columnDefinition = "LONGTEXT")
+    var postDeploymentCheck: PostDeploymentCheckRule? = null
+
     /** Hash of everything that changes what is installed, see [ServiceOfferingVersionContentHash]. Calculated, read-only. */
     @get:jakarta.persistence.Transient
     @get:JsonProperty("contentHash", access = JsonProperty.Access.READ_ONLY)

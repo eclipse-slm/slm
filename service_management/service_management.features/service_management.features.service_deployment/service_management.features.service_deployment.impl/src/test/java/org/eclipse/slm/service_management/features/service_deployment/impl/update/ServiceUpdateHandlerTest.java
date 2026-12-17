@@ -62,10 +62,12 @@ class ServiceUpdateHandlerTest {
     private ServiceHoster serviceHoster;
     private ServiceInstance serviceInstance;
     private ServiceOfferingVersion targetVersion;
+    private org.eclipse.slm.common.minio.client.MinioClient minioClient;
 
     @BeforeEach
     void setUp() {
         ansibleJobSubmitter = mock(AnsibleJobSubmitter.class);
+        minioClient = mock(org.eclipse.slm.common.minio.client.MinioClient.class);
         serviceJobRegistry = new ServiceJobRegistry(ansibleJobSubmitter, JOB_TIMEOUT_MINUTES, STALE_GRACE_MINUTES);
         serviceOrderJpaRepository = mock(ServiceOrderJpaRepository.class);
         serviceInstancePersistence = mock(ServiceInstancePersistence.class);
@@ -104,7 +106,35 @@ class ServiceUpdateHandlerTest {
                 resourceManagementClientFactory, serviceOrderJpaRepository, serviceInstancePersistence,
                 serviceInstanceEventMessageSender,
                 new org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer(
-                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"));
+                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"),
+                minioClient);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void fileArchiveUpdateGetsVariablesOfTargetVersionWithFreshUrl() throws Exception {
+        var archive = new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.filearchive.FileArchiveDeploymentDefinition();
+        archive.setArchivePath("offerings/x/1.0.0/app.tar.gz");
+        archive.setArchiveFilename("app.tar.gz");
+        archive.setArchiveType("tar.gz");
+        archive.setSha256("abc123");
+        // an offering variable must not override a core value
+        archive.setVariables(Map.of("service_id", "evil"));
+        var archiveVersion = new ServiceOfferingVersion(UUID.randomUUID(), targetVersion.getServiceOffering(), "1.0.0", archive);
+        when(minioClient.getPresignedGetUrl(eq("slm"), eq("offerings/x/1.0.0/app.tar.gz"), any()))
+                .thenReturn("https://minio/signed");
+
+        serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, archiveVersion);
+
+        ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, String>> secretVars = ArgumentCaptor.forClass(Map.class);
+        verify(ansibleJobSubmitter).submit(eq(USER_TOKEN), any(), eq(serviceInstance.getResourceId()), anyString(),
+                vars.capture(), secretVars.capture(), any());
+        assertThat(vars.getValue()).containsEntry("artifact_sha256", "abc123")
+                .containsEntry("service_version", "1.0.0").doesNotContainKey("docker_compose_file");
+        assertThat(secretVars.getValue()).containsEntry("artifact_url", "https://minio/signed");
+        assertThat(vars.getValue()).containsEntry("service_id", serviceInstance.getId().toString())
+                .containsEntry("resource_id", serviceInstance.getResourceId().toString());
     }
 
     @Test
@@ -171,6 +201,29 @@ class ServiceUpdateHandlerTest {
     }
 
     @Test
+    void newJobAbortsPendingVerificationOfTheInstance() throws Exception {
+        serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+
+        verify(serviceOrderJpaRepository).abortPendingVerification(serviceInstance.getId());
+    }
+
+    @Test
+    void failedRollbackJobNotifiesTheOwnersAndSaysSo() throws Exception {
+        var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK,
+                "Automatic rollback: check FAILED", null, null);
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
+
+        serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.FAILED,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
+
+        assertThat(updateJobRun.getServiceOrder().getReason()).startsWith("Rollback job FAILED: the instance was not rolled back");
+        verify(serviceInstanceEventMessageSender).sendMessage(eq(serviceInstance),
+                eq(org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType.CHECK_NEEDS_ATTENTION),
+                any());
+    }
+
+    @Test
     void updateAndRollbackRecordVersionTypeAndJobInOrder() throws Exception {
         var changeRequestId = java.util.UUID.randomUUID();
         var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,
@@ -190,5 +243,28 @@ class ServiceUpdateHandlerTest {
         assertThat(order.getAnsibleJobId()).isEqualTo(ansibleJobId);
         assertThat(order.getOnBehalfOf()).isEqualTo("approver-sub");
         assertThat(order.getChangeRequestId()).isEqualTo(changeRequestId);
+    }
+
+    @Test
+    void successfulUpdateToVersionWithRuleStartsVerificationButRollbackDoesNot() throws Exception {
+        targetVersion.setPostDeploymentCheck(
+                new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.PostDeploymentCheckRule(Map.of(), 5, 30));
+        var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
+        serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
+        var order = updateJobRun.getServiceOrder();
+        assertThat(order.getVerificationState()).isEqualTo(
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState.PENDING);
+        assertThat(order.getVerificationDeadline()).isNotNull();
+
+        var rollbackRun = new org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun(
+                USER_UUID, serviceInstance.getId(), new ServiceOrder(), serviceInstance.getResourceId(), targetVersion);
+        rollbackRun.getServiceOrder().setType(
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK);
+        serviceUpdateHandler.onUpdateJobFinished(rollbackRun, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
+        assertThat(rollbackRun.getServiceOrder().getVerificationState()).isNull();
+        verify(serviceInstanceEventMessageSender).sendMessage(eq(serviceInstance), eq(ServiceInstanceEventType.ROLLED_BACK), any());
     }
 }

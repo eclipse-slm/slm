@@ -239,6 +239,9 @@
                       Result
                     </th>
                     <th class="text-left">
+                      Check
+                    </th>
+                    <th class="text-left">
                       Reason
                     </th>
                   </tr>
@@ -261,6 +264,7 @@
                       </v-chip>
                     </td>
                     <td>{{ entry.result }}</td>
+                    <td>{{ entry.verificationState ?? '-' }}</td>
                     <td>{{ entry.reason }}</td>
                   </tr>
                 </tbody>

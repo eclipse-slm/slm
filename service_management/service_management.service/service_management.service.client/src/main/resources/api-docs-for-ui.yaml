@@ -1,159 +1,31 @@
 ---
 components:
   schemas:
-    AllowedChange:
+    Approval:
       properties:
-        allowedValues:
-          items:
-            type: "string"
-          type: "array"
-        key:
+        approverName:
           type: "string"
-        max:
-          format: "double"
-          type: "number"
-        maxStep:
-          format: "double"
-          type: "number"
-        min:
-          format: "double"
-          type: "number"
-      type: "object"
-    AutonomyAuditAction:
-      enum:
-      - "POLICY_CREATED"
-      - "POLICY_UPDATED"
-      - "POLICY_APPROVED"
-      - "POLICY_SUPERSEDED"
-      - "POLICY_REVOKED"
-      - "LEVEL_CHANGED"
-      - "AUTO_APPROVED"
-      - "ESCALATED"
-      - "REVIEW_OVERDUE"
-      type: "string"
-    AutonomyAuditEntry:
-      properties:
-        action:
-          $ref: "#/components/schemas/AutonomyAuditAction"
-        actor:
-          type: "string"
-        changeRequestId:
-          format: "uuid"
-          type: "string"
-        details:
-          type: "string"
-        id:
-          format: "uuid"
-          type: "string"
-        policyId:
-          format: "uuid"
-          type: "string"
-        policyVersion:
-          format: "int32"
-          type: "integer"
-        timestamp:
-          format: "date-time"
-          type: "string"
-      type: "object"
-    AutonomyDecision:
-      enum:
-      - "AUTO_APPROVE"
-      - "REQUIRE_HUMAN"
-      - "ABSTAIN"
-      type: "string"
-    AutonomyEvaluation:
-      properties:
         approverRef:
           type: "string"
-        autonomyLevel:
-          $ref: "#/components/schemas/AutonomyLevel"
+        approverType:
+          $ref: "#/components/schemas/ApproverType"
+        comment:
+          type: "string"
+        decidedAt:
+          format: "date-time"
+          type: "string"
         decision:
-          $ref: "#/components/schemas/AutonomyDecision"
-        policyId:
-          format: "uuid"
-          type: "string"
-        policyVersion:
-          format: "int32"
-          type: "integer"
-        reasons:
-          items:
-            type: "string"
-          type: "array"
-        reviewDueAt:
-          format: "date-time"
-          type: "string"
+          $ref: "#/components/schemas/ApprovalDecision"
       type: "object"
-    AutonomyLevel:
+    ApprovalDecision:
       enum:
-      - "PROPOSE_ONLY"
-      - "ENVELOPE"
-      type: "string"
-    AutonomyLevelState:
-      properties:
-        changedAt:
-          format: "date-time"
-          type: "string"
-        changedBy:
-          type: "string"
-        level:
-          $ref: "#/components/schemas/AutonomyLevel"
-        policyId:
-          format: "uuid"
-          type: "string"
-        reason:
-          type: "string"
-      type: "object"
-    AutonomyLevelUpdate:
-      properties:
-        level:
-          $ref: "#/components/schemas/AutonomyLevel"
-        reason:
-          type: "string"
-      type: "object"
-    AutonomyPolicy:
-      properties:
-        approvedAt:
-          format: "date-time"
-          type: "string"
-        approvedBy:
-          type: "string"
-        contentHash:
-          type: "string"
-        createdAt:
-          format: "date-time"
-          type: "string"
-        createdBy:
-          type: "string"
-        policyId:
-          format: "uuid"
-          type: "string"
-        spec:
-          $ref: "#/components/schemas/AutonomyPolicySpec"
-        status:
-          $ref: "#/components/schemas/AutonomyPolicyStatus"
-        version:
-          format: "int32"
-          type: "integer"
-      type: "object"
-    AutonomyPolicySpec:
-      properties:
-        description:
-          type: "string"
-        envelope:
-          $ref: "#/components/schemas/Envelope"
-        name:
-          type: "string"
-        review:
-          $ref: "#/components/schemas/Review"
-        scope:
-          $ref: "#/components/schemas/Scope"
-      type: "object"
-    AutonomyPolicyStatus:
-      enum:
-      - "DRAFT"
       - "APPROVED"
-      - "SUPERSEDED"
-      - "REVOKED"
+      - "REJECTED"
+      type: "string"
+    ApproverType:
+      enum:
+      - "HUMAN"
+      - "POLICY"
       type: "string"
     AvailableServiceInstanceVersionChange:
       properties:
@@ -182,7 +54,23 @@ components:
         oldValue:
           type: "string"
         recordedBy:
-          type: "string"
+          $ref: "#/components/schemas/RecordedBy"
+      type: "object"
+    ChangeControlSettings:
+      properties:
+        agentRollbacksPerDay:
+          format: "int32"
+          type: "integer"
+        approvalValidityHours:
+          format: "int32"
+          type: "integer"
+        defaultRiskClass:
+          format: "int32"
+          type: "integer"
+        enabledGlobally:
+          type: "boolean"
+        executeOnApproval:
+          type: "boolean"
       type: "object"
     ChangeLogActor:
       properties:
@@ -331,31 +219,235 @@ components:
           - "string"
           - "null"
       type: "object"
-    ChangeProposal:
+    ChangeRequest:
       properties:
         action:
+          $ref: "#/components/schemas/ChangeRequestAction"
+        affectedResourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        affectedServiceInstanceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        approvalExpiresAt:
+          format: "date-time"
           type: "string"
-        changeRequestId:
-          format: "uuid"
-          type: "string"
+        approvals:
+          items:
+            $ref: "#/components/schemas/Approval"
+          type: "array"
+        archived:
+          type: "boolean"
         changes:
           items:
             $ref: "#/components/schemas/Change"
+          type: "array"
+        contentHash:
+          type: "string"
+        createdAt:
+          format: "date-time"
+          type: "string"
+        decidedAt:
+          format: "date-time"
+          type: "string"
+        deploymentCapabilityServiceId:
+          format: "uuid"
+          type: "string"
+        description:
+          type: "string"
+        diffRef:
+          type: "string"
+        diffText:
+          type: "string"
+        escalationReasons:
+          items:
+            type: "string"
           type: "array"
         evidence:
           items:
             $ref: "#/components/schemas/Evidence"
           type: "array"
+        executedOnBehalfOf:
+          type: "string"
+        executionDetail:
+          type: "string"
+        finishedAt:
+          format: "date-time"
+          type: "string"
+        fromVersionId:
+          format: "uuid"
+          type: "string"
+        id:
+          format: "uuid"
+          type: "string"
+        jobIds:
+          items:
+            type: "string"
+          type: "array"
+        log:
+          items:
+            $ref: "#/components/schemas/ChangeRequestLogEntry"
+          type: "array"
+        model:
+          $ref: "#/components/schemas/ModelInfo"
+        requestedVia:
+          $ref: "#/components/schemas/RequestedVia"
+        requester:
+          $ref: "#/components/schemas/Requester"
+        requiredApprovals:
+          format: "int32"
+          type: "integer"
+        reviewDueAt:
+          format: "date-time"
+          type: "string"
+        reviewStatus:
+          $ref: "#/components/schemas/ReviewStatus"
         riskClass:
           format: "int32"
           type: "integer"
+        serviceOfferingId:
+          format: "uuid"
+          type: "string"
+        serviceOptionValues:
+          items:
+            $ref: "#/components/schemas/ServiceOptionValueInput"
+          type: "array"
+        state:
+          $ref: "#/components/schemas/ChangeRequestState"
+        submittedAt:
+          format: "date-time"
+          type: "string"
+        targetRef:
+          type: "string"
         targetResourceId:
           format: "uuid"
           type: "string"
         targetServiceInstanceId:
           format: "uuid"
           type: "string"
+        title:
+          type: "string"
+        toVersionId:
+          format: "uuid"
+          type: "string"
+        trigger:
+          $ref: "#/components/schemas/Trigger"
+        type:
+          $ref: "#/components/schemas/ChangeRequestType"
       type: "object"
+    ChangeRequestAction:
+      enum:
+      - "DEPLOY"
+      - "UPDATE"
+      - "ROLLBACK"
+      - "UNDEPLOY"
+      - "ROLLOUT"
+      type: "string"
+    ChangeRequestCreateRequest:
+      properties:
+        action:
+          $ref: "#/components/schemas/ChangeRequestAction"
+        changes:
+          items:
+            $ref: "#/components/schemas/Change"
+          type: "array"
+        deploymentCapabilityServiceId:
+          format: "uuid"
+          type: "string"
+        description:
+          type: "string"
+        diffRef:
+          type: "string"
+        diffText:
+          type: "string"
+        evidence:
+          items:
+            $ref: "#/components/schemas/Evidence"
+          type: "array"
+        model:
+          $ref: "#/components/schemas/ModelInfo"
+        requestedVia:
+          $ref: "#/components/schemas/RequestedVia"
+        riskClass:
+          format: "int32"
+          type: "integer"
+        serviceOfferingId:
+          format: "uuid"
+          type: "string"
+        serviceOptionValues:
+          items:
+            $ref: "#/components/schemas/ServiceOptionValueInput"
+          type: "array"
+        submit:
+          type: "boolean"
+        targetRef:
+          type: "string"
+        targetResourceId:
+          format: "uuid"
+          type: "string"
+        targetServiceInstanceId:
+          format: "uuid"
+          type: "string"
+        title:
+          type: "string"
+        toVersionId:
+          format: "uuid"
+          type: "string"
+        trigger:
+          $ref: "#/components/schemas/Trigger"
+      type: "object"
+    ChangeRequestEventType:
+      enum:
+      - "CREATED"
+      - "SUBMITTED"
+      - "APPROVAL_GIVEN"
+      - "APPROVED"
+      - "AUTO_APPROVED"
+      - "ESCALATED"
+      - "REJECTED"
+      - "WITHDRAWN"
+      - "EXECUTING"
+      - "JOB_STARTED"
+      - "SUCCEEDED"
+      - "FAILED"
+      - "REVIEW_CONFIRMED"
+      - "REVIEW_REVERTED"
+      - "EMERGENCY_EXECUTED"
+      - "RECORDED"
+      type: "string"
+    ChangeRequestLogEntry:
+      properties:
+        actor:
+          type: "string"
+        message:
+          type: "string"
+        occurredAt:
+          format: "date-time"
+          type: "string"
+        type:
+          $ref: "#/components/schemas/ChangeRequestEventType"
+      type: "object"
+    ChangeRequestState:
+      enum:
+      - "DRAFT"
+      - "SUBMITTED"
+      - "APPROVED"
+      - "REJECTED"
+      - "WITHDRAWN"
+      - "EXECUTING"
+      - "SUCCEEDED"
+      - "FAILED"
+      type: "string"
+    ChangeRequestType:
+      enum:
+      - "STANDARD"
+      - "EMERGENCY"
+      - "SYSTEM"
+      type: "string"
     CodesysDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
@@ -365,6 +457,14 @@ components:
           sha256:
             type: "string"
         type: "object"
+    DecisionRequest:
+      properties:
+        comment:
+          type: "string"
+        riskClass:
+          format: "int32"
+          type: "integer"
+      type: "object"
     DeploymentDefinition:
       discriminator:
         propertyName: "deploymentType"
@@ -459,41 +559,26 @@ components:
       - "ON_FAILURE"
       - "UNLESS_STOPPED"
       type: "string"
-    Envelope:
-      properties:
-        allowStacking:
-          type: "boolean"
-        allowedActions:
-          items:
-            type: "string"
-          type: "array"
-        allowedChanges:
-          items:
-            $ref: "#/components/schemas/AllowedChange"
-          type: "array"
-        maxRiskClass:
-          format: "int32"
-          type: "integer"
-        rateLimit:
-          $ref: "#/components/schemas/RateLimit"
-        requiredEvidence:
-          items:
-            $ref: "#/components/schemas/RequiredEvidence"
-          type: "array"
-      type: "object"
     Evidence:
       properties:
         recordedBy:
-          type: "string"
+          $ref: "#/components/schemas/RecordedBy"
         ref:
           type: "string"
         status:
-          type: "string"
+          $ref: "#/components/schemas/EvidenceStatus"
         summary:
           type: "string"
         type:
           type: "string"
       type: "object"
+    EvidenceStatus:
+      enum:
+      - "PASSED"
+      - "FAILED"
+      - "PENDING"
+      - "UNKNOWN"
+      type: "string"
     FileArchiveDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
@@ -532,6 +617,29 @@ components:
           format: "uuid"
           type: "string"
       type: "object"
+    ModelInfo:
+      properties:
+        hash:
+          type: "string"
+        name:
+          type: "string"
+        version:
+          type: "string"
+      type: "object"
+    MyPermissions:
+      properties:
+        admin:
+          type: "boolean"
+        agent:
+          type: "boolean"
+        approvableRiskClasses:
+          items:
+            format: "int32"
+            type: "integer"
+          type: "array"
+        operator:
+          type: "boolean"
+      type: "object"
     OfferingDependencyViolation:
       properties:
         dependency:
@@ -553,28 +661,47 @@ components:
       - "MISSING"
       - "VERSION_MISMATCH"
       type: "string"
-    OverdueReviewAction:
-      enum:
-      - "LOWER_TO_PROPOSE_ONLY"
-      - "NOTIFY_ONLY"
-      type: "string"
-    RateLimit:
+    PostDeploymentCheckRule:
       properties:
-        maxChanges:
+        intervalSeconds:
           format: "int32"
           type: "integer"
-        window:
+        parameters:
+          additionalProperties: {}
+          type: "object"
+        windowMinutes:
+          format: "int32"
+          type: "integer"
+      type: "object"
+    RecordedBy:
+      enum:
+      - "SLM"
+      - "REQUESTER"
+      type: "string"
+    RequestedVia:
+      properties:
+        agentName:
+          type: "string"
+        channel:
+          type: "string"
+        clientId:
           type: "string"
       type: "object"
-    RequiredEvidence:
+    Requester:
       properties:
-        acceptRequesterEvidence:
-          type: "boolean"
-        status:
+        name:
+          type: "string"
+        subject:
           type: "string"
         type:
-          type: "string"
+          $ref: "#/components/schemas/RequesterType"
       type: "object"
+    RequesterType:
+      enum:
+      - "HUMAN"
+      - "AGENT"
+      - "SYSTEM"
+      type: "string"
     RequirementLogicType:
       enum:
       - "ANY"
@@ -599,29 +726,52 @@ components:
           - "string"
           - "null"
       type: "object"
-    Review:
+    ResourceChangeControl:
       properties:
-        notifyUserIds:
-          items:
-            type: "string"
-          type: "array"
-        onOverdue:
-          $ref: "#/components/schemas/OverdueReviewAction"
-        window:
+        enabled:
+          type: "boolean"
+        resourceId:
+          format: "uuid"
           type: "string"
       type: "object"
-    Scope:
+    ResourceChangeControlRequest:
       properties:
-        resourceIds:
+        enabled:
+          type: "boolean"
+      type: "object"
+    ReviewStatus:
+      enum:
+      - "NOT_REQUIRED"
+      - "PENDING"
+      - "CONFIRMED"
+      - "REVERTED"
+      type: "string"
+    RiskClass:
+      properties:
+        agentsMayPropose:
+          type: "boolean"
+        approverGroups:
           items:
-            format: "uuid"
             type: "string"
           type: "array"
-        serviceInstanceIds:
+          uniqueItems: true
+        approverRoles:
           items:
-            format: "uuid"
             type: "string"
           type: "array"
+          uniqueItems: true
+        autoApprove:
+          type: "boolean"
+        description:
+          type: "string"
+        level:
+          format: "int32"
+          type: "integer"
+        name:
+          type: "string"
+        requiredApprovals:
+          format: "int32"
+          type: "integer"
       type: "object"
     ServiceCategoryCreateResponse:
       properties:
@@ -752,6 +902,10 @@ components:
         type:
           oneOf:
           - $ref: "#/components/schemas/ServiceOrderType"
+          - type: "null"
+        verificationState:
+          oneOf:
+          - $ref: "#/components/schemas/VerificationState"
           - type: "null"
         version:
           type:
@@ -927,6 +1081,10 @@ components:
         id:
           format: "uuid"
           type: "string"
+        postDeploymentCheck:
+          oneOf:
+          - $ref: "#/components/schemas/PostDeploymentCheckRule"
+          - type: "null"
         serviceOffering:
           oneOf:
           - $ref: "#/components/schemas/ServiceOffering"
@@ -1007,6 +1165,10 @@ components:
           type:
           - "string"
           - "null"
+        postDeploymentCheck:
+          oneOf:
+          - $ref: "#/components/schemas/PostDeploymentCheckRule"
+          - type: "null"
         serviceOfferingId:
           format: "uuid"
           type:
@@ -1127,6 +1289,12 @@ components:
           type: "string"
         value: {}
       type: "object"
+    ServiceOptionValueInput:
+      properties:
+        serviceOptionId:
+          type: "string"
+        value: {}
+      type: "object"
     ServiceOptionValueType:
       enum:
       - "STRING"
@@ -1184,6 +1352,10 @@ components:
           type:
           - "string"
           - "null"
+        contentHash:
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           type: "string"
@@ -1195,11 +1367,26 @@ components:
         id:
           format: "uuid"
           type: "string"
+        lastCheckAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
         onBehalfOf:
           type:
           - "string"
           - "null"
+        owners:
+          items:
+            type: "string"
+          type:
+          - "array"
+          - "null"
         reason:
+          type:
+          - "string"
+          - "null"
+        requestedVia:
           type:
           - "string"
           - "null"
@@ -1228,6 +1415,22 @@ components:
         type:
           oneOf:
           - $ref: "#/components/schemas/ServiceOrderType"
+          - type: "null"
+        verificationDeadline:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        verificationLastResult:
+          type:
+          - "string"
+          - "null"
+        verificationPassedChecks:
+          format: "int32"
+          type: "integer"
+        verificationState:
+          oneOf:
+          - $ref: "#/components/schemas/VerificationState"
           - type: "null"
       type: "object"
     ServiceOrderResult:
@@ -1412,6 +1615,13 @@ components:
       enum:
       - "APPLICATION_PROPERTIES"
       type: "string"
+    Trigger:
+      properties:
+        ref:
+          type: "string"
+        type:
+          type: "string"
+      type: "object"
     User:
       properties:
         email:
@@ -1433,6 +1643,14 @@ components:
           - "string"
           - "null"
       type: "object"
+    VerificationState:
+      enum:
+      - "PENDING"
+      - "PASSED"
+      - "FAILED"
+      - "INCONCLUSIVE"
+      - "ABORTED"
+      type: "string"
   securitySchemes:
     bearer_auth:
       bearerFormat: "JWT"
@@ -1457,105 +1675,294 @@ info:
   version: "1.6.0-SNAPSHOT"
 openapi: "3.1.0"
 paths:
-  /autonomy-policies:
+  /change-management/my-permissions:
     get:
-      operationId: "getAutonomyPolicies"
+      operationId: "getMyPermissions"
       responses:
         "200":
           content:
-            application/json:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MyPermissions"
+          description: "OK"
+      summary: "What the caller may do in the change management"
+      tags:
+      - "Change Requests"
+  /change-management/resources:
+    get:
+      operationId: "getResourceSettings"
+      responses:
+        "200":
+          content:
+            '*/*':
               schema:
                 items:
-                  $ref: "#/components/schemas/AutonomyPolicy"
+                  $ref: "#/components/schemas/ResourceChangeControl"
                 type: "array"
           description: "OK"
-      summary: "Get the latest version of every autonomy policy"
+      summary: "Get the resources with their own change control setting"
       tags:
-      - "Autonomy Policies"
-    post:
-      operationId: "createAutonomyPolicy"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AutonomyPolicySpec"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AutonomyPolicy"
-          description: "OK"
-      summary: "Create an autonomy policy (version 1 as draft)"
-      tags:
-      - "Autonomy Policies"
-  /autonomy-policies/effective:
-    get:
-      operationId: "getEffectiveAutonomyPolicy"
+      - "Change Requests"
+  /change-management/resources/{resourceId}:
+    delete:
+      operationId: "deleteResourceSetting"
       parameters:
-      - in: "query"
+      - in: "path"
         name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Remove the setting of the resource (the global setting applies)"
+      tags:
+      - "Change Requests"
+    get:
+      operationId: "getResourceSetting"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceChangeControl"
+          description: "OK"
+      summary: "Whether the resource is under change control (its own setting or the\
+        \ global one)"
+      tags:
+      - "Change Requests"
+    put:
+      operationId: "putResourceSetting"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceChangeControlRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceChangeControl"
+          description: "OK"
+      summary: "Put the resource under change control or exempt it (overrides the\
+        \ global setting)"
+      tags:
+      - "Change Requests"
+  /change-management/risk-classes:
+    get:
+      operationId: "getRiskClasses"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/RiskClass"
+                type: "array"
+          description: "OK"
+      summary: "Get the risk classes with their approval rules"
+      tags:
+      - "Change Requests"
+  /change-management/risk-classes/{level}:
+    delete:
+      operationId: "deleteRiskClass"
+      parameters:
+      - in: "path"
+        name: "level"
+        required: true
+        schema:
+          format: "int32"
+          type: "integer"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Delete a risk class"
+      tags:
+      - "Change Requests"
+    put:
+      operationId: "putRiskClass"
+      parameters:
+      - in: "path"
+        name: "level"
+        required: true
+        schema:
+          format: "int32"
+          type: "integer"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RiskClass"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RiskClass"
+          description: "OK"
+      summary: "Create or change a risk class"
+      tags:
+      - "Change Requests"
+  /change-management/settings:
+    get:
+      operationId: "getSettings"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeControlSettings"
+          description: "OK"
+      summary: "Get the global settings of the change control"
+      tags:
+      - "Change Requests"
+    put:
+      operationId: "putSettings"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeControlSettings"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeControlSettings"
+          description: "OK"
+      summary: "Change the global settings of the change control"
+      tags:
+      - "Change Requests"
+  /change-requests:
+    get:
+      operationId: "getChangeRequests"
+      parameters:
+      - in: "query"
+        name: "state"
+        required: false
+        schema:
+          items:
+            $ref: "#/components/schemas/ChangeRequestState"
+          type: "array"
+          uniqueItems: true
+      - in: "query"
+        name: "targetId"
         required: false
         schema:
           format: "uuid"
           type: "string"
       - in: "query"
-        name: "serviceInstanceId"
+        name: "awaitingMyDecision"
         required: false
         schema:
-          format: "uuid"
-          type: "string"
+          default: false
+          type: "boolean"
+      - in: "query"
+        name: "includeArchived"
+        required: false
+        schema:
+          default: false
+          type: "boolean"
       responses:
         "200":
           content:
-            application/json:
+            '*/*':
               schema:
-                $ref: "#/components/schemas/AutonomyPolicy"
+                items:
+                  $ref: "#/components/schemas/ChangeRequest"
+                type: "array"
           description: "OK"
-      summary: "Get the approved autonomy policy covering a resource or service instance,\
-        \ if any"
+      summary: "Get the change requests visible to the caller, newest first"
       tags:
-      - "Autonomy Policies"
-  /autonomy-policies/evaluate:
+      - "Change Requests"
     post:
-      operationId: "evaluateChangeProposal"
+      operationId: "createChangeRequest"
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ChangeProposal"
+              $ref: "#/components/schemas/ChangeRequestCreateRequest"
         required: true
       responses:
         "200":
           content:
-            application/json:
+            '*/*':
               schema:
-                $ref: "#/components/schemas/AutonomyEvaluation"
+                $ref: "#/components/schemas/ChangeRequest"
           description: "OK"
-      summary: "Dry run: would this change proposal be approved automatically, and\
-        \ if not, why"
+      summary: "Create a change request (submitted right away unless submit=false)"
       tags:
-      - "Autonomy Policies"
-  /autonomy-policies/schema:
-    get:
-      operationId: "getAutonomyPolicySchema"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
+      - "Change Requests"
+  /change-requests/archive:
+    post:
+      operationId: "archive"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              items:
+                format: "uuid"
                 type: "string"
+              type: "array"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                additionalProperties:
+                  format: "int32"
+                  type: "integer"
+                type: "object"
           description: "OK"
-      summary: "Get the JSON schema of an autonomy policy"
+      summary: "Archive change requests (hidden from the default list, never deleted)"
       tags:
-      - "Autonomy Policies"
-  /autonomy-policies/{policyId}/audit:
+      - "Change Requests"
+  /change-requests/emergency:
+    post:
+      operationId: "emergency"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeRequestCreateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Emergency change: execute at once without approval (administrators,\
+        \ recorded and notified)"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}:
     get:
-      operationId: "getAutonomyPolicyAudit"
+      operationId: "getChangeRequest"
       parameters:
       - in: "path"
-        name: "policyId"
+        name: "changeRequestId"
         required: true
         schema:
           format: "uuid"
@@ -1563,40 +1970,19 @@ paths:
       responses:
         "200":
           content:
-            application/json:
+            '*/*':
               schema:
-                items:
-                  $ref: "#/components/schemas/AutonomyAuditEntry"
-                type: "array"
+                $ref: "#/components/schemas/ChangeRequest"
           description: "OK"
-      summary: "Get the audit log of an autonomy policy"
+      summary: "Get a change request"
       tags:
-      - "Autonomy Policies"
-  /autonomy-policies/{policyId}/autonomy-level:
-    get:
-      operationId: "getAutonomyLevel"
+      - "Change Requests"
+  /change-requests/{changeRequestId}/approve:
+    post:
+      operationId: "approve"
       parameters:
       - in: "path"
-        name: "policyId"
-        required: true
-        schema:
-          format: "uuid"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AutonomyLevelState"
-          description: "OK"
-      summary: "Get the autonomy level of the targets of a policy"
-      tags:
-      - "Autonomy Policies"
-    put:
-      operationId: "setAutonomyLevel"
-      parameters:
-      - in: "path"
-        name: "policyId"
+        name: "changeRequestId"
         required: true
         schema:
           format: "uuid"
@@ -1605,25 +1991,43 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AutonomyLevelUpdate"
-        required: true
+              $ref: "#/components/schemas/DecisionRequest"
       responses:
         "200":
           content:
-            application/json:
+            '*/*':
               schema:
-                $ref: "#/components/schemas/AutonomyLevelState"
+                $ref: "#/components/schemas/ChangeRequest"
           description: "OK"
-      summary: "Switch the autonomy level; lowering it to PROPOSE_ONLY is the kill\
-        \ switch"
+      summary: "Approve a submitted change request (persons only, never the requester)"
       tags:
-      - "Autonomy Policies"
-  /autonomy-policies/{policyId}/draft:
-    put:
-      operationId: "updateAutonomyPolicyDraft"
+      - "Change Requests"
+  /change-requests/{changeRequestId}/execute:
+    post:
+      operationId: "execute"
       parameters:
       - in: "path"
-        name: "policyId"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Execute an approved change request (role slm-operator, not agents)"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/reject:
+    post:
+      operationId: "reject"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
         required: true
         schema:
           format: "uuid"
@@ -1632,126 +2036,82 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AutonomyPolicySpec"
-        required: true
+              $ref: "#/components/schemas/DecisionRequest"
       responses:
         "200":
           content:
-            application/json:
+            '*/*':
               schema:
-                $ref: "#/components/schemas/AutonomyPolicy"
+                $ref: "#/components/schemas/ChangeRequest"
           description: "OK"
-      summary: "Update the draft of an autonomy policy; creates a new draft version\
-        \ if the latest is approved"
+      summary: "Reject a submitted change request (persons only, never the requester)"
       tags:
-      - "Autonomy Policies"
-  /autonomy-policies/{policyId}/revoke:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/review:
     post:
-      operationId: "revokeAutonomyPolicy"
+      operationId: "confirmReview"
       parameters:
       - in: "path"
-        name: "policyId"
+        name: "changeRequestId"
         required: true
         schema:
           format: "uuid"
           type: "string"
-      - in: "query"
-        name: "reason"
-        required: false
-        schema:
-          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionRequest"
       responses:
         "200":
           content:
-            application/json:
+            '*/*':
               schema:
-                $ref: "#/components/schemas/AutonomyPolicy"
+                $ref: "#/components/schemas/ChangeRequest"
           description: "OK"
-      summary: "Revoke the approved version of an autonomy policy; its targets fall\
-        \ back to human approval"
+      summary: "Confirm an automatically approved change after the fact"
       tags:
-      - "Autonomy Policies"
-  /autonomy-policies/{policyId}/versions:
-    get:
-      operationId: "getAutonomyPolicyVersions"
-      parameters:
-      - in: "path"
-        name: "policyId"
-        required: true
-        schema:
-          format: "uuid"
-          type: "string"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: "#/components/schemas/AutonomyPolicy"
-                type: "array"
-          description: "OK"
-      summary: "Get all versions of an autonomy policy"
-      tags:
-      - "Autonomy Policies"
-  /autonomy-policies/{policyId}/versions/{version}:
-    get:
-      operationId: "getAutonomyPolicyVersion"
-      parameters:
-      - in: "path"
-        name: "policyId"
-        required: true
-        schema:
-          format: "uuid"
-          type: "string"
-      - in: "path"
-        name: "version"
-        required: true
-        schema:
-          format: "int32"
-          type: "integer"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AutonomyPolicy"
-          description: "OK"
-      summary: "Get one version of an autonomy policy"
-      tags:
-      - "Autonomy Policies"
-  /autonomy-policies/{policyId}/versions/{version}/approve:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/submit:
     post:
-      operationId: "approveAutonomyPolicyVersion"
+      operationId: "submit"
       parameters:
       - in: "path"
-        name: "policyId"
+        name: "changeRequestId"
         required: true
         schema:
           format: "uuid"
           type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Submit a draft change request for approval"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/withdraw:
+    post:
+      operationId: "withdraw"
+      parameters:
       - in: "path"
-        name: "version"
+        name: "changeRequestId"
         required: true
         schema:
-          format: "int32"
-          type: "integer"
-      - in: "query"
-        name: "contentHash"
-        required: true
-        schema:
+          format: "uuid"
           type: "string"
       responses:
         "200":
           content:
-            application/json:
+            '*/*':
               schema:
-                $ref: "#/components/schemas/AutonomyPolicy"
+                $ref: "#/components/schemas/ChangeRequest"
           description: "OK"
-      summary: "Approve a draft version; supersedes the previously approved version.\
-        \ contentHash must be the hash of the draft the approver reviewed, so a draft\
-        \ changed in the meantime is not approved"
+      summary: "Withdraw a change request that is not executed yet (requester or administrator)"
       tags:
-      - "Autonomy Policies"
+      - "Change Requests"
   /services/instances:
     get:
       operationId: "getServicesOfUser"

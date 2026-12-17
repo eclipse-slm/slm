@@ -335,6 +335,7 @@ components:
       - "RESOURCES"
       - "SERVICES"
       - "AGENTS"
+      - "CHANGE_REQUESTS"
       type: "string"
     NotificationEventType:
       enum:
@@ -360,7 +361,7 @@ components:
       - "FIRMWARE_UPDATE"
       - "AGENT_ACTION"
       - "APPROVAL"
-      - "AUTONOMY"
+      - "CHANGE_REQUEST"
       type: "string"
     ResourceDTO:
       properties:
@@ -477,6 +478,8 @@ components:
       enum:
       - "CREATED"
       - "UPDATED"
+      - "ROLLED_BACK"
+      - "CHECK_NEEDS_ATTENTION"
       - "DELETED"
       type: "string"
   securitySchemes:

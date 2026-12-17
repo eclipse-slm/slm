@@ -79,6 +79,8 @@ class AnsibleWiringTest {
     @MockitoBean
     KeycloakServiceClient keycloakServiceClient;
     @MockitoBean
+    org.eclipse.slm.common.keycloak.config.jwt.JwtAuthenticationConverter jwtAuthenticationConverter;
+    @MockitoBean
     LoadBalancerClient loadBalancerClient;
     @MockitoBean
     MinioClient minioClient;
