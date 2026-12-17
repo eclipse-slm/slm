@@ -2267,6 +2267,39 @@ paths:
         \ if not, why"
       tags:
       - "Autonomy Policies"
+  /autonomy-policies/global-autonomy-level:
+    get:
+      operationId: "getGlobalAutonomyLevel"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyLevelState"
+          description: "OK"
+      summary: "Get the global autonomy level, the upper bound for the level of every\
+        \ policy"
+      tags:
+      - "Autonomy Policies"
+    put:
+      operationId: "setGlobalAutonomyLevel"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutonomyLevelUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyLevelState"
+          description: "OK"
+      summary: "Switch the global autonomy level; PROPOSE_ONLY is the global kill\
+        \ switch (raising it needs an SLM admin)"
+      tags:
+      - "Autonomy Policies"
   /autonomy-policies/schema:
     get:
       operationId: "getAutonomyPolicySchema"
