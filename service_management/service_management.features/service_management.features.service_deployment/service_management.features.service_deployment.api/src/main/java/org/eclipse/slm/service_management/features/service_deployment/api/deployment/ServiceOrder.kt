@@ -53,6 +53,12 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
      */
     var requestedVia: String? = null
 
+    /**
+     * Keycloak subject of the person the new service instance belongs to, if not the token's user (e.g. the requester
+     * of a change request that runs as system). Ownership only; rights and audit use [onBehalfOf].
+     */
+    var ownerSubject: String? = null
+
     /** Change request that authorised this order, if any. */
     var changeRequestId: java.util.UUID? = null
 

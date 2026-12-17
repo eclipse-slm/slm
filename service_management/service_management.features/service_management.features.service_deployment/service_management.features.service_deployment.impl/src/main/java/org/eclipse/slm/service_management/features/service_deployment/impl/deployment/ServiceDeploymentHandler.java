@@ -293,9 +293,9 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         serviceOrder.setTriggeredBy(userUuid);
         serviceOrder.setAnsibleJobId(event.getJobId());
         // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
-        // a job that runs as system on behalf of a person (e.g. an approved change request) belongs to that person
-        var ownerUuid = serviceOrder.getOnBehalfOf() != null && !serviceOrder.getOnBehalfOf().isBlank()
-                ? serviceOrder.getOnBehalfOf() : userUuid;
+        // a job that runs as system for a person (e.g. an approved change request) belongs to that person
+        var ownerUuid = serviceOrder.getOwnerSubject() != null && !serviceOrder.getOwnerSubject().isBlank()
+                ? serviceOrder.getOwnerSubject() : userUuid;
         var fullPathOwnerGroupId = "/users/" + ownerUuid;
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {

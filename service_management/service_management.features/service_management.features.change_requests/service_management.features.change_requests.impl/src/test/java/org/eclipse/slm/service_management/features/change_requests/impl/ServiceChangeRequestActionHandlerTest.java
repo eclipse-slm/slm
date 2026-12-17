@@ -23,9 +23,10 @@ class ServiceChangeRequestActionHandlerTest {
 
     private final ServiceInstancesHandler instances = mock(ServiceInstancesHandler.class);
     private final ServiceJobRegistry jobs = mock(ServiceJobRegistry.class);
+    private final ServiceOfferingOrderHandler orders = mock(ServiceOfferingOrderHandler.class);
     @SuppressWarnings("unchecked")
     private final ServiceChangeRequestActionHandler handler = new ServiceChangeRequestActionHandler(
-            mock(ServiceOfferingOrderHandler.class), instances, mock(ServiceOfferingVersionHandler.class), jobs,
+            orders, instances, mock(ServiceOfferingVersionHandler.class), jobs,
             mock(ObjectProvider.class));
     private final JwtAuthenticationToken system = mock(JwtAuthenticationToken.class);
 
@@ -71,5 +72,28 @@ class ServiceChangeRequestActionHandlerTest {
         var instance = cr.targetServiceInstanceId();
         var id = cr.id();
         verify(instances).deleteServiceInstanceOfUser(instance, "alice", id, system);
+    }
+
+    @Test
+    void deployedInstanceBelongsToTheRequestingPersonNotToTheApprover() throws Exception {
+        when(jobs.find(any())).thenReturn(Optional.empty());
+        var cr = changeRequest(ChangeRequestAction.DEPLOY);
+        when(cr.serviceOptionValues()).thenReturn(java.util.List.of());
+        when(cr.requester()).thenReturn(new org.eclipse.slm.service_management.features.change_requests.api.Requester(
+                "bob", "bob", org.eclipse.slm.service_management.features.change_requests.api.RequesterType.HUMAN));
+        var order = org.mockito.ArgumentCaptor.forClass(
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder.class);
+        org.mockito.Mockito.doAnswer(inv -> {
+            inv.<org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder>getArgument(2)
+                    .setServiceInstanceId(UUID.randomUUID());
+            return null;
+        }).when(orders).orderServiceOfferingById(any(), any(), any(), any());
+
+        handler.execute(cr, system);
+
+        verify(orders).orderServiceOfferingById(any(), any(), order.capture(), any());
+        org.assertj.core.api.Assertions.assertThat(order.getValue().getOwnerSubject()).isEqualTo("bob");
+        org.assertj.core.api.Assertions.assertThat(order.getValue().getOnBehalfOf()).isEqualTo("alice");
+        org.assertj.core.api.Assertions.assertThat(order.getValue().getChangeRequestId()).isEqualTo(cr.id());
     }
 }

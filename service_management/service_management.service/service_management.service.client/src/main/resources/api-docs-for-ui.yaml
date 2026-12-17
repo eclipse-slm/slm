@@ -1372,6 +1372,10 @@ components:
           type:
           - "string"
           - "null"
+        ownerSubject:
+          type:
+          - "string"
+          - "null"
         reason:
           type:
           - "string"

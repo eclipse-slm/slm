@@ -193,9 +193,10 @@ public class ServiceDeploymentHandlerTest {
     }
 
     @Test
-    public void instanceDeployedAsSystemOnBehalfOfAPersonBelongsToThatPerson() {
+    public void instanceDeployedAsSystemForAPersonBelongsToThatPerson() {
         var order = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder();
-        order.setOnBehalfOf("person-sub");
+        order.setOnBehalfOf("approver-sub");
+        order.setOwnerSubject("person-sub");
         var instanceId = UUID.randomUUID();
         var instance = new org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance(
                 instanceId, List.of(), Map.of(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),

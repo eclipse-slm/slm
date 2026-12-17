@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.change_requests.impl;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
 import org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
@@ -216,6 +217,10 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         serviceOrder.setServiceOptionValues(values);
         serviceOrder.setOnBehalfOf(cr.executedOnBehalfOf());
         serviceOrder.setChangeRequestId(cr.id());
+        // the instance belongs to the person who asked for it, not to the approver; changes of agents (service
+        // accounts) belong to the person whose rights were checked
+        serviceOrder.setOwnerSubject(cr.requester() != null && cr.requester().type() == RequesterType.HUMAN
+                ? cr.requester().subject() : cr.executedOnBehalfOf());
         this.serviceOfferingOrderHandler.orderServiceOfferingById(cr.serviceOfferingId(), cr.toVersionId(),
                 serviceOrder, jwt);
         return this.started(ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceOrder.getServiceInstanceId());
