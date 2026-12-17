@@ -26,7 +26,10 @@ enum class ServiceRolloutState {
     /** All targets are done and at least one failed. */
     FAILED,
 
-    /** Cancelled: pending targets were skipped, running ones are still tracked until they end. */
+    /**
+     * Cancelled by a user, or because its change request failed while executing (e.g. approval expired or revoked):
+     * pending targets were skipped, running ones are still tracked until they end.
+     */
     CANCELLED;
 
     val isActive: Boolean

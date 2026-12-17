@@ -289,6 +289,11 @@ class RolloutTestFixture {
             return requests.get(id);
         }
 
+        /** The executing change request fails by itself (e.g. its approval expired or was revoked, see executionOf). */
+        ChangeRequest failWhileExecuting(UUID id) {
+            return end(id, ChangeRequestState.FAILED, ChangeRequestEventType.FAILED);
+        }
+
         ChangeRequest reject(UUID id) {
             return end(id, ChangeRequestState.REJECTED, ChangeRequestEventType.REJECTED);
         }

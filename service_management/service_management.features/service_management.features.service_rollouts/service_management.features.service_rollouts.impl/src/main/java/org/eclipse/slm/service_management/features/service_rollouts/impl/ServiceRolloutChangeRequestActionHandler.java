@@ -219,8 +219,16 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
     }
 
     /**
-     * A rollout waiting for approval follows its change request when it is not executed: rejected or withdrawn
-     * cancels it, failed before the start (e.g. approval expired, content changed) fails it.
+     * A rollout follows its change request when that ends without the rollout:
+     * <ul>
+     *     <li>waiting for approval: rejected or withdrawn cancels it, failed before the start (e.g. approval expired,
+     *     content changed) fails it;</li>
+     *     <li>started (pending, running or paused): a change request that fails while it executes (e.g. its approval
+     *     expired or was revoked, autonomy switched off, see
+     *     {@link org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions#executionOf})
+     *     cancels it with the reason, as a cancel by a user does: waiting targets are not started, running ones are
+     *     tracked until they end.</li>
+     * </ul>
      */
     @EventListener
     public void onChangeRequestEvent(ChangeRequestEvent event) {
@@ -241,14 +249,23 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
         }
         for (var attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             var rollout = this.serviceRolloutJpaRepository.findById(rolloutId).orElse(null);
-            if (rollout == null || rollout.getState() != ServiceRolloutState.PENDING_APPROVAL) {
+            if (rollout == null) {
                 return;
             }
             var failed = event.type() == ChangeRequestEventType.FAILED;
             var detail = changeRequest.get().executionDetail();
-            this.end(rollout, failed ? ServiceRolloutState.FAILED : ServiceRolloutState.CANCELLED,
-                    "Change request " + event.changeRequestId() + " " + event.type().name().toLowerCase()
-                            + (failed && detail != null ? ": " + detail : ""));
+            var message = "Change request " + event.changeRequestId() + " " + event.type().name().toLowerCase()
+                    + (failed && detail != null ? ": " + detail : "");
+            if (rollout.getState() == ServiceRolloutState.PENDING_APPROVAL) {
+                this.end(rollout, failed ? ServiceRolloutState.FAILED : ServiceRolloutState.CANCELLED, message,
+                        ServiceRolloutExecutor.MESSAGE_NOT_APPROVED);
+            } else if (failed && rollout.getState().isActive()
+                    && event.changeRequestId().equals(rollout.getChangeRequestId())) {
+                this.end(rollout, ServiceRolloutState.CANCELLED, message,
+                        ServiceRolloutExecutor.MESSAGE_CHANGE_REQUEST_ENDED);
+            } else {
+                return;
+            }
             if (rollout.getChangeRequestId() == null) {
                 rollout.setChangeRequestId(event.changeRequestId());
             }
@@ -262,18 +279,21 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
         }
     }
 
-    private void end(ServiceRollout rollout, ServiceRolloutState state, String message) {
+    /** Ends the rollout: pending targets are skipped, running ones are tracked by the executor until they end. */
+    private void end(ServiceRollout rollout, ServiceRolloutState state, String message, String targetMessage) {
         var now = Date.from(this.clock.instant());
         rollout.setState(state);
         rollout.setStateMessage(ServiceRolloutExecutor.truncate(message));
         for (var target : rollout.getTargets()) {
             if (target.getState() == ServiceRolloutTargetState.PENDING) {
                 target.setState(ServiceRolloutTargetState.SKIPPED);
-                target.setMessage(ServiceRolloutExecutor.MESSAGE_NOT_APPROVED);
+                target.setMessage(targetMessage);
                 target.setFinishedAt(now);
             }
         }
-        rollout.setFinished(now);
+        if (rollout.getTargets().stream().noneMatch(t -> t.getState() == ServiceRolloutTargetState.RUNNING)) {
+            rollout.setFinished(now);
+        }
     }
 
     private ServiceRollout rolloutOf(String targetRef) {

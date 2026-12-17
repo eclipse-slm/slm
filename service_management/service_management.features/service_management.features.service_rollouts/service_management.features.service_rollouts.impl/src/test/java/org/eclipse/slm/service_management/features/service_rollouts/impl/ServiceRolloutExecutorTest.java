@@ -168,6 +168,45 @@ class ServiceRolloutExecutorTest {
     }
 
     @Test
+    void changeRequestThatFailsWhileExecutingEndsTheRollout() throws Exception {
+        var f = new RolloutTestFixture(3);
+        var rollout = tick(f, f.createUpdate(1, 1));
+        assertThat(states(rollout)).containsExactly(RUNNING, PENDING, PENDING);
+
+        // e.g. the approval expired or was revoked (autonomy switched off) before the next wave
+        f.changeRequests.failWhileExecuting(rollout.getChangeRequestId());
+        rollout = f.rollout(rollout.getId());
+
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.CANCELLED);
+        assertThat(rollout.getStateMessage()).startsWith("Change request " + rollout.getChangeRequestId() + " failed");
+        assertThat(states(rollout)).containsExactly(RUNNING, SKIPPED, SKIPPED);
+        assertThat(rollout.getTargets().get(1).getMessage()).isEqualTo(ServiceRolloutExecutor.MESSAGE_CHANGE_REQUEST_ENDED);
+        assertThat(rollout.getFinished()).isNull();   // the running job is left alone and still tracked
+
+        f.finishJob(f.instances.get(0).getId(), ServiceOrderResult.SUCCESSFULL);
+        rollout = tick(f, rollout);
+
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.CANCELLED);
+        assertThat(states(rollout)).containsExactly(SUCCEEDED, SKIPPED, SKIPPED);
+        assertThat(rollout.getFinished()).isNotNull();
+        verify(f.serviceInstancesHandler, times(1)).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void changeRequestThatFailsBeforeTheNextStartEndsTheRolloutInsteadOfPausingIt() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var rollout = f.createUpdate(1, 1);
+        f.changeRequests.failWhileExecuting(rollout.getChangeRequestId());
+
+        rollout = tick(f, rollout);
+
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.CANCELLED);
+        assertThat(states(rollout)).containsExactly(SKIPPED, SKIPPED);
+        assertThat(rollout.getFinished()).isNotNull();
+        verify(f.serviceInstancesHandler, never()).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void withoutSystemIdentityNothingStarts() throws Exception {
         var f = new RolloutTestFixture(1);
         var executor = new ServiceRolloutExecutor(f.rolloutRepository, f.planner, f.serviceInstancesHandler,

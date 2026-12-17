@@ -94,6 +94,8 @@ public class ServiceRolloutExecutor {
             + "approved (version now '%s', approved from '%s' to '%s'), not changed";
     static final String MESSAGE_CANCELLED = "Cancelled";
     static final String MESSAGE_NOT_APPROVED = "Not changed: the change request of the rollout was not executed";
+    static final String MESSAGE_CHANGE_REQUEST_ENDED = "Not changed: the change request of the rollout failed before "
+            + "this service instance was started";
     static final String MESSAGE_VERIFICATION_PENDING = "Job succeeded, waiting for the post-deployment verification";
     static final String MESSAGE_RESULT_LOST = "No result of the job received (dropped as stale or the service "
             + "management restarted)";
@@ -349,6 +351,11 @@ public class ServiceRolloutExecutor {
         var execution = rollout.getChangeRequestId() == null ? Optional.<ChangeRequestExecutionScope.Execution>empty()
                 : this.changeRequestExecutions.executionOf(rollout.getChangeRequestId());
         if (execution.isEmpty()) {
+            // the change request may just have failed (approval expired or revoked): then it ended the rollout
+            var current = this.serviceRolloutJpaRepository.findById(rollout.getId()).orElse(rollout);
+            if (current.getState() != ServiceRolloutState.RUNNING) {
+                return current;
+            }
             rollout.pause(MESSAGE_NOT_EXECUTING, this.now());
             LOG.warn("Rollout [id='{}'] paused: change request [id='{}'] is not executing", rollout.getId(),
                     rollout.getChangeRequestId());
