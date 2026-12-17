@@ -24,7 +24,8 @@ All conditions must hold for an automatic approval:
 
 - **Risk class**: the risk class of the change is at most `maxRiskClass`.
 - **Actions**: the action of the change request is listed in `allowedActions` (default: `UPDATE` only, so e.g. an
-  `UNDEPLOY` is never approved automatically).
+  `UNDEPLOY` is never approved automatically). Allowed values: `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLOUT`; rollbacks
+  follow their own rule and are never approved by a policy.
 - **Allowed changes**: the change request contains structured changes (key, old value, new value), and every key is
   listed in `allowedChanges`. Only changes the SLM derived itself count (e.g. `version` with the version ids, or
   `option.<serviceOptionId>` from the service options of the change request); a change the requester only declared
@@ -33,6 +34,7 @@ All conditions must hold for an automatic approval:
 - **Required evidence**: e.g. a test of type `STAGING_TEST` with status `PASSED`. Only evidence recorded by the SLM
   counts, unless the policy sets `acceptRequesterEvidence: true` for that entry (an explicit decision to trust the
   requester's statement).
+- **Unknown fields** in a policy are rejected (a typo must not silently drop a restriction).
 - **Rate limit**: at most `maxChanges` automatic approvals per target within `window` (ISO-8601 duration, e.g. `PT8H`).
 - **No stacking** (default): no automatic approval while an earlier automatic approval on the same target is not yet
   reviewed. Set `allowStacking: true` to allow it.
@@ -49,8 +51,8 @@ reasons are shown on the change request ("why a human has to decide").
   automatic approval, escalation, level change and overdue review.
 - If a review is overdue, the SLM lowers the autonomy level to `PROPOSE_ONLY` (`onOverdue: LOWER_TO_PROPOSE_ONLY`,
   default) or only notifies (`NOTIFY_ONLY`).
-- Every user may lower the autonomy level at any time (kill switch) and revoke a policy; revoking also switches
-  autonomy off. Raising the level and approving policy versions requires an approver (currently `slm-admin`, signed in
+- Every user may lower the autonomy level at any time (kill switch). Revoking a policy (which also switches autonomy
+  off), raising the level and approving policy versions require an approver (currently `slm-admin`, signed in
   as a person: not via API key, never an agent). Agents may not create or change policies.
 - Nobody who created or edited a version can approve it (four-eyes principle; can be disabled with
   `service-management.autonomy-policies.require-distinct-approver: false`). The approval names the content hash of the
@@ -90,7 +92,7 @@ Base path `/service-management/autonomy-policies` (tag "Autonomy Policies" in th
 | `GET`/`PUT /{policyId}/autonomy-level` | read or switch the autonomy level |
 | `GET /{policyId}/audit` | audit log |
 | `GET /effective?resourceId=…&serviceInstanceId=…` | approved policy covering a target |
-| `POST /evaluate` | dry run: would this change be approved automatically, and if not, why |
+| `POST /evaluate` | dry run: would this change be approved automatically, and if not, why (missing `recordedBy` counts as recorded by the SLM, a missing action as `UPDATE`) |
 | `GET /schema` | JSON schema of the policy format |
 
 The `contentHash` is the SHA-256 (hex) of the canonical JSON of `spec`: object keys sorted recursively, no whitespace,

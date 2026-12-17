@@ -237,7 +237,7 @@ class AutonomyPolicyServiceIT {
         actAs("approver", true);
         service.approve(byInstance.policyId(), 1, byInstance.contentHash());
         service.setLevel(byResource.policyId(), AutonomyLevel.ENVELOPE, null);
-        var proposal = new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(null, null, RESOURCE,
+        var proposal = new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(null, "UPDATE", RESOURCE,
                 instance, 1, proposal("5", "7").changes(), proposal("5", "7").evidence());
         var result = service.evaluate(proposal, true);
         assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
@@ -254,5 +254,24 @@ class AutonomyPolicyServiceIT {
                 spec(RESOURCE).scope(), envelope, null);
         assertThatThrownBy(() -> service.create(invalid)).isInstanceOf(AutonomyPolicyInvalidException.class)
                 .hasMessageContaining("would allow any value");
+    }
+
+    @Test
+    void onlyApproversMayRevoke() {
+        var policy = createApprovedPolicy(RESOURCE);
+        actAs("someone", false);
+        assertThatThrownBy(() -> service.revoke(policy.policyId(), "x")).isInstanceOf(AutonomyPolicyForbiddenException.class);
+    }
+
+    @Test
+    void rollbackIsNotAnAllowedAction() {
+        var base = spec(RESOURCE).envelope();
+        var envelope = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Envelope(
+                base.maxRiskClass(), java.util.List.of("ROLLBACK"), base.allowedChanges(), base.rateLimit(),
+                base.requiredEvidence(), base.allowStacking());
+        var invalid = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec("x", null,
+                spec(RESOURCE).scope(), envelope, null);
+        assertThatThrownBy(() -> service.create(invalid)).isInstanceOf(AutonomyPolicyInvalidException.class)
+                .hasMessageContaining("ROLLBACK");
     }
 }

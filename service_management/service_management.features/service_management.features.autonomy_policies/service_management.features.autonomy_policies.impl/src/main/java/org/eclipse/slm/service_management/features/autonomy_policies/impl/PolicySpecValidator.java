@@ -39,9 +39,20 @@ public final class PolicySpecValidator {
         }
     }
 
+    /** Actions of a change request a policy may approve. */
+    static final java.util.Set<String> ALLOWED_ACTIONS = java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLOUT");
+
     private static void validateEnvelope(String path, AutonomyPolicySpec.Envelope envelope, List<String> errors) {
         if (envelope.maxRiskClass() == null || envelope.maxRiskClass() < 0) {
             errors.add(path + ".maxRiskClass must be >= 0");
+        }
+        if (envelope.allowedActions() != null) {
+            for (var action : envelope.allowedActions()) {
+                if (action == null || !ALLOWED_ACTIONS.contains(action)) {
+                    errors.add(path + ".allowedActions: '" + action + "' is not one of " + ALLOWED_ACTIONS
+                            + " (rollbacks follow their own rule and are never approved by a policy)");
+                }
+            }
         }
         var keys = new HashSet<String>();
         for (var allowed : envelope.allowedChanges()) {

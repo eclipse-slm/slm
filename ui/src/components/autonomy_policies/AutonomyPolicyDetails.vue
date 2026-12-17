@@ -95,7 +95,7 @@
                 {{ t(`${prefix}.details.newVersion`) }}
               </v-btn>
               <v-btn
-                v-if="item.status === 'APPROVED'"
+                v-if="item.status === 'APPROVED' && isAdmin"
                 size="small"
                 color="error"
                 variant="tonal"

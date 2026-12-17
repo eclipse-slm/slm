@@ -2,6 +2,7 @@ package org.eclipse.slm.service_management.features.autonomy_policies.impl;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.exceptions.AutonomyPolicyInvalidException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -26,12 +27,31 @@ public final class PolicyJson {
                     .withContentInclusion(JsonInclude.Include.NON_NULL))
             .build();
 
+    private static final JsonMapper STRICT = JsonMapper.builder()
+            .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
+
     private PolicyJson() {
     }
 
     public static String toCanonicalJson(AutonomyPolicySpec spec) {
         JsonNode tree = MAPPER.valueToTree(spec);
         return MAPPER.writeValueAsString(canonicalize(tree));
+    }
+
+    /** Strict reading of a policy sent by a client: unknown fields are rejected, not dropped. */
+    public static AutonomyPolicySpec fromJsonStrict(JsonNode json) {
+        if (json == null || !json.isObject()) {
+            throw new AutonomyPolicyInvalidException("Invalid autonomy policy: a JSON object is expected");
+        }
+        try {
+            return STRICT.treeToValue(json, AutonomyPolicySpec.class);
+        } catch (tools.jackson.databind.exc.UnrecognizedPropertyException e) {
+            throw new AutonomyPolicyInvalidException("Invalid autonomy policy: unknown field '" + e.getPropertyName()
+                    + "' at " + e.getPathReference());
+        } catch (tools.jackson.core.JacksonException e) {
+            throw new AutonomyPolicyInvalidException("Invalid autonomy policy: " + e.getOriginalMessage());
+        }
     }
 
     public static AutonomyPolicySpec fromJson(String json) {

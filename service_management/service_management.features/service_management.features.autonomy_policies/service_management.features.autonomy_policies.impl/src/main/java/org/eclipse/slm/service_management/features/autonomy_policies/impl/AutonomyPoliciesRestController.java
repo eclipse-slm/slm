@@ -9,7 +9,7 @@ import org.eclipse.slm.service_management.features.autonomy_policies.api.Autonom
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPoliciesRestApi;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPoliciesRestApiConfig;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy;
-import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec;
+import tools.jackson.databind.JsonNode;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,8 +38,8 @@ public class AutonomyPoliciesRestController implements AutonomyPoliciesRestApi {
     }
 
     @Override
-    public ResponseEntity<AutonomyPolicy> createAutonomyPolicy(AutonomyPolicySpec spec) {
-        return ResponseEntity.ok(service.create(spec));
+    public ResponseEntity<AutonomyPolicy> createAutonomyPolicy(JsonNode spec) {
+        return ResponseEntity.ok(service.create(PolicyJson.fromJsonStrict(spec)));
     }
 
     @Override
@@ -63,7 +63,7 @@ public class AutonomyPoliciesRestController implements AutonomyPoliciesRestApi {
 
     @Override
     public ResponseEntity<AutonomyEvaluation> evaluateChangeProposal(ChangeProposal proposal) {
-        return ResponseEntity.ok(service.evaluate(proposal, true));
+        return ResponseEntity.ok(service.evaluate(proposal.asDryRun(), true));
     }
 
     @Override
@@ -77,8 +77,8 @@ public class AutonomyPoliciesRestController implements AutonomyPoliciesRestApi {
     }
 
     @Override
-    public ResponseEntity<AutonomyPolicy> updateAutonomyPolicyDraft(UUID policyId, AutonomyPolicySpec spec) {
-        return ResponseEntity.ok(service.updateDraft(policyId, spec));
+    public ResponseEntity<AutonomyPolicy> updateAutonomyPolicyDraft(UUID policyId, JsonNode spec) {
+        return ResponseEntity.ok(service.updateDraft(policyId, PolicyJson.fromJsonStrict(spec)));
     }
 
     @Override

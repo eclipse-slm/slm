@@ -179,6 +179,10 @@ public class AutonomyPolicyService {
 
     @Transactional
     public AutonomyPolicy revoke(UUID policyId, String reason) {
+        // Revoking is final for the version; switching autonomy off (lowering the level) stays open to everybody
+        if (!actor.mayApprovePolicies()) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to revoke autonomy policies");
+        }
         var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
                 .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId + " has no approved version"));
         approved.setStatus(AutonomyPolicyStatus.REVOKED);

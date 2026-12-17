@@ -18,9 +18,9 @@
         cols="12"
         md="3"
       >
-        <v-combobox
+        <v-select
           v-model="envelope.allowedActions"
-          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY']"
+          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT']"
           :label="t(`${prefix}.envelope.allowedActions`)"
           :hint="t(`${prefix}.envelope.allowedActionsHint`)"
           multiple

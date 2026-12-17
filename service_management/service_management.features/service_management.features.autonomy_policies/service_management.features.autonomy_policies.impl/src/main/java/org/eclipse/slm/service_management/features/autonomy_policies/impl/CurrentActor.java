@@ -8,8 +8,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 
 /**
- * Who is acting, and whether the actor may raise autonomy or approve policies. Until approvers per risk class exist
- * (change requests, [109]), these are SLM admins and API keys.
+ * Who is acting, and whether the actor may raise autonomy, approve or revoke policies: signed-in SLM admins only, never
+ * via API key and never an agent.
  */
 @Component
 public class CurrentActor {

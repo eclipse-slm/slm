@@ -47,8 +47,9 @@ public final class AutonomyPolicyEvaluator {
                     + " of the envelope");
         }
 
-        if (proposal.action() != null && envelope.effectiveAllowedActions().stream()
-                .noneMatch(a -> a.equalsIgnoreCase(proposal.action()))) {
+        if (proposal.action() == null) {
+            reasons.add("Action of the change is unknown");
+        } else if (envelope.effectiveAllowedActions().stream().noneMatch(a -> a.equalsIgnoreCase(proposal.action()))) {
             reasons.add("Action " + proposal.action() + " is not allowed by the envelope (allowed: "
                     + envelope.effectiveAllowedActions() + ")");
         }

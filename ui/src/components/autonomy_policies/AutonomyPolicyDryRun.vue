@@ -45,7 +45,7 @@
       >
         <v-select
           v-model="action"
-          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY']"
+          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT']"
           :label="t(`${prefix}.dryRun.action`)"
           density="compact"
         />
