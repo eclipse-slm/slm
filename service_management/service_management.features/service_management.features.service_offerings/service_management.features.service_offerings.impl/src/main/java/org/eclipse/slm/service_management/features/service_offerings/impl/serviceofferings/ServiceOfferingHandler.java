@@ -161,8 +161,17 @@ public class ServiceOfferingHandler {
         }
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private java.util.List<org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionUsage> versionUsages = new java.util.ArrayList<>();
+
     public void deleteServiceOfferingById(UUID serviceOfferingId) throws ServiceOfferingNotFoundException {
         var serviceOffering = this.getServiceOfferingById(serviceOfferingId);
+        for (var version : serviceOffering.getVersions()) {
+            if (this.versionUsages.stream().anyMatch(usage -> usage.isInUse(version.getId()))) {
+                throw new org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions
+                        .ServiceOfferingVersionLockedException(version.getId(), "the service offering cannot be deleted");
+            }
+        }
 
         if (serviceOffering.getGitRepository() != null) {
             this.serviceOfferingGitUpdater.removeServiceOfferingGitRepository(serviceOffering.getGitRepository());
