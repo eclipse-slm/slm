@@ -25,6 +25,8 @@ components:
       - properties:
           applicationPath:
             type: "string"
+          sha256:
+            type: "string"
         type: "object"
     DeploymentDefinition:
       discriminator:
@@ -39,6 +41,7 @@ components:
       - "DOCKER_COMPOSE"
       - "KUBERNETES"
       - "CODESYS"
+      - "FILE_ARCHIVE"
       type: "string"
     DeploymentVariableType:
       enum:
@@ -119,6 +122,26 @@ components:
       - "ON_FAILURE"
       - "UNLESS_STOPPED"
       type: "string"
+    FileArchiveDeploymentDefinition:
+      allOf:
+      - $ref: "#/components/schemas/DeploymentDefinition"
+      - properties:
+          archiveFilename:
+            type: "string"
+          archivePath:
+            type: "string"
+          archiveType:
+            type: "string"
+          secretVariables:
+            additionalProperties:
+              type: "string"
+            type: "object"
+          sha256:
+            type: "string"
+          variables:
+            additionalProperties: {}
+            type: "object"
+        type: "object"
     KubernetesDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
@@ -465,6 +488,9 @@ components:
       type: "object"
     ServiceOfferingVersion:
       properties:
+        contentHash:
+          readOnly: true
+          type: "string"
         created:
           format: "date-time"
           type: "string"
@@ -477,6 +503,7 @@ components:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
           - $ref: "#/components/schemas/DockerComposeDeploymentDefinition"
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
+          - $ref: "#/components/schemas/FileArchiveDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
         id:
@@ -527,6 +554,11 @@ components:
           - "string"
           - "null"
           writeOnly: true
+        contentHash:
+          readOnly: true
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           readOnly: true
@@ -544,6 +576,7 @@ components:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
           - $ref: "#/components/schemas/DockerComposeDeploymentDefinition"
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
+          - $ref: "#/components/schemas/FileArchiveDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
         hasBillOfMaterials:
