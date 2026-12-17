@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.ServiceJobTestData.jwt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.*;
 
 class ServiceInstancesHandlerHistoryTest {
@@ -59,6 +60,7 @@ class ServiceInstancesHandlerHistoryTest {
         var o = new ServiceOrder(UUID.randomUUID());
         o.setServiceInstanceId(instance.getId());
         o.setServiceOfferingVersionId(v.getId());
+        o.setContentHash(v.getContentHash());
         o.setType(t);
         o.setServiceOrderResult(r);
         o.setCreated(new Date(day * 86_400_000L));
@@ -86,6 +88,35 @@ class ServiceInstancesHandlerHistoryTest {
         handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt());
 
         verify(serviceUpdateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), isNull(), isNull(), isNull());
+    }
+
+    @Test
+    void rollbackIsRefusedIfTheVersionChangedSinceItRan() {
+        v1.setVersion("1.0.1");
+
+        assertThatThrownBy(() -> handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt()))
+                .isInstanceOf(ServiceInstanceUpdateException.class).hasMessageContaining("has changed");
+        verifyNoInteractions(serviceUpdateHandler);
+    }
+
+    @Test
+    void rollbackIsRefusedForOrdersWithoutContentHash() {
+        orderList.forEach(o -> o.setContentHash(null));
+
+        assertThatThrownBy(() -> handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt()))
+                .isInstanceOf(ServiceInstanceUpdateException.class).hasMessageContaining("has changed");
+    }
+
+    @Test
+    void rollbackIsRefusedToAVersionThatFailedItsVerification() {
+        orderList.forEach(o -> {
+            if (v1.getId().equals(o.getServiceOfferingVersionId())) {
+                o.setVerificationState(org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState.FAILED);
+            }
+        });
+
+        assertThatThrownBy(() -> handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt()))
+                .isInstanceOf(ServiceInstanceUpdateException.class).hasMessageContaining("post-deployment check");
     }
 
     @Test

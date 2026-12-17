@@ -1352,6 +1352,10 @@ components:
           type:
           - "string"
           - "null"
+        contentHash:
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           type: "string"
@@ -1412,6 +1416,10 @@ components:
           - type: "null"
         verificationDeadline:
           format: "date-time"
+          type:
+          - "string"
+          - "null"
+        verificationLastResult:
           type:
           - "string"
           - "null"

@@ -2,6 +2,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.serv
 
 import tools.jackson.core.JacksonException;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.AvailableServiceInstanceVersionChange;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.AvailableServiceInstanceVersionChangeType;
@@ -238,20 +239,43 @@ public class ServiceInstancesHandler {
                     .orElseThrow(() -> new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId
                             + "' has no previous version to roll back to"));
         }
-        var finalTargetVersionId = targetVersionId;
-        var ranBefore = this.getOrdersOfServiceInstance(serviceInstanceId).stream()
-                .anyMatch(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
-                        && finalTargetVersionId.equals(o.getServiceOfferingVersionId()));
-        if (!ranBefore) {
-            // A rollback needs no approval, so it may only restore a version the instance has run on before
-            throw new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId
-                    + "' never ran on version '" + targetVersionId + "', use an update instead of a rollback");
-        }
         var targetVersion = serviceOffering.hasVersionWithId(targetVersionId)
                 .orElseThrow(() -> new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId()
                         + "' has no version with id '" + targetServiceOfferingVersionId + "'"));
+        // A rollback needs no approval, so it may only restore what the instance has run before
+        var blocked = rollbackBlockedReason(this.getOrdersOfServiceInstance(serviceInstanceId), targetVersion);
+        if (blocked.isPresent()) {
+            throw new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId + "': " + blocked.get()
+                    + ", use an update instead of a rollback");
+        }
         serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, targetVersion,
                 ServiceOrderType.ROLLBACK, reason, onBehalfOf, changeRequestId);
+    }
+
+    /**
+     * Why a rollback without approval to {@code target} is not allowed, empty if it is: the instance must have run
+     * successfully on that version, the verification of that run must not have failed, and the content of the version
+     * must still be what was installed then (hash of the order, see {@link ServiceOrder#getContentHash()}).
+     */
+    public static Optional<String> rollbackBlockedReason(List<ServiceOrder> orders, ServiceOfferingVersion target) {
+        var ranBefore = orders.stream()
+                .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
+                        && target.getId().equals(o.getServiceOfferingVersionId()))
+                .sorted(Comparator.comparing(ServiceOrder::getCreated).reversed())
+                .toList();
+        if (ranBefore.isEmpty()) {
+            return Optional.of("it never ran on version '" + target.getId() + "'");
+        }
+        var verified = ranBefore.stream()
+                .filter(o -> o.getVerificationState() != VerificationState.FAILED).findFirst();
+        if (verified.isEmpty()) {
+            return Optional.of("its run on version '" + target.getId() + "' failed the post-deployment check");
+        }
+        var hash = verified.get().getContentHash();
+        if (hash == null || !hash.equals(target.getContentHash())) {
+            return Optional.of("version '" + target.getId() + "' has changed since the instance ran on it");
+        }
+        return Optional.empty();
     }
 
     /**

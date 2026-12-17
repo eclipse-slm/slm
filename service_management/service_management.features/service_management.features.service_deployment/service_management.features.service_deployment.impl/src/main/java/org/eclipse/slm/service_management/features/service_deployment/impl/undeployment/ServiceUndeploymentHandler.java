@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.undeployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
@@ -39,15 +40,19 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
     private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
 
+    private final ServiceOrderJpaRepository serviceOrderJpaRepository;
+
     public ServiceUndeploymentHandler(
             ServiceJobRegistry serviceJobRegistry,
             ResourceManagementClientFactory resourceManagementClientFactory,
             ServiceOfferingVersionHandler serviceOfferingVersionHandler,
             ServiceInstancePersistence serviceInstancePersistence,
             ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
-            ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer
+            ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer,
+            ServiceOrderJpaRepository serviceOrderJpaRepository
     ) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
+        this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
@@ -103,6 +108,8 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
             this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
                     serviceInstance.getResourceId(), serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
         }
+        // The observation window of an earlier update ends: no automatic rollback must deploy the service again
+        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
     }
 
     /**

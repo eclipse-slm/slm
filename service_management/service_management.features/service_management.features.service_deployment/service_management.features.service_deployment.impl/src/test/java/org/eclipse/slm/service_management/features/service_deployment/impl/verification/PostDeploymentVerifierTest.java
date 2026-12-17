@@ -37,6 +37,11 @@ class PostDeploymentVerifierTest {
     private ServiceInstancePersistence persistence;
     private ServiceCheckRunner runner;
     private ServiceUpdateHandler updateHandler;
+    private org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering offeringOf(ServiceInstance i) {
+        return offering;
+    }
+
+    private org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering offering;
     private PostDeploymentVerifier verifier;
     private ServiceInstance instance;
     private ServiceOfferingVersion v1, v2;
@@ -53,7 +58,7 @@ class PostDeploymentVerifierTest {
         updateHandler = mock(ServiceUpdateHandler.class);
         eventSender = mock(org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender.class);
         var offeringHandler = mock(ServiceOfferingHandler.class);
-        var offering = new ServiceOffering(UUID.randomUUID());
+        offering = new ServiceOffering(UUID.randomUUID());
         v1 = new ServiceOfferingVersion(UUID.randomUUID(), offering, "1.0.0", new DockerContainerDeploymentDefinition());
         v2 = new ServiceOfferingVersion(UUID.randomUUID(), offering, "2.0.0", new DockerContainerDeploymentDefinition());
         rule = new PostDeploymentCheckRule(Map.of("limit", 3), 10, 30);
@@ -83,6 +88,7 @@ class PostDeploymentVerifierTest {
         var o = new ServiceOrder(UUID.randomUUID());
         o.setServiceInstanceId(instance.getId());
         o.setServiceOfferingVersionId(v.getId());
+        o.setContentHash(v.getContentHash());
         o.setType(t);
         o.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
         o.setCreated(new Date(day * 86_400_000L));
@@ -115,6 +121,69 @@ class PostDeploymentVerifierTest {
         assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.FAILED);
         verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK),
                 argThat(r -> r.contains("FAILED")), eq(updateOrder.getTriggeredBy()), isNull());
+    }
+
+    @Test
+    void rollbackKeepsOnBehalfOfOfTheUpdateOrder() throws Exception {
+        updateOrder.setOnBehalfOf("approver");
+        updateOrder.setChangeRequestId(UUID.randomUUID());
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), any(),
+                eq("approver"), eq(updateOrder.getChangeRequestId()));
+    }
+
+    @Test
+    void failingTokenRequestDoesNotBlockTheOrder() throws Exception {
+        var offeringHandler = mock(ServiceOfferingHandler.class);
+        when(offeringHandler.getServiceOfferingById(instance.getServiceOfferingId())).thenReturn(offeringOf(instance));
+        var verifierWithOffering = new PostDeploymentVerifier(orders, persistence, offeringHandler, runner,
+                updateHandler, () -> { throw new IllegalStateException("no token"); }, eventSender,
+                Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> verifierWithOffering.process(updateOrder));
+        // not marked in flight: the next tick may try again (a second call reaches the token supplier again)
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> verifierWithOffering.process(updateOrder));
+    }
+
+    @Test
+    void lastCheckErrorAfterPassedCheckEndsNotVerified() throws Exception {
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.PASSED, rule);
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.ERROR, rule);
+        updateOrder.setVerificationDeadline(new Date(now.getTime() - 1));
+
+        verifier.process(updateOrder);
+
+        assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.INCONCLUSIVE);
+        assertThat(updateOrder.getReason()).contains("last post-deployment check could not run");
+        verifyNoInteractions(updateHandler);
+    }
+
+    @Test
+    void passedAgainAfterErrorEndsVerified() throws Exception {
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.ERROR, rule);
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.PASSED, rule);
+        updateOrder.setVerificationDeadline(new Date(now.getTime() - 1));
+
+        verifier.process(updateOrder);
+
+        assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.PASSED);
+    }
+
+    @Test
+    void noAutomaticRollbackIfThePreviousVersionChanged() throws Exception {
+        v1.setVersion("1.0.1");
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        assertThat(updateOrder.getReason()).contains("has changed since the instance ran on it");
+        verify(eventSender).sendMessage(eq(instance),
+                eq(org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType.CHECK_NEEDS_ATTENTION),
+                any());
     }
 
     @Test

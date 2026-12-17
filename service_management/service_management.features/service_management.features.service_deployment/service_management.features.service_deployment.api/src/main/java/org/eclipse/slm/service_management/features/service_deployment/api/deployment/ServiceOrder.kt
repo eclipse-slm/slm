@@ -31,6 +31,14 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 36)
     var serviceOfferingVersionId: UUID? = null
 
+    /**
+     * Content hash of the offering version ([ServiceOfferingVersion.contentHash]) when the order was submitted, i.e.
+     * what was installed. A rollback without approval is only allowed to a version whose current content still has
+     * this hash. Null for orders created before: then the rollback is refused (fail closed).
+     */
+    @Column(length = 64)
+    var contentHash: String? = null
+
     @Enumerated(EnumType.STRING)
     var type: ServiceOrderType? = null
 
@@ -74,6 +82,10 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
 
     /** Time of the last started check while PENDING. */
     var lastCheckAt: Date? = null
+
+    /** Result of the last finished check while PENDING (PASSED, ERROR), so a window cannot end verified after an ERROR. */
+    @Column(length = 20)
+    var verificationLastResult: String? = null
 
     /** Number of checks that passed during the observation window. */
     var verificationPassedChecks: Int = 0
