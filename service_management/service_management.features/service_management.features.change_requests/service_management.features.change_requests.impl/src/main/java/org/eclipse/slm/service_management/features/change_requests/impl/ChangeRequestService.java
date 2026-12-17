@@ -130,6 +130,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
+    @Autowired
     public ChangeRequestService(ChangeRequestJpaRepository repository, RiskClassService riskClassService,
                                 ChangeControlService changeControlService, ApproverResolver approverResolver,
                                 ObjectProvider<ApprovalPolicyEvaluator> evaluators, ObjectProvider<ChangeRequestActionHandler> handlers,
