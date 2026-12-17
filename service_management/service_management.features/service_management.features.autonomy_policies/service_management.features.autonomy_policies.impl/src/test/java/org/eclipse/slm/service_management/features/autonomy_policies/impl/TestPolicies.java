@@ -34,7 +34,7 @@ final class TestPolicies {
     }
 
     static ChangeProposal proposal(String oldValue, String newValue) {
-        return new ChangeProposal(UUID.randomUUID(), null, RESOURCE, null, 1,
+        return new ChangeProposal(UUID.randomUUID(), "UPDATE", RESOURCE, null, 1,
                 List.of(new ChangeProposal.Change("timeout_s", oldValue, newValue, "SLM")),
                 List.of(new ChangeProposal.Evidence("twin_test", "passed", "job-1", null, "SLM")));
     }

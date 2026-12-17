@@ -80,6 +80,12 @@ class ChangeRequestEntity {
     @Convert(converter = Converters.StringListConverter.class)
     List<String> affectedResourceIds = new ArrayList<>();
 
+    /** Service options whose values are secret: masked in every response. */
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
+    @Convert(converter = Converters.StringListConverter.class)
+    List<String> secretOptionIds = new ArrayList<>();
+
     @Lob
     @Column(columnDefinition = "LONGTEXT")
     @Convert(converter = Converters.StringListConverter.class)

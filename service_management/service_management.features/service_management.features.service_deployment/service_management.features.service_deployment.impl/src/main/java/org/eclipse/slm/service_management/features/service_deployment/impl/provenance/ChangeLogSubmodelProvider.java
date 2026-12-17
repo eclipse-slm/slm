@@ -39,8 +39,7 @@ public class ChangeLogSubmodelProvider extends TypedSubmodelProvider<UUID> {
             return Optional.empty();
         }
         var entries = changeLogService.getEntries(serviceInstanceId);
-        var undeployed = entries.stream().anyMatch(x -> "UNDEPLOY".equals(x.getEntry().getAction())
-                && "SUCCESSFUL".equals(x.getEntry().getDetails().get("result")));
-        return Optional.of(new ChangeLogSubmodel(serviceInstanceId, entries, changeLogService.verify(serviceInstanceId), undeployed));
+        var state = provenance.find(serviceInstanceId).map(p -> p.getState()).orElse("UNKNOWN");
+        return Optional.of(new ChangeLogSubmodel(serviceInstanceId, entries, changeLogService.verify(serviceInstanceId), state));
     }
 }

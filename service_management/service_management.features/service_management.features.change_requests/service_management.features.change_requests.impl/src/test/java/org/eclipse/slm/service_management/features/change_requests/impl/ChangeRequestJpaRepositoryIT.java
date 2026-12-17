@@ -47,6 +47,7 @@ class ChangeRequestJpaRepositoryIT {
         entity.state = ChangeRequestState.EXECUTING;
         entity.targetResourceId = resource;
         entity.targetServiceInstanceId = UUID.randomUUID();
+        entity.toVersionId = UUID.randomUUID();
         entity.createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         entity.changes = new java.util.ArrayList<>(List.of(new Change("timeout", "0", "5")));
         entity.evidence = new java.util.ArrayList<>(List.of(new Evidence("TWIN_TEST", EvidenceStatus.PASSED, "r", null)));
@@ -66,6 +67,13 @@ class ChangeRequestJpaRepositoryIT {
         assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.DRAFT), Instant.EPOCH)).isEmpty();
         assertThat(repository.findByStateAndTargetServiceInstanceId(ChangeRequestState.EXECUTING,
                 entity.targetServiceInstanceId)).hasSize(1);
+
+        var usage = new ChangeRequestVersionUsage(repository);
+        assertThat(usage.isInUse(entity.toVersionId)).isTrue();
+        assertThat(usage.isInUse(UUID.randomUUID())).isFalse();
+        loaded.state = ChangeRequestState.SUCCEEDED;
+        repository.saveAndFlush(loaded);
+        assertThat(usage.isInUse(entity.toVersionId)).isFalse();
     }
 
     @Test

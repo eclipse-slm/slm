@@ -29,6 +29,9 @@ import java.util.UUID;
 @AuthorizedAsSlmUser
 public class ChangeManagementRestController {
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ChangeManagementRestController.class);
+
+
     /** What the caller may do, for the UI. */
     public record MyPermissions(boolean agent, boolean operator, boolean admin, List<Integer> approvableRiskClasses) {
     }
@@ -92,6 +95,7 @@ public class ChangeManagementRestController {
     @Operation(summary = "Change the global settings of the change control")
     public ResponseEntity<ChangeControlSettings> putSettings(@RequestBody ChangeControlSettings settings) {
         this.riskClassService.get(settings.defaultRiskClass());
+        LOG.warn("Change control settings changed by '{}': {}", Caller.current().name(), settings);
         return ResponseEntity.ok(this.changeControlService.saveSettings(settings));
     }
 
@@ -114,6 +118,8 @@ public class ChangeManagementRestController {
     @Operation(summary = "Put the resource under change control or exempt it (overrides the global setting)")
     public ResponseEntity<ResourceChangeControl> putResourceSetting(@PathVariable("resourceId") UUID resourceId,
                                                                     @RequestBody ResourceChangeControlRequest request) {
+        LOG.warn("Change control of resource [id='{}'] set to {} by '{}'", resourceId,
+                request.enabled() ? "enabled" : "exempt", Caller.current().name());
         return ResponseEntity.ok(this.changeControlService.saveResourceSetting(resourceId, request.enabled()));
     }
 
@@ -121,6 +127,7 @@ public class ChangeManagementRestController {
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Remove the setting of the resource (the global setting applies)")
     public ResponseEntity<Void> deleteResourceSetting(@PathVariable("resourceId") UUID resourceId) {
+        LOG.warn("Own change control setting of resource [id='{}'] removed by '{}'", resourceId, Caller.current().name());
         this.changeControlService.deleteResourceSetting(resourceId);
         return ResponseEntity.noContent().build();
     }

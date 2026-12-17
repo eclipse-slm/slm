@@ -87,6 +87,16 @@
             "LOWER_TO_PROPOSE_ONLY": "Lower to propose only",
             "NOTIFY_ONLY": "Notify only"
           },
+          "global": {
+            "switchOff": "Switch off all autonomy",
+            "switchOn": "Switch autonomy on again",
+            "offText": "Autonomy is switched off globally: no change request is approved automatically by a policy.",
+            "offTitle": "Switch off autonomy for all policies",
+            "onTitle": "Switch autonomy on again",
+            "offDialogText": "No change request is approved automatically by any policy any more, whatever the level of the policy. Rollbacks of agents to the directly previous version keep their own rule (daily limit). Every user may do this.",
+            "onDialogText": "The policies approve automatically again according to their own level. Requires the slm-admin role.",
+            "done": "Global autonomy level set to {level}"
+          },
           "levelChange": {
             "title": "Set autonomy level of '{name}' to {level}",
             "killSwitchTitle": "Switch autonomy of '{name}' off",
@@ -449,7 +459,46 @@
     "Documents": "Documents",
     "Service_Requirements": "Service Requirements",
     "Overview": "Overview",
-    "ChooseDeploymentType": "Choose a Deployment Type"
+    "ChooseDeploymentType": "Choose a Deployment Type",
+    "Bill_Of_Materials": "Bill of Materials",
+    "Dependencies": "Dependencies"
+  },
+
+  "BillOfMaterials": {
+    "Title": "Bill of materials",
+    "None": "This version has no bill of materials.",
+    "Upload": "Upload",
+    "Download": "Download",
+    "Remove": "Remove",
+    "File": "CycloneDX JSON file",
+    "Uploaded": "Bill of materials uploaded",
+    "Removed": "Bill of materials removed",
+    "UploadFailed": "Upload of the bill of materials failed",
+    "Format": "Format",
+    "Subject": "Describes",
+    "Name": "Name",
+    "Version": "Version",
+    "Type": "Type",
+    "Licenses": "Licenses",
+    "ModelCard": "Model card",
+    "Task": "Task",
+    "ArchitectureFamily": "Architecture family",
+    "Quantization": "Quantization",
+    "Datasets": "Datasets"
+  },
+
+  "OfferingDependencies": {
+    "Title": "Dependencies",
+    "Hint": "Service instances of other service offerings that must run when an instance of this version is deployed.",
+    "None": "This version has no dependencies.",
+    "ServiceOffering": "Service offering",
+    "VersionRange": "Version range",
+    "VersionRangeHint": "e.g. >=1.2.0 <2.0.0, empty for any version",
+    "Scope": "Scope",
+    "SAME_RESOURCE": "Same resource",
+    "ANY": "Anywhere",
+    "Add": "Add dependency",
+    "InvalidVersionRange": "Invalid version range"
   },
 
   "ServiceStepper": {

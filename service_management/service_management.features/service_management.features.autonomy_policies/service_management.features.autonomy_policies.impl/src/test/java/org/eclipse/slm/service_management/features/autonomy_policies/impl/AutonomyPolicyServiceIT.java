@@ -64,6 +64,9 @@ class AutonomyPolicyServiceIT {
     @MockitoBean
     private CurrentActor actor;
 
+    @Autowired
+    private org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyLevelJpaRepository levels;
+
     @MockitoBean
     private AutonomyNotifier notifier;
 
@@ -72,6 +75,7 @@ class AutonomyPolicyServiceIT {
         history.autoApproved = 0;
         history.unreviewed = false;
         history.overdue.clear();
+        levels.deleteById(AutonomyPolicyService.GLOBAL_LEVEL_ID);
         actAs("author", false);
     }
 
@@ -79,6 +83,7 @@ class AutonomyPolicyServiceIT {
         when(actor.id()).thenReturn(id);
         when(actor.mayApprovePolicies(org.mockito.ArgumentMatchers.anyInt())).thenReturn(mayApprove);
         when(actor.isAgent()).thenReturn(false);
+        when(actor.isAdminPerson()).thenReturn(mayApprove);
     }
 
     private AutonomyPolicy createApprovedPolicy(UUID resource) {
@@ -237,7 +242,7 @@ class AutonomyPolicyServiceIT {
         actAs("approver", true);
         service.approve(byInstance.policyId(), 1, byInstance.contentHash());
         service.setLevel(byResource.policyId(), AutonomyLevel.ENVELOPE, null);
-        var proposal = new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(null, null, RESOURCE,
+        var proposal = new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(null, "UPDATE", RESOURCE,
                 instance, 1, proposal("5", "7").changes(), proposal("5", "7").evidence());
         var result = service.evaluate(proposal, true);
         assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
@@ -254,5 +259,70 @@ class AutonomyPolicyServiceIT {
                 spec(RESOURCE).scope(), envelope, null);
         assertThatThrownBy(() -> service.create(invalid)).isInstanceOf(AutonomyPolicyInvalidException.class)
                 .hasMessageContaining("would allow any value");
+    }
+
+    @Test
+    void onlyApproversMayRevoke() {
+        var policy = createApprovedPolicy(RESOURCE);
+        actAs("someone", false);
+        assertThatThrownBy(() -> service.revoke(policy.policyId(), "x")).isInstanceOf(AutonomyPolicyForbiddenException.class);
+    }
+
+    @Test
+    void rollbackIsNotAnAllowedAction() {
+        var base = spec(RESOURCE).envelope();
+        var envelope = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Envelope(
+                base.maxRiskClass(), java.util.List.of("ROLLBACK"), base.allowedChanges(), base.rateLimit(),
+                base.requiredEvidence(), base.allowStacking());
+        var invalid = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec("x", null,
+                spec(RESOURCE).scope(), envelope, null);
+        assertThatThrownBy(() -> service.create(invalid)).isInstanceOf(AutonomyPolicyInvalidException.class)
+                .hasMessageContaining("ROLLBACK");
+    }
+
+    @Test
+    void globalKillSwitchStopsEveryPolicyAndOnlyAnAdminSwitchesItOnAgain() {
+        var policy = createApprovedPolicy(RESOURCE);
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
+        assertThat(service.getGlobalLevel().level()).isEqualTo(AutonomyLevel.ENVELOPE);
+        assertThat(service.evaluate(proposal("5", "7"), true).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+
+        actAs("someone", false);
+        var off = service.setGlobalLevel(AutonomyLevel.PROPOSE_ONLY, "incident");
+        assertThat(off.changedBy()).isEqualTo("someone");
+        var result = service.evaluate(proposal("5", "7"), true);
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
+        assertThat(result.reasons()).containsExactly("Autonomy is switched off globally");
+        // the level of the policy itself is untouched
+        assertThat(service.getLevel(policy.policyId()).level()).isEqualTo(AutonomyLevel.ENVELOPE);
+
+        assertThatThrownBy(() -> service.setGlobalLevel(AutonomyLevel.ENVELOPE, null))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class);
+        // the global row is not a policy
+        assertThatThrownBy(() -> service.setLevel(AutonomyPolicyService.GLOBAL_LEVEL_ID, AutonomyLevel.ENVELOPE, null))
+                .isInstanceOf(org.eclipse.slm.service_management.features.autonomy_policies.api.exceptions.AutonomyPolicyNotFoundException.class);
+
+        actAs("admin", true);
+        service.setGlobalLevel(AutonomyLevel.ENVELOPE, "incident closed");
+        assertThat(service.evaluate(proposal("5", "7"), true).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+        assertThat(service.getAudit(AutonomyPolicyService.GLOBAL_LEVEL_ID)).hasSize(2);
+    }
+
+    @Test
+    void draftWrittenWithAnApiKeyIsApprovedByOnePerson() {
+        // the key is not a second person: the approval stays the decision of one person (single-approval classes only)
+        actAs("api-key:ci", false);
+        var draft = service.create(spec(RESOURCE));
+        actAs("approver", true);
+        var approved = service.approve(draft.policyId(), draft.version(), draft.contentHash());
+        assertThat(approved.approvedBy()).isEqualTo("approver");
+    }
+
+    @Test
+    void agentsMayNotRevoke() {
+        var policy = createApprovedPolicy(RESOURCE);
+        actAs("agent", false);
+        when(actor.isAgent()).thenReturn(true);
+        assertThatThrownBy(() -> service.revoke(policy.policyId(), "x")).isInstanceOf(AutonomyPolicyForbiddenException.class);
     }
 }

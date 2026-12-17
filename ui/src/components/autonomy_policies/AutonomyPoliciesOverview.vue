@@ -24,6 +24,47 @@
       </v-btn>
     </div>
 
+    <v-alert
+      v-if="globalOff"
+      type="error"
+      variant="tonal"
+      density="compact"
+      class="mb-2"
+      data-testid="autonomy-global-off"
+    >
+      <div class="d-flex align-center ga-2">
+        <div>
+          {{ t(`${prefix}.global.offText`) }}
+          <span v-if="store.globalLevel?.changedBy">
+            ({{ store.globalLevel.changedBy }}<span v-if="store.globalLevel.reason">: {{ store.globalLevel.reason }}</span>)
+          </span>
+        </div>
+        <v-spacer />
+        <v-btn
+          v-if="isAdmin"
+          variant="outlined"
+          prepend-icon="mdi-power"
+          @click="requestGlobalLevel('ENVELOPE')"
+        >
+          {{ t(`${prefix}.global.switchOn`) }}
+        </v-btn>
+      </div>
+    </v-alert>
+    <div
+      v-else
+      class="d-flex justify-end mb-2"
+    >
+      <v-btn
+        color="error"
+        variant="outlined"
+        prepend-icon="mdi-power"
+        data-testid="autonomy-global-kill-switch"
+        @click="requestGlobalLevel('PROPOSE_ONLY')"
+      >
+        {{ t(`${prefix}.global.switchOff`) }}
+      </v-btn>
+    </div>
+
     <v-data-table
       v-model:expanded="expanded"
       :headers="headers"
@@ -170,7 +211,10 @@ const snackbar = ref(false);
 const snackbarText = ref('');
 
 const levelDialog = ref(false);
-const levelRequest = ref<{ policy: AutonomyPolicy, level: AutonomyLevel } | null>(null);
+/** policy null: the global level */
+const levelRequest = ref<{ policy: AutonomyPolicy | null, level: AutonomyLevel } | null>(null);
+
+const globalOff = computed(() => store.globalLevel?.level === 'PROPOSE_ONLY');
 const levelBusy = ref(false);
 const levelError = ref('');
 
@@ -194,6 +238,9 @@ const levelItems = computed(() => AUTONOMY_LEVELS.map(value => ({value, title: t
 const levelDialogTitle = computed(() => {
     const request = levelRequest.value;
     if (!request) return '';
+    if (!request.policy) {
+        return request.level === 'PROPOSE_ONLY' ? t(`${prefix}.global.offTitle`) : t(`${prefix}.global.onTitle`);
+    }
     const name = request.policy.spec?.name ?? '';
     return request.level === 'PROPOSE_ONLY'
         ? t(`${prefix}.levelChange.killSwitchTitle`, {name})
@@ -203,6 +250,9 @@ const levelDialogTitle = computed(() => {
 const levelDialogText = computed(() => {
     const request = levelRequest.value;
     if (!request) return '';
+    if (!request.policy) {
+        return request.level === 'PROPOSE_ONLY' ? t(`${prefix}.global.offDialogText`) : t(`${prefix}.global.onDialogText`);
+    }
     if (request.level === 'PROPOSE_ONLY') return t(`${prefix}.levelChange.killSwitchText`);
     return isRaise(store.levelOf(request.policy.policyId)?.level, request.level)
         ? t(`${prefix}.levelChange.raiseText`)
@@ -226,15 +276,25 @@ function requestLevel(policy: AutonomyPolicy, level: AutonomyLevel | null) {
     levelDialog.value = true;
 }
 
+function requestGlobalLevel(level: AutonomyLevel) {
+    levelRequest.value = {policy: null, level};
+    levelError.value = '';
+    levelDialog.value = true;
+}
+
 async function applyLevel(reason: string) {
     const request = levelRequest.value;
-    if (!request?.policy.policyId) return;
+    if (!request || (request.policy && !request.policy.policyId)) return;
     levelBusy.value = true;
     levelError.value = '';
     try {
-        await store.setLevel(request.policy.policyId, request.level, reason || undefined);
+        if (request.policy) {
+            await store.setLevel(request.policy.policyId!, request.level, reason || undefined);
+        } else {
+            await store.setGlobalLevel(request.level, reason || undefined);
+        }
         levelDialog.value = false;
-        notify(t(`${prefix}.levelChange.done`, {level: t(`${prefix}.level.${request.level}`)}));
+        notify(t(request.policy ? `${prefix}.levelChange.done` : `${prefix}.global.done`, {level: t(`${prefix}.level.${request.level}`)}));
     } catch (e) {
         levelError.value = requestErrorMessage(e);
     } finally {

@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests;
 
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal;
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.AutonomyPolicyService;
@@ -20,8 +22,9 @@ import java.util.UUID;
  * Hooks the autonomy policies into the approval of change requests. Asked before the built-in risk class rule:
  * <ul>
  *   <li>no approved policy covers the target: abstain, the risk class rule decides;</li>
- *   <li>the change is within the envelope and autonomy is on: approve automatically as {@code policy:<id>@<version>},
- *   with the review deadline of the policy;</li>
+ *   <li>the change is within the envelope, autonomy is on (policy and global level) and the risk class needs a single
+ *   approval: approve automatically as {@code policy:<id>@<version>}, with the review deadline of the policy. A policy
+ *   is approved by one person, so it never stands in for the approvals of several;</li>
  *   <li>otherwise (outside the envelope, or autonomy switched off): a person decides according to the risk class, and
  *   the reasons are shown on the change request. On a covered target the policy also restricts: only a person who
  *   submits a change of a class that approves by itself keeps that baseline.</li>
@@ -47,13 +50,21 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
         return switch (result.decision()) {
             case ABSTAIN -> ApprovalEvaluation.abstain();
             case AUTO_APPROVE -> {
-                var uncovered = uncoveredAffectedTargets(changeRequest, result.approverRef());
-                if (!uncovered.isEmpty()) {
-                    // e.g. a rollout over several instances: the policy has to cover every affected target
-                    var escalated = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation(
-                            org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision.REQUIRE_HUMAN,
-                            result.policyId(), result.policyVersion(), result.autonomyLevel(), null, null,
-                            List.of("Affected targets not covered by the policy alone: " + uncovered));
+                String escalation = null;
+                if (riskClass.requiredApprovals() > 1) {
+                    // a policy is the decision of one person: it never replaces the approvals of several
+                    escalation = "Risk class " + riskClass.level() + " needs " + riskClass.requiredApprovals()
+                            + " approvals, an autonomy policy replaces only one";
+                } else {
+                    var uncovered = uncoveredAffectedTargets(changeRequest, result.approverRef());
+                    if (!uncovered.isEmpty()) {
+                        // e.g. a rollout over several instances: the policy has to cover every affected target
+                        escalation = "Affected targets not covered by the policy alone: " + uncovered;
+                    }
+                }
+                if (escalation != null) {
+                    var escalated = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, result.policyId(),
+                            result.policyVersion(), result.autonomyLevel(), null, null, List.of(escalation));
                     service.recordEvaluation(proposal, escalated);
                     yield new ApprovalEvaluation.RequireHuman(escalated.reasons());
                 }

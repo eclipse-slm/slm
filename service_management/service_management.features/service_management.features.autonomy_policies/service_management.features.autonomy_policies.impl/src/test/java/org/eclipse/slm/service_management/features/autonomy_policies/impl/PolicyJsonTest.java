@@ -36,4 +36,15 @@ class PolicyJsonTest {
     }
 
     static final String PYTHON_HASH = "6798b36696023690532edb23d5622a218017e564619a55900ee706dea47bce5a";
+
+    @Test
+    void strictReadingRejectsUnknownFields() {
+        var mapper = tools.jackson.databind.json.JsonMapper.shared();
+        var json = mapper.readTree(PolicyJson.toCanonicalJson(spec(RESOURCE)));
+        assertThat(PolicyJson.fromJsonStrict(json)).isEqualTo(spec(RESOURCE));
+        ((tools.jackson.databind.node.ObjectNode) json.get("envelope")).put("executionGate", "x");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> PolicyJson.fromJsonStrict(json))
+                .isInstanceOf(org.eclipse.slm.service_management.features.autonomy_policies.api.exceptions.AutonomyPolicyInvalidException.class)
+                .hasMessageContaining("executionGate");
+    }
 }

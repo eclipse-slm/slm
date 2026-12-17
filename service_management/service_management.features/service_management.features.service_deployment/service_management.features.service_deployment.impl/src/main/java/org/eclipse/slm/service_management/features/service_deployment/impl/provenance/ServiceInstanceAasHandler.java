@@ -1,7 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.provenance;
 
 import feign.RetryableException;
-import jakarta.annotation.PostConstruct;
 import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.core.error.NotFoundException;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
@@ -59,8 +58,13 @@ public class ServiceInstanceAasHandler {
     }
 
     /** Instances that existed before this feature get their AAS on startup. */
-    @PostConstruct
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
     public void init() {
+        // after startup and off the startup thread: one failing AAS server must not delay or break the start
+        java.util.concurrent.CompletableFuture.runAsync(this::backfill);
+    }
+
+    private void backfill() {
         try {
             for (var instance : this.persistence.getAllUnfiltered()) {
                 if (this.provenance.find(instance.getId()).isEmpty()) {

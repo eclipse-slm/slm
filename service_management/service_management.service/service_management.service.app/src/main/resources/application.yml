@@ -30,6 +30,12 @@ open-api:
     url: https://www.ipa.fraunhofer.de
     email: matthias.schneider@ipa.fraunhofer.de
 
+### Change management
+change-management:
+  # OAuth clients through which agents act (azp of their tokens, comma separated), e.g. a gateway that exchanges
+  # user tokens: their calls count as agent calls although they carry the user's roles
+  agent-clients: ""
+
 springdoc:
   swagger-ui:
     disable-swagger-default-url: true
@@ -241,6 +247,17 @@ service-management:
     # Running operations without result after their job timeout (action timeout or the default above) plus this grace
     # period are dropped. The grace covers queue wait, repository fetch and image pull.
     stale-grace-minutes: 90
+  offering-dependencies:
+    # What happens when a service offering version is deployed whose dependencies on other service offerings are
+    # not fulfilled: WARN (log and deploy) or ENFORCE (reject with HTTP 409)
+    enforcement: WARN
+  bill-of-materials:
+    # Largest bill of materials (CycloneDX JSON) accepted for a service offering version, larger ones are rejected
+    # with HTTP 413
+    max-size: 5MB
+    aas:
+      # Most components listed in the BillOfMaterials submodel (ComponentsTruncated tells if there are more)
+      max-components: 2000
 
 ### Logging
 logging:

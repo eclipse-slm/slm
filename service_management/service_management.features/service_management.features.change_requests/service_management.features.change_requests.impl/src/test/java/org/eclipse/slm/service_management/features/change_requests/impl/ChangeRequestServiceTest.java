@@ -60,6 +60,7 @@ class ChangeRequestServiceTest {
     private final java.util.concurrent.atomic.AtomicReference<String> contentHash =
             new java.util.concurrent.atomic.AtomicReference<>("hash-1");
     private final java.util.List<UUID> versionsRunBefore = new ArrayList<>();
+    private final Map<UUID, String> currentContent = new HashMap<>();
     private final MutableClock clock = new MutableClock();
 
     static final class MutableClock extends java.time.Clock {
@@ -106,6 +107,9 @@ class ChangeRequestServiceTest {
             return new ResolvedTarget(RESOURCE, instance, r.targetRef(), List.of(RESOURCE),
                     instance == null ? List.of() : List.of(instance), null, null, null, r.toVersionId());
         });
+        when(repository.findApprovalFreeAgentRollbacksSince(any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> e.requesterType == RequesterType.AGENT && !e.createdAt.isBefore(inv.<Instant>getArgument(0))
+                        && (e.action == ChangeRequestAction.ROLLBACK || e.action == ChangeRequestAction.ROLLOUT)).toList());
         when(repository.findByTarget(any(), any(), any())).thenAnswer(inv -> store.values().stream()
                 .filter(e -> inv.getArgument(0).equals(e.targetServiceInstanceId))
                 .filter(e -> inv.getArgument(2) == null || !e.createdAt.isBefore(inv.<Instant>getArgument(2))).toList());
@@ -123,8 +127,17 @@ class ChangeRequestServiceTest {
                 new RiskClassApproverResolver(riskClassService), provider, handlers, resourceAccess,
                 mock(ApplicationEventPublisher.class), clock);
         ObjectProvider<ServiceInstanceVersionHistory> history = mock(ObjectProvider.class);
-        when(history.getIfAvailable()).thenReturn(id -> List.copyOf(versionsRunBefore));
+        when(history.getIfAvailable()).thenReturn(id -> versionsRunBefore.stream()
+                .map(v -> new ServiceInstanceVersionHistory.RanVersion(v, "content-" + v)).toList());
         service.setVersionHistory(history);
+        ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash> hashes =
+                mock(ObjectProvider.class);
+        when(hashes.getIfAvailable()).thenReturn((offering, version) ->
+                Optional.of(currentContent.getOrDefault(version, "content-" + version)));
+        service.setVersionContentHash(hashes);
+        var defaultSystem = new JwtAuthenticationToken(Jwt.withTokenValue("system").header("alg", "none").subject("sm")
+                .claim("preferred_username", "service-account-service-management").build());
+        service.setSystemAuthentication(() -> defaultSystem);
     }
 
     private static Caller caller(String subject, String... roles) {
@@ -222,6 +235,9 @@ class ChangeRequestServiceTest {
                 SERVICE_ACCOUNT);
         assertThat(bySa.requester().type()).isEqualTo(RequesterType.AGENT);
         assertThat(bySa.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        var byDevice = service.create(update(0, List.of(new Evidence("STAGING_TEST", EvidenceStatus.PASSED, "r", "ok"))),
+                caller("guard", "slm-user", "slm-operator", "slm-device"));
+        assertThat(byDevice.requester().type()).isEqualTo(RequesterType.AGENT);
     }
 
     @Test
@@ -318,6 +334,15 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void rollbackToAVersionWhoseContentChangedNeedsApproval() {
+        var previous = UUID.randomUUID();
+        versionsRunBefore.add(previous);
+        currentContent.put(previous, "overwritten");
+        assertThat(service.create(rollback(UUID.randomUUID(), previous), ALICE).state())
+                .isEqualTo(ChangeRequestState.SUBMITTED);
+    }
+
+    @Test
     void agentsRollBackOnlyToThePreviousVersionAndOnlyOncePerDay() {
         var previous = UUID.randomUUID();
         var older = UUID.randomUUID();
@@ -363,6 +388,71 @@ class ChangeRequestServiceTest {
         var result = service.approve(cr.id(), null, ALICE);
         assertThat(result.executedOnBehalfOf()).isEqualTo("alice");
         verify(executor).execute(any(), org.mockito.ArgumentMatchers.eq(system));
+    }
+
+    @Test
+    void secretOptionValuesAreMaskedButExecutedWithTheRealValue() {
+        when(executor.secretOptionIds(any())).thenReturn(java.util.Set.of("db|PASSWORD"));
+        var request = new ChangeRequestCreateRequest("Deploy", "Reason", ChangeRequestAction.UPDATE, null,
+                UUID.randomUUID(), null, null, UUID.randomUUID(), UUID.randomUUID(),
+                List.of(new org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput("db|PASSWORD", "s3cret"),
+                        new org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput("PORT", 8080)),
+                1, null, null, null, null, null, List.of(), List.of(), null);
+        var cr = service.create(request, AGENT);
+        assertThat(cr.serviceOptionValues()).extracting(v -> v.value()).containsExactly(ChangeRequestMapper.MASK, 8080);
+        assertThat(cr.changes()).noneSatisfy(c -> assertThat(String.valueOf(c.newValue())).contains("s3cret"));
+        assertThat(service.get(cr.id(), ALICE).serviceOptionValues().get(0).value()).isEqualTo(ChangeRequestMapper.MASK);
+
+        var executed = org.mockito.ArgumentCaptor.forClass(
+                org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest.class);
+        service.approve(cr.id(), null, ALICE);
+        verify(executor).execute(executed.capture(), any());
+        assertThat(executed.getValue().serviceOptionValues().get(0).value()).isEqualTo("s3cret");
+    }
+
+    @Test
+    void withoutSystemIdentityNothingIsExecuted() {
+        service.setSystemAuthentication(null);
+        var cr = service.create(update(1, List.of()), AGENT);
+        var result = service.approve(cr.id(), null, ALICE);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).contains("system identity");
+        verify(executor, org.mockito.Mockito.never()).execute(any(), any());
+    }
+
+    @Test
+    void contentThatCannotBeVerifiedIsNotExecuted() {
+        contentHash.set(null);
+        var cr = service.create(update(1, List.of()), AGENT);
+        var result = service.approve(cr.id(), null, ALICE);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).contains("cannot be verified");
+    }
+
+    @Test
+    void deferredOperationsGetTheExecutionOnlyWhileTheChangeRequestExecutes() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        assertThat(service.executionOf(cr.id())).isEmpty();
+        service.approve(cr.id(), null, ALICE);
+        var execution = service.executionOf(cr.id()).orElseThrow();
+        assertThat(execution.changeRequestId()).isEqualTo(cr.id());
+        assertThat(execution.resourceIds()).contains(RESOURCE);
+        assertThat(execution.onBehalfOf()).isEqualTo("alice");
+        service.complete(cr.id(), true, "done");
+        assertThat(service.executionOf(cr.id())).isEmpty();
+    }
+
+    @Test
+    void rolloutBackToPreviousVersionsIsApprovalFreeWithinTheAgentLimit() {
+        when(executor.isRollbackToPrevious(any())).thenReturn(true);
+        var instance = UUID.randomUUID();
+        org.mockito.Mockito.doReturn(new ResolvedTarget(null, null, "rollout-1",
+                List.of(RESOURCE), List.of(instance), null, null, null, null)).when(executor).resolve(any(), any());
+        var request = new ChangeRequestCreateRequest("Back", null, ChangeRequestAction.ROLLOUT, null, null,
+                "rollout-1", null, null, null, null, 1, null, null, null, null, null, null, null, null);
+        assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(request, ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
     }
 
     @Test

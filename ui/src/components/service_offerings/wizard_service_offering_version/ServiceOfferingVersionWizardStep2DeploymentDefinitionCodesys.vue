@@ -118,9 +118,9 @@ export default {
       },
       onLoadCodesysApplicationFileClicked (files) {
         if (!files) {
-          this.localVersion.deploymentDefinition.codesysFile = 'No file chosen'
+          this.localVersion.deploymentDefinition.uploadFile = 'No file chosen'
         } else {
-          this.localVersion.deploymentDefinition.codesysFile = files;
+          this.localVersion.deploymentDefinition.uploadFile = files;
           this.uploadedCodesysFile = files;
         }
       },

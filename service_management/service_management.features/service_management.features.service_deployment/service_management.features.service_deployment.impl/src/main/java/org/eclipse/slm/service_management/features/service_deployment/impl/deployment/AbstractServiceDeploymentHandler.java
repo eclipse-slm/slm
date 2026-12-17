@@ -175,8 +175,9 @@ public class AbstractServiceDeploymentHandler {
     static ChangeRequestAction changeRequestActionOf(ServiceJobRun jobRun) {
         if (jobRun instanceof DeploymentJobRun) {
             return ChangeRequestAction.DEPLOY;
-        } else if (jobRun instanceof UpdateJobRun) {
-            return ChangeRequestAction.UPDATE;
+        } else if (jobRun instanceof UpdateJobRun updateJobRun) {
+            // a rollback passes change control (it only returns to a version that ran before)
+            return updateJobRun.isRollback() ? ChangeRequestAction.ROLLBACK : ChangeRequestAction.UPDATE;
         } else if (jobRun instanceof UndeploymentJobRun) {
             return ChangeRequestAction.UNDEPLOY;
         }

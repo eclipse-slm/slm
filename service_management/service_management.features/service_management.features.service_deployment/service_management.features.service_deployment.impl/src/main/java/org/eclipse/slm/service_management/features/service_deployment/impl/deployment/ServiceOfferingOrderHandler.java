@@ -2,7 +2,9 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.depl
 
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.common.parent.service.controller.SystemVariableHandler;
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker;
 import org.eclipse.slm.resource_management.common.model.MatchingResourceDTO;
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
@@ -55,13 +57,16 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
 
     private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
 
+    private final OfferingDependencyChecker offeringDependencyChecker;
+
     public ServiceOfferingOrderHandler(ServiceOfferingHandler serviceOfferingHandler,
                                        ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                        ServiceDeploymentHandler serviceDeploymentHandler,
                                        ResourceManagementClientFactory resourceManagementClientFactory,
                                        ServiceOfferingVersionRequirementsHandler serviceOfferingVersionRequirementsHandler,
                                        SystemVariableHandler systemVariableHandler,
-                                       ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer) {
+                                       ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer,
+                                       OfferingDependencyChecker offeringDependencyChecker) {
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceDeploymentHandler = serviceDeploymentHandler;
@@ -69,6 +74,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         this.serviceOfferingVersionRequirementsHandler = serviceOfferingVersionRequirementsHandler;
         this.systemVariableHandler = systemVariableHandler;
         this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
+        this.offeringDependencyChecker = offeringDependencyChecker;
     }
 
     /**
@@ -102,10 +108,12 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         var serviceOfferingVersion = this.serviceOfferingVersionHandler
                 .getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
         applyDefaultValuesOfNonEditableServiceOptions(serviceOfferingVersion, serviceOrder);
+        this.checkDependencies(serviceOfferingVersion, serviceOrder, jwtAuthenticationToken);
         // The id of the new service instance is decided here (a value sent by the client is ignored), as the
         // deployment variable AAS_CLIENT_ID depends on it
         var serviceInstanceId = UUID.randomUUID();
         serviceOrder.setServiceInstanceId(serviceInstanceId);
+        serviceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
         // Check if values for all required service options are provided and get values for template variables
         for (var serviceOptionCategory : serviceOfferingVersion.getServiceOptionCategories()) {
             for (var serviceOption : serviceOptionCategory.getServiceOptions()) {
@@ -180,6 +188,30 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         }
 
         this.serviceDeploymentHandler.deployServiceOfferingToResource(jwtAuthenticationToken, serviceOfferingVersion, serviceOrder);
+    }
+
+    /**
+     * Checks the dependencies of the version on other service offerings (see {@link OfferingDependencyChecker}); with
+     * enforcement ENFORCE an unfulfilled dependency rejects the order with HTTP 409, with WARN it is logged.
+     */
+    private void checkDependencies(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder,
+                                   JwtAuthenticationToken jwtAuthenticationToken) {
+        if (serviceOfferingVersion.getDependencies() == null || serviceOfferingVersion.getDependencies().isEmpty()) {
+            return;
+        }
+        UUID resourceId = null;
+        if (serviceOrder.getDeploymentCapabilityServiceId() != null) {
+            var resourceManagementClient = resourceManagementClientFactory
+                    .createWithBearerTokenAuth(KeycloakTokenUtil.getToken(jwtAuthenticationToken));
+            var serviceHosters = resourceManagementClient.providers().getServiceHosters(new ServiceHosterFilter.Builder()
+                    .capabilityServiceId(serviceOrder.getDeploymentCapabilityServiceId())
+                    .build());
+            if (!serviceHosters.isEmpty()) {
+                resourceId = this.getResourceIdOfServiceHoster(serviceHosters.get(0).getCapabilityService());
+            }
+        }
+        this.offeringDependencyChecker.checkAndEnforce(serviceOfferingVersion, resourceId,
+                UserContext.fromJwt(jwtAuthenticationToken));
     }
 
     public List<MatchingResourceDTO> getCapabilityServicesMatchingServiceRequirements(UUID serviceOfferingId,

@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests;
 
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.CurrentActor;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.AgentRecognizer;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApproverResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -21,11 +22,17 @@ class CurrentActorTest {
         SecurityContextHolder.clearContext();
     }
 
-    @SuppressWarnings("unchecked")
     private static CurrentActor actor(ApproverResolver resolver) {
+        return actor(resolver, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static CurrentActor actor(ApproverResolver resolver, AgentRecognizer recognizer) {
         ObjectProvider<ApproverResolver> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(resolver);
-        return new CurrentActor(provider);
+        ObjectProvider<AgentRecognizer> agents = mock(ObjectProvider.class);
+        when(agents.getIfAvailable()).thenReturn(recognizer);
+        return new CurrentActor(provider, agents);
     }
 
     private static void login(String... authorities) {
@@ -48,5 +55,24 @@ class CurrentActorTest {
 
         login("ROLE_slm-admin");
         assertThat(actor(null).mayApprovePolicies(3)).isTrue();
+    }
+
+    @Test
+    void apiKeysAndRecognizedAgentsNeverApproveAdminsSwitchBackOn() {
+        login("ROLE_slm-admin", "API_KEY");
+        assertThat(actor(null).mayApprovePolicies(0)).isFalse();
+        assertThat(actor(null).isAdminPerson()).isFalse();
+
+        // e.g. a service account with the admin role: the change requests recognize it as an agent
+        login("ROLE_slm-admin");
+        var recognizer = mock(AgentRecognizer.class);
+        when(recognizer.isAgent(any())).thenReturn(true);
+        assertThat(actor(null, recognizer).mayApprovePolicies(0)).isFalse();
+        assertThat(actor(null, recognizer).isAdminPerson()).isFalse();
+        assertThat(actor(null).isAdminPerson()).isTrue();
+
+        // without change requests: the device role counts as agent too
+        login("ROLE_slm-admin", "ROLE_slm-device");
+        assertThat(actor(null).isAgent()).isTrue();
     }
 }

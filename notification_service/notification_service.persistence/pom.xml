@@ -6,6 +6,7 @@
 
     <groupId>org.eclipse.slm</groupId>
     <artifactId>notification_service.persistence</artifactId>
+    <name>Eclipse SLM - notification_service.persistence</name>
     <version>${revision}</version>
     <packaging>pom</packaging>
 

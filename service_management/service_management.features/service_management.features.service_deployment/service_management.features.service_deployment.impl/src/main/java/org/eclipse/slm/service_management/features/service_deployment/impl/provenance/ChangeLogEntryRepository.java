@@ -18,7 +18,7 @@ public interface ChangeLogEntryRepository extends JpaRepository<ChangeLogEntryEn
 
     Optional<ChangeLogEntryEntity> findFirstByServiceInstanceIdOrderBySequenceDesc(UUID serviceInstanceId);
 
-    Optional<ChangeLogEntryEntity> findByEntryId(UUID entryId);
+    Optional<ChangeLogEntryEntity> findByServiceInstanceIdAndEntryId(UUID serviceInstanceId, UUID entryId);
 
     long countByServiceInstanceId(UUID serviceInstanceId);
 

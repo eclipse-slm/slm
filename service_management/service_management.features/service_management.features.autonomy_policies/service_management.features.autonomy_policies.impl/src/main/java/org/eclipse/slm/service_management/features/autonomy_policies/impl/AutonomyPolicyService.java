@@ -46,6 +46,9 @@ public class AutonomyPolicyService {
 
     private static final Logger LOG = LoggerFactory.getLogger(AutonomyPolicyService.class);
 
+    /** Row of the global autonomy level in the level table; no policy has this id. */
+    public static final UUID GLOBAL_LEVEL_ID = new UUID(0L, 0L);
+
     private final AutonomyPolicyVersionJpaRepository versions;
     private final AutonomyLevelJpaRepository levels;
     private final AutonomyAuditJpaRepository audit;
@@ -179,8 +182,12 @@ public class AutonomyPolicyService {
 
     @Transactional
     public AutonomyPolicy revoke(UUID policyId, String reason) {
+        // Revoking is final for the version; switching autonomy off (lowering the level) stays open to everybody
         var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
                 .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId + " has no approved version"));
+        if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(approved.getSpecJson())))) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to revoke autonomy policies");
+        }
         approved.setStatus(AutonomyPolicyStatus.REVOKED);
         versions.save(approved);
         audit(policyId, approved.getVersion(), AutonomyAuditAction.POLICY_REVOKED, null, reason);
@@ -221,6 +228,42 @@ public class AutonomyPolicyService {
     @Transactional(readOnly = true)
     public AutonomyLevelState getLevel(UUID policyId) {
         return toDto(findLevel(policyId));
+    }
+
+    /**
+     * The global autonomy level: an upper bound for the level of every policy. PROPOSE_ONLY is the global kill switch:
+     * no change request is approved automatically by a policy any more. Rollbacks of agents to the directly previous
+     * version follow their own rule of the change requests (daily limit) and keep running.
+     */
+    @Transactional(readOnly = true)
+    public AutonomyLevelState getGlobalLevel() {
+        return toDto(levels.findById(GLOBAL_LEVEL_ID).orElseGet(AutonomyPolicyService::defaultGlobalLevel));
+    }
+
+    /** Lowering is open to everybody allowed to call the API; raising requires a signed-in SLM admin. */
+    @Transactional
+    public AutonomyLevelState setGlobalLevel(AutonomyLevel level, String reason) {
+        if (level == null) {
+            throw new AutonomyPolicyInvalidException("level is required");
+        }
+        var entity = levels.findForUpdate(GLOBAL_LEVEL_ID).orElseGet(AutonomyPolicyService::defaultGlobalLevel);
+        if (level == entity.getLevel()) {
+            return toDto(entity);
+        }
+        if (level.getValue() > entity.getLevel().getValue() && !actor.isAdminPerson()) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to raise the global autonomy level");
+        }
+        return changeLevel(entity, level, actor.id(), reason);
+    }
+
+    private AutonomyLevel globalLevel() {
+        return levels.findById(GLOBAL_LEVEL_ID).map(AutonomyLevelEntity::getLevel).orElse(AutonomyLevel.ENVELOPE);
+    }
+
+    private static AutonomyLevelEntity defaultGlobalLevel() {
+        var entity = new AutonomyLevelEntity(GLOBAL_LEVEL_ID);
+        entity.change(AutonomyLevel.ENVELOPE, null, Instant.EPOCH, null);
+        return entity;
     }
 
     /**
@@ -283,6 +326,15 @@ public class AutonomyPolicyService {
                     + covering.stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", ")) + ")"));
         }
         var policy = Optional.of(covering.get(0));
+        if (globalLevel() == AutonomyLevel.PROPOSE_ONLY) {
+            var result = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, policy.get().policyId(),
+                    policy.get().version(), AutonomyLevel.PROPOSE_ONLY, null, null,
+                    List.of("Autonomy is switched off globally"));
+            if (!dryRun) {
+                record(proposal, policy.get(), result);
+            }
+            return result;
+        }
         var level = findLevel(policy.get().policyId()).getLevel();
         var result = AutonomyPolicyEvaluator.evaluate(proposal, policy.get(), level, changeRequestHistory, now());
         if (!dryRun) {
@@ -298,6 +350,8 @@ public class AutonomyPolicyService {
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal) {
+        // the global switch first (same lock order everywhere): switching it off waits for running evaluations
+        levels.findForUpdate(GLOBAL_LEVEL_ID);
         for (var policy : getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId())) {
             levels.findForUpdate(policy.policyId());
         }
@@ -438,6 +492,9 @@ public class AutonomyPolicyService {
     }
 
     private AutonomyLevelEntity findLevel(UUID policyId) {
+        if (GLOBAL_LEVEL_ID.equals(policyId)) {
+            throw notFound(policyId);
+        }
         return levels.findById(policyId).orElseThrow(() -> notFound(policyId));
     }
 

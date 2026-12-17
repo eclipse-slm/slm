@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.change_requests.impl;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
 import org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
@@ -14,6 +15,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.deplo
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -52,16 +54,20 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
 
     private final ObjectProvider<VersionContentHash> versionContentHash;
 
+    private final ChangeRequestJpaRepository changeRequests;
+
     ServiceChangeRequestActionHandler(ServiceOfferingOrderHandler serviceOfferingOrderHandler,
                                       ServiceInstancesHandler serviceInstancesHandler,
                                       ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                       ServiceJobRegistry serviceJobRegistry,
-                                      ObjectProvider<VersionContentHash> versionContentHash) {
+                                      ObjectProvider<VersionContentHash> versionContentHash,
+                                      ChangeRequestJpaRepository changeRequests) {
         this.serviceOfferingOrderHandler = serviceOfferingOrderHandler;
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceJobRegistry = serviceJobRegistry;
         this.versionContentHash = versionContentHash;
+        this.changeRequests = changeRequests;
     }
 
     @Override
@@ -116,10 +122,14 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
                 .append("\noffering=").append(cr.serviceOfferingId())
                 .append("\nfromVersion=").append(cr.fromVersionId())
                 .append("\ntoVersion=").append(cr.toVersionId());
-        if (cr.serviceOfferingId() != null && cr.toVersionId() != null) {
-            var versionHash = this.versionContentHash.stream().findFirst()
-                    .flatMap(h -> h.hashOf(cr.serviceOfferingId(), cr.toVersionId()));
-            content.append("\nversionContent=").append(versionHash.orElse("unknown"));
+        if (cr.toVersionId() != null) {
+            var versionHash = cr.serviceOfferingId() == null ? java.util.Optional.<String>empty()
+                    : this.versionContentHash.stream().findFirst()
+                            .flatMap(h -> h.hashOf(cr.serviceOfferingId(), cr.toVersionId()));
+            if (versionHash.isEmpty()) {
+                return null;   // the content of the version cannot be fixed: the change cannot be executed
+            }
+            content.append("\nversionContent=").append(versionHash.get());
         }
         var options = new ArrayList<>(cr.serviceOptionValues() == null ? List.<ServiceOptionValueInput>of()
                 : cr.serviceOptionValues());
@@ -131,19 +141,53 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
     }
 
     @Override
+    public java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request) {
+        if (request.serviceOptionValues() == null || request.serviceOptionValues().isEmpty()
+                || request.serviceOfferingId() == null || request.toVersionId() == null) {
+            return java.util.Set.of();
+        }
+        try {
+            var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(request.serviceOfferingId(),
+                    request.toVersionId());
+            var secret = new java.util.HashSet<String>();
+            for (var category : version.getServiceOptionCategories()) {
+                for (var option : category.getServiceOptions()) {
+                    if (option.getValueType() == ServiceOptionValueType.PASSWORD) {
+                        secret.add(option.getId());
+                    }
+                }
+            }
+            return secret;
+        } catch (Exception e) {
+            // unknown version: resolve() rejects it; to be safe, treat every option as secret
+            var all = new java.util.HashSet<String>();
+            request.serviceOptionValues().forEach(v -> all.add(v.serviceOptionId()));
+            return all;
+        }
+    }
+
+    @Override
     public ExecutionResult execute(ChangeRequest cr, Authentication executor) {
         var jwt = jwt(executor);
         try {
             return switch (cr.action()) {
                 case DEPLOY -> this.deploy(cr, jwt);
-                case UPDATE, ROLLBACK -> {
+                case UPDATE -> {
                     this.requireUnchangedSinceApproval(cr, jwt);
                     this.serviceInstancesHandler.updateServiceInstanceToVersion(cr.targetServiceInstanceId(),
-                            cr.toVersionId(), jwt);
+                            cr.toVersionId(), cr.title(), cr.executedOnBehalfOf(), cr.id(), jwt);
+                    yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
+                }
+                case ROLLBACK -> {
+                    // runs as rollback order: the service management checks that the version ran on the instance
+                    this.requireUnchangedSinceApproval(cr, jwt);
+                    this.serviceInstancesHandler.rollbackServiceInstance(cr.targetServiceInstanceId(),
+                            cr.toVersionId(), cr.title(), cr.executedOnBehalfOf(), cr.id(), jwt);
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
                 }
                 case UNDEPLOY -> {
-                    this.serviceInstancesHandler.deleteServiceInstanceOfUser(cr.targetServiceInstanceId(), jwt);
+                    this.serviceInstancesHandler.deleteServiceInstanceOfUser(cr.targetServiceInstanceId(),
+                            cr.executedOnBehalfOf(), cr.id(), jwt);
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, cr.targetServiceInstanceId());
                 }
                 default -> throw new IllegalArgumentException("Unsupported action " + cr.action());
@@ -175,10 +219,36 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             values.add(new ServiceOptionValue(value.serviceOptionId(), value.value()));
         }
         serviceOrder.setServiceOptionValues(values);
+        serviceOrder.setOnBehalfOf(cr.executedOnBehalfOf());
+        serviceOrder.setChangeRequestId(cr.id());
+        serviceOrder.setOwners(this.ownersOfDeployment(cr));
         this.serviceOfferingOrderHandler.orderServiceOfferingById(cr.serviceOfferingId(), cr.toVersionId(),
                 serviceOrder, jwt);
         return this.started(ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceOrder.getServiceInstanceId());
     }
+
+    /**
+     * Who the instance of a deploy change request belongs to (not the approver): a person who asked for it owns it; an
+     * agent's instance belongs to all owner groups of the target resource, and the agent keeps access to propose
+     * follow-up changes (it cannot start jobs itself). Without owner groups: the person whose rights were checked.
+     */
+    List<String> ownersOfDeployment(ChangeRequest cr) {
+        var requester = cr.requester();
+        if (requester != null && requester.type() == RequesterType.HUMAN && requester.subject() != null) {
+            return List.of(USER_PREFIX + requester.subject());
+        }
+        var owners = new java.util.LinkedHashSet<String>(this.changeRequests.findById(cr.id())
+                .map(entity -> entity.resourceOwnerGroups).orElse(List.of()));
+        if (owners.isEmpty() && cr.executedOnBehalfOf() != null) {
+            owners.add(USER_PREFIX + cr.executedOnBehalfOf());
+        }
+        if (requester != null && requester.subject() != null) {
+            owners.add(USER_PREFIX + requester.subject());
+        }
+        return new ArrayList<>(owners);
+    }
+
+    private static final String USER_PREFIX = "/users/";
 
     private ExecutionResult started(String correlationType, UUID serviceInstanceId) {
         var jobId = this.serviceJobRegistry.find(ServiceJobRun.key(correlationType, serviceInstanceId.toString()))

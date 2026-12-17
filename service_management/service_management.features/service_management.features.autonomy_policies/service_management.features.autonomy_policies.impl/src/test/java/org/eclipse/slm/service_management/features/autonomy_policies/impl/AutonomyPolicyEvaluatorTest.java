@@ -61,7 +61,7 @@ class AutonomyPolicyEvaluatorTest {
 
     @Test
     void unknownKeyIsEscalated() {
-        var p = new ChangeProposal(null, null, RESOURCE, null, 1,
+        var p = new ChangeProposal(null, "UPDATE", RESOURCE, null, 1,
                 List.of(new ChangeProposal.Change("logic", null, "new", "SLM")),
                 List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "SLM")));
         assertThat(eval(p, AutonomyLevel.ENVELOPE).reasons()).anyMatch(r -> r.contains("'logic' is not allowed"));
@@ -69,9 +69,9 @@ class AutonomyPolicyEvaluatorTest {
 
     @Test
     void enumeratedValues() {
-        var ok = new ChangeProposal(null, null, RESOURCE, null, 0, List.of(new ChangeProposal.Change("mode", "normal", "slow", "SLM")),
+        var ok = new ChangeProposal(null, "UPDATE", RESOURCE, null, 0, List.of(new ChangeProposal.Change("mode", "normal", "slow", "SLM")),
                 List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "SLM")));
-        var bad = new ChangeProposal(null, null, RESOURCE, null, 0, List.of(new ChangeProposal.Change("mode", "normal", "turbo", "SLM")),
+        var bad = new ChangeProposal(null, "UPDATE", RESOURCE, null, 0, List.of(new ChangeProposal.Change("mode", "normal", "turbo", "SLM")),
                 List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "SLM")));
         assertThat(eval(ok, AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
         assertThat(eval(bad, AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
@@ -79,14 +79,14 @@ class AutonomyPolicyEvaluatorTest {
 
     @Test
     void riskClassAboveMaximumIsEscalated() {
-        var p = new ChangeProposal(null, null, RESOURCE, null, 2, List.of(new ChangeProposal.Change("timeout_s", "5", "6", "SLM")),
+        var p = new ChangeProposal(null, "UPDATE", RESOURCE, null, 2, List.of(new ChangeProposal.Change("timeout_s", "5", "6", "SLM")),
                 List.of(new ChangeProposal.Evidence("TWIN_TEST", "PASSED", null, null, "SLM")));
         assertThat(eval(p, AutonomyLevel.ENVELOPE).reasons()).anyMatch(r -> r.contains("Risk class 2"));
     }
 
     @Test
     void missingEvidenceAndNoStructuredChangesAreEscalated() {
-        var p = new ChangeProposal(null, null, RESOURCE, null, 1, List.of(), List.of());
+        var p = new ChangeProposal(null, "UPDATE", RESOURCE, null, 1, List.of(), List.of());
         assertThat(eval(p, AutonomyLevel.ENVELOPE).reasons())
                 .anyMatch(r -> r.contains("no structured changes"))
                 .anyMatch(r -> r.contains("Required evidence missing"));
@@ -119,5 +119,16 @@ class AutonomyPolicyEvaluatorTest {
         var update = new ChangeProposal(null, "UPDATE", RESOURCE, null, 1, proposal("5", "7").changes(),
                 proposal("5", "7").evidence());
         assertThat(eval(update, AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+    }
+
+    @Test
+    void missingActionOrOriginIsNotTrusted() {
+        var p = proposal("5", "7");
+        var noAction = new ChangeProposal(p.changeRequestId(), null, RESOURCE, null, 1,
+                List.of(new ChangeProposal.Change("timeout_s", "5", "7", null)), p.evidence());
+        assertThat(eval(noAction, AutonomyLevel.ENVELOPE).reasons())
+                .anyMatch(r -> r.contains("Action of the change is unknown"))
+                .anyMatch(r -> r.contains("only declared by the requester"));
+        assertThat(eval(noAction.asDryRun(), AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
     }
 }

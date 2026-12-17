@@ -11,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -36,6 +37,7 @@ class ChangeControlGuardImplTest {
     @AfterEach
     void clear() {
         SecurityContextHolder.clearContext();
+        AgentClients.configure(List.of());
     }
 
     private static void authenticate(String... authorities) {
@@ -63,7 +65,11 @@ class ChangeControlGuardImplTest {
     void controlledResourceNeedsChangeRequest() {
         authenticate("ROLE_slm-user", "ROLE_slm-operator");
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.UNDEPLOY, CONTROLLED)))
-                .isInstanceOf(ChangeRequestRequiredException.class);
+                .isInstanceOf(ChangeRequestRequiredException.class)
+                // clients tell this conflict from others by the header
+                .satisfies(e -> org.assertj.core.api.Assertions.assertThat(
+                        ((ChangeRequestRequiredException) e).getHeaders().getFirst(ChangeRequestRequiredException.HEADER))
+                        .isEqualTo("true"));
         authenticate("API_KEY");
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, CONTROLLED)))
                 .isInstanceOf(ChangeRequestRequiredException.class);
@@ -102,6 +108,27 @@ class ChangeControlGuardImplTest {
     @Test
     void agentRoleWinsOverOperatorRole() {
         authenticate("ROLE_slm-user", "ROLE_slm-operator", "ROLE_slm-agent");
+        assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void tokensOfConfiguredAgentClientsAreAgentsEvenWithTheRolesOfAPerson() {
+        AgentClients.configure(List.of("mcp-server"));
+        var exchanged = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none").subject("alice")
+                        .claim("azp", "mcp-server").build(),
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_slm-operator")));
+        SecurityContextHolder.getContext().setAuthentication(exchanged);
+        assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
+                .isInstanceOf(AccessDeniedException.class);
+        AgentClients.configure(List.of());
+        assertThatCode(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void deviceRoleWinsOverOperatorRoleFromTheDefaultRole() {
+        authenticate("ROLE_slm-user", "ROLE_slm-operator", "ROLE_slm-device");
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
                 .isInstanceOf(AccessDeniedException.class);
     }

@@ -5,6 +5,8 @@ const api = vi.hoisted(() => ({
     getAutonomyPolicies: vi.fn(),
     getAutonomyLevel: vi.fn(),
     setAutonomyLevel: vi.fn(),
+    getGlobalAutonomyLevel: vi.fn(),
+    setGlobalAutonomyLevel: vi.fn(),
     createAutonomyPolicy: vi.fn(),
 }))
 
@@ -60,6 +62,20 @@ describe('autonomyPoliciesStore', () => {
 
         expect(api.setAutonomyLevel).toHaveBeenCalledWith('p1', {level: 'PROPOSE_ONLY', reason: 'incident'})
         expect(store.levelOf('p1')?.level).toBe('PROPOSE_ONLY')
+    })
+
+    it('loads and switches the global autonomy level', async () => {
+        api.getAutonomyPolicies.mockResolvedValue({data: []})
+        api.getGlobalAutonomyLevel.mockResolvedValue({data: {level: 'ENVELOPE'}})
+        api.setGlobalAutonomyLevel.mockResolvedValue({data: {level: 'PROPOSE_ONLY', reason: 'incident'}})
+        const store = useAutonomyPoliciesStore()
+
+        await store.loadPolicies()
+        expect(store.globalLevel?.level).toBe('ENVELOPE')
+
+        await store.setGlobalLevel('PROPOSE_ONLY', 'incident')
+        expect(api.setGlobalAutonomyLevel).toHaveBeenCalledWith({level: 'PROPOSE_ONLY', reason: 'incident'})
+        expect(store.globalLevel?.level).toBe('PROPOSE_ONLY')
     })
 
     it('setLevel rejects with the backend error, the level stays', async () => {

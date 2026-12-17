@@ -4,6 +4,7 @@ import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.*;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionJpaRepository;
 import org.springframework.beans.factory.ObjectProvider;
@@ -27,14 +28,14 @@ public class ServiceOperationRecorder {
     /** State captured before the completion logic of the handlers changes it. */
     public record Before(String fromVersion) {}
 
-    private final ChangeLogService changeLogService;
+    private final ChangeLogServiceImpl changeLogService;
     private final ServiceInstancePersistence persistence;
     private final ServiceOfferingVersionJpaRepository versions;
     private final ServiceInstanceAasHandler aasHandler;
     private final InstanceProvenanceService provenance;
     private final ObjectProvider<ChangeLogContextProvider> contextProviders;
 
-    public ServiceOperationRecorder(ChangeLogService changeLogService, ServiceInstancePersistence persistence,
+    public ServiceOperationRecorder(ChangeLogServiceImpl changeLogService, ServiceInstancePersistence persistence,
                                     ServiceOfferingVersionJpaRepository versions, ServiceInstanceAasHandler aasHandler,
                                     InstanceProvenanceService provenance, ObjectProvider<ChangeLogContextProvider> contextProviders) {
         this.changeLogService = changeLogService;
@@ -78,7 +79,7 @@ public class ServiceOperationRecorder {
                 }
             }
             case ServiceJobRun.CORRELATION_TYPE_UPDATE -> {
-                action = "UPDATE";
+                action = jobRun instanceof UpdateJobRun r && r.isRollback() ? "ROLLBACK" : "UPDATE";
                 toVersion = jobRun instanceof UpdateJobRun u ? u.getServiceOfferingVersion().getVersion() : null;
             }
             default -> action = "UNDEPLOY";
@@ -89,19 +90,45 @@ public class ServiceOperationRecorder {
         details.put("jobStatus", String.valueOf(event.getStatus()));
         details.put("resourceId", resourceId(jobRun));
 
+        var order = serviceOrder(jobRun);
+        var undeployment = jobRun instanceof UndeploymentJobRun u ? u : null;
+        var onBehalfOf = order != null ? order.getOnBehalfOf()
+                : undeployment != null ? undeployment.getOnBehalfOf() : null;
+        var changeRequestId = order != null ? order.getChangeRequestId()
+                : undeployment != null ? undeployment.getChangeRequestId() : null;
+        var requestedVia = order != null ? order.getRequestedVia()
+                : undeployment != null ? undeployment.getRequestedVia() : null;
+        if (requestedVia != null && !requestedVia.isBlank()) {
+            // the client the operation came through, e.g. an agent gateway acting with the user's token
+            details.put("via", requestedVia);
+        }
+        if (onBehalfOf != null && !onBehalfOf.isBlank()) {
+            // a deferred or system job: the token identity is not the person who decided
+            details.put("onBehalfOf", onBehalfOf);
+        }
+        var actor = onBehalfOf != null && !onBehalfOf.isBlank()
+                ? new ChangeLogActor(ChangeLogActorType.SYSTEM, jobRun.getUserUuid(), "slm")
+                : new ChangeLogActor(ChangeLogActorType.HUMAN, jobRun.getUserUuid(), "slm");
         var base = new ChangeLogEntry(
                 jobId != null ? UUID.nameUUIDFromBytes(("job:" + jobId).getBytes(StandardCharsets.UTF_8))
                         : UUID.nameUUIDFromBytes(("op:" + jobRun.getCorrelationType() + ":" + instanceId + ":"
                                 + jobRun.getSubmittedAt()).getBytes(StandardCharsets.UTF_8)),
                 Instant.now(), action,
-                new ChangeLogActor(ChangeLogActorType.HUMAN, jobRun.getUserUuid(), "slm"),
-                null, null, null, null, List.of(), List.of(), jobId, null,
+                actor,
+                null, changeRequestId, null, null, List.of(), List.of(), jobId, null,
                 before == null ? null : before.fromVersion(), toVersion,
-                action + (successful ? " succeeded" : " failed"), details);
+                action + (successful ? " succeeded" : " failed"), details, orderId(jobRun));
         var entry = jobId == null ? base : withContext(base, jobId);
         // an instance that was never created has a log too: it is keyed by the id the deployment generated up front
-        changeLogService.append(instanceId, entry);
-        updateProvenance(jobRun, successful);
+        try {
+            // a job event delivered twice must not conflict with the entry of the first delivery
+            if (!changeLogService.exists(instanceId, entry.getEntryId())) {
+                changeLogService.appendBySlm(instanceId, entry);
+            }
+        } finally {
+            // state and AAS follow the operation even if the log write failed
+            updateProvenance(jobRun, successful);
+        }
     }
 
     private void updateProvenance(ServiceJobRun jobRun, boolean successful) {
@@ -134,6 +161,18 @@ public class ServiceOperationRecorder {
         }
     }
 
+    private static org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder serviceOrder(ServiceJobRun jobRun) {
+        if (jobRun instanceof UpdateJobRun u) return u.getServiceOrder();
+        if (jobRun instanceof org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun d)
+            return d.getServiceOrder();
+        return null;
+    }
+
+    private static UUID orderId(ServiceJobRun jobRun) {
+        var o = serviceOrder(jobRun);
+        return o == null ? null : o.getId();
+    }
+
     private static String resourceId(ServiceJobRun jobRun) {
         if (jobRun instanceof UpdateJobRun u) return String.valueOf(u.getResourceId());
         if (jobRun instanceof org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun u) return String.valueOf(u.getResourceId());
@@ -151,7 +190,8 @@ public class ServiceOperationRecorder {
                     ctx.getActor() != null ? ctx.getActor() : base.getActor(), ctx.getRequestRef(), ctx.getChangeRequestId(),
                     ctx.getModel(), ctx.getDiffRef(), ctx.getEvidenceRefs(), ctx.getApprovals(), base.getJobId(),
                     ctx.getPolicy(), base.getFromVersion(), base.getToVersion(),
-                    ctx.getSummary() != null ? ctx.getSummary() : base.getSummary(), details);
+                    ctx.getSummary() != null ? ctx.getSummary() : base.getSummary(), details,
+                    ctx.getOrderId() != null ? ctx.getOrderId() : base.getOrderId());
         }
         return base;
     }

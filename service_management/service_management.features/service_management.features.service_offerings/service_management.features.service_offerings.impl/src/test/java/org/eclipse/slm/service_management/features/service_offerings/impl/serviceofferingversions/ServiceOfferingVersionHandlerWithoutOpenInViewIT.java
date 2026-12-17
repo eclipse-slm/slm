@@ -14,6 +14,7 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionDTOShort;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.ServiceVendor;
 import org.eclipse.slm.service_management.features.service_offerings.impl.DTOConfig;
+import org.eclipse.slm.service_management.features.service_offerings.impl.bom.BillOfMaterialsSummaryCache;
 import org.eclipse.slm.service_management.features.service_offerings.impl.servicecategories.ServiceCategoryJpaRepository;
 import org.eclipse.slm.service_management.features.service_offerings.impl.servicecategories.ServiceOfferingCategoryHandler;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingGitUpdater;
@@ -69,7 +70,7 @@ public class ServiceOfferingVersionHandlerWithoutOpenInViewIT {
             ServiceCategoryJpaRepository.class,
             ServiceVendorJpaRepository.class
     })
-    @Import({ ServiceOfferingVersionHandler.class, ServiceOfferingHandler.class })
+    @Import({ ServiceOfferingVersionHandler.class, ServiceOfferingHandler.class, BillOfMaterialsSummaryCache.class })
     static class TestConfig {
     }
 

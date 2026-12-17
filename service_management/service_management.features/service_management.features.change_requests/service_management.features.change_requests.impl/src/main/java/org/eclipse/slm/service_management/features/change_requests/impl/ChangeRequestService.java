@@ -27,7 +27,9 @@ import org.eclipse.slm.service_management.features.change_requests.api.guard.Cha
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -68,7 +70,7 @@ import java.util.UUID;
  * propose classes closed to them. Every step is logged on the request and published as {@link ChangeRequestEvent}.
  */
 @Service
-public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion {
+public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion, ChangeRequestExecutions {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeRequestService.class);
 
@@ -97,6 +99,13 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     /** Identity of the SLM (role slm-system) for executions; without it the deciding person's token is used. */
     private Supplier<JwtAuthenticationToken> systemAuthentication;
 
+    private ObjectProvider<VersionContentHash> versionContentHash;
+
+    @Autowired(required = false)
+    void setVersionContentHash(ObjectProvider<VersionContentHash> versionContentHash) {
+        this.versionContentHash = versionContentHash;
+    }
+
     @Autowired(required = false)
     void setVersionHistory(ObjectProvider<ServiceInstanceVersionHistory> versionHistory) {
         this.versionHistory = versionHistory;
@@ -121,6 +130,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
+    @Autowired
     public ChangeRequestService(ChangeRequestJpaRepository repository, RiskClassService riskClassService,
                                 ChangeControlService changeControlService, ApproverResolver approverResolver,
                                 ObjectProvider<ApprovalPolicyEvaluator> evaluators, ObjectProvider<ChangeRequestActionHandler> handlers,
@@ -208,6 +218,11 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             entity.requestedViaClientId = request.requestedVia().clientId();
             entity.requestedViaAgentName = request.requestedVia().agentName();
         }
+        // the client the request came through is taken from the token, not from what the client claims
+        var authorizedParty = caller.jwt().getToken().getClaimAsString("azp");
+        if (authorizedParty != null && !authorizedParty.isBlank()) {
+            entity.requestedViaClientId = authorizedParty;
+        }
         if (request.trigger() != null) {
             entity.triggerType = request.trigger().type();
             entity.triggerRef = request.trigger().ref();
@@ -219,7 +234,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         }
         entity.diffRef = request.diffRef();
         entity.diffText = request.diffText();
-        entity.changes = new ArrayList<>(mergeChanges(derivedChanges(entity, request), request.changes()));
+        entity.secretOptionIds = new ArrayList<>(this.handlerFor(entity.action).secretOptionIds(request));
+        entity.changes = new ArrayList<>(maskSecrets(mergeChanges(derivedChanges(entity, request), request.changes()),
+                entity.secretOptionIds));
         // evidence sent by the requester is declared, not verified
         entity.evidence = new ArrayList<>(nullToEmpty(request.evidence()).stream()
                 .map(e -> e.withRecordedBy(RecordedBy.REQUESTER)).toList());
@@ -255,10 +272,11 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         var riskClass = this.riskClassService.get(entity.riskClass);
         requireAgentMayPropose(riskClass, caller);
         // the approval covers exactly this content; checked again right before the execution
-        entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toDto(entity));
+        entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toInternalDto(entity));
         this.log(entity, ChangeRequestEventType.SUBMITTED, caller.name(), null);
 
-        var rollbackRule = entity.action == ChangeRequestAction.ROLLBACK ? this.approvalFreeRollback(entity) : null;
+        var rollbackRule = entity.action == ChangeRequestAction.ROLLBACK ? this.approvalFreeRollback(entity)
+                : this.approvalFreeRolloutBack(entity);
         if (rollbackRule != null) {
             this.approveByRule(entity, rollbackRule, null);
             entity.executedOnBehalfOf = entity.requesterSubject;
@@ -425,6 +443,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         var entity = this.load(created.id());
         this.transition(entity, ChangeRequestState.SUBMITTED);
         entity.submittedAt = this.clock.instant();
+        entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toInternalDto(entity));
         // not an approval of a person: the emergency rule; another administrator reviews it afterwards
         entity.approvals.add(new Approval(ApproverType.POLICY, EMERGENCY_APPROVER_REF, caller.name(),
                 ApprovalDecision.APPROVED, "Emergency change", this.clock.instant()));
@@ -452,10 +471,18 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (entity.approvalExpiresAt != null && now.isAfter(entity.approvalExpiresAt)) {
             return this.failBeforeStart(entity, "The approval expired at " + entity.approvalExpiresAt);
         }
-        if (entity.contentHash != null
-                && !entity.contentHash.equals(handler.contentHash(ChangeRequestMapper.toDto(entity)))) {
+        // fail closed: what was decided on must be verifiable and unchanged
+        var currentHash = handler.contentHash(ChangeRequestMapper.toInternalDto(entity));
+        if (entity.contentHash == null || currentHash == null) {
+            return this.failBeforeStart(entity, "The content of the change cannot be verified (no content hash)");
+        }
+        if (!entity.contentHash.equals(currentHash)) {
             return this.failBeforeStart(entity, "The content changed after the decision (content hash differs), "
                     + "a new change request is needed");
+        }
+        // approved changes run as the SLM itself on behalf of the deciding person, never with a personal token
+        if (this.systemAuthentication == null || this.systemAuthentication.get() == null) {
+            return this.failBeforeStart(entity, "No system identity is configured to execute change requests");
         }
 
         this.transition(entity, ChangeRequestState.EXECUTING);
@@ -464,12 +491,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity = this.repository.save(entity);
         this.publish(entity, ChangeRequestEventType.EXECUTING);
 
-        var dto = ChangeRequestMapper.toDto(entity);
-        var scope = new ChangeRequestExecutionScope.Execution(entity.id, entity.type,
-                new java.util.HashSet<>(affectedResources(entity)),
-                new java.util.HashSet<>(ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds)),
-                entity.executedOnBehalfOf);
-        Authentication executor = this.systemAuthentication != null ? this.systemAuthentication.get() : caller.jwt();
+        var dto = ChangeRequestMapper.toInternalDto(entity);
+        var scope = executionScopeOf(entity);
+        Authentication executor = this.systemAuthentication.get();
         ExecutionResult result;
         try {
             result = ChangeRequestExecutionScope.runAs(scope, () -> handler.execute(dto, executor));
@@ -585,23 +609,59 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             return null;
         }
         var ranBefore = history.versionsRunBefore(entity.targetServiceInstanceId);
-        if (!ranBefore.contains(entity.toVersionId)) {
+        var ran = ranBefore.stream().filter(v -> entity.toVersionId.equals(v.serviceOfferingVersionId())).findFirst();
+        // "ran before" counts only for the same content: a version that was changed since then is new content
+        if (ran.isEmpty() || !this.sameContentAsWhenItRan(entity, ran.get())) {
             return null;
         }
         if (entity.requesterType == RequesterType.HUMAN) {
             return ROLLBACK_APPROVER_REF + ":version-ran-before";
         }
-        if (!entity.toVersionId.equals(ranBefore.get(0))) {
+        if (!entity.toVersionId.equals(ranBefore.get(0).serviceOfferingVersionId())) {
             return null;
         }
+        return this.withinAgentRollbackLimit(entity, List.of(entity.targetServiceInstanceId))
+                ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+    }
+
+    private boolean sameContentAsWhenItRan(ChangeRequestEntity entity,
+                                           ServiceInstanceVersionHistory.RanVersion ran) {
+        var hashes = this.versionContentHash == null ? null : this.versionContentHash.getIfAvailable();
+        if (hashes == null || ran.contentHash() == null) {
+            return false;   // content cannot be compared: a person decides
+        }
+        return hashes.hashOf(entity.serviceOfferingId, entity.toVersionId).map(ran.contentHash()::equals)
+                .orElse(false);
+    }
+
+    /** A change of several targets that only goes back to the directly previous versions (handler decides). */
+    private String approvalFreeRolloutBack(ChangeRequestEntity entity) {
+        if (!this.handlerFor(entity.action).isRollbackToPrevious(ChangeRequestMapper.toInternalDto(entity))) {
+            return null;
+        }
+        if (entity.requesterType != RequesterType.AGENT) {
+            return ROLLBACK_APPROVER_REF + ":previous-version";
+        }
+        return this.withinAgentRollbackLimit(entity, ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds))
+                ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+    }
+
+    /** Agents: at most agentRollbacksPerDay approval-free rollbacks per service instance and 24 hours. */
+    private boolean withinAgentRollbackLimit(ChangeRequestEntity entity, List<UUID> instances) {
         var limit = this.changeControlService.getSettings().agentRollbacksPerDay();
         var since = this.clock.instant().minus(java.time.Duration.ofDays(1));
-        var used = this.repository.findByTarget(entity.targetServiceInstanceId, ALL_STATES, since).stream()
-                .filter(c -> !c.id.equals(entity.id) && c.action == ChangeRequestAction.ROLLBACK
-                        && c.requesterType == RequesterType.AGENT
-                        && c.approvals.stream().anyMatch(a -> a.approverRef().startsWith(ROLLBACK_APPROVER_REF)))
-                .count();
-        return used < limit ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+        var earlier = this.repository.findApprovalFreeAgentRollbacksSince(since).stream()
+                .filter(c -> !c.id.equals(entity.id))
+                .filter(c -> c.approvals.stream().anyMatch(a -> a.approverRef().startsWith(ROLLBACK_APPROVER_REF)))
+                .toList();
+        for (var instance : instances) {
+            var used = earlier.stream().filter(c -> instance.equals(c.targetServiceInstanceId)
+                    || c.affectedServiceInstanceIds.contains(instance.toString())).count();
+            if (used >= limit) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private ChangeRequestActionHandler handlerFor(ChangeRequestAction action) {
@@ -839,6 +899,20 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         }
     }
 
+    private static ChangeRequestExecutionScope.Execution executionScopeOf(ChangeRequestEntity entity) {
+        return new ChangeRequestExecutionScope.Execution(entity.id, entity.type,
+                new java.util.HashSet<>(affectedResources(entity)),
+                new java.util.HashSet<>(ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds)),
+                entity.executedOnBehalfOf);
+    }
+
+    @Override
+    public Optional<ChangeRequestExecutionScope.Execution> executionOf(UUID changeRequestId) {
+        return this.repository.findById(changeRequestId)
+                .filter(entity -> entity.state == ChangeRequestState.EXECUTING)
+                .map(ChangeRequestService::executionScopeOf);
+    }
+
     static ChangeRequestAction actionOf(ServiceOperationType operationType) {
         return switch (operationType) {
             case DEPLOY -> ChangeRequestAction.DEPLOY;
@@ -849,6 +923,19 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     }
 
     /** The changes the service sees itself: version change and the option values that are set. */
+    static List<Change> maskSecrets(List<Change> changes, List<String> secretOptionIds) {
+        if (secretOptionIds == null || secretOptionIds.isEmpty()) {
+            return changes;
+        }
+        return changes.stream()
+                .map(c -> c.key() != null && c.key().startsWith(Change.KEY_OPTION_PREFIX)
+                        && secretOptionIds.contains(c.key().substring(Change.KEY_OPTION_PREFIX.length()))
+                        ? new Change(c.key(), c.oldValue() == null ? null : ChangeRequestMapper.MASK,
+                                c.newValue() == null ? null : ChangeRequestMapper.MASK, c.recordedBy())
+                        : c)
+                .toList();
+    }
+
     static List<Change> derivedChanges(ChangeRequestEntity entity, ChangeRequestCreateRequest request) {
         var derived = new ArrayList<Change>();
         if (entity.toVersionId != null && !entity.toVersionId.equals(entity.fromVersionId)) {

@@ -20,6 +20,7 @@ import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
@@ -49,13 +50,16 @@ public class AasHandler implements ApplicationListener<ServiceOfferingVersionEve
 
     private final String externalUrl;
 
+    private final ObjectProvider<ServiceOfferingVersionShellListener> shellListeners;
+
     public AasHandler(AasRegistryClientFactory aasRegistryClientFactory,
                       AasRepositoryClientFactory aasRepositoryClientFactory,
                       SubmodelRegistryClientFactory submodelRegistryClientFactory,
                       SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
                       ServiceOfferingVersionJpaRepository serviceOfferingVersionRepository,
                       @Qualifier("serviceOfferingVersionsEndpoint") AasEndpoint serviceOfferingVersionsEndpoint,
-                      @Value("${deployment.url}") String externalUrl) {
+                      @Value("${deployment.url}") String externalUrl,
+                      ObjectProvider<ServiceOfferingVersionShellListener> shellListeners) {
         this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
         this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
         this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
@@ -63,6 +67,7 @@ public class AasHandler implements ApplicationListener<ServiceOfferingVersionEve
         this.serviceOfferingVersionRepository = serviceOfferingVersionRepository;
         this.serviceOfferingVersionsEndpoint = serviceOfferingVersionsEndpoint;
         this.externalUrl = externalUrl;
+        this.shellListeners = shellListeners;
     }
 
     @PostConstruct
@@ -111,7 +116,21 @@ public class AasHandler implements ApplicationListener<ServiceOfferingVersionEve
         }
         catch (AasClientException | RetryableException e) {
             LOG.error("Unable to create AAS and submodels for ServiceOfferingVersion [id='" + serviceOfferingVersion.getId() + "']: " + e.getMessage());
+            return;
         }
+        this.notifyShellCreated(serviceOfferingVersion);
+    }
+
+    /** Lets the {@link ServiceOfferingVersionShellListener}s add their submodels to the shell */
+    private void notifyShellCreated(ServiceOfferingVersion serviceOfferingVersion) {
+        this.shellListeners.orderedStream().forEach(listener -> {
+            try {
+                listener.onShellCreated(serviceOfferingVersion);
+            } catch (RuntimeException e) {
+                LOG.error("Shell listener " + listener.getClass().getSimpleName() + " failed for ServiceOfferingVersion [id='"
+                        + serviceOfferingVersion.getId() + "']: " + e.getMessage());
+            }
+        });
     }
 
     private void deleteServiceOfferingVersionAasAndSubmodels(UUID serviceOfferingVersion) {

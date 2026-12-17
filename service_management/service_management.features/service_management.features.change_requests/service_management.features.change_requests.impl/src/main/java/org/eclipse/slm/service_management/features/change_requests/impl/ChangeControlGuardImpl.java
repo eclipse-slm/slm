@@ -53,9 +53,12 @@ public class ChangeControlGuardImpl implements ChangeControlGuard {
         var internal = authentication == null;
         var authorities = authorities(authentication);
         var apiKey = authorities.contains("API_KEY");
-        // deny wins: agents never start jobs themselves, whatever other roles they have
-        if (authorities.contains("ROLE_" + ChangeManagementRoles.AGENT)) {
-            throw new AccessDeniedException("Agents cannot start " + operation.action()
+        // deny wins: agents and devices never start jobs themselves, whatever other roles they have (devices get
+        // slm-operator through the default role)
+        if (authorities.contains("ROLE_" + ChangeManagementRoles.AGENT)
+                || authorities.contains("ROLE_" + ChangeManagementRoles.DEVICE)
+                || AgentClients.isAgentClient(authentication)) {
+            throw new AccessDeniedException("Agents and devices cannot start " + operation.action()
                     + " themselves, they propose a change request");
         }
         if (!internal && !apiKey && !authorities.contains("ROLE_" + ChangeManagementRoles.OPERATOR)) {

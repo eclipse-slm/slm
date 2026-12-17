@@ -59,7 +59,8 @@ class AnsibleWiringTest {
     @Import({AnsibleServiceConfig.class, AnsibleServiceClientFactory.class, AnsibleJobSubmitter.class,
             AnsibleJobEventDispatcher.class, AnsibleJobEventListener.class,
             ServiceJobRegistry.class, ServiceJobSchedulingConfig.class, ServiceJobEventHandler.class,
-            ServiceDeploymentHandler.class, ServiceUpdateHandler.class, ServiceUndeploymentHandler.class})
+            ServiceDeploymentHandler.class, ServiceUpdateHandler.class, ServiceUndeploymentHandler.class,
+            org.eclipse.slm.service_management.features.service_deployment.impl.checks.ServiceCheckRunner.class})
     static class Config {
 
         @Bean
@@ -77,6 +78,8 @@ class AnsibleWiringTest {
 
     @MockitoBean
     KeycloakServiceClient keycloakServiceClient;
+    @MockitoBean
+    org.eclipse.slm.common.keycloak.config.jwt.JwtAuthenticationConverter jwtAuthenticationConverter;
     @MockitoBean
     LoadBalancerClient loadBalancerClient;
     @MockitoBean
@@ -125,7 +128,7 @@ class AnsibleWiringTest {
         var handlers = (Map<String, AnsibleJobEventHandler>) ReflectionTestUtils.getField(dispatcher,
                 "handlersByCorrelationType");
 
-        assertThat(handlers).containsOnlyKeys("SERVICE_DEPLOY", "SERVICE_UPDATE", "SERVICE_UNDEPLOY");
+        assertThat(handlers).containsOnlyKeys("SERVICE_DEPLOY", "SERVICE_UPDATE", "SERVICE_UNDEPLOY", "SERVICE_CHECK");
         assertThat(handlers.values()).allSatisfy(handler -> assertThat(handler).isInstanceOf(ServiceJobEventHandler.class));
     }
 

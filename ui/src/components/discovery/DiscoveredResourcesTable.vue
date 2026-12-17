@@ -14,48 +14,63 @@
       <v-spacer />
       <v-tooltip
         text="Show ignored resources"
-        open-delay="1000"
+        open-delay="500"
+        location="bottom"
       >
         <template #activator="{ props: tooltipProps }">
-          <v-switch
-            :model-value="inboxFilter.includeIgnored"
+          <div
             v-bind="tooltipProps"
             class="mx-8"
-            color="primary"
-            prepend-icon="mdi-eye-off-outline"
-            @update:model-value="value => discoveryStore.setInboxFilter({ includeIgnored: !!value })"
-          />
+          >
+            <v-switch
+              :model-value="inboxFilter.includeIgnored"
+              class="mx-0"
+              color="primary"
+              prepend-icon="mdi-eye-off-outline"
+              @update:model-value="value => discoveryStore.setInboxFilter({ includeIgnored: !!value })"
+            />
+          </div>
         </template>
       </v-tooltip>
 
       <v-tooltip
         text="Show only the latest completed job of each driver"
-        open-delay="1000"
+        open-delay="500"
+        location="bottom"
       >
         <template #activator="{ props: tooltipProps }">
-          <v-switch
-            :model-value="inboxFilter.onlyLatestJobs"
+          <div
             v-bind="tooltipProps"
             class="mx-8"
-            color="primary"
-            prepend-icon="mdi-history"
-            @update:model-value="value => discoveryStore.setInboxFilter({ onlyLatestJobs: !!value })"
-          />
+          >
+            <v-switch
+              :model-value="inboxFilter.onlyLatestJobs"
+              class="mx-0"
+              color="primary"
+              prepend-icon="mdi-history"
+              @update:model-value="value => discoveryStore.setInboxFilter({ onlyLatestJobs: !!value })"
+            />
+          </div>
         </template>
       </v-tooltip>
       <v-tooltip
         text="Remove duplicates (show the most recent result of each device)"
-        open-delay="1000"
+        open-delay="500"
+        location="bottom"
       >
         <template #activator="{ props: tooltipProps }">
-          <v-switch
-            :model-value="inboxFilter.removeDuplicates"
+          <div
             v-bind="tooltipProps"
             class="mx-8"
-            color="primary"
-            prepend-icon="mdi-content-duplicate"
-            @update:model-value="value => discoveryStore.setInboxFilter({ removeDuplicates: !!value })"
-          />
+          >
+            <v-switch
+              :model-value="inboxFilter.removeDuplicates"
+              class="mx-0"
+              color="primary"
+              prepend-icon="mdi-content-duplicate"
+              @update:model-value="value => discoveryStore.setInboxFilter({ removeDuplicates: !!value })"
+            />
+          </div>
         </template>
       </v-tooltip>
     </v-row>

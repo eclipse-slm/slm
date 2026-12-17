@@ -2,7 +2,9 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.jobs
 
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
+import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.impl.checks.ServiceCheckRunner;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
@@ -49,12 +51,16 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
 
     private final ApplicationEventPublisher eventPublisher;
 
+    private final ServiceCheckRunner serviceCheckRunner;
+
     public ServiceJobEventHandler(ServiceJobRegistry serviceJobRegistry,
                                   ServiceDeploymentHandler serviceDeploymentHandler,
                                   ServiceUpdateHandler serviceUpdateHandler,
                                   ServiceUndeploymentHandler serviceUndeploymentHandler,
+                                  ServiceCheckRunner serviceCheckRunner,
                                   ServiceOperationRecorder serviceOperationRecorder,
                                   ApplicationEventPublisher eventPublisher) {
+        this.serviceCheckRunner = serviceCheckRunner;
         this.serviceOperationRecorder = serviceOperationRecorder;
         this.eventPublisher = eventPublisher;
         this.serviceJobRegistry = serviceJobRegistry;
@@ -66,7 +72,7 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
     @Override
     public Set<String> correlationTypes() {
         return Set.of(ServiceJobRun.CORRELATION_TYPE_DEPLOY, ServiceJobRun.CORRELATION_TYPE_UPDATE,
-                ServiceJobRun.CORRELATION_TYPE_UNDEPLOY);
+                ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, ServiceJobRun.CORRELATION_TYPE_CHECK);
     }
 
     @Override
@@ -83,7 +89,8 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
         LOG.info("{} of service instance [id='{}']: ansible job [id='{}'] finished with status {}",
                 jobRun.getCorrelationType(), jobRun.getServiceInstanceId(), event.getJobId(), status);
 
-        var before = this.serviceOperationRecorder.before(jobRun);
+        // Checks do not change the instance: no change log entry, no operation event
+        var before = jobRun instanceof CheckJobRun ? null : this.serviceOperationRecorder.before(jobRun);
         try {
             if (jobRun instanceof DeploymentJobRun deploymentJobRun) {
                 this.serviceDeploymentHandler.onDeploymentJobFinished(deploymentJobRun, event);
@@ -91,6 +98,8 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
                 this.serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event);
             } else if (jobRun instanceof UndeploymentJobRun undeploymentJobRun) {
                 this.serviceUndeploymentHandler.onUndeploymentJobFinished(undeploymentJobRun, event);
+            } else if (jobRun instanceof CheckJobRun checkJobRun) {
+                this.serviceCheckRunner.onCheckJobFinished(checkJobRun, event);
             } else {
                 LOG.warn("Ignoring ansible job event of job [id='{}'] with correlation type '{}'", event.getJobId(),
                         jobRun.getCorrelationType());
@@ -107,6 +116,9 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
     /** Records the operation in the change log of the instance and announces it; neither may fail the completion. */
     private void finished(ServiceJobRun jobRun, AnsibleJobEventMessage event,
                           ServiceOperationRecorder.Before before) {
+        if (jobRun instanceof CheckJobRun) {
+            return;
+        }
         try {
             this.serviceOperationRecorder.record(jobRun, event, before);
         } catch (RuntimeException e) {

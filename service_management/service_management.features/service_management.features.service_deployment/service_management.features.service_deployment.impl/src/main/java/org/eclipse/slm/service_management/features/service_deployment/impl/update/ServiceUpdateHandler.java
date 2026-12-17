@@ -1,6 +1,9 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.update;
 
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.FileArchiveDeploymentVariables;
 import tools.jackson.core.JacksonException;
+import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -23,6 +26,8 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.servi
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
@@ -31,6 +36,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -46,13 +53,17 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
 
     private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
 
+    private final MinioClient minioClient;
+
     public ServiceUpdateHandler(ServiceJobRegistry serviceJobRegistry,
                                 ResourceManagementClientFactory resourceManagementClientFactory,
                                 ServiceOrderJpaRepository serviceOrderJpaRepository,
                                 ServiceInstancePersistence serviceInstancePersistence,
                                 ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
-                                ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer) {
+                                ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer,
+                                MinioClient minioClient) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
+        this.minioClient = minioClient;
         this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
@@ -63,16 +74,71 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             ServiceInstance serviceInstance,
             ServiceOfferingVersion serviceOfferingVersion)
             throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        return this.updateServiceInstance(jwtAuthenticationToken, serviceInstance, serviceOfferingVersion,
+                ServiceOrderType.UPDATE, null);
+    }
+
+    /**
+     * @param type   {@link ServiceOrderType#UPDATE} or {@link ServiceOrderType#ROLLBACK}, recorded in the history
+     * @param reason optional free text for the history
+     */
+    public UpdateJobRun updateServiceInstance(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            ServiceInstance serviceInstance,
+            ServiceOfferingVersion serviceOfferingVersion,
+            ServiceOrderType type,
+            String reason)
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        return this.updateServiceInstance(jwtAuthenticationToken, serviceInstance, serviceOfferingVersion, type, reason,
+                null, null);
+    }
+
+    /**
+     * @param onBehalfOf      subject of the user whose rights were checked at decision time, when the caller passes a
+     *                        system token (time-shifted job, approved change request, automatic rollback); else null
+     * @param changeRequestId change request that authorised the order, or null
+     */
+    public UpdateJobRun updateServiceInstance(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            ServiceInstance serviceInstance,
+            ServiceOfferingVersion serviceOfferingVersion,
+            ServiceOrderType type,
+            String reason,
+            String onBehalfOf,
+            UUID changeRequestId)
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
 
         var serviceOrders = serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId());
         var successfulServiceOrdersSortedDescendingCreated = serviceOrders.stream()
                 .filter(so -> so.getServiceOrderResult().equals(ServiceOrderResult.SUCCESSFULL))
                 .sorted(Comparator.comparing(ServiceOrder::getCreated).reversed())
                 .collect(Collectors.toList());
-        var latestServiceOrder = successfulServiceOrdersSortedDescendingCreated.get(0);
+        if (successfulServiceOrdersSortedDescendingCreated.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service instance '" + serviceInstance.getId()
+                    + "' has no successful order to take the service options from");
+        }
+        // Options belong to a version: take those of the last successful order on the target version if there is one
+        // (rollback), otherwise those of the latest order
+        var latestServiceOrder = successfulServiceOrdersSortedDescendingCreated.stream()
+                .filter(so -> serviceOfferingVersion.getId().equals(so.getServiceOfferingVersionId()))
+                .findFirst().orElse(successfulServiceOrdersSortedDescendingCreated.get(0));
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, latestServiceOrder.getDeploymentCapabilityServiceId());
         var deploymentCapability = (DeploymentCapability)serviceHoster.getCapabilityService().getCapability();
+
+        switch (serviceOfferingVersion.getDeploymentType()) {
+            case DOCKER_CONTAINER, DOCKER_COMPOSE, FILE_ARCHIVE -> { }
+            default -> throw new NotImplementedException("Update for deployment type '" + serviceOfferingVersion.getDeploymentType() + "' not supported");
+        }
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, deploymentCapability);
+        var serviceName = serviceHoster.getCapabilityService().getServiceName();
+
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("resource_id", serviceInstance.getResourceId().toString());
+        vars.put("service_id", serviceInstance.getId().toString());
+        vars.put("service_name", serviceName);
+        Map<String, String> secretVars = new HashMap<>();
+        List<NamedSecretRef> secretRefs;
 
         switch (serviceOfferingVersion.getDeploymentType()) {
             case DOCKER_CONTAINER:
@@ -83,34 +149,50 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                         serviceOfferingVersion, latestServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
                     deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, latestServiceOrder);
                 }
-                var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, deploymentCapability);
-                var serviceName = serviceHoster.getCapabilityService().getServiceName();
-
-                Map<String, Object> vars = new HashMap<>();
-                vars.put("resource_id", serviceInstance.getResourceId().toString());
-                vars.put("service_id", serviceInstance.getId().toString());
-                vars.put("service_name", serviceName);
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
                 // in the job request of the ansible_service).
                 vars.put("docker_compose_file", deployableComposeFile);
-
-                var updateServiceOrder = new ServiceOrder();
-                updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
-                updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
-                updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
-                var updateJobRun = new UpdateJobRun(
-                        KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
-                        updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
-                this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
-                        serviceInstance.getResourceId(), serviceName, vars,
-                        ServiceRepositorySecretRefs.of(serviceOfferingVersion), Map.of(), updateJobRun);
-
-                return updateJobRun;
+                secretRefs = ServiceRepositorySecretRefs.of(serviceOfferingVersion);
             }
+            break;
+
+            case FILE_ARCHIVE: {
+                // Same variables as the deployment, but of the target version (a rollback gets the artifact URL and
+                // checksum of the older version, with a fresh pre-signed URL)
+                FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
+                        latestServiceOrder.getServiceOptionValues(), serviceInstance.getId(), serviceName, vars, secretVars);
+                // The core values win over offering variables of the same name
+                vars.put("resource_id", serviceInstance.getResourceId().toString());
+                vars.put("service_id", serviceInstance.getId().toString());
+                vars.put("service_name", serviceName);
+                secretRefs = List.of();
+            }
+            break;
 
             default:
                 throw new NotImplementedException("Update for deployment type '" + serviceOfferingVersion.getDeploymentType() + "' not supported");
         }
+
+        var updateServiceOrder = new ServiceOrder();
+        updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
+        updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
+        updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
+        updateServiceOrder.setServiceOfferingVersionId(serviceOfferingVersion.getId());
+        updateServiceOrder.setContentHash(serviceOfferingVersion.getContentHash());
+        updateServiceOrder.setType(type);
+        updateServiceOrder.setTriggeredBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+        updateServiceOrder.setReason(reason);
+        updateServiceOrder.setOnBehalfOf(onBehalfOf);
+        updateServiceOrder.setChangeRequestId(changeRequestId);
+        updateServiceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
+        var updateJobRun = new UpdateJobRun(
+                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
+                updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
+        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                serviceInstance.getResourceId(), serviceName, vars, secretRefs, secretVars, updateJobRun);
+        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
+
+        return updateJobRun;
     }
 
     private DockerComposeFile getDeployableComposeFile(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)
@@ -149,6 +231,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var serviceInstanceId = jobDetails.getServiceInstanceId();
         var serviceOfferingVersion = jobDetails.getServiceOfferingVersion();
         var serviceOrder = jobDetails.getServiceOrder();
+        serviceOrder.setAnsibleJobId(event.getJobId());
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL)
         {
             var optionalServiceInstance = this.serviceInstancePersistence
@@ -161,9 +244,20 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 LOG.info("Service '" + serviceInstanceId + "' update for user '" + userUuid + "' to version '" + serviceOfferingVersion.getVersion() + "' successful");
 
                 serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
+                var ownerGroups = this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId);
                 this.serviceInstanceEventMessageSender.sendMessage(
-                        serviceInstance, ServiceInstanceEventType.UPDATED,
-                        this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId));
+                        serviceInstance, ServiceInstanceEventType.UPDATED, ownerGroups);
+                if (serviceOrder.getType() == ServiceOrderType.ROLLBACK) {
+                    this.serviceInstanceEventMessageSender.sendMessage(
+                            serviceInstance, ServiceInstanceEventType.ROLLED_BACK, ownerGroups);
+                }
+                // No verification after a rollback: the two versions must not roll each other back
+                var rule = serviceOfferingVersion.getPostDeploymentCheck();
+                if (rule != null && serviceOrder.getType() == ServiceOrderType.UPDATE) {
+                    serviceOrder.setVerificationState(VerificationState.PENDING);
+                    serviceOrder.setVerificationDeadline(new Date(System.currentTimeMillis() + rule.getWindowMinutes() * 60_000L));
+                    serviceOrder.setLastCheckAt(null);
+                }
             } else {
                 LOG.error("Service instance '" + serviceInstanceId + "' not found, skipping update");
             }
@@ -172,6 +266,15 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);
             LOG.info("Service '" + serviceInstanceId + "'not updated to version '" + serviceOfferingVersion.getVersion()
                     + "' for user '" + userUuid + "', because job '" + event.getJobId() +"' " + event.getStatus());
+            if (serviceOrder.getType() == ServiceOrderType.ROLLBACK) {
+                // The instance stays on the version that was rolled back from: tell the owners
+                serviceOrder.setReason(("Rollback job " + event.getStatus() + ": the instance was not rolled back. "
+                        + (serviceOrder.getReason() == null ? "" : serviceOrder.getReason())).trim());
+                this.serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId).ifPresent(instance ->
+                        this.serviceInstanceEventMessageSender.sendMessage(instance,
+                                ServiceInstanceEventType.CHECK_NEEDS_ATTENTION,
+                                this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId)));
+            }
         }
 
         this.serviceOrderJpaRepository.save(serviceOrder);

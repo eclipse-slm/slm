@@ -146,7 +146,7 @@ export interface ChangeRequestActions {
     confirmReview: boolean;
 }
 
-export const NO_ACTIONS: ChangeRequestActions = {
+const NO_ACTIONS: ChangeRequestActions = {
     submit: false, approve: false, reject: false, raiseTo: [], withdraw: false, execute: false, confirmReview: false,
 };
 
@@ -234,4 +234,24 @@ export function diffLines(diffText?: string | null): { text: string, kind: 'add'
         if (text.startsWith('-')) return {text, kind: 'del' as const};
         return {text, kind: 'ctx' as const};
     });
+}
+
+/** Header with which the server marks a 409 that means "this operation needs an approved change request". */
+const CHANGE_REQUEST_REQUIRED_HEADER = 'slm-change-request-required';
+
+/** True if the error is the rejection by change control, not some other conflict (e.g. a job already running). */
+export function isChangeRequestRequired(error: unknown): boolean {
+    const response = (error as { response?: { status?: number, headers?: Record<string, unknown> } } | null)?.response;
+    if (response?.status !== 409 || !response.headers) return false;
+    const headers = response.headers as Record<string, unknown> & { get?: (name: string) => unknown };
+    const value = typeof headers.get === 'function'
+        ? headers.get(CHANGE_REQUEST_REQUIRED_HEADER)
+        : headers[CHANGE_REQUEST_REQUIRED_HEADER];
+    return String(value).toLowerCase() === 'true';
+}
+
+/** The server's explanation of a rejection, if it sent one. */
+export function errorMessage(error: unknown): string | null {
+    const data = (error as { response?: { data?: { message?: string, detail?: string } } } | null)?.response?.data;
+    return data?.message || data?.detail || null;
 }

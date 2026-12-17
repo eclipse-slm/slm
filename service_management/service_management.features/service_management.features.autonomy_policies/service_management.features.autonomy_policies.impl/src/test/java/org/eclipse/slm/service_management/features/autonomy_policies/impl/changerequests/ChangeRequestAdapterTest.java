@@ -73,6 +73,20 @@ class ChangeRequestAdapterTest {
     }
 
     @Test
+    void policyNeverReplacesSeveralApprovals() {
+        var service = mock(AutonomyPolicyService.class);
+        var evaluator = new AutonomyApprovalPolicyEvaluator(service);
+        var cr = changeRequest(UUID.randomUUID(), ReviewStatus.NOT_REQUIRED, null);
+        when(service.evaluateForChangeRequest(any())).thenReturn(new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE,
+                POLICY, 2, AutonomyLevel.ENVELOPE, "policy:" + POLICY + "@2", null, List.of()));
+        var twoApprovals = new RiskClass(1, "param", null, 2, Set.of(), Set.of(), true, false);
+        assertThat(evaluator.evaluate(cr, twoApprovals)).isEqualTo(new ApprovalEvaluation.RequireHuman(
+                List.of("Risk class 1 needs 2 approvals, an autonomy policy replaces only one")));
+        verify(service).recordEvaluation(any(), org.mockito.ArgumentMatchers.argThat(
+                e -> e.decision() == AutonomyDecision.REQUIRE_HUMAN));
+    }
+
+    @Test
     void mapsDecisionsAndRecordsOnlyAppliedOnes() {
         var service = mock(AutonomyPolicyService.class);
         var evaluator = new AutonomyApprovalPolicyEvaluator(service);

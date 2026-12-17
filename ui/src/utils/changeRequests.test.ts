@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import type {ChangeRequest, MyPermissions, RiskClass} from '@/api/service-management/client'
 import {
+    isChangeRequestRequired,
     approvalProgressText,
     availableActions,
     changeRequestTarget,
@@ -157,5 +158,20 @@ describe('presentation', () => {
         expect(isApprover(approver)).toBe(true)
         expect(isApprover(agent)).toBe(false)
         expect(isApprover(operator)).toBe(false)
+    })
+})
+
+describe('isChangeRequestRequired', () => {
+    const error = (status: number, headers: Record<string, unknown>) => ({response: {status, headers}})
+
+    it('recognises the change control rejection by status and header', () => {
+        expect(isChangeRequestRequired(error(409, {'slm-change-request-required': 'true'}))).toBe(true)
+    })
+
+    it('ignores other conflicts and other errors', () => {
+        expect(isChangeRequestRequired(error(409, {}))).toBe(false)
+        expect(isChangeRequestRequired(error(403, {'slm-change-request-required': 'true'}))).toBe(false)
+        expect(isChangeRequestRequired(new Error('network'))).toBe(false)
+        expect(isChangeRequestRequired(null)).toBe(false)
     })
 })

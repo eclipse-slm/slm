@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>resource_management.features.device-integration</artifactId>
+
+    <name>Eclipse SLM - resource_management.features.device-integration</name>
     <version>${revision}</version>
     <packaging>pom</packaging>
 

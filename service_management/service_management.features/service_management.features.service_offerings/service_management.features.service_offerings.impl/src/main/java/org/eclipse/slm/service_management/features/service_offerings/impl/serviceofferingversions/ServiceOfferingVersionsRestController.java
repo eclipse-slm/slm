@@ -7,6 +7,7 @@ import org.eclipse.slm.common.utils.objectmapper.ObjectMapperUtils;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionsRestApi;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionsRestApiConfig;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionDTOApi;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionCreateException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingVersionNotFoundException;
@@ -46,6 +47,11 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
 
         var serviceOfferingVersionsDTOApi = ObjectMapperUtils
                 .mapAll(serviceOfferingVersions, ServiceOfferingVersionDTOApi.class);
+        var versionIdsWithBillOfMaterials = this.serviceOfferingVersionHandler.getVersionIdsWithBillOfMaterials(
+                serviceOfferingVersions.stream().map(ServiceOfferingVersion::getId).toList());
+        for (var dto : serviceOfferingVersionsDTOApi) {
+            dto.setHasBillOfMaterials(versionIdsWithBillOfMaterials.contains(dto.getId()));
+        }
 
         return ResponseEntity.ok(serviceOfferingVersionsDTOApi);
     }
@@ -59,6 +65,8 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
 
         var serviceOfferingVersionDTOApi = ObjectMapperUtils
                 .map(serviceOfferingVersion, ServiceOfferingVersionDTOApi.class);
+        serviceOfferingVersionDTOApi.setHasBillOfMaterials(
+                this.serviceOfferingVersionHandler.hasBillOfMaterials(serviceOfferingVersionId));
 
         return ResponseEntity.ok(serviceOfferingVersionDTOApi);
     }
@@ -119,6 +127,30 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
         return ResponseEntity.ok().build();
     }
 
+    @Override
+    public ResponseEntity<String> getServiceOfferingVersionBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        var billOfMaterials = this.serviceOfferingVersionHandler.getBillOfMaterials(serviceOfferingId, serviceOfferingVersionId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=bom-" + serviceOfferingVersionId + ".cdx.json")
+                .body(billOfMaterials);
+    }
+
+    @Override
+    public ResponseEntity<Void> setServiceOfferingVersionBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId,
+                                                                         String billOfMaterials)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        this.serviceOfferingVersionHandler.setBillOfMaterials(serviceOfferingId, serviceOfferingVersionId, billOfMaterials);
+        return ResponseEntity.ok().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteServiceOfferingVersionBillOfMaterials(UUID serviceOfferingId, UUID serviceOfferingVersionId)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        this.serviceOfferingVersionHandler.deleteBillOfMaterials(serviceOfferingId, serviceOfferingVersionId);
+        return ResponseEntity.ok().build();
+    }
 
     @Override
     public ResponseEntity<Void> createOrUpdateServiceOfferingFileWithId(UUID serviceOfferingId, UUID serviceOfferingVersionId, MultipartFile file)
