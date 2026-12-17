@@ -14,6 +14,8 @@ import java.util.UUID;
  * @param riskClass               risk class of the change
  * @param changes                 structured changes (key, old value, new value, who recorded it)
  * @param evidence                evidence attached to the change (tests, KPIs, ...) and who recorded it
+ * @param targetServiceOfferingId service offering of the target (optional): for a service instance the SLM takes it,
+ *                                and the resource, from the instance; for a deployment it is the offering deployed
  *
  * <p>{@code recordedBy}: {@link #RECORDED_BY_SLM} if the SLM derived or recorded it itself; anything else (including
  * null) counts as only declared by the requester. A dry run ({@link #asDryRun()}) assumes values recorded by the SLM
@@ -26,7 +28,8 @@ public record ChangeProposal(
         UUID targetServiceInstanceId,
         Integer riskClass,
         List<Change> changes,
-        List<Evidence> evidence
+        List<Evidence> evidence,
+        UUID targetServiceOfferingId
 ) {
     public static final String RECORDED_BY_SLM = "SLM";
     public static final String RECORDED_BY_REQUESTER = "REQUESTER";
@@ -36,6 +39,17 @@ public record ChangeProposal(
         evidence = evidence == null ? List.of() : List.copyOf(evidence);
     }
 
+    public ChangeProposal(UUID changeRequestId, String action, UUID targetResourceId, UUID targetServiceInstanceId,
+                          Integer riskClass, List<Change> changes, List<Evidence> evidence) {
+        this(changeRequestId, action, targetResourceId, targetServiceInstanceId, riskClass, changes, evidence, null);
+    }
+
+    /** Copy with the given target (e.g. completed with the resource and offering of the service instance). */
+    public ChangeProposal withTarget(UUID resourceId, UUID serviceInstanceId, UUID serviceOfferingId) {
+        return new ChangeProposal(changeRequestId, action, resourceId, serviceInstanceId, riskClass, changes, evidence,
+                serviceOfferingId);
+    }
+
     /** Copy for a dry run: missing recordedBy becomes SLM, a missing action UPDATE. */
     public ChangeProposal asDryRun() {
         return new ChangeProposal(changeRequestId, action == null ? "UPDATE" : action, targetResourceId,
@@ -43,7 +57,8 @@ public record ChangeProposal(
                 changes.stream().map(c -> c.recordedBy() == null
                         ? new Change(c.key(), c.oldValue(), c.newValue(), RECORDED_BY_SLM) : c).toList(),
                 evidence.stream().map(e -> e.recordedBy() == null
-                        ? new Evidence(e.type(), e.status(), e.ref(), e.summary(), RECORDED_BY_SLM) : e).toList());
+                        ? new Evidence(e.type(), e.status(), e.ref(), e.summary(), RECORDED_BY_SLM) : e).toList(),
+                targetServiceOfferingId);
     }
 
     public record Change(String key, String oldValue, String newValue, String recordedBy) {

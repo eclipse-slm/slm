@@ -14,6 +14,8 @@ class FakeChangeRequestHistory implements ChangeRequestHistory {
     boolean unreviewed;
     final List<OverdueReview> overdue = new ArrayList<>();
     final java.util.Map<Integer, Integer> requiredApprovals = new java.util.HashMap<>();
+    /** Target ids the rate limit and the stacking rule were asked for, in call order. */
+    final List<Collection<UUID>> askedTargetIds = new ArrayList<>();
 
     @Override
     public java.util.OptionalInt requiredApprovals(int riskClass) {
@@ -23,11 +25,13 @@ class FakeChangeRequestHistory implements ChangeRequestHistory {
 
     @Override
     public long countAutoApprovedSince(UUID policyId, Collection<UUID> targetIds, Instant since) {
+        askedTargetIds.add(List.copyOf(targetIds));
         return autoApproved;
     }
 
     @Override
     public boolean hasUnreviewedAutoApproval(Collection<UUID> targetIds) {
+        askedTargetIds.add(List.copyOf(targetIds));
         return unreviewed;
     }
 

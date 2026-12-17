@@ -75,7 +75,7 @@
           <v-row density="compact">
             <v-col
               cols="12"
-              md="6"
+              md="4"
             >
               <v-autocomplete
                 v-model="spec.scope!.resourceIds"
@@ -89,12 +89,28 @@
             </v-col>
             <v-col
               cols="12"
-              md="6"
+              md="4"
             >
               <v-autocomplete
                 v-model="spec.scope!.serviceInstanceIds"
                 :items="serviceInstanceItems"
                 :label="t(`${prefix}.edit.serviceInstances`)"
+                multiple
+                chips
+                closable-chips
+                density="compact"
+              />
+            </v-col>
+            <v-col
+              cols="12"
+              md="4"
+            >
+              <v-autocomplete
+                v-model="spec.scope!.serviceOfferingIds"
+                :items="serviceOfferingItems"
+                :label="t(`${prefix}.edit.serviceOfferings`)"
+                :hint="t(`${prefix}.edit.serviceOfferingsHint`)"
+                persistent-hint
                 multiple
                 chips
                 closable-chips
@@ -186,6 +202,7 @@ import {
 } from "@/stores/autonomyPoliciesStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
+import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 
 const props = defineProps<{
     modelValue: boolean,
@@ -202,6 +219,7 @@ const prefix = 'drawer.section.services.autonomyPolicies';
 const store = useAutonomyPoliciesStore();
 const resourceDevicesStore = useResourceDevicesStore();
 const serviceInstancesStore = useServiceInstancesStore();
+const serviceOfferingsStore = useServiceOfferingsStore();
 
 const spec = ref<AutonomyPolicySpec>(completeSpec(undefined));
 const jsonMode = ref(false);
@@ -222,6 +240,11 @@ const serviceInstanceItems = computed(() => (serviceInstancesStore.services ?? [
     };
 }));
 
+const serviceOfferingItems = computed(() => (serviceOfferingsStore.serviceOfferings ?? []).map(offering => ({
+    title: offering.name ? `${offering.name} (${offering.id})` : offering.id,
+    value: offering.id,
+})));
+
 const overdueItems = computed(() => ['LOWER_TO_PROPOSE_ONLY', 'NOTIFY_ONLY'].map(value => ({
     value,
     title: t(`${prefix}.overdue.${value}`),
@@ -238,6 +261,9 @@ watch(() => props.modelValue, open => {
     }
     if ((serviceInstancesStore.services ?? []).length === 0) {
         serviceInstancesStore.getServices();
+    }
+    if ((serviceOfferingsStore.serviceOfferings ?? []).length === 0) {
+        serviceOfferingsStore.getServiceOfferings();
     }
 }, {immediate: true});
 

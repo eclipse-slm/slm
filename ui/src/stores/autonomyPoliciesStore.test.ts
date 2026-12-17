@@ -121,6 +121,19 @@ describe('autonomy policy helpers', () => {
         expect(scopeSize(normalized)).toBe(1)
     })
 
+    it('scope by service offering: counted, kept, and left out when empty', () => {
+        const spec = completeSpec({name: 'p', scope: {serviceOfferingIds: ['o1']}})
+        expect(spec.scope?.serviceOfferingIds).toEqual(['o1'])
+        expect(spec.scope?.resourceIds).toEqual([])
+        expect(scopeSize(spec)).toBe(1)
+        expect(normalizeSpec(spec).scope?.serviceOfferingIds).toEqual(['o1'])
+
+        const withoutOfferings = completeSpec({name: 'p', scope: {resourceIds: ['r1']}})
+        expect(withoutOfferings.scope?.serviceOfferingIds).toEqual([])
+        expect(normalizeSpec(withoutOfferings).scope).toEqual({resourceIds: ['r1'], serviceInstanceIds: [], serviceOfferingIds: undefined})
+        expect(JSON.stringify(normalizeSpec(withoutOfferings).scope)).not.toContain('serviceOfferingIds')
+    })
+
     it('completeSpec copies the spec deeply', () => {
         const original = {name: 'p', scope: {resourceIds: ['r1']}, envelope: {maxRiskClass: 2, allowedChanges: [{key: 'k', allowedValues: ['a']}]}}
         const copy = completeSpec(original)

@@ -120,6 +120,8 @@
             "scope": "Scope",
             "resources": "Resources",
             "serviceInstances": "Service instances",
+            "serviceOfferings": "Service offerings",
+            "serviceOfferingsHint": "Covers every instance of the offering; use it for a policy that ships with an offering version",
             "envelope": "Envelope",
             "review": "Review",
             "reviewWindow": "Review window",

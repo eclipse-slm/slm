@@ -12,7 +12,7 @@ import java.util.UUID;
  *
  * @param name             display name
  * @param description      optional description
- * @param scope            targets (resources and/or service instances) the policy applies to
+ * @param scope            targets (resources, service instances and/or service offerings) the policy applies to
  * @param envelope         envelope for {@link AutonomyLevel#ENVELOPE}
  * @param review           review of automatic approvals
  */
@@ -26,23 +26,53 @@ public record AutonomyPolicySpec(
 ) {
 
     /**
-     * Targets of the policy. A change request is covered if its target resource or its target service instance is
-     * listed here.
+     * Targets of the policy. A change request is covered if its target resource, its target service instance or the
+     * service offering of its target is listed here.
+     *
+     * <p>{@code serviceOfferingIds} covers every instance of the offering (whatever its version) and deployments of
+     * it. Unlike instance ids it is known before deployment, so a policy that ships with an offering version is scoped
+     * this way. An empty list is left out of the JSON, so the content hash of a policy without offering ids is the same
+     * as before the field existed.
+     *
+     * <p>{@link #overlaps} compares ids of the same kind only. Whether a resource or an offering contains a listed
+     * instance depends on the deployments at the time of a change, so a target covered by more than one approved
+     * policy is handled at evaluation: no automatic approval, and no effective policy.
      */
-    public record Scope(List<UUID> resourceIds, List<UUID> serviceInstanceIds) {
+    public record Scope(
+            List<UUID> resourceIds,
+            List<UUID> serviceInstanceIds,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> serviceOfferingIds
+    ) {
         public Scope {
             resourceIds = resourceIds == null ? List.of() : List.copyOf(resourceIds);
             serviceInstanceIds = serviceInstanceIds == null ? List.of() : List.copyOf(serviceInstanceIds);
+            serviceOfferingIds = serviceOfferingIds == null ? List.of() : List.copyOf(serviceOfferingIds);
+        }
+
+        public Scope(List<UUID> resourceIds, List<UUID> serviceInstanceIds) {
+            this(resourceIds, serviceInstanceIds, null);
+        }
+
+        public boolean listsNothing() {
+            return resourceIds.isEmpty() && serviceInstanceIds.isEmpty() && serviceOfferingIds.isEmpty();
         }
 
         public boolean covers(UUID resourceId, UUID serviceInstanceId) {
-            return (resourceId != null && resourceIds.contains(resourceId))
-                    || (serviceInstanceId != null && serviceInstanceIds.contains(serviceInstanceId));
+            return covers(resourceId, serviceInstanceId, null);
         }
 
+        /** Whether the target with the given resource, service instance and service offering (each may be null) is covered. */
+        public boolean covers(UUID resourceId, UUID serviceInstanceId, UUID serviceOfferingId) {
+            return (resourceId != null && resourceIds.contains(resourceId))
+                    || (serviceInstanceId != null && serviceInstanceIds.contains(serviceInstanceId))
+                    || (serviceOfferingId != null && serviceOfferingIds.contains(serviceOfferingId));
+        }
+
+        /** Whether both scopes list the same resource, the same service instance or the same service offering. */
         public boolean overlaps(Scope other) {
             return resourceIds.stream().anyMatch(other.resourceIds::contains)
-                    || serviceInstanceIds.stream().anyMatch(other.serviceInstanceIds::contains);
+                    || serviceInstanceIds.stream().anyMatch(other.serviceInstanceIds::contains)
+                    || serviceOfferingIds.stream().anyMatch(other.serviceOfferingIds::contains);
         }
     }
 

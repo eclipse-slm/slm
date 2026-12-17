@@ -47,11 +47,16 @@ class AutonomyPolicyServiceIT {
     @Configuration
     @EntityScan(basePackages = "org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence")
     @EnableJpaRepositories(basePackages = "org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence")
-    @Import(AutonomyPolicyService.class)
+    @Import({AutonomyPolicyService.class, DevicePolicyAccess.class})
     static class Config {
         @Bean
         FakeChangeRequestHistory changeRequestHistory() {
             return new FakeChangeRequestHistory();
+        }
+
+        @Bean
+        FakeServiceInstanceTargets serviceInstanceTargets() {
+            return new FakeServiceInstanceTargets();
         }
     }
 
@@ -60,6 +65,12 @@ class AutonomyPolicyServiceIT {
 
     @Autowired
     private FakeChangeRequestHistory history;
+
+    @Autowired
+    private FakeServiceInstanceTargets instanceTargets;
+
+    @Autowired
+    private DevicePolicyAccess deviceAccess;
 
     @MockitoBean
     private CurrentActor actor;
@@ -79,6 +90,8 @@ class AutonomyPolicyServiceIT {
         history.unreviewed = false;
         history.overdue.clear();
         history.requiredApprovals.clear();
+        history.askedTargetIds.clear();
+        instanceTargets.instances.clear();
         levels.deleteById(AutonomyPolicyService.GLOBAL_LEVEL_ID);
         service.ensureGlobalLevel();
         actAs("author", false);
@@ -385,7 +398,7 @@ class AutonomyPolicyServiceIT {
         assertThat(service.versionCoversServiceInstance(draft.policyId(), 2, otherInstance)).isTrue();
         assertThat(service.versionCoversServiceInstance(draft.policyId(), 2, instance)).isFalse();
 
-        // unknown policy, resource scopes and null never cover
+        // unknown policy, an id of another kind (resource id given as instance id) and null never cover
         assertThat(service.policyCoversServiceInstance(UUID.randomUUID(), instance)).isFalse();
         var resourcePolicy = service.create(spec(OTHER_RESOURCE));
         assertThat(service.policyCoversServiceInstance(resourcePolicy.policyId(), OTHER_RESOURCE)).isFalse();
@@ -468,5 +481,139 @@ class AutonomyPolicyServiceIT {
         assertThat(service.approvalNoLongerHolds(id, 7)).hasValueSatisfying(r -> assertThat(r).contains("revoked"));
         service.revoke(id, "wrong");
         assertThat(service.approvalNoLongerHolds(id, 1)).isPresent();
+    }
+
+    // ---------------------------------------------------------------- scope by service offering
+
+    private static final UUID OFFERING = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    private static final UUID OTHER_OFFERING = UUID.fromString("55555555-5555-5555-5555-555555555555");
+
+    private static org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec scoped(
+            java.util.List<UUID> resources, java.util.List<UUID> instances, java.util.List<UUID> offerings) {
+        return ScopeTest.withScope(new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Scope(
+                resources, instances, offerings));
+    }
+
+    private AutonomyPolicy approve(org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec spec,
+                                   boolean autonomyOn) {
+        actAs("author", false);
+        var draft = service.create(spec);
+        actAs("approver", true);
+        var approved = service.approve(draft.policyId(), draft.version(), draft.contentHash());
+        if (autonomyOn) {
+            service.setLevel(approved.policyId(), AutonomyLevel.ENVELOPE, null);
+        }
+        return approved;
+    }
+
+    private static org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal onInstance(UUID instance) {
+        var base = proposal("5", "7");
+        return base.withTarget(null, instance, null);
+    }
+
+    @Test
+    void instanceIsCoveredViaItsOffering() {
+        var instance = UUID.randomUUID();
+        instanceTargets.add(instance, OTHER_RESOURCE, OFFERING);
+        var policy = approve(scoped(null, null, java.util.List.of(OFFERING)), true);
+
+        assertThat(service.getCoveringPolicies(null, instance)).extracting(AutonomyPolicy::policyId)
+                .containsExactly(policy.policyId());
+        assertThat(service.getEffectivePolicy(null, instance)).map(AutonomyPolicy::policyId).contains(policy.policyId());
+        // dry run with the instance only: the offering is resolved
+        var result = service.evaluate(onInstance(instance).asDryRun(), true);
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+        assertThat(result.policyId()).isEqualTo(policy.policyId());
+        // a deployment of the offering (no instance yet) is covered by the offering it names
+        assertThat(service.getCoveringPolicies(RESOURCE, null, OFFERING)).hasSize(1);
+        // an instance of another offering is not
+        var other = UUID.randomUUID();
+        instanceTargets.add(other, OTHER_RESOURCE, OTHER_OFFERING);
+        assertThat(service.getCoveringPolicies(null, other)).isEmpty();
+        assertThat(service.evaluate(onInstance(other).asDryRun(), true).decision()).isEqualTo(AutonomyDecision.ABSTAIN);
+    }
+
+    @Test
+    void instanceIsCoveredViaItsResourceAlsoWhenOnlyTheInstanceIsGiven() {
+        var instance = UUID.randomUUID();
+        instanceTargets.add(instance, OTHER_RESOURCE, OFFERING);
+        var policy = approve(spec(OTHER_RESOURCE), true);
+
+        var result = service.evaluate(onInstance(instance).asDryRun(), true);
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+        assertThat(result.policyId()).isEqualTo(policy.policyId());
+        // the rate limit still counts per resource and instance, never per offering
+        assertThat(history.askedTargetIds).isNotEmpty()
+                .allSatisfy(ids -> assertThat(ids).containsExactly(OTHER_RESOURCE, instance));
+    }
+
+    @Test
+    void changeRequestEvaluationUsesTheOfferingOfTheTarget() {
+        var instance = UUID.randomUUID();
+        instanceTargets.add(instance, OTHER_RESOURCE, OFFERING);
+        var policy = approve(scoped(null, null, java.util.List.of(OFFERING)), true);
+
+        var result = service.evaluateForChangeRequest(proposal("5", "7").withTarget(OTHER_RESOURCE, instance, null));
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+        assertThat(result.policyId()).isEqualTo(policy.policyId());
+    }
+
+    @Test
+    void sameOfferingInTwoPoliciesIsRejectedOnApproval() {
+        approve(scoped(null, null, java.util.List.of(OFFERING)), false);
+        actAs("author", false);
+        var second = service.create(scoped(null, null, java.util.List.of(OTHER_OFFERING, OFFERING)));
+        actAs("approver", true);
+        assertThatThrownBy(() -> service.approve(second.policyId(), 1, second.contentHash()))
+                .isInstanceOf(AutonomyPolicyConflictException.class);
+    }
+
+    @Test
+    void instanceCoveredByAnOfferingPolicyAndAnInstancePolicyNeedsAHuman() {
+        var instance = UUID.randomUUID();
+        instanceTargets.add(instance, OTHER_RESOURCE, OFFERING);
+        // different kinds are not compared on approval: both can be approved
+        approve(scoped(null, null, java.util.List.of(OFFERING)), true);
+        approve(scoped(null, java.util.List.of(instance), null), true);
+
+        var result = service.evaluate(onInstance(instance).asDryRun(), true);
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
+        assertThat(result.reasons()).singleElement().asString().contains("covered by 2");
+        assertThat(service.getEffectivePolicy(null, instance)).isEmpty();
+        var onChangeRequest = service.evaluateForChangeRequest(proposal("5", "7").withTarget(OTHER_RESOURCE, instance, OFFERING));
+        assertThat(onChangeRequest.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
+    }
+
+    @Test
+    void deviceSeesPoliciesScopedToItsOfferingOrResourceButNotToAnotherOffering() {
+        var instance = UUID.randomUUID();
+        instanceTargets.add(instance, OTHER_RESOURCE, OFFERING);
+        var byOffering = approve(scoped(null, null, java.util.List.of(OFFERING)), false);
+        var byResource = approve(spec(OTHER_RESOURCE), false);
+        var byOtherOffering = approve(scoped(null, null, java.util.List.of(OTHER_OFFERING)), false);
+
+        assertThat(service.policyCoversServiceInstance(byOffering.policyId(), instance)).isTrue();
+        assertThat(service.versionCoversServiceInstance(byResource.policyId(), 1, instance)).isTrue();
+        assertThat(service.policyCoversServiceInstance(byOtherOffering.policyId(), instance)).isFalse();
+
+        var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        context.setAuthentication(DeviceTokens.device(instance));
+        try {
+            org.assertj.core.api.Assertions.assertThatCode(() -> {
+                deviceAccess.checkReadVersion(byOffering.policyId(), 1);
+                deviceAccess.checkReadLevel(byOffering.policyId());
+                deviceAccess.checkReadVersion(byResource.policyId(), 1);
+                deviceAccess.checkSetLevel(byResource.policyId(), AutonomyLevel.PROPOSE_ONLY);
+                deviceAccess.checkReadEffective(null, instance);
+            }).doesNotThrowAnyException();
+            assertThatThrownBy(() -> deviceAccess.checkReadVersion(byOtherOffering.policyId(), 1))
+                    .isInstanceOf(AutonomyPolicyForbiddenException.class);
+            assertThatThrownBy(() -> deviceAccess.checkReadLevel(byOtherOffering.policyId()))
+                    .isInstanceOf(AutonomyPolicyForbiddenException.class);
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+        // two policies (offering and resource) cover the instance: no effective policy for the device either
+        assertThat(service.getEffectivePolicy(null, instance)).isEmpty();
     }
 }

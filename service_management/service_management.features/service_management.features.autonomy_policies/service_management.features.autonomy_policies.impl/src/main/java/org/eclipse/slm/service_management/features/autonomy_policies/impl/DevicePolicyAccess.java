@@ -18,6 +18,8 @@ import java.util.UUID;
  *     <li>read a version of a policy if that version covers its instance,</li>
  *     <li>read the autonomy level of a policy covering its instance, and lower it (never raise it).</li>
  * </ul>
+ * A policy covers the instance if its scope lists the instance, the resource it runs on or its service offering
+ * (resolved by the SLM from the instance, see {@link AutonomyPolicyService#resolveTarget}).
  * Everything else is forbidden for devices (HTTP 403): listing, creating, changing, approving or revoking policies,
  * the global autonomy level, the audit log, dry runs. A device token that is not bound to an instance may do nothing.
  * Persons and API keys are not affected by these checks.

@@ -108,6 +108,10 @@ public final class AutonomyPolicyEvaluator {
                 policy.approverRef(), reviewDueAt, List.of());
     }
 
+    /**
+     * Ids the rate limit and the stacking rule count change requests by: the target resource and instance. Never the
+     * service offering, so a policy scoped by offering limits each target on its own, not all instances together.
+     */
     static List<UUID> targetIds(ChangeProposal proposal) {
         return Stream.of(proposal.targetResourceId(), proposal.targetServiceInstanceId())
                 .filter(java.util.Objects::nonNull).toList();

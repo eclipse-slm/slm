@@ -9,7 +9,7 @@ whether a human has to approve it before it is executed.
 
 | Term | Meaning |
 |---|---|
-| Policy | A named envelope for a set of targets (resources and/or service instances). |
+| Policy | A named envelope for a set of targets (resources, service instances and/or service offerings, see [Scope](#scope)). |
 | Version | Policies are versioned. A version starts as `DRAFT`, becomes `APPROVED` (immutable from then on), later `SUPERSEDED` by a newer approved version or `REVOKED`. |
 | Envelope | The conditions a change must meet to be approved automatically (see below). |
 | Autonomy level | Per policy: `PROPOSE_ONLY` (0, every change needs a human), `ENVELOPE` (1, changes within the envelope are approved automatically). A global level is the upper bound for all policies. |
@@ -17,6 +17,39 @@ whether a human has to approve it before it is executed.
 
 A target can be covered by at most one approved policy. A new policy starts at level `PROPOSE_ONLY`; autonomy has to be
 switched on explicitly after approval.
+
+## Scope
+
+`scope` names the targets of a policy with three lists of ids; a change is covered if any of them lists its target:
+
+| Field | Covers |
+|---|---|
+| `resourceIds` | changes on the resource (or cluster) and on every service instance running on it |
+| `serviceInstanceIds` | changes on that service instance |
+| `serviceOfferingIds` | changes on every service instance of the offering (whatever version it runs) and deployments of the offering |
+
+For a service instance the SLM takes its resource and its offering from the instance itself, for change requests, the
+dry run, `GET /effective` and devices alike.
+
+**A policy that ships with a service offering** (so that a new policy version comes with a new offering version and is
+rolled out and back with it) is scoped by `serviceOfferingIds`: the offering id is known before deployment, while
+instance ids exist only afterwards.
+
+The scope widens which targets a policy applies to, not how its limits are counted: the rate limit and the no-stacking
+rule apply **per target** (the resource and service instance of the change), never to all instances of an offering
+together. A policy with `maxChanges: 2` scoped by offering allows two automatic approvals per instance and window.
+
+A rollout over several instances is approved by a policy only if the policy alone covers every affected instance and
+resource (for the affected resources of a rollout, the offering of the change request counts).
+
+`serviceOfferingIds` is optional. An empty list is left out of the canonical JSON, so policies without it keep their
+content hash.
+
+**Overlaps.** Approving a policy is refused if another approved policy lists the same resource, the same service
+instance or the same service offering. Overlaps between kinds (an offering or a resource and a service instance of that
+offering or on that resource) are not checked on approval, because they depend on the deployments at the time of the
+change. They are handled when a change is evaluated: a target covered by more than one approved policy is never
+approved automatically, and `GET /effective` returns no content for it.
 
 ## Envelope
 
@@ -75,8 +108,8 @@ reasons are shown on the change request ("why a human has to decide").
   `service-management.autonomy-policies.require-distinct-approver: false`). A draft written with an API key does not
   count as the work of a second person: the policy is the decision of the one approver. The approval names the content hash of the
   version the approver reviewed, so a draft changed in the meantime is not approved.
-- A target covered by more than one approved policy (e.g. one for the resource, one for a service instance on it) is
-  never approved automatically.
+- A target covered by more than one approved policy (e.g. one for the resource or the offering, one for a service
+  instance on it or of it) is never approved automatically (see [Scope](#scope)).
 - Every action is recorded in an append-only audit log per policy. Decisions on change requests refer to the change
   request by id; what was changed is recorded there, not copied into the audit log.
 
@@ -110,8 +143,8 @@ Base path `/service-management/autonomy-policies` (tag "Autonomy Policies" in th
 | `GET`/`PUT /{policyId}/autonomy-level` | read or switch the autonomy level |
 | `GET`/`PUT /global-autonomy-level` | read or switch the global autonomy level (`PROPOSE_ONLY` = global kill switch); its audit log is `GET /00000000-0000-0000-0000-000000000000/audit` |
 | `GET /{policyId}/audit` | audit log |
-| `GET /effective?resourceId=…&serviceInstanceId=…` | approved policy covering a target |
-| `POST /evaluate` | dry run with the same checks as for a change request (envelope, levels, single-approval risk classes): would this change be approved automatically, and if not, why (missing `recordedBy` counts as recorded by the SLM, a missing action as `UPDATE`) |
+| `GET /effective?resourceId=…&serviceInstanceId=…` | approved policy covering a target (for an instance also via its resource and offering) |
+| `POST /evaluate` | dry run with the same checks as for a change request (envelope, levels, single-approval risk classes): would this change be approved automatically, and if not, why (missing `recordedBy` counts as recorded by the SLM, a missing action as `UPDATE`; the resource and offering of a target instance are taken from the instance, `targetServiceOfferingId` names the offering of a deployment) |
 | `GET /schema` | JSON schema of the policy format |
 
 ### Access for devices
@@ -124,7 +157,7 @@ A device (e.g. the local guard on an edge device) authenticates with the Keycloa
 | Method and path | Allowed for a device |
 |---|---|
 | `GET /effective?serviceInstanceId=<id>` | only for its own instance, without `resourceId` |
-| `GET /{policyId}/versions/{version}` | only if that version lists its instance in `scope.serviceInstanceIds` |
+| `GET /{policyId}/versions/{version}` | only if that version covers its instance: lists the instance, the resource it runs on or its service offering |
 | `GET /{policyId}/autonomy-level` | only if the policy covers its instance (the approved version, or the latest version if none is approved) |
 | `PUT /{policyId}/autonomy-level` | as for reading, and only to lower the level (e.g. to `PROPOSE_ONLY`); raising it is refused |
 
@@ -134,16 +167,21 @@ The change is recorded and notified like one made by a person: an audit entry `L
 `slm-service-<service instance id>` as actor (also shown as `changedBy` of the level), and a notification to the
 reviewers in `review.notifyUserIds`. Only a person who may approve the policy switches it on again.
 
-For a device, a `204 No Content` from `GET /effective` means "unknown", not "no restriction". A device does not see
-policies scoped only to the resource its instance runs on, and more than one covering policy also gives no content. A
-guard must then behave restrictively (e.g. as with `PROPOSE_ONLY`: block or escalate changes instead of applying them).
+A policy covers the device's instance if its scope lists the instance, the resource the instance runs on or the
+service offering of the instance (taken by the SLM from the instance). A policy shipped with an offering should be
+scoped by the offering id, so that every device running the offering sees it.
+
+For a device, a `204 No Content` from `GET /effective` means "unknown", not "no restriction": more than one covering
+policy (e.g. one for the offering and one for the instance) also gives no content. A guard must then behave
+restrictively (e.g. as with `PROPOSE_ONLY`: block or escalate changes instead of applying them).
 
 Every other request of a device gets 403: listing, creating, changing, approving or revoking policies, the global
 autonomy level (also the global kill switch), the audit log, the dry run and the schema. A token with the role
 `slm-device` that is not issued to an instance's own client may do nothing; the role `slm-device` wins over
-`slm-user`. Only policies that list the instance itself are visible to the device; a policy scoped to the resource the
-instance runs on is not. Persons and API keys keep the access described above.
+`slm-user`. Only policies covering its own instance are visible to the device; a policy for another offering, another
+resource or another instance is not. Persons and API keys keep the access described above.
 
 The `contentHash` is the SHA-256 (hex) of the canonical JSON of `spec`: object keys sorted recursively, no whitespace,
-UTF-8 without escaping non-ASCII characters, `null` values omitted. Consumers outside the SLM (e.g. a guard on an edge
+UTF-8 without escaping non-ASCII characters, `null` values omitted, and an empty `scope.serviceOfferingIds` omitted
+(the SLM never serves it empty). Consumers outside the SLM (e.g. a guard on an edge
 device) can verify offline which approved version they hold.

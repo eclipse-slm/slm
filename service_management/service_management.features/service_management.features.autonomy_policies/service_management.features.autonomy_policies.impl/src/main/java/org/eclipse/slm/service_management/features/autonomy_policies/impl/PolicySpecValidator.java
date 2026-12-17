@@ -23,8 +23,8 @@ public final class PolicySpecValidator {
         if (spec.name() == null || spec.name().isBlank()) {
             errors.add("name is required");
         }
-        if (spec.scope() == null || (spec.scope().resourceIds().isEmpty() && spec.scope().serviceInstanceIds().isEmpty())) {
-            errors.add("scope must contain at least one resource or service instance");
+        if (spec.scope() == null || spec.scope().listsNothing()) {
+            errors.add("scope must contain at least one resource, service instance or service offering");
         }
         if (spec.envelope() == null) {
             errors.add("envelope is required");

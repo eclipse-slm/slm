@@ -25,10 +25,14 @@
         "description": { "type": "string" },
         "scope": {
           "type": "object",
-          "description": "A change request is covered if its target resource or target service instance is listed",
+          "description": "A change request is covered if its target resource, its target service instance or the service offering of its target is listed. An empty serviceOfferingIds is omitted from the canonical JSON (content hash)",
           "properties": {
             "resourceIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
-            "serviceInstanceIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+            "serviceInstanceIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+            "serviceOfferingIds": {
+              "type": "array", "items": { "type": "string", "format": "uuid" },
+              "description": "Service offerings: covers every instance of the offering (any version) and deployments of it; known before deployment, so a policy shipped with an offering version is scoped this way"
+            }
           }
         },
         "envelope": { "$ref": "#/$defs/envelope", "description": "Applies at autonomy level 1 (ENVELOPE)" },
