@@ -36,6 +36,7 @@ const deploymentTypeItems = [
   { title: 'Docker compose', value: 'DOCKER_COMPOSE' },
   { title: 'Kubernetes', value: 'KUBERNETES' },
   { title: 'CODESYS', value: 'CODESYS' },
+  { title: 'File archive', value: 'FILE_ARCHIVE' },
 ];
 
 const { errors, validate } = useForm();
