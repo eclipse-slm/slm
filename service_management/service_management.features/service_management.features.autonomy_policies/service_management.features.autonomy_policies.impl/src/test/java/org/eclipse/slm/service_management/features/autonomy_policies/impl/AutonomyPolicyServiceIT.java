@@ -78,6 +78,7 @@ class AutonomyPolicyServiceIT {
         history.autoApproved = 0;
         history.unreviewed = false;
         history.overdue.clear();
+        history.requiredApprovals.clear();
         levels.deleteById(AutonomyPolicyService.GLOBAL_LEVEL_ID);
         service.ensureGlobalLevel();
         actAs("author", false);
@@ -349,5 +350,38 @@ class AutonomyPolicyServiceIT {
             assertThat(service.getCoveringPolicies(RESOURCE, null)).hasSize(1);
         });
         assertThat(service.getLevel(policy.policyId())).isNotNull();
+    }
+
+    @Test
+    void dryRunKnowsTheSingleApprovalLimitAndTheGlobalLevel() {
+        var policy = createApprovedPolicy(RESOURCE);
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
+        history.requiredApprovals.put(1, 2);
+        var result = service.evaluate(proposal("5", "7").asDryRun(), true);
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
+        assertThat(result.reasons()).anyMatch(r -> r.contains("needs 2 approvals"));
+        history.requiredApprovals.put(1, 1);
+        service.setGlobalLevel(AutonomyLevel.PROPOSE_ONLY, "test");
+        assertThat(service.evaluate(proposal("5", "7").asDryRun(), true).reasons())
+                .containsExactly("Autonomy is switched off globally");
+    }
+
+    @Test
+    void automaticApprovalNoLongerHoldsAfterAKillSwitchOrRevoke() {
+        var policy = createApprovedPolicy(RESOURCE);
+        var id = policy.policyId();
+        // still at PROPOSE_ONLY: an approval made before cannot hold
+        assertThat(service.approvalNoLongerHolds(id, 1)).hasValueSatisfying(r -> assertThat(r).contains("switched off"));
+        service.setLevel(id, AutonomyLevel.ENVELOPE, null);
+        assertThat(service.approvalNoLongerHolds(id, 1)).isEmpty();
+
+        service.setGlobalLevel(AutonomyLevel.PROPOSE_ONLY, "incident");
+        assertThat(service.approvalNoLongerHolds(id, 1)).hasValueSatisfying(r -> assertThat(r).contains("globally"));
+        service.setGlobalLevel(AutonomyLevel.ENVELOPE, "over");
+        assertThat(service.approvalNoLongerHolds(id, 1)).isEmpty();
+
+        assertThat(service.approvalNoLongerHolds(id, 7)).hasValueSatisfying(r -> assertThat(r).contains("revoked"));
+        service.revoke(id, "wrong");
+        assertThat(service.approvalNoLongerHolds(id, 1)).isPresent();
     }
 }

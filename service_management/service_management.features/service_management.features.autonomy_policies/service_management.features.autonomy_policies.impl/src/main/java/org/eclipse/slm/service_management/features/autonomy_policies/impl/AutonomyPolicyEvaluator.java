@@ -45,6 +45,13 @@ public final class AutonomyPolicyEvaluator {
         } else if (proposal.riskClass() > envelope.maxRiskClass()) {
             reasons.add("Risk class " + proposal.riskClass() + " exceeds the maximum " + envelope.maxRiskClass()
                     + " of the envelope");
+        } else {
+            // a policy is the decision of one person: never for classes that need the approvals of several
+            var required = history.requiredApprovals(proposal.riskClass());
+            if (required.isPresent() && required.getAsInt() > 1) {
+                reasons.add("Risk class " + proposal.riskClass() + " needs " + required.getAsInt()
+                        + " approvals, an autonomy policy replaces only one");
+            }
         }
 
         if (proposal.action() == null) {
