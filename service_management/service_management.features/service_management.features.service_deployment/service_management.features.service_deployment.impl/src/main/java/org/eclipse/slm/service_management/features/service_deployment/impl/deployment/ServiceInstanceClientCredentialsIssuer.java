@@ -46,11 +46,17 @@ import java.util.stream.Collectors;
  * </ul>
  * Both variables refer to the same client and the same secret: a deploy or update job issues the secret at most once.
  *
- * <p>The secret is never stored: the order keeps the variable name as value of the option, the secret is issued
- * (client created, or its secret regenerated) when the compose file or manifest is generated for a deploy or update
- * job ({@link #applyClientSecret}). It is also handed to the job as secret variable {@value #SECRET_VAR}
- * ({@code slm_secrets.params.service_client_secret}), so the ansible service masks it in the job log. The client is
- * deleted when the service instance is deleted or its deployment fails.
+ * <p>The secret is created with the client at the first deployment of the service instance, stays the same across
+ * updates and rollbacks, and ends with the client when the service instance is undeployed (or its deployment fails).
+ * Updates do not rotate it on purpose: the secret is put into the job variables before the job runs, so a rotated
+ * secret would lock the running instance out as soon as an update or rollback job is prepared, even if that job fails
+ * or is held back before the device is reconfigured.
+ *
+ * <p>The secret is never stored by Service Management: the order keeps the variable name as value of the option, the
+ * secret is read from Keycloak (client created on the first deployment) when the compose file or manifest is generated
+ * for a deploy or update job ({@link #applyClientSecret}). It is also handed to the job as secret variable
+ * {@value #SECRET_VAR} ({@code slm_secrets.params.service_client_secret}), so the ansible service masks it in the job
+ * log.
  *
  * <p>The Admin API is called with the service account of Service Management (role {@code realm-admin}), never with the
  * token of the caller: issuing works the same for jobs started by a user, on behalf of someone or with the system
@@ -195,8 +201,8 @@ public class ServiceInstanceClientCredentialsIssuer {
      * Sets the secret of the client of the service instance as value of the options that use a client secret
      * deployment variable ({@code AAS_CLIENT_SECRET}, {@code SLM_CLIENT_SECRET}), until the returned scope is closed:
      * generate the compose file / manifest inside a try-with-resources block, so the secret does not end up in the
-     * stored order. Issues the secret (creates the client or regenerates its secret, and reconciles what the client may
-     * access) once, and only if there are such options.
+     * stored order. Issues the secret (creates the client or takes the secret of the existing one, and reconciles what
+     * the client may access) once, and only if there are such options.
      */
     public ClientSecretScope applyClientSecret(ServiceOfferingVersion serviceOfferingVersion,
                                                List<ServiceOptionValue> serviceOptionValues,
@@ -226,8 +232,10 @@ public class ServiceInstanceClientCredentialsIssuer {
     }
 
     /**
-     * Creates the client of the service instance or regenerates the secret of the existing one, and reconciles its
-     * roles and audience mappers with the given access.
+     * Creates the client of the service instance, or takes over the existing one, and reconciles its roles and audience
+     * mappers with the given access. Returns the secret Keycloak generated for a new client, or the current secret of an
+     * existing client (the secret is not rotated, see the class comment); a new secret is generated only if Keycloak
+     * returns none for an existing client.
      */
     public String issueSecret(UUID serviceInstanceId, ClientAccess access) {
         var clientId = clientId(serviceInstanceId);
@@ -237,13 +245,16 @@ public class ServiceInstanceClientCredentialsIssuer {
         String secret;
         if (existing.isEmpty()) {
             try (var response = clients.create(clientRepresentation(clientId))) {
-                if (response.getStatus() == 201 || response.getStatus() == 409) {
-                    // 409: created concurrently, take over the existing client
+                if (response.getStatus() == 201) {
                     var client = clientResource(clientId);
                     this.reconcileAccess(client, clientId, access);
-                    secret = response.getStatus() == 201
-                            ? client.getSecret().getValue() : client.generateNewSecret().getValue();
+                    secret = client.getSecret().getValue();
                     LOG.info("Created Keycloak client '{}' for service instance [id='{}']", clientId, serviceInstanceId);
+                } else if (response.getStatus() == 409) {
+                    // created concurrently, take over the existing client
+                    var client = clientResource(clientId);
+                    this.reconcileAccess(client, clientId, access);
+                    secret = currentSecret(client, clientId);
                 } else {
                     throw new IllegalStateException("Creating Keycloak client '" + clientId + "' failed with HTTP "
                             + response.getStatus());
@@ -252,14 +263,23 @@ public class ServiceInstanceClientCredentialsIssuer {
         } else {
             var client = clients.get(existing.get(0).getId());
             this.reconcileAccess(client, clientId, access);
-            secret = client.generateNewSecret().getValue();
-            LOG.info("Regenerated the secret of Keycloak client '{}' of service instance [id='{}']", clientId,
-                    serviceInstanceId);
+            secret = currentSecret(client, clientId);
         }
         if (secret == null || secret.isEmpty()) {
             throw new IllegalStateException("Keycloak returned no secret for client '" + clientId + "'");
         }
         return secret;
+    }
+
+    /** The current secret of an existing client; generates one only if the client has none. */
+    private static String currentSecret(ClientResource client, String clientId) {
+        var current = client.getSecret();
+        if (current != null && current.getValue() != null && !current.getValue().isEmpty()) {
+            LOG.debug("Reusing the secret of Keycloak client '{}'", clientId);
+            return current.getValue();
+        }
+        LOG.info("Keycloak client '{}' has no secret, generating one", clientId);
+        return client.generateNewSecret().getValue();
     }
 
     private void reconcileAccess(ClientResource client, String clientId, ClientAccess access) {

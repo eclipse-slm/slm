@@ -52,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -66,6 +67,7 @@ public class ServiceDeploymentHandlerTest {
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     private ProvidersApiClient providersApiClient;
     private ServiceDeploymentHandler serviceDeploymentHandler;
+    private ServiceInstanceClientCredentialsIssuer clientCredentialsIssuer;
     private MinioClient minioClient;
 
     private UUID ansibleJobId;
@@ -96,6 +98,8 @@ public class ServiceDeploymentHandlerTest {
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
                 .thenReturn(job(ansibleJobId));
 
+        clientCredentialsIssuer = spy(new ServiceInstanceClientCredentialsIssuer(
+                () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"));
         serviceDeploymentHandler = new ServiceDeploymentHandler(
                 serviceJobRegistry,
                 resourceManagementClientFactory,
@@ -103,8 +107,7 @@ public class ServiceDeploymentHandlerTest {
                 serviceInstancePersistence,
                 serviceInstanceEventMessageSender,
                 minioClient,
-                new org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer(
-                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"));
+                clientCredentialsIssuer);
     }
 
     private void useHoster(DeploymentCapability capability) {
@@ -190,6 +193,7 @@ public class ServiceDeploymentHandlerTest {
                 ServiceInstanceEventType.CREATED, Set.of("/users/" + USER_UUID));
         assertThat(deploymentJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.SUCCESSFULL);
         verify(serviceOrderJpaRepository).save(deploymentJobRun.getServiceOrder());
+        verify(clientCredentialsIssuer, never()).deleteClient(any());
     }
 
     @Test
@@ -360,7 +364,8 @@ public class ServiceDeploymentHandlerTest {
 
         assertThat(deploymentJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.FAILED);
         verify(serviceOrderJpaRepository).save(deploymentJobRun.getServiceOrder());
-        verifyNoInteractions(serviceInstancePersistence, serviceInstanceEventMessageSender);
+        verifyNoInteractions(serviceInstancePersistence, serviceInstanceEventMessageSender);        // the client issued for the instance that never came to be is removed again
+        verify(clientCredentialsIssuer).deleteClient(deploymentJobRun.getServiceInstanceId());
     }
 
     @Test
