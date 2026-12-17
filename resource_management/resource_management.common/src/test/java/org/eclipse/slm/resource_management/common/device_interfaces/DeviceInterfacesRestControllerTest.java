@@ -66,7 +66,8 @@ class DeviceInterfacesRestControllerTest {
     void rejectsUnknownFieldsInsteadOfDroppingThem() throws Exception {
         mvc.perform(put(url("opcua")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"protocol\":\"opcua\",\"port\":4840,\"data_points\":[]}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").isNotEmpty());
         mvc.perform(put("/resources/" + resourceId + "/interfaces").contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"name\":\"a\",\"protocol\":\"tcp\",\"port\":1,\"datapoints\":[]}]"))
                 .andExpect(status().isBadRequest());
