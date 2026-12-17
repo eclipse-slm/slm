@@ -110,7 +110,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         applyDefaultValuesOfNonEditableServiceOptions(serviceOfferingVersion, serviceOrder);
         this.checkDependencies(serviceOfferingVersion, serviceOrder, jwtAuthenticationToken);
         // The id of the new service instance is decided here (a value sent by the client is ignored), as the
-        // deployment variable AAS_CLIENT_ID depends on it
+        // deployment variables AAS_CLIENT_ID and SLM_CLIENT_ID depend on it
         var serviceInstanceId = UUID.randomUUID();
         serviceOrder.setServiceInstanceId(serviceInstanceId);
         serviceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
@@ -169,15 +169,19 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                                         optionalServiceOptionValue.get().setValue(resourceIp);
                                     }
 
-                                    case AAS_TOKEN_URL -> optionalServiceOptionValue.get()
+                                    case AAS_TOKEN_URL, SLM_TOKEN_URL -> optionalServiceOptionValue.get()
                                             .setValue(this.serviceInstanceClientCredentialsIssuer.tokenUrl());
 
-                                    case AAS_CLIENT_ID -> optionalServiceOptionValue.get()
+                                    // Both refer to the same client of the service instance
+                                    case AAS_CLIENT_ID, SLM_CLIENT_ID -> optionalServiceOptionValue.get()
                                             .setValue(ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId));
 
-                                    // Stays the variable name in the order, the secret is issued when the compose
+                                    case SLM_API_URL -> optionalServiceOptionValue.get()
+                                            .setValue(this.serviceInstanceClientCredentialsIssuer.serviceManagementUrl());
+
+                                    // Stay the variable name in the order, the secret is issued when the compose
                                     // file / manifest is generated (see ServiceInstanceClientCredentialsIssuer)
-                                    case AAS_CLIENT_SECRET -> { }
+                                    case AAS_CLIENT_SECRET, SLM_CLIENT_SECRET -> { }
                                 }
                             }
                         }

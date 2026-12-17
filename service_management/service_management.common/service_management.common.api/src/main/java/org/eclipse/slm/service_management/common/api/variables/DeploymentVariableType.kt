@@ -11,4 +11,11 @@ enum class DeploymentVariableType(val key: String, val prettyName: String) {
     AAS_TOKEN_URL("AAS_TOKEN_URL", "AAS Token URL (Keycloak token endpoint)"),
     AAS_CLIENT_ID("AAS_CLIENT_ID", "AAS Client ID (read access to the BaSyx APIs)"),
     AAS_CLIENT_SECRET("AAS_CLIENT_SECRET", "AAS Client Secret (read access to the BaSyx APIs)"),
+    // Access to the Service Management API as the service instance itself (e.g. a component on the device that
+    // reports audit events): the same client slm-service-<id>, additionally with the realm role slm-device and an
+    // audience mapper for Service Management, if an offering uses SLM_CLIENT_SECRET
+    SLM_API_URL("SLM_API_URL", "SLM API URL (external base URL of Service Management)"),
+    SLM_TOKEN_URL("SLM_TOKEN_URL", "SLM Token URL (Keycloak token endpoint)"),
+    SLM_CLIENT_ID("SLM_CLIENT_ID", "SLM Client ID (the service instance's own client)"),
+    SLM_CLIENT_SECRET("SLM_CLIENT_SECRET", "SLM Client Secret (the service instance's own client)"),
 }

@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,9 +58,13 @@ class DeviceAuditEventsRestControllerTest {
 
         when(serviceInstancePersistence.getById(eq(serviceInstanceId), any(UserContext.class)))
                 .thenReturn(Optional.of(mock(ServiceInstance.class)));
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId))
+                .thenReturn(Optional.of(mock(ServiceInstance.class)));
         when(repository.findById(any())).thenReturn(Optional.empty());
         when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        SecurityContextHolder.getContext().setAuthentication(serviceAccountToken("edge-guard", List.of("/users/x")));
+        // the instance's own client, without any group
+        SecurityContextHolder.getContext().setAuthentication(serviceAccountToken(
+                ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId), List.of()));
     }
 
     @AfterEach
@@ -217,12 +222,53 @@ class DeviceAuditEventsRestControllerTest {
     }
 
     @Test
-    void unknownOrInaccessibleInstanceIs404() throws Exception {
-        var otherInstance = UUID.randomUUID();
-        when(serviceInstancePersistence.getById(eq(otherInstance), any(UserContext.class))).thenReturn(Optional.empty());
+    void unknownInstanceIs404ForItsOwnClient() throws Exception {
+        var unknownInstance = UUID.randomUUID();
+        SecurityContextHolder.getContext().setAuthentication(serviceAccountToken(
+                ServiceInstanceClientCredentialsIssuer.clientId(unknownInstance), List.of()));
 
-        mockMvc.perform(post("/services/instances/" + otherInstance + "/audit-events")
+        mockMvc.perform(post("/services/instances/" + unknownInstance + "/audit-events")
                         .contentType(MediaType.APPLICATION_JSON).content("[]"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reportingForAnotherInstanceIsAnswered403() throws Exception {
+        var otherInstance = UUID.randomUUID();
+        when(serviceInstancePersistence.getByIdUnfiltered(otherInstance)).thenReturn(Optional.of(mock(ServiceInstance.class)));
+        var body = """
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
+                """.formatted(UUID.randomUUID(), OCCURRED_AT);
+
+        mockMvc.perform(post("/services/instances/" + otherInstance + "/audit-events")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("slm-service-" + otherInstance)))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("azp")));
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void ownerGroupMemberWithTheDeviceRoleIsAnswered403() throws Exception {
+        // device account in the owner group (the former way to report): the token is not the instance's client
+        SecurityContextHolder.getContext().setAuthentication(serviceAccountToken("edge-guard", List.of("/users/x")));
+        var body = """
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
+                """.formatted(UUID.randomUUID(), OCCURRED_AT);
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void ownClientReadsItsEvents() throws Exception {
+        when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class),
+                any(org.springframework.data.domain.Pageable.class)))
+                .thenAnswer(i -> new org.springframework.data.domain.PageImpl<>(List.of(),
+                        (org.springframework.data.domain.Pageable) i.getArgument(1), 0));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path()))
+                .andExpect(status().isOk());
     }
 }

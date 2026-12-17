@@ -14,6 +14,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.InstanceProvenanceAccess;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogConflictException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogReservedActionException;
@@ -56,11 +57,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * of the service instance.
  *
  * <ul>
- *     <li>Role: reporting needs the realm role {@value DeviceAuditEventsRestApiConfig#DEVICE_ROLE} (HTTP 403 without
- *     it), in addition to access to the instance. Reading needs access only.</li>
- *     <li>Access: via {@link InstanceProvenanceAccess} (owner group snapshot, also after the undeployment), or the
- *     access check of the live instance (for instances the provenance does not know yet). Otherwise the instance is
- *     reported as not found.</li>
+ *     <li>Reporting is bound to the service instance: the token must have the realm role
+ *     {@value DeviceAuditEventsRestApiConfig#DEVICE_ROLE} and come from the instance's own Keycloak client (claim
+ *     {@code azp} = {@code slm-service-<serviceInstanceId>}, see {@link ServiceInstanceClientCredentialsIssuer}),
+ *     otherwise HTTP 403. Group membership plays no role: no owner group, no {@code groups} claim, and no other
+ *     identity (owner, admin) may report for the instance. An instance that does not exist (neither live nor in the
+ *     provenance) is reported as not found, after the client check.</li>
+ *     <li>Reading: callers with access to the instance via {@link InstanceProvenanceAccess} (owner group snapshot,
+ *     also after the undeployment) or the access check of the live instance (for instances the provenance does not
+ *     know yet), otherwise not found; and the instance's own client (same binding as for reporting).</li>
  *     <li>Validation: the whole batch is validated before anything is stored ({@link DeviceAuditEventValidator}).
  *     orderId, changeRequestId and jobId are references by id (no content is copied); an orderId of another service
  *     instance is rejected, the other references are only checked for their format.</li>
@@ -138,7 +143,8 @@ public class DeviceAuditEventHandler {
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException {
         checkDeviceRole(jwtAuthenticationToken);
-        this.checkAccess(serviceInstanceId, jwtAuthenticationToken);
+        checkInstanceClient(serviceInstanceId, jwtAuthenticationToken);
+        this.checkExists(serviceInstanceId);
         var validatedEvents = this.validator.validate(events);
         this.checkOrderReferences(serviceInstanceId, validatedEvents);
         this.rateLimiter.acquire(serviceInstanceId, validatedEvents.size(), this.properties.getRateLimitPerMinute());
@@ -206,7 +212,12 @@ public class DeviceAuditEventHandler {
     public DeviceAuditEventPage getEvents(UUID serviceInstanceId, String action, Instant from, Instant to,
                                           int page, int size, JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException {
-        this.checkAccess(serviceInstanceId, jwtAuthenticationToken);
+        if (isInstanceClient(serviceInstanceId, jwtAuthenticationToken)) {
+            // The instance's own client reads the events it reported
+            this.checkExists(serviceInstanceId);
+        } else {
+            this.checkAccess(serviceInstanceId, jwtAuthenticationToken);
+        }
         var pageNumber = Math.max(page, 0);
         var pageSize = Math.min(Math.max(size, 1), this.properties.getMaxPageSize());
         var sort = Sort.by(Sort.Order.desc("occurredAt"), Sort.Order.desc("receivedAt"), Sort.Order.asc("eventId"));
@@ -263,13 +274,45 @@ public class DeviceAuditEventHandler {
 
     /** Reporting is reserved to identities with the realm role {@code slm-device} (authority ROLE_slm-device). */
     static void checkDeviceRole(JwtAuthenticationToken jwtAuthenticationToken) {
-        var authority = "ROLE_" + DeviceAuditEventsRestApiConfig.DEVICE_ROLE;
-        var hasRole = jwtAuthenticationToken.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority::equals);
-        if (!hasRole) {
+        if (!hasDeviceRole(jwtAuthenticationToken)) {
             throw new AccessDeniedException("Reporting device audit events requires the realm role '"
                     + DeviceAuditEventsRestApiConfig.DEVICE_ROLE + "'");
+        }
+    }
+
+    private static boolean hasDeviceRole(JwtAuthenticationToken jwtAuthenticationToken) {
+        var authority = "ROLE_" + DeviceAuditEventsRestApiConfig.DEVICE_ROLE;
+        return jwtAuthenticationToken.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(authority::equals);
+    }
+
+    /**
+     * Reporting is bound to the instance: the token must be issued to the instance's own client (claim {@code azp}).
+     * Checked before the existence of the instance, so a foreign client learns nothing about it.
+     */
+    static void checkInstanceClient(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        var expectedClientId = ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId);
+        if (!expectedClientId.equals(jwtAuthenticationToken.getToken().getClaimAsString("azp"))) {
+            throw new AccessDeniedException("Device audit events of service instance " + serviceInstanceId
+                    + " can only be reported with a token of its own client '" + expectedClientId
+                    + "' (claim azp); credentials come from the deployment variables SLM_CLIENT_ID and "
+                    + "SLM_CLIENT_SECRET");
+        }
+    }
+
+    /** The instance's own client (claim azp) with the role slm-device. */
+    static boolean isInstanceClient(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        return hasDeviceRole(jwtAuthenticationToken)
+                && ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId)
+                        .equals(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
+    }
+
+    /** The instance is known to the provenance (also after the undeployment) or exists live. */
+    private void checkExists(UUID serviceInstanceId) throws ServiceInstanceNotFoundException {
+        if (!this.instanceProvenanceAccess.exists(serviceInstanceId)
+                && this.serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId).isEmpty()) {
+            throw new ServiceInstanceNotFoundException(serviceInstanceId);
         }
     }
 
