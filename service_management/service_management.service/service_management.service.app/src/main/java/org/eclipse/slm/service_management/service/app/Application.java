@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         "org.eclipse.slm.service_management.common",
         "org.eclipse.slm.service_management.features.service_offerings",
         "org.eclipse.slm.service_management.features.service_deployment",
+        "org.eclipse.slm.service_management.features.service_rollouts",
         "org.eclipse.slm.service_management.features.autonomy_policies",
         "org.eclipse.slm.service_management.features.change_requests",
         "org.eclipse.slm.common.access"

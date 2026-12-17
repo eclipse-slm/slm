@@ -81,7 +81,8 @@ class PostDeploymentVerifierTest {
                         "u", instance.getId(), new ServiceOrder(), instance.getResourceId(), v1));
 
         verifier = new PostDeploymentVerifier(orders, persistence, offeringHandler, runner, updateHandler,
-                () -> jwt(), eventSender, Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
+                () -> jwt(), eventSender, mock(org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService.class),
+                Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
     }
 
     private ServiceOrder order(ServiceOfferingVersion v, ServiceOrderType t, int day) {
@@ -140,6 +141,7 @@ class PostDeploymentVerifierTest {
         when(offeringHandler.getServiceOfferingById(instance.getServiceOfferingId())).thenReturn(offeringOf(instance));
         var verifierWithOffering = new PostDeploymentVerifier(orders, persistence, offeringHandler, runner,
                 updateHandler, () -> { throw new IllegalStateException("no token"); }, eventSender,
+                mock(org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService.class),
                 Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
 
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,

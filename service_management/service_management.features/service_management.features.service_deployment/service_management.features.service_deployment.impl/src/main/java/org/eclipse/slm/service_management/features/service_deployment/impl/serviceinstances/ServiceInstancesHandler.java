@@ -5,10 +5,16 @@ import tools.jackson.core.JacksonException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolation;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.AvailableServiceInstanceVersionChange;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.AvailableServiceInstanceVersionChangeType;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyViolationException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.undeployment.ServiceUndeploymentHandler;
 import org.eclipse.slm.service_management.features.service_deployment.impl.update.ServiceUpdateHandler;
@@ -57,9 +63,14 @@ public class ServiceInstancesHandler {
 
     private final ServiceInstanceGroupJpaRepository serviceInstanceGroupJpaRepository;
 
+    private final JobGateService jobGateService;
+
+    private final OfferingDependencyChecker offeringDependencyChecker;
+
     public ServiceInstancesHandler(ServiceUndeploymentHandler serviceUndeploymentHandler,
                                    ServiceUpdateHandler serviceUpdateHandler, ServiceOfferingVersionHandler serviceOfferingVersionHandler,
-                                   ServiceOfferingHandler serviceOfferingHandler, ServiceOrderJpaRepository serviceOrderJpaRepository, ServiceInstancePersistence serviceInstancePersistence, ServiceInstanceGroupJpaRepository serviceInstanceGroupJpaRepository) {
+                                   ServiceOfferingHandler serviceOfferingHandler, ServiceOrderJpaRepository serviceOrderJpaRepository, ServiceInstancePersistence serviceInstancePersistence, ServiceInstanceGroupJpaRepository serviceInstanceGroupJpaRepository,
+                                   JobGateService jobGateService, OfferingDependencyChecker offeringDependencyChecker) {
         this.serviceUndeploymentHandler = serviceUndeploymentHandler;
         this.serviceUpdateHandler = serviceUpdateHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
@@ -67,6 +78,8 @@ public class ServiceInstancesHandler {
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstancePersistence = serviceInstancePersistence;
         this.serviceInstanceGroupJpaRepository = serviceInstanceGroupJpaRepository;
+        this.jobGateService = jobGateService;
+        this.offeringDependencyChecker = offeringDependencyChecker;
     }
 
     public List<ServiceInstance> getServiceInstancesOfUser(JwtAuthenticationToken jwtAuthenticationToken) {
@@ -87,21 +100,30 @@ public class ServiceInstancesHandler {
                 .orElseThrow(() -> new ServiceInstanceNotFoundException(serviceInstanceId));
     }
 
-    public void deleteServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
+    /** @return the job waiting for the production window, or empty if the undeployment job was started */
+    public Optional<GatedServiceJob> deleteServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
-        this.deleteServiceInstanceOfUser(serviceInstanceId, null, null, jwtAuthenticationToken);
+        return this.deleteServiceInstanceOfUser(serviceInstanceId, null, null, jwtAuthenticationToken);
     }
 
     /** As above; {@code onBehalfOf} and {@code changeRequestId} are recorded in the change log of the instance. */
-    public void deleteServiceInstanceOfUser(UUID serviceInstanceId, String onBehalfOf, UUID changeRequestId,
+    public Optional<GatedServiceJob> deleteServiceInstanceOfUser(UUID serviceInstanceId, String onBehalfOf, UUID changeRequestId,
                                             JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
 
         // EXECUTE: the undeployment runs as a job (also as system for an approved change request)
         var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.EXECUTE);
-
+        var gated = this.jobGateService.gate(GatedJobType.UNDEPLOY, serviceInstance.getResourceId(), serviceInstanceId,
+                onBehalfOf, changeRequestId, jwtAuthenticationToken, job -> {
+                    job.setServiceOfferingId(serviceInstance.getServiceOfferingId());
+                    job.setServiceOfferingVersionId(serviceInstance.getServiceOfferingVersionId());
+                });
+        if (gated.isPresent()) {
+            return gated;
+        }
         this.serviceUndeploymentHandler.deleteService(jwtAuthenticationToken, serviceInstance, onBehalfOf,
                 changeRequestId);
+        return Optional.empty();
     }
 
     public List<AvailableServiceInstanceVersionChange> getAvailableVersionChangesForServiceInstance(
@@ -142,28 +164,33 @@ public class ServiceInstancesHandler {
         return availableServiceInstanceVersionChanges;
     }
 
-    public void updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId,
+    public Optional<GatedServiceJob> updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId,
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
             JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
-        this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, null, jwtAuthenticationToken);
+        return this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, null, jwtAuthenticationToken);
     }
 
     /** @param reason optional free text recorded in the history of the instance */
-    public void updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+    public Optional<GatedServiceJob> updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
             JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
-        this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, reason, null, null,
+        return this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, reason, null, null,
                 jwtAuthenticationToken);
     }
 
     /**
+     * Single entry of every update of an instance (REST, change request execution, rollouts). The dependencies between
+     * service offerings are checked before the job is started or waits for the production window (see
+     * {@link #checkDependencies}).
+     *
      * @param onBehalfOf      subject of the user whose rights were checked at decision time when {@code jwt} is the
      *                        system token, else null
      * @param changeRequestId change request that authorised the update, or null
+     * @throws OfferingDependencyViolationException 409 if a dependency would be violated and enforcement is ENFORCE
      */
-    public void updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+    public Optional<GatedServiceJob> updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
                                                String onBehalfOf, UUID changeRequestId,
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
@@ -174,13 +201,42 @@ public class ServiceInstancesHandler {
         Optional<ServiceOfferingVersion> currentServiceOfferingVersionOptional;
         if ((currentServiceOfferingVersionOptional
                 = serviceOffering.hasVersionWithId(targetServiceOfferingVersionId)).isPresent()) {
-            serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, currentServiceOfferingVersionOptional.get(),
+            var targetVersion = currentServiceOfferingVersionOptional.get();
+            this.checkDependencies(serviceInstance, targetVersion, jwtAuthenticationToken);
+            var gated = this.jobGateService.gate(GatedJobType.UPDATE, serviceInstance.getResourceId(), serviceInstanceId,
+                    onBehalfOf, changeRequestId, jwtAuthenticationToken, job -> {
+                        job.setServiceOfferingId(serviceInstance.getServiceOfferingId());
+                        job.setServiceOfferingVersionId(targetVersion.getId());
+                        job.setReason(reason);
+                    });
+            if (gated.isPresent()) {
+                return gated;
+            }
+            serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, targetVersion,
                     ServiceOrderType.UPDATE, reason, onBehalfOf, changeRequestId);
+            return Optional.empty();
         }
         else {
             throw new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId() +"' has no version " +
                     "with id '" + targetServiceOfferingVersionId + "'");
         }
+    }
+
+    /**
+     * The dependency check an update or rollback of the instance to {@code targetServiceOfferingVersionId} runs
+     * ({@link OfferingDependencyChecker#checkVersionChange}), without enforcing it, e.g. to warn in the UI first.
+     */
+    public List<OfferingDependencyViolation> checkVersionChangeDependencies(UUID serviceInstanceId,
+                                                                            UUID targetServiceOfferingVersionId,
+                                                                            JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
+            ServiceOfferingVersionNotFoundException {
+        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
+        var targetVersion = serviceOffering.hasVersionWithId(targetServiceOfferingVersionId)
+                .orElseThrow(() -> new ServiceOfferingVersionNotFoundException(targetServiceOfferingVersionId));
+        return this.offeringDependencyChecker.checkVersionChange(serviceInstance, targetVersion,
+                UserContext.fromJwt(jwtAuthenticationToken));
     }
 
     /**
@@ -220,17 +276,23 @@ public class ServiceInstancesHandler {
      * Rolls the instance back: to the given version, or (null) to the most recent successfully deployed version that
      * differs from the current one. Runs as update job with type {@link ServiceOrderType#ROLLBACK}.
      */
-    public void rollbackServiceInstance(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+    public Optional<GatedServiceJob> rollbackServiceInstance(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
                                         JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException,
             JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException,
             CapabilityServiceNotFoundException {
-        this.rollbackServiceInstance(serviceInstanceId, targetServiceOfferingVersionId, reason, null, null,
+        return this.rollbackServiceInstance(serviceInstanceId, targetServiceOfferingVersionId, reason, null, null,
                 jwtAuthenticationToken);
     }
 
-    /** As above; {@code onBehalfOf} and {@code changeRequestId} are recorded on the order (see ServiceOrder). */
-    public void rollbackServiceInstance(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+    /**
+     * As above; {@code onBehalfOf} and {@code changeRequestId} are recorded on the order (see ServiceOrder). Single
+     * entry of every rollback requested by a user, a change request or a rollout; checks the dependencies between
+     * service offerings like an update ({@link #checkDependencies}).
+     *
+     * @throws OfferingDependencyViolationException 409 if a dependency would be violated and enforcement is ENFORCE
+     */
+    public Optional<GatedServiceJob> rollbackServiceInstance(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
                                         String onBehalfOf, UUID changeRequestId,
                                         JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException,
@@ -254,8 +316,32 @@ public class ServiceInstancesHandler {
             throw new ServiceInstanceUpdateException("Service instance '" + serviceInstanceId + "': " + blocked.get()
                     + ", use an update instead of a rollback");
         }
+        this.checkDependencies(serviceInstance, targetVersion, jwtAuthenticationToken);
+        var gated = this.jobGateService.gate(GatedJobType.ROLLBACK, serviceInstance.getResourceId(), serviceInstanceId,
+                onBehalfOf, changeRequestId, jwtAuthenticationToken, job -> {
+                    job.setServiceOfferingId(serviceInstance.getServiceOfferingId());
+                    job.setServiceOfferingVersionId(targetVersion.getId());
+                    job.setReason(reason);
+                });
+        if (gated.isPresent()) {
+            return gated;
+        }
         serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, targetVersion,
                 ServiceOrderType.ROLLBACK, reason, onBehalfOf, changeRequestId);
+        return Optional.empty();
+    }
+
+    /**
+     * Dependencies between service offerings for a change of the instance to {@code targetVersion}, in both
+     * directions ({@link OfferingDependencyChecker#checkVersionChange}): with enforcement ENFORCE a violation rejects
+     * the update / rollback with HTTP 409, with WARN it is logged, as for ordering. Runs before the job is gated, so a
+     * violating job never waits for the production window; the {@code GatedJobRunner} checks again when it starts the
+     * job.
+     */
+    private void checkDependencies(ServiceInstance serviceInstance, ServiceOfferingVersion targetVersion,
+                                   JwtAuthenticationToken jwtAuthenticationToken) {
+        this.offeringDependencyChecker.checkVersionChangeAndEnforce(serviceInstance, targetVersion,
+                UserContext.fromJwt(jwtAuthenticationToken));
     }
 
     /**

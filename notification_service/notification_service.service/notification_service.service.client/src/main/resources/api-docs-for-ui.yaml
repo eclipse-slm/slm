@@ -363,6 +363,7 @@ components:
       - "APPROVAL"
       - "AUTONOMY"
       - "CHANGE_REQUEST"
+      - "PRODUCTION_WINDOW"
       type: "string"
     ResourceDTO:
       properties:

@@ -45,6 +45,9 @@
         "services": {
           "title": "Services"
         },
+        "rollouts": {
+          "title": "Rollouts"
+        },
         "autonomyPolicies": {
           "title": "Autonomy Policies",
           "intro": "An autonomy policy is a versioned, human-approved envelope for a set of resources and service instances. Change requests inside the envelope are approved automatically.",
@@ -233,6 +236,9 @@
         },
         "profilers":{
           "title": "Profilers"
+        },
+        "production-windows": {
+          "title": "Production Windows"
         },
         "change-management":{
           "title": "Change Management"
@@ -594,6 +600,209 @@
           }
         }
       }
+    }
+  },
+  "ServiceRollouts": {
+    "title": "Rollouts",
+    "rollout": "Rollout",
+    "bulkAction": "Update / roll back ({n})",
+    "bulkActionHint": "Select instances of one service offering",
+    "rollOutVersion": "Roll out version…",
+    "dialogTitle": "Update / roll back '{name}'",
+    "selectedInstances": "{n} selected service instance(s)",
+    "allInstances": "All service instances of the offering",
+    "mode": "Operation",
+    "modes": {
+      "UPDATE_TO_VERSION": "Update to version",
+      "ROLLBACK_TO_PREVIOUS": "Roll back to previous version",
+      "ROLLBACK_TO_VERSION": "Roll back to version"
+    },
+    "targetVersion": "Target version",
+    "currentVersionFilter": "Only instances currently on version",
+    "maxParallel": "Max. parallel",
+    "maxFailures": "Pause after failures",
+    "maxFailuresHint": "The rollout pauses once this many instances failed",
+    "reason": "Reason",
+    "preview": "Preview",
+    "start": "Start rollout",
+    "close": "Close",
+    "planned": "{pending} of {total} instance(s) will be changed, {skipped} skipped",
+    "started": "Rollout started",
+    "awaitingApproval": "Rollout created, it starts once its change request is approved",
+    "changeRequest": "Change request",
+    "showChangeRequest": "Show change request (approval, log)",
+    "notFound": "Rollout not found",
+    "actionFailed": "Action failed",
+    "job": "Job",
+    "progress": "{done} / {total}",
+    "progressDetail": "{done} of {total} done: {succeeded} succeeded, {failed} failed, {skipped} skipped, {running} running, {waiting} waiting for the production window, {pending} pending",
+    "hiddenTargets": "{n} further instance(s) of this rollout are not shown because you have no access to them. Only the creator and admins can control the rollout.",
+    "hiddenTargetsShort": "+{n} not visible",
+    "headers": {
+      "created": "Created",
+      "finished": "Finished",
+      "offering": "Service Offering",
+      "mode": "Operation",
+      "state": "State",
+      "progress": "Progress",
+      "actions": "Actions",
+      "instance": "Instance",
+      "resource": "Resource",
+      "version": "Version",
+      "message": "Message"
+    },
+    "actions": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel rollout"
+    }
+  },
+  "ProductionWindows": {
+    "Title": "Production windows",
+    "Hint": "Service jobs (deploy, update, rollback, undeploy) on a resource with a production window start only while the window is open; otherwise they wait.",
+    "Tabs": {
+      "Profiles": "Profiles",
+      "Assignments": "Resources"
+    },
+    "Profiles": {
+      "None": "No production window profiles defined",
+      "Add": "Add profile",
+      "Edit": "Edit",
+      "Delete": "Delete",
+      "AddTitle": "Add production window profile",
+      "EditTitle": "Edit production window profile",
+      "DeleteTitle": "Delete profile",
+      "DeleteText": "Delete production window profile '{name}'?",
+      "Created": "Profile created",
+      "Updated": "Profile updated",
+      "Deleted": "Profile deleted",
+      "CreateFailed": "Failed to create profile",
+      "UpdateFailed": "Failed to update profile",
+      "DeleteFailed": "Failed to delete profile",
+      "DeleteConflict": "Profile cannot be deleted: {detail}",
+      "Columns": {
+        "Name": "Name",
+        "Window": "Window",
+        "Conditions": "Conditions",
+        "Timeout": "Timeout (min)",
+        "Resources": "Resources",
+        "Actions": "Actions"
+      },
+      "NonProductionTime": "outside shifts"
+    },
+    "Form": {
+      "Name": "Name",
+      "Description": "Description",
+      "Calendar": "Production calendar",
+      "CalendarSemanticId": "Semantic ID of the calendar submodel",
+      "CalendarSemanticIdHint": "Default: IDTA Production Calendar",
+      "WindowVariables": "Window variables",
+      "WindowVariablesHint": "iCalendar X- properties of calendar events that count as window, e.g. X-MAINTENANCE. Press Enter to add.",
+      "NonProductionTime": "Time outside production events also counts as window",
+      "MinRemainingWindowMinutes": "Minimum remaining window (min)",
+      "MinRemainingWindowMinutesHint": "A job starts only if the window stays open at least this long",
+      "MaxCalendarAgeMinutes": "Maximum calendar age (min)",
+      "MaxCalendarAgeMinutesHint": "Window stays closed if the calendar was not updated within this time; empty: no limit",
+      "Timing": "Waiting",
+      "TimeoutMinutes": "Timeout (min)",
+      "TimeoutMinutesHint": "A job that waits longer does not start",
+      "PollIntervalSeconds": "Poll interval (s)",
+      "PollIntervalSecondsHint": "How often a waiting job is evaluated (at least 10 s)",
+      "Conditions": "Conditions",
+      "ConditionsHint": "Values of AAS properties of the resource that must be met as well",
+      "NoConditions": "No conditions",
+      "AddCondition": "Add condition",
+      "RemoveCondition": "Remove condition",
+      "Condition": "Condition {number}",
+      "SubmodelSemanticId": "Submodel semantic ID",
+      "IdShortPath": "idShort path",
+      "Operator": "Operator",
+      "Values": "Values",
+      "ValuesHint": "Press Enter to add a value",
+      "TimestampPath": "Timestamp path",
+      "TimestampPathHint": "Optional, together with maximum age",
+      "MaxAgeSeconds": "Maximum age (s)",
+      "ConditionDescription": "Description",
+      "NameTaken": "A profile with this name already exists",
+      "Save": "Save changes",
+      "Create": "Create profile",
+      "Cancel": "Cancel"
+    },
+    "Operators": {
+      "EQUALS": "equals",
+      "NOT_EQUALS": "not equals",
+      "IN": "in",
+      "NOT_IN": "not in",
+      "LESS_THAN": "less than",
+      "GREATER_THAN": "greater than"
+    },
+    "Validation": {
+      "nameRequired": "Name is required",
+      "calendarSemanticIdRequired": "Semantic ID of the calendar is required",
+      "windowVariableInvalid": "'{variable}' is not an iCalendar X- property name (e.g. X-MAINTENANCE)",
+      "windowSourceRequired": "Set window variables, time outside production events or conditions",
+      "timeoutPositive": "Timeout must be positive",
+      "pollIntervalMin": "Poll interval must be at least {min} s",
+      "minRemainingNotNegative": "Minimum remaining window must not be negative",
+      "maxCalendarAgePositive": "Maximum calendar age must be positive or empty",
+      "conditionPathRequired": "Condition {number}: submodel semantic ID and idShort path are required",
+      "conditionValuesRequired": "Condition {number}: at least one value is required",
+      "conditionTimestampPair": "Condition {number}: timestamp path and maximum age go together",
+      "conditionMaxAgePositive": "Condition {number}: maximum age must be positive"
+    },
+    "Assignments": {
+      "None": "No resource has a production window",
+      "Resources": "Resources",
+      "Profile": "Profile",
+      "Assign": "Assign",
+      "Remove": "Remove production window",
+      "Refresh": "Refresh state",
+      "Assigned": "Production window assigned",
+      "AssignFailed": "Failed to assign production window",
+      "Removed": "Production window removed",
+      "RemoveFailed": "Failed to remove production window",
+      "Columns": {
+        "Resource": "Resource",
+        "Profile": "Profile",
+        "State": "Window",
+        "Detail": "Detail",
+        "OpenUntil": "Open until",
+        "NextWindowStart": "Next window",
+        "Actions": "Actions"
+      },
+      "Open": "open",
+      "Closed": "closed",
+      "NoWindow": "none",
+      "Unknown": "unknown"
+    },
+    "Jobs": {
+      "Title": "Jobs waiting for a production window",
+      "Columns": {
+        "Type": "Job",
+        "Target": "Service",
+        "Resource": "Resource",
+        "Reason": "Reason",
+        "LastEvaluation": "Waiting because",
+        "NextWindowStart": "Next window",
+        "Deadline": "Deadline",
+        "Actions": "Actions"
+      },
+      "NewInstance": "new instance",
+      "Cancel": "Cancel job",
+      "CancelTitle": "Cancel waiting job",
+      "CancelText": "Cancel the waiting {type} job? It will not start.",
+      "Cancelled": "Waiting job cancelled",
+      "CancelFailed": "Failed to cancel the waiting job",
+      "Waiting": "waits for production window"
+    },
+    "JobTypes": {
+      "DEPLOY": "Deploy",
+      "UPDATE": "Update",
+      "ROLLBACK": "Rollback",
+      "UNDEPLOY": "Undeploy"
+    },
+    "Notice": {
+      "Waiting": "Job waits for the production window of the resource"
     }
   }
 }

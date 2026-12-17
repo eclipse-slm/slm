@@ -136,6 +136,13 @@ export const defaultNavigation: NavItem[] = [
         visible: true,
     },
     {
+        id: 'main-menu-button-service-rollouts',
+        titleKey: 'drawer.section.services.rollouts.title',
+        icon: 'mdi-update',
+        to: '/services/rollouts',
+        visible: true,
+    },
+    {
         id: 'main-menu-button-autonomy-policies',
         titleKey: 'drawer.section.services.autonomyPolicies.title',
         icon: 'mdi-robot-outline',
@@ -203,6 +210,13 @@ export const defaultNavigation: NavItem[] = [
                 titleKey: 'drawer.section.admin.profilers.title',
                 icon: 'mdi-file-search-outline',
                 to: 'profilers',
+                visible: isAdmin,
+            },
+            {
+                id: 'main-menu-button-admin-production-windows',
+                titleKey: 'drawer.section.admin.production-windows.title',
+                icon: 'mdi-calendar-clock',
+                to: 'production-windows',
                 visible: isAdmin,
             },
             {

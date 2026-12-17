@@ -161,6 +161,18 @@ export const defaultRoutes: RouteRecordRaw[] = [
         path: '/services/instances',
         component: () => import('@/pages/ServiceInstancesPage.vue'),
       },
+      // Service Rollouts (fleet update / rollback)
+      {
+        name: 'ServiceRollouts',
+        path: '/services/rollouts',
+        component: () => import('@/pages/ServiceRolloutsPage.vue'),
+      },
+      {
+        name: 'ServiceRollout',
+        path: '/services/rollouts/:serviceRolloutId',
+        component: () => import('@/pages/ServiceRolloutDetailPage.vue'),
+        props: true,
+      },
       // Autonomy Policies
       {
         name: 'Autonomy Policies',
@@ -213,6 +225,12 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'AdminProfilers',
         path: '/admin/profilers',
         component: () => import('@/pages/AdminProfilersPage.vue'),
+        meta: { adminPermissionRequired: true },
+      },
+      {
+        name: 'AdminProductionWindows',
+        path: '/admin/production-windows',
+        component: () => import('@/pages/AdminProductionWindowsPage.vue'),
         meta: { adminPermissionRequired: true },
       },
       {

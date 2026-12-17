@@ -14,7 +14,9 @@ import org.eclipse.slm.service_management.features.change_requests.api.ChangeReq
 import org.eclipse.slm.service_management.features.change_requests.api.events.ChangeRequestEventMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 
@@ -54,6 +56,16 @@ public class ChangeRequestEventMessageListener extends GenericMessageListener<Ch
         this.keycloakAdminClient = keycloakAdminClient;
         this.notificationRepository = notificationRepository;
         this.notificationWsService = notificationWsService;
+    }
+
+    /**
+     * Declares the exchange of change request events (durable topic exchange, idempotent). The installation creates
+     * the exchanges of the other events; this one is declared here so that the notification service starts no matter
+     * whether the installation or the service management created it before.
+     */
+    @Override
+    protected void declareExchange(RabbitAdmin amqpAdmin) {
+        amqpAdmin.declareExchange(new TopicExchange(ChangeRequestEventMessage.EXCHANGE_NAME, true, false));
     }
 
     @Override

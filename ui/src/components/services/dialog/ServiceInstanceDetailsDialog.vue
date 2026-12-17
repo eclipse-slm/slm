@@ -273,7 +273,7 @@
                 class="ma-2"
                 prepend-icon="mdi-undo"
                 :disabled="!rollbackAvailable"
-                @click="rollbackDialog = true"
+                @click="onRollbackClicked"
               >
                 Roll back to previous version
               </v-btn>
@@ -324,6 +324,21 @@
               <v-card-title>Roll back service?</v-card-title>
               <v-card-text>
                 The service is rolled back to version {{ previousVersionText }}.
+                <v-alert
+                  v-if="rollbackDependencyWarnings.length > 0"
+                  class="mt-4"
+                  type="warning"
+                  variant="tonal"
+                  density="compact"
+                  title="Dependencies between service offerings"
+                >
+                  <div
+                    v-for="warning in rollbackDependencyWarnings"
+                    :key="warning"
+                  >
+                    {{ warning }}
+                  </div>
+                </v-alert>
               </v-card-text>
               <v-card-actions class="justify-end">
                 <v-btn
@@ -379,6 +394,9 @@ import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import {useEnvStore} from "@/stores/environmentStore";
 import {encodeAasId} from "@/utils/aasId";
+import {isWaitingForProductionWindow} from "@/utils/gatedJob";
+import {versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
+import {useGatedJobsStore} from "@/stores/gatedJobsStore";
 
 export default {
     name: 'ServiceInstanceDetailsDialog',
@@ -409,7 +427,8 @@ export default {
         serviceInstanceDetails: null,
         aasGuiUrls: {},
         history: [],
-        rollbackDialog: false
+        rollbackDialog: false,
+        rollbackDependencyWarnings: []
       }
     },
     computed: {
@@ -482,12 +501,28 @@ export default {
             .then(response => { this.history = response.data })
             .catch(logRequestError)
       },
+      onRollbackClicked () {
+        this.rollbackDependencyWarnings = []
+        this.rollbackDialog = true
+        const target = this.previousEntry?.serviceOfferingVersionId
+        if (target) {
+          versionChangeDependencyWarnings(ServiceManagementClient.serviceInstancesApi, this.serviceInstance.id, target)
+              .then(warnings => {
+                this.rollbackDependencyWarnings = warnings
+              })
+        }
+      },
       onRollbackConfirmed () {
         this.rollbackDialog = false
         ServiceManagementClient.serviceInstancesApi.rollbackServiceInstance(
             this.serviceInstance.id, this.previousEntry.serviceOfferingVersionId, 'Manual rollback from UI')
-            .then(() => {
-              this.$toast.info('Rollback started')
+            .then(response => {
+              if (isWaitingForProductionWindow(response)) {
+                this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
+                useGatedJobsStore().getWaitingJobs()
+              } else {
+                this.$toast.info('Rollback started')
+              }
               this.loadHistory()
             }).catch(logRequestError)
       },
