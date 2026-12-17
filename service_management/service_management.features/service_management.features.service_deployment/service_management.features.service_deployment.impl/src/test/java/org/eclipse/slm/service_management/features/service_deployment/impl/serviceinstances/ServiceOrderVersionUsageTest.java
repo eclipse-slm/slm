@@ -16,7 +16,7 @@ class ServiceOrderVersionUsageTest {
     void versionIsInUseOnlyWithSuccessfulOrder() {
         var repository = mock(ServiceOrderJpaRepository.class);
         var used = UUID.randomUUID();
-        when(repository.existsByServiceOfferingVersionIdAndServiceOrderResult(used, ServiceOrderResult.SUCCESSFULL))
+        when(repository.existsOfExistingInstance(used, ServiceOrderResult.SUCCESSFULL))
                 .thenReturn(true);
         var usage = new ServiceOrderVersionUsage(repository);
 

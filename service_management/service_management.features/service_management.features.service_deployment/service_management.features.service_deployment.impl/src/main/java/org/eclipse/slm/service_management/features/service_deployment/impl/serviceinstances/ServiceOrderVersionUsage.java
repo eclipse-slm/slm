@@ -8,9 +8,10 @@ import org.springframework.stereotype.Component;
 import java.util.UUID;
 
 /**
- * A service offering version is in use as soon as an order for it was executed successfully, also when its service
- * instance was deleted later. Such a version is immutable, so that a rollback to a version an instance has run on
- * restores exactly what ran there, without approval.
+ * A service offering version is in use while a service instance exists that an order for it was executed on
+ * successfully. Such a version is immutable, so that a rollback to a version an instance has run on restores exactly
+ * what ran there, without approval. After the instance is deleted (undeploy) nothing can roll back to it any more, the
+ * version and its offering can be changed or deleted again.
  */
 @Component
 public class ServiceOrderVersionUsage implements ServiceOfferingVersionUsage {
@@ -23,7 +24,7 @@ public class ServiceOrderVersionUsage implements ServiceOfferingVersionUsage {
 
     @Override
     public boolean isInUse(UUID serviceOfferingVersionId) {
-        return this.serviceOrderJpaRepository.existsByServiceOfferingVersionIdAndServiceOrderResult(
+        return this.serviceOrderJpaRepository.existsOfExistingInstance(
                 serviceOfferingVersionId, ServiceOrderResult.SUCCESSFULL);
     }
 }
