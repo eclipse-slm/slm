@@ -1,6 +1,5 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.impl;
 
-import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyLevel;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.exceptions.AutonomyPolicyForbiddenException;
 import org.eclipse.slm.service_management.features.change_requests.api.DeviceIdentity;
 import org.springframework.security.core.Authentication;
@@ -12,14 +11,16 @@ import java.util.UUID;
 /**
  * What a device (realm role {@code slm-device}, e.g. the local guard on an edge device) may do with autonomy policies.
  * A device is bound to its service instance by its token ({@link DeviceIdentity}: client
- * {@code slm-service-<serviceInstanceId>} in claim {@code azp}) and may only
+ * {@code slm-service-<serviceInstanceId>} in claim {@code azp}) and may only read:
  * <ul>
- *     <li>read the effective policy of its own instance ({@code GET /effective?serviceInstanceId=<own id>}),</li>
- *     <li>read a version of a policy if that version covers its instance,</li>
- *     <li>read the autonomy level of a policy covering its instance, and lower it (never raise it).</li>
+ *     <li>the effective policy of its own instance ({@code GET /effective?serviceInstanceId=<own id>}),</li>
+ *     <li>a version of a policy if that version covers its instance,</li>
+ *     <li>the autonomy level of a policy covering its instance.</li>
  * </ul>
  * Everything else is forbidden for devices (HTTP 403): listing, creating, changing, approving or revoking policies,
- * the global autonomy level, the audit log, dry runs. A device token that is not bound to an instance may do nothing.
+ * switching the autonomy level of a policy (also lowering it), the global autonomy level, the audit log, dry runs.
+ * A device stops autonomy locally (its own emergency stop); lowering the level of a policy for all its targets is done
+ * by a person in the SLM. A device token that is not bound to an instance may do nothing.
  * Persons and API keys are not affected by these checks.
  */
 @Component
@@ -63,21 +64,6 @@ public class DevicePolicyAccess {
         var authentication = authentication();
         if (DeviceIdentity.isDevice(authentication)) {
             requireCovering(authentication, policyId);
-        }
-    }
-
-    /**
-     * Switching the autonomy level: a device may only lower the level of a policy covering its instance (keeping it is
-     * a no-op), never raise it.
-     */
-    public void checkSetLevel(UUID policyId, AutonomyLevel level) {
-        var authentication = authentication();
-        if (!DeviceIdentity.isDevice(authentication)) {
-            return;
-        }
-        requireCovering(authentication, policyId);
-        if (level != null && level.getValue() > service.getLevel(policyId).level().getValue()) {
-            throw new AutonomyPolicyForbiddenException("A device may only lower the autonomy level, never raise it");
         }
     }
 

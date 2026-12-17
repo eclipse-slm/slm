@@ -63,8 +63,8 @@ to the normal approval and the reasons are shown on the change request ("why a h
   automatic approval, escalation, level change and overdue review.
 - If a review is overdue, the SLM lowers the autonomy level to `PROPOSE_ONLY` (`onOverdue: LOWER_TO_PROPOSE_ONLY`,
   default) or only notifies (`NOTIFY_ONLY`).
-- Every user may lower the autonomy level of a policy at any time (kill switch); a device only that of a policy
-  covering its own service instance (see [Access for devices](#access-for-devices)). Revoking a policy (which also switches
+- Every user may lower the autonomy level of a policy at any time (kill switch); a device may not (see
+  [Access for devices](#access-for-devices)). Revoking a policy (which also switches
   autonomy off), raising the level and approving policy versions require a person who may approve: an `slm-admin`,
   or an approver of the highest risk class the policy approves automatically. Never via API key and never an agent
   (role `slm-agent` or `slm-device`, a service account or a configured agent client, the same rules as for change
@@ -129,26 +129,24 @@ Base path `/service-management/autonomy-policies` (tag "Autonomy Policies" in th
 A device (e.g. the local guard on an edge device) authenticates with the Keycloak client of its service instance
 `slm-service-<service instance id>` (deployment variables `SLM_CLIENT_ID` / `SLM_CLIENT_SECRET`, see
 [Service Offerings](/docs/usage/service-management/service-offerings)). Its token carries the realm role `slm-device` and the claim `azp` =
-`slm-service-<service instance id>`, which binds it to that instance. A device may only:
+`slm-service-<service instance id>`, which binds it to that instance. A device may only read:
 
 | Method and path | Allowed for a device |
 |---|---|
 | `GET /effective?serviceInstanceId=<id>` | only for its own instance, without `resourceId` |
 | `GET /{policyId}/versions/{version}` | only if that version lists its instance in `scope.serviceInstanceIds` |
 | `GET /{policyId}/autonomy-level` | only if the policy covers its instance (the approved version, or the latest version if none is approved) |
-| `PUT /{policyId}/autonomy-level` | as for reading, and only to lower the level (e.g. to `PROPOSE_ONLY`); raising it is refused |
 
-Lowering the level is a fleet-wide kill switch: the autonomy level belongs to the policy, so a device that lowers it
-switches autonomy off for **every** resource and service instance the policy covers, not only for its own instance.
-The change is recorded and notified like one made by a person: an audit entry `LEVEL_CHANGED` with the device's client
-`slm-service-<service instance id>` as actor (also shown as `changedBy` of the level), and a notification to the
-reviewers in `review.notifyUserIds`. Only a person who may approve the policy switches it on again.
+A device does not change the autonomy level, not even to lower it. It stops autonomy locally, with its own emergency
+stop on the device. The level belongs to the policy and acts on every resource and service instance the policy covers;
+lowering it for all of them is done by a person in the SLM (kill switch above).
 
 For a device, a `204 No Content` from `GET /effective` means "unknown", not "no restriction". A device does not see
 policies scoped only to the resource its instance runs on, and more than one covering policy also gives no content. A
 guard must then behave restrictively (e.g. as with `PROPOSE_ONLY`: block or escalate changes instead of applying them).
 
-Every other request of a device gets 403: listing, creating, changing, approving or revoking policies, the global
+Every other request of a device gets 403: listing, creating, changing, approving or revoking policies, switching the
+autonomy level of a policy (`PUT /{policyId}/autonomy-level`, also to lower it), the global
 autonomy level (also the global kill switch), the audit log, the dry run and the schema. A token with the role
 `slm-device` that is not issued to an instance's own client may do nothing; the role `slm-device` wins over
 `slm-user`. Only policies that list the instance itself are visible to the device; a policy scoped to the resource the

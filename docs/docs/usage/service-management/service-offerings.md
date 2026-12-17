@@ -228,7 +228,7 @@ start deploy, update or other jobs itself (change control).
 
 With the same token, the device may read the autonomy policies that cover its own service instance
 (`GET <SLM_API_URL>/autonomy-policies/effective?serviceInstanceId=<service instance id>`, versions and autonomy level of
-such a policy) and lower their autonomy level, but nothing else of the autonomy policies API; see
+such a policy), but nothing else of the autonomy policies API; it cannot change the autonomy level. See
 [Autonomy Policies](/docs/usage/service-management/autonomy-policies#access-for-devices).
 
 ```yaml

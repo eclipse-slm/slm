@@ -196,28 +196,18 @@ class AutonomyPoliciesRestControllerDeviceAccessTest {
     }
 
     @Test
-    void deviceLowersTheLevel() throws Exception {
-        perform(DeviceTokens.device(INSTANCE_A), setLevel(BASE + "/" + POLICY_A + "/autonomy-level",
-                AutonomyLevel.PROPOSE_ONLY))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.level").value("PROPOSE_ONLY"));
-        verify(service).setLevel(eq(POLICY_A), eq(AutonomyLevel.PROPOSE_ONLY), any());
-    }
-
-    @Test
-    void deviceMayNotRaiseTheLevel() throws Exception {
-        when(service.getLevel(POLICY_A)).thenReturn(level(POLICY_A, AutonomyLevel.PROPOSE_ONLY));
-
-        perform(DeviceTokens.device(INSTANCE_A), setLevel(BASE + "/" + POLICY_A + "/autonomy-level",
-                AutonomyLevel.ENVELOPE))
+    void deviceMayNotSwitchTheLevel() throws Exception {
+        var device = DeviceTokens.device(INSTANCE_A);
+        // also not lowering it, and also not for a policy covering its own instance
+        perform(device, setLevel(BASE + "/" + POLICY_A + "/autonomy-level", AutonomyLevel.PROPOSE_ONLY))
                 .andExpect(status().isForbidden());
-        verify(service, never()).setLevel(any(), any(), any());
-    }
-
-    @Test
-    void deviceMayNotLowerTheLevelOfAPolicyNotCoveringItsInstance() throws Exception {
-        perform(DeviceTokens.device(INSTANCE_A), setLevel(BASE + "/" + POLICY_B + "/autonomy-level",
-                AutonomyLevel.PROPOSE_ONLY))
+        perform(device, setLevel(BASE + "/" + POLICY_B + "/autonomy-level", AutonomyLevel.PROPOSE_ONLY))
+                .andExpect(status().isForbidden());
+        when(service.getLevel(POLICY_A)).thenReturn(level(POLICY_A, AutonomyLevel.PROPOSE_ONLY));
+        perform(device, setLevel(BASE + "/" + POLICY_A + "/autonomy-level", AutonomyLevel.ENVELOPE))
+                .andExpect(status().isForbidden());
+        perform(DeviceTokens.device(INSTANCE_A, "slm-user"),
+                setLevel(BASE + "/" + POLICY_A + "/autonomy-level", AutonomyLevel.PROPOSE_ONLY))
                 .andExpect(status().isForbidden());
         verify(service, never()).setLevel(any(), any(), any());
     }

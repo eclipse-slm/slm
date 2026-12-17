@@ -2,7 +2,6 @@ package org.eclipse.slm.service_management.features.autonomy_policies.impl;
 
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeManagementRoles;
-import org.eclipse.slm.service_management.features.change_requests.api.DeviceIdentity;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.AgentRecognizer;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApproverResolver;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,19 +31,10 @@ public class CurrentActor {
         this.agentRecognizer = agentRecognizer;
     }
 
-    /**
-     * Id recorded as actor (audit log, createdBy, changedBy): the Keycloak user id of a person; for a device bound to a
-     * service instance its client id {@code slm-service-<serviceInstanceId>}, so that the audit log shows which
-     * instance acted (the subject of a service account is an opaque user id).
-     */
     public String id() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null) {
             return SYSTEM;
-        }
-        var boundInstance = DeviceIdentity.boundServiceInstanceId(authentication);
-        if (boundInstance.isPresent()) {
-            return DeviceIdentity.clientId(boundInstance.get());
         }
         if (authentication instanceof JwtAuthenticationToken jwt) {
             return KeycloakTokenUtil.getUserUuid(jwt);

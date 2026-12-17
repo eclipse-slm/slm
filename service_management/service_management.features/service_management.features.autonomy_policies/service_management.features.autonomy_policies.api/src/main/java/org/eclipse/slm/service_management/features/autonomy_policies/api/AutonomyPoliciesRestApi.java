@@ -109,12 +109,11 @@ public interface AutonomyPoliciesRestApi {
     @RequestMapping(value = "/{policyId}/autonomy-level", method = RequestMethod.PUT,
             produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Switch the autonomy level; lowering it to PROPOSE_ONLY is the kill switch",
-            description = "A device (realm role slm-device) may only lower the level of a policy covering its own "
-                    + "service instance, never raise it (403). The level belongs to the whole policy: lowering it "
-                    + "switches autonomy off for every resource and service instance the policy covers, not only for "
-                    + "the device's instance. Audited and notified like a change by a person, with the device's "
-                    + "client slm-service-<serviceInstanceId> as actor. All other operations of this API are denied "
-                    + "to devices.")
+            description = "Denied to devices (realm role slm-device, 403), also for lowering the level: the level "
+                    + "belongs to the whole policy, and switching autonomy off for all its targets is done by a "
+                    + "person in the SLM. A device stops autonomy locally with its own emergency stop. Devices may "
+                    + "only read: the effective policy of their own instance, versions and the level of policies "
+                    + "covering it.")
     ResponseEntity<AutonomyLevelState> setAutonomyLevel(@PathVariable(name = "policyId") UUID policyId,
                                                         @RequestBody AutonomyLevelUpdate update);
 
