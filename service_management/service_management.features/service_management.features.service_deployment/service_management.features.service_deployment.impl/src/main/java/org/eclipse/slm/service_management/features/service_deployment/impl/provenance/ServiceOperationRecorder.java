@@ -78,7 +78,7 @@ public class ServiceOperationRecorder {
                 }
             }
             case ServiceJobRun.CORRELATION_TYPE_UPDATE -> {
-                action = "UPDATE";
+                action = jobRun instanceof UpdateJobRun r && r.isRollback() ? "ROLLBACK" : "UPDATE";
                 toVersion = jobRun instanceof UpdateJobRun u ? u.getServiceOfferingVersion().getVersion() : null;
             }
             default -> action = "UNDEPLOY";
@@ -89,13 +89,22 @@ public class ServiceOperationRecorder {
         details.put("jobStatus", String.valueOf(event.getStatus()));
         details.put("resourceId", resourceId(jobRun));
 
+        var order = serviceOrder(jobRun);
+        var onBehalfOf = order == null ? null : order.getOnBehalfOf();
+        if (onBehalfOf != null && !onBehalfOf.isBlank()) {
+            // a deferred or system job: the token identity is not the person who decided
+            details.put("onBehalfOf", onBehalfOf);
+        }
+        var actor = onBehalfOf != null && !onBehalfOf.isBlank()
+                ? new ChangeLogActor(ChangeLogActorType.SYSTEM, jobRun.getUserUuid(), "slm")
+                : new ChangeLogActor(ChangeLogActorType.HUMAN, jobRun.getUserUuid(), "slm");
         var base = new ChangeLogEntry(
                 jobId != null ? UUID.nameUUIDFromBytes(("job:" + jobId).getBytes(StandardCharsets.UTF_8))
                         : UUID.nameUUIDFromBytes(("op:" + jobRun.getCorrelationType() + ":" + instanceId + ":"
                                 + jobRun.getSubmittedAt()).getBytes(StandardCharsets.UTF_8)),
                 Instant.now(), action,
-                new ChangeLogActor(ChangeLogActorType.HUMAN, jobRun.getUserUuid(), "slm"),
-                null, null, null, null, List.of(), List.of(), jobId, null,
+                actor,
+                null, order == null ? null : order.getChangeRequestId(), null, null, List.of(), List.of(), jobId, null,
                 before == null ? null : before.fromVersion(), toVersion,
                 action + (successful ? " succeeded" : " failed"), details, orderId(jobRun));
         var entry = jobId == null ? base : withContext(base, jobId);
@@ -141,11 +150,16 @@ public class ServiceOperationRecorder {
         }
     }
 
-    private static UUID orderId(ServiceJobRun jobRun) {
-        if (jobRun instanceof UpdateJobRun u && u.getServiceOrder() != null) return u.getServiceOrder().getId();
-        if (jobRun instanceof org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun d
-                && d.getServiceOrder() != null) return d.getServiceOrder().getId();
+    private static org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder serviceOrder(ServiceJobRun jobRun) {
+        if (jobRun instanceof UpdateJobRun u) return u.getServiceOrder();
+        if (jobRun instanceof org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun d)
+            return d.getServiceOrder();
         return null;
+    }
+
+    private static UUID orderId(ServiceJobRun jobRun) {
+        var o = serviceOrder(jobRun);
+        return o == null ? null : o.getId();
     }
 
     private static String resourceId(ServiceJobRun jobRun) {

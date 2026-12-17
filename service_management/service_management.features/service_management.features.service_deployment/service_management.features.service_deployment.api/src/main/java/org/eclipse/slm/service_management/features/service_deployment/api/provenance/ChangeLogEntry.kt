@@ -34,7 +34,7 @@ data class ChangeLogEntry @JvmOverloads constructor(
     val orderId: UUID? = null
 )
 
-enum class ChangeLogActorType { HUMAN, AGENT, DEVICE, POLICY }
+enum class ChangeLogActorType { HUMAN, AGENT, DEVICE, POLICY, SYSTEM }
 
 data class ChangeLogActor(val type: ChangeLogActorType, val subject: String, val source: String? = null)
 

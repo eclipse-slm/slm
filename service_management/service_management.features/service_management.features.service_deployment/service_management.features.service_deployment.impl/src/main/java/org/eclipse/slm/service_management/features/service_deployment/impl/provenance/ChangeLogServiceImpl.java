@@ -125,7 +125,7 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         e.setPreviousHash(previousHash);
         e.setOrigin(origin);
         e.payload = payload;
-        e.hash = chainHash(instanceId, sequence, e.receivedAt, previousHash, payload);
+        e.hash = chainHash(instanceId, sequence, e.receivedAt, origin, previousHash, payload);
         entries.saveAndFlush(e);
         return new ChangeLogEntryResult(entry.getEntryId(), false, sequence);
     }
@@ -151,7 +151,7 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         for (var e : stored) {
             if (e.getSequence() != expectedSequence
                     || !java.util.Objects.equals(e.getPreviousHash(), previous)
-                    || !e.hash.equals(chainHash(serviceInstanceId, e.getSequence(), e.receivedAt, previous, e.payload))) {
+                    || !e.hash.equals(chainHash(serviceInstanceId, e.getSequence(), e.receivedAt, e.getOrigin(), previous, e.payload))) {
                 return false;
             }
             previous = e.hash;
@@ -243,9 +243,9 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         }
     }
 
-    /** The hash covers instance, sequence and receive time as well, not only the payload. */
-    private static String chainHash(UUID instanceId, long sequence, Instant receivedAt, String previousHash, String payload) {
-        return sha256(instanceId + "|" + sequence + "|" + receivedAt.toEpochMilli() + "|"
+    /** The hash covers instance, sequence, receive time and origin as well, not only the payload. */
+    private static String chainHash(UUID instanceId, long sequence, Instant receivedAt, String origin, String previousHash, String payload) {
+        return sha256(instanceId + "|" + sequence + "|" + receivedAt.toEpochMilli() + "|" + origin + "|"
                 + (previousHash == null ? "" : previousHash) + "|" + payload);
     }
 
