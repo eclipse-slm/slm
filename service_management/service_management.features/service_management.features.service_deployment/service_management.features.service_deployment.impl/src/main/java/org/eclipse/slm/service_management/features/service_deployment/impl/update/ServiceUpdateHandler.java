@@ -161,6 +161,10 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 // checksum of the older version, with a fresh pre-signed URL)
                 FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
                         latestServiceOrder.getServiceOptionValues(), serviceInstance.getId(), serviceName, vars, secretVars);
+                // The core values win over offering variables of the same name
+                vars.put("resource_id", serviceInstance.getResourceId().toString());
+                vars.put("service_id", serviceInstance.getId().toString());
+                vars.put("service_name", serviceName);
                 secretRefs = List.of();
             }
             break;

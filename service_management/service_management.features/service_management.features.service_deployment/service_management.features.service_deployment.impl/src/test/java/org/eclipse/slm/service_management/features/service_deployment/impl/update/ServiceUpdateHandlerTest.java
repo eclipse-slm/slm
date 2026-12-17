@@ -118,6 +118,8 @@ class ServiceUpdateHandlerTest {
         archive.setArchiveFilename("app.tar.gz");
         archive.setArchiveType("tar.gz");
         archive.setSha256("abc123");
+        // an offering variable must not override a core value
+        archive.setVariables(Map.of("service_id", "evil"));
         var archiveVersion = new ServiceOfferingVersion(UUID.randomUUID(), targetVersion.getServiceOffering(), "1.0.0", archive);
         when(minioClient.getPresignedGetUrl(eq("slm"), eq("offerings/x/1.0.0/app.tar.gz"), any()))
                 .thenReturn("https://minio/signed");
@@ -131,6 +133,8 @@ class ServiceUpdateHandlerTest {
         assertThat(vars.getValue()).containsEntry("artifact_sha256", "abc123")
                 .containsEntry("service_version", "1.0.0").doesNotContainKey("docker_compose_file");
         assertThat(secretVars.getValue()).containsEntry("artifact_url", "https://minio/signed");
+        assertThat(vars.getValue()).containsEntry("service_id", serviceInstance.getId().toString())
+                .containsEntry("resource_id", serviceInstance.getResourceId().toString());
     }
 
     @Test
