@@ -65,7 +65,9 @@ A job of an approved (standard) change request waits for the window like any oth
 *executing* meanwhile. When the window opens, the job starts within the change request, so change control lets it
 pass for exactly the approved targets. If the change request is no longer executing by then, the job does not start.
 If the job times out or is cancelled, the change request fails with that reason. Only the job of the change request
-completes it: other jobs on the same instance that finish meanwhile do not.
+completes it: other jobs on the same instance that finish meanwhile do not. A [rollout](./service-rollouts.md) is the
+exception: its change request covers many jobs, so a job that does not start only fails its target, and the rollout
+completes the change request.
 
 The approval of a change request is valid for a limited time (`approvalValidityHours` of change control, default 72).
 A job of a change request therefore waits at most until its window timeout or until the approval expires, whichever

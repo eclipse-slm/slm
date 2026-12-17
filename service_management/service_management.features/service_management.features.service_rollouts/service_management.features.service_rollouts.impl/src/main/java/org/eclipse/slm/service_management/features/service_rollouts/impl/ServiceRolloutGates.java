@@ -8,7 +8,9 @@ import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceR
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTargetState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Comparator;
 import java.util.Date;
@@ -49,31 +51,62 @@ public class ServiceRolloutGates {
                 .max(Comparator.comparing(GatedServiceJob::getCreated));
     }
 
+    /** Who cancels the waiting jobs of a rollout (stored as {@code cancelledBy} of the gated job). */
+    public static String cancelledBy(ServiceRollout rollout) {
+        return "rollout " + rollout.getId();
+    }
+
+    /** Whether the job was cancelled by the rollout itself (cancel, pause), so its end is no failure of the target. */
+    public static boolean isCancelledBy(GatedServiceJob job, ServiceRollout rollout) {
+        return job.getState() == GatedJobState.CANCELLED && cancelledBy(rollout).equals(job.getCancelledBy());
+    }
+
     /**
-     * Cancels the waiting job of a target; true if it was cancelled (or no longer exists), false if it does not wait
-     * any more (starting, started or ended otherwise): then the target is followed until its job ends.
+     * Cancels the waiting job of a target of {@code rollout}.
+     *
+     * @return true if it was cancelled or no longer exists; false if it does not wait any more (409: being started,
+     * started or ended otherwise), then the target is followed until its job ends
+     * @throws RuntimeException any other error (left to the error handling of the caller)
      */
-    public boolean cancel(UUID gatedJobId, String cancelledBy) {
+    public boolean cancel(UUID gatedJobId, ServiceRollout rollout) {
         if (gatedJobId == null) {
             return true;
         }
         try {
-            this.jobGateService.cancel(gatedJobId, cancelledBy);
+            if (this.jobGateService.cancel(gatedJobId, cancelledBy(rollout)).isEmpty()) {
+                LOG.info("Gated job [id='{}'] of rollout [id='{}'] no longer exists", gatedJobId, rollout.getId());
+            }
             return true;
-        } catch (RuntimeException e) {
-            LOG.info("Gated job [id='{}'] not cancelled ({}), following it", gatedJobId, e.getMessage());
+        } catch (ResponseStatusException e) {
+            if (e.getStatusCode().value() != HttpStatus.CONFLICT.value()) {
+                throw e;
+            }
+            LOG.info("Gated job [id='{}'] of rollout [id='{}'] not cancelled ({}), following it", gatedJobId,
+                    rollout.getId(), e.getReason());
             return false;
         }
     }
 
     /**
      * Cancels the waiting jobs of the targets of an ending rollout; their targets are skipped with {@code message}.
-     * Targets whose job could not be cancelled (starting) stay waiting.
+     * Targets whose job could not be cancelled stay waiting: the executor follows them (being started) or tries the
+     * cancel again on its next tick (other errors, which are only logged here so that the end of the rollout, e.g. on
+     * the failure of its change request, is not held up).
      */
     public void cancelWaitingTargets(ServiceRollout rollout, String message, Date now) {
         for (var target : rollout.getTargets()) {
-            if (target.getState() == ServiceRolloutTargetState.WAITING
-                    && this.cancel(target.getGatedJobId(), "rollout " + rollout.getId())) {
+            if (target.getState() != ServiceRolloutTargetState.WAITING) {
+                continue;
+            }
+            boolean cancelled;
+            try {
+                cancelled = this.cancel(target.getGatedJobId(), rollout);
+            } catch (RuntimeException e) {
+                LOG.warn("Rollout [id='{}']: waiting job [id='{}'] not cancelled, retried by the executor: {}",
+                        rollout.getId(), target.getGatedJobId(), e.getMessage());
+                cancelled = false;
+            }
+            if (cancelled) {
                 target.setState(ServiceRolloutTargetState.SKIPPED);
                 target.setMessage(message);
                 target.setFinishedAt(now);

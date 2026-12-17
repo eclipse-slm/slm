@@ -788,4 +788,109 @@ class ServiceRolloutExecutorTest {
         assertThat(f.gatedJobs.values().iterator().next().getState()).isEqualTo(GatedJobState.CANCELLED);
         assertThat(rollout.getFinished()).isNotNull();
     }
+
+    @Test
+    void pauseCancelsWaitingJobsAndTheirTargetsArePendingAgain() throws Exception {
+        var f = new RolloutTestFixture(3);
+        var a = f.instances.get(0).getId();
+        f.closedWindows.add(f.instances.get(1).getId());
+        f.closedWindows.add(f.instances.get(2).getId());
+        var rollout = tick(f, f.createUpdate(3, 5));
+        assertThat(states(rollout)).containsExactly(RUNNING, WAITING, WAITING);
+
+        f.verifications.put(rollout.getTargets().get(0).getServiceOrderId(),
+                new ServiceRolloutTargetVerification.Result(ServiceRolloutTargetVerification.Outcome.ROLLED_BACK, "health"));
+        f.finishJob(a, ServiceOrderResult.SUCCESSFULL);
+        rollout = tick(f, rollout);
+
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PAUSED);
+        assertThat(states(rollout)).containsExactly(FAILED, PENDING, PENDING);
+        assertThat(rollout.getTargets().get(1).getGatedJobId()).isNull();
+        var by = "rollout " + rollout.getId();
+        assertThat(f.gatedJobs.values()).allSatisfy(job -> {
+            assertThat(job.getState()).isEqualTo(GatedJobState.CANCELLED);
+            assertThat(job.getCancelledBy()).isEqualTo(by);
+        });
+
+        // the windows open: nothing starts while paused
+        f.closedWindows.clear();
+        var paused = tick(f, rollout);
+        assertThat(states(paused)).containsExactly(FAILED, PENDING, PENDING);
+        verify(f.serviceInstancesHandler, times(3)).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any());
+
+        // resume starts them again on the normal path
+        f.handler.resume(rollout.getId(), f.jwt(RolloutTestFixture.CREATOR, false));
+        var resumed = tick(f, paused);
+        assertThat(states(resumed)).containsExactly(FAILED, RUNNING, RUNNING);
+    }
+
+    @Test
+    void pauseFollowsAWaitingJobThatIsAlreadyStarting() throws Exception {
+        var f = new RolloutTestFixture(1);
+        var instance = f.instances.get(0).getId();
+        f.closedWindows.add(instance);
+        var rollout = tick(f, f.createUpdate(1, 1));
+        var job = f.gatedJobs.values().iterator().next();
+        job.setState(GatedJobState.STARTING);
+        f.handler.pause(rollout.getId(), f.jwt(RolloutTestFixture.CREATOR, false));
+
+        rollout = tick(f, rollout);
+        assertThat(states(rollout)).containsExactly(WAITING);
+
+        job.setState(GatedJobState.WAITING);
+        f.openWindow(instance);
+        rollout = tick(f, rollout);
+        assertThat(states(rollout)).containsExactly(RUNNING);
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PAUSED);
+    }
+
+    @Test
+    void jobCancelledByTheRolloutItselfIsNotATargetFailure() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var instance = f.instances.get(0).getId();
+        f.closedWindows.add(instance);
+        var rollout = tick(f, f.createUpdate(1, 1));
+        var target = rollout.getTargets().get(0);
+        var first = target.getGatedJobId();
+        // the rollout cancelled the job (pause), but saving the pending target failed: it is still WAITING
+        f.jobGateService.cancel(first, "rollout " + rollout.getId());
+        assertThat(states(rollout)).containsExactly(WAITING, PENDING);
+
+        rollout = tick(f, rollout);
+
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.RUNNING);
+        // pending again and started anew (the window is still closed: a new waiting job)
+        assertThat(states(rollout)).containsExactly(WAITING, PENDING);
+        assertThat(rollout.getTargets().get(0).getGatedJobId()).isNotEqualTo(first);
+        assertThat(f.changeRequests.completions).isEmpty();
+    }
+
+    @Test
+    void jobCancelledByTheRolloutItselfSkipsTheTargetOfACancelledRollout() throws Exception {
+        var f = new RolloutTestFixture(1);
+        f.closedWindows.add(f.instances.get(0).getId());
+        var rollout = tick(f, f.createUpdate(1, 1));
+        f.jobGateService.cancel(rollout.getTargets().get(0).getGatedJobId(), "rollout " + rollout.getId());
+        rollout.setState(ServiceRolloutState.CANCELLED); // saving the skipped target failed
+
+        rollout = tick(f, rollout);
+
+        assertThat(states(rollout)).containsExactly(SKIPPED);
+        assertThat(rollout.getTargets().get(0).getMessage()).isEqualTo(ServiceRolloutExecutor.MESSAGE_CANCELLED);
+        assertThat(rollout.getFinished()).isNotNull();
+    }
+
+    @Test
+    void otherErrorsOfTheCancelAreNotSwallowedByTheExecutor() throws Exception {
+        var f = new RolloutTestFixture(1);
+        f.closedWindows.add(f.instances.get(0).getId());
+        var rollout = tick(f, f.createUpdate(1, 1));
+        when(f.jobGateService.cancel(any(), any())).thenThrow(new IllegalStateException("db down"));
+        f.handler.pause(rollout.getId(), f.jwt(RolloutTestFixture.CREATOR, false));
+
+        var paused = f.rollout(rollout.getId());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> f.executor.process(paused))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(states(paused)).containsExactly(WAITING);
+    }
 }
