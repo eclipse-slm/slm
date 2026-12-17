@@ -197,6 +197,29 @@ class ServiceUpdateHandlerTest {
     }
 
     @Test
+    void newJobAbortsPendingVerificationOfTheInstance() throws Exception {
+        serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+
+        verify(serviceOrderJpaRepository).abortPendingVerification(serviceInstance.getId());
+    }
+
+    @Test
+    void failedRollbackJobNotifiesTheOwnersAndSaysSo() throws Exception {
+        var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK,
+                "Automatic rollback: check FAILED", null, null);
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
+
+        serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.FAILED,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
+
+        assertThat(updateJobRun.getServiceOrder().getReason()).startsWith("Rollback job FAILED: the instance was not rolled back");
+        verify(serviceInstanceEventMessageSender).sendMessage(eq(serviceInstance),
+                eq(org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType.CHECK_NEEDS_ATTENTION),
+                any());
+    }
+
+    @Test
     void updateAndRollbackRecordVersionTypeAndJobInOrder() throws Exception {
         var changeRequestId = java.util.UUID.randomUUID();
         var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,

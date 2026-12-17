@@ -30,10 +30,12 @@ public class AnsibleServiceConfig {
     @Bean
     @Qualifier("systemAuthenticationSupplier")
     public Supplier<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken> systemAuthenticationSupplier(
-            KeycloakServiceClient keycloakServiceClient) {
+            KeycloakServiceClient keycloakServiceClient,
+            org.eclipse.slm.common.keycloak.config.jwt.JwtAuthenticationConverter jwtAuthenticationConverter) {
         return () -> {
             try {
-                return keycloakServiceClient.getJwtAuthentication();
+                // Through the converter of the service, so that the realm roles (e.g. slm-system) become authorities
+                return jwtAuthenticationConverter.convert(keycloakServiceClient.getJwtAuthentication().getToken());
             } catch (javax.net.ssl.SSLException e) {
                 throw new IllegalStateException("Failed to initialise TLS for service account token request");
             }
