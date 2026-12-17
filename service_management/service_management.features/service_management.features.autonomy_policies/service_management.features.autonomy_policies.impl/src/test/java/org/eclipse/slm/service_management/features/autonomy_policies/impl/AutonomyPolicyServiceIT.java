@@ -382,6 +382,6 @@ class AutonomyPolicyServiceIT {
 
         assertThat(service.approvalNoLongerHolds(id, 7)).hasValueSatisfying(r -> assertThat(r).contains("revoked"));
         service.revoke(id, "wrong");
-        assertThat(service.approvalNoLongerHolds(id, 1)).isPresent();
+        assertThat(service.approvalNoLongerHolds(id, 1)).hasValueSatisfying(r -> assertThat(r).contains("revoked"));
     }
 }
