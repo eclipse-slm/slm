@@ -3,6 +3,9 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.gate
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobLifecycle;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobStart;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobStartRefusedException;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
@@ -25,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -51,6 +55,7 @@ public class GatedJobRunner {
     private final ServiceOfferingVersionHandler serviceOfferingVersionHandler;
     private final Supplier<JwtAuthenticationToken> systemAuthentication;
     private final ServiceJobRegistry serviceJobRegistry;
+    private final List<GatedJobLifecycle> lifecycles;
     private final Clock clock;
 
     @Autowired
@@ -62,10 +67,10 @@ public class GatedJobRunner {
                           ServiceInstancePersistence serviceInstancePersistence,
                           ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                           @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
-                          ServiceJobRegistry serviceJobRegistry) {
+                          ServiceJobRegistry serviceJobRegistry, List<GatedJobLifecycle> lifecycles) {
         this(gatedJobRepository, profileRepository, evaluator, jobGateService, serviceDeploymentHandler,
                 serviceUpdateHandler, serviceUndeploymentHandler, serviceInstancePersistence,
-                serviceOfferingVersionHandler, systemAuthentication, serviceJobRegistry, Clock.systemUTC());
+                serviceOfferingVersionHandler, systemAuthentication, serviceJobRegistry, lifecycles, Clock.systemUTC());
     }
 
     GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository, JobGateProfileJpaRepository profileRepository,
@@ -75,7 +80,8 @@ public class GatedJobRunner {
                    ServiceInstancePersistence serviceInstancePersistence,
                    ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                    Supplier<JwtAuthenticationToken> systemAuthentication, ServiceJobRegistry serviceJobRegistry,
-                   Clock clock) {
+                   List<GatedJobLifecycle> lifecycles, Clock clock) {
+        this.lifecycles = List.copyOf(lifecycles);
         this.gatedJobRepository = gatedJobRepository;
         this.profileRepository = profileRepository;
         this.evaluator = evaluator;
@@ -149,11 +155,24 @@ public class GatedJobRunner {
         }
         try {
             var system = this.systemAuthentication.get();
-            switch (job.getType()) {
-                case DEPLOY -> job.setServiceOrderId(this.startDeployment(job, system));
-                case UPDATE, ROLLBACK -> job.setServiceOrderId(this.startUpdate(job, system));
-                case UNDEPLOY -> this.startUndeployment(job, system);
+            GatedJobStart start = () -> {
+                switch (job.getType()) {
+                    case DEPLOY -> job.setServiceOrderId(this.startDeployment(job, system));
+                    case UPDATE, ROLLBACK -> job.setServiceOrderId(this.startUpdate(job, system));
+                    case UNDEPLOY -> this.startUndeployment(job, system);
+                }
+            };
+            // the first lifecycle bean is the outermost
+            for (var i = this.lifecycles.size() - 1; i >= 0; i--) {
+                var lifecycle = this.lifecycles.get(i);
+                var inner = start;
+                start = () -> lifecycle.aroundStart(job, inner);
             }
+            start.start();
+        } catch (GatedJobStartRefusedException e) {
+            this.jobGateService.finish(job, GatedJobState.FAILED, null, JobGateEventType.GATE_FAILED,
+                    "Start refused: " + e.getMessage());
+            return;
         } catch (ResponseStatusException e) {
             this.jobGateService.finish(job, GatedJobState.FAILED, null, JobGateEventType.GATE_FAILED,
                     "Starting the job failed: " + e.getReason());

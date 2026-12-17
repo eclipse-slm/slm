@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedJobsRestController;
 
 import tools.jackson.core.JacksonException;
@@ -63,7 +64,7 @@ public class ServiceOfferingVersionDeploymentRestController {
     @Operation(summary = "Order service offering version", description = "200: the deployment job was started. "
             + "202: it waits for the production window of the target resource (Location: the gated job).")
     @AuthorizedAsSlmUser
-    public ResponseEntity<Void> orderServiceOfferingVersionById(
+    public ResponseEntity<GatedServiceJob> orderServiceOfferingVersionById(
             @PathVariable(name = "serviceOfferingId") UUID serviceOfferingId,
             @PathVariable(name = "serviceOfferingVersionId") UUID serviceOfferingVersionId,
             @RequestBody ServiceOrder serviceOrder

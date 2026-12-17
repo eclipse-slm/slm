@@ -2,6 +2,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.gate
 
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobRequest;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobLifecycle;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
@@ -44,20 +45,24 @@ public class JobGateService {
     private final JobGateEvaluator evaluator;
     private final JobGateEventMessageSender eventSender;
     private final List<JobGateBypass> bypasses;
+    private final List<GatedJobLifecycle> lifecycles;
     private final Clock clock;
 
     @Autowired
     public JobGateService(JobGateAssignmentJpaRepository assignmentRepository,
                           JobGateProfileJpaRepository profileRepository,
                           GatedServiceJobJpaRepository gatedJobRepository, JobGateEvaluator evaluator,
-                          JobGateEventMessageSender eventSender, List<JobGateBypass> bypasses) {
+                          JobGateEventMessageSender eventSender, List<JobGateBypass> bypasses,
+                          List<GatedJobLifecycle> lifecycles) {
         this(assignmentRepository, profileRepository, gatedJobRepository, evaluator, eventSender, bypasses,
-                Clock.systemUTC());
+                lifecycles, Clock.systemUTC());
     }
 
     JobGateService(JobGateAssignmentJpaRepository assignmentRepository, JobGateProfileJpaRepository profileRepository,
                    GatedServiceJobJpaRepository gatedJobRepository, JobGateEvaluator evaluator,
-                   JobGateEventMessageSender eventSender, List<JobGateBypass> bypasses, Clock clock) {
+                   JobGateEventMessageSender eventSender, List<JobGateBypass> bypasses,
+                   List<GatedJobLifecycle> lifecycles, Clock clock) {
+        this.lifecycles = lifecycles;
         this.assignmentRepository = assignmentRepository;
         this.profileRepository = profileRepository;
         this.gatedJobRepository = gatedJobRepository;
@@ -203,6 +208,16 @@ public class JobGateService {
         var saved = this.gatedJobRepository.save(job);
         LOG.info("Gated job [id='{}'] {}: {}", job.getId(), state, detail);
         this.eventSender.send(saved, event, detail);
+        if (state != GatedJobState.STARTED) {
+            for (var lifecycle : this.lifecycles) {
+                try {
+                    lifecycle.onEndedWithoutStart(saved);
+                } catch (RuntimeException e) {
+                    LOG.warn("{} failed for gated job [id='{}'] ({})", lifecycle.getClass().getSimpleName(),
+                            job.getId(), e.getClass().getSimpleName());
+                }
+            }
+        }
         return saved;
     }
 }

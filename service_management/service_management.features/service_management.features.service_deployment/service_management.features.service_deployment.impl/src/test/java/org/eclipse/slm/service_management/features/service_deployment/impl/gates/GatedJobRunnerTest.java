@@ -5,6 +5,9 @@ import org.eclipse.slm.service_management.features.service_deployment.api.deploy
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobLifecycle;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobStart;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobStartRefusedException;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
@@ -55,6 +58,7 @@ class GatedJobRunnerTest {
     private ServiceOfferingVersionHandler versionHandler;
     private ServiceJobRegistry registry;
     private GatedJobRunner runner;
+    private final java.util.List<GatedJobLifecycle> lifecycles = new ArrayList<>();
     private JobGateProfile profile;
     private ServiceInstance instance;
     private final ServiceOfferingVersion version = mock(ServiceOfferingVersion.class);
@@ -74,7 +78,7 @@ class GatedJobRunnerTest {
         versionHandler = mock(ServiceOfferingVersionHandler.class);
         registry = mock(ServiceJobRegistry.class);
         runner = new GatedJobRunner(jobs, profiles, evaluator, jobGateService, deploymentHandler, updateHandler,
-                undeploymentHandler, persistence, versionHandler, () -> system, registry, Clock.fixed(NOW, ZoneOffset.UTC));
+                undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles, Clock.fixed(NOW, ZoneOffset.UTC));
         profile = new JobGateProfile(UUID.randomUUID());
         profile.setPollIntervalSeconds(60);
         when(profiles.findById(profile.getId())).thenReturn(Optional.of(profile));
@@ -219,6 +223,63 @@ class GatedJobRunnerTest {
         windowOpen(true);
         runner.process(job);
         verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED), any());
+    }
+
+    @Test
+    void lifecycleRunsAroundTheStart() throws Exception {
+        var calls = new ArrayList<String>();
+        lifecycles.add(lifecycle(calls, "outer", false));
+        lifecycles.add(lifecycle(calls, "inner", false));
+        setUp2();
+        var job = job(GatedJobType.UPDATE);
+        windowOpen(true);
+        doAnswer(i -> { calls.add("start"); return mockUpdateRun(); })
+                .when(updateHandler).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        runner.process(job);
+        assertThat(calls).containsExactly("outer>", "inner>", "start", "<inner", "<outer");
+        verify(jobGateService).finish(eq(job), eq(GatedJobState.STARTED), any(), any(), any());
+    }
+
+    @Test
+    void lifecycleCanRefuseTheStart() throws Exception {
+        lifecycles.add(lifecycle(new ArrayList<>(), "cr", true));
+        setUp2();
+        var job = job(GatedJobType.UPDATE);
+        windowOpen(true);
+        runner.process(job);
+        verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED),
+                eq("Start refused: change request no longer executing"));
+    }
+
+    private void setUp2() {
+        runner = new GatedJobRunner(jobs, profiles, evaluator, jobGateService, deploymentHandler, updateHandler,
+                undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private UpdateJobRun mockUpdateRun() {
+        var run = mock(UpdateJobRun.class);
+        when(run.getServiceOrder()).thenReturn(startedOrder);
+        return run;
+    }
+
+    private static GatedJobLifecycle lifecycle(java.util.List<String> calls, String name, boolean refuse) {
+        return new GatedJobLifecycle() {
+            @Override
+            public void aroundStart(GatedServiceJob job, GatedJobStart start) throws Exception {
+                if (refuse) {
+                    throw new GatedJobStartRefusedException("change request no longer executing");
+                }
+                calls.add(name + ">");
+                start.start();
+                calls.add("<" + name);
+            }
+
+            @Override
+            public void onEndedWithoutStart(GatedServiceJob job) {
+            }
+        };
     }
 
     @Test

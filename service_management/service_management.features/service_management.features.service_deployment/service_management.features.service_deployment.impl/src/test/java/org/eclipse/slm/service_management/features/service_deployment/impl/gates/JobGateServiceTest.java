@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobLifecycle;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
@@ -36,6 +37,7 @@ class JobGateServiceTest {
     private JobGateEvaluator evaluator;
     private JobGateEventMessageSender events;
     private final List<JobGateBypass> bypasses = new ArrayList<>();
+    private final List<GatedJobLifecycle> lifecycles = new ArrayList<>();
     private JobGateService service;
 
     private final UUID resourceId = UUID.randomUUID();
@@ -59,7 +61,7 @@ class JobGateServiceTest {
         profile = new JobGateProfile(UUID.randomUUID());
         profile.setTimeoutMinutes(60);
         when(profiles.findById(profile.getId())).thenReturn(Optional.of(profile));
-        service = new JobGateService(assignments, profiles, jobs, evaluator, events, bypasses,
+        service = new JobGateService(assignments, profiles, jobs, evaluator, events, bypasses, lifecycles,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -153,6 +155,24 @@ class JobGateServiceTest {
         assertThat(service.cancel(waiting.getId(), "user").orElseThrow().getState()).isEqualTo(GatedJobState.CANCELLED);
         assertThatThrownBy(() -> service.cancel(waiting.getId(), "user")).isInstanceOf(ResponseStatusException.class);
         assertThat(service.cancel(UUID.randomUUID(), "user")).isEmpty();
+    }
+
+    @Test
+    void lifecycleIsToldWhenJobEndsWithoutStart() {
+        var lifecycle = mock(GatedJobLifecycle.class);
+        doThrow(new IllegalStateException("broken")).when(lifecycle).onEndedWithoutStart(any());
+        var second = mock(GatedJobLifecycle.class);
+        lifecycles.add(lifecycle);
+        lifecycles.add(second);
+        var job = waitingJob(GatedJobType.UPDATE);
+
+        service.finish(job, GatedJobState.TIMED_OUT, null, JobGateEventType.GATE_TIMEOUT, "late");
+        verify(lifecycle).onEndedWithoutStart(job);
+        verify(second).onEndedWithoutStart(job);
+
+        var started = waitingJob(GatedJobType.UPDATE);
+        service.finish(started, GatedJobState.STARTED, null, JobGateEventType.GATE_OPENED, "ok");
+        verify(second, never()).onEndedWithoutStart(started);
     }
 
     @Test

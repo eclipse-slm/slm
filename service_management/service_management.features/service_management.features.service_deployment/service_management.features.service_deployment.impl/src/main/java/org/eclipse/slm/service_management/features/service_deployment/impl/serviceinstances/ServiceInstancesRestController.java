@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedJobsRestController;
 
 import tools.jackson.core.JacksonException;
@@ -50,7 +51,7 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     }
 
     @Override
-    public ResponseEntity<Void> deleteServiceInstance(
+    public ResponseEntity<GatedServiceJob> deleteServiceInstance(
         UUID serviceInstanceId)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
             ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
@@ -73,7 +74,7 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     }
 
     @Override
-    public ResponseEntity<Void> updateServiceInstanceToVersion(
+    public ResponseEntity<GatedServiceJob> updateServiceInstanceToVersion(
             UUID serviceInstanceId,
             UUID targetServiceOfferingVersionId
     ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
@@ -93,7 +94,7 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     }
 
     @Override
-    public ResponseEntity<Void> rollbackServiceInstance(
+    public ResponseEntity<GatedServiceJob> rollbackServiceInstance(
             UUID serviceInstanceId,
             UUID targetServiceOfferingVersionId,
             String reason

@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.Operation;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
@@ -27,7 +28,7 @@ public interface ServiceInstancesRestApi {
 
     @RequestMapping(value = "/{serviceInstanceId}", method = RequestMethod.DELETE)
     @Operation(summary = "Delete a service instance")
-    ResponseEntity<Void> deleteServiceInstance(
+    ResponseEntity<GatedServiceJob> deleteServiceInstance(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId
     ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
             ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException;
@@ -40,7 +41,7 @@ public interface ServiceInstancesRestApi {
 
     @RequestMapping(value = "/{serviceInstanceId}/versions", method = RequestMethod.POST)
     @Operation(summary = "Change service instance to version")
-    ResponseEntity<Void> updateServiceInstanceToVersion(
+    ResponseEntity<GatedServiceJob> updateServiceInstanceToVersion(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
             @RequestParam(name = "targetServiceOfferingVersionId") UUID targetServiceOfferingVersionId
     ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
@@ -55,7 +56,7 @@ public interface ServiceInstancesRestApi {
 
     @RequestMapping(value = "/{serviceInstanceId}/rollback", method = RequestMethod.POST)
     @Operation(summary = "Roll service instance back to a previous version (default: last successful other version)")
-    ResponseEntity<Void> rollbackServiceInstance(
+    ResponseEntity<GatedServiceJob> rollbackServiceInstance(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
             @RequestParam(name = "targetServiceOfferingVersionId", required = false) UUID targetServiceOfferingVersionId,
             @RequestParam(name = "reason", required = false) String reason

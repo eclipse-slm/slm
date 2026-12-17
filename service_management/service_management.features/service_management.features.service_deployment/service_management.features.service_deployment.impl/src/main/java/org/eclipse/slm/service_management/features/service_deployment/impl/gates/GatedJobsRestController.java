@@ -49,9 +49,9 @@ public class GatedJobsRestController {
     }
 
     /** 200 if the job was started, 202 with the location of the gated job if it waits for the production window. */
-    public static ResponseEntity<Void> acceptedOrOk(Optional<GatedServiceJob> gated) {
-        return gated.<ResponseEntity<Void>>map(job -> ResponseEntity
-                        .accepted().location(URI.create(BASE_PATH + "/" + job.getId())).build())
+    public static ResponseEntity<GatedServiceJob> acceptedOrOk(Optional<GatedServiceJob> gated) {
+        return gated.map(job -> ResponseEntity
+                        .accepted().location(URI.create(BASE_PATH + "/" + job.getId())).body(job))
                 .orElseGet(() -> ResponseEntity.ok().build());
     }
 

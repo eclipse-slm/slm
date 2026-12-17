@@ -268,6 +268,11 @@ components:
           type:
           - "array"
           - "null"
+        serviceOrderId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         state:
           $ref: "#/components/schemas/GatedJobState"
         type:
@@ -1422,6 +1427,10 @@ paths:
           type: "string"
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedServiceJob"
           description: "OK"
       summary: "Delete a service instance"
       tags:
@@ -1539,6 +1548,10 @@ paths:
           type: "string"
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedServiceJob"
           description: "OK"
       summary: "Roll service instance back to a previous version (default: last successful\
         \ other version)"
@@ -1583,6 +1596,10 @@ paths:
           type: "string"
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedServiceJob"
           description: "OK"
       summary: "Change service instance to version"
       tags:
@@ -2201,6 +2218,10 @@ paths:
         required: true
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedServiceJob"
           description: "OK"
       summary: "Order service offering version"
       tags:
