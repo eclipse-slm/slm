@@ -73,6 +73,10 @@ class RolloutTestFixture {
 
     final ServiceInstancesHandler serviceInstancesHandler = mock(ServiceInstancesHandler.class);
     final ServiceOfferingHandler serviceOfferingHandler = mock(ServiceOfferingHandler.class);
+    /** Dependency check between service offerings: no violations unless a test stubs some (enforcement ENFORCE). */
+    final org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker
+            dependencyChecker = mock(org.eclipse.slm.service_management.features.service_deployment.impl.dependencies
+            .OfferingDependencyChecker.class);
     final ServiceRolloutJpaRepository rolloutRepository = mock(ServiceRolloutJpaRepository.class);
     final ServiceJobRegistry serviceJobRegistry = mock(ServiceJobRegistry.class);
     final ServiceOrderJpaRepository orderRepository = mock(ServiceOrderJpaRepository.class);
@@ -177,8 +181,10 @@ class RolloutTestFixture {
         doAnswer(inv -> rollouts.remove(inv.<UUID>getArgument(0))).when(rolloutRepository).deleteById(any());
         when(rolloutRepository.findServiceInstanceIdsOfTargets(any(), any())).thenReturn(List.of());
 
+        when(dependencyChecker.getEnforcement()).thenReturn(
+                org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyEnforcement.ENFORCE);
         planner = new ServiceRolloutPlanner(serviceInstancesHandler, serviceOfferingHandler, rolloutRepository,
-                MAX_PARALLEL, MAX_TARGETS, AGENT_MAX_TARGETS);
+                dependencyChecker, MAX_PARALLEL, MAX_TARGETS, AGENT_MAX_TARGETS);
         ObjectProvider<ChangeRequestQueries> queries = mock(ObjectProvider.class);
         when(queries.getIfAvailable()).thenReturn(changeRequests);
         actionHandler = new ServiceRolloutChangeRequestActionHandler(rolloutRepository, planner, queries, gates, clock);

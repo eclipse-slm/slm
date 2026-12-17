@@ -1248,6 +1248,7 @@ components:
       enum:
       - "MISSING"
       - "VERSION_MISMATCH"
+      - "BREAKS_DEPENDENT"
       type: "string"
     OverdueReviewAction:
       enum:
@@ -3972,6 +3973,39 @@ paths:
           description: "The job waits for the production window of the resource; Location:\
             \ the gated job"
       summary: "Change service instance to version"
+      tags:
+      - "Service Instances"
+  /services/instances/{serviceInstanceId}/versions/{targetServiceOfferingVersionId}/dependency-check:
+    get:
+      description: "Both directions: the dependencies of the target version on the\
+        \ instance's resource, and the dependent service instances the change would\
+        \ break (reason BREAKS_DEPENDENT). Empty if none is violated. The same check\
+        \ runs when the update or rollback is requested."
+      operationId: "checkServiceInstanceVersionChangeDependencies"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "targetServiceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/OfferingDependencyViolation"
+                type: "array"
+          description: "OK"
+      summary: "Check the dependencies between service offerings for an update or\
+        \ rollback of the service instance to a version"
       tags:
       - "Service Instances"
   /services/offerings:

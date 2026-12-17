@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_deployment.api.servi
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolation;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -56,6 +57,18 @@ public interface ServiceInstancesRestApi {
     ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
             ServiceInstanceUpdateException, SSLException, JacksonException, ServiceOptionNotFoundException,
             InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException;
+
+    @RequestMapping(value = "/{serviceInstanceId}/versions/{targetServiceOfferingVersionId}/dependency-check",
+            method = RequestMethod.GET)
+    @Operation(summary = "Check the dependencies between service offerings for an update or rollback of the service "
+            + "instance to a version",
+            description = "Both directions: the dependencies of the target version on the instance's resource, and "
+                    + "the dependent service instances the change would break (reason BREAKS_DEPENDENT). Empty if "
+                    + "none is violated. The same check runs when the update or rollback is requested.")
+    ResponseEntity<List<OfferingDependencyViolation>> checkServiceInstanceVersionChangeDependencies(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
+            @PathVariable(name = "targetServiceOfferingVersionId") UUID targetServiceOfferingVersionId
+    ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException;
 
     @RequestMapping(value = "/{serviceInstanceId}/history", method = RequestMethod.GET)
     @Operation(summary = "Get version history of service instance (deployments, updates, rollbacks), newest first")

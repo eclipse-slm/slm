@@ -1,6 +1,10 @@
 package org.eclipse.slm.service_management.features.service_rollouts.impl;
 
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyEnforcement;
+import org.eclipse.slm.service_management.features.service_deployment.api.dependencies.OfferingDependencyViolation;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
@@ -24,11 +28,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Resolves the targets of a rollout (preview and create) and, for the executor, the version a target is changed to.
@@ -43,6 +51,9 @@ public class ServiceRolloutPlanner {
     static final String MESSAGE_IN_OTHER_ROLLOUT = "Part of another active rollout";
     static final String MESSAGE_ROLLBACK_BLOCKED = "A rollback (no approval needed) can only restore a version the "
             + "service instance ran on before with the same content, use an update instead: ";
+    static final String MESSAGE_DEPENDENCIES_VIOLATED = "Would violate dependencies between service offerings: ";
+    static final String MESSAGE_DEPENDENCIES_WARNING = "Warning, dependencies between service offerings not fulfilled "
+            + "(enforcement WARN): ";
 
     /** Realm role of agents (automated callers): they may only roll back to the previous version, on few targets. */
     public static final String ROLE_SLM_AGENT = "ROLE_slm-agent";
@@ -60,6 +71,8 @@ public class ServiceRolloutPlanner {
 
     private final ServiceRolloutJpaRepository serviceRolloutJpaRepository;
 
+    private final OfferingDependencyChecker offeringDependencyChecker;
+
     /** Upper bound of {@code maxParallel}. */
     private final int maxParallelLimit;
 
@@ -72,12 +85,14 @@ public class ServiceRolloutPlanner {
     public ServiceRolloutPlanner(ServiceInstancesHandler serviceInstancesHandler,
                                  ServiceOfferingHandler serviceOfferingHandler,
                                  ServiceRolloutJpaRepository serviceRolloutJpaRepository,
+                                 OfferingDependencyChecker offeringDependencyChecker,
                                  @Value("${service-management.rollouts.max-parallel:20}") int maxParallelLimit,
                                  @Value("${service-management.rollouts.max-targets:1000}") int maxTargets,
                                  @Value("${service-management.rollouts.agent-max-targets:10}") int agentMaxTargets) {
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
+        this.offeringDependencyChecker = offeringDependencyChecker;
         this.maxParallelLimit = maxParallelLimit;
         this.maxTargets = maxTargets;
         this.agentMaxTargets = agentMaxTargets;
@@ -90,7 +105,8 @@ public class ServiceRolloutPlanner {
 
     /**
      * A new (not stored) rollout in state {@link ServiceRolloutState#PENDING} with its targets: {@code PENDING} or
-     * {@code SKIPPED} with the reason in the message.
+     * {@code SKIPPED} with the reason in the message (also a target whose change would violate dependencies between
+     * service offerings with enforcement ENFORCE, see {@link #checkDependencies}).
      *
      * @throws ResponseStatusException 400 for an invalid request (also more than the configured maximum of targets or
      *                                 of {@code maxParallel}), 403 if an agent asks
@@ -152,6 +168,9 @@ public class ServiceRolloutPlanner {
                 List.of(ServiceRolloutTargetState.PENDING, ServiceRolloutTargetState.RUNNING,
                         ServiceRolloutTargetState.WAITING)));
 
+        var userContext = UserContext.fromJwt(jwtAuthenticationToken);
+        var planned = new LinkedHashMap<ServiceRolloutTarget, ServiceOfferingVersion>();
+        var plannedInstances = new HashMap<ServiceRolloutTarget, ServiceInstance>();
         var position = 0;
         for (var instance : instances) {
             var target = new ServiceRolloutTarget();
@@ -180,9 +199,65 @@ public class ServiceRolloutPlanner {
             var blocked = this.rollbackBlockedReason(rollout, instance, to.get());
             if (blocked.isPresent()) {
                 skip(target, MESSAGE_ROLLBACK_BLOCKED + blocked.get());
+                continue;
             }
+            planned.put(target, to.get());
+            plannedInstances.put(target, instance);
         }
+        this.checkDependencies(offering, planned, plannedInstances, userContext);
         return rollout;
+    }
+
+    /**
+     * The dependency check between service offerings for the planned targets, as for the per-instance update /
+     * rollback, but for the rollout as a whole:
+     * <ul>
+     *     <li>forward, per target: the dependencies of the version it is changed to, on its resource;</li>
+     *     <li>reverse, once for all targets ({@link OfferingDependencyChecker#checkDependentsAfter}): the dependents
+     *     that are fulfilled now and would not be once every planned target runs its new version. Checking each
+     *     target alone against the others' current versions would let all but the last change of a shared dependency
+     *     through, and the rollout would fail halfway.</li>
+     * </ul>
+     * With enforcement ENFORCE an affected target is skipped with the violations as message (like the other targets
+     * the planner cannot change); skipping the targets that break a dependent keeps it fulfilled. With WARN they stay
+     * planned and carry the warning. Checked with the user's rights; the executor checks each target again right
+     * before it starts.
+     */
+    private void checkDependencies(ServiceOffering offering, Map<ServiceRolloutTarget, ServiceOfferingVersion> planned,
+                                   Map<ServiceRolloutTarget, ServiceInstance> instances, UserContext userContext) {
+        var enforce = this.offeringDependencyChecker.getEnforcement() == OfferingDependencyEnforcement.ENFORCE;
+        var violations = new LinkedHashMap<ServiceRolloutTarget, List<OfferingDependencyViolation>>();
+        var changes = new HashMap<UUID, ServiceOfferingVersion>();
+        var targetsByInstance = new HashMap<UUID, ServiceRolloutTarget>();
+        planned.forEach((target, to) -> {
+            var instance = instances.get(target);
+            var forward = this.offeringDependencyChecker.check(to, instance.getResourceId(), userContext);
+            if (!forward.isEmpty()) {
+                violations.put(target, new ArrayList<>(forward));
+            }
+            if (!enforce || forward.isEmpty()) {
+                // a target skipped for its own dependencies keeps its version
+                changes.put(instance.getId(), to);
+                targetsByInstance.put(instance.getId(), target);
+            }
+        });
+        this.offeringDependencyChecker.checkDependentsAfter(offering.getId(), changes, userContext)
+                .forEach((instanceId, reverse) -> violations
+                        .computeIfAbsent(targetsByInstance.get(instanceId), t -> new ArrayList<>()).addAll(reverse));
+        violations.forEach((target, list) -> {
+            var detail = list.stream().map(OfferingDependencyViolation::message).collect(Collectors.joining("; "));
+            if (enforce) {
+                skip(target, ServiceRolloutExecutor.truncate(MESSAGE_DEPENDENCIES_VIOLATED + detail));
+            } else {
+                target.setMessage(ServiceRolloutExecutor.truncate(MESSAGE_DEPENDENCIES_WARNING + detail));
+            }
+        });
+    }
+
+    /** Whether the target was skipped because its change would violate dependencies between service offerings. */
+    static boolean skippedForDependencies(ServiceRolloutTarget target) {
+        return target.getState() == ServiceRolloutTargetState.SKIPPED && target.getMessage() != null
+                && target.getMessage().startsWith(MESSAGE_DEPENDENCIES_VIOLATED);
     }
 
     private List<ServiceInstance> selectInstances(ServiceRolloutRequest request, ServiceOffering offering,
