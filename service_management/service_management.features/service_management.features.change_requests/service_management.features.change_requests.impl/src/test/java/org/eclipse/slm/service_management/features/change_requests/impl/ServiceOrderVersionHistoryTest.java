@@ -39,7 +39,7 @@ class ServiceOrderVersionHistoryTest {
         order(v3, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h3");
 
         assertThat(ServiceOrderVersionHistory.ranBefore(orders))
-                .containsExactly(new RanVersion(v2, "h2"), new RanVersion(v1, "h1"));
+                .containsExactly(new RanVersion(v2, "h2", true), new RanVersion(v1, "h1", false));
     }
 
     @Test
@@ -51,7 +51,7 @@ class ServiceOrderVersionHistoryTest {
 
         // current v2; stack v1, v2 -> previous is v1, v3 (newer) only after it; newest run of v2 is not listed
         assertThat(ServiceOrderVersionHistory.ranBefore(orders))
-                .containsExactly(new RanVersion(v1, "h1"), new RanVersion(v3, "h3"));
+                .containsExactly(new RanVersion(v1, "h1", true), new RanVersion(v3, "h3", false));
     }
 
     @Test
@@ -62,7 +62,7 @@ class ServiceOrderVersionHistoryTest {
         order(v3, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h3");
 
         // v1 is still the directly previous version, but without a run that passed its check: no hash
-        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).containsExactly(new RanVersion(v1, null));
+        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).containsExactly(new RanVersion(v1, null, true));
     }
 
     @Test
@@ -73,7 +73,7 @@ class ServiceOrderVersionHistoryTest {
         order(v3, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h3");
 
         assertThat(ServiceOrderVersionHistory.ranBefore(orders))
-                .containsExactly(new RanVersion(v2, null), new RanVersion(v1, "h1"));
+                .containsExactly(new RanVersion(v2, null, true), new RanVersion(v1, "h1", false));
     }
 
     @Test
@@ -84,7 +84,7 @@ class ServiceOrderVersionHistoryTest {
                 .setVerificationState(VerificationState.FAILED);
         order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h2");
 
-        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).containsExactly(new RanVersion(v1, "old"));
+        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).containsExactly(new RanVersion(v1, "old", true));
     }
 
     @Test
@@ -92,7 +92,17 @@ class ServiceOrderVersionHistoryTest {
         order(v1, ServiceOrderType.DEPLOY, ServiceOrderResult.SUCCESSFULL, null);
         order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h2");
 
-        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).containsExactly(new RanVersion(v1, null));
+        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).containsExactly(new RanVersion(v1, null, true));
+    }
+
+    @Test
+    void afterARollbackToTheFirstVersionThereIsNoPreviousVersion() {
+        order(v1, ServiceOrderType.DEPLOY, ServiceOrderResult.SUCCESSFULL, "h1");
+        order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, "h2");
+        order(v1, ServiceOrderType.ROLLBACK, ServiceOrderResult.SUCCESSFULL, "h1");
+
+        // v2 ran, but going there again is not a rollback to the previous version
+        assertThat(ServiceOrderVersionHistory.ranBefore(orders)).containsExactly(new RanVersion(v2, "h2", false));
     }
 
     @Test

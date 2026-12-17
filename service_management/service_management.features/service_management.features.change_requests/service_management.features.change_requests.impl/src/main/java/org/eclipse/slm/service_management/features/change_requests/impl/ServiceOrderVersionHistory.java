@@ -58,14 +58,14 @@ class ServiceOrderVersionHistory implements ServiceInstanceVersionHistory {
         newestRun.remove(current);
 
         var result = new ArrayList<RanVersion>();
-        // the previous version always comes first; if none of its runs passed the check, without hash (a person
-        // decides), so an older version is never taken for the directly previous one
+        // the previous version comes first and is marked; if none of its runs passed the check, without hash (a
+        // person decides). Without a previous version (e.g. after a rollback to the first one) nothing is marked.
         ServiceInstancesHandler.defaultRollbackTarget(orders).filter(previous -> !previous.equals(current))
                 .ifPresent(previous -> {
                     var run = newestRun.remove(previous);
-                    result.add(new RanVersion(previous, run == null ? null : run.getContentHash()));
+                    result.add(new RanVersion(previous, run == null ? null : run.getContentHash(), true));
                 });
-        newestRun.forEach((versionId, order) -> result.add(new RanVersion(versionId, order.getContentHash())));
+        newestRun.forEach((versionId, order) -> result.add(new RanVersion(versionId, order.getContentHash(), false)));
         return result;
     }
 }
