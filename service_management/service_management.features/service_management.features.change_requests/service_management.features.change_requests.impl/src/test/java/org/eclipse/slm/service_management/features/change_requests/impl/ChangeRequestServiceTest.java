@@ -113,6 +113,8 @@ class ChangeRequestServiceTest {
         when(repository.findApprovalFreeAgentRollbacksSince(any())).thenAnswer(inv -> store.values().stream()
                 .filter(e -> e.requesterType == RequesterType.AGENT && !e.createdAt.isBefore(inv.<Instant>getArgument(0))
                         && (e.action == ChangeRequestAction.ROLLBACK || e.action == ChangeRequestAction.ROLLOUT)).toList());
+        when(repository.findWithoutSingleTarget(any(), any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> e.targetResourceId == null && e.targetServiceInstanceId == null).toList());
         when(repository.findByTarget(any(), any(), any())).thenAnswer(inv -> store.values().stream()
                 .filter(e -> inv.getArgument(0).equals(e.targetServiceInstanceId))
                 .filter(e -> inv.getArgument(2) == null || !e.createdAt.isBefore(inv.<Instant>getArgument(2))).toList());
@@ -813,5 +815,29 @@ class ChangeRequestServiceTest {
         assertThatThrownBy(() -> service.approve(cr.id(), null, ALICE)).isInstanceOf(AccessDeniedException.class);
         var lead = caller("lead", "slm-user", "slm-operator", "shift-lead");
         assertThat(service.approve(cr.id(), null, lead).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
+    void findByTargetAlsoFindsRolloutsAffectingTheTarget() {
+        var instance = UUID.randomUUID();
+        var single = new ChangeRequestEntity(UUID.randomUUID());
+        single.targetResourceId = RESOURCE;
+        single.targetServiceInstanceId = instance;
+        single.createdAt = clock.now.minusSeconds(60);
+        var rollout = new ChangeRequestEntity(UUID.randomUUID());
+        rollout.action = ChangeRequestAction.ROLLOUT;
+        rollout.affectedResourceIds = new ArrayList<>(List.of(RESOURCE.toString()));
+        rollout.affectedServiceInstanceIds = new ArrayList<>(List.of(instance.toString()));
+        rollout.createdAt = clock.now;
+        var otherRollout = new ChangeRequestEntity(UUID.randomUUID());
+        otherRollout.action = ChangeRequestAction.ROLLOUT;
+        otherRollout.affectedServiceInstanceIds = new ArrayList<>(List.of(UUID.randomUUID().toString()));
+        otherRollout.createdAt = clock.now;
+        store.put(single.id, single);
+        store.put(rollout.id, rollout);
+        store.put(otherRollout.id, otherRollout);
+
+        assertThat(service.findByTarget(instance, Set.of(), null)).extracting(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest::id)
+                .containsExactly(rollout.id, single.id);
     }
 }

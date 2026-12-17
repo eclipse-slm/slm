@@ -20,6 +20,15 @@ interface ChangeRequestJpaRepository extends JpaRepository<ChangeRequestEntity, 
                                            @Param("states") Collection<ChangeRequestState> states,
                                            @Param("since") Instant since);
 
+    /**
+     * Change requests without a single target (e.g. rollouts); their affected targets are stored as text, so the
+     * caller filters them.
+     */
+    @Query("select c from ChangeRequestEntity c where c.targetResourceId is null and c.targetServiceInstanceId is null"
+            + " and c.state in :states and c.createdAt >= :since order by c.createdAt desc")
+    List<ChangeRequestEntity> findWithoutSingleTarget(@Param("states") Collection<ChangeRequestState> states,
+                                                      @Param("since") Instant since);
+
     @Query("select c from ChangeRequestEntity c join c.jobIds j where j = :jobId")
     Optional<ChangeRequestEntity> findByJobId(@Param("jobId") String jobId);
 

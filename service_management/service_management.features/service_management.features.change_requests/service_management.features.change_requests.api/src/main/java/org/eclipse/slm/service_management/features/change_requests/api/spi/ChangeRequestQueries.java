@@ -15,7 +15,10 @@ public interface ChangeRequestQueries {
 
     Optional<ChangeRequest> findById(UUID changeRequestId);
 
-    /** The change requests whose target resource or service instance is {@code targetId}. */
+    /**
+     * The change requests whose target resource or service instance is {@code targetId}, and those without a single
+     * target (e.g. rollouts) that affect it, newest first.
+     */
     List<ChangeRequest> findByTarget(UUID targetId, Set<ChangeRequestState> states, Instant createdSince);
 
     /** Number of change requests of the target with an approval of {@code approverType} since {@code since}. */

@@ -659,17 +659,40 @@ class AutonomyPolicyServiceIT {
                     java.util.Set.of(), java.util.Set.of(), true, false);
 
     @Test
-    void rolloutIsNotApprovedAutomaticallyEvenByAPolicyOfItsOffering() {
+    void rolloutOfAnOfferingIsApprovedByThePolicyOfTheOffering() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        var policy = approve(allowingRollouts(scoped(null, null, java.util.List.of(OFFERING))), true);
+
+        var result = approvalEvaluator.evaluate(rolloutChangeRequest(OFFERING,
+                java.util.List.of(RESOURCE, OTHER_RESOURCE), java.util.List.of(i1, i2)), ONE_APPROVAL);
+
+        assertThat(result).isInstanceOfSatisfying(
+                org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.AutoApprove.class,
+                approve -> assertThat(approve.approverRef()).isEqualTo(policy.approverRef()));
+        // rate limit and stacking look at every target of the rollout
+        assertThat(history.askedTargetIds).isNotEmpty().allSatisfy(ids -> assertThat(ids)
+                .containsExactlyInAnyOrder(RESOURCE, OTHER_RESOURCE, i1, i2));
+    }
+
+    @Test
+    void rolloutWithATargetCoveredByAnotherPolicyNeedsAHuman() {
         var i1 = UUID.randomUUID();
         var i2 = UUID.randomUUID();
         instanceTargets.add(i1, RESOURCE, OFFERING);
         instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
         approve(allowingRollouts(scoped(null, null, java.util.List.of(OFFERING))), true);
+        approve(spec(OTHER_RESOURCE), true);
 
         var result = approvalEvaluator.evaluate(rolloutChangeRequest(OFFERING,
                 java.util.List.of(RESOURCE, OTHER_RESOURCE), java.util.List.of(i1, i2)), ONE_APPROVAL);
 
         assertThat(result).isInstanceOf(
-                org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.Abstain.class);
+                org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.RequireHuman.class);
+        assertThat(((org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.RequireHuman)
+                result).reasons()).singleElement().asString().contains("not covered by the policy alone")
+                .contains(OTHER_RESOURCE.toString()).contains(i2.toString());
     }
 }

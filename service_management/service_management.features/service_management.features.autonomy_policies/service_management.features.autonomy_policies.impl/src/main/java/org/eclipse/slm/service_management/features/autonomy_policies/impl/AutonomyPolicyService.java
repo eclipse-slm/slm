@@ -432,8 +432,10 @@ public class AutonomyPolicyService {
      */
     @Transactional
     public AutonomyEvaluation evaluate(ChangeProposal proposal, boolean dryRun) {
-        if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null) {
-            throw new AutonomyPolicyInvalidException("targetResourceId or targetServiceInstanceId is required");
+        if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null
+                && proposal.targetServiceOfferingId() == null) {
+            throw new AutonomyPolicyInvalidException(
+                    "targetResourceId, targetServiceInstanceId or targetServiceOfferingId is required");
         }
         proposal = withResolvedTarget(proposal);
         var covering = coveringPolicies(new Target(proposal.targetResourceId(), proposal.targetServiceInstanceId(),
