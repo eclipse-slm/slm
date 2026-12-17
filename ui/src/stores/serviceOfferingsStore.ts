@@ -115,6 +115,9 @@ export const useServiceOfferingsStore = defineStore('serviceOfferingStore', {
                         case 'CODESYS':
                             this.serviceOfferingDeploymentTypes.push({value: deploymentType, prettyName: 'Codesys'})
                             break
+                        case 'FILE_ARCHIVE':
+                            this.serviceOfferingDeploymentTypes.push({value: deploymentType, prettyName: 'File Archive'})
+                            break
                         default:
                             this.serviceOfferingDeploymentTypes.push({
                                 value: deploymentType,

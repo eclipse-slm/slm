@@ -1,6 +1,32 @@
 ---
 components:
   schemas:
+    Approval:
+      properties:
+        approverName:
+          type: "string"
+        approverRef:
+          type: "string"
+        approverType:
+          $ref: "#/components/schemas/ApproverType"
+        comment:
+          type: "string"
+        decidedAt:
+          format: "date-time"
+          type: "string"
+        decision:
+          $ref: "#/components/schemas/ApprovalDecision"
+      type: "object"
+    ApprovalDecision:
+      enum:
+      - "APPROVED"
+      - "REJECTED"
+      type: "string"
+    ApproverType:
+      enum:
+      - "HUMAN"
+      - "POLICY"
+      type: "string"
     AvailableServiceInstanceVersionChange:
       properties:
         changeType:
@@ -19,6 +45,33 @@ components:
       - "UP"
       - "DOWN"
       type: "string"
+    Change:
+      properties:
+        key:
+          type: "string"
+        newValue:
+          type: "string"
+        oldValue:
+          type: "string"
+        recordedBy:
+          $ref: "#/components/schemas/RecordedBy"
+      type: "object"
+    ChangeControlSettings:
+      properties:
+        agentRollbacksPerDay:
+          format: "int32"
+          type: "integer"
+        approvalValidityHours:
+          format: "int32"
+          type: "integer"
+        defaultRiskClass:
+          format: "int32"
+          type: "integer"
+        enabledGlobally:
+          type: "boolean"
+        executeOnApproval:
+          type: "boolean"
+      type: "object"
     ChangeLogActor:
       properties:
         source:
@@ -166,13 +219,252 @@ components:
           - "string"
           - "null"
       type: "object"
+    ChangeRequest:
+      properties:
+        action:
+          $ref: "#/components/schemas/ChangeRequestAction"
+        affectedResourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        affectedServiceInstanceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        approvalExpiresAt:
+          format: "date-time"
+          type: "string"
+        approvals:
+          items:
+            $ref: "#/components/schemas/Approval"
+          type: "array"
+        archived:
+          type: "boolean"
+        changes:
+          items:
+            $ref: "#/components/schemas/Change"
+          type: "array"
+        contentHash:
+          type: "string"
+        createdAt:
+          format: "date-time"
+          type: "string"
+        decidedAt:
+          format: "date-time"
+          type: "string"
+        deploymentCapabilityServiceId:
+          format: "uuid"
+          type: "string"
+        description:
+          type: "string"
+        diffRef:
+          type: "string"
+        diffText:
+          type: "string"
+        escalationReasons:
+          items:
+            type: "string"
+          type: "array"
+        evidence:
+          items:
+            $ref: "#/components/schemas/Evidence"
+          type: "array"
+        executedOnBehalfOf:
+          type: "string"
+        executionDetail:
+          type: "string"
+        finishedAt:
+          format: "date-time"
+          type: "string"
+        fromVersionId:
+          format: "uuid"
+          type: "string"
+        id:
+          format: "uuid"
+          type: "string"
+        jobIds:
+          items:
+            type: "string"
+          type: "array"
+        log:
+          items:
+            $ref: "#/components/schemas/ChangeRequestLogEntry"
+          type: "array"
+        model:
+          $ref: "#/components/schemas/ModelInfo"
+        requestedVia:
+          $ref: "#/components/schemas/RequestedVia"
+        requester:
+          $ref: "#/components/schemas/Requester"
+        requiredApprovals:
+          format: "int32"
+          type: "integer"
+        reviewDueAt:
+          format: "date-time"
+          type: "string"
+        reviewStatus:
+          $ref: "#/components/schemas/ReviewStatus"
+        riskClass:
+          format: "int32"
+          type: "integer"
+        serviceOfferingId:
+          format: "uuid"
+          type: "string"
+        serviceOptionValues:
+          items:
+            $ref: "#/components/schemas/ServiceOptionValueInput"
+          type: "array"
+        state:
+          $ref: "#/components/schemas/ChangeRequestState"
+        submittedAt:
+          format: "date-time"
+          type: "string"
+        targetRef:
+          type: "string"
+        targetResourceId:
+          format: "uuid"
+          type: "string"
+        targetServiceInstanceId:
+          format: "uuid"
+          type: "string"
+        title:
+          type: "string"
+        toVersionId:
+          format: "uuid"
+          type: "string"
+        trigger:
+          $ref: "#/components/schemas/Trigger"
+        type:
+          $ref: "#/components/schemas/ChangeRequestType"
+      type: "object"
+    ChangeRequestAction:
+      enum:
+      - "DEPLOY"
+      - "UPDATE"
+      - "ROLLBACK"
+      - "UNDEPLOY"
+      - "ROLLOUT"
+      type: "string"
+    ChangeRequestCreateRequest:
+      properties:
+        action:
+          $ref: "#/components/schemas/ChangeRequestAction"
+        changes:
+          items:
+            $ref: "#/components/schemas/Change"
+          type: "array"
+        deploymentCapabilityServiceId:
+          format: "uuid"
+          type: "string"
+        description:
+          type: "string"
+        diffRef:
+          type: "string"
+        diffText:
+          type: "string"
+        evidence:
+          items:
+            $ref: "#/components/schemas/Evidence"
+          type: "array"
+        model:
+          $ref: "#/components/schemas/ModelInfo"
+        requestedVia:
+          $ref: "#/components/schemas/RequestedVia"
+        riskClass:
+          format: "int32"
+          type: "integer"
+        serviceOfferingId:
+          format: "uuid"
+          type: "string"
+        serviceOptionValues:
+          items:
+            $ref: "#/components/schemas/ServiceOptionValueInput"
+          type: "array"
+        submit:
+          type: "boolean"
+        targetRef:
+          type: "string"
+        targetResourceId:
+          format: "uuid"
+          type: "string"
+        targetServiceInstanceId:
+          format: "uuid"
+          type: "string"
+        title:
+          type: "string"
+        toVersionId:
+          format: "uuid"
+          type: "string"
+        trigger:
+          $ref: "#/components/schemas/Trigger"
+      type: "object"
+    ChangeRequestEventType:
+      enum:
+      - "CREATED"
+      - "SUBMITTED"
+      - "APPROVAL_GIVEN"
+      - "APPROVED"
+      - "AUTO_APPROVED"
+      - "ESCALATED"
+      - "REJECTED"
+      - "WITHDRAWN"
+      - "EXECUTING"
+      - "JOB_STARTED"
+      - "SUCCEEDED"
+      - "FAILED"
+      - "REVIEW_CONFIRMED"
+      - "REVIEW_REVERTED"
+      - "EMERGENCY_EXECUTED"
+      - "RECORDED"
+      type: "string"
+    ChangeRequestLogEntry:
+      properties:
+        actor:
+          type: "string"
+        message:
+          type: "string"
+        occurredAt:
+          format: "date-time"
+          type: "string"
+        type:
+          $ref: "#/components/schemas/ChangeRequestEventType"
+      type: "object"
+    ChangeRequestState:
+      enum:
+      - "DRAFT"
+      - "SUBMITTED"
+      - "APPROVED"
+      - "REJECTED"
+      - "WITHDRAWN"
+      - "EXECUTING"
+      - "SUCCEEDED"
+      - "FAILED"
+      type: "string"
+    ChangeRequestType:
+      enum:
+      - "STANDARD"
+      - "EMERGENCY"
+      - "SYSTEM"
+      type: "string"
     CodesysDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
       - properties:
           applicationPath:
             type: "string"
+          sha256:
+            type: "string"
         type: "object"
+    DecisionRequest:
+      properties:
+        comment:
+          type: "string"
+        riskClass:
+          format: "int32"
+          type: "integer"
+      type: "object"
     DeploymentDefinition:
       discriminator:
         propertyName: "deploymentType"
@@ -186,6 +478,7 @@ components:
       - "DOCKER_COMPOSE"
       - "KUBERNETES"
       - "CODESYS"
+      - "FILE_ARCHIVE"
       type: "string"
     DeploymentVariableType:
       enum:
@@ -439,6 +732,46 @@ components:
       - "ON_FAILURE"
       - "UNLESS_STOPPED"
       type: "string"
+    Evidence:
+      properties:
+        recordedBy:
+          $ref: "#/components/schemas/RecordedBy"
+        ref:
+          type: "string"
+        status:
+          $ref: "#/components/schemas/EvidenceStatus"
+        summary:
+          type: "string"
+        type:
+          type: "string"
+      type: "object"
+    EvidenceStatus:
+      enum:
+      - "PASSED"
+      - "FAILED"
+      - "PENDING"
+      - "UNKNOWN"
+      type: "string"
+    FileArchiveDeploymentDefinition:
+      allOf:
+      - $ref: "#/components/schemas/DeploymentDefinition"
+      - properties:
+          archiveFilename:
+            type: "string"
+          archivePath:
+            type: "string"
+          archiveType:
+            type: "string"
+          secretVariables:
+            additionalProperties:
+              type: "string"
+            type: "object"
+          sha256:
+            type: "string"
+          variables:
+            additionalProperties: {}
+            type: "object"
+        type: "object"
     KubernetesDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
@@ -456,6 +789,29 @@ components:
         resourceId:
           format: "uuid"
           type: "string"
+      type: "object"
+    ModelInfo:
+      properties:
+        hash:
+          type: "string"
+        name:
+          type: "string"
+        version:
+          type: "string"
+      type: "object"
+    MyPermissions:
+      properties:
+        admin:
+          type: "boolean"
+        agent:
+          type: "boolean"
+        approvableRiskClasses:
+          items:
+            format: "int32"
+            type: "integer"
+          type: "array"
+        operator:
+          type: "boolean"
       type: "object"
     OfferingDependencyViolation:
       properties:
@@ -477,6 +833,47 @@ components:
       enum:
       - "MISSING"
       - "VERSION_MISMATCH"
+      type: "string"
+    PostDeploymentCheckRule:
+      properties:
+        intervalSeconds:
+          format: "int32"
+          type: "integer"
+        parameters:
+          additionalProperties: {}
+          type: "object"
+        windowMinutes:
+          format: "int32"
+          type: "integer"
+      type: "object"
+    RecordedBy:
+      enum:
+      - "SLM"
+      - "REQUESTER"
+      type: "string"
+    RequestedVia:
+      properties:
+        agentName:
+          type: "string"
+        channel:
+          type: "string"
+        clientId:
+          type: "string"
+      type: "object"
+    Requester:
+      properties:
+        name:
+          type: "string"
+        subject:
+          type: "string"
+        type:
+          $ref: "#/components/schemas/RequesterType"
+      type: "object"
+    RequesterType:
+      enum:
+      - "HUMAN"
+      - "AGENT"
+      - "SYSTEM"
       type: "string"
     RequirementLogicType:
       enum:
@@ -501,6 +898,53 @@ components:
           type:
           - "string"
           - "null"
+      type: "object"
+    ResourceChangeControl:
+      properties:
+        enabled:
+          type: "boolean"
+        resourceId:
+          format: "uuid"
+          type: "string"
+      type: "object"
+    ResourceChangeControlRequest:
+      properties:
+        enabled:
+          type: "boolean"
+      type: "object"
+    ReviewStatus:
+      enum:
+      - "NOT_REQUIRED"
+      - "PENDING"
+      - "CONFIRMED"
+      - "REVERTED"
+      type: "string"
+    RiskClass:
+      properties:
+        agentsMayPropose:
+          type: "boolean"
+        approverGroups:
+          items:
+            type: "string"
+          type: "array"
+          uniqueItems: true
+        approverRoles:
+          items:
+            type: "string"
+          type: "array"
+          uniqueItems: true
+        autoApprove:
+          type: "boolean"
+        description:
+          type: "string"
+        level:
+          format: "int32"
+          type: "integer"
+        name:
+          type: "string"
+        requiredApprovals:
+          format: "int32"
+          type: "integer"
       type: "object"
     ServiceCategoryCreateResponse:
       properties:
@@ -631,6 +1075,10 @@ components:
         type:
           oneOf:
           - $ref: "#/components/schemas/ServiceOrderType"
+          - type: "null"
+        verificationState:
+          oneOf:
+          - $ref: "#/components/schemas/VerificationState"
           - type: "null"
         version:
           type:
@@ -785,6 +1233,9 @@ components:
       type: "object"
     ServiceOfferingVersion:
       properties:
+        contentHash:
+          readOnly: true
+          type: "string"
         created:
           format: "date-time"
           type: "string"
@@ -797,11 +1248,16 @@ components:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
           - $ref: "#/components/schemas/DockerComposeDeploymentDefinition"
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
+          - $ref: "#/components/schemas/FileArchiveDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
         id:
           format: "uuid"
           type: "string"
+        postDeploymentCheck:
+          oneOf:
+          - $ref: "#/components/schemas/PostDeploymentCheckRule"
+          - type: "null"
         serviceOffering:
           oneOf:
           - $ref: "#/components/schemas/ServiceOffering"
@@ -847,6 +1303,11 @@ components:
           - "string"
           - "null"
           writeOnly: true
+        contentHash:
+          readOnly: true
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           readOnly: true
@@ -864,6 +1325,7 @@ components:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
           - $ref: "#/components/schemas/DockerComposeDeploymentDefinition"
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
+          - $ref: "#/components/schemas/FileArchiveDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
         hasBillOfMaterials:
@@ -876,6 +1338,10 @@ components:
           type:
           - "string"
           - "null"
+        postDeploymentCheck:
+          oneOf:
+          - $ref: "#/components/schemas/PostDeploymentCheckRule"
+          - type: "null"
         serviceOfferingId:
           format: "uuid"
           type:
@@ -996,6 +1462,12 @@ components:
           type: "string"
         value: {}
       type: "object"
+    ServiceOptionValueInput:
+      properties:
+        serviceOptionId:
+          type: "string"
+        value: {}
+      type: "object"
     ServiceOptionValueType:
       enum:
       - "STRING"
@@ -1053,6 +1525,10 @@ components:
           type:
           - "string"
           - "null"
+        contentHash:
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           type: "string"
@@ -1064,11 +1540,26 @@ components:
         id:
           format: "uuid"
           type: "string"
+        lastCheckAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
         onBehalfOf:
           type:
           - "string"
           - "null"
+        owners:
+          items:
+            type: "string"
+          type:
+          - "array"
+          - "null"
         reason:
+          type:
+          - "string"
+          - "null"
+        requestedVia:
           type:
           - "string"
           - "null"
@@ -1097,6 +1588,22 @@ components:
         type:
           oneOf:
           - $ref: "#/components/schemas/ServiceOrderType"
+          - type: "null"
+        verificationDeadline:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        verificationLastResult:
+          type:
+          - "string"
+          - "null"
+        verificationPassedChecks:
+          format: "int32"
+          type: "integer"
+        verificationState:
+          oneOf:
+          - $ref: "#/components/schemas/VerificationState"
           - type: "null"
       type: "object"
     ServiceOrderResult:
@@ -1373,6 +1880,13 @@ components:
       enum:
       - "APPLICATION_PROPERTIES"
       type: "string"
+    Trigger:
+      properties:
+        ref:
+          type: "string"
+        type:
+          type: "string"
+      type: "object"
     User:
       properties:
         email:
@@ -1394,6 +1908,14 @@ components:
           - "string"
           - "null"
       type: "object"
+    VerificationState:
+      enum:
+      - "PENDING"
+      - "PASSED"
+      - "FAILED"
+      - "INCONCLUSIVE"
+      - "ABORTED"
+      type: "string"
   securitySchemes:
     bearer_auth:
       bearerFormat: "JWT"
@@ -1418,6 +1940,443 @@ info:
   version: "1.6.0-SNAPSHOT"
 openapi: "3.1.0"
 paths:
+  /change-management/my-permissions:
+    get:
+      operationId: "getMyPermissions"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MyPermissions"
+          description: "OK"
+      summary: "What the caller may do in the change management"
+      tags:
+      - "Change Requests"
+  /change-management/resources:
+    get:
+      operationId: "getResourceSettings"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ResourceChangeControl"
+                type: "array"
+          description: "OK"
+      summary: "Get the resources with their own change control setting"
+      tags:
+      - "Change Requests"
+  /change-management/resources/{resourceId}:
+    delete:
+      operationId: "deleteResourceSetting"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Remove the setting of the resource (the global setting applies)"
+      tags:
+      - "Change Requests"
+    get:
+      operationId: "getResourceSetting"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceChangeControl"
+          description: "OK"
+      summary: "Whether the resource is under change control (its own setting or the\
+        \ global one)"
+      tags:
+      - "Change Requests"
+    put:
+      operationId: "putResourceSetting"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceChangeControlRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceChangeControl"
+          description: "OK"
+      summary: "Put the resource under change control or exempt it (overrides the\
+        \ global setting)"
+      tags:
+      - "Change Requests"
+  /change-management/risk-classes:
+    get:
+      operationId: "getRiskClasses"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/RiskClass"
+                type: "array"
+          description: "OK"
+      summary: "Get the risk classes with their approval rules"
+      tags:
+      - "Change Requests"
+  /change-management/risk-classes/{level}:
+    delete:
+      operationId: "deleteRiskClass"
+      parameters:
+      - in: "path"
+        name: "level"
+        required: true
+        schema:
+          format: "int32"
+          type: "integer"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Delete a risk class"
+      tags:
+      - "Change Requests"
+    put:
+      operationId: "putRiskClass"
+      parameters:
+      - in: "path"
+        name: "level"
+        required: true
+        schema:
+          format: "int32"
+          type: "integer"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RiskClass"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RiskClass"
+          description: "OK"
+      summary: "Create or change a risk class"
+      tags:
+      - "Change Requests"
+  /change-management/settings:
+    get:
+      operationId: "getSettings"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeControlSettings"
+          description: "OK"
+      summary: "Get the global settings of the change control"
+      tags:
+      - "Change Requests"
+    put:
+      operationId: "putSettings"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeControlSettings"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeControlSettings"
+          description: "OK"
+      summary: "Change the global settings of the change control"
+      tags:
+      - "Change Requests"
+  /change-requests:
+    get:
+      operationId: "getChangeRequests"
+      parameters:
+      - in: "query"
+        name: "state"
+        required: false
+        schema:
+          items:
+            $ref: "#/components/schemas/ChangeRequestState"
+          type: "array"
+          uniqueItems: true
+      - in: "query"
+        name: "targetId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "awaitingMyDecision"
+        required: false
+        schema:
+          default: false
+          type: "boolean"
+      - in: "query"
+        name: "includeArchived"
+        required: false
+        schema:
+          default: false
+          type: "boolean"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ChangeRequest"
+                type: "array"
+          description: "OK"
+      summary: "Get the change requests visible to the caller, newest first"
+      tags:
+      - "Change Requests"
+    post:
+      operationId: "createChangeRequest"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeRequestCreateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Create a change request (submitted right away unless submit=false)"
+      tags:
+      - "Change Requests"
+  /change-requests/archive:
+    post:
+      operationId: "archive"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              items:
+                format: "uuid"
+                type: "string"
+              type: "array"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                additionalProperties:
+                  format: "int32"
+                  type: "integer"
+                type: "object"
+          description: "OK"
+      summary: "Archive change requests (hidden from the default list, never deleted)"
+      tags:
+      - "Change Requests"
+  /change-requests/emergency:
+    post:
+      operationId: "emergency"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeRequestCreateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Emergency change: execute at once without approval (administrators,\
+        \ recorded and notified)"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}:
+    get:
+      operationId: "getChangeRequest"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Get a change request"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/approve:
+    post:
+      operationId: "approve"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionRequest"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Approve a submitted change request (persons only, never the requester)"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/execute:
+    post:
+      operationId: "execute"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Execute an approved change request (role slm-operator, not agents)"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/reject:
+    post:
+      operationId: "reject"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionRequest"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Reject a submitted change request (persons only, never the requester)"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/review:
+    post:
+      operationId: "confirmReview"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionRequest"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Confirm an automatically approved change after the fact"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/submit:
+    post:
+      operationId: "submit"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Submit a draft change request for approval"
+      tags:
+      - "Change Requests"
+  /change-requests/{changeRequestId}/withdraw:
+    post:
+      operationId: "withdraw"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+          description: "OK"
+      summary: "Withdraw a change request that is not executed yet (requester or administrator)"
+      tags:
+      - "Change Requests"
   /services/instances:
     get:
       operationId: "getServicesOfUser"

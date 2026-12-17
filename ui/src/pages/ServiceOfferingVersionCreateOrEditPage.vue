@@ -97,6 +97,15 @@
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
           />
+          <!-- File archive -->
+          <service-offering-version-wizard-step2-deployment-definition-file-archive
+            v-if="newServiceOfferingVersion.deploymentDefinition.deploymentType === 'FILE_ARCHIVE'"
+            v-model:service-offering-version="newServiceOfferingVersion"
+            :edit-mode="editMode"
+            :service-vendor-id="serviceVendorId"
+            @step-canceled="onStepCanceled"
+            @step-completed="onStepCompleted"
+          />
           <!-- Codesys -->
           <service-offering-version-wizard-step2-deployment-definition-codesys
             v-if="newServiceOfferingVersion.deploymentDefinition.deploymentType === 'CODESYS'"
@@ -134,6 +143,8 @@
 <script>
 import ServiceOfferingVersionWizardStep1Common
   from '@/components/service_offerings/wizard_service_offering_version/ServiceOfferingVersionWizardStep1Common'
+import ServiceOfferingVersionWizardStep2DeploymentDefinitionFileArchive
+  from '@/components/service_offerings/wizard_service_offering_version/ServiceOfferingVersionWizardStep2DeploymentDefinitionFileArchive.vue'
 import ServiceOfferingVersionWizardStep2DeploymentDefinitionCodesys
   from "@/components/service_offerings/wizard_service_offering_version/ServiceOfferingVersionWizardStep2DeploymentDefinitionCodesys.vue";
 import ServiceOfferingVersionWizardStep2DeploymentDefinitionDockerContainer
@@ -164,6 +175,7 @@ export default {
       ServiceOfferingVersionWizardStep2DeploymentDefinitionDockerCompose,
       ServiceOfferingVersionWizardStep2DeploymentDefinitionKubernetes,
       ServiceOfferingVersionWizardStep2DeploymentDefinitionCodesys,
+      ServiceOfferingVersionWizardStep2DeploymentDefinitionFileArchive,
       ServiceOfferingVersionWizardStep3ServiceOptions,
       ServiceOfferingVersionWizardStep4Requirements,
     },
@@ -234,8 +246,11 @@ export default {
 
             manifestFile: '',
 
-            codesysFile: '',
-            applicationPath: ''
+            uploadFile: '',
+            applicationPath: '',
+            archivePath: '',
+            archiveFilename: '',
+            sha256: ''
           },
           serviceRequirements: [],
           dependencies: []
@@ -358,14 +373,17 @@ export default {
                 response => {
                   if (response.status === 200) {
 
-                    if(serviceOfferingVersionDTO.deploymentDefinition.deploymentType === 'CODESYS'){
+                    if(['CODESYS', 'FILE_ARCHIVE'].includes(serviceOfferingVersionDTO.deploymentDefinition.deploymentType)){
                       ServiceManagementClient.serviceOfferingVersionsApi.createOrUpdateServiceOfferingFileWithId(
                           response.data.serviceOfferingId,
                           response.data.serviceOfferingVersionId,
-                          this.newServiceOfferingVersion.deploymentDefinition.codesysFile
+                          this.newServiceOfferingVersion.deploymentDefinition.uploadFile
                       ).then(() => {
                         this.$toast.info('Successfully uploaded file for offering')
-                      }).catch(error => console.log(error));
+                      }).catch(error => {
+                        console.log(error)
+                        this.$toast.error('Uploading the file failed: ' + (error.response?.data?.message ?? error.message))
+                      });
                     }
 
                     this.$toast.info('Successfully updated service offering version')
@@ -376,8 +394,11 @@ export default {
                   }
                 })
                 .catch(exception => {
-                  console.log('Service offering creation failed: ' + exception.response.data.message)
+                  console.log('Service offering creation failed: ' + exception.response?.data?.message)
                   console.log(exception)
+                  // e.g. 409: the version is already in use and cannot be changed, create a new version instead
+                  this.$toast.error('Saving the service offering version failed: '
+                      + (exception.response?.data?.message ?? exception.message))
                 })
             } else {
               switch (serviceOfferingVersionDTO.deploymentDefinition.deploymentType) {
@@ -393,6 +414,9 @@ export default {
                 case 'Codesys':
                   serviceOfferingVersionDTO.deploymentDefinition = 'CODESYS'
                   break
+                case 'File Archive':
+                  serviceOfferingVersionDTO.deploymentDefinition = 'FILE_ARCHIVE'
+                  break
                 default:
                   break
               }
@@ -400,11 +424,11 @@ export default {
                 response => {
                   if (response.status === 200) {
 
-                    if(serviceOfferingVersionDTO.deploymentDefinition.deploymentType === 'CODESYS'){
+                    if(['CODESYS', 'FILE_ARCHIVE'].includes(serviceOfferingVersionDTO.deploymentDefinition.deploymentType)){
                       ServiceManagementClient.serviceOfferingVersionsApi.createOrUpdateServiceOfferingFileWithId(
                           response.data.serviceOfferingId,
                           response.data.serviceOfferingVersionId,
-                          this.newServiceOfferingVersion.deploymentDefinition.codesysFile
+                          this.newServiceOfferingVersion.deploymentDefinition.uploadFile
                       ).then(() => {
                         this.$toast.info('Successfully uploaded file for offering')
                       }).catch(error => console.log(error));

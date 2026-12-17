@@ -154,6 +154,24 @@ class ServiceOperationRecorderTest {
     }
 
     @Test
+    void undeploymentRecordsOnBehalfOfChangeRequestAndTheClientItCameThrough() {
+        var run = new UndeploymentJobRun(ServiceJobTestData.USER_UUID, instanceId, resourceId);
+        var cr = UUID.randomUUID();
+        run.setOnBehalfOf("user-sub-2");
+        run.setChangeRequestId(cr);
+        run.setRequestedVia("mcp-server");
+
+        recorder.record(run, ServiceJobTestData.event(jobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, instanceId), new ServiceOperationRecorder.Before(null));
+
+        var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLog).appendBySlm(eq(instanceId), entry.capture());
+        assertThat(entry.getValue().getDetails()).containsEntry("onBehalfOf", "user-sub-2")
+                .containsEntry("via", "mcp-server");
+        assertThat(entry.getValue().getChangeRequestId()).isEqualTo(cr);
+    }
+
+    @Test
     void rollbackIsRecordedAsRollback() {
         var order = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder();
         order.setType(org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK);

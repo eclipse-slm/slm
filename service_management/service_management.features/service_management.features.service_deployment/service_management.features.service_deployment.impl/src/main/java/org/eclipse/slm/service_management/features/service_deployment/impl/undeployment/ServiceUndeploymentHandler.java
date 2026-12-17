@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.undeployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
@@ -39,21 +40,35 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
     private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
 
+    private final ServiceOrderJpaRepository serviceOrderJpaRepository;
+
     public ServiceUndeploymentHandler(
             ServiceJobRegistry serviceJobRegistry,
             ResourceManagementClientFactory resourceManagementClientFactory,
             ServiceOfferingVersionHandler serviceOfferingVersionHandler,
             ServiceInstancePersistence serviceInstancePersistence,
             ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
-            ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer
+            ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer,
+            ServiceOrderJpaRepository serviceOrderJpaRepository
     ) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
+        this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
 
     public void deleteService(JwtAuthenticationToken jwtAuthenticationToken, ServiceInstance serviceInstance)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, CapabilityServiceNotFoundException {
+        this.deleteService(jwtAuthenticationToken, serviceInstance, null, null);
+    }
+
+    /**
+     * @param onBehalfOf      person whose rights were checked when the token is the system token, else null
+     * @param changeRequestId change request that authorised the undeployment, or null
+     */
+    public void deleteService(JwtAuthenticationToken jwtAuthenticationToken, ServiceInstance serviceInstance,
+                              String onBehalfOf, java.util.UUID changeRequestId)
             throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, CapabilityServiceNotFoundException {
         var serviceOfferingVersion = serviceOfferingVersionHandler
                 .getServiceOfferingVersionById(serviceInstance.getServiceOfferingId(), serviceInstance.getServiceOfferingVersionId());
@@ -82,6 +97,9 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
         var undeploymentJobRun = new UndeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(), serviceInstance.getResourceId());
+        undeploymentJobRun.setOnBehalfOf(onBehalfOf);
+        undeploymentJobRun.setChangeRequestId(changeRequestId);
+        undeploymentJobRun.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
         if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService) {
             // on the members of the cluster, see runAnsibleCapabilityAction(..., ServiceHoster, ...)
             this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
@@ -90,6 +108,8 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
             this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
                     serviceInstance.getResourceId(), serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
         }
+        // The observation window of an earlier update ends: no automatic rollback must deploy the service again
+        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
     }
 
     /**

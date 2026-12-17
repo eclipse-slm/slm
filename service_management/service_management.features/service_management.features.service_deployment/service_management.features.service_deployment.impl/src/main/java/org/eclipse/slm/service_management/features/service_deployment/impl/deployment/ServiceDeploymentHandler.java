@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
@@ -27,6 +28,7 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.compose.DockerComposeDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.filearchive.FileArchiveDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
 import org.apache.commons.lang3.NotImplementedException;
@@ -85,6 +87,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.DEPLOY, serviceHoster.getCapabilityService().getCapability());
         var resourceId = getResourceIdOfServiceHoster(serviceHoster);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
+        // Before credentials for the instance are issued; checked again when the job is submitted
+        this.checkChangeControl(ChangeRequestAction.DEPLOY, resourceId, serviceId);
 
         Map<String, String> serviceMetaData = new HashMap<>();
         List<Integer> servicePorts = new ArrayList<>();
@@ -151,6 +155,11 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                         codesysDeploymentDefinition.getApplicationPath(), CODESYS_URL_VALIDITY));
             }
             break;
+            case FILE_ARCHIVE: {
+                FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
+                        serviceOrder.getServiceOptionValues(), serviceId, serviceName, vars, secretVars);
+            }
+            break;
             default:
                 throw new NotImplementedException("Deployment Type '" + serviceOfferingDeploymentType + "' not supported");
         }
@@ -167,6 +176,7 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 new ArrayList<>()
         );
 
+        serviceOrder.setContentHash(serviceOfferingVersion.getContentHash());
         var deploymentJobRun = new DeploymentJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance, serviceOrder);
         this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
@@ -284,16 +294,19 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         serviceOrder.setTriggeredBy(userUuid);
         serviceOrder.setAnsibleJobId(event.getJobId());
         // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
-        var fullPathOwnerGroupId = "/users/" + userUuid;
+        // a job that runs as system for others (e.g. an approved change request) belongs to them
+        var owners = serviceOrder.getOwners() != null && !serviceOrder.getOwners().isEmpty()
+                ? new java.util.LinkedHashSet<>(serviceOrder.getOwners())
+                : new java.util.LinkedHashSet<>(java.util.List.of("/users/" + userUuid));
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
-            LOG.info("Service '" + serviceInstance.getId() + "' deployed for user '" + userUuid + "'");
+            LOG.info("Service '" + serviceInstance.getId() + "' deployed for " + owners);
 
-            this.serviceInstancePersistence.create(serviceInstance, fullPathOwnerGroupId);
+            this.serviceInstancePersistence.create(serviceInstance, owners);
 
             serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
             this.serviceInstanceEventMessageSender.sendMessage(
-                    serviceInstance, ServiceInstanceEventType.CREATED, Set.of(fullPathOwnerGroupId));
+                    serviceInstance, ServiceInstanceEventType.CREATED, Set.copyOf(owners));
         }
         else {
             serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);

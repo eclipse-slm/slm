@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.ServiceJobTestData.jwt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.*;
 
 class ServiceInstancesHandlerHistoryTest {
@@ -46,7 +47,7 @@ class ServiceInstancesHandlerHistoryTest {
         when(offeringHandler.getServiceOfferingById(offering.getId())).thenReturn(offering);
         instance = new ServiceInstance(UUID.randomUUID(), new ArrayList<>(), new HashMap<>(), UUID.randomUUID(),
                 UUID.randomUUID(), offering.getId(), v2.getId(), new ArrayList<>(), new ArrayList<>());
-        when(persistence.getById(eq(instance.getId()), any())).thenReturn(Optional.of(instance));
+        when(persistence.getById(eq(instance.getId()), any(), any())).thenReturn(Optional.of(instance));
         when(orders.findByServiceInstanceId(instance.getId())).thenReturn(orderList);
         handler = new ServiceInstancesHandler(null, serviceUpdateHandler, null, offeringHandler, orders, persistence, null);
 
@@ -59,6 +60,7 @@ class ServiceInstancesHandlerHistoryTest {
         var o = new ServiceOrder(UUID.randomUUID());
         o.setServiceInstanceId(instance.getId());
         o.setServiceOfferingVersionId(v.getId());
+        o.setContentHash(v.getContentHash());
         o.setType(t);
         o.setServiceOrderResult(r);
         o.setCreated(new Date(day * 86_400_000L));
@@ -82,10 +84,49 @@ class ServiceInstancesHandlerHistoryTest {
     }
 
     @Test
+    void readsLookUpTheInstanceForReadingAndJobsForExecuting() throws Exception {
+        // EXECUTE/READ let the system role through (approved change request that runs as system), WRITE does not
+        handler.getServiceInstanceOfUser(instance.getId(), jwt());
+        verify(persistence).getById(eq(instance.getId()), any(), eq(org.eclipse.slm.common.access.AccessMode.READ));
+
+        handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt());
+        verify(persistence).getById(eq(instance.getId()), any(), eq(org.eclipse.slm.common.access.AccessMode.EXECUTE));
+    }
+
+    @Test
     void rollbackToExplicitVersion() throws Exception {
         handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt());
 
         verify(serviceUpdateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), isNull(), isNull(), isNull());
+    }
+
+    @Test
+    void rollbackIsRefusedIfTheVersionChangedSinceItRan() {
+        v1.setVersion("1.0.1");
+
+        assertThatThrownBy(() -> handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt()))
+                .isInstanceOf(ServiceInstanceUpdateException.class).hasMessageContaining("has changed");
+        verifyNoInteractions(serviceUpdateHandler);
+    }
+
+    @Test
+    void rollbackIsRefusedForOrdersWithoutContentHash() {
+        orderList.forEach(o -> o.setContentHash(null));
+
+        assertThatThrownBy(() -> handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt()))
+                .isInstanceOf(ServiceInstanceUpdateException.class).hasMessageContaining("has changed");
+    }
+
+    @Test
+    void rollbackIsRefusedToAVersionThatFailedItsVerification() {
+        orderList.forEach(o -> {
+            if (v1.getId().equals(o.getServiceOfferingVersionId())) {
+                o.setVerificationState(org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState.FAILED);
+            }
+        });
+
+        assertThatThrownBy(() -> handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt()))
+                .isInstanceOf(ServiceInstanceUpdateException.class).hasMessageContaining("post-deployment check");
     }
 
     @Test

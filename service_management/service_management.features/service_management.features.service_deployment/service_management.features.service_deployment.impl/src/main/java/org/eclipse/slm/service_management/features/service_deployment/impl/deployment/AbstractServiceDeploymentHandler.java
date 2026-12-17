@@ -1,5 +1,12 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeControlGuard;
+import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -40,6 +47,14 @@ public class AbstractServiceDeploymentHandler {
 
     protected final ServiceJobRegistry serviceJobRegistry;
 
+    private ChangeControlGuard changeControlGuard;
+
+    /** Optional: without a guard (e.g. in unit tests of the handlers) no change control check is done. */
+    @Autowired(required = false)
+    public void setChangeControlGuard(ChangeControlGuard changeControlGuard) {
+        this.changeControlGuard = changeControlGuard;
+    }
+
     public AbstractServiceDeploymentHandler(ResourceManagementClientFactory resourceManagementClientFactory,
                                             ServiceInstancePersistence serviceInstancePersistence,
                                             ServiceJobRegistry serviceJobRegistry) {
@@ -75,6 +90,7 @@ public class AbstractServiceDeploymentHandler {
      */
     protected void runAnsibleCapabilityAction(String userToken, AnsibleAction action, UUID resourceId,
                                               String serviceName, Map<String, Object> vars, ServiceJobRun jobRun) {
+        this.checkChangeControl(jobRun, resourceId);
         this.serviceJobRegistry.submit(jobRun, userToken, action, resourceId, serviceName, vars);
     }
 
@@ -83,6 +99,7 @@ public class AbstractServiceDeploymentHandler {
                                               String serviceName, Map<String, Object> vars,
                                               List<NamedSecretRef> secretRefs, Map<String, String> secretVars,
                                               ServiceJobRun jobRun) {
+        this.checkChangeControl(jobRun, resourceId);
         this.serviceJobRegistry.submit(jobRun, userToken, action, resourceId, serviceName, vars, secretRefs, secretVars);
     }
 
@@ -98,6 +115,7 @@ public class AbstractServiceDeploymentHandler {
                                               List<NamedSecretRef> secretRefs, Map<String, String> secretVars,
                                               ServiceJobRun jobRun) {
         if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService cluster) {
+            this.checkChangeControl(jobRun, getResourceIdOfServiceHoster(serviceHoster));
             this.serviceJobRegistry.submitToTargets(jobRun, userToken, action, clusterTargets(cluster, action),
                     serviceName, vars, secretRefs, secretVars);
         } else {
@@ -130,6 +148,40 @@ public class AbstractServiceDeploymentHandler {
                 .sorted(Map.Entry.comparingByKey())
                 .map(member -> AnsibleJobTargetDTO.of(member.getKey(), member.getValue()))
                 .toList();
+    }
+
+    /**
+     * Asks the {@link ChangeControlGuard} whether the operation may start a job on the resource: every job of a
+     * deploy, update or undeploy passes here, so no path can skip the change control. Other job runs are not checked.
+     *
+     * @throws org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestRequiredException
+     *         (409) if the resource is under change control and the operation is not part of an approved change
+     *         request
+     */
+    protected void checkChangeControl(ServiceJobRun jobRun, UUID resourceId) {
+        var action = changeRequestActionOf(jobRun);
+        if (action != null) {
+            this.checkChangeControl(action, resourceId, jobRun.getServiceInstanceId());
+        }
+    }
+
+    /** Like {@link #checkChangeControl(ServiceJobRun, UUID)}, before the job run exists (e.g. before credentials are issued). */
+    protected void checkChangeControl(ChangeRequestAction action, UUID resourceId, UUID serviceInstanceId) {
+        if (this.changeControlGuard != null) {
+            this.changeControlGuard.check(new ServiceOperation(action, resourceId, serviceInstanceId));
+        }
+    }
+
+    static ChangeRequestAction changeRequestActionOf(ServiceJobRun jobRun) {
+        if (jobRun instanceof DeploymentJobRun) {
+            return ChangeRequestAction.DEPLOY;
+        } else if (jobRun instanceof UpdateJobRun updateJobRun) {
+            // a rollback passes change control (it only returns to a version that ran before)
+            return updateJobRun.isRollback() ? ChangeRequestAction.ROLLBACK : ChangeRequestAction.UPDATE;
+        } else if (jobRun instanceof UndeploymentJobRun) {
+            return ChangeRequestAction.UNDEPLOY;
+        }
+        return null;
     }
 
     protected ServiceHoster getServiceHoster(

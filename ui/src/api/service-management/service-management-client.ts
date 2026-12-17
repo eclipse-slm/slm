@@ -1,4 +1,5 @@
 import {
+    ChangeRequestsApi,
     ServiceCategoriesApi,
     ServiceInstanceGroupsApi,
     ServiceInstancesApi,
@@ -24,6 +25,8 @@ class ServiceManagementClient {
     usersApi = new UsersApi(undefined, this.api);
     serviceCategoriesApi = new ServiceCategoriesApi(undefined, this.api);
     serviceRepositoriesApi = new ServiceRepositoriesApi(undefined, this.api);
+    // Change requests and change management (risk classes, settings, change control per resource)
+    changeRequestsApi = new ChangeRequestsApi(undefined, this.api);
 
 }
 
