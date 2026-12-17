@@ -37,6 +37,14 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     /** User (Keycloak id) or system actor that triggered the order. */
     var triggeredBy: String? = null
 
+    /**
+     * Content hash of the offering version (ServiceOfferingVersion.contentHash) when the order was submitted, i.e. what
+     * was installed. A rollback without approval is only allowed if the version still has this hash. Null for orders
+     * created before: then a person has to decide (fail closed).
+     */
+    @Column(length = 100)
+    var contentHash: String? = null
+
     /** Why the order was triggered (e.g. the reason of an automatic rollback). */
     @Column(length = 1000)
     var reason: String? = null

@@ -1,6 +1,9 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.update;
 
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.FileArchiveDeploymentVariables;
 import tools.jackson.core.JacksonException;
+import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -49,13 +52,17 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
 
     private final ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer;
 
+    private final MinioClient minioClient;
+
     public ServiceUpdateHandler(ServiceJobRegistry serviceJobRegistry,
                                 ResourceManagementClientFactory resourceManagementClientFactory,
                                 ServiceOrderJpaRepository serviceOrderJpaRepository,
                                 ServiceInstancePersistence serviceInstancePersistence,
                                 ServiceInstanceEventMessageSender serviceInstanceEventMessageSender,
-                                ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer) {
+                                ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer,
+                                MinioClient minioClient) {
         super(resourceManagementClientFactory, serviceInstancePersistence, serviceJobRegistry);
+        this.minioClient = minioClient;
         this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
@@ -118,6 +125,16 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, latestServiceOrder.getDeploymentCapabilityServiceId());
         var deploymentCapability = (DeploymentCapability)serviceHoster.getCapabilityService().getCapability();
 
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, deploymentCapability);
+        var serviceName = serviceHoster.getCapabilityService().getServiceName();
+
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("resource_id", serviceInstance.getResourceId().toString());
+        vars.put("service_id", serviceInstance.getId().toString());
+        vars.put("service_name", serviceName);
+        Map<String, String> secretVars = new HashMap<>();
+        List<NamedSecretRef> secretRefs;
+
         switch (serviceOfferingVersion.getDeploymentType()) {
             case DOCKER_CONTAINER:
             case DOCKER_COMPOSE: {
@@ -127,40 +144,44 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                         serviceOfferingVersion, latestServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
                     deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, latestServiceOrder);
                 }
-                var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, deploymentCapability);
-                var serviceName = serviceHoster.getCapabilityService().getServiceName();
-
-                Map<String, Object> vars = new HashMap<>();
-                vars.put("resource_id", serviceInstance.getResourceId().toString());
-                vars.put("service_id", serviceInstance.getId().toString());
-                vars.put("service_name", serviceName);
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
                 // in the job request of the ansible_service).
                 vars.put("docker_compose_file", deployableComposeFile);
-
-                var updateServiceOrder = new ServiceOrder();
-                updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
-                updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
-                updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
-                updateServiceOrder.setServiceOfferingVersionId(serviceOfferingVersion.getId());
-                updateServiceOrder.setType(type);
-                updateServiceOrder.setTriggeredBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
-                updateServiceOrder.setReason(reason);
-                updateServiceOrder.setOnBehalfOf(onBehalfOf);
-                updateServiceOrder.setChangeRequestId(changeRequestId);
-                var updateJobRun = new UpdateJobRun(
-                        KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
-                        updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
-                this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
-                        serviceInstance.getResourceId(), serviceName, vars,
-                        ServiceRepositorySecretRefs.of(serviceOfferingVersion), Map.of(), updateJobRun);
-
-                return updateJobRun;
+                secretRefs = ServiceRepositorySecretRefs.of(serviceOfferingVersion);
             }
+            break;
+
+            case FILE_ARCHIVE: {
+                // Same variables as the deployment, but of the target version (a rollback gets the artifact URL and
+                // checksum of the older version, with a fresh pre-signed URL)
+                FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
+                        latestServiceOrder.getServiceOptionValues(), serviceInstance.getId(), serviceName, vars, secretVars);
+                secretRefs = List.of();
+            }
+            break;
 
             default:
                 throw new NotImplementedException("Update for deployment type '" + serviceOfferingVersion.getDeploymentType() + "' not supported");
         }
+
+        var updateServiceOrder = new ServiceOrder();
+        updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
+        updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
+        updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
+        updateServiceOrder.setServiceOfferingVersionId(serviceOfferingVersion.getId());
+        updateServiceOrder.setContentHash(serviceOfferingVersion.getContentHash());
+        updateServiceOrder.setType(type);
+        updateServiceOrder.setTriggeredBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+        updateServiceOrder.setReason(reason);
+        updateServiceOrder.setOnBehalfOf(onBehalfOf);
+        updateServiceOrder.setChangeRequestId(changeRequestId);
+        var updateJobRun = new UpdateJobRun(
+                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
+                updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
+        this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
+                serviceInstance.getResourceId(), serviceName, vars, secretRefs, secretVars, updateJobRun);
+
+        return updateJobRun;
     }
 
     private DockerComposeFile getDeployableComposeFile(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)
