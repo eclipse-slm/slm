@@ -33,7 +33,7 @@
           <v-container>
             <v-row class="my-2">
               <Field
-                v-slot="{ field, errors }"
+                v-slot="{ field }"
                 v-model="selectedDriver"
                 name="resource id"
                 :rules="required"
@@ -41,7 +41,7 @@
                 <v-select
                   v-bind="field"
                   v-model="selectedDriver"
-                  :items="drivers"
+                  :items="sortedDrivers"
                   item-title="instanceId"
                   class="mx-8"
                   return-object
@@ -58,7 +58,6 @@
                     />
                   </template>
                 </v-select>
-                <span>{{ errors[0] }}</span>
               </Field>
             </v-row>
 
@@ -167,6 +166,12 @@ export default {
       }
     },
   computed: {
+    sortedDrivers() {
+      const label = (d) => d.name || d.instanceId || ''
+      return [...this.drivers].sort((a, b) =>
+        label(a).localeCompare(label(b), undefined, {sensitivity: 'base'}) ||
+        (a.instanceId || '').localeCompare(b.instanceId || ''))
+    },
     yup() {
       return yup
     }
