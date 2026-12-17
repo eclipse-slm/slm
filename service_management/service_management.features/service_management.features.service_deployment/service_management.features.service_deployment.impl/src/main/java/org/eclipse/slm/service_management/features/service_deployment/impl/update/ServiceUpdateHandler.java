@@ -143,14 +143,18 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         switch (serviceOfferingVersion.getDeploymentType()) {
             case DOCKER_CONTAINER:
             case DOCKER_COMPOSE: {
-                // A new secret for the client of the instance, if the offering uses AAS_CLIENT_SECRET
+                // A new secret for the client of the instance, if the offering uses AAS_CLIENT_SECRET or
+                // SLM_CLIENT_SECRET (issued with the service account of Service Management, also for jobs started
+                // with the system token, e.g. an automatic rollback)
                 DockerComposeFile deployableComposeFile;
-                try (var ignored = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
                         serviceOfferingVersion, latestServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
                     deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, latestServiceOrder);
+                    clientSecret.addSecretVarTo(secretVars);
                 }
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
-                // in the job request of the ansible_service).
+                // in the job request of the ansible_service). An issued client secret is also a secret var, so the
+                // ansible_service masks it in the job log.
                 vars.put("docker_compose_file", deployableComposeFile);
                 secretRefs = ServiceRepositorySecretRefs.of(serviceOfferingVersion);
             }
@@ -159,8 +163,13 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             case FILE_ARCHIVE: {
                 // Same variables as the deployment, but of the target version (a rollback gets the artifact URL and
                 // checksum of the older version, with a fresh pre-signed URL)
-                FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
-                        latestServiceOrder.getServiceOptionValues(), serviceInstance.getId(), serviceName, vars, secretVars);
+                try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                        serviceOfferingVersion, latestServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
+                    FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
+                            latestServiceOrder.getServiceOptionValues(), serviceInstance.getId(), serviceName, vars,
+                            secretVars, clientSecret.optionIds());
+                    clientSecret.addSecretVarTo(secretVars);
+                }
                 // The core values win over offering variables of the same name
                 vars.put("resource_id", serviceInstance.getResourceId().toString());
                 vars.put("service_id", serviceInstance.getId().toString());

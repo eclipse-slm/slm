@@ -14,6 +14,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.proven
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogConflictException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogReservedActionException;
@@ -69,7 +70,9 @@ class DeviceAuditEventHandlerTest {
     private static final String SUBJECT = "4a8f0a64-8a43-4f39-9b2f-6c3b0c1e2d11";
 
     private final UUID serviceInstanceId = UUID.randomUUID();
-    private final JwtAuthenticationToken token = serviceAccountToken("edge-guard", SUBJECT, List.of(OWNER_GROUP));
+    /** Token of the instance's own client (slm-service-<id>, role slm-device), without any group. */
+    private final JwtAuthenticationToken token = serviceAccountToken(
+            ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId), SUBJECT, List.of());
 
     private DeviceAuditEventJpaRepository repository;
     private ServiceInstancePersistence serviceInstancePersistence;
@@ -342,12 +345,67 @@ class DeviceAuditEventHandlerTest {
     }
 
     @Test
-    void callerWithoutAccessGetsNotFoundAndNothingIsStored() {
-        var otherToken = serviceAccountToken("other-device", List.of("/users/someone-else"));
+    void clientOfAnotherInstanceIsForbiddenAndNothingIsStored() {
+        var otherInstancesClient = serviceAccountToken(
+                ServiceInstanceClientCredentialsIssuer.clientId(UUID.randomUUID()), List.of());
 
-        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), otherToken))
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), otherInstancesClient))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("slm-service-" + serviceInstanceId)
+                .hasMessageContaining("azp");
+        // checked before the existence: a foreign client learns nothing about the instance
+        verifyNoInteractions(repository, changeLogService, provenanceAccess, serviceInstancePersistence);
+    }
+
+    @Test
+    void ownerWithTheDeviceRoleButAnotherClientIsForbidden() {
+        // a person (or a device account) in the owner group with slm-device, token of another client: no longer enough
+        var ownerWithDeviceRole = serviceAccountToken("ui", SUBJECT, List.of(OWNER_GROUP));
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), ownerWithDeviceRole))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(repository, changeLogService);
+    }
+
+    @Test
+    void tokenWithoutAzpIsForbidden() {
+        var withoutAzp = new JwtAuthenticationToken(Jwt.withTokenValue("t").header("alg", "none").subject(SUBJECT)
+                .claim("groups", List.of(OWNER_GROUP)).build(),
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_slm-device")));
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), withoutAzp))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void ownClientWithoutTheDeviceRoleIsForbidden() {
+        var ownClientWithoutRole = new JwtAuthenticationToken(Jwt.withTokenValue("t").header("alg", "none")
+                .subject(SUBJECT).claim("azp", ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId)).build(),
+                List.of());
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), ownClientWithoutRole))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("slm-device");
+        verifyNoInteractions(repository, changeLogService);
+    }
+
+    @Test
+    void ownClientNeedsNoGroupsAndNoInstanceAccessCheck() throws Exception {
+        var eventId = UUID.randomUUID();
+
+        assertThat(handler.ingest(serviceInstanceId, List.of(event(eventId)), token).getAccepted()).containsExactly(eventId);
+        verify(provenanceAccess, never()).canAccess(any(), any());
+        verify(serviceInstancePersistence, never()).getById(any(), any(UserContext.class));
+    }
+
+    @Test
+    void ownClientOfAnUnknownInstanceGetsNotFound() {
+        var unknownInstance = UUID.randomUUID();
+        var clientOfUnknown = serviceAccountToken(ServiceInstanceClientCredentialsIssuer.clientId(unknownInstance), List.of());
+
+        assertThatThrownBy(() -> handler.ingest(unknownInstance, List.of(event(UUID.randomUUID())), clientOfUnknown))
                 .isInstanceOf(ServiceInstanceNotFoundException.class);
-        assertThatThrownBy(() -> handler.getEvents(serviceInstanceId, null, null, null, 0, 10, otherToken))
+        assertThatThrownBy(() -> handler.getEvents(unknownInstance, null, null, null, 0, 10, clientOfUnknown))
                 .isInstanceOf(ServiceInstanceNotFoundException.class);
         verifyNoInteractions(repository, changeLogService);
     }
@@ -373,12 +431,22 @@ class DeviceAuditEventHandlerTest {
     }
 
     @Test
-    void deviceRoleWithoutAccessToTheInstanceIsNotFound() {
-        var deviceOfAnotherOwner = serviceAccountToken("other-device", List.of("/users/someone-else"));
+    void ownClientReadsItsEventsWithoutGroups() throws Exception {
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenAnswer(i -> new PageImpl<>(List.of(), (Pageable) i.getArgument(1), 0));
 
-        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), deviceOfAnotherOwner))
+        assertThat(handler.getEvents(serviceInstanceId, null, null, null, 0, 10, token).getTotalElements()).isZero();
+        verify(provenanceAccess, never()).canAccess(any(), any());
+    }
+
+    @Test
+    void clientOfAnotherInstanceCannotReadTheEvents() {
+        var otherInstancesClient = serviceAccountToken(
+                ServiceInstanceClientCredentialsIssuer.clientId(UUID.randomUUID()), List.of("/users/someone-else"));
+
+        assertThatThrownBy(() -> handler.getEvents(serviceInstanceId, null, null, null, 0, 10, otherInstancesClient))
                 .isInstanceOf(ServiceInstanceNotFoundException.class);
-        verifyNoInteractions(repository, changeLogService);
+        verifyNoInteractions(repository);
     }
 
     @Test
@@ -401,26 +469,36 @@ class DeviceAuditEventHandlerTest {
     }
 
     @Test
-    void undeployedInstanceIsAuthorizedViaTheProvenance() throws Exception {
-        // The live instance is gone, the provenance (owner group snapshot) still knows it
-        when(serviceInstancePersistence.getById(eq(serviceInstanceId), any(UserContext.class))).thenReturn(Optional.empty());
+    void undeployedInstanceIsKnownViaTheProvenance() throws Exception {
+        // The live instance is gone, the provenance still knows it (its client is deleted with the instance, a token
+        // issued before stays valid until it expires)
         var eventId = UUID.randomUUID();
 
         var result = handler.ingest(serviceInstanceId, List.of(event(eventId)), token);
 
         assertThat(result.getAccepted()).containsExactly(eventId);
-        verify(provenanceAccess).canAccess(eq(serviceInstanceId), any(Principal.class));
-        when(repository.findAll(any(Specification.class), any(Pageable.class)))
-                .thenAnswer(i -> new PageImpl<>(List.of(), (Pageable) i.getArgument(1), 0));
-        assertThat(handler.getEvents(serviceInstanceId, null, null, null, 0, 10, token).getTotalElements()).isZero();
+        verify(provenanceAccess).exists(serviceInstanceId);
+        verify(serviceInstancePersistence, never()).getByIdUnfiltered(any());
     }
 
     @Test
-    void instanceUnknownToTheProvenanceFallsBackToTheLiveAccessCheck() throws Exception {
+    void instanceUnknownToTheProvenanceIsLookedUpLive() throws Exception {
         when(provenanceAccess.exists(serviceInstanceId)).thenReturn(false);
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId)).thenReturn(Optional.of(mock(ServiceInstance.class)));
 
         assertThat(handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), token).getAccepted()).hasSize(1);
-        verify(serviceInstancePersistence).getById(eq(serviceInstanceId), any(UserContext.class));
+        verify(serviceInstancePersistence).getByIdUnfiltered(serviceInstanceId);
+    }
+
+    @Test
+    void instanceOwnersStillReadViaTheProvenanceAfterTheUndeployment() throws Exception {
+        when(serviceInstancePersistence.getById(eq(serviceInstanceId), any(UserContext.class))).thenReturn(Optional.empty());
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenAnswer(i -> new PageImpl<>(List.of(), (Pageable) i.getArgument(1), 0));
+
+        assertThat(handler.getEvents(serviceInstanceId, null, null, null, 0, 10,
+                userTokenWithoutDeviceRole(List.of(OWNER_GROUP))).getTotalElements()).isZero();
+        verify(provenanceAccess).canAccess(eq(serviceInstanceId), any(Principal.class));
     }
 
     @Test

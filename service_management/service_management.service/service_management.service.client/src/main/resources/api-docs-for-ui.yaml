@@ -487,6 +487,10 @@ components:
       - "AAS_TOKEN_URL"
       - "AAS_CLIENT_ID"
       - "AAS_CLIENT_SECRET"
+      - "SLM_API_URL"
+      - "SLM_TOKEN_URL"
+      - "SLM_CLIENT_ID"
+      - "SLM_CLIENT_SECRET"
       type: "string"
     DeviceAuditEvent:
       additionalProperties: true
@@ -2491,7 +2495,9 @@ paths:
       - "Service Instances"
   /services/instances/{serviceInstanceId}/audit-events:
     get:
-      description: "Paged, newest (occurredAt) first."
+      description: "Paged, newest (occurredAt) first. Readable by callers with access\
+        \ to the service instance and by the instance's own client slm-service-<serviceInstanceId>\
+        \ (claim azp, realm role slm-device)."
       operationId: "getAuditEvents"
       parameters:
       - in: "path"
@@ -2556,8 +2562,11 @@ paths:
         \ as duplicates (same content) or conflicts (other content) and not stored\
         \ again. Every accepted event is also appended to the change log (provenance)\
         \ of the service instance. Works after the undeployment of the instance as\
-        \ well. Requires the Keycloak realm role slm-device in addition to access\
-        \ to the service instance."
+        \ well. Bound to the service instance: requires a token of the instance's\
+        \ own Keycloak client slm-service-<serviceInstanceId> (claim azp) with the\
+        \ realm role slm-device; the credentials come from the deployment variables\
+        \ SLM_TOKEN_URL, SLM_CLIENT_ID and SLM_CLIENT_SECRET. No group membership\
+        \ is needed and no other identity may report for the instance."
       operationId: "reportAuditEvents"
       parameters:
       - in: "path"
@@ -2588,10 +2597,15 @@ paths:
                 $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
           description: "At least one event is invalid; nothing was stored"
         "403":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
           description: "Not authenticated with a Keycloak access token (e.g. API key),\
-            \ or the token lacks the realm role slm-device"
+            \ the token lacks the realm role slm-device, or it was not issued to the\
+            \ instance's own client slm-service-<serviceInstanceId> (claim azp)"
         "404":
-          description: "Service instance not found or not accessible"
+          description: "Service instance not found"
         "413":
           content:
             '*/*':

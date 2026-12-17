@@ -100,9 +100,10 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             case DOCKER_CONTAINER:
             case DOCKER_COMPOSE: {
                 DockerComposeFile deployableComposeFile;
-                try (var ignored = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
                         serviceOfferingVersion, serviceOrder.getServiceOptionValues(), serviceId)) {
                     deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, serviceOrder);
+                    clientSecret.addSecretVarTo(secretVars);
                 }
                 serviceMetaData = this.getServiceMetaData(serviceOfferingVersion, serviceOrder, deployableComposeFile);
                 servicePorts = this.getServicePorts(serviceOfferingVersion, serviceOrder, deployableComposeFile);
@@ -110,7 +111,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
-                // in the job request of the ansible_service).
+                // in the job request of the ansible_service). An issued client secret is also a secret var, so the
+                // ansible_service masks it in the job log.
                 vars.put("docker_compose_file", deployableComposeFile);
 
                 if (serviceHoster.getCapabilityService().getCapability().getName().toLowerCase().contains("transferapp")) {
@@ -125,10 +127,11 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             }
             case KUBERNETES: {
                 Object deployableManifest;
-                try (var ignored = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
                         serviceOfferingVersion, serviceOrder.getServiceOptionValues(), serviceId)) {
                     deployableManifest = KubernetesManifestFileParser.manifestFinalizer(
                             this.getDeployableManifestFile(serviceOfferingVersion, serviceOrder));
+                    clientSecret.addSecretVarTo(secretVars);
                 }
 
                 // resource_id is the capability service id here (unchanged playbook variable contract)
@@ -156,8 +159,14 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             }
             break;
             case FILE_ARCHIVE: {
-                FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
-                        serviceOrder.getServiceOptionValues(), serviceId, serviceName, vars, secretVars);
+                // A client secret may only be referenced in the secretVariables of the offering
+                try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                        serviceOfferingVersion, serviceOrder.getServiceOptionValues(), serviceId)) {
+                    FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
+                            serviceOrder.getServiceOptionValues(), serviceId, serviceName, vars, secretVars,
+                            clientSecret.optionIds());
+                    clientSecret.addSecretVarTo(secretVars);
+                }
             }
             break;
             default:

@@ -143,7 +143,7 @@ Service options allow the user to make configurations when ordering a service. T
 | VOLUME | Input field with format check for volumes.                                                                                                                                                                                                                         |
 | AAS_SM_TEMPLATE | The semantic ID of a Asset Administration Shell (AAS) submodel can be defined. When the user orders the service offering, all AAS that have an instance of this submodel are searched in the AAS register. The result is presented to the user as a dropdown list. The selectable submodel templates are configured in the Resource Management (`slm.aas.submodel-templates`, name and semantic ID, empty by default). |
 | SYSTEM_VARIABLE | Common system variables provided by the SLM (e.g., values from application properties)                                                                                                                                                                             |
-| DEPLOYMENT_VARIABLE | Variables related to deployment: <br/>- TARGET_RESOURCE_ID: Id of the resource on which the service is deployed <br/>- TARGET_RESOURCE_IP: IP address of the resource on which the service is deployed <br/>- AAS_TOKEN_URL, AAS_CLIENT_ID, AAS_CLIENT_SECRET: read access to the BaSyx APIs (see below) |
+| DEPLOYMENT_VARIABLE | Variables related to deployment: <br/>- TARGET_RESOURCE_ID: Id of the resource on which the service is deployed <br/>- TARGET_RESOURCE_IP: IP address of the resource on which the service is deployed <br/>- AAS_TOKEN_URL, AAS_CLIENT_ID, AAS_CLIENT_SECRET: read access to the BaSyx APIs (see below) <br/>- SLM_API_URL, SLM_TOKEN_URL, SLM_CLIENT_ID, SLM_CLIENT_SECRET: access to the Service Management API as the service instance itself, e.g. to report device audit events (see below) |
 * Value Options: Possible options for values which the user can choose. Currently only relevant for Value Type `ENUM`.
 * Required: If set to `true`, the user will be forced to make an input when ordering the service offering.
 * Editable: If set to `true`, the user can change the default value when ordering the service offering. If set to `false`. The default value is visible (read-only) for the user.
@@ -157,7 +157,9 @@ variables `AAS_TOKEN_URL` (token endpoint of Keycloak), `AAS_CLIENT_ID` and `AAS
 uses one of them, Service Management creates a Keycloak client `slm-service-<service instance id>` (client credentials
 flow, audience `basyx`, without `basyx-write`, i.e. read access only) and deletes it with the service instance. The
 service fetches a token with the client credentials grant and sends it as `Authorization: Bearer <token>`. The secret
-is not stored in the order; it is regenerated when the service instance is updated.
+is not stored in the order; it is regenerated when the service instance is updated. Keycloak is called with the service
+account of Service Management, so this also works for jobs started on behalf of someone or by Service Management
+itself (e.g. the automatic rollback after a failed post-deployment check).
 
 ```yaml
         - relation: app
@@ -170,8 +172,60 @@ is not stored in the order; it is regenerated when the service instance is updat
           editable: false
 ```
 
+#### Access to the Service Management API (device audit events)
+
+A component that belongs to a service instance and runs on the device, e.g. a local guard that applies, rolls back or
+blocks changes while the device is offline, reports what it did as audit events of its service instance
+(`POST <SLM_API_URL>/services/instances/<service instance id>/audit-events`, store-and-forward). It gets its credentials
+with the deployment variables
+
+| Variable | Value |
+|---|---|
+| `SLM_API_URL` | External base URL of Service Management (`deployment.url` of Service Management, set by the installation as `DEPLOYMENT_URL`, e.g. `https://<host>/service-management`) |
+| `SLM_TOKEN_URL` | Token endpoint of Keycloak (same value as `AAS_TOKEN_URL`) |
+| `SLM_CLIENT_ID` | `slm-service-<service instance id>` |
+| `SLM_CLIENT_SECRET` | Secret of that client |
+
+These variables refer to the same Keycloak client `slm-service-<service instance id>` as the `AAS_*` variables; an
+offering may use both, the secret is issued once per deploy or update job. If the offering version uses
+`SLM_CLIENT_SECRET`, Service Management additionally assigns the realm role `slm-device` to the client's service
+account (the role is created in the realm if it does not exist) and adds an audience mapper for the client of Service
+Management (`service_management`, the client id from its Keycloak configuration). With `AAS_CLIENT_SECRET` the client
+gets the audience `basyx`. Both are reconciled on every deploy and update job: a version that no longer uses
+`SLM_CLIENT_SECRET` removes the role and the mapper again (the same applies to `AAS_CLIENT_SECRET` and the `basyx`
+audience). A version that uses neither secret variable leaves the client as it is (it is deleted with the service
+instance).
+
+Reporting audit events is bound to the service instance: the access token must carry the realm role `slm-device` and
+its claim `azp` must be the instance's own client `slm-service-<service instance id>`; otherwise Service Management
+answers 403. No membership in the owner group of the instance and no `groups` claim is needed, and no other identity
+(not even an owner or admin) can report events for the instance. The instance's own client may also read its events
+(`GET .../audit-events`); owners read them as before. The role `slm-device` marks the client as a device: it cannot
+start deploy, update or other jobs itself (change control).
+
+```yaml
+        - relation: guard
+          key: SLM_CLIENT_SECRET
+          name: SLM client secret
+          optionType: ENVIRONMENT_VARIABLE
+          defaultValue: SLM_CLIENT_SECRET
+          valueType: DEPLOYMENT_VARIABLE
+          required: true
+          editable: false
+```
+
+The component fetches a token with the client credentials grant (`grant_type=client_credentials`, `client_id`,
+`client_secret` at `SLM_TOKEN_URL`) and sends it as `Authorization: Bearer <token>`.
+
+#### How deployment variables reach the deployment job
+
 The service option values of an order (including resolved variables) are part of the deployable compose file or
-manifest, which is passed to the deployment job.
+manifest, which is passed to the deployment job as a normal job variable. An issued client secret
+(`AAS_CLIENT_SECRET`, `SLM_CLIENT_SECRET`) is never stored in the order, and is additionally passed as secret job
+variable `slm_secrets.params.service_client_secret`, so the job log masks it. For `FILE_ARCHIVE` offerings, an option
+with a client secret may only be referenced in `secretVariables` (secret job variables); a reference in `variables` is
+rejected as an invalid service offering definition. For compose files and manifests the secret is still contained in
+the job variable with the compose file / manifest.
 
 The service options of a service offering are organized into service option categories. A service option category consists of an id, a name and a list of service options.
 

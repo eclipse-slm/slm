@@ -132,4 +132,21 @@ class ChangeControlGuardImplTest {
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
                 .isInstanceOf(AccessDeniedException.class);
     }
+
+    @Test
+    void clientOfAServiceInstanceWithTheDeviceRoleCannotStartJobs() {
+        // token of a per-instance client slm-service-<id> that reports device audit events
+        var instanceClient = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none")
+                        .subject(UUID.randomUUID().toString())
+                        .claim("azp", "slm-service-" + UUID.randomUUID()).build(),
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_slm-device"),
+                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_slm-operator")));
+        SecurityContextHolder.getContext().setAuthentication(instanceClient);
+        for (var action : List.of(ChangeRequestAction.DEPLOY, ChangeRequestAction.UPDATE)) {
+            assertThatThrownBy(() -> guard.check(op(action, FREE)))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessageContaining("devices");
+        }
+    }
 }

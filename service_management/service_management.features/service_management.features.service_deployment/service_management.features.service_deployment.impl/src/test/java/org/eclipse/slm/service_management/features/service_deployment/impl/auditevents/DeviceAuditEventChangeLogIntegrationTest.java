@@ -5,6 +5,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.proven
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogActorType;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogEntry;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogServiceImpl;
 import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.InstanceProvenanceService;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
@@ -57,7 +58,7 @@ class DeviceAuditEventChangeLogIntegrationTest {
 
     private final UUID serviceInstanceId = UUID.randomUUID();
     private final org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken token =
-            serviceAccountToken("edge-guard", List.of(OWNER_GROUP));
+            serviceAccountToken(ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId), List.of());
 
     @BeforeEach
     void setUp() {
@@ -112,10 +113,19 @@ class DeviceAuditEventChangeLogIntegrationTest {
     }
 
     @Test
-    void callerOutsideTheOwnerGroupsIsRefused() {
-        var other = serviceAccountToken("other", List.of("/users/someone-else"));
+    void ownerGroupMemberThatIsNotTheInstancesClientIsRefused() {
+        var ownerDevice = serviceAccountToken("edge-guard", List.of(OWNER_GROUP));
 
-        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), other))
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), ownerDevice))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
+    @Test
+    void ownClientOfAnUnknownInstanceIsNotFound() {
+        var unknownInstance = UUID.randomUUID();
+        var client = serviceAccountToken(ServiceInstanceClientCredentialsIssuer.clientId(unknownInstance), List.of());
+
+        assertThatThrownBy(() -> handler.ingest(unknownInstance, List.of(event(UUID.randomUUID())), client))
                 .isInstanceOf(ServiceInstanceNotFoundException.class);
     }
 
@@ -126,8 +136,10 @@ class DeviceAuditEventChangeLogIntegrationTest {
                 List.of(OWNER_GROUP));
         var eventId = UUID.randomUUID();
 
+        var otherInstancesClient = serviceAccountToken(ServiceInstanceClientCredentialsIssuer.clientId(otherInstance), List.of());
         assertThat(handler.ingest(serviceInstanceId, List.of(event(eventId)), token).getAccepted()).containsExactly(eventId);
-        assertThat(handler.ingest(otherInstance, List.of(event(eventId)), token).getAccepted()).containsExactly(eventId);
+        assertThat(handler.ingest(otherInstance, List.of(event(eventId)), otherInstancesClient).getAccepted())
+                .containsExactly(eventId);
 
         assertThat(changeLogService.getEntries(serviceInstanceId)).hasSize(1);
         assertThat(changeLogService.getEntries(otherInstance)).hasSize(1);
