@@ -15,6 +15,7 @@ import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceClient;
 import org.eclipse.slm.aas.core.valueonly.ValueNode;
 import org.eclipse.slm.service_management.features.service_offerings.impl.aas.AasClientSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -52,6 +53,7 @@ public class AasGateSource implements GateAasSource {
     private final Set<String> trustedHosts;
     private final Duration timeout;
 
+    @Autowired
     public AasGateSource(AasRegistryClientFactory aasRegistryClientFactory,
                          SubmodelRegistryClientFactory submodelRegistryClientFactory,
                          @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
