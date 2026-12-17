@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  * Create, preview, read and control rollouts. Creating a rollout creates one change request for the whole rollout
  * (action ROLLOUT, see {@link ServiceRolloutChangeRequestActionHandler}); the rollout waits in
  * {@code PENDING_APPROVAL} until the change request is executed. A rollout is visible to its creator and to admins;
- * both may pause, resume and cancel it (it runs as the SLM itself, on behalf of the creator, not with their token).
+ * both may pause, resume and cancel it (it runs as the SLM itself, on behalf of the approver of its change request, not with a user token).
  * Other users who can access at least one target instance (instance access check of the service management) see the
  * rollout read-only, with those targets only.
  */
@@ -254,10 +254,12 @@ public class ServiceRolloutHandler {
                 throw conflict("Rollout in state " + rollout.getState() + " cannot be paused");
             }
             rollout.pause("Paused by user", Date.from(this.clock.instant()));
+            // jobs that wait for the production window are cancelled right away, their targets are pending again
+            this.gates.releaseWaitingTargets(rollout, true);
         });
     }
 
-    /** Creator or admin: the targets keep running as the SLM on behalf of the creator, within the change request. */
+    /** Creator or admin: the targets keep running as the SLM on behalf of the approver, within the change request. */
     public ServiceRollout resume(UUID id, JwtAuthenticationToken jwt) throws ServiceRolloutNotFoundException {
         return this.change(id, jwt, r -> {
             if (r.getState() != ServiceRolloutState.PAUSED) {

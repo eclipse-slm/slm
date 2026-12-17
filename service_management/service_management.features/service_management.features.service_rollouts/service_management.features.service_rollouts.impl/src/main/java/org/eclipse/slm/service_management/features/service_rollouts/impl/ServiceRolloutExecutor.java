@@ -56,7 +56,7 @@ import java.util.function.Supplier;
  *     restarted), the target fails. A successful job only counts once its post-deployment verification passed
  *     ({@link ServiceRolloutTargetVerification}); an automatic rollback by the verification fails the target and
  *     pauses the rollout regardless of {@code maxFailures}.</li>
- *     <li>Targets that wait for the production window of their resource ({@code WAITING}, gated job of #277) are
+ *     <li>Targets that wait for the production window of their resource ({@code WAITING}, gated job) are
  *     followed through their gated job: started, they run as above with the service order of the job; timed out,
  *     cancelled or failed, the target fails. A waiting target counts towards {@code maxParallel}; the lost-result and
  *     orphan timeouts do not apply while it waits. A paused rollout cancels its waiting jobs (targets pending
@@ -223,7 +223,7 @@ public class ServiceRolloutExecutor {
         }
         this.pauseOnFailures(rollout);
         if (rollout.getState() == ServiceRolloutState.PAUSED) {
-            this.releaseWaitingTargets(rollout);
+            this.gates.releaseWaitingTargets(rollout, false);
         }
         rollout = this.save(rollout);
 
@@ -345,7 +345,7 @@ public class ServiceRolloutExecutor {
                 if (ServiceRolloutGates.isCancelledBy(job.get(), rollout) && !cancelled) {
                     // cancelled by the rollout itself (pause; the save of the target failed afterwards): not
                     // started, so the target is pending again
-                    this.backToPending(target);
+                    ServiceRolloutGates.backToPending(target);
                     return;
                 }
                 if (cancelled) {
@@ -372,29 +372,6 @@ public class ServiceRolloutExecutor {
         }
     }
 
-    /**
-     * A paused rollout does not hold slots of production windows: its waiting jobs are cancelled and their targets are
-     * pending again, so a resume starts them on the normal path (with a fresh check of the change request). Jobs that
-     * are already being started are followed.
-     */
-    private void releaseWaitingTargets(ServiceRollout rollout) {
-        for (var target : rollout.getTargets()) {
-            if (target.getState() == ServiceRolloutTargetState.WAITING
-                    && this.gates.cancel(target.getGatedJobId(), rollout)) {
-                LOG.info("Rollout [id='{}'] paused: waiting job of service instance [id='{}'] cancelled, target is "
-                        + "pending again", rollout.getId(), target.getServiceInstanceId());
-                this.backToPending(target);
-            }
-        }
-    }
-
-    private void backToPending(ServiceRolloutTarget target) {
-        target.setState(ServiceRolloutTargetState.PENDING);
-        target.setGatedJobId(null);
-        target.setStartedAt(null);
-        target.setLastSeenRunningAt(null);
-        target.setMessage(null);
-    }
 
     /** The target waits in {@code job} for the production window (counts towards maxParallel, no timeouts). */
     private void waitFor(ServiceRolloutTarget target, GatedServiceJob job) {

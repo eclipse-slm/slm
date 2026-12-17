@@ -5,6 +5,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.gates.
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedServiceJobJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRollout;
+import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTarget;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTargetState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,6 +89,47 @@ public class ServiceRolloutGates {
     }
 
     /**
+     * A paused rollout does not hold slots of production windows: its waiting jobs are cancelled and their targets are
+     * pending again, so a resume starts them on the normal path (with a fresh check of the change request). Jobs that
+     * are already being started are followed.
+     *
+     * @param logErrors true: errors other than 409 are only logged per target (the target stays waiting and the
+     *                  executor tries again on its next tick); false: they are thrown
+     */
+    public void releaseWaitingTargets(ServiceRollout rollout, boolean logErrors) {
+        for (var target : rollout.getTargets()) {
+            if (target.getState() == ServiceRolloutTargetState.WAITING
+                    && this.cancel(target, rollout, logErrors)) {
+                LOG.info("Rollout [id='{}'] paused: waiting job of service instance [id='{}'] cancelled, target is "
+                        + "pending again", rollout.getId(), target.getServiceInstanceId());
+                backToPending(target);
+            }
+        }
+    }
+
+    /** A target that was not started (its waiting job was cancelled by the rollout) is pending again. */
+    static void backToPending(ServiceRolloutTarget target) {
+        target.setState(ServiceRolloutTargetState.PENDING);
+        target.setGatedJobId(null);
+        target.setStartedAt(null);
+        target.setLastSeenRunningAt(null);
+        target.setMessage(null);
+    }
+
+    private boolean cancel(ServiceRolloutTarget target, ServiceRollout rollout, boolean logErrors) {
+        try {
+            return this.cancel(target.getGatedJobId(), rollout);
+        } catch (RuntimeException e) {
+            if (!logErrors) {
+                throw e;
+            }
+            LOG.warn("Rollout [id='{}']: waiting job [id='{}'] not cancelled, retried by the executor: {}",
+                    rollout.getId(), target.getGatedJobId(), e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Cancels the waiting jobs of the targets of an ending rollout; their targets are skipped with {@code message}.
      * Targets whose job could not be cancelled stay waiting: the executor follows them (being started) or tries the
      * cancel again on its next tick (other errors, which are only logged here so that the end of the rollout, e.g. on
@@ -95,18 +137,7 @@ public class ServiceRolloutGates {
      */
     public void cancelWaitingTargets(ServiceRollout rollout, String message, Date now) {
         for (var target : rollout.getTargets()) {
-            if (target.getState() != ServiceRolloutTargetState.WAITING) {
-                continue;
-            }
-            boolean cancelled;
-            try {
-                cancelled = this.cancel(target.getGatedJobId(), rollout);
-            } catch (RuntimeException e) {
-                LOG.warn("Rollout [id='{}']: waiting job [id='{}'] not cancelled, retried by the executor: {}",
-                        rollout.getId(), target.getGatedJobId(), e.getMessage());
-                cancelled = false;
-            }
-            if (cancelled) {
+            if (target.getState() == ServiceRolloutTargetState.WAITING && this.cancel(target, rollout, true)) {
                 target.setState(ServiceRolloutTargetState.SKIPPED);
                 target.setMessage(message);
                 target.setFinishedAt(now);

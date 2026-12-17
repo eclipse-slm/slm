@@ -893,4 +893,35 @@ class ServiceRolloutExecutorTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(states(paused)).containsExactly(WAITING);
     }
+
+    @Test
+    void pauseByAUserReleasesWaitingJobsRightAway() throws Exception {
+        var f = new RolloutTestFixture(3);
+        f.closedWindows.add(f.instances.get(1).getId());
+        f.closedWindows.add(f.instances.get(2).getId());
+        var rollout = tick(f, f.createUpdate(3, 1));
+        assertThat(states(rollout)).containsExactly(RUNNING, WAITING, WAITING);
+        var jobs = List.copyOf(f.gatedJobs.values());
+        jobs.get(1).setState(GatedJobState.STARTING); // being started: followed, not released
+
+        rollout = f.handler.pause(rollout.getId(), f.jwt(RolloutTestFixture.CREATOR, false));
+
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PAUSED);
+        assertThat(states(rollout)).containsExactly(RUNNING, PENDING, WAITING);
+        assertThat(jobs.get(0).getState()).isEqualTo(GatedJobState.CANCELLED);
+        assertThat(rollout.getTargets().get(1).getGatedJobId()).isNull();
+    }
+
+    @Test
+    void pauseByAUserOnlyLogsErrorsOfTheCancel() throws Exception {
+        var f = new RolloutTestFixture(1);
+        f.closedWindows.add(f.instances.get(0).getId());
+        var rollout = tick(f, f.createUpdate(1, 1));
+        when(f.jobGateService.cancel(any(), any())).thenThrow(new IllegalStateException("db down"));
+
+        rollout = f.handler.pause(rollout.getId(), f.jwt(RolloutTestFixture.CREATOR, false));
+
+        assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PAUSED);
+        assertThat(states(rollout)).containsExactly(WAITING);
+    }
 }
