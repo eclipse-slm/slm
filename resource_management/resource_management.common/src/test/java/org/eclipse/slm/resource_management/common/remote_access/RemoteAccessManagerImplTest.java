@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -64,5 +65,24 @@ class RemoteAccessManagerImplTest {
 
         verify(repository).deleteById(entity.getId());
         verify(accessControlService).removeObjectFromAllPolicies(AccessControlObjectType.REMOTE_ACCESS, entity.getId());
+    }
+
+    @Test
+    void systemRoleSeesRemoteAccessesToExecuteButNotToWrite() {
+        var policies = mock(org.eclipse.slm.common.access.AccessControlPolicyRepository.class);
+        var realAccess = new AccessControlService(policies);
+        var systemManager = new RemoteAccessManagerImpl(repository, realAccess, credentialsManager);
+        var entity = new RemoteAccessEntity();
+        entity.setId(UUID.randomUUID());
+        entity.setCredentialId(credentialId);
+        when(repository.findByResourceId(resourceId)).thenReturn(java.util.List.of(entity));
+        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none")
+                .claim("sub", "sa").build();
+        var system = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(jwt,
+                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_slm-system")));
+
+        assertThat(systemManager.getRemoteAccessesOfResource(resourceId, system,
+                org.eclipse.slm.common.access.AccessMode.EXECUTE)).hasSize(1);
+        assertThat(systemManager.getRemoteAccessesOfResource(resourceId, system)).isEmpty();
     }
 }

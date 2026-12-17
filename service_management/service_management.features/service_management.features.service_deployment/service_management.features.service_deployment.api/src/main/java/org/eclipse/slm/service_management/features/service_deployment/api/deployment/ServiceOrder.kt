@@ -53,4 +53,21 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 36)
     var ansibleJobId: UUID? = null
 
+    /** State of the post-deployment verification of this order (null: no check configured). */
+    @Enumerated(EnumType.STRING)
+    var verificationState: VerificationState? = null
+
+    /** End of the observation window while [verificationState] is PENDING. */
+    var verificationDeadline: Date? = null
+
+    /** Time of the last started check while PENDING. */
+    var lastCheckAt: Date? = null
+
+    /** Result of the last finished check while PENDING (PASSED, ERROR), so a window cannot end verified after an ERROR. */
+    @Column(length = 20)
+    var verificationLastResult: String? = null
+
+    /** Number of checks that passed during the observation window. */
+    var verificationPassedChecks: Int = 0
+
 }
