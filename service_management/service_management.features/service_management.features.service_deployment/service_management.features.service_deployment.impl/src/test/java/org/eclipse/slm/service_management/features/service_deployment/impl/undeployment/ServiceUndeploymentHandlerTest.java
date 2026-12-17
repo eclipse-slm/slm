@@ -91,7 +91,8 @@ class ServiceUndeploymentHandlerTest {
                 resourceManagementClientFactory, serviceOfferingVersionHandler, serviceInstancePersistence,
                 serviceInstanceEventMessageSender,
                 new org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer(
-                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"));
+                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"),
+                mock(org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository.class));
     }
 
     private void offeringVersion(org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.DeploymentDefinition definition)

@@ -7,6 +7,7 @@ import org.eclipse.slm.resource_management.common.aas.ResourcesAasHandler;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3;
 import org.eclipse.slm.resource_management.common.adapters.ResourcesVaultClient;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceDefinitionException;
+import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.location.LocationJpaRepository;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,6 +188,40 @@ class ResourcesManagerImplTest {
             resourcesManager.deleteResource(resourceId, user);
 
             verify(resourceJpaRepository).deleteById(resourceId);
+        }
+    }
+
+    @Nested
+    class SystemRole {
+
+        private final UUID resourceId = UUID.randomUUID();
+        private final UserContext system = new UserContext(Set.of(), false, "", true);
+        private ResourcesManagerImpl realAccessManager;
+
+        @BeforeEach
+        void setUpRealAccessControl() {
+            var realAccess = new AccessControlService(mock(org.eclipse.slm.common.access.AccessControlPolicyRepository.class));
+            realAccessManager = new ResourcesManagerImpl(resourceJpaRepository, realAccess, resourcesVaultClient,
+                    Optional.empty(), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class),
+                    resourcesAasHandler, resourceEventMessageSender, remoteAccessManager);
+            var resource = new BasicResource();
+            resource.setId(resourceId);
+            when(resourceJpaRepository.findById(resourceId)).thenReturn(Optional.of(resource));
+        }
+
+        @Test
+        void mayExecuteOnAResource() {
+            assertThat(realAccessManager.getResourceById(resourceId, system,
+                    org.eclipse.slm.common.access.AccessMode.EXECUTE)).isPresent();
+        }
+
+        @Test
+        void mayNotUseTheDefaultAccessOrDelete() {
+            assertThat(realAccessManager.getResourceById(resourceId, system)).isEmpty();
+            assertThatThrownBy(() -> realAccessManager.deleteResource(resourceId, system))
+                    .hasRootCauseInstanceOf(ResourceNotFoundException.class);
+            verify(resourceJpaRepository, never()).delete(any(BasicResource.class));
+            verify(resourceJpaRepository, never()).deleteById(any());
         }
     }
 }

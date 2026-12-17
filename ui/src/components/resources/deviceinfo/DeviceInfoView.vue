@@ -20,6 +20,10 @@
             {{ resource.hostname }}
           </v-toolbar-title>
           <v-spacer />
+          <ChangeControlToggle
+            :resource-id="resource.id"
+            class="mr-2"
+          />
           <v-btn
             icon="mdi-close"
             @click="onCloseButtonClicked"
@@ -175,6 +179,7 @@ import DeviceInfoFirmwareView from "@/components/resources/deviceinfo/firmware/D
 import DeviceInfoCapabilitiesView from "@/components/resources/deviceinfo/DeviceInfoCapabilitiesView.vue";
 import DeviceInfoInterfacesView from "@/components/resources/deviceinfo/DeviceInfoInterfacesView.vue";
 import DeviceInfoCredentialsView from "@/components/resources/deviceinfo/DeviceInfoCredentialsView.vue";
+import ChangeControlToggle from "@/components/change_requests/ChangeControlToggle.vue";
 
 const emit = defineEmits(['closed']);
 

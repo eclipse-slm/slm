@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
 import org.apache.commons.io.FilenameUtils;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionContentHash;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.minio.model.exceptions.*;
 import org.eclipse.slm.common.model.DeploymentType;
@@ -155,10 +156,24 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         }
     }
 
+    private boolean isInUse(UUID serviceOfferingVersionId) {
+        return this.versionUsages.stream().anyMatch(usage -> usage.isInUse(serviceOfferingVersionId));
+    }
+
+    private void assertNotInUse(UUID serviceOfferingVersionId, String what) {
+        if (this.isInUse(serviceOfferingVersionId)) {
+            throw new ServiceOfferingVersionLockedException(serviceOfferingVersionId, what);
+        }
+    }
+
     public void updateServiceRequirements(UUID serviceOfferingId, UUID serviceOfferingVersionId,
                                           List<ServiceRequirement> serviceRequirements)
             throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
         var serviceOfferingVersion = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        if (this.isInUse(serviceOfferingVersionId)
+                && !serviceRequirements.equals(serviceOfferingVersion.getServiceRequirements())) {
+            throw new ServiceOfferingVersionLockedException(serviceOfferingVersionId, "its requirements cannot be changed");
+        }
         serviceOfferingVersion.setServiceRequirements(new ArrayList<>(serviceRequirements));
         this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
         LOG.info("Requirements of service offering version " + serviceOfferingVersion + " updated");
@@ -233,12 +248,34 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
                     throw new ServiceOfferingVersionCreateException("Service offering version "
                             + savedServiceOfferingVersion.getId() + " belongs to another service offering than " + serviceOffering);
                 }
+                if (this.isInUse(savedServiceOfferingVersion.getId())) {
+                    // Immutable: the same content (e.g. the initializer at every start) is accepted unchanged
+                    keepUploadedFileFields(savedServiceOfferingVersion, serviceOfferingVersion);
+                    if (serviceOfferingVersion.getDeploymentDefinition() == null) {
+                        serviceOfferingVersion.setDeploymentDefinition(savedServiceOfferingVersion.getDeploymentDefinition());
+                    }
+                    if (!replaceDependencies) {
+                        serviceOfferingVersion.setDependencies(new ArrayList<>(savedServiceOfferingVersion.getDependencies()));
+                    }
+                    if (!ServiceOfferingVersionContentHash.of(serviceOfferingVersion)
+                            .equals(ServiceOfferingVersionContentHash.of(savedServiceOfferingVersion))) {
+                        throw new ServiceOfferingVersionLockedException(savedServiceOfferingVersion.getId(),
+                                "its content cannot be changed");
+                    }
+                }
                 applyUpdate(savedServiceOfferingVersion, serviceOfferingVersion, replaceDependencies);
                 serviceOfferingVersion = this.serviceOfferingVersionJpaRepository.save(savedServiceOfferingVersion);
                 this.storeBillOfMaterials(serviceOfferingVersion.getId(), billOfMaterials);
                 LOG.info("Service offering version " + serviceOfferingVersion + " of service offering " + serviceOffering + " updated");
                 publisher.publishEvent(new ServiceOfferingVersionEvent(this, serviceOfferingVersion.getId(), ServiceOfferingVersionEvent.Operation.UPDATE));
             } else {
+                // Path, name, type and hash of an uploaded archive are set by the file upload, never taken from a request
+                if (serviceOfferingVersion.getDeploymentDefinition() instanceof FileArchiveDeploymentDefinition newArchive) {
+                    newArchive.setFilePath("");
+                    newArchive.setFileName("");
+                    newArchive.setSha256("");
+                    newArchive.setArchiveType("");
+                }
                 serviceOfferingVersion.setServiceOffering(serviceOffering);
                 serviceOffering.getVersions().add(serviceOfferingVersion);
                 serviceOffering = this.serviceOfferingHandler.saveServiceOffering(serviceOffering);
@@ -278,25 +315,31 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         savedVersion.setServiceRequirements(new ArrayList<>(update.getServiceRequirements()));
         savedVersion.setServiceRepositories(new ArrayList<>(update.getServiceRepositories()));
         savedVersion.setServicePorts(new ArrayList<>(update.getServicePorts()));
+        savedVersion.setPostDeploymentCheck(update.getPostDeploymentCheck());
         if (replaceDependencies) {
             savedVersion.setDependencies(new ArrayList<>(update.getDependencies()));
         }
 
         var newDeploymentDefinition = update.getDeploymentDefinition();
         if (newDeploymentDefinition != null) {
-            // Path, name and hash of an uploaded file are set by the file upload, never by an update
-            if (newDeploymentDefinition instanceof FileArtifactDeploymentDefinition newFile
-                    && savedVersion.getDeploymentDefinition() instanceof FileArtifactDeploymentDefinition savedFile
-                    && newDeploymentDefinition.getClass() == savedVersion.getDeploymentDefinition().getClass()) {
-                newFile.setFilePath(savedFile.getFilePath());
-                newFile.setFileName(savedFile.getFileName());
-                newFile.setSha256(savedFile.getSha256());
-                if (newDeploymentDefinition instanceof FileArchiveDeploymentDefinition newArchive
-                        && savedFile instanceof FileArchiveDeploymentDefinition savedArchive) {
-                    newArchive.setArchiveType(savedArchive.getArchiveType());
-                }
-            }
+            keepUploadedFileFields(savedVersion, update);
             savedVersion.setDeploymentDefinition(newDeploymentDefinition);
+        }
+    }
+
+    /** Path, name and hash of an uploaded file are set by the file upload, never by an update. */
+    static void keepUploadedFileFields(ServiceOfferingVersion savedVersion, ServiceOfferingVersion update) {
+        var newDeploymentDefinition = update.getDeploymentDefinition();
+        if (newDeploymentDefinition instanceof FileArtifactDeploymentDefinition newFile
+                && savedVersion.getDeploymentDefinition() instanceof FileArtifactDeploymentDefinition savedFile
+                && newDeploymentDefinition.getClass() == savedVersion.getDeploymentDefinition().getClass()) {
+            newFile.setFilePath(savedFile.getFilePath());
+            newFile.setFileName(savedFile.getFileName());
+            newFile.setSha256(savedFile.getSha256());
+            if (newDeploymentDefinition instanceof FileArchiveDeploymentDefinition newArchive
+                    && savedFile instanceof FileArchiveDeploymentDefinition savedArchive) {
+                newArchive.setArchiveType(savedArchive.getArchiveType());
+            }
         }
     }
 
@@ -539,11 +582,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         }
 
         // The files of a version that is already used (ordered, instantiated, approved) are fixed: new version instead
-        for (var usage : this.versionUsages) {
-            if (usage.isInUse(serviceOfferingVersionId)) {
-                throw new ServiceOfferingVersionFileLockedException(serviceOfferingVersionId);
-            }
-        }
+        this.assertNotInUse(serviceOfferingVersionId, "its file cannot be replaced");
 
         if (!fileDefinition.getFilePath().isEmpty() && minioClient.objectExist(BUCKET_NAME, fileDefinition.getFilePath())){
             minioClient.removeObject(BUCKET_NAME, fileDefinition.getFilePath());
@@ -603,6 +642,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceOfferingId);
         var serviceOfferingVersion
                 = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        this.assertNotInUse(serviceOfferingVersionId, "it cannot be deleted");
         // By id: the entities are detached and compare by identity, the instances in the collection are other ones
         serviceOffering.getVersions().removeIf(v -> v.getId().equals(serviceOfferingVersionId));
 

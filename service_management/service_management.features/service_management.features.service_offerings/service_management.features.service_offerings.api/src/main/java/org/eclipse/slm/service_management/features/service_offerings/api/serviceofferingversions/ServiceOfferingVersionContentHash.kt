@@ -10,7 +10,7 @@ import java.security.MessageDigest
 /**
  * SHA-256 over everything of a service offering version that changes what is installed: the deployment definition
  * (including the hashes of uploaded files and inline content), the service option definitions, requirements,
- * repositories, ports, the version string and the deployment type. Descriptions and the creation date are not part of it.
+ * repositories, ports, dependencies, the post-deployment check rule, the version string and the deployment type. Descriptions and the creation date are not part of it.
  * The input is canonical JSON (object keys sorted), so the hash is stable.
  */
 object ServiceOfferingVersionContentHash {
@@ -28,6 +28,7 @@ object ServiceOfferingVersionContentHash {
         root.set<JsonNode>("serviceRepositories", mapper.valueToTree(version.serviceRepositories))
         root.set<JsonNode>("servicePorts", mapper.valueToTree(version.servicePorts))
         root.set<JsonNode>("dependencies", mapper.valueToTree(version.dependencies))
+        root.set<JsonNode>("postDeploymentCheck", mapper.valueToTree(version.postDeploymentCheck))
         val canonical = mapper.writeValueAsString(sorted(root))
         return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
