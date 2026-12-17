@@ -390,4 +390,49 @@ class AutonomyPolicyServiceIT {
         assertThat(service.policyCoversServiceInstance(resourcePolicy.policyId(), OTHER_RESOURCE)).isFalse();
         assertThat(service.policyCoversServiceInstance(draft.policyId(), null)).isFalse();
     }
+
+    @Test
+    void levelLoweredByADeviceIsAuditedAndNotifiedLikeOneByAPerson() {
+        var instance = UUID.randomUUID();
+        var base = spec();
+        var instanceSpec = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec(
+                base.name(), base.description(),
+                new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Scope(
+                        java.util.List.of(), java.util.List.of(instance)),
+                base.envelope(), base.review());
+        var draft = service.create(instanceSpec);
+        actAs("approver", true);
+        service.approve(draft.policyId(), 1, draft.contentHash());
+
+        // a person switches autonomy on and off: reference for what a level change emits
+        service.setLevel(draft.policyId(), AutonomyLevel.ENVELOPE, "on");
+        actAs("person", false);
+        service.setLevel(draft.policyId(), AutonomyLevel.PROPOSE_ONLY, "person stop");
+        actAs("approver", true);
+        service.setLevel(draft.policyId(), AutonomyLevel.ENVELOPE, "on again");
+        org.mockito.Mockito.clearInvocations(notifier);
+
+        // the device (actor id = client id of its instance, an agent) lowers it
+        var deviceId = "slm-service-" + instance;
+        actAs(deviceId, false);
+        when(actor.isAgent()).thenReturn(true);
+        var state = service.setLevel(draft.policyId(), AutonomyLevel.PROPOSE_ONLY, "guard stop");
+
+        assertThat(state.level()).isEqualTo(AutonomyLevel.PROPOSE_ONLY);
+        assertThat(state.changedBy()).isEqualTo(deviceId);
+        var levelChanges = service.getAudit(draft.policyId()).stream()
+                .filter(a -> a.action() == AutonomyAuditAction.LEVEL_CHANGED).toList();
+        var byPerson = levelChanges.stream().filter(a -> "person".equals(a.actor())).findFirst().orElseThrow();
+        var byDevice = levelChanges.stream().filter(a -> deviceId.equals(a.actor())).findFirst().orElseThrow();
+        assertThat(byDevice.details()).isEqualTo("ENVELOPE -> PROPOSE_ONLY: guard stop");
+        assertThat(byPerson.details()).isEqualTo("ENVELOPE -> PROPOSE_ONLY: person stop");
+        var notification = org.mockito.ArgumentCaptor.forClass(AutonomyNotifier.AutonomyNotification.class);
+        verify(notifier).notify(org.mockito.ArgumentMatchers.eq(java.util.List.of("user-1")), notification.capture());
+        assertThat(notification.getValue().kind()).isEqualTo(AutonomyAuditAction.LEVEL_CHANGED);
+        assertThat(notification.getValue().policyId()).isEqualTo(draft.policyId());
+
+        // raising is refused for the device
+        assertThatThrownBy(() -> service.setLevel(draft.policyId(), AutonomyLevel.ENVELOPE, null))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class);
+    }
 }

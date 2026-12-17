@@ -123,6 +123,16 @@ A device (e.g. the local guard on an edge device) authenticates with the Keycloa
 | `GET /{policyId}/autonomy-level` | only if the policy covers its instance (the approved version, or the latest version if none is approved) |
 | `PUT /{policyId}/autonomy-level` | as for reading, and only to lower the level (e.g. to `PROPOSE_ONLY`); raising it is refused |
 
+Lowering the level is a fleet-wide kill switch: the autonomy level belongs to the policy, so a device that lowers it
+switches autonomy off for **every** resource and service instance the policy covers, not only for its own instance.
+The change is recorded and notified like one made by a person: an audit entry `LEVEL_CHANGED` with the device's client
+`slm-service-<service instance id>` as actor (also shown as `changedBy` of the level), and a notification to the
+reviewers in `review.notifyUserIds`. Only a person who may approve the policy switches it on again.
+
+For a device, a `204 No Content` from `GET /effective` means "unknown", not "no restriction". A device does not see
+policies scoped only to the resource its instance runs on, and more than one covering policy also gives no content. A
+guard must then behave restrictively (e.g. as with `PROPOSE_ONLY`: block or escalate changes instead of applying them).
+
 Every other request of a device gets 403: listing, creating, changing, approving or revoking policies, the global
 autonomy level (also the global kill switch), the audit log, the dry run and the schema. A token with the role
 `slm-device` that is not issued to an instance's own client may do nothing; the role `slm-device` wins over

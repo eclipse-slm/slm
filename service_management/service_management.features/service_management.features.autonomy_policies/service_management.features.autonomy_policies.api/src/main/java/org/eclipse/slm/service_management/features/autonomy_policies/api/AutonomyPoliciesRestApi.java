@@ -42,7 +42,10 @@ public interface AutonomyPoliciesRestApi {
     @Operation(summary = "Get the approved autonomy policy covering a resource or service instance, if any",
             description = "No content if no approved policy or more than one covers the target. A device (realm role "
                     + "slm-device, token of the instance's own client slm-service-<serviceInstanceId>, claim azp) may "
-                    + "call it only with serviceInstanceId = its own instance and without resourceId, otherwise 403.")
+                    + "call it only with serviceInstanceId = its own instance and without resourceId, otherwise 403. "
+                    + "For a device, no content means 'unknown', not 'no restriction': policies scoped only to the "
+                    + "resource the instance runs on are not visible to devices, and more than one covering policy "
+                    + "also gives no content. A guard must then behave restrictively.")
     ResponseEntity<AutonomyPolicy> getEffectiveAutonomyPolicy(
             @RequestParam(name = "resourceId", required = false) UUID resourceId,
             @RequestParam(name = "serviceInstanceId", required = false) UUID serviceInstanceId);
@@ -107,8 +110,11 @@ public interface AutonomyPoliciesRestApi {
             produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Switch the autonomy level; lowering it to PROPOSE_ONLY is the kill switch",
             description = "A device (realm role slm-device) may only lower the level of a policy covering its own "
-                    + "service instance, never raise it (403). All other operations of this API are denied to "
-                    + "devices.")
+                    + "service instance, never raise it (403). The level belongs to the whole policy: lowering it "
+                    + "switches autonomy off for every resource and service instance the policy covers, not only for "
+                    + "the device's instance. Audited and notified like a change by a person, with the device's "
+                    + "client slm-service-<serviceInstanceId> as actor. All other operations of this API are denied "
+                    + "to devices.")
     ResponseEntity<AutonomyLevelState> setAutonomyLevel(@PathVariable(name = "policyId") UUID policyId,
                                                         @RequestBody AutonomyLevelUpdate update);
 
