@@ -16,7 +16,7 @@ import java.util.UUID;
 public class ChangeLogSubmodel extends DefaultSubmodel {
 
     public static final String SUBMODEL_ID_PREFIX = "ChangeLog-";
-    public static final String SEMANTIC_ID_VALUE = "https://slm.eclipse.org/semantics/ChangeLog/1/0";
+    public static final String SEMANTIC_ID_VALUE = "https://eclipse.dev/slm/aas/sm/ChangeLog/1/0";
     private static final String ENTRY_SEMANTIC = SEMANTIC_ID_VALUE + "/Entry";
 
     public ChangeLogSubmodel(UUID serviceInstanceId, List<StoredChangeLogEntry> entries, boolean chainValid, String state) {
