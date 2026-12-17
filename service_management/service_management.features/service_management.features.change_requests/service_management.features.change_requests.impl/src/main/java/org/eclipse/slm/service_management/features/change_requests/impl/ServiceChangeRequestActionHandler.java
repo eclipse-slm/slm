@@ -181,7 +181,8 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
                 }
                 case UNDEPLOY -> {
-                    this.serviceInstancesHandler.deleteServiceInstanceOfUser(cr.targetServiceInstanceId(), jwt);
+                    this.serviceInstancesHandler.deleteServiceInstanceOfUser(cr.targetServiceInstanceId(),
+                            cr.executedOnBehalfOf(), cr.id(), jwt);
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, cr.targetServiceInstanceId());
                 }
                 default -> throw new IllegalArgumentException("Unsupported action " + cr.action());

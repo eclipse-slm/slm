@@ -217,6 +217,11 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             entity.requestedViaClientId = request.requestedVia().clientId();
             entity.requestedViaAgentName = request.requestedVia().agentName();
         }
+        // the client the request came through is taken from the token, not from what the client claims
+        var authorizedParty = caller.jwt().getToken().getClaimAsString("azp");
+        if (authorizedParty != null && !authorizedParty.isBlank()) {
+            entity.requestedViaClientId = authorizedParty;
+        }
         if (request.trigger() != null) {
             entity.triggerType = request.trigger().type();
             entity.triggerRef = request.trigger().ref();

@@ -62,4 +62,14 @@ class ServiceChangeRequestActionHandlerTest {
         var id = cr.id();
         verify(instances).updateServiceInstanceToVersion(instance, version, "title", "alice", id, system);
     }
+
+    @Test
+    void undeploymentRecordsChangeRequestAndApprover() throws Exception {
+        when(jobs.find(any())).thenReturn(Optional.empty());
+        var cr = changeRequest(ChangeRequestAction.UNDEPLOY);
+        handler.execute(cr, system);
+        var instance = cr.targetServiceInstanceId();
+        var id = cr.id();
+        verify(instances).deleteServiceInstanceOfUser(instance, "alice", id, system);
+    }
 }

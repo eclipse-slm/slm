@@ -148,6 +148,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 updateServiceOrder.setReason(reason);
                 updateServiceOrder.setOnBehalfOf(onBehalfOf);
                 updateServiceOrder.setChangeRequestId(changeRequestId);
+                updateServiceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
                 var updateJobRun = new UpdateJobRun(
                         KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                         updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);

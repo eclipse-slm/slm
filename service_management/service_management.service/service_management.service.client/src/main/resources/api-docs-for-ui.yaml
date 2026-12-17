@@ -1347,6 +1347,10 @@ components:
           type:
           - "string"
           - "null"
+        requestedVia:
+          type:
+          - "string"
+          - "null"
         serviceInstanceId:
           format: "uuid"
           type:

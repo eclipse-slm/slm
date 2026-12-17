@@ -4,6 +4,7 @@ import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.*;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionJpaRepository;
 import org.springframework.beans.factory.ObjectProvider;
@@ -90,7 +91,17 @@ public class ServiceOperationRecorder {
         details.put("resourceId", resourceId(jobRun));
 
         var order = serviceOrder(jobRun);
-        var onBehalfOf = order == null ? null : order.getOnBehalfOf();
+        var undeployment = jobRun instanceof UndeploymentJobRun u ? u : null;
+        var onBehalfOf = order != null ? order.getOnBehalfOf()
+                : undeployment != null ? undeployment.getOnBehalfOf() : null;
+        var changeRequestId = order != null ? order.getChangeRequestId()
+                : undeployment != null ? undeployment.getChangeRequestId() : null;
+        var requestedVia = order != null ? order.getRequestedVia()
+                : undeployment != null ? undeployment.getRequestedVia() : null;
+        if (requestedVia != null && !requestedVia.isBlank()) {
+            // the client the operation came through, e.g. an agent gateway acting with the user's token
+            details.put("via", requestedVia);
+        }
         if (onBehalfOf != null && !onBehalfOf.isBlank()) {
             // a deferred or system job: the token identity is not the person who decided
             details.put("onBehalfOf", onBehalfOf);
@@ -104,7 +115,7 @@ public class ServiceOperationRecorder {
                                 + jobRun.getSubmittedAt()).getBytes(StandardCharsets.UTF_8)),
                 Instant.now(), action,
                 actor,
-                null, order == null ? null : order.getChangeRequestId(), null, null, List.of(), List.of(), jobId, null,
+                null, changeRequestId, null, null, List.of(), List.of(), jobId, null,
                 before == null ? null : before.fromVersion(), toVersion,
                 action + (successful ? " succeeded" : " failed"), details, orderId(jobRun));
         var entry = jobId == null ? base : withContext(base, jobId);

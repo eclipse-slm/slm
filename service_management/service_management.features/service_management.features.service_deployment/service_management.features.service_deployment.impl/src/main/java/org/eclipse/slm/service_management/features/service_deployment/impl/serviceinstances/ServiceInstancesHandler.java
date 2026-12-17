@@ -81,12 +81,20 @@ public class ServiceInstancesHandler {
 
     public void deleteServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
+        this.deleteServiceInstanceOfUser(serviceInstanceId, null, null, jwtAuthenticationToken);
+    }
+
+    /** As above; {@code onBehalfOf} and {@code changeRequestId} are recorded in the change log of the instance. */
+    public void deleteServiceInstanceOfUser(UUID serviceInstanceId, String onBehalfOf, UUID changeRequestId,
+                                            JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
 
         var userContext = UserContext.fromJwt(jwtAuthenticationToken);
         var serviceInstance = this.serviceInstancePersistence.getById(serviceInstanceId, userContext)
                 .orElseThrow(() -> new ServiceInstanceNotFoundException(serviceInstanceId));
 
-        this.serviceUndeploymentHandler.deleteService(jwtAuthenticationToken, serviceInstance);
+        this.serviceUndeploymentHandler.deleteService(jwtAuthenticationToken, serviceInstance, onBehalfOf,
+                changeRequestId);
     }
 
     public List<AvailableServiceInstanceVersionChange> getAvailableVersionChangesForServiceInstance(
