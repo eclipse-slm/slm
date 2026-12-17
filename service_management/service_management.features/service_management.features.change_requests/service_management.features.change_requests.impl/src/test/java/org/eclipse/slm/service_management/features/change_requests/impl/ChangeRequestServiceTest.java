@@ -385,6 +385,19 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void deferredOperationsGetTheExecutionOnlyWhileTheChangeRequestExecutes() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        assertThat(service.executionOf(cr.id())).isEmpty();
+        service.approve(cr.id(), null, ALICE);
+        var execution = service.executionOf(cr.id()).orElseThrow();
+        assertThat(execution.changeRequestId()).isEqualTo(cr.id());
+        assertThat(execution.resourceIds()).contains(RESOURCE);
+        assertThat(execution.onBehalfOf()).isEqualTo("alice");
+        service.complete(cr.id(), true, "done");
+        assertThat(service.executionOf(cr.id())).isEmpty();
+    }
+
+    @Test
     void rolloutBackToPreviousVersionsIsApprovalFreeWithinTheAgentLimit() {
         when(executor.isRollbackToPrevious(any())).thenReturn(true);
         var instance = UUID.randomUUID();

@@ -27,6 +27,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.guard.Cha
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -69,7 +70,7 @@ import java.util.UUID;
  * propose classes closed to them. Every step is logged on the request and published as {@link ChangeRequestEvent}.
  */
 @Service
-public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion {
+public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion, ChangeRequestExecutions {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeRequestService.class);
 
@@ -474,10 +475,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         this.publish(entity, ChangeRequestEventType.EXECUTING);
 
         var dto = ChangeRequestMapper.toDto(entity);
-        var scope = new ChangeRequestExecutionScope.Execution(entity.id, entity.type,
-                new java.util.HashSet<>(affectedResources(entity)),
-                new java.util.HashSet<>(ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds)),
-                entity.executedOnBehalfOf);
+        var scope = executionScopeOf(entity);
         Authentication executor = this.systemAuthentication != null ? this.systemAuthentication.get() : caller.jwt();
         ExecutionResult result;
         try {
@@ -882,6 +880,20 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             LOG.error("Listener of change request event {} [id='{}'] failed ({})", type, entity.id,
                     e.getClass().getSimpleName());
         }
+    }
+
+    private static ChangeRequestExecutionScope.Execution executionScopeOf(ChangeRequestEntity entity) {
+        return new ChangeRequestExecutionScope.Execution(entity.id, entity.type,
+                new java.util.HashSet<>(affectedResources(entity)),
+                new java.util.HashSet<>(ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds)),
+                entity.executedOnBehalfOf);
+    }
+
+    @Override
+    public Optional<ChangeRequestExecutionScope.Execution> executionOf(UUID changeRequestId) {
+        return this.repository.findById(changeRequestId)
+                .filter(entity -> entity.state == ChangeRequestState.EXECUTING)
+                .map(ChangeRequestService::executionScopeOf);
     }
 
     static ChangeRequestAction actionOf(ServiceOperationType operationType) {
