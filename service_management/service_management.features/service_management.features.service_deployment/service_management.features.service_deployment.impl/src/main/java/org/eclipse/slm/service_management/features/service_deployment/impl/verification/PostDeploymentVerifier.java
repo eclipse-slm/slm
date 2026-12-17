@@ -1,0 +1,246 @@
+package org.eclipse.slm.service_management.features.service_deployment.impl.verification;
+
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckResult;
+import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckSpec;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
+import org.eclipse.slm.service_management.features.service_deployment.impl.checks.ServiceCheckRunner;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
+import org.eclipse.slm.service_management.features.service_deployment.impl.update.ServiceUpdateHandler;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.PostDeploymentCheckRule;
+import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.util.Date;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+
+/**
+ * Verifies an update during the observation window of the {@link PostDeploymentCheckRule} of its version: the CHECK
+ * action of the capability is run at the rule's interval; if a check fails (or errors, if the rule says so), the
+ * instance is rolled back to its previous version. The state lives on the order ({@link VerificationState}, deadline,
+ * time of the last check), so a restart of the service continues the window.
+ *
+ * <p>No verification after a rollback, so the two versions cannot roll each other back. The checks and the rollback
+ * run as the service account of the service management (no user token exists minutes after the update); the
+ * original user is kept in the order of the update.
+ */
+@Component
+public class PostDeploymentVerifier {
+
+    /** Recorded as trigger of automatic rollbacks. */
+    public static final String SYSTEM_ACTOR = "system:post-deployment-check";
+
+    private static final Logger LOG = LoggerFactory.getLogger(PostDeploymentVerifier.class);
+
+    private final ServiceOrderJpaRepository serviceOrderJpaRepository;
+    private final ServiceInstancePersistence serviceInstancePersistence;
+    private final ServiceOfferingHandler serviceOfferingHandler;
+    private final ServiceCheckRunner serviceCheckRunner;
+    private final ServiceUpdateHandler serviceUpdateHandler;
+    private final Supplier<JwtAuthenticationToken> systemAuthentication;
+    private final ServiceInstanceEventMessageSender eventMessageSender;
+    private final Clock clock;
+
+    /** Orders with a check in flight. */
+    private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
+
+    @Autowired
+    public PostDeploymentVerifier(ServiceOrderJpaRepository serviceOrderJpaRepository,
+                                  ServiceInstancePersistence serviceInstancePersistence,
+                                  ServiceOfferingHandler serviceOfferingHandler,
+                                  ServiceCheckRunner serviceCheckRunner,
+                                  ServiceUpdateHandler serviceUpdateHandler,
+                                  @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
+                                  ServiceInstanceEventMessageSender eventMessageSender) {
+        this(serviceOrderJpaRepository, serviceInstancePersistence, serviceOfferingHandler, serviceCheckRunner,
+                serviceUpdateHandler, systemAuthentication, eventMessageSender, Clock.systemUTC());
+    }
+
+    PostDeploymentVerifier(ServiceOrderJpaRepository serviceOrderJpaRepository,
+                           ServiceInstancePersistence serviceInstancePersistence,
+                           ServiceOfferingHandler serviceOfferingHandler, ServiceCheckRunner serviceCheckRunner,
+                           ServiceUpdateHandler serviceUpdateHandler,
+                           Supplier<JwtAuthenticationToken> systemAuthentication,
+                           ServiceInstanceEventMessageSender eventMessageSender, Clock clock) {
+        this.serviceOrderJpaRepository = serviceOrderJpaRepository;
+        this.serviceInstancePersistence = serviceInstancePersistence;
+        this.serviceOfferingHandler = serviceOfferingHandler;
+        this.serviceCheckRunner = serviceCheckRunner;
+        this.serviceUpdateHandler = serviceUpdateHandler;
+        this.systemAuthentication = systemAuthentication;
+        this.eventMessageSender = eventMessageSender;
+        this.clock = clock;
+    }
+
+    @Scheduled(fixedDelayString = "${service-management.verification.tick-ms:10000}",
+            initialDelayString = "${service-management.verification.tick-ms:10000}")
+    public void tick() {
+        for (var order : this.serviceOrderJpaRepository.findByVerificationState(VerificationState.PENDING)) {
+            try {
+                this.process(order);
+            } catch (Exception e) {
+                // Class name only: messages of Keycloak / client exceptions may contain tokens
+                LOG.warn("Verification of order [id='{}'] failed ({})", order.getId(), e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    void process(ServiceOrder listedOrder) throws Exception {
+        if (this.inFlight.contains(listedOrder.getId())) {
+            return;
+        }
+        // The listed copy may be stale (a check result may have been saved since): work on the stored order
+        var order = this.serviceOrderJpaRepository.findById(listedOrder.getId()).orElse(null);
+        if (order == null || order.getVerificationState() != VerificationState.PENDING) {
+            return;
+        }
+        var now = new Date(this.clock.millis());
+        var optionalInstance = this.serviceInstancePersistence.getByIdUnfiltered(order.getServiceInstanceId());
+        if (optionalInstance.isEmpty()
+                || !order.getServiceOfferingVersionId().equals(optionalInstance.get().getServiceOfferingVersionId())) {
+            // deleted or changed meanwhile
+            this.finish(order, VerificationState.ABORTED);
+            return;
+        }
+        var serviceInstance = optionalInstance.get();
+        if (!now.before(order.getVerificationDeadline())) {
+            if (order.getVerificationPassedChecks() > 0) {
+                this.finish(order, VerificationState.PASSED);
+            } else {
+                // The check never ran successfully (e.g. it could not be started): the version is not verified. No
+                // automatic rollback, but visible in the history and as notification.
+                order.setReason("Not verified: no post-deployment check run finished within the window (the check "
+                        + "could not run). The version stays installed.");
+                this.finish(order, VerificationState.INCONCLUSIVE);
+                this.notifyNeedsAttention(serviceInstance, order);
+            }
+            return;
+        }
+        var rule = this.serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId())
+                .hasVersionWithId(order.getServiceOfferingVersionId())
+                .map(v -> v.getPostDeploymentCheck()).orElse(null);
+        if (rule == null) {
+            this.finish(order, VerificationState.ABORTED);
+            return;
+        }
+        if (order.getLastCheckAt() != null
+                && now.getTime() - order.getLastCheckAt().getTime() < rule.getIntervalSeconds() * 1000L) {
+            return;
+        }
+
+        order.setLastCheckAt(now);
+        this.serviceOrderJpaRepository.save(order);
+        this.inFlight.add(order.getId());
+        var spec = new CheckSpec(rule.getParameters());
+        this.serviceCheckRunner.runOnce(this.systemAuthentication.get(), serviceInstance, spec)
+                .whenCompleteAsync((result, error) -> {
+                    try {
+                        this.onCheckResult(order.getId(), error != null ? CheckResult.ERROR : result, rule);
+                    } catch (Exception e) {
+                        LOG.warn("Evaluating the check of order [id='{}'] failed ({})", order.getId(),
+                                e.getClass().getSimpleName());
+                    } finally {
+                        this.inFlight.remove(order.getId());
+                    }
+                });
+    }
+
+    void onCheckResult(UUID orderId, CheckResult result, PostDeploymentCheckRule rule) throws Exception {
+        var order = this.serviceOrderJpaRepository.findById(orderId).orElse(null);
+        if (order == null || order.getVerificationState() != VerificationState.PENDING) {
+            return;
+        }
+        var currentInstance = this.serviceInstancePersistence.getByIdUnfiltered(order.getServiceInstanceId()).orElse(null);
+        if (currentInstance == null
+                || !order.getServiceOfferingVersionId().equals(currentInstance.getServiceOfferingVersionId())) {
+            // The result belongs to a version the instance no longer runs on (changed while the check was running)
+            this.finish(order, VerificationState.ABORTED);
+            return;
+        }
+        if (result == CheckResult.PASSED) {
+            order.setVerificationPassedChecks(order.getVerificationPassedChecks() + 1);
+            this.serviceOrderJpaRepository.save(order);
+            return;
+        }
+        if (result == CheckResult.ERROR) {
+            // The check could not run: no rollback; if no run passes until the deadline the order is not verified
+            return;
+        }
+        this.finish(order, VerificationState.FAILED);
+        this.rollback(order, result);
+    }
+
+    private void rollback(ServiceOrder order, CheckResult result) throws Exception {
+        var serviceInstance = this.serviceInstancePersistence.getByIdUnfiltered(order.getServiceInstanceId()).orElse(null);
+        if (serviceInstance == null) {
+            return;
+        }
+        var orders = this.serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId());
+        var targetVersionId = ServiceInstancesHandler.defaultRollbackTarget(orders).orElse(null);
+        var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
+        var targetVersion = targetVersionId == null ? null : serviceOffering.hasVersionWithId(targetVersionId).orElse(null);
+        if (targetVersion == null) {
+            this.recordRollbackProblem(order, "Post-deployment check " + result
+                    + ", but there is no previous version to roll back to");
+            return;
+        }
+        var reason = "Automatic rollback: post-deployment check " + result + " (update order " + order.getId() + ")";
+        LOG.warn("Service instance [id='{}']: {}", serviceInstance.getId(), reason);
+        try {
+            var jobRun = this.serviceUpdateHandler.updateServiceInstance(this.systemAuthentication.get(),
+                    serviceInstance, targetVersion, ServiceOrderType.ROLLBACK, reason,
+                    onBehalfOfOf(order), order.getChangeRequestId());
+            jobRun.getServiceOrder().setTriggeredBy(SYSTEM_ACTOR);
+        } catch (Exception e) {
+            this.recordRollbackProblem(order, "Post-deployment check " + result + ", but the rollback could not be "
+                    + "started (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /**
+     * The user whose rights were checked when the failed update was decided: the rollback restores a version the
+     * instance ran on before, but runs with the narrow system role, so it records on whose behalf it runs.
+     */
+    private static String onBehalfOfOf(ServiceOrder updateOrder) {
+        return updateOrder.getOnBehalfOf() != null ? updateOrder.getOnBehalfOf() : updateOrder.getTriggeredBy();
+    }
+
+    /** The instance stays on the failed version: leave a trace on the order (shown in the history) and in the log. */
+    private void recordRollbackProblem(ServiceOrder order, String message) {
+        LOG.error("Service instance [id='{}']: {}", order.getServiceInstanceId(), message);
+        order.setReason(message);
+        this.serviceOrderJpaRepository.save(order);
+        this.serviceInstancePersistence.getByIdUnfiltered(order.getServiceInstanceId())
+                .ifPresent(instance -> this.notifyNeedsAttention(instance, order));
+    }
+
+    private void notifyNeedsAttention(ServiceInstance serviceInstance, ServiceOrder order) {
+        try {
+            var ownerGroups = this.serviceInstancePersistence.getOwnerGroups(serviceInstance.getId());
+            this.eventMessageSender.sendMessage(serviceInstance, ServiceInstanceEventType.CHECK_NEEDS_ATTENTION, ownerGroups);
+        } catch (Exception e) {
+            LOG.warn("Notification for order [id='{}'] failed ({})", order.getId(), e.getClass().getSimpleName());
+        }
+    }
+
+    private void finish(ServiceOrder order, VerificationState state) {
+        order.setVerificationState(state);
+        this.serviceOrderJpaRepository.save(order);
+    }
+}

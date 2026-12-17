@@ -15,5 +15,7 @@ public interface ServiceOrderJpaRepository extends JpaRepository<ServiceOrder, U
 
     boolean existsByServiceOfferingVersionIdAndServiceOrderResult(UUID serviceOfferingVersionId, ServiceOrderResult serviceOrderResult);
 
+    List<ServiceOrder> findByVerificationState(org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState verificationState);
+
 }
 

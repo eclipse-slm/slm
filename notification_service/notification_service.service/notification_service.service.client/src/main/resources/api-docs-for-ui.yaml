@@ -476,6 +476,8 @@ components:
       enum:
       - "CREATED"
       - "UPDATED"
+      - "ROLLED_BACK"
+      - "CHECK_NEEDS_ATTENTION"
       - "DELETED"
       type: "string"
   securitySchemes:
