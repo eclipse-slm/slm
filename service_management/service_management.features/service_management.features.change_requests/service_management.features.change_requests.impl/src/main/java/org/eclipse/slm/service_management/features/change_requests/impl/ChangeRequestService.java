@@ -656,7 +656,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             if (ran.isEmpty() || !this.sameContentAsWhenItRan(target, ran.get())) {
                 return null;
             }
-            allDirectlyPrevious &= target.serviceOfferingVersionId().equals(ranBefore.get(0).serviceOfferingVersionId());
+            allDirectlyPrevious &= ran.get().directlyPrevious();
         }
         if (entity.requesterType == RequesterType.HUMAN) {
             return ROLLBACK_APPROVER_REF + ":version-ran-before";
