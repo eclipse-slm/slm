@@ -135,6 +135,9 @@ class ChangeRequestServiceTest {
         when(hashes.getIfAvailable()).thenReturn((offering, version) ->
                 Optional.of(currentContent.getOrDefault(version, "content-" + version)));
         service.setVersionContentHash(hashes);
+        var defaultSystem = new JwtAuthenticationToken(Jwt.withTokenValue("system").header("alg", "none").subject("sm")
+                .claim("preferred_username", "service-account-service-management").build());
+        service.setSystemAuthentication(() -> defaultSystem);
     }
 
     private static Caller caller(String subject, String... roles) {
@@ -385,6 +388,45 @@ class ChangeRequestServiceTest {
         var result = service.approve(cr.id(), null, ALICE);
         assertThat(result.executedOnBehalfOf()).isEqualTo("alice");
         verify(executor).execute(any(), org.mockito.ArgumentMatchers.eq(system));
+    }
+
+    @Test
+    void secretOptionValuesAreMaskedButExecutedWithTheRealValue() {
+        when(executor.secretOptionIds(any())).thenReturn(java.util.Set.of("db|PASSWORD"));
+        var request = new ChangeRequestCreateRequest("Deploy", "Reason", ChangeRequestAction.UPDATE, null,
+                UUID.randomUUID(), null, null, UUID.randomUUID(), UUID.randomUUID(),
+                List.of(new org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput("db|PASSWORD", "s3cret"),
+                        new org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput("PORT", 8080)),
+                1, null, null, null, null, null, List.of(), List.of(), null);
+        var cr = service.create(request, AGENT);
+        assertThat(cr.serviceOptionValues()).extracting(v -> v.value()).containsExactly(ChangeRequestMapper.MASK, 8080);
+        assertThat(cr.changes()).noneSatisfy(c -> assertThat(String.valueOf(c.newValue())).contains("s3cret"));
+        assertThat(service.get(cr.id(), ALICE).serviceOptionValues().get(0).value()).isEqualTo(ChangeRequestMapper.MASK);
+
+        var executed = org.mockito.ArgumentCaptor.forClass(
+                org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest.class);
+        service.approve(cr.id(), null, ALICE);
+        verify(executor).execute(executed.capture(), any());
+        assertThat(executed.getValue().serviceOptionValues().get(0).value()).isEqualTo("s3cret");
+    }
+
+    @Test
+    void withoutSystemIdentityNothingIsExecuted() {
+        service.setSystemAuthentication(null);
+        var cr = service.create(update(1, List.of()), AGENT);
+        var result = service.approve(cr.id(), null, ALICE);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).contains("system identity");
+        verify(executor, org.mockito.Mockito.never()).execute(any(), any());
+    }
+
+    @Test
+    void contentThatCannotBeVerifiedIsNotExecuted() {
+        contentHash.set(null);
+        var cr = service.create(update(1, List.of()), AGENT);
+        var result = service.approve(cr.id(), null, ALICE);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).contains("cannot be verified");
     }
 
     @Test

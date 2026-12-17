@@ -23,9 +23,18 @@ public interface ChangeRequestActionHandler {
     /**
      * Hash over everything the approval covers (version content, option values, target set, …). Computed on submit
      * and again right before the execution; a difference means the content changed after the decision and the change
-     * request fails.
+     * request fails. Null if the content cannot be fixed (e.g. a version without content hash): such a change
+     * request is never executed.
      */
     String contentHash(ChangeRequest changeRequest);
+
+    /**
+     * Ids of the service options in the request whose values are secret (e.g. passwords): they are kept for the
+     * execution but never shown (masked in responses and in the list of changes).
+     */
+    default java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request) {
+        return java.util.Set.of();
+    }
 
     /**
      * Starts the approved change request with the identity of the SLM ({@code slm-system}; the rights of requester

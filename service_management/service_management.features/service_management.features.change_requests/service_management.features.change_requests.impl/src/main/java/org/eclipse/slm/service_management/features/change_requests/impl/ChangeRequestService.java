@@ -228,7 +228,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         }
         entity.diffRef = request.diffRef();
         entity.diffText = request.diffText();
-        entity.changes = new ArrayList<>(mergeChanges(derivedChanges(entity, request), request.changes()));
+        entity.secretOptionIds = new ArrayList<>(this.handlerFor(entity.action).secretOptionIds(request));
+        entity.changes = new ArrayList<>(maskSecrets(mergeChanges(derivedChanges(entity, request), request.changes()),
+                entity.secretOptionIds));
         // evidence sent by the requester is declared, not verified
         entity.evidence = new ArrayList<>(nullToEmpty(request.evidence()).stream()
                 .map(e -> e.withRecordedBy(RecordedBy.REQUESTER)).toList());
@@ -264,7 +266,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         var riskClass = this.riskClassService.get(entity.riskClass);
         requireAgentMayPropose(riskClass, caller);
         // the approval covers exactly this content; checked again right before the execution
-        entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toDto(entity));
+        entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toInternalDto(entity));
         this.log(entity, ChangeRequestEventType.SUBMITTED, caller.name(), null);
 
         var rollbackRule = entity.action == ChangeRequestAction.ROLLBACK ? this.approvalFreeRollback(entity)
@@ -435,6 +437,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         var entity = this.load(created.id());
         this.transition(entity, ChangeRequestState.SUBMITTED);
         entity.submittedAt = this.clock.instant();
+        entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toInternalDto(entity));
         // not an approval of a person: the emergency rule; another administrator reviews it afterwards
         entity.approvals.add(new Approval(ApproverType.POLICY, EMERGENCY_APPROVER_REF, caller.name(),
                 ApprovalDecision.APPROVED, "Emergency change", this.clock.instant()));
@@ -462,10 +465,18 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (entity.approvalExpiresAt != null && now.isAfter(entity.approvalExpiresAt)) {
             return this.failBeforeStart(entity, "The approval expired at " + entity.approvalExpiresAt);
         }
-        if (entity.contentHash != null
-                && !entity.contentHash.equals(handler.contentHash(ChangeRequestMapper.toDto(entity)))) {
+        // fail closed: what was decided on must be verifiable and unchanged
+        var currentHash = handler.contentHash(ChangeRequestMapper.toInternalDto(entity));
+        if (entity.contentHash == null || currentHash == null) {
+            return this.failBeforeStart(entity, "The content of the change cannot be verified (no content hash)");
+        }
+        if (!entity.contentHash.equals(currentHash)) {
             return this.failBeforeStart(entity, "The content changed after the decision (content hash differs), "
                     + "a new change request is needed");
+        }
+        // approved changes run as the SLM itself on behalf of the deciding person, never with a personal token
+        if (this.systemAuthentication == null || this.systemAuthentication.get() == null) {
+            return this.failBeforeStart(entity, "No system identity is configured to execute change requests");
         }
 
         this.transition(entity, ChangeRequestState.EXECUTING);
@@ -474,9 +485,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity = this.repository.save(entity);
         this.publish(entity, ChangeRequestEventType.EXECUTING);
 
-        var dto = ChangeRequestMapper.toDto(entity);
+        var dto = ChangeRequestMapper.toInternalDto(entity);
         var scope = executionScopeOf(entity);
-        Authentication executor = this.systemAuthentication != null ? this.systemAuthentication.get() : caller.jwt();
+        Authentication executor = this.systemAuthentication.get();
         ExecutionResult result;
         try {
             result = ChangeRequestExecutionScope.runAs(scope, () -> handler.execute(dto, executor));
@@ -619,7 +630,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     /** A change of several targets that only goes back to the directly previous versions (handler decides). */
     private String approvalFreeRolloutBack(ChangeRequestEntity entity) {
-        if (!this.handlerFor(entity.action).isRollbackToPrevious(ChangeRequestMapper.toDto(entity))) {
+        if (!this.handlerFor(entity.action).isRollbackToPrevious(ChangeRequestMapper.toInternalDto(entity))) {
             return null;
         }
         if (entity.requesterType != RequesterType.AGENT) {
@@ -906,6 +917,19 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     }
 
     /** The changes the service sees itself: version change and the option values that are set. */
+    static List<Change> maskSecrets(List<Change> changes, List<String> secretOptionIds) {
+        if (secretOptionIds == null || secretOptionIds.isEmpty()) {
+            return changes;
+        }
+        return changes.stream()
+                .map(c -> c.key() != null && c.key().startsWith(Change.KEY_OPTION_PREFIX)
+                        && secretOptionIds.contains(c.key().substring(Change.KEY_OPTION_PREFIX.length()))
+                        ? new Change(c.key(), c.oldValue() == null ? null : ChangeRequestMapper.MASK,
+                                c.newValue() == null ? null : ChangeRequestMapper.MASK, c.recordedBy())
+                        : c)
+                .toList();
+    }
+
     static List<Change> derivedChanges(ChangeRequestEntity entity, ChangeRequestCreateRequest request) {
         var derived = new ArrayList<Change>();
         if (entity.toVersionId != null && !entity.toVersionId.equals(entity.fromVersionId)) {

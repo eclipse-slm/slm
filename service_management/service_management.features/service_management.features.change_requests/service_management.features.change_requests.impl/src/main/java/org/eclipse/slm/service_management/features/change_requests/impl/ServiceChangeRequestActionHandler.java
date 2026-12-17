@@ -14,6 +14,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.deplo
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -116,10 +117,14 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
                 .append("\noffering=").append(cr.serviceOfferingId())
                 .append("\nfromVersion=").append(cr.fromVersionId())
                 .append("\ntoVersion=").append(cr.toVersionId());
-        if (cr.serviceOfferingId() != null && cr.toVersionId() != null) {
-            var versionHash = this.versionContentHash.stream().findFirst()
-                    .flatMap(h -> h.hashOf(cr.serviceOfferingId(), cr.toVersionId()));
-            content.append("\nversionContent=").append(versionHash.orElse("unknown"));
+        if (cr.toVersionId() != null) {
+            var versionHash = cr.serviceOfferingId() == null ? java.util.Optional.<String>empty()
+                    : this.versionContentHash.stream().findFirst()
+                            .flatMap(h -> h.hashOf(cr.serviceOfferingId(), cr.toVersionId()));
+            if (versionHash.isEmpty()) {
+                return null;   // the content of the version cannot be fixed: the change cannot be executed
+            }
+            content.append("\nversionContent=").append(versionHash.get());
         }
         var options = new ArrayList<>(cr.serviceOptionValues() == null ? List.<ServiceOptionValueInput>of()
                 : cr.serviceOptionValues());
@@ -128,6 +133,32 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             content.append("\noption.").append(option.serviceOptionId()).append('=').append(option.value());
         }
         return sha256(content.toString());
+    }
+
+    @Override
+    public java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request) {
+        if (request.serviceOptionValues() == null || request.serviceOptionValues().isEmpty()
+                || request.serviceOfferingId() == null || request.toVersionId() == null) {
+            return java.util.Set.of();
+        }
+        try {
+            var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(request.serviceOfferingId(),
+                    request.toVersionId());
+            var secret = new java.util.HashSet<String>();
+            for (var category : version.getServiceOptionCategories()) {
+                for (var option : category.getServiceOptions()) {
+                    if (option.getValueType() == ServiceOptionValueType.PASSWORD) {
+                        secret.add(option.getId());
+                    }
+                }
+            }
+            return secret;
+        } catch (Exception e) {
+            // unknown version: resolve() rejects it; to be safe, treat every option as secret
+            var all = new java.util.HashSet<String>();
+            request.serviceOptionValues().forEach(v -> all.add(v.serviceOptionId()));
+            return all;
+        }
     }
 
     @Override
@@ -182,6 +213,8 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             values.add(new ServiceOptionValue(value.serviceOptionId(), value.value()));
         }
         serviceOrder.setServiceOptionValues(values);
+        serviceOrder.setOnBehalfOf(cr.executedOnBehalfOf());
+        serviceOrder.setChangeRequestId(cr.id());
         this.serviceOfferingOrderHandler.orderServiceOfferingById(cr.serviceOfferingId(), cr.toVersionId(),
                 serviceOrder, jwt);
         return this.started(ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceOrder.getServiceInstanceId());
