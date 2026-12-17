@@ -193,6 +193,23 @@ public class ServiceDeploymentHandlerTest {
     }
 
     @Test
+    public void instanceDeployedAsSystemOnBehalfOfAPersonBelongsToThatPerson() {
+        var order = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder();
+        order.setOnBehalfOf("person-sub");
+        var instanceId = UUID.randomUUID();
+        var instance = new org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance(
+                instanceId, List.of(), Map.of(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), List.of(), List.of());
+        var run = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun(
+                "system-sub", instance, order);
+
+        serviceDeploymentHandler.onDeploymentJobFinished(run,
+                event(UUID.randomUUID(), AnsibleJobStatus.SUCCESSFUL, ServiceJobRun.CORRELATION_TYPE_DEPLOY, instanceId));
+
+        verify(serviceInstancePersistence).create(instance, "/users/person-sub");
+    }
+
+    @Test
     public void deployToTransferAppAddsConfigYml() throws Exception {
         useHoster(capability("TransferApp Docker"));
 
