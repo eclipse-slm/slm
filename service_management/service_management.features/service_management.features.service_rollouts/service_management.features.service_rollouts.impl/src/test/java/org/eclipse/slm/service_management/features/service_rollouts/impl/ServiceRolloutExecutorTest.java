@@ -27,6 +27,8 @@ import static org.mockito.Mockito.*;
 
 class ServiceRolloutExecutorTest {
 
+    private static final String APPROVER = "approver-uuid";
+
     private ServiceRollout tick(RolloutTestFixture f, ServiceRollout rollout) {
         f.executor.process(f.rollout(rollout.getId()));
         return f.rollout(rollout.getId());
@@ -125,14 +127,19 @@ class ServiceRolloutExecutorTest {
     }
 
     @Test
-    void targetsRunAsSystemInsideTheChangeRequestOnBehalfOfTheCreator() throws Exception {
+    void targetsRunAsSystemInsideTheChangeRequestOnBehalfOfTheApprover() throws Exception {
         var f = new RolloutTestFixture(2);
-        var rollout = tick(f, f.createUpdate(2, 1));
+        f.changeRequests.autoApprove = false;
+        var created = f.createUpdate(2, 1);
         var changeRequest = f.changeRequests.only();
+        // the creator stays the requester of the change request, the orders run on behalf of the approver
+        assertThat(changeRequest.requester().subject()).isEqualTo(RolloutTestFixture.CREATOR);
+        f.changeRequests.approve(changeRequest.id(), APPROVER);
+        var rollout = tick(f, created);
         assertThat(rollout.getChangeRequestId()).isEqualTo(changeRequest.id());
 
         verify(f.serviceInstancesHandler, times(2)).updateServiceInstanceToVersion(any(), eq(f.v2.getId()), any(),
-                eq(RolloutTestFixture.CREATOR), eq(changeRequest.id()), same(f.system));
+                eq(APPROVER), eq(changeRequest.id()), same(f.system));
         assertThat(f.scopes).hasSize(2).allSatisfy(scope -> {
             assertThat(scope).isPresent();
             assertThat(scope.get().changeRequestId()).isEqualTo(changeRequest.id());
@@ -142,7 +149,7 @@ class ServiceRolloutExecutorTest {
         assertThat(ChangeRequestExecutionScope.current()).isEmpty();
         // the orders record who the rollout runs for and the change request that approved it
         var run = (org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun) f.runs.values().iterator().next();
-        assertThat(run.getServiceOrder().getOnBehalfOf()).isEqualTo(RolloutTestFixture.CREATOR);
+        assertThat(run.getServiceOrder().getOnBehalfOf()).isEqualTo(APPROVER);
         assertThat(run.getServiceOrder().getChangeRequestId()).isEqualTo(changeRequest.id());
     }
 

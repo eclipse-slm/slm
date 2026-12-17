@@ -60,6 +60,8 @@ class ChangeRequestServiceTest {
     private final java.util.concurrent.atomic.AtomicReference<String> contentHash =
             new java.util.concurrent.atomic.AtomicReference<>("hash-1");
     private final java.util.List<UUID> versionsRunBefore = new ArrayList<>();
+    /** Version history of single instances; instances not in here have {@link #versionsRunBefore}. */
+    private final Map<UUID, List<UUID>> versionsRunBeforeOf = new HashMap<>();
     private final Map<UUID, String> currentContent = new HashMap<>();
     private final MutableClock clock = new MutableClock();
 
@@ -127,7 +129,7 @@ class ChangeRequestServiceTest {
                 new RiskClassApproverResolver(riskClassService), provider, handlers, resourceAccess,
                 mock(ApplicationEventPublisher.class), clock);
         ObjectProvider<ServiceInstanceVersionHistory> history = mock(ObjectProvider.class);
-        when(history.getIfAvailable()).thenReturn(id -> versionsRunBefore.stream()
+        when(history.getIfAvailable()).thenReturn(id -> versionsRunBeforeOf.getOrDefault(id, versionsRunBefore).stream()
                 .map(v -> new ServiceInstanceVersionHistory.RanVersion(v, "content-" + v)).toList());
         service.setVersionHistory(history);
         ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash> hashes =
@@ -453,6 +455,94 @@ class ChangeRequestServiceTest {
         assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.EXECUTING);
         assertThat(service.create(request, AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
         assertThat(service.create(request, ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    /** A change request of action ROLLOUT whose handler names the given rollback targets (all to {@code version}). */
+    private ChangeRequestCreateRequest rolloutBackTo(UUID version, UUID... instances) {
+        var offering = UUID.randomUUID();
+        when(executor.rollbackTargets(any())).thenReturn(Stream.of(instances)
+                .map(i -> new ChangeRequestActionHandler.RollbackTarget(i, offering, version)).toList());
+        org.mockito.Mockito.doReturn(new ResolvedTarget(null, null, "rollout-2", List.of(RESOURCE), List.of(instances),
+                offering, null, null, version)).when(executor).resolve(any(), any());
+        return new ChangeRequestCreateRequest("Back to version", null, ChangeRequestAction.ROLLOUT, null, null,
+                "rollout-2", null, null, null, null, 1, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    void rolloutBackToAVersionEveryTargetRanIsApprovalFreeForPersons() {
+        var previous = UUID.randomUUID();
+        var older = UUID.randomUUID();
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        versionsRunBeforeOf.put(first, List.of(previous, older));
+        versionsRunBeforeOf.put(second, List.of(older));
+
+        var cr = service.create(rolloutBackTo(older, first, second), ALICE);
+
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(cr.approvals()).singleElement().satisfies(a -> {
+            assertThat(a.approverType()).isEqualTo(ApproverType.POLICY);
+            assertThat(a.approverRef()).endsWith(":version-ran-before");
+        });
+        assertThat(cr.executedOnBehalfOf()).isEqualTo("alice");
+    }
+
+    @Test
+    void rolloutBackToAVersionOneTargetNeverRanNeedsApproval() {
+        var older = UUID.randomUUID();
+        var ran = UUID.randomUUID();
+        var neverRan = UUID.randomUUID();
+        versionsRunBeforeOf.put(ran, List.of(older));
+        versionsRunBeforeOf.put(neverRan, List.of(UUID.randomUUID()));
+
+        assertThat(service.create(rolloutBackTo(older, ran, neverRan), ALICE).state())
+                .isEqualTo(ChangeRequestState.SUBMITTED);
+    }
+
+    @Test
+    void rolloutBackToAVersionWhoseContentChangedNeedsApproval() {
+        var older = UUID.randomUUID();
+        var instance = UUID.randomUUID();
+        versionsRunBeforeOf.put(instance, List.of(older));
+        currentContent.put(older, "overwritten");
+
+        assertThat(service.create(rolloutBackTo(older, instance), ALICE).state())
+                .isEqualTo(ChangeRequestState.SUBMITTED);
+    }
+
+    @Test
+    void agentsRollOutBackOnlyToTheDirectlyPreviousVersionOfEveryTarget() {
+        var previous = UUID.randomUUID();
+        var older = UUID.randomUUID();
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        // older ran on both, but it is the directly previous version only of the second
+        versionsRunBeforeOf.put(first, List.of(previous, older));
+        versionsRunBeforeOf.put(second, List.of(older));
+        assertThat(service.create(rolloutBackTo(older, first, second), AGENT).state())
+                .isEqualTo(ChangeRequestState.SUBMITTED);
+
+        // the directly previous version of every target: no approval, within the limit per instance and day
+        versionsRunBeforeOf.put(first, List.of(older, previous));
+        var cr = service.create(rolloutBackTo(older, first, second), AGENT);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(cr.approvals()).singleElement()
+                .satisfies(a -> assertThat(a.approverRef()).endsWith(":previous-version"));
+        assertThat(service.create(rolloutBackTo(older, first, second), AGENT).state())
+                .isEqualTo(ChangeRequestState.SUBMITTED);
+    }
+
+    @Test
+    void devicesAreClassifiedAsAgentsForRollbacksToo() {
+        var older = UUID.randomUUID();
+        var instance = UUID.randomUUID();
+        versionsRunBeforeOf.put(instance, List.of(UUID.randomUUID(), older));
+        var device = caller("device", "slm-user", "slm-device");
+
+        var cr = service.create(rolloutBackTo(older, instance), device);
+
+        assertThat(cr.requester().type()).isEqualTo(RequesterType.AGENT);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.SUBMITTED);
     }
 
     @Test

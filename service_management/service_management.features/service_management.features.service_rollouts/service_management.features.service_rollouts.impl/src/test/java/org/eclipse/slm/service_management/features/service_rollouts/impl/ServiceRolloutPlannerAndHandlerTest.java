@@ -290,6 +290,44 @@ class ServiceRolloutPlannerAndHandlerTest {
     }
 
     @Test
+    void rollbackToVersionNamesEveryTargetForTheRollbackRule() throws Exception {
+        var f = new RolloutTestFixture(2);
+        f.changeRequests.autoApprove = false;
+        f.instances.forEach(i -> {
+            f.addOrder(i.getId(), f.v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL);
+            i.setServiceOfferingVersionId(f.v2.getId());
+        });
+
+        var rollout = f.handler.create(f.request(ServiceRolloutMode.ROLLBACK_TO_VERSION, f.v1.getId()), f.jwt(CREATOR, false));
+
+        var changeRequest = f.changeRequests.only();
+        assertThat(f.actionHandler.isRollbackToPrevious(changeRequest)).isFalse();
+        assertThat(f.actionHandler.rollbackTargets(changeRequest)).containsExactlyElementsOf(f.instances.stream()
+                .map(i -> new org.eclipse.slm.service_management.features.change_requests.api.spi
+                        .ChangeRequestActionHandler.RollbackTarget(i.getId(), rollout.getServiceOfferingId(), f.v1.getId()))
+                .toList());
+    }
+
+    @Test
+    void updatesAndRollbacksToThePreviousVersionNameNoRollbackTargets() throws Exception {
+        var f = new RolloutTestFixture(1);
+        f.changeRequests.autoApprove = false;
+        f.handler.create(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()), f.jwt(CREATOR, false));
+
+        assertThat(f.actionHandler.rollbackTargets(f.changeRequests.only())).isEmpty();
+    }
+
+    @Test
+    void theNotionOfAgentOfTheChangeManagementApplies() throws Exception {
+        var f = new RolloutTestFixture(1);
+        var device = f.jwt("device-uuid", false);
+        f.planner.setAgentRecognizer(auth -> auth == device);
+
+        assertThat(status(() -> f.handler.create(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()), device)))
+                .isEqualTo(403);
+    }
+
+    @Test
     void agentRollbackToPreviousNeedsNoApprovalWithinItsLimits() throws Exception {
         var f = new RolloutTestFixture(RolloutTestFixture.AGENT_MAX_TARGETS);
         f.changeRequests.autoApprove = false;

@@ -258,7 +258,7 @@ class RolloutTestFixture {
         public ChangeRequest propose(ChangeRequestCreateRequest request, Authentication requester) {
             var target = actionHandler.resolve(request, requester);
             var id = UUID.randomUUID();
-            var agent = ServiceRolloutPlanner.isAgent(requester);
+            var agent = planner.isAgent(requester);
             var requesterSubject = ((JwtAuthenticationToken) requester).getToken().getSubject();
             var cr = changeRequest(id, request, target, ChangeRequestState.SUBMITTED, null,
                     new Requester(requesterSubject, requesterSubject, agent ? RequesterType.AGENT : RequesterType.HUMAN),

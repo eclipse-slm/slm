@@ -14,7 +14,10 @@ import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceR
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutState;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTarget;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutTargetState;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.AgentRecognizer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -43,6 +46,13 @@ public class ServiceRolloutPlanner {
 
     /** Realm role of agents (automated callers): they may only roll back to the previous version, on few targets. */
     public static final String ROLE_SLM_AGENT = "ROLE_slm-agent";
+
+    /**
+     * Notion of agent of the change management (roles slm-agent and slm-device, service accounts, configured agent
+     * clients), so that a rollout and its change request classify the caller the same way. Without it only the role
+     * slm-agent counts.
+     */
+    private AgentRecognizer agentRecognizer;
 
     private final ServiceInstancesHandler serviceInstancesHandler;
 
@@ -73,12 +83,17 @@ public class ServiceRolloutPlanner {
         this.agentMaxTargets = agentMaxTargets;
     }
 
+    @Autowired(required = false)
+    void setAgentRecognizer(AgentRecognizer agentRecognizer) {
+        this.agentRecognizer = agentRecognizer;
+    }
+
     /**
      * A new (not stored) rollout in state {@link ServiceRolloutState#PENDING} with its targets: {@code PENDING} or
      * {@code SKIPPED} with the reason in the message.
      *
      * @throws ResponseStatusException 400 for an invalid request (also more than the configured maximum of targets or
-     *                                 of {@code maxParallel}), 403 if a caller with the role {@code slm-agent} asks
+     *                                 of {@code maxParallel}), 403 if an agent asks
      *                                 for another mode than {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS}, 404 if the offering or a selected instance does not
      *                                 exist or the user has no access to the instance
      */
@@ -229,7 +244,7 @@ public class ServiceRolloutPlanner {
     }
 
     /**
-     * Rules for agents (realm role {@code slm-agent}): only {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS}, on at most
+     * Rules for agents ({@link #isAgent}, e.g. realm role {@code slm-agent}): only {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS}, on at most
      * {@code agent-max-targets} targets. Checked when the rollout is planned and again when its change request is
      * created.
      */
@@ -244,7 +259,7 @@ public class ServiceRolloutPlanner {
     private void requireAllowedMode(ServiceRolloutMode mode, boolean agent) {
         if (agent && mode != ServiceRolloutMode.ROLLBACK_TO_PREVIOUS) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Callers with the role slm-agent can only create rollouts with mode ROLLBACK_TO_PREVIOUS");
+                    "Agents can only create rollouts with mode ROLLBACK_TO_PREVIOUS");
         }
     }
 
@@ -252,9 +267,12 @@ public class ServiceRolloutPlanner {
         return agent ? Math.min(this.agentMaxTargets, this.maxTargets) : this.maxTargets;
     }
 
-    static boolean isAgent(org.springframework.security.core.Authentication jwtAuthenticationToken) {
-        return jwtAuthenticationToken.getAuthorities().stream()
-                .anyMatch(a -> ROLE_SLM_AGENT.equals(a.getAuthority()));
+    /** Whether the caller is an agent in the sense of the change management ({@link AgentRecognizer}). */
+    boolean isAgent(Authentication authentication) {
+        if (this.agentRecognizer != null) {
+            return this.agentRecognizer.isAgent(authentication);
+        }
+        return authentication.getAuthorities().stream().anyMatch(a -> ROLE_SLM_AGENT.equals(a.getAuthority()));
     }
 
     private static String tooManyTargets(int maxTargets, boolean agent) {

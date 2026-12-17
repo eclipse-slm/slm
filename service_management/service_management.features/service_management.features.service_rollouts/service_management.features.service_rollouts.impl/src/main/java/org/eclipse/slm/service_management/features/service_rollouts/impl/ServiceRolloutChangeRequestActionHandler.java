@@ -56,6 +56,9 @@ import java.util.UUID;
  *     executor completes the change request when the rollout ends ({@code completesLater}).</li>
  *     <li>A rollout in mode {@link ServiceRolloutMode#ROLLBACK_TO_PREVIOUS} only takes every instance back to its
  *     previous version ({@link #isRollbackToPrevious}): no approval needed, for agents within their limits.</li>
+ *     <li>A rollout in mode {@link ServiceRolloutMode#ROLLBACK_TO_VERSION} names its {@link #rollbackTargets}: no
+ *     approval needed if every target already ran the version (rule of single-instance rollbacks), otherwise a person
+ *     decides.</li>
  *     <li>A rejected or withdrawn change request cancels the waiting rollout, one that failed before the start fails
  *     it.</li>
  * </ul>
@@ -116,7 +119,7 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
                     + "] has no service instance to change");
         }
         this.serviceRolloutPlanner.requireAgentLimits(rollout.getMode(), targets.size(),
-                ServiceRolloutPlanner.isAgent(requester));
+                this.serviceRolloutPlanner.isAgent(requester));
         var resources = targets.stream().map(ServiceRolloutTarget::getResourceId).filter(Objects::nonNull)
                 .distinct().toList();
         var instances = targets.stream().map(ServiceRolloutTarget::getServiceInstanceId).toList();
@@ -200,6 +203,25 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
         return this.serviceRolloutJpaRepository.findById(parse(changeRequest.targetRef()))
                 .map(rollout -> rollout.getMode() == ServiceRolloutMode.ROLLBACK_TO_PREVIOUS)
                 .orElse(false);
+    }
+
+    /**
+     * A rollout in mode {@link ServiceRolloutMode#ROLLBACK_TO_VERSION}: every planned target with the version it goes
+     * back to, so the change management applies the rule of single-instance rollbacks to each (no approval only if
+     * every target already ran that version). Empty for the other modes.
+     */
+    @Override
+    public List<RollbackTarget> rollbackTargets(ChangeRequest changeRequest) {
+        var rollout = this.serviceRolloutJpaRepository.findById(parse(changeRequest.targetRef())).orElse(null);
+        if (rollout == null || rollout.getMode() != ServiceRolloutMode.ROLLBACK_TO_VERSION) {
+            return List.of();
+        }
+        var targets = pendingTargets(rollout);
+        if (targets.isEmpty() || targets.stream().anyMatch(t -> t.getToServiceOfferingVersionId() == null)) {
+            return List.of();
+        }
+        return targets.stream().map(t -> new RollbackTarget(t.getServiceInstanceId(), rollout.getServiceOfferingId(),
+                t.getToServiceOfferingVersionId())).toList();
     }
 
     /**

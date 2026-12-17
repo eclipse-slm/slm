@@ -66,7 +66,9 @@ import java.util.function.Supplier;
  * token: the rights of the creator were checked when the rollout was planned and the change request approved. Each
  * update / rollback runs inside the execution of the rollout's change request
  * ({@link ChangeRequestExecutionScope#runAs}), so change control lets it pass for exactly the approved instances, and
- * its service order records the creator as {@code onBehalfOf} and the change request id. All state is in the database.
+ * its service order records the change request id and, as {@code onBehalfOf}, the person on whose behalf the change
+ * request executes (the approver, as for single updates and rollbacks; the requester if no approval was needed). The
+ * creator of the rollout stays visible on the change request. All state is in the database.
  * Optimistic locking conflicts with concurrent REST calls (pause, cancel) end the tick of that rollout; the next tick
  * continues.
  */
@@ -496,10 +498,10 @@ public class ServiceRolloutExecutor {
                 try {
                     if (rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION) {
                         this.serviceInstancesHandler.updateServiceInstanceToVersion(serviceInstanceId, toVersionId,
-                                this.reasonOf(rollout), rollout.getCreatedBy(), rollout.getChangeRequestId(), system);
+                                this.reasonOf(rollout), execution.onBehalfOf(), rollout.getChangeRequestId(), system);
                     } else {
                         this.serviceInstancesHandler.rollbackServiceInstance(serviceInstanceId, toVersionId,
-                                this.reasonOf(rollout), rollout.getCreatedBy(), rollout.getChangeRequestId(), system);
+                                this.reasonOf(rollout), execution.onBehalfOf(), rollout.getChangeRequestId(), system);
                     }
                     return null;
                 } catch (RuntimeException e) {

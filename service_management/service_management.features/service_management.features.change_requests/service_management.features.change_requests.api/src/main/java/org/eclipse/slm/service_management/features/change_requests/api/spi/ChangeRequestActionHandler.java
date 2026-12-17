@@ -51,4 +51,26 @@ public interface ChangeRequestActionHandler {
     default boolean isRollbackToPrevious(ChangeRequest changeRequest) {
         return false;
     }
+
+    /**
+     * A service instance that a change request takes back to a version of its offering.
+     *
+     * @param serviceOfferingId        offering of the version (for its content hash)
+     * @param serviceOfferingVersionId version the instance goes back to
+     */
+    record RollbackTarget(java.util.UUID serviceInstanceId, java.util.UUID serviceOfferingId,
+                          java.util.UUID serviceOfferingVersionId) {
+    }
+
+    /**
+     * If the change request only takes service instances back to earlier versions (e.g. a rollout in mode "rollback
+     * to version"): every instance with the version it goes back to; empty otherwise (the default). The change
+     * management then applies the rule of single-instance rollbacks to every target: no approval if a person asks and
+     * every target already ran its version with the same content; for agents only if that version is the directly
+     * previous one of every target and within the limit of rollbacks per instance and day. If one target fails the
+     * rule, the change request needs an approval. Asked on submission, before {@link #isRollbackToPrevious}.
+     */
+    default java.util.List<RollbackTarget> rollbackTargets(ChangeRequest changeRequest) {
+        return java.util.List.of();
+    }
 }

@@ -277,8 +277,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toInternalDto(entity));
         this.log(entity, ChangeRequestEventType.SUBMITTED, caller.name(), null);
 
-        var rollbackRule = entity.action == ChangeRequestAction.ROLLBACK ? this.approvalFreeRollback(entity)
-                : this.approvalFreeRolloutBack(entity);
+        var rollbackRule = this.approvalFreeRollback(entity);
         if (rollbackRule != null) {
             this.approveByRule(entity, rollbackRule, null);
             entity.executedOnBehalfOf = entity.requesterSubject;
@@ -608,47 +607,80 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     // Rollback without approval, action handlers, expiry
 
     /**
-     * The rule that approves a rollback without a person, or null if it needs an approval: the SLM itself (requester
-     * SYSTEM); persons to any version that already ran on the instance; agents only to the directly previous version
-     * and at most {@code agentRollbacksPerDay} times per instance and 24 hours.
+     * The rule that approves a rollback without a person, or null if it needs an approval. A rollback is a single
+     * ROLLBACK, or a change request whose action handler names its {@link ChangeRequestActionHandler#rollbackTargets
+     * rollback targets} (e.g. a rollout back to a version) or declares it {@link
+     * ChangeRequestActionHandler#isRollbackToPrevious goes back to the directly previous versions}.
      */
     private String approvalFreeRollback(ChangeRequestEntity entity) {
-        if (entity.requesterType == RequesterType.SYSTEM) {
-            return ROLLBACK_APPROVER_REF + ":system";
+        if (entity.action == ChangeRequestAction.ROLLBACK) {
+            if (entity.requesterType == RequesterType.SYSTEM) {
+                return ROLLBACK_APPROVER_REF + ":system";   // the SLM itself (e.g. after a failed post-deployment check)
+            }
+            if (entity.targetServiceInstanceId == null || entity.toVersionId == null) {
+                return null;
+            }
+            return this.approvalFreeRollbackTo(entity, List.of(new ChangeRequestActionHandler.RollbackTarget(
+                    entity.targetServiceInstanceId, entity.serviceOfferingId, entity.toVersionId)));
         }
+        var handler = this.handlerFor(entity.action);
+        var changeRequest = ChangeRequestMapper.toInternalDto(entity);
+        var targets = handler.rollbackTargets(changeRequest);
+        if (targets != null && !targets.isEmpty()) {
+            return entity.requesterType == RequesterType.SYSTEM ? ROLLBACK_APPROVER_REF + ":system"
+                    : this.approvalFreeRollbackTo(entity, targets);
+        }
+        return this.approvalFreeRolloutBack(entity, handler.isRollbackToPrevious(changeRequest));
+    }
+
+    /**
+     * Rule A3 for every target: persons may go back without approval to any version that already ran on the instance
+     * (with the same content); agents only to the directly previous version and at most {@code agentRollbacksPerDay}
+     * times per instance and 24 hours. Every target has to meet it, otherwise a person decides.
+     */
+    private String approvalFreeRollbackTo(ChangeRequestEntity entity,
+                                          List<ChangeRequestActionHandler.RollbackTarget> targets) {
         var history = this.versionHistory == null ? null : this.versionHistory.getIfAvailable();
-        if (history == null || entity.targetServiceInstanceId == null || entity.toVersionId == null) {
+        if (history == null) {
             return null;
         }
-        var ranBefore = history.versionsRunBefore(entity.targetServiceInstanceId);
-        var ran = ranBefore.stream().filter(v -> entity.toVersionId.equals(v.serviceOfferingVersionId())).findFirst();
-        // "ran before" counts only for the same content: a version that was changed since then is new content
-        if (ran.isEmpty() || !this.sameContentAsWhenItRan(entity, ran.get())) {
-            return null;
+        var allDirectlyPrevious = true;
+        for (var target : targets) {
+            if (target == null || target.serviceInstanceId() == null || target.serviceOfferingVersionId() == null) {
+                return null;
+            }
+            var ranBefore = history.versionsRunBefore(target.serviceInstanceId());
+            var ran = ranBefore.stream()
+                    .filter(v -> target.serviceOfferingVersionId().equals(v.serviceOfferingVersionId())).findFirst();
+            // "ran before" counts only for the same content: a version that was changed since then is new content
+            if (ran.isEmpty() || !this.sameContentAsWhenItRan(target, ran.get())) {
+                return null;
+            }
+            allDirectlyPrevious &= target.serviceOfferingVersionId().equals(ranBefore.get(0).serviceOfferingVersionId());
         }
         if (entity.requesterType == RequesterType.HUMAN) {
             return ROLLBACK_APPROVER_REF + ":version-ran-before";
         }
-        if (!entity.toVersionId.equals(ranBefore.get(0).serviceOfferingVersionId())) {
+        if (!allDirectlyPrevious) {
             return null;
         }
-        return this.withinAgentRollbackLimit(entity, List.of(entity.targetServiceInstanceId))
-                ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+        var instances = targets.stream().map(ChangeRequestActionHandler.RollbackTarget::serviceInstanceId).toList();
+        return this.withinAgentRollbackLimit(entity, instances) ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
     }
 
-    private boolean sameContentAsWhenItRan(ChangeRequestEntity entity,
+    private boolean sameContentAsWhenItRan(ChangeRequestActionHandler.RollbackTarget target,
                                            ServiceInstanceVersionHistory.RanVersion ran) {
         var hashes = this.versionContentHash == null ? null : this.versionContentHash.getIfAvailable();
         if (hashes == null || ran.contentHash() == null) {
             return false;   // content cannot be compared: a person decides
         }
-        return hashes.hashOf(entity.serviceOfferingId, entity.toVersionId).map(ran.contentHash()::equals)
-                .orElse(false);
+        return hashes.hashOf(target.serviceOfferingId(), target.serviceOfferingVersionId())
+                .map(ran.contentHash()::equals).orElse(false);
     }
 
     /** A change of several targets that only goes back to the directly previous versions (handler decides). */
-    private String approvalFreeRolloutBack(ChangeRequestEntity entity) {
-        if (!this.handlerFor(entity.action).isRollbackToPrevious(ChangeRequestMapper.toInternalDto(entity))) {
+    private String approvalFreeRolloutBack(ChangeRequestEntity entity, boolean rollbackToPrevious) {
+        if (!rollbackToPrevious) {
             return null;
         }
         if (entity.requesterType != RequesterType.AGENT) {
