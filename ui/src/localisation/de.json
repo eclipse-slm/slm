@@ -126,5 +126,168 @@
     "Deployment_Type": "Bereitstellungstyp",
     "Service_Options": "Serviceoptionen",
     "Requirements": "Anforderungen"
+  },
+  "drawer": {
+    "section": {
+      "services": {
+        "autonomyPolicies": {
+          "title": "Autonomie-Richtlinien",
+          "intro": "Eine Autonomie-Richtlinie ist ein versionierter, von Menschen freigegebener Rahmen für eine Menge von Ressourcen und Service-Instanzen. Änderungsanträge innerhalb des Rahmens werden automatisch genehmigt.",
+          "loadFailed": "Die Autonomie-Richtlinien konnten nicht geladen werden",
+          "create": "Neue Richtlinie",
+          "refresh": "Aktualisieren",
+          "empty": "Keine Autonomie-Richtlinien definiert",
+          "cancel": "Abbrechen",
+          "remove": "Entfernen",
+          "reason": "Begründung",
+          "durationHint": "ISO-8601-Dauer, z. B. PT1H, P1D, P30D",
+          "killSwitch": "Autonomie abschalten",
+          "levelSelect": "Autonomiestufe",
+          "column": {
+            "name": "Name",
+            "status": "Status",
+            "version": "Version",
+            "scope": "Umfang",
+            "level": "Autonomiestufe",
+            "contentHash": "Inhalts-Hash",
+            "approved": "Freigegeben"
+          },
+          "status": {
+            "DRAFT": "Entwurf",
+            "APPROVED": "Freigegeben",
+            "SUPERSEDED": "Ersetzt",
+            "REVOKED": "Widerrufen"
+          },
+          "level": {
+            "PROPOSE_ONLY": "Nur vorschlagen",
+            "ENVELOPE": "Rahmen",
+            "unknown": "Unbekannt"
+          },
+          "decision": {
+            "AUTO_APPROVE": "Automatisch genehmigt",
+            "REQUIRE_HUMAN": "Menschliche Genehmigung erforderlich",
+            "ABSTAIN": "Keine Richtlinie zuständig (Enthaltung)"
+          },
+          "overdue": {
+            "LOWER_TO_PROPOSE_ONLY": "Auf 'Nur vorschlagen' senken",
+            "NOTIFY_ONLY": "Nur benachrichtigen"
+          },
+          "levelChange": {
+            "title": "Autonomiestufe von '{name}' auf {level} setzen",
+            "killSwitchTitle": "Autonomie von '{name}' abschalten",
+            "killSwitchText": "Die Stufe wird auf 'Nur vorschlagen' gesetzt: Kein Änderungsantrag wird mehr automatisch genehmigt. Das darf jeder Benutzer.",
+            "raiseText": "Das Anheben der Autonomiestufe erfordert die Rolle slm-admin und eine freigegebene Version der Richtlinie.",
+            "lowerText": "Das Senken der Autonomiestufe ist jedem Benutzer erlaubt.",
+            "confirm": "Stufe setzen",
+            "done": "Autonomiestufe auf {level} gesetzt"
+          },
+          "edit": {
+            "titleCreate": "Neue Autonomie-Richtlinie (Entwurf)",
+            "titleEdit": "Autonomie-Richtlinie bearbeiten",
+            "draftHint": "Änderungen aktualisieren die Entwurfsversion.",
+            "newVersionHint": "Speichern legt eine neue Entwurfsversion an; die freigegebene Version gilt weiter, bis der Entwurf freigegeben ist.",
+            "jsonMode": "Als JSON bearbeiten",
+            "json": "Richtlinie (JSON)",
+            "jsonInvalid": "Ungültiges JSON: {error}",
+            "jsonNotAnObject": "Das JSON muss ein Objekt sein",
+            "name": "Name",
+            "description": "Beschreibung",
+            "scope": "Umfang",
+            "resources": "Ressourcen",
+            "serviceInstances": "Service-Instanzen",
+            "envelope": "Rahmen",
+            "review": "Überprüfung",
+            "reviewWindow": "Überprüfungsintervall",
+            "onOverdue": "Bei überfälliger Überprüfung",
+            "notifyUserIds": "Benutzer benachrichtigen (Benutzer-IDs)",
+            "notifyUserIdsHint": "Nach jeder ID Enter drücken",
+            "saveDraft": "Entwurf speichern",
+            "saved": "Entwurf gespeichert"
+          },
+          "envelope": {
+            "maxRiskClass": "Max. Risikoklasse",
+            "maxRiskClassHint": "Änderungsanträge bis zu dieser Risikoklasse",
+            "maxChanges": "Max. Änderungen",
+            "window": "pro Zeitfenster",
+            "allowStacking": "Aufeinanderfolgende Änderungen erlauben",
+            "allowedChanges": "Erlaubte Änderungen",
+            "addAllowedChange": "Erlaubte Änderung hinzufügen",
+            "key": "Schlüssel",
+            "min": "Min",
+            "max": "Max",
+            "maxStep": "Max. Schritt",
+            "allowedValues": "Erlaubte Werte",
+            "requiredEvidence": "Erforderliche Nachweise",
+            "addRequiredEvidence": "Nachweis hinzufügen",
+            "evidenceType": "Nachweistyp",
+            "evidenceStatus": "Status",
+            "allowedActions": "Erlaubte Aktionen",
+            "allowedActionsHint": "Leer: nur UPDATE",
+            "acceptRequesterEvidence": "Angabe des Antragstellers vertrauen"
+          },
+          "details": {
+            "versions": "Versionen",
+            "audit": "Audit-Log",
+            "dryRun": "Änderung testen",
+            "editDraft": "Entwurf bearbeiten",
+            "newVersion": "Neue Version",
+            "approve": "Freigeben",
+            "approved": "Version {version} freigegeben",
+            "revoke": "Widerrufen",
+            "revokeTitle": "Freigegebene Version von '{name}' widerrufen",
+            "revokeText": "Ohne freigegebene Version genehmigt diese Richtlinie keine Änderungsanträge automatisch.",
+            "revoked": "Richtlinie widerrufen",
+            "column": {
+              "version": "Version",
+              "status": "Status",
+              "contentHash": "Inhalts-Hash",
+              "created": "Erstellt",
+              "approved": "Freigegeben"
+            }
+          },
+          "audit": {
+            "empty": "Keine Audit-Einträge",
+            "column": {
+              "timestamp": "Zeit",
+              "action": "Aktion",
+              "actor": "Akteur",
+              "version": "Version",
+              "changeRequestId": "Änderungsantrag",
+              "details": "Details"
+            },
+            "actions": {
+              "POLICY_CREATED": "Richtlinie angelegt",
+              "POLICY_UPDATED": "Entwurf geändert",
+              "POLICY_APPROVED": "Version freigegeben",
+              "POLICY_SUPERSEDED": "Version ersetzt",
+              "POLICY_REVOKED": "Richtlinie widerrufen",
+              "LEVEL_CHANGED": "Stufe geändert",
+              "AUTO_APPROVED": "Änderung automatisch genehmigt",
+              "ESCALATED": "An Menschen eskaliert",
+              "REVIEW_OVERDUE": "Überprüfung überfällig"
+            }
+          },
+          "dryRun": {
+            "hint": "Probelauf: prüft einen Änderungsvorschlag gegen die freigegebene Richtlinie des Ziels. Es wird nichts protokolliert.",
+            "targetKind": "Zieltyp",
+            "targetKinds": {
+              "resource": "Ressource",
+              "serviceInstance": "Service-Instanz"
+            },
+            "target": "Ziel (ID)",
+            "riskClass": "Risikoklasse",
+            "action": "Aktion",
+            "oldValue": "Alter Wert",
+            "newValue": "Neuer Wert",
+            "addChange": "Änderung hinzufügen",
+            "evidence": "Nachweise",
+            "evidenceRef": "Referenz",
+            "addEvidence": "Nachweis hinzufügen",
+            "evaluate": "Prüfen",
+            "evaluatedBy": "Richtlinienversion {version}, Autonomiestufe {level}"
+          }
+        }
+      }
+    }
   }
 }

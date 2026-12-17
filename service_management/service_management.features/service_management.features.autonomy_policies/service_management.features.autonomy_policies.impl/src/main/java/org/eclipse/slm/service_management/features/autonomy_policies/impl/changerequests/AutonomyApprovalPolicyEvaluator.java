@@ -1,0 +1,140 @@
+package org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests;
+
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal;
+import org.eclipse.slm.service_management.features.autonomy_policies.impl.AutonomyPolicyService;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
+import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
+import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalPolicyEvaluator;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Hooks the autonomy policies into the approval of change requests. Asked before the built-in risk class rule:
+ * <ul>
+ *   <li>no approved policy covers the target: abstain, the risk class rule decides;</li>
+ *   <li>the change is within the envelope, autonomy is on (policy and global level) and the risk class needs a single
+ *   approval: approve automatically as {@code policy:<id>@<version>}, with the review deadline of the policy. A policy
+ *   is approved by one person, so it never stands in for the approvals of several;</li>
+ *   <li>otherwise (outside the envelope, or autonomy switched off): a person decides according to the risk class, and
+ *   the reasons are shown on the change request. On a covered target the policy also restricts: only a person who
+ *   submits a change of a class that approves by itself keeps that baseline.</li>
+ * </ul>
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 100)
+public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator {
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AutonomyApprovalPolicyEvaluator.class);
+
+    private final AutonomyPolicyService service;
+
+    public AutonomyApprovalPolicyEvaluator(AutonomyPolicyService service) {
+        this.service = service;
+    }
+
+    @Override
+    public ApprovalEvaluation evaluate(ChangeRequest changeRequest, RiskClass riskClass) {
+        if (changeRequest.targetResourceId() == null && changeRequest.targetServiceInstanceId() == null) {
+            return ApprovalEvaluation.abstain();
+        }
+        try {
+            return decide(changeRequest, riskClass);
+        } catch (RuntimeException e) {
+            // never fail the submission (the service methods do not mark the transaction rollback-only): a person decides
+            LOG.error("Autonomy policy evaluation failed for change request [id='{}']", changeRequest.id(), e);
+            return new ApprovalEvaluation.RequireHuman(List.of("Autonomy policy could not be evaluated"));
+        }
+    }
+
+    private ApprovalEvaluation decide(ChangeRequest changeRequest, RiskClass riskClass) {
+        var proposal = toProposal(changeRequest);
+        var result = service.evaluateForChangeRequest(proposal);
+        return switch (result.decision()) {
+            case ABSTAIN -> ApprovalEvaluation.abstain();
+            case AUTO_APPROVE -> {
+                String escalation = null;
+                if (riskClass.requiredApprovals() > 1) {
+                    // a policy is the decision of one person: it never replaces the approvals of several
+                    escalation = "Risk class " + riskClass.level() + " needs " + riskClass.requiredApprovals()
+                            + " approvals, an autonomy policy replaces only one";
+                } else {
+                    var uncovered = uncoveredAffectedTargets(changeRequest, result.approverRef());
+                    if (!uncovered.isEmpty()) {
+                        // e.g. a rollout over several instances: the policy has to cover every affected target
+                        escalation = "Affected targets not covered by the policy alone: " + uncovered;
+                    }
+                }
+                if (escalation != null) {
+                    var escalated = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, result.policyId(),
+                            result.policyVersion(), result.autonomyLevel(), null, null, List.of(escalation));
+                    service.recordEvaluation(proposal, escalated);
+                    yield new ApprovalEvaluation.RequireHuman(escalated.reasons());
+                }
+                service.recordEvaluation(proposal, result);
+                yield new ApprovalEvaluation.AutoApprove(result.approverRef(), result.reviewDueAt());
+            }
+            case REQUIRE_HUMAN -> {
+                // A person submitting a change of a class that approves by itself keeps that baseline. For everybody
+                // else (agents, service accounts) the policy decides on a covered target, also when it is switched off.
+                if (riskClass.autoApprove() && isHuman(changeRequest)) {
+                    yield ApprovalEvaluation.abstain();
+                }
+                service.recordEvaluation(proposal, result);
+                yield new ApprovalEvaluation.RequireHuman(List.copyOf(result.reasons()));
+            }
+        };
+    }
+
+    /** Affected targets besides the main target that the approving policy does not cover alone. */
+    private List<UUID> uncoveredAffectedTargets(ChangeRequest cr, String approverRef) {
+        var policyId = AutonomyPolicy.policyIdOfApproverRef(approverRef);
+        var uncovered = new java.util.ArrayList<UUID>();
+        for (var resourceId : cr.affectedResourceIds() == null ? List.<UUID>of() : cr.affectedResourceIds()) {
+            if (!resourceId.equals(cr.targetResourceId()) && !coveredOnlyBy(policyId, resourceId, null)) {
+                uncovered.add(resourceId);
+            }
+        }
+        for (var instanceId : cr.affectedServiceInstanceIds() == null ? List.<UUID>of() : cr.affectedServiceInstanceIds()) {
+            if (!instanceId.equals(cr.targetServiceInstanceId()) && !coveredOnlyBy(policyId, null, instanceId)) {
+                uncovered.add(instanceId);
+            }
+        }
+        return uncovered;
+    }
+
+    private boolean coveredOnlyBy(UUID policyId, UUID resourceId, UUID serviceInstanceId) {
+        var covering = service.getCoveringPolicies(resourceId, serviceInstanceId);
+        return covering.size() == 1 && covering.get(0).policyId().equals(policyId);
+    }
+
+    private static boolean isHuman(ChangeRequest cr) {
+        return cr.requester() != null && cr.requester().type() == RequesterType.HUMAN;
+    }
+
+    /** Unknown origin counts as declared by the requester. */
+    private static String recordedBy(RecordedBy recordedBy) {
+        return recordedBy == RecordedBy.SLM ? ChangeProposal.RECORDED_BY_SLM : ChangeProposal.RECORDED_BY_REQUESTER;
+    }
+
+    static ChangeProposal toProposal(ChangeRequest cr) {
+        var changes = cr.changes() == null ? List.<ChangeProposal.Change>of() : cr.changes().stream()
+                .map(c -> new ChangeProposal.Change(c.key(), c.oldValue(), c.newValue(), recordedBy(c.recordedBy())))
+                .toList();
+        var evidence = cr.evidence() == null ? List.<ChangeProposal.Evidence>of() : cr.evidence().stream()
+                .map(e -> new ChangeProposal.Evidence(e.type(), e.status() == null ? null : e.status().name(),
+                        e.ref(), e.summary(), recordedBy(e.recordedBy())))
+                .toList();
+        return new ChangeProposal(cr.id(), cr.action() == null ? null : cr.action().name(), cr.targetResourceId(), cr.targetServiceInstanceId(), cr.riskClass(),
+                changes, evidence);
+    }
+}
