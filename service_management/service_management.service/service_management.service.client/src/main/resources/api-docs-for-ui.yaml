@@ -1146,6 +1146,10 @@ components:
           type:
           - "string"
           - "null"
+        contentHash:
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           type: "string"

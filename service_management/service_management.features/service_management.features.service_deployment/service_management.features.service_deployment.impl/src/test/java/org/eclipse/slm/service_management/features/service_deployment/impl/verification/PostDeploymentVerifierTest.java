@@ -89,6 +89,7 @@ class PostDeploymentVerifierTest {
         var o = new ServiceOrder(UUID.randomUUID());
         o.setServiceInstanceId(instance.getId());
         o.setServiceOfferingVersionId(v.getId());
+        o.setContentHash(v.getContentHash());
         o.setType(t);
         o.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
         o.setCreated(new Date(day * 86_400_000L));
@@ -172,6 +173,19 @@ class PostDeploymentVerifierTest {
         verifier.process(updateOrder);
 
         assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.PASSED);
+    }
+
+    @Test
+    void noAutomaticRollbackIfThePreviousVersionChanged() throws Exception {
+        v1.setVersion("1.0.1");
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        assertThat(updateOrder.getReason()).contains("has changed since the instance ran on it");
+        verify(eventSender).sendMessage(eq(instance),
+                eq(org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType.CHECK_NEEDS_ATTENTION),
+                any());
     }
 
     @Test

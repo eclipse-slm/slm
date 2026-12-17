@@ -221,6 +221,12 @@ public class PostDeploymentVerifier {
                     + ", but there is no previous version to roll back to");
             return;
         }
+        var blocked = ServiceInstancesHandler.rollbackBlockedReason(orders, targetVersion);
+        if (blocked.isPresent()) {
+            this.recordRollbackProblem(order, "Post-deployment check " + result + ", but no automatic rollback: "
+                    + blocked.get());
+            return;
+        }
         var reason = "Automatic rollback: post-deployment check " + result + " (update order " + order.getId() + ")";
         LOG.warn("Service instance [id='{}']: {}", serviceInstance.getId(), reason);
         // Not gated by the production window: it undoes the update that just ran in the window, waiting would keep
