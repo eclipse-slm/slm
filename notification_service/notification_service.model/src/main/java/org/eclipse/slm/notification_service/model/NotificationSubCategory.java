@@ -12,6 +12,7 @@ public enum NotificationSubCategory {
     AGENT_ACTION,
     /** An AI agent waits for the approval of a human. */
     APPROVAL,
+    AUTONOMY,
     CHANGE_REQUEST,
     /** A service job that waited for the production window of its resource started or ended without starting. */
     PRODUCTION_WINDOW,

@@ -361,6 +361,7 @@ components:
       - "FIRMWARE_UPDATE"
       - "AGENT_ACTION"
       - "APPROVAL"
+      - "AUTONOMY"
       - "CHANGE_REQUEST"
       - "PRODUCTION_WINDOW"
       type: "string"

@@ -125,7 +125,8 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "Service Offerings", link: "/docs/usage/service-management/service-offerings" },
-                { text: "Production Windows", link: "/docs/usage/service-management/production-windows" }
+                { text: "Production Windows", link: "/docs/usage/service-management/production-windows" },
+                { text: "Autonomy Policies", link: "/docs/usage/service-management/autonomy-policies" }
               ]
             },
           ],

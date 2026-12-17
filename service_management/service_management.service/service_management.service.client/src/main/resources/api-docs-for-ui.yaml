@@ -1,6 +1,24 @@
 ---
 components:
   schemas:
+    AllowedChange:
+      properties:
+        allowedValues:
+          items:
+            type: "string"
+          type: "array"
+        key:
+          type: "string"
+        max:
+          format: "double"
+          type: "number"
+        maxStep:
+          format: "double"
+          type: "number"
+        min:
+          format: "double"
+          type: "number"
+      type: "object"
     Approval:
       properties:
         approverName:
@@ -26,6 +44,142 @@ components:
       enum:
       - "HUMAN"
       - "POLICY"
+      type: "string"
+    AutonomyAuditAction:
+      enum:
+      - "POLICY_CREATED"
+      - "POLICY_UPDATED"
+      - "POLICY_APPROVED"
+      - "POLICY_SUPERSEDED"
+      - "POLICY_REVOKED"
+      - "LEVEL_CHANGED"
+      - "AUTO_APPROVED"
+      - "ESCALATED"
+      - "REVIEW_OVERDUE"
+      type: "string"
+    AutonomyAuditEntry:
+      properties:
+        action:
+          $ref: "#/components/schemas/AutonomyAuditAction"
+        actor:
+          type: "string"
+        changeRequestId:
+          format: "uuid"
+          type: "string"
+        details:
+          type: "string"
+        id:
+          format: "uuid"
+          type: "string"
+        policyId:
+          format: "uuid"
+          type: "string"
+        policyVersion:
+          format: "int32"
+          type: "integer"
+        timestamp:
+          format: "date-time"
+          type: "string"
+      type: "object"
+    AutonomyDecision:
+      enum:
+      - "AUTO_APPROVE"
+      - "REQUIRE_HUMAN"
+      - "ABSTAIN"
+      type: "string"
+    AutonomyEvaluation:
+      properties:
+        approverRef:
+          type: "string"
+        autonomyLevel:
+          $ref: "#/components/schemas/AutonomyLevel"
+        decision:
+          $ref: "#/components/schemas/AutonomyDecision"
+        policyId:
+          format: "uuid"
+          type: "string"
+        policyVersion:
+          format: "int32"
+          type: "integer"
+        reasons:
+          items:
+            type: "string"
+          type: "array"
+        reviewDueAt:
+          format: "date-time"
+          type: "string"
+      type: "object"
+    AutonomyLevel:
+      enum:
+      - "PROPOSE_ONLY"
+      - "ENVELOPE"
+      type: "string"
+    AutonomyLevelState:
+      properties:
+        changedAt:
+          format: "date-time"
+          type: "string"
+        changedBy:
+          type: "string"
+        level:
+          $ref: "#/components/schemas/AutonomyLevel"
+        policyId:
+          format: "uuid"
+          type: "string"
+        reason:
+          type: "string"
+      type: "object"
+    AutonomyLevelUpdate:
+      properties:
+        level:
+          $ref: "#/components/schemas/AutonomyLevel"
+        reason:
+          type: "string"
+      type: "object"
+    AutonomyPolicy:
+      properties:
+        approvedAt:
+          format: "date-time"
+          type: "string"
+        approvedBy:
+          type: "string"
+        contentHash:
+          type: "string"
+        createdAt:
+          format: "date-time"
+          type: "string"
+        createdBy:
+          type: "string"
+        policyId:
+          format: "uuid"
+          type: "string"
+        spec:
+          $ref: "#/components/schemas/AutonomyPolicySpec"
+        status:
+          $ref: "#/components/schemas/AutonomyPolicyStatus"
+        version:
+          format: "int32"
+          type: "integer"
+      type: "object"
+    AutonomyPolicySpec:
+      properties:
+        description:
+          type: "string"
+        envelope:
+          $ref: "#/components/schemas/Envelope"
+        name:
+          type: "string"
+        review:
+          $ref: "#/components/schemas/Review"
+        scope:
+          $ref: "#/components/schemas/Scope"
+      type: "object"
+    AutonomyPolicyStatus:
+      enum:
+      - "DRAFT"
+      - "APPROVED"
+      - "SUPERSEDED"
+      - "REVOKED"
       type: "string"
     AvailableServiceInstanceVersionChange:
       properties:
@@ -218,6 +372,31 @@ components:
           type:
           - "string"
           - "null"
+      type: "object"
+    ChangeProposal:
+      properties:
+        action:
+          type: "string"
+        changeRequestId:
+          format: "uuid"
+          type: "string"
+        changes:
+          items:
+            $ref: "#/components/schemas/Change"
+          type: "array"
+        evidence:
+          items:
+            $ref: "#/components/schemas/Evidence"
+          type: "array"
+        riskClass:
+          format: "int32"
+          type: "integer"
+        targetResourceId:
+          format: "uuid"
+          type: "string"
+        targetServiceInstanceId:
+          format: "uuid"
+          type: "string"
       type: "object"
     ChangeRequest:
       properties:
@@ -488,6 +667,179 @@ components:
       - "AAS_CLIENT_ID"
       - "AAS_CLIENT_SECRET"
       type: "string"
+    DeviceAuditEvent:
+      additionalProperties: true
+      description: "Audit event reported by a device (store-and-forward). Further\
+        \ fields are accepted and forwarded to the change log as details."
+      properties:
+        action:
+          description: "Free-form action name, e.g. LOCAL_CHANGE_APPLIED, LOCAL_ROLLBACK,\
+            \ CHANGE_BLOCKED, ESCALATED, POLICY_ACTIVATED, AUTONOMY_LEVEL_CHANGED"
+          type:
+          - "string"
+          - "null"
+        actor:
+          description: "Identity of the agent that made the change (optional; absent\
+            \ means the device itself)"
+          type:
+          - "string"
+          - "null"
+        changeRequestId:
+          description: "Id of the change request the event refers to (reference only,\
+            \ no content)"
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        details:
+          additionalProperties: true
+          description: "Free-form details (JSON object)"
+          type:
+          - "object"
+          - "null"
+        eventId:
+          description: "Idempotency key of the event"
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        fromVersion:
+          type:
+          - "string"
+          - "null"
+        jobId:
+          description: "Id of the job the event refers to (reference only, no content)"
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        occurredAt:
+          description: "When the event happened on the device (ISO-8601 with offset,\
+            \ e.g. 2026-12-15T10:15:30Z)"
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        orderId:
+          description: "Id of the SLM service order the event refers to (reference\
+            \ only, no content)"
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        policyHash:
+          type:
+          - "string"
+          - "null"
+        policyId:
+          type:
+          - "string"
+          - "null"
+        policyVersion:
+          type:
+          - "string"
+          - "null"
+        source:
+          description: "Component that recorded the event, e.g. edge-guard@<host>"
+          type:
+          - "string"
+          - "null"
+        summary:
+          type:
+          - "string"
+          - "null"
+        toVersion:
+          type:
+          - "string"
+          - "null"
+      required:
+      - "action"
+      - "eventId"
+      - "occurredAt"
+      - "source"
+      type: "object"
+    DeviceAuditEventBatchRejection:
+      description: "A rejected batch: nothing of the batch was stored"
+      properties:
+        errors:
+          items:
+            $ref: "#/components/schemas/DeviceAuditEventError"
+          type: "array"
+        message:
+          type: "string"
+      type: "object"
+    DeviceAuditEventChangeLogStatus:
+      enum:
+      - "PENDING"
+      - "RECORDED"
+      - "CONFLICT"
+      - "REJECTED"
+      - "FAILED"
+      type: "string"
+    DeviceAuditEventError:
+      description: "Validation error of one event of a batch"
+      properties:
+        eventId:
+          description: "eventId as submitted (may be missing or invalid)"
+          type:
+          - "string"
+          - "null"
+        field:
+          description: "Name of the invalid field"
+          type: "string"
+        index:
+          description: "Index of the event in the submitted array"
+          format: "int32"
+          type: "integer"
+        message:
+          type: "string"
+      type: "object"
+    DeviceAuditEventIngestResult:
+      description: "Result of an accepted batch of device audit events"
+      properties:
+        accepted:
+          description: "Event ids stored by this request"
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        conflicts:
+          description: "Event ids that were already stored for this service instance\
+            \ with OTHER content (or occurred twice in this batch with other content);\
+            \ the stored event is kept, the submitted one is dropped"
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        duplicates:
+          description: "Event ids that were already stored for this service instance\
+            \ with the same content (or occurred twice in this batch); not stored\
+            \ again"
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+      type: "object"
+    DeviceAuditEventPage:
+      description: "One page of device audit events, newest (occurredAt) first"
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/StoredDeviceAuditEvent"
+          type: "array"
+        page:
+          format: "int32"
+          type: "integer"
+        size:
+          format: "int32"
+          type: "integer"
+        totalElements:
+          format: "int64"
+          type: "integer"
+        totalPages:
+          format: "int32"
+          type: "integer"
+      type: "object"
     DockerComposeDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
@@ -559,6 +911,28 @@ components:
       - "ON_FAILURE"
       - "UNLESS_STOPPED"
       type: "string"
+    Envelope:
+      properties:
+        allowStacking:
+          type: "boolean"
+        allowedActions:
+          items:
+            type: "string"
+          type: "array"
+        allowedChanges:
+          items:
+            $ref: "#/components/schemas/AllowedChange"
+          type: "array"
+        maxRiskClass:
+          format: "int32"
+          type: "integer"
+        rateLimit:
+          $ref: "#/components/schemas/RateLimit"
+        requiredEvidence:
+          items:
+            $ref: "#/components/schemas/RequiredEvidence"
+          type: "array"
+      type: "object"
     Evaluation:
       properties:
         detail:
@@ -876,6 +1250,11 @@ components:
       - "MISSING"
       - "VERSION_MISMATCH"
       type: "string"
+    OverdueReviewAction:
+      enum:
+      - "LOWER_TO_PROPOSE_ONLY"
+      - "NOTIFY_ONLY"
+      type: "string"
     PostDeploymentCheckRule:
       properties:
         intervalSeconds:
@@ -887,6 +1266,14 @@ components:
         windowMinutes:
           format: "int32"
           type: "integer"
+      type: "object"
+    RateLimit:
+      properties:
+        maxChanges:
+          format: "int32"
+          type: "integer"
+        window:
+          type: "string"
       type: "object"
     RecordedBy:
       enum:
@@ -917,6 +1304,15 @@ components:
       - "AGENT"
       - "SYSTEM"
       type: "string"
+    RequiredEvidence:
+      properties:
+        acceptRequesterEvidence:
+          type: "boolean"
+        status:
+          type: "string"
+        type:
+          type: "string"
+      type: "object"
     RequirementLogicType:
       enum:
       - "ANY"
@@ -954,6 +1350,17 @@ components:
         enabled:
           type: "boolean"
       type: "object"
+    Review:
+      properties:
+        notifyUserIds:
+          items:
+            type: "string"
+          type: "array"
+        onOverdue:
+          $ref: "#/components/schemas/OverdueReviewAction"
+        window:
+          type: "string"
+      type: "object"
     ReviewStatus:
       enum:
       - "NOT_REQUIRED"
@@ -987,6 +1394,19 @@ components:
         requiredApprovals:
           format: "int32"
           type: "integer"
+      type: "object"
+    Scope:
+      properties:
+        resourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        serviceInstanceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
       type: "object"
     ServiceCategoryCreateResponse:
       properties:
@@ -1814,6 +2234,98 @@ components:
           format: "int64"
           type: "integer"
       type: "object"
+    StoredDeviceAuditEvent:
+      description: "A device audit event as stored by Service Management"
+      properties:
+        action:
+          type: "string"
+        actor:
+          type:
+          - "string"
+          - "null"
+        additionalFields:
+          additionalProperties: {}
+          description: "Submitted fields without a dedicated property"
+          type: "object"
+        changeLogAttempts:
+          description: "Number of attempts to append the event to the change log so\
+            \ far"
+          format: "int32"
+          type: "integer"
+        changeLogEntryId:
+          description: "Id of the change log entry of this event: UUIDv5(namespace\
+            \ = serviceInstanceId, name = eventId)"
+          format: "uuid"
+          type: "string"
+        changeLogStatus:
+          $ref: "#/components/schemas/DeviceAuditEventChangeLogStatus"
+          description: "Whether the event is in the change log (provenance) of the\
+            \ service instance"
+        changeRequestId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        details:
+          additionalProperties: {}
+          type: "object"
+        eventId:
+          description: "Event id as submitted by the device (unique per service instance)"
+          format: "uuid"
+          type: "string"
+        fromVersion:
+          type:
+          - "string"
+          - "null"
+        jobId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        occurredAt:
+          format: "date-time"
+          type: "string"
+        orderId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        policyHash:
+          type:
+          - "string"
+          - "null"
+        policyId:
+          type:
+          - "string"
+          - "null"
+        policyVersion:
+          type:
+          - "string"
+          - "null"
+        receivedAt:
+          description: "When Service Management received the event"
+          format: "date-time"
+          type: "string"
+        serviceInstanceId:
+          format: "uuid"
+          type: "string"
+        source:
+          type:
+          - "string"
+          - "null"
+        submittedBy:
+          description: "Subject (sub) of the token that submitted the event, else\
+            \ its client id; no personal names"
+          type: "string"
+        summary:
+          type:
+          - "string"
+          - "null"
+        toVersion:
+          type:
+          - "string"
+          - "null"
+      type: "object"
     SystemVariable:
       properties:
         key:
@@ -1890,6 +2402,334 @@ info:
   version: "1.6.0-SNAPSHOT"
 openapi: "3.1.0"
 paths:
+  /autonomy-policies:
+    get:
+      operationId: "getAutonomyPolicies"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/AutonomyPolicy"
+                type: "array"
+          description: "OK"
+      summary: "Get the latest version of every autonomy policy"
+      tags:
+      - "Autonomy Policies"
+    post:
+      operationId: "createAutonomyPolicy"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutonomyPolicySpec"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyPolicy"
+          description: "OK"
+      summary: "Create an autonomy policy (version 1 as draft)"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/effective:
+    get:
+      operationId: "getEffectiveAutonomyPolicy"
+      parameters:
+      - in: "query"
+        name: "resourceId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "serviceInstanceId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyPolicy"
+          description: "OK"
+      summary: "Get the approved autonomy policy covering a resource or service instance,\
+        \ if any"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/evaluate:
+    post:
+      operationId: "evaluateChangeProposal"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeProposal"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyEvaluation"
+          description: "OK"
+      summary: "Dry run: would this change proposal be approved automatically, and\
+        \ if not, why"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/global-autonomy-level:
+    get:
+      operationId: "getGlobalAutonomyLevel"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyLevelState"
+          description: "OK"
+      summary: "Get the global autonomy level, the upper bound for the level of every\
+        \ policy"
+      tags:
+      - "Autonomy Policies"
+    put:
+      operationId: "setGlobalAutonomyLevel"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutonomyLevelUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyLevelState"
+          description: "OK"
+      summary: "Switch the global autonomy level; PROPOSE_ONLY is the global kill\
+        \ switch (raising it needs an SLM admin)"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/schema:
+    get:
+      operationId: "getAutonomyPolicySchema"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: "string"
+          description: "OK"
+      summary: "Get the JSON schema of an autonomy policy"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/{policyId}/audit:
+    get:
+      operationId: "getAutonomyPolicyAudit"
+      parameters:
+      - in: "path"
+        name: "policyId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/AutonomyAuditEntry"
+                type: "array"
+          description: "OK"
+      summary: "Get the audit log of an autonomy policy"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/{policyId}/autonomy-level:
+    get:
+      operationId: "getAutonomyLevel"
+      parameters:
+      - in: "path"
+        name: "policyId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyLevelState"
+          description: "OK"
+      summary: "Get the autonomy level of the targets of a policy"
+      tags:
+      - "Autonomy Policies"
+    put:
+      operationId: "setAutonomyLevel"
+      parameters:
+      - in: "path"
+        name: "policyId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutonomyLevelUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyLevelState"
+          description: "OK"
+      summary: "Switch the autonomy level; lowering it to PROPOSE_ONLY is the kill\
+        \ switch"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/{policyId}/draft:
+    put:
+      operationId: "updateAutonomyPolicyDraft"
+      parameters:
+      - in: "path"
+        name: "policyId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutonomyPolicySpec"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyPolicy"
+          description: "OK"
+      summary: "Update the draft of an autonomy policy; creates a new draft version\
+        \ if the latest is approved"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/{policyId}/revoke:
+    post:
+      operationId: "revokeAutonomyPolicy"
+      parameters:
+      - in: "path"
+        name: "policyId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "reason"
+        required: false
+        schema:
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyPolicy"
+          description: "OK"
+      summary: "Revoke the approved version of an autonomy policy; its targets fall\
+        \ back to human approval"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/{policyId}/versions:
+    get:
+      operationId: "getAutonomyPolicyVersions"
+      parameters:
+      - in: "path"
+        name: "policyId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/AutonomyPolicy"
+                type: "array"
+          description: "OK"
+      summary: "Get all versions of an autonomy policy"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/{policyId}/versions/{version}:
+    get:
+      operationId: "getAutonomyPolicyVersion"
+      parameters:
+      - in: "path"
+        name: "policyId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "version"
+        required: true
+        schema:
+          format: "int32"
+          type: "integer"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyPolicy"
+          description: "OK"
+      summary: "Get one version of an autonomy policy"
+      tags:
+      - "Autonomy Policies"
+  /autonomy-policies/{policyId}/versions/{version}/approve:
+    post:
+      operationId: "approveAutonomyPolicyVersion"
+      parameters:
+      - in: "path"
+        name: "policyId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "version"
+        required: true
+        schema:
+          format: "int32"
+          type: "integer"
+      - in: "query"
+        name: "contentHash"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutonomyPolicy"
+          description: "OK"
+      summary: "Approve a draft version; supersedes the previously approved version.\
+        \ contentHash must be the hash of the draft the approver reviewed, so a draft\
+        \ changed in the meantime is not approved"
+      tags:
+      - "Autonomy Policies"
   /change-management/my-permissions:
     get:
       operationId: "getMyPermissions"
@@ -2516,6 +3356,138 @@ paths:
       summary: "Delete a service instance"
       tags:
       - "Service Instances"
+  /services/instances/{serviceInstanceId}/audit-events:
+    get:
+      description: "Paged, newest (occurredAt) first."
+      operationId: "getAuditEvents"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - description: "Only events with this action"
+        in: "query"
+        name: "action"
+        required: false
+        schema:
+          type: "string"
+      - description: "Only events that occurred at or after this time (ISO-8601)"
+        in: "query"
+        name: "from"
+        required: false
+        schema:
+          format: "date-time"
+          type: "string"
+      - description: "Only events that occurred before this time (ISO-8601)"
+        in: "query"
+        name: "to"
+        required: false
+        schema:
+          format: "date-time"
+          type: "string"
+      - description: "Page number, starting at 0"
+        in: "query"
+        name: "page"
+        required: false
+        schema:
+          default: 0
+          format: "int32"
+          type: "integer"
+      - description: "Page size (capped by the configured maximum)"
+        in: "query"
+        name: "size"
+        required: false
+        schema:
+          default: 100
+          format: "int32"
+          type: "integer"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventPage"
+          description: "One page of events"
+        "404":
+          description: "Service instance not found or not accessible"
+      summary: "Get the audit events reported by devices for a service instance"
+      tags:
+      - "Service Instance Audit Events"
+    post:
+      description: "Validates the whole batch first: if any event is invalid, nothing\
+        \ is stored and the response lists the errors per event (HTTP 400), so the\
+        \ device keeps the batch and can fix or drop the invalid entries. Idempotent\
+        \ over eventId per service instance: events that are already stored are reported\
+        \ as duplicates (same content) or conflicts (other content) and not stored\
+        \ again. Every accepted event is also appended to the change log (provenance)\
+        \ of the service instance. Works after the undeployment of the instance as\
+        \ well. Requires the Keycloak realm role slm-device in addition to access\
+        \ to the service instance."
+      operationId: "reportAuditEvents"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              items:
+                $ref: "#/components/schemas/DeviceAuditEvent"
+              type: "array"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventIngestResult"
+          description: "Batch accepted"
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
+          description: "At least one event is invalid; nothing was stored"
+        "403":
+          description: "Not authenticated with a Keycloak access token (e.g. API key),\
+            \ or the token lacks the realm role slm-device"
+        "404":
+          description: "Service instance not found or not accessible"
+        "413":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
+          description: "Batch has more events or bytes than allowed; split it"
+        "429":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
+          description: "Rate limit of the service instance exceeded; retry after the\
+            \ seconds in the Retry-After header"
+        "500":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
+          description: "An event could not be stored; events before it in the batch\
+            \ may be stored, resend the batch (stored events are reported as duplicates)"
+        "507":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
+          description: "Maximum number of stored events of the service instance reached"
+      summary: "Report audit events of a device for a service instance (store-and-forward)"
+      tags:
+      - "Service Instance Audit Events"
   /services/instances/{serviceInstanceId}/change-log:
     get:
       operationId: "getEntries"
