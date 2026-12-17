@@ -635,7 +635,7 @@
     "actionFailed": "Action failed",
     "job": "Job",
     "progress": "{done} / {total}",
-    "progressDetail": "{done} of {total} done: {succeeded} succeeded, {failed} failed, {skipped} skipped, {running} running, {pending} pending",
+    "progressDetail": "{done} of {total} done: {succeeded} succeeded, {failed} failed, {skipped} skipped, {running} running, {waiting} waiting for the production window, {pending} pending",
     "hiddenTargets": "{n} further instance(s) of this rollout are not shown because you have no access to them. Only the creator and admins can control the rollout.",
     "hiddenTargetsShort": "+{n} not visible",
     "headers": {

@@ -75,22 +75,27 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
 
     private final ObjectProvider<ChangeRequestQueries> changeRequestQueries;
 
+    private final ServiceRolloutGates gates;
+
     private final Clock clock;
 
     @Autowired
     public ServiceRolloutChangeRequestActionHandler(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
                                                     ServiceRolloutPlanner serviceRolloutPlanner,
-                                                    ObjectProvider<ChangeRequestQueries> changeRequestQueries) {
-        this(serviceRolloutJpaRepository, serviceRolloutPlanner, changeRequestQueries, Clock.systemUTC());
+                                                    ObjectProvider<ChangeRequestQueries> changeRequestQueries,
+                                                    ServiceRolloutGates gates) {
+        this(serviceRolloutJpaRepository, serviceRolloutPlanner, changeRequestQueries, gates, Clock.systemUTC());
     }
 
     ServiceRolloutChangeRequestActionHandler(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
                                              ServiceRolloutPlanner serviceRolloutPlanner,
                                              ObjectProvider<ChangeRequestQueries> changeRequestQueries,
+                                             ServiceRolloutGates gates,
                                              Clock clock) {
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
         this.serviceRolloutPlanner = serviceRolloutPlanner;
         this.changeRequestQueries = changeRequestQueries;
+        this.gates = gates;
         this.clock = clock;
     }
 
@@ -291,7 +296,9 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
                 target.setFinishedAt(now);
             }
         }
-        if (rollout.getTargets().stream().noneMatch(t -> t.getState() == ServiceRolloutTargetState.RUNNING)) {
+        // jobs that wait for the production window are cancelled; running ones are tracked until they end
+        this.gates.cancelWaitingTargets(rollout, targetMessage, now);
+        if (rollout.countStartedTargets() == 0) {
             rollout.setFinished(now);
         }
     }

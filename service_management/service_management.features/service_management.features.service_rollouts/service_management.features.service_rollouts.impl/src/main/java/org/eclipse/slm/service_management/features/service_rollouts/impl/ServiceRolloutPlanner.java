@@ -149,7 +149,8 @@ public class ServiceRolloutPlanner {
         var busy = new HashSet<>(this.serviceRolloutJpaRepository.findServiceInstanceIdsOfTargets(
                 List.of(ServiceRolloutState.PENDING_APPROVAL, ServiceRolloutState.PENDING, ServiceRolloutState.RUNNING,
                         ServiceRolloutState.PAUSED),
-                List.of(ServiceRolloutTargetState.PENDING, ServiceRolloutTargetState.RUNNING)));
+                List.of(ServiceRolloutTargetState.PENDING, ServiceRolloutTargetState.RUNNING,
+                        ServiceRolloutTargetState.WAITING)));
 
         var position = 0;
         for (var instance : instances) {

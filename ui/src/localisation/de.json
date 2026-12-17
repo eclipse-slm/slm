@@ -160,7 +160,7 @@
     "actionFailed": "Aktion fehlgeschlagen",
     "job": "Job",
     "progress": "{done} / {total}",
-    "progressDetail": "{done} von {total} erledigt: {succeeded} erfolgreich, {failed} fehlgeschlagen, {skipped} übersprungen, {running} laufend, {pending} ausstehend",
+    "progressDetail": "{done} von {total} erledigt: {succeeded} erfolgreich, {failed} fehlgeschlagen, {skipped} übersprungen, {running} laufend, {waiting} warten auf das Produktionsfenster, {pending} ausstehend",
     "hiddenTargets": "{n} weitere Instanz(en) dieses Rollouts werden nicht angezeigt, da Sie keinen Zugriff darauf haben. Nur der Ersteller und Admins können den Rollout steuern.",
     "hiddenTargetsShort": "+{n} nicht sichtbar",
     "headers": {

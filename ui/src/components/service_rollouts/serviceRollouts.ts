@@ -11,6 +11,7 @@ export function rolloutStateColor(state?: string): string {
     case 'PAUSED':
       return 'warning';
     case 'PENDING_APPROVAL':
+    case 'WAITING':
       return 'secondary';
     case 'RUNNING':
       return 'info';
@@ -26,6 +27,8 @@ export interface RolloutProgress {
   failed: number;
   skipped: number;
   running: number;
+  /** Waiting for the production window of their resource. */
+  waiting: number;
   pending: number;
 }
 
@@ -43,6 +46,7 @@ export function rolloutProgress(rollout?: ServiceRollout | null): RolloutProgres
     failed,
     skipped,
     running: count('RUNNING'),
+    waiting: count('WAITING'),
     pending: count('PENDING'),
   };
 }
@@ -53,9 +57,10 @@ export function isRolloutActive(rollout?: ServiceRollout | null): boolean {
     || rollout?.state === 'PAUSED';
 }
 
-/** Whether a rollout still changes something: active, or cancelled with running targets. */
+/** Whether a rollout still changes something: active, or cancelled with running (or still waiting) targets. */
 export function isRolloutInProgress(rollout?: ServiceRollout | null): boolean {
-  return isRolloutActive(rollout) || (rollout?.state === 'CANCELLED' && rolloutProgress(rollout).running > 0);
+  const progress = rolloutProgress(rollout);
+  return isRolloutActive(rollout) || (rollout?.state === 'CANCELLED' && progress.running + progress.waiting > 0);
 }
 
 /** The one service offering all given instances belong to; undefined if none or several. */

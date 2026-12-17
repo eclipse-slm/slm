@@ -1,15 +1,20 @@
 package org.eclipse.slm.service_management.features.service_rollouts.api
 
 /**
- * State of one service instance in a [ServiceRollout]. Open states ([isOpen]) count towards maxParallel and keep the
- * rollout from ending; further open states (e.g. waiting for a gate of the target before its job starts) can be added
- * without changing the executor's completion logic.
+ * State of one service instance in a [ServiceRollout]. Open states ([isOpen]) keep the rollout from ending; started
+ * ones ([isStarted]: running or waiting for the production window) count towards maxParallel.
  */
 enum class ServiceRolloutTargetState {
     PENDING,
 
     /** The update / rollback job of the instance runs. */
     RUNNING,
+
+    /**
+     * The update / rollback waits for the production window of the instance's resource (gated job, see
+     * [ServiceRolloutTarget.gatedJobId]); it runs once the window opens, or fails if it does not start.
+     */
+    WAITING,
 
     SUCCEEDED,
 
@@ -19,5 +24,9 @@ enum class ServiceRolloutTargetState {
     SKIPPED;
 
     val isOpen: Boolean
-        get() = this == PENDING || this == RUNNING
+        get() = this == PENDING || this == RUNNING || this == WAITING
+
+    /** Started and not done: running, or waiting for the production window (counts towards maxParallel). */
+    val isStarted: Boolean
+        get() = this == RUNNING || this == WAITING
 }

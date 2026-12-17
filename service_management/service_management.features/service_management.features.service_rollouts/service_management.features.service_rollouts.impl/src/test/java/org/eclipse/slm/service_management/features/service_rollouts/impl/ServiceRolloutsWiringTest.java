@@ -46,6 +46,8 @@ class ServiceRolloutsWiringTest {
     @MockitoBean ChangeRequestExecutions changeRequestExecutions;
     @MockitoBean ChangeRequestQueries changeRequestQueries;
     @MockitoBean AgentRecognizer agentRecognizer;
+    @MockitoBean org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedServiceJobJpaRepository gatedServiceJobJpaRepository;
+    @MockitoBean org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService jobGateService;
 
     @Autowired
     ApplicationContext context;
@@ -56,6 +58,7 @@ class ServiceRolloutsWiringTest {
         assertThat(context.getBean(ServiceRolloutHandler.class)).isNotNull();
         assertThat(context.getBean(ServiceRolloutExecutor.class)).isNotNull();
         assertThat(context.getBean(ServiceRolloutsRestController.class)).isNotNull();
+        assertThat(context.getBean(ServiceRolloutGates.class)).isNotNull();
         assertThat(context.getBean(ServiceRolloutTargetVerification.class))
                 .isInstanceOf(ServiceOrderTargetVerification.class);
         assertThat(context.getBeansOfType(ChangeRequestActionHandler.class).values()).singleElement()

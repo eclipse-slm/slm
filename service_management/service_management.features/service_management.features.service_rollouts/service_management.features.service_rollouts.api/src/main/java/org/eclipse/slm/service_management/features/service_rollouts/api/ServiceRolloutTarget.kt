@@ -41,6 +41,10 @@ class ServiceRolloutTarget(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 36)
     var ansibleJobId: UUID? = null
 
+    /** Job that waits for the production window of the resource (state [ServiceRolloutTargetState.WAITING]). */
+    @Column(length = 36)
+    var gatedJobId: UUID? = null
+
     @Column(length = 1000)
     var message: String? = null
 

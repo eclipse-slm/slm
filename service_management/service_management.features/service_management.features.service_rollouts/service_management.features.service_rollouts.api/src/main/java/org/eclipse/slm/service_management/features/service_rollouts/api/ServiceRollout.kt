@@ -135,4 +135,8 @@ class ServiceRollout(id: UUID? = null) : AbstractBaseEntityUuid(id) {
 
     @JsonIgnore
     fun countTargets(state: ServiceRolloutTargetState): Int = targets.count { it.state == state }
+
+    /** Targets that are running or wait for the production window (they count towards [maxParallel]). */
+    @JsonIgnore
+    fun countStartedTargets(): Int = targets.count { it.state.isStarted }
 }

@@ -265,7 +265,7 @@ class ServiceRolloutPlannerAndHandlerTest {
         when(proposals.propose(any(), any())).thenThrow(new ResponseStatusException(
                 org.springframework.http.HttpStatus.FORBIDDEN, "risk class closed to agents"));
         var handler = new ServiceRolloutHandler(f.rolloutRepository, f.planner, proposals, f.changeRequests,
-                f.serviceInstancesHandler, RolloutTestFixture.MAX_PAGE_SIZE, f.clock);
+                f.serviceInstancesHandler, f.gates, RolloutTestFixture.MAX_PAGE_SIZE, f.clock);
 
         assertThat(status(() -> handler.create(f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId()),
                 f.jwt(CREATOR, false)))).isEqualTo(403);

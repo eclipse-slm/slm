@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.service_rollouts.impl;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
@@ -73,6 +76,16 @@ class RolloutTestFixture {
     final ServiceRolloutJpaRepository rolloutRepository = mock(ServiceRolloutJpaRepository.class);
     final ServiceJobRegistry serviceJobRegistry = mock(ServiceJobRegistry.class);
     final ServiceOrderJpaRepository orderRepository = mock(ServiceOrderJpaRepository.class);
+    final org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedServiceJobJpaRepository
+            gatedJobRepository = mock(org.eclipse.slm.service_management.features.service_deployment.impl.gates
+            .GatedServiceJobJpaRepository.class);
+    final org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService jobGateService =
+            mock(org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService.class);
+    final ServiceRolloutGates gates = new ServiceRolloutGates(gatedJobRepository, jobGateService);
+
+    /** Instances whose resource has a closed production window: their update / rollback waits (gated job). */
+    final java.util.Set<UUID> closedWindows = new java.util.HashSet<>();
+    final Map<UUID, GatedServiceJob> gatedJobs = new LinkedHashMap<>();
 
     final Map<String, ServiceJobRun> runs = new ConcurrentHashMap<>();
     final Map<UUID, ServiceOrder> orders = new ConcurrentHashMap<>();
@@ -123,14 +136,32 @@ class RolloutTestFixture {
 
         doAnswer(inv -> {
             scopes.add(ChangeRequestExecutionScope.current());
-            startJob(inv.getArgument(0), inv.getArgument(1), ServiceOrderType.UPDATE, inv.getArgument(3), inv.getArgument(4));
-            return null;
+            return gateOrStart(inv.getArgument(0), inv.getArgument(1), GatedJobType.UPDATE, inv.getArgument(3),
+                    inv.getArgument(4));
         }).when(serviceInstancesHandler).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any());
         doAnswer(inv -> {
             scopes.add(ChangeRequestExecutionScope.current());
-            startJob(inv.getArgument(0), inv.getArgument(1), ServiceOrderType.ROLLBACK, inv.getArgument(3), inv.getArgument(4));
-            return null;
+            return gateOrStart(inv.getArgument(0), inv.getArgument(1), GatedJobType.ROLLBACK, inv.getArgument(3),
+                    inv.getArgument(4));
         }).when(serviceInstancesHandler).rollbackServiceInstance(any(), any(), any(), any(), any(), any());
+
+        when(gatedJobRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(gatedJobs.get(inv.<UUID>getArgument(0))));
+        when(gatedJobRepository.findByServiceInstanceIdAndState(any(), any())).thenAnswer(inv -> gatedJobs.values().stream()
+                .filter(j -> inv.getArgument(0).equals(j.getServiceInstanceId()) && j.getState() == inv.getArgument(1))
+                .toList());
+        when(jobGateService.cancel(any(), any())).thenAnswer(inv -> {
+            var job = gatedJobs.get(inv.<UUID>getArgument(0));
+            if (job == null) {
+                return Optional.empty();
+            }
+            if (job.getState() != GatedJobState.WAITING) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.CONFLICT, "only waiting jobs can be cancelled");
+            }
+            job.setState(GatedJobState.CANCELLED);
+            job.setCancelledBy(inv.getArgument(1));
+            return Optional.of(job);
+        });
 
         when(serviceJobRegistry.find(anyString())).thenAnswer(inv -> Optional.ofNullable(runs.get(inv.<String>getArgument(0))));
         when(orderRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(orders.get(inv.<UUID>getArgument(0))));
@@ -150,14 +181,14 @@ class RolloutTestFixture {
                 MAX_PARALLEL, MAX_TARGETS, AGENT_MAX_TARGETS);
         ObjectProvider<ChangeRequestQueries> queries = mock(ObjectProvider.class);
         when(queries.getIfAvailable()).thenReturn(changeRequests);
-        actionHandler = new ServiceRolloutChangeRequestActionHandler(rolloutRepository, planner, queries, clock);
+        actionHandler = new ServiceRolloutChangeRequestActionHandler(rolloutRepository, planner, queries, gates, clock);
         executor = new ServiceRolloutExecutor(rolloutRepository, planner, serviceInstancesHandler,
                 serviceOfferingHandler, serviceJobRegistry, orderRepository,
                 orderId -> verifications.getOrDefault(orderId,
                         ServiceRolloutTargetVerification.Result.of(ServiceRolloutTargetVerification.Outcome.NONE)),
-                changeRequests, changeRequests, () -> system, clock);
+                changeRequests, changeRequests, gates, () -> system, clock);
         handler = new ServiceRolloutHandler(rolloutRepository, planner, changeRequests, changeRequests,
-                serviceInstancesHandler, MAX_PAGE_SIZE, clock);
+                serviceInstancesHandler, gates, MAX_PAGE_SIZE, clock);
     }
 
     ServiceInstance instance(UUID id) throws Exception {
@@ -185,7 +216,54 @@ class RolloutTestFixture {
         return order;
     }
 
-    private void startJob(UUID instanceId, UUID versionId, ServiceOrderType type, String onBehalfOf, UUID changeRequestId) {
+    /** As the service instances handler since the production windows: waits if the window is closed, else starts. */
+    private Optional<GatedServiceJob> gateOrStart(UUID instanceId, UUID versionId, GatedJobType type, String onBehalfOf,
+                                                  UUID changeRequestId) {
+        if (closedWindows.contains(instanceId)) {
+            var job = new GatedServiceJob(UUID.randomUUID());
+            job.setType(type);
+            job.setState(GatedJobState.WAITING);
+            job.setServiceInstanceId(instanceId);
+            job.setServiceOfferingVersionId(versionId);
+            job.setRequestedBy(onBehalfOf);
+            job.setChangeRequestId(changeRequestId);
+            job.setCreated(Date.from(clock.instant()));
+            job.setNextWindowStart(Date.from(clock.instant().plusSeconds(3600)));
+            job.setLastEvaluation("closed");
+            gatedJobs.put(job.getId(), job);
+            return Optional.of(job);
+        }
+        startJob(instanceId, versionId, type == GatedJobType.UPDATE ? ServiceOrderType.UPDATE : ServiceOrderType.ROLLBACK,
+                onBehalfOf, changeRequestId);
+        return Optional.empty();
+    }
+
+    /** The window of the instance opens: its waiting job starts (as the gated job runner does). */
+    void openWindow(UUID instanceId) {
+        closedWindows.remove(instanceId);
+        var job = gatedJobs.values().stream()
+                .filter(j -> instanceId.equals(j.getServiceInstanceId()) && j.getState() == GatedJobState.WAITING)
+                .findFirst().orElseThrow();
+        var order = startJob(instanceId, job.getServiceOfferingVersionId(),
+                job.getType() == GatedJobType.UPDATE ? ServiceOrderType.UPDATE : ServiceOrderType.ROLLBACK,
+                job.getRequestedBy(), job.getChangeRequestId());
+        job.setState(GatedJobState.STARTED);
+        job.setServiceOrderId(order.getId());
+    }
+
+    /** The waiting job of the instance ends without starting (timeout, cancel by someone, refused start). */
+    GatedServiceJob endWaitingJob(UUID instanceId, GatedJobState state) {
+        var job = gatedJobs.values().stream()
+                .filter(j -> instanceId.equals(j.getServiceInstanceId()) && j.getState() == GatedJobState.WAITING)
+                .findFirst().orElseThrow();
+        job.setState(state);
+        if (state == GatedJobState.CANCELLED) {
+            job.setCancelledBy("admin-uuid");
+        }
+        return job;
+    }
+
+    private ServiceOrder startJob(UUID instanceId, UUID versionId, ServiceOrderType type, String onBehalfOf, UUID changeRequestId) {
         var order = new ServiceOrder();
         order.setServiceInstanceId(instanceId);
         order.setServiceOfferingVersionId(versionId);
@@ -198,6 +276,7 @@ class RolloutTestFixture {
         var run = new UpdateJobRun("system-uuid", instanceId, order, UUID.randomUUID(), version);
         run.setAnsibleJobId(UUID.randomUUID());
         runs.put(run.getKey(), run);
+        return order;
     }
 
     /** Ends the job of the instance like the job event handler: run leaves the registry, order is saved. */

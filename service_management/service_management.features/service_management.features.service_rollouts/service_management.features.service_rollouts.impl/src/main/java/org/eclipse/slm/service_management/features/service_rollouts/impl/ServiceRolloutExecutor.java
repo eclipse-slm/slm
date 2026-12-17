@@ -6,6 +6,8 @@ import org.eclipse.slm.service_management.features.change_requests.api.spi.Chang
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
@@ -54,6 +56,10 @@ import java.util.function.Supplier;
  *     restarted), the target fails. A successful job only counts once its post-deployment verification passed
  *     ({@link ServiceRolloutTargetVerification}); an automatic rollback by the verification fails the target and
  *     pauses the rollout regardless of {@code maxFailures}.</li>
+ *     <li>Targets that wait for the production window of their resource ({@code WAITING}, gated job of #277) are
+ *     followed through their gated job: started, they run as above with the service order of the job; timed out,
+ *     cancelled or failed, the target fails. A waiting target counts towards {@code maxParallel}; the lost-result and
+ *     orphan timeouts do not apply while it waits.</li>
  *     <li>Once {@code maxFailures} targets failed (since the last resume) a running rollout pauses.</li>
  *     <li>A running rollout starts pending targets while fewer than {@code maxParallel} run. Starting is claim, start,
  *     link (see {@link #startTarget}), so a started job is always found again (orphan recovery in
@@ -97,6 +103,8 @@ public class ServiceRolloutExecutor {
     static final String MESSAGE_CHANGE_REQUEST_ENDED = "Not changed: the change request of the rollout failed before "
             + "this service instance was started";
     static final String MESSAGE_VERIFICATION_PENDING = "Job succeeded, waiting for the post-deployment verification";
+    static final String MESSAGE_WAITING = "Waiting for the production window of the resource";
+    static final String MESSAGE_GATED_JOB_NOT_FOUND = "The job waiting for the production window no longer exists";
     static final String MESSAGE_RESULT_LOST = "No result of the job received (dropped as stale or the service "
             + "management restarted)";
 
@@ -118,6 +126,8 @@ public class ServiceRolloutExecutor {
 
     private final ChangeRequestCompletion changeRequestCompletion;
 
+    private final ServiceRolloutGates gates;
+
     /** Identity of the SLM (role slm-system) the targets run with; null if not configured. */
     private Supplier<JwtAuthenticationToken> systemAuthentication;
 
@@ -132,11 +142,12 @@ public class ServiceRolloutExecutor {
                                   ServiceOrderJpaRepository serviceOrderJpaRepository,
                                   ObjectProvider<ServiceRolloutTargetVerification> targetVerification,
                                   ChangeRequestExecutions changeRequestExecutions,
-                                  ChangeRequestCompletion changeRequestCompletion) {
+                                  ChangeRequestCompletion changeRequestCompletion,
+                                  ServiceRolloutGates gates) {
         this(serviceRolloutJpaRepository, serviceRolloutPlanner, serviceInstancesHandler, serviceOfferingHandler,
                 serviceJobRegistry, serviceOrderJpaRepository,
                 targetVerification.getIfAvailable(() -> ServiceRolloutTargetVerification.NONE),
-                changeRequestExecutions, changeRequestCompletion, null, Clock.systemUTC());
+                changeRequestExecutions, changeRequestCompletion, gates, null, Clock.systemUTC());
     }
 
     ServiceRolloutExecutor(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
@@ -148,6 +159,7 @@ public class ServiceRolloutExecutor {
                            ServiceRolloutTargetVerification targetVerification,
                            ChangeRequestExecutions changeRequestExecutions,
                            ChangeRequestCompletion changeRequestCompletion,
+                           ServiceRolloutGates gates,
                            Supplier<JwtAuthenticationToken> systemAuthentication,
                            Clock clock) {
         this.serviceRolloutJpaRepository = serviceRolloutJpaRepository;
@@ -159,6 +171,7 @@ public class ServiceRolloutExecutor {
         this.targetVerification = targetVerification;
         this.changeRequestExecutions = changeRequestExecutions;
         this.changeRequestCompletion = changeRequestCompletion;
+        this.gates = gates;
         this.systemAuthentication = systemAuthentication;
         this.clock = clock;
     }
@@ -174,8 +187,11 @@ public class ServiceRolloutExecutor {
     public void tick() {
         var rollouts = new ArrayList<>(this.serviceRolloutJpaRepository.findByStateIn(
                 List.of(ServiceRolloutState.PENDING, ServiceRolloutState.RUNNING, ServiceRolloutState.PAUSED)));
-        rollouts.addAll(this.serviceRolloutJpaRepository.findByStateWithTargetInState(
-                ServiceRolloutState.CANCELLED, ServiceRolloutTargetState.RUNNING));
+        for (var open : List.of(ServiceRolloutTargetState.RUNNING, ServiceRolloutTargetState.WAITING)) {
+            this.serviceRolloutJpaRepository.findByStateWithTargetInState(ServiceRolloutState.CANCELLED, open).stream()
+                    .filter(r -> rollouts.stream().noneMatch(known -> known.getId().equals(r.getId())))
+                    .forEach(rollouts::add);
+        }
         rollouts.sort(Comparator.comparing(ServiceRollout::getCreated));
         for (var rollout : rollouts) {
             try {
@@ -197,6 +213,9 @@ public class ServiceRolloutExecutor {
         }
 
         for (var target : rollout.getTargets()) {
+            if (target.getState() == ServiceRolloutTargetState.WAITING) {
+                this.syncWaitingTarget(rollout, target);
+            }
             if (target.getState() == ServiceRolloutTargetState.RUNNING) {
                 this.syncTarget(rollout, target);
             }
@@ -230,8 +249,14 @@ public class ServiceRolloutExecutor {
                 return;
             }
             var order = this.findOrderOfClaim(target);
+            var waiting = order.isPresent() ? Optional.<GatedServiceJob>empty()
+                    : this.gates.waitingJobOf(target.getServiceInstanceId(), rollout.getChangeRequestId());
             if (order.isPresent()) {
                 target.setServiceOrderId(order.get().getId());
+            } else if (waiting.isPresent()) {
+                // the job waits for the production window, but the target was not saved as waiting (e.g. restart)
+                this.waitFor(target, waiting.get());
+                return;
             } else {
                 if (target.getStartedAt() == null
                         || target.getStartedAt().toInstant().plus(ORPHAN_CLAIM_TIMEOUT).isBefore(now)) {
@@ -280,6 +305,75 @@ public class ServiceRolloutExecutor {
         if (lastSeen == null || lastSeen.toInstant().plus(LOST_RESULT_TIMEOUT).isBefore(now)) {
             this.finish(target, ServiceRolloutTargetState.FAILED, MESSAGE_RESULT_LOST);
         }
+    }
+
+    /**
+     * Follows a target that waits for the production window through its gated job: still waiting (or being started),
+     * it stays; started, it runs with the service order of the job; timed out, cancelled or failed, the target fails,
+     * unless the rollout was cancelled or its change request no longer executes (then the target is skipped: the job
+     * ended because of that, e.g. its start was refused). A cancelled rollout cancels the jobs that still wait.
+     */
+    void syncWaitingTarget(ServiceRollout rollout, ServiceRolloutTarget target) {
+        var cancelled = rollout.getState() == ServiceRolloutState.CANCELLED;
+        if (cancelled && this.gates.cancel(target.getGatedJobId(), "rollout " + rollout.getId())) {
+            this.finish(target, ServiceRolloutTargetState.SKIPPED, MESSAGE_CANCELLED);
+            return;
+        }
+        var job = this.gates.find(target.getGatedJobId());
+        if (job.isEmpty()) {
+            this.finish(target, ServiceRolloutTargetState.FAILED, MESSAGE_GATED_JOB_NOT_FOUND);
+            return;
+        }
+        var state = job.get().getState();
+        switch (state) {
+            case WAITING, STARTING -> target.setMessage(waitingMessage(job.get()));
+            case STARTED -> {
+                var now = this.now();
+                target.setState(ServiceRolloutTargetState.RUNNING);
+                target.setServiceOrderId(job.get().getServiceOrderId());
+                target.setStartedAt(now);
+                target.setLastSeenRunningAt(now);
+                target.setMessage(null);
+                LOG.info("Rollout [id='{}']: production window of service instance [id='{}'] opened, job started",
+                        rollout.getId(), target.getServiceInstanceId());
+            }
+            case TIMED_OUT, CANCELLED, FAILED -> {
+                if (cancelled) {
+                    // the rollout ended first (e.g. its change request was stopped and the start then refused):
+                    // not a failure of the target
+                    this.finish(target, ServiceRolloutTargetState.SKIPPED, MESSAGE_CANCELLED);
+                    return;
+                }
+                if (rollout.getChangeRequestId() != null
+                        && this.changeRequestExecutions.executionOf(rollout.getChangeRequestId()).isEmpty()) {
+                    // the change request no longer executes (kill switch, expired approval): the rollout pauses
+                    // or ends because of that, the target is not counted as failed
+                    this.finish(target, ServiceRolloutTargetState.SKIPPED, MESSAGE_CHANGE_REQUEST_ENDED);
+                    return;
+                }
+                var detail = job.get().getFailure() != null ? job.get().getFailure()
+                        : job.get().getCancelledBy() != null ? "by " + job.get().getCancelledBy()
+                        : job.get().getLastEvaluation();
+                this.finish(target, ServiceRolloutTargetState.FAILED, "Not started, the job waiting for the "
+                        + "production window ended " + state + (detail == null ? "" : ": " + detail));
+                LOG.info("Rollout [id='{}']: service instance [id='{}'] {}", rollout.getId(),
+                        target.getServiceInstanceId(), target.getMessage());
+            }
+        }
+    }
+
+    /** The target waits in {@code job} for the production window (counts towards maxParallel, no timeouts). */
+    private void waitFor(ServiceRolloutTarget target, GatedServiceJob job) {
+        target.setState(ServiceRolloutTargetState.WAITING);
+        target.setGatedJobId(job.getId());
+        target.setServiceOrderId(null);
+        target.setMessage(waitingMessage(job));
+    }
+
+    private static String waitingMessage(GatedServiceJob job) {
+        return truncate(MESSAGE_WAITING + (job.getNextWindowStart() == null ? ""
+                : ", next window from " + job.getNextWindowStart().toInstant())
+                + (job.getLastEvaluation() == null ? "" : " (" + job.getLastEvaluation() + ")"));
     }
 
     /**
@@ -345,7 +439,7 @@ public class ServiceRolloutExecutor {
                 .map(ServiceRolloutTarget::getId)
                 .toList();
         if (pendingIds.isEmpty()
-                || rollout.countTargets(ServiceRolloutTargetState.RUNNING) >= rollout.getMaxParallel()) {
+                || rollout.countStartedTargets() >= rollout.getMaxParallel()) {
             return rollout;
         }
         var execution = rollout.getChangeRequestId() == null ? Optional.<ChangeRequestExecutionScope.Execution>empty()
@@ -376,7 +470,7 @@ public class ServiceRolloutExecutor {
         }
         for (var targetId : pendingIds) {
             if (rollout.getState() != ServiceRolloutState.RUNNING
-                    || rollout.countTargets(ServiceRolloutTargetState.RUNNING) >= rollout.getMaxParallel()) {
+                    || rollout.countStartedTargets() >= rollout.getMaxParallel()) {
                 break;
             }
             rollout = this.startTarget(rollout, targetId, system, execution.get());
@@ -464,9 +558,11 @@ public class ServiceRolloutExecutor {
         rollout = this.save(rollout);
         target = rollout.getTarget(targetId);
 
-        // Start: as the SLM, inside the execution of the change request, on behalf of the creator
+        // Start: as the SLM, inside the execution of the change request, on behalf of the approver
+        Optional<GatedServiceJob> gated;
         try {
-            this.startOperation(rollout, instance.getId(), target.getToServiceOfferingVersionId(), system, execution);
+            gated = this.startOperation(rollout, instance.getId(), target.getToServiceOfferingVersionId(), system,
+                    execution);
         } catch (ResponseStatusException e) {
             if (e.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
                 // another operation of the instance started in the meantime: not a failure, try again later
@@ -479,6 +575,12 @@ public class ServiceRolloutExecutor {
             return rollout;
         } catch (Exception e) {
             this.finish(target, ServiceRolloutTargetState.FAILED, describe(e));
+            return rollout;
+        }
+        if (gated != null && gated.isPresent()) {
+            this.waitFor(target, gated.get());
+            LOG.info("Rollout [id='{}']: {} of service instance [id='{}'] waits for the production window (gated job "
+                    + "[id='{}'])", rollout.getId(), rollout.getMode(), instance.getId(), gated.get().getId());
             return rollout;
         }
         LOG.info("Rollout [id='{}']: {} of service instance [id='{}'] to version '{}' started", rollout.getId(),
@@ -494,23 +596,23 @@ public class ServiceRolloutExecutor {
     }
 
     /**
-     * Starts the update / rollback of one instance. A later gate of the target (e.g. a production window) may hold the
-     * job back instead of starting it; the target then stays open until the job runs.
+     * Starts the update / rollback of one instance.
+     *
+     * @return the job that waits for the production window of the instance's resource, or empty if the job started
      */
-    private void startOperation(ServiceRollout rollout, UUID serviceInstanceId, UUID toVersionId,
+    private Optional<GatedServiceJob> startOperation(ServiceRollout rollout, UUID serviceInstanceId, UUID toVersionId,
                                 JwtAuthenticationToken system, ChangeRequestExecutionScope.Execution execution)
             throws Exception {
         try {
-            ChangeRequestExecutionScope.runAs(execution, () -> {
+            return ChangeRequestExecutionScope.runAs(execution, () -> {
                 try {
                     if (rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION) {
-                        this.serviceInstancesHandler.updateServiceInstanceToVersion(serviceInstanceId, toVersionId,
-                                this.reasonOf(rollout), execution.onBehalfOf(), rollout.getChangeRequestId(), system);
-                    } else {
-                        this.serviceInstancesHandler.rollbackServiceInstance(serviceInstanceId, toVersionId,
-                                this.reasonOf(rollout), execution.onBehalfOf(), rollout.getChangeRequestId(), system);
+                        return this.serviceInstancesHandler.updateServiceInstanceToVersion(serviceInstanceId,
+                                toVersionId, this.reasonOf(rollout), execution.onBehalfOf(),
+                                rollout.getChangeRequestId(), system);
                     }
-                    return null;
+                    return this.serviceInstancesHandler.rollbackServiceInstance(serviceInstanceId, toVersionId,
+                            this.reasonOf(rollout), execution.onBehalfOf(), rollout.getChangeRequestId(), system);
                 } catch (RuntimeException e) {
                     throw e;
                 } catch (Exception e) {

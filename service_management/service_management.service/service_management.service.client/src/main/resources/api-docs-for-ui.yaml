@@ -2338,6 +2338,11 @@ components:
           type:
           - "string"
           - "null"
+        gatedJobId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         id:
           format: "uuid"
           type: "string"
@@ -2389,6 +2394,7 @@ components:
       enum:
       - "PENDING"
       - "RUNNING"
+      - "WAITING"
       - "SUCCEEDED"
       - "FAILED"
       - "SKIPPED"

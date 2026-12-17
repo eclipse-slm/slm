@@ -58,6 +58,8 @@ public class ServiceRolloutHandler {
 
     private final ServiceInstancesHandler serviceInstancesHandler;
 
+    private final ServiceRolloutGates gates;
+
     /** Upper bound of the page size of {@link #list}. */
     private final int maxPageSize;
 
@@ -69,9 +71,10 @@ public class ServiceRolloutHandler {
                                  ChangeRequestProposals changeRequestProposals,
                                  ChangeRequestCompletion changeRequestCompletion,
                                  ServiceInstancesHandler serviceInstancesHandler,
+                                 ServiceRolloutGates gates,
                                  @Value("${service-management.rollouts.max-page-size:100}") int maxPageSize) {
         this(serviceRolloutJpaRepository, serviceRolloutPlanner, changeRequestProposals, changeRequestCompletion,
-                serviceInstancesHandler, maxPageSize, Clock.systemUTC());
+                serviceInstancesHandler, gates, maxPageSize, Clock.systemUTC());
     }
 
     ServiceRolloutHandler(ServiceRolloutJpaRepository serviceRolloutJpaRepository,
@@ -79,6 +82,7 @@ public class ServiceRolloutHandler {
                           ChangeRequestProposals changeRequestProposals,
                           ChangeRequestCompletion changeRequestCompletion,
                           ServiceInstancesHandler serviceInstancesHandler,
+                          ServiceRolloutGates gates,
                           int maxPageSize,
                           Clock clock) {
         this.clock = clock;
@@ -87,6 +91,7 @@ public class ServiceRolloutHandler {
         this.changeRequestProposals = changeRequestProposals;
         this.changeRequestCompletion = changeRequestCompletion;
         this.serviceInstancesHandler = serviceInstancesHandler;
+        this.gates = gates;
         this.maxPageSize = maxPageSize;
     }
 
@@ -290,7 +295,9 @@ public class ServiceRolloutHandler {
                     target.setFinishedAt(now);
                 }
             }
-            if (r.getTargets().stream().noneMatch(t -> t.getState() == ServiceRolloutTargetState.RUNNING)) {
+            // jobs that wait for the production window are cancelled; running ones are tracked until they end
+            this.gates.cancelWaitingTargets(r, ServiceRolloutExecutor.MESSAGE_CANCELLED, now);
+            if (r.countStartedTargets() == 0) {
                 r.setFinished(now);
             }
         });
