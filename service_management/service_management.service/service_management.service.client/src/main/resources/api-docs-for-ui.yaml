@@ -661,6 +661,18 @@ components:
       - "MISSING"
       - "VERSION_MISMATCH"
       type: "string"
+    PostDeploymentCheckRule:
+      properties:
+        intervalSeconds:
+          format: "int32"
+          type: "integer"
+        parameters:
+          additionalProperties: {}
+          type: "object"
+        windowMinutes:
+          format: "int32"
+          type: "integer"
+      type: "object"
     RecordedBy:
       enum:
       - "SLM"
@@ -891,6 +903,10 @@ components:
           oneOf:
           - $ref: "#/components/schemas/ServiceOrderType"
           - type: "null"
+        verificationState:
+          oneOf:
+          - $ref: "#/components/schemas/VerificationState"
+          - type: "null"
         version:
           type:
           - "string"
@@ -1065,6 +1081,10 @@ components:
         id:
           format: "uuid"
           type: "string"
+        postDeploymentCheck:
+          oneOf:
+          - $ref: "#/components/schemas/PostDeploymentCheckRule"
+          - type: "null"
         serviceOffering:
           oneOf:
           - $ref: "#/components/schemas/ServiceOffering"
@@ -1145,6 +1165,10 @@ components:
           type:
           - "string"
           - "null"
+        postDeploymentCheck:
+          oneOf:
+          - $ref: "#/components/schemas/PostDeploymentCheckRule"
+          - type: "null"
         serviceOfferingId:
           format: "uuid"
           type:
@@ -1339,6 +1363,11 @@ components:
         id:
           format: "uuid"
           type: "string"
+        lastCheckAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
         onBehalfOf:
           type:
           - "string"
@@ -1376,6 +1405,18 @@ components:
         type:
           oneOf:
           - $ref: "#/components/schemas/ServiceOrderType"
+          - type: "null"
+        verificationDeadline:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        verificationPassedChecks:
+          format: "int32"
+          type: "integer"
+        verificationState:
+          oneOf:
+          - $ref: "#/components/schemas/VerificationState"
           - type: "null"
       type: "object"
     ServiceOrderResult:
@@ -1588,6 +1629,14 @@ components:
           - "string"
           - "null"
       type: "object"
+    VerificationState:
+      enum:
+      - "PENDING"
+      - "PASSED"
+      - "FAILED"
+      - "INCONCLUSIVE"
+      - "ABORTED"
+      type: "string"
   securitySchemes:
     bearer_auth:
       bearerFormat: "JWT"
