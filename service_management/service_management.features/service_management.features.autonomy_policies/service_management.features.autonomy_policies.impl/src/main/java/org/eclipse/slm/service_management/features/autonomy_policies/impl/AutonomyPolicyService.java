@@ -46,6 +46,9 @@ public class AutonomyPolicyService {
 
     private static final Logger LOG = LoggerFactory.getLogger(AutonomyPolicyService.class);
 
+    /** Row of the global autonomy level in the level table; no policy has this id. */
+    public static final UUID GLOBAL_LEVEL_ID = new UUID(0L, 0L);
+
     private final AutonomyPolicyVersionJpaRepository versions;
     private final AutonomyLevelJpaRepository levels;
     private final AutonomyAuditJpaRepository audit;
@@ -140,10 +143,10 @@ public class AutonomyPolicyService {
      */
     @Transactional
     public synchronized AutonomyPolicy approve(UUID policyId, int version, String expectedContentHash) {
-        if (!actor.mayApprovePolicies()) {
-            throw new AutonomyPolicyForbiddenException("Not allowed to approve autonomy policies");
-        }
         var draft = findVersion(policyId, version);
+        if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(draft.getSpecJson())))) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to approve autonomy policies of this risk class");
+        }
         if (draft.getStatus() != AutonomyPolicyStatus.DRAFT) {
             throw new AutonomyPolicyConflictException("Version " + version + " of policy " + policyId + " is "
                     + draft.getStatus() + ", only a draft can be approved");
@@ -180,11 +183,11 @@ public class AutonomyPolicyService {
     @Transactional
     public AutonomyPolicy revoke(UUID policyId, String reason) {
         // Revoking is final for the version; switching autonomy off (lowering the level) stays open to everybody
-        if (!actor.mayApprovePolicies()) {
-            throw new AutonomyPolicyForbiddenException("Not allowed to revoke autonomy policies");
-        }
         var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
                 .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId + " has no approved version"));
+        if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(approved.getSpecJson())))) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to revoke autonomy policies");
+        }
         approved.setStatus(AutonomyPolicyStatus.REVOKED);
         versions.save(approved);
         audit(policyId, approved.getVersion(), AutonomyAuditAction.POLICY_REVOKED, null, reason);
@@ -211,7 +214,7 @@ public class AutonomyPolicyService {
      * All approved policies covering the target. Normally at most one; more if one policy covers a resource and another
      * a service instance on it (scopes are only compared by id).
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
     public List<AutonomyPolicy> getCoveringPolicies(UUID resourceId, UUID serviceInstanceId) {
         return versions.findByStatus(AutonomyPolicyStatus.APPROVED).stream()
                 .map(AutonomyPolicyService::toDto)
@@ -225,6 +228,58 @@ public class AutonomyPolicyService {
     @Transactional(readOnly = true)
     public AutonomyLevelState getLevel(UUID policyId) {
         return toDto(findLevel(policyId));
+    }
+
+    /**
+     * The global autonomy level: an upper bound for the level of every policy. PROPOSE_ONLY is the global kill switch:
+     * no change request is approved automatically by a policy any more. Rollbacks of agents to the directly previous
+     * version follow their own rule of the change requests (daily limit) and keep running.
+     */
+    @Transactional(readOnly = true)
+    public AutonomyLevelState getGlobalLevel() {
+        return toDto(levels.findById(GLOBAL_LEVEL_ID).orElseGet(AutonomyPolicyService::defaultGlobalLevel));
+    }
+
+    /** Lowering is open to everybody allowed to call the API; raising requires a signed-in SLM admin. */
+    @Transactional
+    public AutonomyLevelState setGlobalLevel(AutonomyLevel level, String reason) {
+        if (level == null) {
+            throw new AutonomyPolicyInvalidException("level is required");
+        }
+        var entity = levels.findForUpdate(GLOBAL_LEVEL_ID).orElseGet(AutonomyPolicyService::defaultGlobalLevel);
+        if (level == entity.getLevel()) {
+            return toDto(entity);
+        }
+        if (level.getValue() > entity.getLevel().getValue() && !actor.isAdminPerson()) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to raise the global autonomy level");
+        }
+        return changeLevel(entity, level, actor.id(), reason);
+    }
+
+    /**
+     * Creates the row of the global level (on) at start-up if it is missing, so that evaluations always lock it and
+     * switching autonomy off waits for running evaluations from the very first time.
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    @Transactional
+    public void ensureGlobalLevel() {
+        if (!levels.existsById(GLOBAL_LEVEL_ID)) {
+            try {
+                levels.saveAndFlush(defaultGlobalLevel());
+            } catch (org.springframework.dao.DataIntegrityViolationException e) {
+                LOG.debug("Global autonomy level was created concurrently");
+            }
+        }
+    }
+
+    private AutonomyLevel globalLevel() {
+        return levels.findById(GLOBAL_LEVEL_ID).map(AutonomyLevelEntity::getLevel).orElse(AutonomyLevel.ENVELOPE);
+    }
+
+    private static AutonomyLevelEntity defaultGlobalLevel() {
+        var entity = new AutonomyLevelEntity(GLOBAL_LEVEL_ID);
+        entity.change(AutonomyLevel.ENVELOPE, null, Instant.EPOCH, null);
+        return entity;
     }
 
     /**
@@ -242,12 +297,11 @@ public class AutonomyPolicyService {
             return toDto(entity);
         }
         if (level.getValue() > current.getValue()) {
-            if (!actor.mayApprovePolicies()) {
+            var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
+                    .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId
+                            + " has no approved version, autonomy cannot be raised"));
+            if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(approved.getSpecJson())))) {
                 throw new AutonomyPolicyForbiddenException("Not allowed to raise the autonomy level");
-            }
-            if (versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED).isEmpty()) {
-                throw new AutonomyPolicyConflictException("Policy " + policyId
-                        + " has no approved version, autonomy cannot be raised");
             }
         }
         return changeLevel(entity, level, actor.id(), reason);
@@ -288,12 +342,48 @@ public class AutonomyPolicyService {
                     + covering.stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", ")) + ")"));
         }
         var policy = Optional.of(covering.get(0));
+        if (globalLevel() == AutonomyLevel.PROPOSE_ONLY) {
+            var result = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, policy.get().policyId(),
+                    policy.get().version(), AutonomyLevel.PROPOSE_ONLY, null, null,
+                    List.of("Autonomy is switched off globally"));
+            if (!dryRun) {
+                record(proposal, policy.get(), result);
+            }
+            return result;
+        }
         var level = findLevel(policy.get().policyId()).getLevel();
         var result = AutonomyPolicyEvaluator.evaluate(proposal, policy.get(), level, changeRequestHistory, now());
         if (!dryRun) {
             record(proposal, policy.get(), result);
         }
         return result;
+    }
+
+    /**
+     * Evaluation for a change request on submission. Must run in the transaction that approves the change request: the
+     * level rows of the covering policies are locked until it commits, so concurrent submissions on the same policy are
+     * evaluated one after the other (rate limit, no stacking). Records nothing; see {@link #recordEvaluation}.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, noRollbackFor = RuntimeException.class)
+    public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal) {
+        // the global switch first (same lock order everywhere): switching it off waits for running evaluations
+        levels.findForUpdate(GLOBAL_LEVEL_ID);
+        for (var policy : getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId())) {
+            levels.findForUpdate(policy.policyId());
+        }
+        return evaluate(proposal, true);
+    }
+
+    /**
+     * Records a decision computed by a dry run (audit log and notification), once the caller has applied it, e.g.
+     * when a change request was approved automatically or escalated because of the policy.
+     */
+    @Transactional(noRollbackFor = RuntimeException.class)
+    public void recordEvaluation(ChangeProposal proposal, AutonomyEvaluation result) {
+        if (result.policyId() == null || result.policyVersion() == null) {
+            return;
+        }
+        record(proposal, toDto(findVersion(result.policyId(), result.policyVersion())), result);
     }
 
     private void record(ChangeProposal proposal, AutonomyPolicy policy, AutonomyEvaluation result) {
@@ -386,6 +476,11 @@ public class AutonomyPolicyService {
         }
     }
 
+    /** Highest risk class a policy approves automatically. */
+    static int maxRiskClass(AutonomyPolicySpec spec) {
+        return spec.envelope().maxRiskClass();
+    }
+
     /**
      * Spec of the approved version, else of the last version that was approved (superseded or revoked). Drafts are
      * never used, so nobody can send notifications to arbitrary users through an unapproved draft.
@@ -413,6 +508,9 @@ public class AutonomyPolicyService {
     }
 
     private AutonomyLevelEntity findLevel(UUID policyId) {
+        if (GLOBAL_LEVEL_ID.equals(policyId)) {
+            throw notFound(policyId);
+        }
         return levels.findById(policyId).orElseThrow(() -> notFound(policyId));
     }
 

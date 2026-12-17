@@ -49,6 +49,17 @@ public interface AutonomyPoliciesRestApi {
     @Operation(summary = "Dry run: would this change proposal be approved automatically, and if not, why")
     ResponseEntity<AutonomyEvaluation> evaluateChangeProposal(@RequestBody ChangeProposal proposal);
 
+    @RequestMapping(value = "/global-autonomy-level", method = RequestMethod.GET,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get the global autonomy level, the upper bound for the level of every policy")
+    ResponseEntity<AutonomyLevelState> getGlobalAutonomyLevel();
+
+    @RequestMapping(value = "/global-autonomy-level", method = RequestMethod.PUT,
+            produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Switch the global autonomy level; PROPOSE_ONLY is the global kill switch (raising it needs "
+            + "an SLM admin)")
+    ResponseEntity<AutonomyLevelState> setGlobalAutonomyLevel(@RequestBody AutonomyLevelUpdate update);
+
     @RequestMapping(value = "/{policyId}/versions", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get all versions of an autonomy policy")
     ResponseEntity<List<AutonomyPolicy>> getAutonomyPolicyVersions(@PathVariable(name = "policyId") UUID policyId);

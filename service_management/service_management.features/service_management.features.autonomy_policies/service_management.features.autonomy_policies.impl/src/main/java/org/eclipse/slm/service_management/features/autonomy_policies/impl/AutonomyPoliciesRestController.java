@@ -92,6 +92,16 @@ public class AutonomyPoliciesRestController implements AutonomyPoliciesRestApi {
     }
 
     @Override
+    public ResponseEntity<AutonomyLevelState> getGlobalAutonomyLevel() {
+        return ResponseEntity.ok(service.getGlobalLevel());
+    }
+
+    @Override
+    public ResponseEntity<AutonomyLevelState> setGlobalAutonomyLevel(AutonomyLevelUpdate update) {
+        return ResponseEntity.ok(service.setGlobalLevel(update.level(), update.reason()));
+    }
+
+    @Override
     public ResponseEntity<AutonomyLevelState> getAutonomyLevel(UUID policyId) {
         return ResponseEntity.ok(service.getLevel(policyId));
     }

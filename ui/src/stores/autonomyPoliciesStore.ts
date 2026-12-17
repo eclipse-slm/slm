@@ -73,6 +73,8 @@ export interface AutonomyPoliciesStoreState {
     apiState: number,
     policies: AutonomyPolicy[],
     levels: Record<string, AutonomyLevelState>,
+    /** Global level, upper bound for every policy; PROPOSE_ONLY is the global kill switch. */
+    globalLevel: AutonomyLevelState | null,
 }
 
 export const useAutonomyPoliciesStore = defineStore('autonomyPoliciesStore', {
@@ -80,6 +82,7 @@ export const useAutonomyPoliciesStore = defineStore('autonomyPoliciesStore', {
         apiState: ApiState.INIT,
         policies: [],
         levels: {},
+        globalLevel: null,
     }),
 
     getters: {
@@ -101,6 +104,11 @@ export const useAutonomyPoliciesStore = defineStore('autonomyPoliciesStore', {
                         logRequestError(e);
                     }
                 }));
+                try {
+                    this.globalLevel = (await api.getGlobalAutonomyLevel()).data;
+                } catch (e) {
+                    logRequestError(e);
+                }
                 this.policies = policies;
                 this.levels = levels;
                 this.apiState = ApiState.LOADED;
@@ -138,6 +146,12 @@ export const useAutonomyPoliciesStore = defineStore('autonomyPoliciesStore', {
         async setLevel(policyId: string, level: AutonomyLevel, reason?: string): Promise<AutonomyLevelState> {
             const state = (await ServiceManagementClient.autonomyPoliciesApi.setAutonomyLevel(policyId, {level, reason})).data;
             this.levels = {...this.levels, [policyId]: state};
+            return state;
+        },
+
+        async setGlobalLevel(level: AutonomyLevel, reason?: string): Promise<AutonomyLevelState> {
+            const state = (await ServiceManagementClient.autonomyPoliciesApi.setGlobalAutonomyLevel({level, reason})).data;
+            this.globalLevel = state;
             return state;
         },
 

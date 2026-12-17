@@ -19,6 +19,11 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
+            <artifactId>service_management.features.change_requests.api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
             <artifactId>common.restserver</artifactId>
             <version>${slm.common.version}</version>
         </dependency>

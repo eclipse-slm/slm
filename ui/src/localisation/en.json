@@ -87,6 +87,16 @@
             "LOWER_TO_PROPOSE_ONLY": "Lower to propose only",
             "NOTIFY_ONLY": "Notify only"
           },
+          "global": {
+            "switchOff": "Switch off all autonomy",
+            "switchOn": "Switch autonomy on again",
+            "offText": "Autonomy is switched off globally: no change request is approved automatically by a policy.",
+            "offTitle": "Switch off autonomy for all policies",
+            "onTitle": "Switch autonomy on again",
+            "offDialogText": "No change request is approved automatically by any policy any more, whatever the level of the policy. Rollbacks of agents to the directly previous version keep their own rule (daily limit). Every user may do this.",
+            "onDialogText": "The policies approve automatically again according to their own level. Requires the slm-admin role.",
+            "done": "Global autonomy level set to {level}"
+          },
           "levelChange": {
             "title": "Set autonomy level of '{name}' to {level}",
             "killSwitchTitle": "Switch autonomy of '{name}' off",

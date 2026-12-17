@@ -48,7 +48,7 @@ public class AutonomyNotifier {
             }
             for (var userId : userIds) {
                 try {
-                    sender.sendMessage(new NotificationEventMessage(userId, NotificationCategory.SERVICES,
+                    sender.sendMessage(new NotificationEventMessage(userId, NotificationCategory.CHANGE_REQUESTS,
                             NotificationSubCategory.AUTONOMY, eventType(notification.kind()), notification));
                 } catch (RuntimeException e) {
                     LOG.warn("Failed to send autonomy notification to user {}: {}", userId, e.getMessage());
