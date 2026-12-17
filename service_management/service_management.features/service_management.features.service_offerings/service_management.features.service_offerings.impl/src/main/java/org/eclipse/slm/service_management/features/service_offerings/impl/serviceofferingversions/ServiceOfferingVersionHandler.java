@@ -499,8 +499,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             throw new IllegalArgumentException("File is empty");
         }
 
-        var serviceOffering = this.serviceOfferingHandler
-                .getServiceOfferingById(serviceOfferingId);
+        this.serviceOfferingHandler.getServiceOfferingById(serviceOfferingId);
         var serviceOfferingVersionOptional = this.serviceOfferingVersionJpaRepository
                 .findById(serviceOfferingVersionId);
 
@@ -563,9 +562,9 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         fileDefinition.setSha256(sha256);
         serviceOfferingVersion.setDeploymentDefinition(deploymentDefinition);
 
-        serviceOfferingVersion = this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
-        serviceOffering.getVersions().add(serviceOfferingVersion);
-        this.serviceOfferingHandler.saveServiceOffering(serviceOffering);
+        // The version already belongs to the service offering. Saving the offering again with the version added
+        // would merge a second, stale copy of it (entities are detached between repository calls, no open-in-view).
+        this.serviceOfferingVersionJpaRepository.save(serviceOfferingVersion);
     }
 
     private static String versionPath(UUID serviceOfferingId, UUID serviceOfferingVersionId) {
