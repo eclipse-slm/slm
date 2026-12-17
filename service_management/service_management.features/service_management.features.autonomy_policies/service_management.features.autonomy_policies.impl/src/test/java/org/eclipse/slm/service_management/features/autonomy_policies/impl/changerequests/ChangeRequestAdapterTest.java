@@ -47,9 +47,15 @@ class ChangeRequestAdapterTest {
 
     static ChangeRequest changeRequest(UUID id, List<UUID> affectedInstances, ReviewStatus reviewStatus,
                                        Instant reviewDueAt, Approval... approvals) {
+        return changeRequest(id, null, affectedInstances, reviewStatus, reviewDueAt, approvals);
+    }
+
+    static ChangeRequest changeRequest(UUID id, org.eclipse.slm.service_management.features.change_requests.api.Requester
+                                               requester, List<UUID> affectedInstances, ReviewStatus reviewStatus,
+                                       Instant reviewDueAt, Approval... approvals) {
         return new ChangeRequest(id, "t", null, null, null, null, TARGET, null, null, List.of(TARGET),
                 affectedInstances, null, null, null, null, List.of(),
-                1, 1, null, null, null, null, null, null,
+                1, 1, requester, null, null, null, null, null,
                 List.of(new Change("timeout_s", "5", "7", RecordedBy.SLM)),
                 List.of(new Evidence("TWIN_TEST", EvidenceStatus.PASSED, "job", null, RecordedBy.SLM)),
                 List.of(approvals), List.of(), List.of(), null, null, null, null, reviewStatus, reviewDueAt, false,
@@ -118,6 +124,30 @@ class ChangeRequestAdapterTest {
 
         when(service.evaluateForChangeRequest(any())).thenReturn(AutonomyEvaluation.abstain());
         assertThat(evaluator.evaluate(cr, CLASS_1)).isInstanceOf(ApprovalEvaluation.Abstain.class);
+    }
+
+    @Test
+    void personsChangeThePolicyDoesNotApproveTakesTheNormalWayWithoutPolicyReasons() {
+        var service = mock(AutonomyPolicyService.class);
+        var evaluator = new AutonomyApprovalPolicyEvaluator(service);
+        var person = new org.eclipse.slm.service_management.features.change_requests.api.Requester("fabos", "fabos",
+                org.eclipse.slm.service_management.features.change_requests.api.RequesterType.HUMAN);
+        var cr = changeRequest(UUID.randomUUID(), person, List.of(), ReviewStatus.NOT_REQUIRED, null);
+
+        when(service.evaluateForChangeRequest(any())).thenReturn(new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN,
+                POLICY, 2, AutonomyLevel.ENVELOPE, null, null, List.of("Action DEPLOY is not allowed by the envelope")));
+        assertThat(evaluator.evaluate(cr, CLASS_1)).isInstanceOf(ApprovalEvaluation.Abstain.class);
+        assertThat(evaluator.evaluate(cr, CLASS_0_AUTO)).isInstanceOf(ApprovalEvaluation.Abstain.class);
+
+        when(service.evaluateForChangeRequest(any())).thenReturn(new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE,
+                POLICY, 2, AutonomyLevel.ENVELOPE, "policy:" + POLICY + "@2", null, List.of()));
+        var twoApprovals = new RiskClass(1, "param", null, 2, Set.of(), Set.of(), true, false);
+        assertThat(evaluator.evaluate(cr, twoApprovals)).isInstanceOf(ApprovalEvaluation.Abstain.class);
+        verify(service, never()).recordEvaluation(any(), any());
+
+        // inside the envelope the policy approves a person's change as well (intended)
+        assertThat(evaluator.evaluate(cr, CLASS_1))
+                .isEqualTo(new ApprovalEvaluation.AutoApprove("policy:" + POLICY + "@2", null));
     }
 
     @Test

@@ -75,6 +75,10 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                     }
                 }
                 if (escalation != null) {
+                    if (isHuman(changeRequest)) {
+                        // a person's change the policy does not approve takes the normal way, without policy reasons
+                        yield ApprovalEvaluation.abstain();
+                    }
                     var escalated = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, result.policyId(),
                             result.policyVersion(), result.autonomyLevel(), null, null, List.of(escalation));
                     service.recordEvaluation(proposal, escalated);
@@ -84,9 +88,10 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                 yield new ApprovalEvaluation.AutoApprove(result.approverRef(), result.reviewDueAt());
             }
             case REQUIRE_HUMAN -> {
-                // A person submitting a change of a class that approves by itself keeps that baseline. For everybody
-                // else (agents, service accounts) the policy decides on a covered target, also when it is switched off.
-                if (riskClass.autoApprove() && isHuman(changeRequest)) {
+                // A person's change the policy does not approve takes the normal way of its risk class (also a class
+                // that approves by itself), without policy reasons. For everybody else (agents, service accounts) the
+                // policy decides on a covered target, also when it is switched off.
+                if (isHuman(changeRequest)) {
                     yield ApprovalEvaluation.abstain();
                 }
                 service.recordEvaluation(proposal, result);
