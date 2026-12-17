@@ -2,6 +2,7 @@ package org.eclipse.slm.service_management.service.app;
 
 import org.eclipse.slm.service_management.features.change_requests.api.spi.AgentRecognizer;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalPolicyEvaluator;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApproverResolver;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
@@ -44,7 +45,7 @@ class ChangeRequestSpiImplementationsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(classes = {ApprovalPolicyEvaluator.class, ChangeRequestActionHandler.class})
+    @ValueSource(classes = {ApprovalPolicyEvaluator.class, ApprovalValidity.class, ChangeRequestActionHandler.class})
     void multiBeanSpisHaveImplementations(Class<?> spi) throws Exception {
         assertThat(implementationsOf(spi)).as(spi.getSimpleName()).isNotEmpty();
     }

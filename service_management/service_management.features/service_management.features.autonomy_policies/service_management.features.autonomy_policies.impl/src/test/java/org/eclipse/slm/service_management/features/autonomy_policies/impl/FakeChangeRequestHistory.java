@@ -13,6 +13,13 @@ class FakeChangeRequestHistory implements ChangeRequestHistory {
     long autoApproved;
     boolean unreviewed;
     final List<OverdueReview> overdue = new ArrayList<>();
+    final java.util.Map<Integer, Integer> requiredApprovals = new java.util.HashMap<>();
+
+    @Override
+    public java.util.OptionalInt requiredApprovals(int riskClass) {
+        var required = requiredApprovals.get(riskClass);
+        return required == null ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(required);
+    }
 
     @Override
     public long countAutoApprovedSince(UUID policyId, Collection<UUID> targetIds, Instant since) {
