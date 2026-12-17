@@ -110,14 +110,24 @@ An adapter (MES, planning system, machine driver) keeps the data in the AAS of t
 4. **Conditions:** write the properties (and their timestamps) into a submodel of the resource and register it the
    same way.
 
-Each adapter needs its own client that may only write its submodels. The time zone of times without `TZID` is
-`service-management.job-gates.default-time-zone`.
+The time zone of times without `TZID` is `service-management.job-gates.default-time-zone`.
+
+::: warning Who can open a window
+The window is only as trustworthy as the data in the AAS. Today every user with the BaSyx write role (part of the
+default role of the realm) and every service in the internal network can write any submodel, and so also the calendar
+and the condition values of a resource. Give the adapter its own client, and restrict write access to these submodels
+once the AAS components support per-submodel authorization.
+:::
 
 ## Events
 
 Exchange `services`, routing key `gated-job.<eventType>`, message `JobGateEventMessage` with `gatedJobId`,
 `jobType`, `resourceId`, `serviceInstanceId`, `changeRequestId`, `requestedBy`, `detail` and `eventType`:
 `GATE_WAITING`, `GATE_OPENED`, `GATE_TIMEOUT`, `GATE_CANCELLED`, `GATE_FAILED`, `GATE_BYPASSED`.
+`serviceOrderId` is set when the job started an order.
+
+The requester gets a notification (category `SERVICES`, sub category `PRODUCTION_WINDOW`) when the waiting job
+starts, times out or fails, and when someone else cancels it or a rollback or undeployment replaces it.
 
 ## Configuration
 

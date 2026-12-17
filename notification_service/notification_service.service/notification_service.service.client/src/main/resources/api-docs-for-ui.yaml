@@ -360,6 +360,7 @@ components:
       - "FIRMWARE_UPDATE"
       - "AGENT_ACTION"
       - "APPROVAL"
+      - "PRODUCTION_WINDOW"
       type: "string"
     ResourceDTO:
       properties:

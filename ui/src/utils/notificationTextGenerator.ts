@@ -25,6 +25,9 @@ class NotificationTextGenerator {
         if (notification.subCategory === 'CLUSTER') {
             return NotificationTextGenerator.clusterText(notification)
         }
+        if (notification.subCategory === 'PRODUCTION_WINDOW') {
+            return NotificationTextGenerator.productionWindowText(notification)
+        }
         if (notification.subCategory === 'AGENT_ACTION' || notification.subCategory === 'APPROVAL') {
             return NotificationTextGenerator.agentText(notification)
         }
@@ -146,6 +149,25 @@ class NotificationTextGenerator {
     }
 
     /** The payload carries clusterId, clusterName and clusterType (resource management). */
+    /** Gated service jobs (production window): started, timed out, failed or cancelled by someone else. */
+    static productionWindowText(notification: StoredNotification): string {
+        const payload = notification.payload ?? {}
+        const jobType = String(payload['jobType'] ?? 'job').toLowerCase()
+        const detail = payload['detail'] ? `: ${payload['detail']}` : ''
+        switch (payload['event']) {
+            case 'GATE_OPENED':
+                return `Production window open, waiting ${jobType} started`
+            case 'GATE_TIMEOUT':
+                return `Waiting ${jobType} timed out${detail}`
+            case 'GATE_FAILED':
+                return `Waiting ${jobType} failed${detail}`
+            case 'GATE_CANCELLED':
+                return `Waiting ${jobType} cancelled${detail}`
+            default:
+                return `Waiting ${jobType}: ${notification.eventType}${detail}`
+        }
+    }
+
     static clusterText(notification: StoredNotification): string {
         const payload = notification.payload ?? {}
         const name = (payload['clusterName'] ?? payload['clusterId'] ?? 'unknown') as string
