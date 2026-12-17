@@ -60,6 +60,7 @@ class ChangeRequestServiceTest {
     private final java.util.concurrent.atomic.AtomicReference<String> contentHash =
             new java.util.concurrent.atomic.AtomicReference<>("hash-1");
     private final java.util.List<UUID> versionsRunBefore = new ArrayList<>();
+    private boolean noPreviousVersion;
     private final Map<UUID, String> currentContent = new HashMap<>();
     private final MutableClock clock = new MutableClock();
 
@@ -128,7 +129,8 @@ class ChangeRequestServiceTest {
                 mock(ApplicationEventPublisher.class), clock);
         ObjectProvider<ServiceInstanceVersionHistory> history = mock(ObjectProvider.class);
         when(history.getIfAvailable()).thenReturn(id -> versionsRunBefore.stream()
-                .map(v -> new ServiceInstanceVersionHistory.RanVersion(v, "content-" + v)).toList());
+                .map(v -> new ServiceInstanceVersionHistory.RanVersion(v, "content-" + v,
+                        v.equals(versionsRunBefore.get(0)) && !noPreviousVersion)).toList());
         service.setVersionHistory(history);
         ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash> hashes =
                 mock(ObjectProvider.class);
@@ -353,6 +355,18 @@ class ChangeRequestServiceTest {
         assertThat(service.create(rollback(instance, previous), AGENT).state()).isEqualTo(ChangeRequestState.SUBMITTED);
         clock.now = clock.now.plus(java.time.Duration.ofHours(25));
         assertThat(service.create(rollback(instance, previous), AGENT).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
+    void withoutAPreviousVersionAgentRollbacksNeedApproval() {
+        // e.g. right after a rollback to the first version: the newer version ran, but it is not the previous one
+        var newer = UUID.randomUUID();
+        versionsRunBefore.add(newer);
+        noPreviousVersion = true;
+        assertThat(service.create(rollback(UUID.randomUUID(), newer), AGENT).state())
+                .isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(rollback(UUID.randomUUID(), newer), ALICE).state())
+                .isEqualTo(ChangeRequestState.EXECUTING);
     }
 
     @Test
