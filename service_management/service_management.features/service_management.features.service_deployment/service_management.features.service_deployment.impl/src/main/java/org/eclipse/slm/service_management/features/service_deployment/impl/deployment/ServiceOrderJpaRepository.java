@@ -12,6 +12,19 @@ public interface ServiceOrderJpaRepository extends JpaRepository<ServiceOrder, U
 
     List<ServiceOrder> findByServiceInstanceId(UUID serviceInstanceId);
 
+    /**
+     * A new job on the instance (update, rollback, undeploy) ends the observation window of an earlier update: its
+     * checks and an automatic rollback would otherwise act on a state the instance no longer has.
+     */
+    default void abortPendingVerification(UUID serviceInstanceId) {
+        for (var order : this.findByServiceInstanceId(serviceInstanceId)) {
+            if (order.getVerificationState() == org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState.PENDING) {
+                order.setVerificationState(org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState.ABORTED);
+                this.save(order);
+            }
+        }
+    }
+
     List<ServiceOrder> findByVerificationState(org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState verificationState);
 
 }

@@ -32,13 +32,15 @@ import java.util.function.Supplier;
 
 /**
  * Verifies an update during the observation window of the {@link PostDeploymentCheckRule} of its version: the CHECK
- * action of the capability is run at the rule's interval; if a check fails (or errors, if the rule says so), the
- * instance is rolled back to its previous version. The state lives on the order ({@link VerificationState}, deadline,
+ * action of the capability is run at the rule's interval; if a check fails, the instance is rolled back to its
+ * previous version. A check that could not run (ERROR) never rolls back: the order then ends INCONCLUSIVE (no check
+ * passed, or the last one could not run) with a reason and a notification of the owners. A new job on the instance
+ * (update, rollback, undeploy) aborts the window. The state lives on the order ({@link VerificationState}, deadline,
  * time of the last check), so a restart of the service continues the window.
  *
  * <p>No verification after a rollback, so the two versions cannot roll each other back. The checks and the rollback
  * run as the service account of the service management (no user token exists minutes after the update); the
- * original user is kept in the order of the update.
+ * user whose rights were checked is kept as {@code onBehalfOf} of the rollback order.
  */
 @Component
 public class PostDeploymentVerifier {
@@ -120,13 +122,15 @@ public class PostDeploymentVerifier {
         }
         var serviceInstance = optionalInstance.get();
         if (!now.before(order.getVerificationDeadline())) {
-            if (order.getVerificationPassedChecks() > 0) {
+            if (order.getVerificationPassedChecks() > 0 && !"ERROR".equals(order.getVerificationLastResult())) {
                 this.finish(order, VerificationState.PASSED);
             } else {
-                // The check never ran successfully (e.g. it could not be started): the version is not verified. No
-                // automatic rollback, but visible in the history and as notification.
-                order.setReason("Not verified: no post-deployment check run finished within the window (the check "
-                        + "could not run). The version stays installed.");
+                // No check passed, or the last one could not run (e.g. the device became unreachable): the version is
+                // not verified. No automatic rollback, but visible in the history and as notification.
+                order.setReason("Not verified: " + (order.getVerificationPassedChecks() > 0
+                        ? "the last post-deployment check could not run"
+                        : "no post-deployment check run finished within the window (the check could not run)")
+                        + ". The version stays installed.");
                 this.finish(order, VerificationState.INCONCLUSIVE);
                 this.notifyNeedsAttention(serviceInstance, order);
             }
@@ -144,12 +148,20 @@ public class PostDeploymentVerifier {
             return;
         }
 
+        // Get the token first: a failing token request must not leave the order marked as in flight
+        var token = this.systemAuthentication.get();
         order.setLastCheckAt(now);
         this.serviceOrderJpaRepository.save(order);
         this.inFlight.add(order.getId());
         var spec = new CheckSpec(rule.getParameters());
-        this.serviceCheckRunner.runOnce(this.systemAuthentication.get(), serviceInstance, spec)
-                .whenCompleteAsync((result, error) -> {
+        java.util.concurrent.CompletableFuture<CheckResult> future;
+        try {
+            future = this.serviceCheckRunner.runOnce(token, serviceInstance, spec);
+        } catch (RuntimeException | Error e) {
+            this.inFlight.remove(order.getId());
+            throw e;
+        }
+        future.whenCompleteAsync((result, error) -> {
                     try {
                         this.onCheckResult(order.getId(), error != null ? CheckResult.ERROR : result, rule);
                     } catch (Exception e) {
@@ -175,11 +187,14 @@ public class PostDeploymentVerifier {
         }
         if (result == CheckResult.PASSED) {
             order.setVerificationPassedChecks(order.getVerificationPassedChecks() + 1);
+            order.setVerificationLastResult("PASSED");
             this.serviceOrderJpaRepository.save(order);
             return;
         }
         if (result == CheckResult.ERROR) {
-            // The check could not run: no rollback; if no run passes until the deadline the order is not verified
+            // The check could not run: no rollback; the window only ends verified if the last check passed again
+            order.setVerificationLastResult("ERROR");
+            this.serviceOrderJpaRepository.save(order);
             return;
         }
         this.finish(order, VerificationState.FAILED);
