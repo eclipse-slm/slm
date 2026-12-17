@@ -12,6 +12,8 @@ service jobs on a resource wait until such a time.
   adapter of the MES or a driver that reads the machine. The SLM does not talk to the MES itself.
 - If the window cannot be determined (no calendar, calendar too old, AAS not reachable, value missing), it is
   **closed**. Jobs never start because of an error.
+- Only **service jobs** wait. Jobs of the resource management (installing or removing capabilities, creating or
+  scaling clusters, firmware updates) do not check the window yet.
 
 ## Behaviour of a job
 
