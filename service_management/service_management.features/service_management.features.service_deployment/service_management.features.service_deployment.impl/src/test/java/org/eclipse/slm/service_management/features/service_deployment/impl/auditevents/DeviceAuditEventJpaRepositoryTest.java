@@ -2,6 +2,9 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.data.domain.PageRequest;
@@ -13,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
 @ActiveProfiles("test")
@@ -21,6 +25,9 @@ class DeviceAuditEventJpaRepositoryTest {
 
     @Autowired
     private DeviceAuditEventJpaRepository repository;
+
+    @Autowired
+    private TestEntityManager entityManager;
 
     private DeviceAuditEventEntity entity(UUID serviceInstanceId, String action, String occurredAt) {
         var entity = new DeviceAuditEventEntity(serviceInstanceId, UUID.randomUUID());
@@ -86,5 +93,59 @@ class DeviceAuditEventJpaRepositoryTest {
                 Instant.parse("2026-12-15T11:00:00Z"), Instant.parse("2026-12-15T11:30:00Z")), page);
         assertThat(inWindow.getContent()).singleElement()
                 .satisfies(e -> assertThat(e.getOccurredAt()).isEqualTo(Instant.parse("2026-12-15T11:00:00Z")));
+    }
+
+    @Test
+    void aNewEventWithAStoredIdIsInsertedAndFailsInsteadOfOverwritingTheRow() {
+        var instanceId = UUID.randomUUID();
+        var first = entity(instanceId, "LOCAL_ROLLBACK", "2026-12-15T10:00:00Z");
+        repository.saveAndFlush(first);
+        entityManager.clear();
+
+        var second = new DeviceAuditEventEntity(instanceId, first.getEventId());
+        second.setOccurredAt(Instant.parse("2026-12-15T10:00:00Z"));
+        second.setReceivedAt(Instant.parse("2026-12-15T12:00:00Z"));
+        second.setSubmittedBy("someone-else");
+        second.setAction("OTHER");
+        second.setContentHash("1".repeat(64));
+
+        assertThatThrownBy(() -> repository.saveAndFlush(second)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void retryableAreThePendingWithAttemptsLeftAndBackoffPassedOldestFirst() {
+        var instanceId = UUID.randomUUID();
+        var now = Instant.parse("2026-12-15T12:00:00Z");
+        var oldest = retryEntity(instanceId, "2026-12-15T09:00:00Z", DeviceAuditEventChangeLogStatus.PENDING, 2,
+                Instant.parse("2026-12-15T11:59:00Z"));
+        var newer = retryEntity(instanceId, "2026-12-15T11:00:00Z", DeviceAuditEventChangeLogStatus.PENDING, 0, null);
+        var attemptsUsedUp = retryEntity(instanceId, "2026-12-15T08:00:00Z", DeviceAuditEventChangeLogStatus.PENDING,
+                3, null);
+        var inBackoff = retryEntity(instanceId, "2026-12-15T08:30:00Z", DeviceAuditEventChangeLogStatus.PENDING, 1,
+                Instant.parse("2026-12-15T12:05:00Z"));
+        var deadLetter = retryEntity(instanceId, "2026-12-15T07:00:00Z", DeviceAuditEventChangeLogStatus.FAILED, 3, null);
+        repository.saveAllAndFlush(List.of(oldest, newer, attemptsUsedUp, inBackoff, deadLetter));
+        entityManager.clear();
+
+        var retryable = repository.findRetryable(DeviceAuditEventChangeLogStatus.PENDING, 3, now, PageRequest.of(0, 100))
+                .stream().filter(e -> instanceId.equals(e.getServiceInstanceId())).toList();
+
+        assertThat(retryable).extracting(DeviceAuditEventEntity::getEventId)
+                .containsExactly(oldest.getEventId(), newer.getEventId());
+        var stored = repository.findById(deadLetter.getChangeLogEntryId()).orElseThrow();
+        assertThat(stored.getChangeLogStatus()).isEqualTo(DeviceAuditEventChangeLogStatus.FAILED);
+        assertThat(stored.getChangeLogAttempts()).isEqualTo(3);
+        assertThat(stored.getChangeLogLastError()).isEqualTo("boom");
+    }
+
+    private DeviceAuditEventEntity retryEntity(UUID instanceId, String receivedAt, DeviceAuditEventChangeLogStatus status,
+                                               int attempts, Instant nextAttemptAt) {
+        var entity = entity(instanceId, "LOCAL_ROLLBACK", "2026-12-15T06:00:00Z");
+        entity.setReceivedAt(Instant.parse(receivedAt));
+        entity.setChangeLogStatus(status);
+        entity.setChangeLogAttempts(attempts);
+        entity.setChangeLogLastError("boom");
+        entity.setChangeLogNextAttemptAt(nextAttemptAt);
+        return entity;
     }
 }

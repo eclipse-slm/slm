@@ -7,6 +7,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventIngestResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventPage;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventRateLimitException;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageLimitException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventValidationException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventsRestApi;
@@ -75,6 +76,12 @@ public class DeviceAuditEventsRestController implements DeviceAuditEventsRestApi
     public ResponseEntity<DeviceAuditEventBatchRejection> handleRateLimit(DeviceAuditEventRateLimitException e) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()))
+                .body(new DeviceAuditEventBatchRejection(e.getMessage(), List.of()));
+    }
+
+    @ExceptionHandler(DeviceAuditEventStorageException.class)
+    public ResponseEntity<DeviceAuditEventBatchRejection> handleStorageFailure(DeviceAuditEventStorageException e) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new DeviceAuditEventBatchRejection(e.getMessage(), List.of()));
     }
 

@@ -6,9 +6,13 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Index
+import jakarta.persistence.PostLoad
+import jakarta.persistence.PostPersist
 import jakarta.persistence.Table
+import jakarta.persistence.Transient
 import jakarta.persistence.UniqueConstraint
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus
+import org.springframework.data.domain.Persistable
 import java.time.Instant
 import java.util.UUID
 
@@ -16,6 +20,9 @@ import java.util.UUID
  * A device audit event as stored in the Service Management database. Event ids are unique per service instance
  * (idempotency); the primary key is the id of the change log entry of the event, UUIDv5(serviceInstanceId, eventId)
  * ([DeviceAuditEventIds]).
+ *
+ * Implements [Persistable] so that a new event is always INSERTed (persist), never merged into a row that another
+ * request stored concurrently with the same id: that insert fails with a DataIntegrityViolationException instead.
  */
 @Entity
 @Table(
@@ -28,7 +35,7 @@ import java.util.UUID
         Index(name = "idx_device_audit_event_change_log_status", columnList = "change_log_status, received_at")
     ]
 )
-class DeviceAuditEventEntity() {
+class DeviceAuditEventEntity() : Persistable<UUID> {
 
     constructor(serviceInstanceId: UUID, eventId: UUID) : this() {
         this.serviceInstanceId = serviceInstanceId
@@ -53,31 +60,31 @@ class DeviceAuditEventEntity() {
     @field:Column(name = "received_at", nullable = false)
     var receivedAt: Instant? = null
 
-    @field:Column(name = "submitted_by", nullable = false)
+    @field:Column(name = "submitted_by", nullable = false, length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var submittedBy: String? = null
 
-    @field:Column(name = "source")
+    @field:Column(name = "source", length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var source: String? = null
 
-    @field:Column(name = "actor")
+    @field:Column(name = "actor", length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var actor: String? = null
 
-    @field:Column(name = "action", nullable = false)
+    @field:Column(name = "action", nullable = false, length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var action: String? = null
 
-    @field:Column(name = "policy_id")
+    @field:Column(name = "policy_id", length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var policyId: String? = null
 
-    @field:Column(name = "policy_version")
+    @field:Column(name = "policy_version", length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var policyVersion: String? = null
 
-    @field:Column(name = "policy_hash")
+    @field:Column(name = "policy_hash", length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var policyHash: String? = null
 
-    @field:Column(name = "from_version")
+    @field:Column(name = "from_version", length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var fromVersion: String? = null
 
-    @field:Column(name = "to_version")
+    @field:Column(name = "to_version", length = DeviceAuditEventProperties.VARCHAR_COLUMN_LENGTH)
     var toVersion: String? = null
 
     @field:Column(name = "summary", columnDefinition = "TEXT")
@@ -108,4 +115,33 @@ class DeviceAuditEventEntity() {
     @field:Enumerated(EnumType.STRING)
     @field:Column(name = "change_log_status", length = 16, nullable = false)
     var changeLogStatus: DeviceAuditEventChangeLogStatus = DeviceAuditEventChangeLogStatus.PENDING
+
+    /** Number of attempts to append the event to the change log (the one at ingest included). */
+    @field:Column(name = "change_log_attempts", nullable = false)
+    var changeLogAttempts: Int = 0
+
+    /** Error of the last failed append (truncated), null if none failed. */
+    @field:Column(name = "change_log_last_error", length = LAST_ERROR_LENGTH)
+    var changeLogLastError: String? = null
+
+    /** A PENDING event is not retried before this time (backoff after a failed append); null = at once. */
+    @field:Column(name = "change_log_next_attempt_at")
+    var changeLogNextAttemptAt: Instant? = null
+
+    @field:Transient
+    private var newEntity: Boolean = true
+
+    override fun getId(): UUID? = changeLogEntryId
+
+    override fun isNew(): Boolean = newEntity
+
+    @PostLoad
+    @PostPersist
+    fun markNotNew() {
+        newEntity = false
+    }
+
+    companion object {
+        const val LAST_ERROR_LENGTH = 1024
+    }
 }

@@ -302,6 +302,7 @@ components:
       - "RECORDED"
       - "CONFLICT"
       - "REJECTED"
+      - "FAILED"
       type: "string"
     DeviceAuditEventError:
       description: "Validation error of one event of a batch"
@@ -1277,6 +1278,11 @@ components:
           additionalProperties: {}
           description: "Submitted fields without a dedicated property"
           type: "object"
+        changeLogAttempts:
+          description: "Number of attempts to append the event to the change log so\
+            \ far"
+          format: "int32"
+          type: "integer"
         changeLogEntryId:
           description: "Id of the change log entry of this event: UUIDv5(namespace\
             \ = serviceInstanceId, name = eventId)"
@@ -1640,6 +1646,13 @@ paths:
                 $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
           description: "Rate limit of the service instance exceeded; retry after the\
             \ seconds in the Retry-After header"
+        "500":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
+          description: "An event could not be stored; events before it in the batch\
+            \ may be stored, resend the batch (stored events are reported as duplicates)"
         "507":
           content:
             '*/*':

@@ -50,6 +50,9 @@ public interface DeviceAuditEventsRestApi {
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     @ApiResponse(responseCode = "507", description = "Maximum number of stored events of the service instance reached",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
+    @ApiResponse(responseCode = "500", description = "An event could not be stored; events before it in the batch "
+            + "may be stored, resend the batch (stored events are reported as duplicates)",
+            content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     ResponseEntity<DeviceAuditEventIngestResult> reportAuditEvents(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
             @RequestBody List<DeviceAuditEvent> events

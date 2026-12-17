@@ -40,6 +40,7 @@ class DeviceAuditEventsRestControllerTest {
     private ServiceInstancePersistence serviceInstancePersistence;
     private DeviceAuditEventProperties properties;
     private MockMvc mockMvc;
+    private DeviceAuditEventHandler handler;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -49,7 +50,7 @@ class DeviceAuditEventsRestControllerTest {
         ObjectProvider<ChangeLogService> changeLogServiceProvider = mock(ObjectProvider.class);
         properties = new DeviceAuditEventProperties();
         var provenanceAccess = mock(InstanceProvenanceAccess.class);
-        var handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
+        handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
                 mock(org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository.class),
                 new DeviceAuditEventValidator(properties), properties, changeLogServiceProvider);
         mockMvc = MockMvcBuilders.standaloneSetup(new DeviceAuditEventsRestController(handler)).build();
@@ -138,6 +139,46 @@ class DeviceAuditEventsRestControllerTest {
         mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isInsufficientStorage())
                 .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void malformedJsonIsAnswered400() throws Exception {
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content("[{\"eventId\": "))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void failedInsertWithoutAStoredRowIsAnswered500NotSuccess() throws Exception {
+        when(repository.saveAndFlush(any()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("Data too long"));
+        var body = """
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
+                """.formatted(UUID.randomUUID(), OCCURRED_AT);
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("resend")))
+                .andExpect(jsonPath("$.accepted").doesNotExist());
+    }
+
+    @Test
+    void concurrentlyStoredDuplicateIsStillAnswered200() throws Exception {
+        var eventId = UUID.randomUUID();
+        var event = AuditEventTestData.event(eventId);
+        var stored = new DeviceAuditEventEntity(serviceInstanceId, eventId);
+        stored.setContentHash(handler.contentHash(new DeviceAuditEventValidator(properties).validate(List.of(event)).get(0)));
+        when(repository.saveAndFlush(any()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("Duplicate entry"));
+        when(repository.findById(stored.getChangeLogEntryId()))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(stored));
+        var body = new tools.jackson.databind.json.JsonMapper().writeValueAsString(List.of(event));
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicates[0]").value(eventId.toString()))
+                .andExpect(jsonPath("$.accepted", hasSize(0)));
     }
 
     @Test

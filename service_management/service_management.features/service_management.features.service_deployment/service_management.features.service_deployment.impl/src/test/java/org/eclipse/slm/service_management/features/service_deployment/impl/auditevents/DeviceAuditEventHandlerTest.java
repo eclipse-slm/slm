@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventRateLimitException;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageLimitException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventValidationException;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogActorType;
@@ -42,6 +43,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.CONFLICT;
+import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.FAILED;
 import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.PENDING;
 import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.RECORDED;
 import static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus.REJECTED;
@@ -234,6 +236,109 @@ class DeviceAuditEventHandlerTest {
         assertThat(result.getAccepted()).isEmpty();
         assertThat(result.getDuplicates()).containsExactly(eventId);
         verifyNoInteractions(changeLogService);
+    }
+
+    @Test
+    void concurrentlyStoredEventWithOtherContentIsAConflict() throws Exception {
+        var eventId = UUID.randomUUID();
+        var stored = stored(eventId, RECORDED);
+        stored.setContentHash("f".repeat(64));
+        when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate key"));
+        when(repository.findById(stored.getChangeLogEntryId()))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(stored));
+
+        var result = handler.ingest(serviceInstanceId, List.of(event(eventId)), token);
+
+        assertThat(result.getAccepted()).isEmpty();
+        assertThat(result.getConflicts()).containsExactly(eventId);
+    }
+
+    @Test
+    void failedInsertWithoutAStoredRowIsAnErrorNotADuplicate() {
+        // e.g. a value too long for its column: no other request stored the event, so it is lost unless resent
+        when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("Data too long"));
+        when(repository.findById(any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), token))
+                .isInstanceOf(DeviceAuditEventStorageException.class)
+                .hasMessageContaining("resend");
+        verifyNoInteractions(changeLogService);
+    }
+
+    @Test
+    void permanentlyFailingEventIsDeadLetteredAndDoesNotBlockNewerOnes() {
+        properties.setChangeLogMaxAttempts(3);
+        var failing = stored(UUID.randomUUID(), PENDING);
+        failing.setChangeLogAttempts(1);
+        var newer = stored(UUID.randomUUID(), PENDING);
+        org.mockito.Mockito.doAnswer(i -> {
+            ChangeLogEntry entry = i.getArgument(1);
+            if (entry.getEntryId().equals(failing.getChangeLogEntryId())) {
+                throw new IllegalStateException("entry cannot be mapped");
+            }
+            return new ChangeLogEntryResult(entry.getEntryId(), false, 1L);
+        }).when(changeLogService).append(any(), any());
+        when(repository.findRetryable(eq(PENDING), eq(3), eq(NOW), any(Pageable.class)))
+                .thenReturn(List.of(failing, newer))
+                .thenReturn(List.of(failing));
+
+        assertThat(handler.appendPendingToChangeLog()).isEqualTo(2);
+
+        assertThat(newer.getChangeLogStatus()).isEqualTo(RECORDED);
+        assertThat(failing.getChangeLogStatus()).isEqualTo(PENDING);
+        assertThat(failing.getChangeLogAttempts()).isEqualTo(2);
+        assertThat(failing.getChangeLogNextAttemptAt()).isEqualTo(NOW.plus(java.time.Duration.ofMinutes(10)));
+
+        assertThat(handler.appendPendingToChangeLog()).isEqualTo(1);
+
+        assertThat(failing.getChangeLogStatus()).isEqualTo(FAILED);
+        assertThat(failing.getChangeLogAttempts()).isEqualTo(3);
+        assertThat(failing.getChangeLogNextAttemptAt()).isNull();
+        assertThat(failing.getChangeLogLastError()).contains("entry cannot be mapped");
+        assertThat(handler.toStoredEvent(failing).getChangeLogStatus()).isEqualTo(FAILED);
+        assertThat(handler.toStoredEvent(failing).getChangeLogAttempts()).isEqualTo(3);
+    }
+
+    @Test
+    void resendOfADeadLetteredEventIsADuplicateWithoutRetry() throws Exception {
+        var eventId = UUID.randomUUID();
+        var stored = stored(eventId, FAILED);
+        stored.setChangeLogAttempts(10);
+        when(repository.findById(stored.getChangeLogEntryId())).thenReturn(Optional.of(stored));
+
+        var result = handler.ingest(serviceInstanceId, List.of(event(eventId)), token);
+
+        assertThat(result.getDuplicates()).containsExactly(eventId);
+        verifyNoInteractions(changeLogService);
+    }
+
+    @Test
+    void backoffDoublesPerAttemptUpToTheMaximum() {
+        assertThat(handler.backoff(1)).isEqualTo(java.time.Duration.ofMinutes(5));
+        assertThat(handler.backoff(2)).isEqualTo(java.time.Duration.ofMinutes(10));
+        assertThat(handler.backoff(4)).isEqualTo(java.time.Duration.ofMinutes(40));
+        assertThat(handler.backoff(9)).isEqualTo(java.time.Duration.ofHours(6));
+        assertThat(handler.backoff(1000)).isEqualTo(java.time.Duration.ofHours(6));
+    }
+
+    @Test
+    void lengthLimitsBeyondTheColumnWidthsFailTheStart() {
+        new DeviceAuditEventProperties().afterPropertiesSet();
+
+        var tooLong = new DeviceAuditEventProperties();
+        tooLong.setMaxFieldLength(256);
+        assertThatThrownBy(tooLong::afterPropertiesSet).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("max-field-length");
+        var action = new DeviceAuditEventProperties();
+        action.setMaxActionLength(1000);
+        assertThatThrownBy(action::afterPropertiesSet).hasMessageContaining("max-action-length");
+        var summary = new DeviceAuditEventProperties();
+        summary.setMaxSummaryLength(20_000);
+        assertThatThrownBy(summary::afterPropertiesSet).hasMessageContaining("max-summary-length");
+        var attempts = new DeviceAuditEventProperties();
+        attempts.setChangeLogMaxAttempts(0);
+        assertThatThrownBy(attempts::afterPropertiesSet).hasMessageContaining("change-log-max-attempts");
     }
 
     @Test
@@ -432,7 +537,10 @@ class DeviceAuditEventHandlerTest {
         // Scheduled retry
         reset(changeLogService);
         when(changeLogService.append(any(), any())).thenReturn(new ChangeLogEntryResult(eventId, false, 1L));
-        when(repository.findByChangeLogStatus(eq(PENDING), any(Pageable.class))).thenReturn(List.of(stored));
+        assertThat(stored.getChangeLogAttempts()).isEqualTo(1);
+        assertThat(stored.getChangeLogNextAttemptAt()).isEqualTo(NOW.plus(java.time.Duration.ofMinutes(5)));
+        assertThat(stored.getChangeLogLastError()).contains("database not reachable");
+        when(repository.findRetryable(eq(PENDING), eq(10), eq(NOW), any(Pageable.class))).thenReturn(List.of(stored));
 
         assertThat(handler.appendPendingToChangeLog()).isEqualTo(1);
 
@@ -440,7 +548,9 @@ class DeviceAuditEventHandlerTest {
         verify(changeLogService).append(eq(serviceInstanceId), retryEntry.capture());
         assertThat(retryEntry.getValue()).isEqualTo(firstEntry.getValue());
         assertThat(stored.getChangeLogStatus()).isEqualTo(RECORDED);
-        verify(repository).save(stored);
+        assertThat(stored.getChangeLogAttempts()).isEqualTo(2);
+        // once for the failed attempt (backoff), once for RECORDED
+        verify(repository, times(2)).save(stored);
     }
 
     @Test

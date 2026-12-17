@@ -263,7 +263,8 @@ service-management:
     # Size of the details (and of the additional fields) of one event (bytes of its JSON)
     max-details-bytes: 4096
     max-action-length: 128
-    # source, actor, policy id/version/hash, from/to version (columns are VARCHAR(255))
+    # source, actor, policy id/version/hash, from/to version (columns are VARCHAR(255); action and these at most 255,
+    # max-summary-length at most 16383, otherwise Service Management does not start)
     max-field-length: 255
     max-summary-length: 1024
     # occurredAt window: at most this far in the future (device clock skew) and at most this old. max-age must be at
@@ -281,6 +282,11 @@ service-management:
     # Job that appends PENDING events (change log unavailable or append failed) to the change log (ISO-8601 duration)
     change-log-retry-interval: PT5M
     change-log-retry-batch-size: 500
+    # Attempts to append an event to the change log (the one at ingest included); then it is FAILED (dead letter).
+    # Between attempts the event waits change-log-retry-backoff, doubled per failure, at most change-log-retry-max-backoff.
+    change-log-max-attempts: 10
+    change-log-retry-backoff: 5m
+    change-log-retry-max-backoff: 6h
 
 ### Logging
 logging:

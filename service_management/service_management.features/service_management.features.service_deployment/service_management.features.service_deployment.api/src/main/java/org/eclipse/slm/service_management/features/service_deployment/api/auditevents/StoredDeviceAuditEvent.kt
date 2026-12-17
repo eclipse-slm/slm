@@ -32,7 +32,9 @@ data class StoredDeviceAuditEvent(
     @field:Schema(description = "Submitted fields without a dedicated property")
     val additionalFields: Map<String, Any?>,
     @field:Schema(description = "Whether the event is in the change log (provenance) of the service instance")
-    val changeLogStatus: DeviceAuditEventChangeLogStatus
+    val changeLogStatus: DeviceAuditEventChangeLogStatus,
+    @field:Schema(description = "Number of attempts to append the event to the change log so far")
+    val changeLogAttempts: Int = 0
 )
 
 @Schema(description = "One page of device audit events, newest (occurredAt) first")
