@@ -334,6 +334,7 @@ components:
       - "JOBS"
       - "RESOURCES"
       - "SERVICES"
+      - "AGENTS"
       - "CHANGE_REQUESTS"
       type: "string"
     NotificationEventType:
@@ -358,6 +359,8 @@ components:
       - "CAPABILITY"
       - "DISCOVERY"
       - "FIRMWARE_UPDATE"
+      - "AGENT_ACTION"
+      - "APPROVAL"
       - "CHANGE_REQUEST"
       type: "string"
     ResourceDTO:
@@ -498,7 +501,7 @@ info:
     url: "https://www.ipa.fraunhofer.de"
   description: "REST API of Notification Service"
   title: "Notification Service"
-  version: "1.5.0-SNAPSHOT"
+  version: "1.6.0-SNAPSHOT"
 openapi: "3.1.0"
 paths:
   /notification:

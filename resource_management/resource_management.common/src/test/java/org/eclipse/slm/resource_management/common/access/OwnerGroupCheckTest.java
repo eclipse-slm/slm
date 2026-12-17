@@ -62,10 +62,36 @@ class OwnerGroupCheckTest {
     }
 
     @Test
-    void serviceAccountMayAssignAnyGroup() {
-        var jwt = token(Map.of("client_id", "resource_management"));
+    void internalBackendServiceMayAssignAnyGroup() {
+        var jwt = token(Map.of("client_id", "service_management",
+                "groups", List.of("/backendServices/service_management")));
 
         assertThatCode(() -> OwnerGroupCheck.checkOwnerGroup(jwt, "/users/user-2")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void serviceAccountOfAnAgentIsTreatedLikeAUser() {
+        var jwt = token(Map.of("client_id", "agent-monitoring", "groups", List.of("/userGroups/team-a")));
+
+        assertThatCode(() -> OwnerGroupCheck.checkOwnerGroup(jwt, "/userGroups/team-a")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> OwnerGroupCheck.checkOwnerGroup(jwt, "/userGroups/team-b"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void serviceAccountWithoutGroupsMayAssignNoGroup() {
+        var jwt = token(Map.of("client_id", "agent-monitoring"));
+
+        assertThat(OwnerGroupCheck.mayAssignOwnerGroup(jwt, "/users/user-2")).isFalse();
+    }
+
+    @Test
+    void userInABackendServicesLookalikeGroupIsNotABackendService() {
+        // no client_id claim: a user token, even with such a group, is not a service account
+        var jwt = token(Map.of("groups", List.of("/backendServices/resource_management")));
+
+        assertThat(OwnerGroupCheck.mayAssignOwnerGroup(jwt, "/users/user-2")).isFalse();
     }
 
     @Test

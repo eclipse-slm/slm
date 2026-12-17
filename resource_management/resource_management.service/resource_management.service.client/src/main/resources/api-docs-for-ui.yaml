@@ -738,6 +738,19 @@ components:
             type: "string"
           type: "array"
       type: "object"
+    DataPoint:
+      properties:
+        address:
+          type: "string"
+        name:
+          type: "string"
+        unit:
+          type: "string"
+        valueType:
+          type: "string"
+        writable:
+          type: "boolean"
+      type: "object"
     DataSpecificationContent: {}
     DataTypeDefXsd:
       enum:
@@ -832,6 +845,34 @@ components:
             - "integer"
             - "null"
         type: "object"
+    DeviceInterface:
+      properties:
+        contentType:
+          type: "string"
+        dataPoints:
+          items:
+            $ref: "#/components/schemas/DataPoint"
+          type: "array"
+        host:
+          type: "string"
+        name:
+          type: "string"
+        path:
+          type: "string"
+        port:
+          format: "int32"
+          type: "integer"
+        protocol:
+          type: "string"
+        purposes:
+          items:
+            type: "string"
+          type: "array"
+        security:
+          type: "string"
+        title:
+          type: "string"
+      type: "object"
     DigitalNameplateV3:
       properties:
         addressInformation:
@@ -1739,7 +1780,7 @@ info:
     url: "https://www.ipa.fraunhofer.de"
   description: "REST API of Resource Management"
   title: "Resource Management"
-  version: "1.5.0-SNAPSHOT"
+  version: "1.6.0-SNAPSHOT"
 openapi: "3.1.0"
 paths:
   /aas/submodels/templates:
@@ -3005,6 +3046,108 @@ paths:
       summary: "Get credentials of resource"
       tags:
       - "Credentials"
+  /resources/{resourceId}/interfaces:
+    get:
+      operationId: "getInterfacesOfResource"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/DeviceInterface"
+                type: "array"
+          description: "OK"
+      summary: "Get the interfaces entered at the resource"
+      tags:
+      - "Resource interfaces"
+    put:
+      operationId: "replaceInterfacesOfResource"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              items:
+                $ref: "#/components/schemas/DeviceInterface"
+              type: "array"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/DeviceInterface"
+                type: "array"
+          description: "OK"
+      summary: "Replace all interfaces entered at the resource"
+      tags:
+      - "Resource interfaces"
+  /resources/{resourceId}/interfaces/{name}:
+    delete:
+      operationId: "deleteInterfaceOfResource"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "name"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Delete one interface of the resource"
+      tags:
+      - "Resource interfaces"
+    put:
+      operationId: "putInterfaceOfResource"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "name"
+        required: true
+        schema:
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceInterface"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceInterface"
+          description: "OK"
+      summary: "Create or replace one interface of the resource"
+      tags:
+      - "Resource interfaces"
   /resources/{resourceId}/location:
     put:
       operationId: "setLocationOfResource"

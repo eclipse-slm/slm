@@ -61,6 +61,7 @@ class ServiceJobEventHandlerTest {
         updateHandler = mock(ServiceUpdateHandler.class);
         undeploymentHandler = mock(ServiceUndeploymentHandler.class);
         handler = new ServiceJobEventHandler(registry, deploymentHandler, updateHandler, undeploymentHandler,
+                mock(org.eclipse.slm.service_management.features.service_deployment.impl.checks.ServiceCheckRunner.class),
                 mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ServiceOperationRecorder.class),
                 mock(org.springframework.context.ApplicationEventPublisher.class));
         action = new AnsibleAction(REPO, "main", "deploy.yml", Set.of(ConnectionType.ssh));
@@ -83,9 +84,9 @@ class ServiceJobEventHandlerTest {
     }
 
     @Test
-    void handlesTheThreeServiceCorrelationTypesAndIsAcceptedByTheSharedDispatcher() {
+    void handlesTheServiceCorrelationTypesAndIsAcceptedByTheSharedDispatcher() {
         assertThat(handler.correlationTypes()).containsExactlyInAnyOrder("SERVICE_DEPLOY", "SERVICE_UPDATE",
-                "SERVICE_UNDEPLOY");
+                "SERVICE_UNDEPLOY", "SERVICE_CHECK");
         assertThatCode(() -> new AnsibleJobEventDispatcher(List.of(handler))).doesNotThrowAnyException();
     }
 

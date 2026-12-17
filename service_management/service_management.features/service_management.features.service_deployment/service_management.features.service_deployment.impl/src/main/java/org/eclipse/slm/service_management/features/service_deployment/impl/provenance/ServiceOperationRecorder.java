@@ -27,14 +27,14 @@ public class ServiceOperationRecorder {
     /** State captured before the completion logic of the handlers changes it. */
     public record Before(String fromVersion) {}
 
-    private final ChangeLogService changeLogService;
+    private final ChangeLogServiceImpl changeLogService;
     private final ServiceInstancePersistence persistence;
     private final ServiceOfferingVersionJpaRepository versions;
     private final ServiceInstanceAasHandler aasHandler;
     private final InstanceProvenanceService provenance;
     private final ObjectProvider<ChangeLogContextProvider> contextProviders;
 
-    public ServiceOperationRecorder(ChangeLogService changeLogService, ServiceInstancePersistence persistence,
+    public ServiceOperationRecorder(ChangeLogServiceImpl changeLogService, ServiceInstancePersistence persistence,
                                     ServiceOfferingVersionJpaRepository versions, ServiceInstanceAasHandler aasHandler,
                                     InstanceProvenanceService provenance, ObjectProvider<ChangeLogContextProvider> contextProviders) {
         this.changeLogService = changeLogService;
@@ -97,11 +97,18 @@ public class ServiceOperationRecorder {
                 new ChangeLogActor(ChangeLogActorType.HUMAN, jobRun.getUserUuid(), "slm"),
                 null, null, null, null, List.of(), List.of(), jobId, null,
                 before == null ? null : before.fromVersion(), toVersion,
-                action + (successful ? " succeeded" : " failed"), details);
+                action + (successful ? " succeeded" : " failed"), details, orderId(jobRun));
         var entry = jobId == null ? base : withContext(base, jobId);
         // an instance that was never created has a log too: it is keyed by the id the deployment generated up front
-        changeLogService.append(instanceId, entry);
-        updateProvenance(jobRun, successful);
+        try {
+            // a job event delivered twice must not conflict with the entry of the first delivery
+            if (!changeLogService.exists(instanceId, entry.getEntryId())) {
+                changeLogService.appendBySlm(instanceId, entry);
+            }
+        } finally {
+            // state and AAS follow the operation even if the log write failed
+            updateProvenance(jobRun, successful);
+        }
     }
 
     private void updateProvenance(ServiceJobRun jobRun, boolean successful) {
@@ -134,6 +141,13 @@ public class ServiceOperationRecorder {
         }
     }
 
+    private static UUID orderId(ServiceJobRun jobRun) {
+        if (jobRun instanceof UpdateJobRun u && u.getServiceOrder() != null) return u.getServiceOrder().getId();
+        if (jobRun instanceof org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun d
+                && d.getServiceOrder() != null) return d.getServiceOrder().getId();
+        return null;
+    }
+
     private static String resourceId(ServiceJobRun jobRun) {
         if (jobRun instanceof UpdateJobRun u) return String.valueOf(u.getResourceId());
         if (jobRun instanceof org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun u) return String.valueOf(u.getResourceId());
@@ -151,7 +165,8 @@ public class ServiceOperationRecorder {
                     ctx.getActor() != null ? ctx.getActor() : base.getActor(), ctx.getRequestRef(), ctx.getChangeRequestId(),
                     ctx.getModel(), ctx.getDiffRef(), ctx.getEvidenceRefs(), ctx.getApprovals(), base.getJobId(),
                     ctx.getPolicy(), base.getFromVersion(), base.getToVersion(),
-                    ctx.getSummary() != null ? ctx.getSummary() : base.getSummary(), details);
+                    ctx.getSummary() != null ? ctx.getSummary() : base.getSummary(), details,
+                    ctx.getOrderId() != null ? ctx.getOrderId() : base.getOrderId());
         }
         return base;
     }

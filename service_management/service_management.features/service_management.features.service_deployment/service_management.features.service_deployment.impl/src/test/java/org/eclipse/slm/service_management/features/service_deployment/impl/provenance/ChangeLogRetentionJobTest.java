@@ -21,7 +21,7 @@ import static org.mockito.Mockito.verify;
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ChangeLogServiceImpl.class, InstanceProvenanceService.class, ChangeLogRetentionJob.class})
-@TestPropertySource(properties = "slm.change-log.undeployed-retention=1s")
+@TestPropertySource(properties = "service-management.change-log.undeployed-retention=1s")
 class ChangeLogRetentionJobTest {
 
     @Autowired ChangeLogRetentionJob job;
@@ -39,7 +39,7 @@ class ChangeLogRetentionJobTest {
         var undeployed = UUID.randomUUID();
         var failedFirstDeploy = UUID.randomUUID();
         var deployed = UUID.randomUUID();
-        for (var id : List.of(undeployed, failedFirstDeploy, deployed)) log(id, "DEPLOY");
+        for (var id : List.of(undeployed, failedFirstDeploy, deployed)) log(id, "INSTALLED");
         provenance.record(undeployed, UUID.randomUUID(), UUID.randomUUID(), InstanceProvenanceService.UNDEPLOYED, List.of("/users/a"));
         provenance.record(failedFirstDeploy, UUID.randomUUID(), UUID.randomUUID(), InstanceProvenanceService.FAILED, List.of("/users/a"));
         provenance.record(deployed, UUID.randomUUID(), UUID.randomUUID(), InstanceProvenanceService.DEPLOYED, List.of("/users/a"));

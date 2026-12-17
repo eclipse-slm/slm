@@ -18,6 +18,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.HashMap;
 
@@ -33,18 +35,48 @@ public class ServiceOfferingVersionUtil {
             ServiceOfferingVersionDTOFileImport serviceOfferingVersionDTOFileImport, File directory)
             throws ServiceOfferingReferencedFileNotFound {
 
+        ServiceOfferingVersionDTOApi serviceOfferingVersionDTOApi;
         if (serviceOfferingVersionDTOFileImport.getDeploymentDefinition().getDeploymentType().equals(DeploymentType.DOCKER_COMPOSE)) {
-            return ServiceOfferingVersionUtil.convertDockerComposeServiceOfferingFromDTOFileImportToDTOApi(
+            serviceOfferingVersionDTOApi = ServiceOfferingVersionUtil.convertDockerComposeServiceOfferingFromDTOFileImportToDTOApi(
                     serviceOfferingVersionDTOFileImport, directory);
         }
-        if (serviceOfferingVersionDTOFileImport.getDeploymentDefinition().getDeploymentType().equals(DeploymentType.KUBERNETES)) {
-            return ServiceOfferingVersionUtil.convertKubernetesServiceOfferingFromDTOFileImportToDTOApi(
+        else if (serviceOfferingVersionDTOFileImport.getDeploymentDefinition().getDeploymentType().equals(DeploymentType.KUBERNETES)) {
+            serviceOfferingVersionDTOApi = ServiceOfferingVersionUtil.convertKubernetesServiceOfferingFromDTOFileImportToDTOApi(
                     serviceOfferingVersionDTOFileImport, directory);
         }
         else {
             throw new NotImplementedError();
         }
 
+        serviceOfferingVersionDTOApi.setBillOfMaterials(
+                readBillOfMaterials(serviceOfferingVersionDTOFileImport.getBomFilename(), directory));
+
+        return serviceOfferingVersionDTOApi;
+    }
+
+    /**
+     * Content of the bill of materials file of a version (a file directly in the directory of the service offering
+     * definition), null if the version references none. Checked when the version is saved.
+     *
+     * @throws ServiceOfferingReferencedFileNotFound if the referenced file does not exist or can't be read
+     */
+    public static String readBillOfMaterials(String bomFilename, File directory) throws ServiceOfferingReferencedFileNotFound {
+        if (bomFilename == null || bomFilename.isBlank()) {
+            return null;
+        }
+        var files = directory.listFiles();
+        var bomFile = files == null ? java.util.Optional.<File>empty()
+                : Arrays.stream(files).filter(f -> f.isFile() && f.getName().equals(bomFilename)).findAny();
+        if (bomFile.isEmpty()) {
+            throw new ServiceOfferingReferencedFileNotFound("Bill of materials file '" + bomFilename
+                    + "' in directory '" + directory.getAbsolutePath() + "' not found");
+        }
+        try {
+            return Files.readString(bomFile.get().toPath(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new ServiceOfferingReferencedFileNotFound("Bill of materials file '" + bomFilename
+                    + "' in directory '" + directory.getAbsolutePath() + "' can't be read");
+        }
     }
 
     private static ServiceOfferingVersionDTOApi convertDockerComposeServiceOfferingFromDTOFileImportToDTOApi

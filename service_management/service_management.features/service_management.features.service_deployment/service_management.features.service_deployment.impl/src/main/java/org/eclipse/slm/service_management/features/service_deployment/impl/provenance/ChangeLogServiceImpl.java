@@ -42,6 +42,8 @@ public class ChangeLogServiceImpl implements ChangeLogService {
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+            // absent fields are left out, so entries written before a field was added keep their payload
+            .changeDefaultPropertyInclusion(v -> v.withValueInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL))
             .build();
 
     private final ChangeLogEntryRepository entries;
@@ -59,28 +61,47 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         this.properties = properties;
     }
 
+    private static final java.util.Set<String> RESERVED_ACTIONS =
+            java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLBACK", "LOG_PRUNED");
+
     @Override
     public ChangeLogEntryResult append(UUID serviceInstanceId, ChangeLogEntry entry) {
+        if (RESERVED_ACTIONS.contains(entry.getAction())) {
+            throw new ChangeLogReservedActionException(entry.getAction());
+        }
+        return appendInternal(serviceInstanceId, entry, "EXTERNAL");
+    }
+
+    /** Append by the SLM itself (job end, retention): may use the reserved actions. */
+    public ChangeLogEntryResult appendBySlm(UUID serviceInstanceId, ChangeLogEntry entry) {
+        return appendInternal(serviceInstanceId, entry, "SLM");
+    }
+
+    public boolean exists(UUID serviceInstanceId, UUID entryId) {
+        return entries.findByServiceInstanceIdAndEntryId(serviceInstanceId, entryId).isPresent();
+    }
+
+    private ChangeLogEntryResult appendInternal(UUID serviceInstanceId, ChangeLogEntry entry, String origin) {
         var normalized = normalize(entry);
         var payload = toJson(normalized);
         synchronized (locks.computeIfAbsent(serviceInstanceId, k -> new Object())) {
             for (int attempt = 0; ; attempt++) {
                 try {
-                    var result = tx.execute(status -> doAppend(serviceInstanceId, normalized, payload));
+                    var result = tx.execute(status -> doAppend(serviceInstanceId, normalized, payload, origin));
                     return result;
                 } catch (DataIntegrityViolationException e) {
-                    // chain forked or entryId raced: re-read once, then give up
+                    // chain forked or entryId raced: re-read and retry, at most 3 attempts
                     if (attempt >= 2) throw e;
                 }
             }
         }
     }
 
-    private ChangeLogEntryResult doAppend(UUID instanceId, ChangeLogEntry entry, String payload) {
-        var existing = entries.findByEntryId(entry.getEntryId());
+    private ChangeLogEntryResult doAppend(UUID instanceId, ChangeLogEntry entry, String payload, String origin) {
+        var existing = entries.findByServiceInstanceIdAndEntryId(instanceId, entry.getEntryId());
         if (existing.isPresent()) {
             var e = existing.get();
-            if (!e.serviceInstanceId.equals(instanceId) || !contentEquals(e.payload, payload)) {
+            if (!contentEquals(e.payload, payload)) {
                 throw new ChangeLogConflictException(entry.getEntryId());
             }
             return new ChangeLogEntryResult(entry.getEntryId(), true, e.getSequence());
@@ -102,8 +123,9 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         e.setSequence(sequence);
         e.receivedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         e.setPreviousHash(previousHash);
+        e.setOrigin(origin);
         e.payload = payload;
-        e.hash = sha256((previousHash == null ? "" : previousHash) + payload);
+        e.hash = chainHash(instanceId, sequence, e.receivedAt, previousHash, payload);
         entries.saveAndFlush(e);
         return new ChangeLogEntryResult(entry.getEntryId(), false, sequence);
     }
@@ -116,7 +138,7 @@ public class ChangeLogServiceImpl implements ChangeLogService {
     @Override
     public List<StoredChangeLogEntry> getEntries(UUID serviceInstanceId) {
         return entries.findByServiceInstanceIdOrderBySequenceAsc(serviceInstanceId).stream()
-                .map(e -> new StoredChangeLogEntry(e.getSequence(), e.receivedAt, e.hash, e.getPreviousHash(), fromJson(e.payload)))
+                .map(e -> new StoredChangeLogEntry(e.getSequence(), e.receivedAt, e.hash, e.getPreviousHash(), fromJson(e.payload), e.getOrigin()))
                 .toList();
     }
 
@@ -129,7 +151,7 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         for (var e : stored) {
             if (e.getSequence() != expectedSequence
                     || !java.util.Objects.equals(e.getPreviousHash(), previous)
-                    || !e.hash.equals(sha256((previous == null ? "" : previous) + e.payload))) {
+                    || !e.hash.equals(chainHash(serviceInstanceId, e.getSequence(), e.receivedAt, previous, e.payload))) {
                 return false;
             }
             previous = e.hash;
@@ -140,6 +162,12 @@ public class ChangeLogServiceImpl implements ChangeLogService {
 
     /** Entries older than the retention are pruned; the last pruned hash becomes the anchor of the rest. */
     public int prune(UUID instanceId) {
+        synchronized (locks.computeIfAbsent(instanceId, k -> new Object())) {
+            return pruneLocked(instanceId);
+        }
+    }
+
+    private int pruneLocked(UUID instanceId) {
         var retention = properties.getRetention();
         if (retention.isZero()) return 0;
         var cutoff = Instant.now().minus(retention);
@@ -172,14 +200,14 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         locks.remove(instanceId);
     }
 
-    @Scheduled(cron = "${slm.change-log.retention-cron:0 30 3 * * *}")
+    @Scheduled(cron = "${service-management.change-log.retention-cron:0 30 3 * * *}")
     public void applyRetention() {
         for (var id : entries.findAllServiceInstanceIds()) {
             try {
                 int pruned = prune(id);
                 if (pruned > 0) {
                     LOG.info("Pruned {} change log entries of service instance {}", pruned, id);
-                    append(id, new ChangeLogEntry(UUID.randomUUID(), Instant.now(), "LOG_PRUNED",
+                    appendBySlm(id, new ChangeLogEntry(UUID.randomUUID(), Instant.now(), "LOG_PRUNED",
                             new ChangeLogActor(ChangeLogActorType.POLICY, "slm-retention", null), null, null, null, null,
                             List.of(), List.of(), null, null, null, null, "Pruned " + pruned + " old entries (retention)",
                             java.util.Map.of("prunedCount", String.valueOf(pruned))));
@@ -196,7 +224,7 @@ public class ChangeLogServiceImpl implements ChangeLogService {
                 e.getEvidenceRefs(), e.getApprovals().stream().map(a -> new ChangeLogApproval(a.getApproverType(),
                 a.getApproverRef(), a.getDecidedAt() == null ? null : a.getDecidedAt().truncatedTo(ChronoUnit.MILLIS),
                 a.getDecision())).toList(), e.getJobId(), e.getPolicy(), e.getFromVersion(), e.getToVersion(),
-                e.getSummary(), e.getDetails());
+                e.getSummary(), e.getDetails(), e.getOrderId());
     }
 
     private static String toJson(ChangeLogEntry e) {
@@ -213,6 +241,12 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         } catch (JacksonException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    /** The hash covers instance, sequence and receive time as well, not only the payload. */
+    private static String chainHash(UUID instanceId, long sequence, Instant receivedAt, String previousHash, String payload) {
+        return sha256(instanceId + "|" + sequence + "|" + receivedAt.toEpochMilli() + "|"
+                + (previousHash == null ? "" : previousHash) + "|" + payload);
     }
 
     private static String sha256(String s) {
