@@ -14,6 +14,8 @@ import org.eclipse.slm.service_management.features.service_deployment.api.gates.
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateEventType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateProfile;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker;
+import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyViolationException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceDeploymentHandler;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
@@ -58,6 +60,7 @@ class GatedJobRunnerTest {
     private ServiceOfferingVersionHandler versionHandler;
     private ServiceJobRegistry registry;
     private GatedJobRunner runner;
+    private final OfferingDependencyChecker dependencyChecker = mock(OfferingDependencyChecker.class);
     private final java.util.List<GatedJobLifecycle> lifecycles = new ArrayList<>();
     private JobGateProfile profile;
     private ServiceInstance instance;
@@ -79,7 +82,8 @@ class GatedJobRunnerTest {
         versionHandler = mock(ServiceOfferingVersionHandler.class);
         registry = mock(ServiceJobRegistry.class);
         runner = new GatedJobRunner(jobs, profiles, evaluator, jobGateService, deploymentHandler, updateHandler,
-                undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles, Clock.fixed(NOW, ZoneOffset.UTC));
+                undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles, dependencyChecker,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         profile = new JobGateProfile(UUID.randomUUID());
         profile.setPollIntervalSeconds(60);
         when(profiles.findById(profile.getId())).thenReturn(Optional.of(profile));
@@ -220,6 +224,30 @@ class GatedJobRunnerTest {
     }
 
     @Test
+    void checksDependenciesAgainWhenReleasedAndFailsOnViolation() throws Exception {
+        var job = job(GatedJobType.ROLLBACK);
+        windowOpen(true);
+        when(dependencyChecker.checkVersionChangeAndEnforceOnBehalf(eq(instance), eq(version), any()))
+                .thenThrow(new OfferingDependencyViolationException("would break agent", java.util.List.of()));
+        runner.process(job);
+        verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED),
+                eq("Starting the job failed: would break agent"));
+    }
+
+    @Test
+    void checksDependenciesOfADeploymentAgainWhenReleased() throws Exception {
+        var job = job(GatedJobType.DEPLOY);
+        windowOpen(true);
+        when(dependencyChecker.checkAndEnforceOnBehalf(eq(version), eq(job.getResourceId()), any()))
+                .thenThrow(new OfferingDependencyViolationException("model server missing", java.util.List.of()));
+        runner.process(job);
+        verify(deploymentHandler, never()).deployServiceOfferingToResource(any(), any(), any());
+        verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED),
+                eq("Starting the job failed: model server missing"));
+    }
+
+    @Test
     void failsWhenInstanceIsGone() {
         var job = job(GatedJobType.UNDEPLOY);
         when(persistence.getByIdUnfiltered(instance.getId())).thenReturn(Optional.empty());
@@ -258,7 +286,7 @@ class GatedJobRunnerTest {
     private void setUp2() {
         runner = new GatedJobRunner(jobs, profiles, evaluator, jobGateService, deploymentHandler, updateHandler,
                 undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                dependencyChecker, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private UpdateJobRun mockUpdateRun() {

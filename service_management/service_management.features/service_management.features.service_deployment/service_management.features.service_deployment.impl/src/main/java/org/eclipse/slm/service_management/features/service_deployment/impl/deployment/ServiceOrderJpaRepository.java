@@ -15,6 +15,15 @@ public interface ServiceOrderJpaRepository extends JpaRepository<ServiceOrder, U
 
     boolean existsByServiceOfferingVersionIdAndServiceOrderResult(UUID serviceOfferingVersionId, ServiceOrderResult serviceOrderResult);
 
+    /** As above, but only orders of service instances that still exist (the orders of deleted instances stay as history). */
+    @org.springframework.data.jpa.repository.Query("""
+            select count(o) > 0 from ServiceOrder o
+            where o.serviceOfferingVersionId = :versionId and o.serviceOrderResult = :result
+              and exists (select 1 from ServiceInstanceEntity i where i.id = o.serviceInstanceId)
+            """)
+    boolean existsOfExistingInstance(@org.springframework.data.repository.query.Param("versionId") UUID serviceOfferingVersionId,
+                                     @org.springframework.data.repository.query.Param("result") ServiceOrderResult serviceOrderResult);
+
     /**
      * A new job on the instance (update, rollback, undeploy) ends the observation window of an earlier update: its
      * checks and an automatic rollback would otherwise act on a state the instance no longer has.

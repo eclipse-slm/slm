@@ -434,6 +434,23 @@ class ServiceRolloutExecutorTest {
     }
 
     @Test
+    void dependencyViolationAtStartFailsTheTargetWithTheReason() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var violating = f.instances.get(0).getId();
+        doThrow(new org.eclipse.slm.service_management.features.service_deployment.impl.dependencies
+                .OfferingDependencyViolationException("agent on the resource needs < 2.0.0", List.of()))
+                .when(f.serviceInstancesHandler)
+                .updateServiceInstanceToVersion(eq(violating), any(), any(), any(), any(), any());
+        var rollout = f.createUpdate(2, 5);
+
+        rollout = tick(f, rollout);
+
+        // a 409, but not retried like a conflicting operation: the target fails with the reason
+        assertThat(states(rollout)).containsExactly(FAILED, RUNNING);
+        assertThat(rollout.getTargets().get(0).getMessage()).isEqualTo("agent on the resource needs < 2.0.0");
+    }
+
+    @Test
     void rejectedStartFailsTarget() throws Exception {
         var f = new RolloutTestFixture(1);
         doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "ansible service down")).when(f.serviceInstancesHandler)

@@ -23,7 +23,7 @@ import java.util.UUID;
 /**
  * Autonomy policies. Persons with the role {@code slm-user} and API keys may call every operation (the service checks
  * who may approve, revoke or raise autonomy). Devices (role {@code slm-device}, bound to their service instance by the
- * token, see {@link DevicePolicyAccess}) may only call the operations annotated with {@link #DEVICE_ACCESS}, within the
+ * token, see {@link DevicePolicyAccess}) may only call the reading operations annotated with {@link #DEVICE_ACCESS}, within the
  * limits of {@link DevicePolicyAccess}; every other operation is denied to them by the class-level rule, also if the
  * token had {@code slm-user} as well.
  */
@@ -37,7 +37,7 @@ public class AutonomyPoliciesRestController implements AutonomyPoliciesRestApi {
     static final String USER_OR_API_KEY_NOT_DEVICE =
             "(hasRole('slm-user') or hasAuthority('API_KEY')) and !hasRole('slm-device')";
 
-    /** Operations a device may call as well; {@link DevicePolicyAccess} restricts them to its own service instance. */
+    /** Reading operations a device may call as well; {@link DevicePolicyAccess} restricts them to its own service instance. */
     static final String DEVICE_ACCESS = "hasRole('slm-user') or hasAuthority('API_KEY') or hasRole('slm-device')";
 
     private final AutonomyPolicyService service;
@@ -130,9 +130,7 @@ public class AutonomyPoliciesRestController implements AutonomyPoliciesRestApi {
     }
 
     @Override
-    @PreAuthorize(DEVICE_ACCESS)
     public ResponseEntity<AutonomyLevelState> setAutonomyLevel(UUID policyId, AutonomyLevelUpdate update) {
-        deviceAccess.checkSetLevel(policyId, update.level());
         return ResponseEntity.ok(service.setLevel(policyId, update.level(), update.reason()));
     }
 

@@ -34,6 +34,10 @@ checks pass. When the window opens, change control is checked again (e.g. if the
 meanwhile), but the roles and access rights of the requester are not: a user who loses them while their job waits
 should have it cancelled by an administrator.
 
+The [dependencies between service offerings](./service-offerings.md#updates-rollbacks-and-rollouts) are checked when
+the job is requested and again when the window opens (as the SLM, against the instances that run then): with
+enforcement `ENFORCE` a violation fails the job.
+
 - **Timeout:** if the window does not open before the timeout of the profile, the job ends as `TIMED_OUT`.
 - **Cancel:** the requester, users who may run jobs on the instance and administrators can cancel a waiting job; a
   job of a change request only administrators (cancelling it fails the approved change request). Agents and devices

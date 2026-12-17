@@ -1,7 +1,5 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.impl;
 
-import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyLevel;
-import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyLevelState;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.exceptions.AutonomyPolicyForbiddenException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,10 +44,6 @@ class DevicePolicyAccessTest {
 
     private static void as(Authentication authentication) {
         SecurityContextHolder.getContext().setAuthentication(authentication);
-    }
-
-    private void level(UUID policyId, AutonomyLevel level) {
-        when(service.getLevel(policyId)).thenReturn(new AutonomyLevelState(policyId, level, null, null, null));
     }
 
     @Test
@@ -104,33 +98,6 @@ class DevicePolicyAccessTest {
     }
 
     @Test
-    void deviceMayLowerTheLevel() {
-        as(DeviceTokens.device(INSTANCE_A));
-        level(POLICY_A, AutonomyLevel.ENVELOPE);
-
-        assertThatCode(() -> access.checkSetLevel(POLICY_A, AutonomyLevel.PROPOSE_ONLY)).doesNotThrowAnyException();
-        assertThatCode(() -> access.checkSetLevel(POLICY_A, AutonomyLevel.ENVELOPE)).doesNotThrowAnyException();
-    }
-
-    @Test
-    void deviceMayNeverRaiseTheLevel() {
-        as(DeviceTokens.device(INSTANCE_A));
-        level(POLICY_A, AutonomyLevel.PROPOSE_ONLY);
-
-        assertThatThrownBy(() -> access.checkSetLevel(POLICY_A, AutonomyLevel.ENVELOPE))
-                .isInstanceOf(AutonomyPolicyForbiddenException.class);
-    }
-
-    @Test
-    void deviceMayNotLowerTheLevelOfAPolicyNotCoveringItsInstance() {
-        as(DeviceTokens.device(INSTANCE_A));
-        level(POLICY_B, AutonomyLevel.ENVELOPE);
-
-        assertThatThrownBy(() -> access.checkSetLevel(POLICY_B, AutonomyLevel.PROPOSE_ONLY))
-                .isInstanceOf(AutonomyPolicyForbiddenException.class);
-    }
-
-    @Test
     void personsAndApiKeysAreNotRestricted() {
         for (var caller : new Authentication[]{DeviceTokens.user("slm-user"), DeviceTokens.apiKey()}) {
             as(caller);
@@ -138,7 +105,6 @@ class DevicePolicyAccessTest {
                 access.checkReadEffective(UUID.randomUUID(), INSTANCE_B);
                 access.checkReadVersion(POLICY_B, 1);
                 access.checkReadLevel(POLICY_B);
-                access.checkSetLevel(POLICY_B, AutonomyLevel.ENVELOPE);
             }).doesNotThrowAnyException();
         }
         verifyNoInteractions(service);

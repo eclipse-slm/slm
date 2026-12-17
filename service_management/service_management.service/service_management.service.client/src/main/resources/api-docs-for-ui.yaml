@@ -1251,6 +1251,7 @@ components:
       enum:
       - "MISSING"
       - "VERSION_MISMATCH"
+      - "BREAKS_DEPENDENT"
       type: "string"
     OverdueReviewAction:
       enum:
@@ -2837,13 +2838,12 @@ paths:
       tags:
       - "Autonomy Policies"
     put:
-      description: "A device (realm role slm-device) may only lower the level of a\
-        \ policy covering its own service instance, never raise it (403). The level\
-        \ belongs to the whole policy: lowering it switches autonomy off for every\
-        \ resource and service instance the policy covers, not only for the device's\
-        \ instance. Audited and notified like a change by a person, with the device's\
-        \ client slm-service-<serviceInstanceId> as actor. All other operations of\
-        \ this API are denied to devices."
+      description: "Denied to devices (realm role slm-device, 403), also for lowering\
+        \ the level: the level belongs to the whole policy, and switching autonomy\
+        \ off for all its targets is done by a person in the SLM. A device stops autonomy\
+        \ locally with its own emergency stop. Devices may only read: the effective\
+        \ policy of their own instance, versions and the level of policies covering\
+        \ it."
       operationId: "setAutonomyLevel"
       parameters:
       - in: "path"
@@ -4004,6 +4004,39 @@ paths:
           description: "The job waits for the production window of the resource; Location:\
             \ the gated job"
       summary: "Change service instance to version"
+      tags:
+      - "Service Instances"
+  /services/instances/{serviceInstanceId}/versions/{targetServiceOfferingVersionId}/dependency-check:
+    get:
+      description: "Both directions: the dependencies of the target version on the\
+        \ instance's resource, and the dependent service instances the change would\
+        \ break (reason BREAKS_DEPENDENT). Empty if none is violated. The same check\
+        \ runs when the update or rollback is requested."
+      operationId: "checkServiceInstanceVersionChangeDependencies"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "targetServiceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/OfferingDependencyViolation"
+                type: "array"
+          description: "OK"
+      summary: "Check the dependencies between service offerings for an update or\
+        \ rollback of the service instance to a version"
       tags:
       - "Service Instances"
   /services/offerings:

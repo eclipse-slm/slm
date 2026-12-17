@@ -104,12 +104,18 @@ public class ServiceRolloutHandler {
      * token (approval rules of the risk class; a rollback to the previous versions needs no approval). If the change
      * request is approved right away and executed on approval, the rollout is already {@code PENDING} on return.
      *
-     * @throws ResponseStatusException 400 if no target would change; errors of the change request (e.g. 403 for a
+     * @throws ResponseStatusException 400 if no target would change, 409 if no target can change without violating
+     *                                 dependencies between service offerings (enforcement ENFORCE); errors of the change request (e.g. 403 for a
      *                                 risk class closed to agents) are passed on and the rollout is not kept
      */
     public ServiceRollout create(ServiceRolloutRequest request, JwtAuthenticationToken jwt) {
         var rollout = this.serviceRolloutPlanner.plan(request, jwt);
         var pending = rollout.countTargets(ServiceRolloutTargetState.PENDING);
+        if (pending == 0 && rollout.getTargets().stream().anyMatch(ServiceRolloutPlanner::skippedForDependencies)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No service instance can be changed without "
+                    + "violating dependencies between service offerings (see the messages of the targets in the "
+                    + "preview)");
+        }
         if (pending == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "No service instance to change (none selected, or all skipped, see the preview)");

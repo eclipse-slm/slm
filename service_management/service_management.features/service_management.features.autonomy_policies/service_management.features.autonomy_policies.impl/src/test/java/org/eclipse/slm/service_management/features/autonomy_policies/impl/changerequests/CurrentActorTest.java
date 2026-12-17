@@ -75,27 +75,4 @@ class CurrentActorTest {
         login("ROLE_slm-admin", "ROLE_slm-device");
         assertThat(actor(null).isAgent()).isTrue();
     }
-
-    private static void loginJwt(String subject, String azp, String... roles) {
-        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none")
-                .subject(subject).claim("azp", azp).build();
-        SecurityContextHolder.getContext().setAuthentication(
-                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(jwt,
-                        java.util.Arrays.stream(roles)
-                                .map(r -> new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + r))
-                                .toList()));
-    }
-
-    @Test
-    void actorOfADeviceIsTheClientOfItsServiceInstance() {
-        var instance = java.util.UUID.randomUUID();
-        loginJwt("service-account-user-id", "slm-service-" + instance, "slm-device");
-        assertThat(actor(null).id()).isEqualTo("slm-service-" + instance);
-
-        // persons and devices not bound to an instance: the subject
-        loginJwt("person-id", "ui", "slm-user");
-        assertThat(actor(null).id()).isEqualTo("person-id");
-        loginJwt("other-id", "edge-guard", "slm-device");
-        assertThat(actor(null).id()).isEqualTo("other-id");
-    }
 }
