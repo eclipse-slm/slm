@@ -45,7 +45,7 @@ public final class ServiceJobTestData {
         capability.setName(name);
         capability.setCapabilityClass("DeploymentCapability");
         capability.setConnection(ConnectionType.ssh);
-        for (var actionType : List.of(ActionType.DEPLOY, ActionType.UPDATE, ActionType.UNDEPLOY)) {
+        for (var actionType : List.of(ActionType.DEPLOY, ActionType.UPDATE, ActionType.UNDEPLOY, ActionType.CHECK)) {
             capability.getActions().put(actionType, new AnsibleAction(REPO, "main",
                     actionType.name().toLowerCase() + ".yml", Set.of(ConnectionType.WinSsh, ConnectionType.ssh)));
         }

@@ -80,6 +80,12 @@ public class ServiceInstancePersistence {
         return repository.findById(serviceInstanceId).map(mapper::toDomain);
     }
 
+    /** All service instances on a resource (or cluster), without access check */
+    public List<ServiceInstance> getByResourceIdUnfiltered(UUID resourceId) {
+        return repository.findByResourceId(resourceId).stream().map(mapper::toDomain).toList();
+    }
+
+    /** All service instances, without access check */
     public List<ServiceInstance> getAllUnfiltered() {
         return repository.findAll().stream().map(mapper::toDomain).toList();
     }
