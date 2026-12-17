@@ -157,7 +157,9 @@ variables `AAS_TOKEN_URL` (token endpoint of Keycloak), `AAS_CLIENT_ID` and `AAS
 uses one of them, Service Management creates a Keycloak client `slm-service-<service instance id>` (client credentials
 flow, audience `basyx`, without `basyx-write`, i.e. read access only) and deletes it with the service instance. The
 service fetches a token with the client credentials grant and sends it as `Authorization: Bearer <token>`. The secret
-is not stored in the order; it is regenerated when the service instance is updated. Keycloak is called with the service
+is created with the client at the first deployment, stays the same across updates and rollbacks of the service
+instance, and ends with the client when the service instance is undeployed; it is not stored in the order. Updates do
+not rotate it, so a failed or held-back update job never locks out the running instance. Keycloak is called with the service
 account of Service Management, so this also works for jobs started on behalf of someone or by Service Management
 itself (e.g. the automatic rollback after a failed post-deployment check).
 
@@ -187,7 +189,8 @@ with the deployment variables
 | `SLM_CLIENT_SECRET` | Secret of that client |
 
 These variables refer to the same Keycloak client `slm-service-<service instance id>` as the `AAS_*` variables; an
-offering may use both, the secret is issued once per deploy or update job. If the offering version uses
+offering may use both, the secret is passed once per deploy or update job and is the same for the whole life of the
+service instance. If the offering version uses
 `SLM_CLIENT_SECRET`, Service Management additionally assigns the realm role `slm-device` to the client's service
 account (the role is created in the realm if it does not exist) and adds an audience mapper for the client of Service
 Management (`service_management`, the client id from its Keycloak configuration). With `AAS_CLIENT_SECRET` the client

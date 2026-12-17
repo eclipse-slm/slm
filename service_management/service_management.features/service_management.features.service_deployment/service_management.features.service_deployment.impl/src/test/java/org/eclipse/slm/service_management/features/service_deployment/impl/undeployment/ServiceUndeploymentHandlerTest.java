@@ -42,6 +42,8 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -54,6 +56,7 @@ class ServiceUndeploymentHandlerTest {
     private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     private ServiceUndeploymentHandler serviceUndeploymentHandler;
+    private org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer clientCredentialsIssuer;
 
     private UUID ansibleJobId;
     private ServiceHoster serviceHoster;
@@ -87,11 +90,12 @@ class ServiceUndeploymentHandlerTest {
         when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
                 .thenReturn(job(ansibleJobId));
 
+        clientCredentialsIssuer = spy(new org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer(
+                () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"));
         serviceUndeploymentHandler = new ServiceUndeploymentHandler(serviceJobRegistry,
                 resourceManagementClientFactory, serviceOfferingVersionHandler, serviceInstancePersistence,
                 serviceInstanceEventMessageSender,
-                new org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer(
-                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"),
+                clientCredentialsIssuer,
                 mock(org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository.class));
     }
 
@@ -193,6 +197,8 @@ class ServiceUndeploymentHandlerTest {
 
         verify(serviceInstancePersistence).delete(serviceInstance.getId());
         verify(serviceInstanceEventMessageSender).sendMessage(serviceInstance, ServiceInstanceEventType.DELETED, ownerGroups);
+        // the instance is gone, so is its Keycloak client
+        verify(clientCredentialsIssuer).deleteClient(serviceInstance.getId());
     }
 
     @Test
@@ -203,5 +209,7 @@ class ServiceUndeploymentHandlerTest {
                 ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, serviceInstance.getId()));
 
         verifyNoInteractions(serviceInstancePersistence, serviceInstanceEventMessageSender);
+        // the instance still exists (and runs): its Keycloak client must stay
+        verify(clientCredentialsIssuer, never()).deleteClient(any());
     }
 }

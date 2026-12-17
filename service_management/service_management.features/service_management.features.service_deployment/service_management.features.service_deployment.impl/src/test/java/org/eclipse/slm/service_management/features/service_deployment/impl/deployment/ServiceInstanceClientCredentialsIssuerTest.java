@@ -169,7 +169,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void slmAccessAddsTheDeviceRoleAndTheServiceManagementAudience() {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("regenerated"));
+        when(client.getSecret()).thenReturn(secret("current"));
         // client created by an earlier version for BaSyx access
         existingMappers.add(mapper("basyx-mapper-id", "basyx-audience", "basyx"));
 
@@ -197,7 +197,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void slmAccessIsIdempotentForAnExistingClient() {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("regenerated"));
+        when(client.getSecret()).thenReturn(secret("current"));
         when(realmRoles.listAll()).thenReturn(List.of(role("offline_access"), role(DEVICE_ROLE)));
         existingMappers.add(mapper("sm-mapper-id", "service-management-audience", SM_CLIENT_ID));
         existingMappers.add(mapper("basyx-mapper-id", "basyx-audience", "basyx"));
@@ -213,7 +213,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void outdatedServiceManagementAudienceIsReplaced() {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("regenerated"));
+        when(client.getSecret()).thenReturn(secret("current"));
         when(realmRoles.listAll()).thenReturn(List.of(role(DEVICE_ROLE)));
         existingMappers.add(mapper("sm-mapper-id", "service-management-audience", "old-client"));
 
@@ -227,7 +227,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void deviceRoleAndServiceManagementAudienceAreRemovedWhenSlmIsNoLongerUsed() {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("regenerated"));
+        when(client.getSecret()).thenReturn(secret("current"));
         when(realmRoles.listAll()).thenReturn(List.of(role(DEVICE_ROLE), role("offline_access")));
         existingMappers.add(mapper("sm-mapper-id", "service-management-audience", SM_CLIENT_ID));
 
@@ -246,7 +246,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void deviceRoleIsCreatedInTheRealmIfMissing() {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("regenerated"));
+        when(client.getSecret()).thenReturn(secret("current"));
         var missing = mock(RoleResource.class);
         var createdRole = mock(RoleResource.class);
         when(createdRole.toRepresentation()).thenReturn(role(DEVICE_ROLE));
@@ -264,7 +264,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void aasAndSlmVariablesShareOneClientAndOneIssuancePerJob() throws Exception {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("first"), secret("second"));
+        when(client.getSecret()).thenReturn(secret("first"), secret("second"));
         var version = versionWithOptions(
                 option("AAS_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, "AAS_CLIENT_SECRET"),
                 option("SLM_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, "SLM_CLIENT_SECRET"));
@@ -280,7 +280,8 @@ class ServiceInstanceClientCredentialsIssuerTest {
             scope.addSecretVarTo(secretVars);
         }
 
-        verify(client, times(1)).generateNewSecret();
+        verify(client, times(1)).getSecret();
+        verify(client, never()).generateNewSecret();
         assertThat(values).extracting(ServiceOptionValue::getValue)
                 .containsExactly("AAS_CLIENT_SECRET", "SLM_CLIENT_SECRET");
         assertThat(secretVars).containsExactly(java.util.Map.entry("service_client_secret", "first"));
@@ -292,7 +293,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void issuingDoesNotDependOnTheCaller() throws Exception {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("regenerated"));
+        when(client.getSecret()).thenReturn(secret("current"));
         var version = versionWithOptions(
                 option("SLM_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, "SLM_CLIENT_SECRET"));
 
@@ -303,7 +304,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
             SecurityContextHolder.getContext().setAuthentication(systemToken);
             var values = List.of(new ServiceOptionValue("app|SLM_SECRET", "SLM_CLIENT_SECRET"));
             try (var scope = issuer.applyClientSecret(version, values, serviceInstanceId)) {
-                assertThat(scope.secret()).contains("regenerated");
+                assertThat(scope.secret()).contains("current");
             }
             // a caller with the device role of another instance changes nothing either: the Admin API is called with
             // the service account of Service Management
@@ -312,17 +313,18 @@ class ServiceInstanceClientCredentialsIssuerTest {
                     List.of(new SimpleGrantedAuthority("ROLE_slm-device"))));
             values = List.of(new ServiceOptionValue("app|SLM_SECRET", "SLM_CLIENT_SECRET"));
             try (var scope = issuer.applyClientSecret(version, values, serviceInstanceId)) {
-                assertThat(scope.secret()).contains("regenerated");
+                assertThat(scope.secret()).contains("current");
             }
             SecurityContextHolder.clearContext();
             values = List.of(new ServiceOptionValue("app|SLM_SECRET", "SLM_CLIENT_SECRET"));
             try (var scope = issuer.applyClientSecret(version, values, serviceInstanceId)) {
-                assertThat(scope.secret()).contains("regenerated");
+                assertThat(scope.secret()).contains("current");
             }
         } finally {
             SecurityContextHolder.clearContext();
         }
-        verify(client, times(3)).generateNewSecret();
+        verify(client, times(3)).getSecret();
+        verify(client, never()).generateNewSecret();
     }
 
     @Test
@@ -335,16 +337,55 @@ class ServiceInstanceClientCredentialsIssuerTest {
                 new ServiceInstanceClientCredentialsIssuer.ClientAccess(false, true)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("service-management-audience");
+        verify(client, never()).getSecret();
         verify(client, never()).generateNewSecret();
     }
 
     @Test
-    void regeneratesSecretOfExistingClient() {
+    void reusesTheCurrentSecretOfAnExistingClient() {
+        // update or rollback: the running instance keeps its secret, even if the job fails or is held back
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("regenerated"));
+        when(client.getSecret()).thenReturn(secret("current"));
 
-        assertThat(issuer.issueSecret(serviceInstanceId)).isEqualTo("regenerated");
+        assertThat(issuer.issueSecret(serviceInstanceId)).isEqualTo("current");
+        assertThat(issuer.issueSecret(serviceInstanceId)).isEqualTo("current");
+
+        verify(client, never()).generateNewSecret();
         verify(clients, never()).create(any());
+    }
+
+    @Test
+    void takesOverTheSecretOfAClientCreatedConcurrently() {
+        when(clients.findByClientId(clientId)).thenReturn(List.of(), List.of(existing()));
+        when(clients.create(any())).thenReturn(Response.status(409).build());
+        when(client.getSecret()).thenReturn(secret("current"));
+
+        assertThat(issuer.issueSecret(serviceInstanceId)).isEqualTo("current");
+
+        verify(client, never()).generateNewSecret();
+        assertThat(createdMappers()).singleElement()
+                .satisfies(mapper -> assertThat(mapper.getConfig()).containsEntry("included.client.audience", "basyx"));
+    }
+
+    @Test
+    void generatesASecretIfTheExistingClientHasNone() {
+        when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
+        when(client.getSecret()).thenReturn(secret(""));
+        when(client.generateNewSecret()).thenReturn(secret("generated"));
+
+        assertThat(issuer.issueSecret(serviceInstanceId)).isEqualTo("generated");
+
+        verify(client).generateNewSecret();
+    }
+
+    @Test
+    void generatesASecretIfKeycloakReturnsNoCredential() {
+        when(clients.findByClientId(clientId)).thenReturn(List.of(), List.of(existing()));
+        when(clients.create(any())).thenReturn(Response.status(409).build());
+        when(client.getSecret()).thenReturn(null);
+        when(client.generateNewSecret()).thenReturn(secret("generated"));
+
+        assertThat(issuer.issueSecret(serviceInstanceId)).isEqualTo("generated");
     }
 
     @Test
@@ -385,7 +426,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void appliesTheSecretOnlyInsideTheScopeAndOnlyForTheDeploymentVariable() throws Exception {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("s3cr3t"));
+        when(client.getSecret()).thenReturn(secret("s3cr3t"));
         var version = versionWithOptions(
                 option("CLIENT_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, "AAS_CLIENT_SECRET"),
                 // a STRING option whose value happens to be the variable name is left alone
@@ -416,7 +457,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     @Test
     void restoresThePlaceholderIfGenerationFails() {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
-        when(client.generateNewSecret()).thenReturn(secret("s3cr3t"));
+        when(client.getSecret()).thenReturn(secret("s3cr3t"));
         var version = versionWithOptions(
                 option("CLIENT_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, "AAS_CLIENT_SECRET"));
         var values = List.of(new ServiceOptionValue("app|CLIENT_SECRET", "AAS_CLIENT_SECRET"));
