@@ -60,6 +60,7 @@ class ChangeRequestServiceTest {
     private final java.util.concurrent.atomic.AtomicReference<String> contentHash =
             new java.util.concurrent.atomic.AtomicReference<>("hash-1");
     private final java.util.List<UUID> versionsRunBefore = new ArrayList<>();
+    private boolean noPreviousVersion;
     private final Map<UUID, String> currentContent = new HashMap<>();
     private final MutableClock clock = new MutableClock();
 
@@ -128,7 +129,8 @@ class ChangeRequestServiceTest {
                 mock(ApplicationEventPublisher.class), clock);
         ObjectProvider<ServiceInstanceVersionHistory> history = mock(ObjectProvider.class);
         when(history.getIfAvailable()).thenReturn(id -> versionsRunBefore.stream()
-                .map(v -> new ServiceInstanceVersionHistory.RanVersion(v, "content-" + v)).toList());
+                .map(v -> new ServiceInstanceVersionHistory.RanVersion(v, "content-" + v,
+                        v.equals(versionsRunBefore.get(0)) && !noPreviousVersion)).toList());
         service.setVersionHistory(history);
         ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash> hashes =
                 mock(ObjectProvider.class);
@@ -356,6 +358,18 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void withoutAPreviousVersionAgentRollbacksNeedApproval() {
+        // e.g. right after a rollback to the first version: the newer version ran, but it is not the previous one
+        var newer = UUID.randomUUID();
+        versionsRunBefore.add(newer);
+        noPreviousVersion = true;
+        assertThat(service.create(rollback(UUID.randomUUID(), newer), AGENT).state())
+                .isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(service.create(rollback(UUID.randomUUID(), newer), ALICE).state())
+                .isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
     void expiredApprovalIsNotExecuted() {
         executeOnApproval = false;
         var cr = service.create(update(1, List.of()), AGENT);
@@ -365,6 +379,75 @@ class ChangeRequestServiceTest {
         assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
         assertThat(result.executionDetail()).contains("expired");
         verify(executor, never()).execute(any(), any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.concurrent.atomic.AtomicReference<String> revokeApprovals() {
+        var reason = new java.util.concurrent.atomic.AtomicReference<String>();
+        ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity> validity =
+                mock(ObjectProvider.class);
+        when(validity.orderedStream()).thenAnswer(inv -> Stream.of(
+                (org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity)
+                        changeRequest -> Optional.ofNullable(reason.get())));
+        service.setApprovalValidity(validity);
+        return reason;
+    }
+
+    @Test
+    void approvalThatNoLongerHoldsIsNotExecuted() {
+        var revoked = revokeApprovals();
+        executeOnApproval = false;
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        revoked.set("Autonomy was switched off");
+        var result = service.execute(cr.id(), CAROL);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).isEqualTo("Autonomy was switched off");
+        verify(executor, never()).execute(any(), any());
+    }
+
+    @Test
+    void heldBackOperationDoesNotStartOnceTheApprovalNoLongerHolds() {
+        var revoked = revokeApprovals();
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        assertThat(service.executionOf(cr.id())).isPresent();
+        revoked.set("Autonomy was switched off");
+        assertThat(service.executionOf(cr.id())).isEmpty();
+        var failed = service.get(cr.id(), ALICE);
+        assertThat(failed.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(failed.executionDetail()).isEqualTo("Autonomy was switched off");
+        assertThat(failed.finishedAt()).isNotNull();
+    }
+
+    @Test
+    void heldBackOperationDoesNotStartOnceTheApprovalExpired() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        assertThat(service.executionOf(cr.id())).isPresent();
+        clock.now = clock.now.plus(java.time.Duration.ofHours(73));
+        assertThat(service.executionOf(cr.id())).isEmpty();
+        var failed = service.get(cr.id(), ALICE);
+        assertThat(failed.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(failed.executionDetail()).contains("expired");
+    }
+
+    @Test
+    void failingValidityCheckCountsAsRevoked() {
+        executeOnApproval = false;
+        @SuppressWarnings("unchecked")
+        ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity> validity =
+                mock(ObjectProvider.class);
+        when(validity.orderedStream()).thenAnswer(inv -> Stream.of(
+                (org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity) changeRequest -> {
+                    throw new IllegalStateException("db down");
+                }));
+        service.setApprovalValidity(validity);
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        var result = service.execute(cr.id(), CAROL);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).isEqualTo("The approval could not be verified");
     }
 
     @Test

@@ -24,6 +24,9 @@ public interface ChangeRequestQueries {
     /** The change request that started the ansible job, if any. */
     Optional<ChangeRequest> findByJobId(String jobId);
 
+    /** The risk class of the given level, empty if there is none. */
+    Optional<org.eclipse.slm.service_management.features.change_requests.api.RiskClass> findRiskClass(int level);
+
     /** Automatically approved change requests whose review is still pending and due before the given time. */
     List<ChangeRequest> findPendingReviewsDueBefore(Instant dueBefore);
 }

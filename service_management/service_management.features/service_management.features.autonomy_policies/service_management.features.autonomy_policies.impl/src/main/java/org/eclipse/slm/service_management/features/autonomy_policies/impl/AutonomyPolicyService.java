@@ -296,6 +296,27 @@ public class AutonomyPolicyService {
         }
     }
 
+    /**
+     * Why an automatic approval by the given policy version no longer holds before its change request starts:
+     * autonomy switched off globally or for the policy, or the version revoked. Empty if it still holds.
+     */
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
+    public Optional<String> approvalNoLongerHolds(UUID policyId, Integer version) {
+        if (globalLevel() == AutonomyLevel.PROPOSE_ONLY) {
+            return Optional.of("Autonomy was switched off globally after the automatic approval");
+        }
+        var level = levels.findById(policyId).map(AutonomyLevelEntity::getLevel).orElse(AutonomyLevel.PROPOSE_ONLY);
+        if (level == AutonomyLevel.PROPOSE_ONLY) {
+            return Optional.of("Autonomy of policy " + policyId + " was switched off after the automatic approval");
+        }
+        var revoked = version == null || versions.findByPolicyIdAndVersion(policyId, version)
+                .map(v -> v.getStatus() == AutonomyPolicyStatus.REVOKED).orElse(true);
+        if (revoked) {
+            return Optional.of("Policy " + policyId + " version " + version + " was revoked after the automatic approval");
+        }
+        return Optional.empty();
+    }
+
     private AutonomyLevel globalLevel() {
         return levels.findById(GLOBAL_LEVEL_ID).map(AutonomyLevelEntity::getLevel).orElse(AutonomyLevel.ENVELOPE);
     }
