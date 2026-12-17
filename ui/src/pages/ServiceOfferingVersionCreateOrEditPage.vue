@@ -380,7 +380,10 @@ export default {
                           this.newServiceOfferingVersion.deploymentDefinition.uploadFile
                       ).then(() => {
                         this.$toast.info('Successfully uploaded file for offering')
-                      }).catch(error => console.log(error));
+                      }).catch(error => {
+                        console.log(error)
+                        this.$toast.error('Uploading the file failed: ' + (error.response?.data?.message ?? error.message))
+                      });
                     }
 
                     this.$toast.info('Successfully updated service offering version')
@@ -391,8 +394,11 @@ export default {
                   }
                 })
                 .catch(exception => {
-                  console.log('Service offering creation failed: ' + exception.response.data.message)
+                  console.log('Service offering creation failed: ' + exception.response?.data?.message)
                   console.log(exception)
+                  // e.g. 409: the version is already in use and cannot be changed, create a new version instead
+                  this.$toast.error('Saving the service offering version failed: '
+                      + (exception.response?.data?.message ?? exception.message))
                 })
             } else {
               switch (serviceOfferingVersionDTO.deploymentDefinition.deploymentType) {

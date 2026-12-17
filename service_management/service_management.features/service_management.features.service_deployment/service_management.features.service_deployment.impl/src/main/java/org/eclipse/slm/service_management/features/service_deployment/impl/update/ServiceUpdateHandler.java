@@ -126,6 +126,10 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, latestServiceOrder.getDeploymentCapabilityServiceId());
         var deploymentCapability = (DeploymentCapability)serviceHoster.getCapabilityService().getCapability();
 
+        switch (serviceOfferingVersion.getDeploymentType()) {
+            case DOCKER_CONTAINER, DOCKER_COMPOSE, FILE_ARCHIVE -> { }
+            default -> throw new NotImplementedException("Update for deployment type '" + serviceOfferingVersion.getDeploymentType() + "' not supported");
+        }
         var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, deploymentCapability);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
@@ -170,6 +174,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
         updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
         updateServiceOrder.setServiceOfferingVersionId(serviceOfferingVersion.getId());
+        updateServiceOrder.setContentHash(serviceOfferingVersion.getContentHash());
         updateServiceOrder.setType(type);
         updateServiceOrder.setTriggeredBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
         updateServiceOrder.setReason(reason);
