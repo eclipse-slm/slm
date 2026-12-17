@@ -7,6 +7,7 @@ import org.eclipse.slm.common.credentials.exceptions.CredentialRuntimeException;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.credentials.ResourceCredentialEntityType;
 import org.eclipse.slm.resource_management.common.credentials.ResourceCredentialScope;
@@ -46,8 +47,15 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
 
     @Override
     public List<RemoteAccessDTOReadMinimal> getRemoteAccessesOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        return this.getRemoteAccessesOfResource(resourceId, jwtAuthenticationToken, AccessMode.WRITE);
+    }
+
+    @Override
+    public List<RemoteAccessDTOReadMinimal> getRemoteAccessesOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken, AccessMode mode) {
         var userContext = UserContext.fromJwt(jwtAuthenticationToken);
-        var accessibleIds = accessControlService.getAccessibleObjectIds(userContext, AccessControlObjectType.REMOTE_ACCESS);
+        var accessibleIds = mode == AccessMode.WRITE
+                ? accessControlService.getAccessibleObjectIds(userContext, AccessControlObjectType.REMOTE_ACCESS)
+                : accessControlService.getAccessibleObjectIds(userContext, AccessControlObjectType.REMOTE_ACCESS, mode);
         var entities = remoteAccessJpaRepository.findByResourceId(resourceId);
         return entities.stream()
                 .filter(e -> accessibleIds.isEmpty() || accessibleIds.get().contains(e.getId()))

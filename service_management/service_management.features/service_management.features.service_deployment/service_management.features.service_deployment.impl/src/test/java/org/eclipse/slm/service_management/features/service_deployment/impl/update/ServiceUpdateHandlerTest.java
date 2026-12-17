@@ -191,4 +191,27 @@ class ServiceUpdateHandlerTest {
         assertThat(order.getOnBehalfOf()).isEqualTo("approver-sub");
         assertThat(order.getChangeRequestId()).isEqualTo(changeRequestId);
     }
+
+    @Test
+    void successfulUpdateToVersionWithRuleStartsVerificationButRollbackDoesNot() throws Exception {
+        targetVersion.setPostDeploymentCheck(
+                new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.PostDeploymentCheckRule(Map.of(), 5, 30));
+        var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstance.getId())).thenReturn(Optional.of(serviceInstance));
+        serviceUpdateHandler.onUpdateJobFinished(updateJobRun, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
+        var order = updateJobRun.getServiceOrder();
+        assertThat(order.getVerificationState()).isEqualTo(
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState.PENDING);
+        assertThat(order.getVerificationDeadline()).isNotNull();
+
+        var rollbackRun = new org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun(
+                USER_UUID, serviceInstance.getId(), new ServiceOrder(), serviceInstance.getResourceId(), targetVersion);
+        rollbackRun.getServiceOrder().setType(
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK);
+        serviceUpdateHandler.onUpdateJobFinished(rollbackRun, event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UPDATE, serviceInstance.getId()));
+        assertThat(rollbackRun.getServiceOrder().getVerificationState()).isNull();
+        verify(serviceInstanceEventMessageSender).sendMessage(eq(serviceInstance), eq(ServiceInstanceEventType.ROLLED_BACK), any());
+    }
 }

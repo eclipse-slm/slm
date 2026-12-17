@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.common.resources;
 
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceDefinitionException;
@@ -18,6 +19,13 @@ public interface ResourcesManager {
     Optional<BasicResource> getResourceById(UUID resourceId, UserContext userContext) throws ResourceRuntimeException;
 
     BasicResource getResourceByIdOrThrow(UUID resourceId, UserContext userContext) throws ResourceRuntimeException, ResourceNotFoundException;
+
+    /**
+     * Resource in the given access mode. The variants without a mode mean {@link AccessMode#WRITE}: only
+     * {@link AccessMode#READ} and {@link AccessMode#EXECUTE} are open to the system role, e.g. for jobs without
+     * user token.
+     */
+    Optional<BasicResource> getResourceById(UUID resourceId, UserContext userContext, AccessMode mode) throws ResourceRuntimeException;
 
     BasicResource createResource(
             UUID resourceId,

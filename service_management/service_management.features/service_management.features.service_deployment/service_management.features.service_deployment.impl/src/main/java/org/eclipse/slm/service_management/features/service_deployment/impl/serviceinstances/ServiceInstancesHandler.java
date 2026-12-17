@@ -205,7 +205,7 @@ public class ServiceInstancesHandler {
             return new ServiceInstanceHistoryEntry(o.getId(), o.getCreated(), o.getType(),
                     o.getServiceOfferingVersionId(), version, o.getServiceOrderResult(), o.getTriggeredBy(),
                     o.getReason(), o.getAnsibleJobId(), o.getId().equals(currentOrderId),
-                    o.getId().equals(rollbackTargetOrderId));
+                    o.getId().equals(rollbackTargetOrderId), o.getVerificationState());
         }).toList();
     }
 
@@ -259,7 +259,7 @@ public class ServiceInstancesHandler {
      * push their version, a rollback pops back to its target. So after v1 -> v2 -> rollback to v1 there is no previous
      * version left (the default never flips back to the version that was just rolled back).
      */
-    static Optional<UUID> defaultRollbackTarget(List<ServiceOrder> orders) {
+    public static Optional<UUID> defaultRollbackTarget(List<ServiceOrder> orders) {
         var stack = new ArrayList<UUID>();
         orders.stream()
                 .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL

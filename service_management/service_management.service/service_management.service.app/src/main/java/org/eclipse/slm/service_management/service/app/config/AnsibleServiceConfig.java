@@ -22,4 +22,21 @@ public class AnsibleServiceConfig {
     public Function<String, Supplier<String>> serviceAccountTokenSuppliers(KeycloakServiceClient keycloakServiceClient) {
         return new ServiceAccountTokenSuppliers(keycloakServiceClient);
     }
+
+    /**
+     * The service account of the service management as authentication for actions without a user (automatic
+     * rollback after a failed post-deployment check): a fresh token on every call.
+     */
+    @Bean
+    @Qualifier("systemAuthenticationSupplier")
+    public Supplier<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken> systemAuthenticationSupplier(
+            KeycloakServiceClient keycloakServiceClient) {
+        return () -> {
+            try {
+                return keycloakServiceClient.getJwtAuthentication();
+            } catch (javax.net.ssl.SSLException e) {
+                throw new IllegalStateException("Failed to initialise TLS for service account token request");
+            }
+        };
+    }
 }

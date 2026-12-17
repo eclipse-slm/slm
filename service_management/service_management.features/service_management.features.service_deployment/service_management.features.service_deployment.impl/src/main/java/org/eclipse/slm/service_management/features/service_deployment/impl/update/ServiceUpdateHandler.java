@@ -24,6 +24,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.servi
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
@@ -213,9 +214,20 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 LOG.info("Service '" + serviceInstanceId + "' update for user '" + userUuid + "' to version '" + serviceOfferingVersion.getVersion() + "' successful");
 
                 serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
+                var ownerGroups = this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId);
                 this.serviceInstanceEventMessageSender.sendMessage(
-                        serviceInstance, ServiceInstanceEventType.UPDATED,
-                        this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId));
+                        serviceInstance, ServiceInstanceEventType.UPDATED, ownerGroups);
+                if (serviceOrder.getType() == ServiceOrderType.ROLLBACK) {
+                    this.serviceInstanceEventMessageSender.sendMessage(
+                            serviceInstance, ServiceInstanceEventType.ROLLED_BACK, ownerGroups);
+                }
+                // No verification after a rollback: the two versions must not roll each other back
+                var rule = serviceOfferingVersion.getPostDeploymentCheck();
+                if (rule != null && serviceOrder.getType() == ServiceOrderType.UPDATE) {
+                    serviceOrder.setVerificationState(VerificationState.PENDING);
+                    serviceOrder.setVerificationDeadline(new Date(System.currentTimeMillis() + rule.getWindowMinutes() * 60_000L));
+                    serviceOrder.setLastCheckAt(null);
+                }
             } else {
                 LOG.error("Service instance '" + serviceInstanceId + "' not found, skipping update");
             }

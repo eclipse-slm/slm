@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.execution_targets;
 
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.execution_targets.ExecutionTargetsResolver;
 import org.eclipse.slm.resource_management.common.execution_targets.ResourceAddress;
@@ -18,6 +19,8 @@ import java.util.Optional;
  * DB-backed {@link ExecutionTargetsResolver.Lookups}: resource addresses and remote accesses are resolved with the
  * caller's own access rights (via {@link ResourcesManager} / {@link RemoteAccessManager}); capability service
  * instances are matched by their computed service name among the services of resources the caller can access.
+ * Running a job only needs {@link AccessMode#EXECUTE} on the resource and its remote accesses, so the lookups ask for
+ * that mode: the system role (jobs without user token) may execute, but not change or delete.
  */
 class ResourceManagementExecutionTargetsLookups implements ExecutionTargetsResolver.Lookups {
 
@@ -39,13 +42,13 @@ class ResourceManagementExecutionTargetsLookups implements ExecutionTargetsResol
 
     @Override
     public Optional<ResourceAddress> resourceAddress(java.util.UUID resourceId) {
-        return this.resourcesManager.getResourceById(resourceId, this.userContext)
+        return this.resourcesManager.getResourceById(resourceId, this.userContext, AccessMode.EXECUTE)
                 .map(resource -> new ResourceAddress(resource.getIp(), resource.getHostname()));
     }
 
     @Override
     public List<RemoteAccessDTOReadMinimal> remoteAccesses(java.util.UUID nodeId) {
-        return this.remoteAccessManager.getRemoteAccessesOfResource(nodeId, this.jwtAuthenticationToken);
+        return this.remoteAccessManager.getRemoteAccessesOfResource(nodeId, this.jwtAuthenticationToken, AccessMode.EXECUTE);
     }
 
     @Override
@@ -54,7 +57,7 @@ class ResourceManagementExecutionTargetsLookups implements ExecutionTargetsResol
                 .filter(service -> serviceName.equals(service.getServiceName()))
                 // Only capability services on a resource the caller can access are returned.
                 .filter(service -> service instanceof ClusterCapabilityService
-                        || this.resourcesManager.getResourceById(service.getResourceId(), this.userContext).isPresent())
+                        || this.resourcesManager.getResourceById(service.getResourceId(), this.userContext, AccessMode.EXECUTE).isPresent())
                 .map(this::toInstance)
                 .toList();
     }
@@ -65,7 +68,7 @@ class ResourceManagementExecutionTargetsLookups implements ExecutionTargetsResol
             return new ServiceInstance(service.getServiceId(), null, null, service.getPort(),
                     service.getTags(), service.getMeta(), true);
         }
-        var address = this.resourcesManager.getResourceById(service.getResourceId(), this.userContext)
+        var address = this.resourcesManager.getResourceById(service.getResourceId(), this.userContext, AccessMode.EXECUTE)
                 .map(resource -> resource.getIp() != null && !resource.getIp().isBlank() ? resource.getIp() : resource.getHostname())
                 .orElse(null);
         return new ServiceInstance(service.getServiceId(), service.getResourceId(), address, service.getPort(),
