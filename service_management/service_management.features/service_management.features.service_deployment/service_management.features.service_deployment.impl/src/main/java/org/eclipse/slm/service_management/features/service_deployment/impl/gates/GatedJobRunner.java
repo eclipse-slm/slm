@@ -2,7 +2,10 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.gate
 
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateEventType;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceDeploymentHandler;
@@ -14,7 +17,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -47,6 +49,7 @@ public class GatedJobRunner {
     private final ServiceInstancePersistence serviceInstancePersistence;
     private final ServiceOfferingVersionHandler serviceOfferingVersionHandler;
     private final Supplier<JwtAuthenticationToken> systemAuthentication;
+    private final ServiceJobRegistry serviceJobRegistry;
     private final Clock clock;
 
     @Autowired
@@ -57,10 +60,11 @@ public class GatedJobRunner {
                           ServiceUndeploymentHandler serviceUndeploymentHandler,
                           ServiceInstancePersistence serviceInstancePersistence,
                           ServiceOfferingVersionHandler serviceOfferingVersionHandler,
-                          @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication) {
+                          @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
+                          ServiceJobRegistry serviceJobRegistry) {
         this(gatedJobRepository, profileRepository, evaluator, jobGateService, serviceDeploymentHandler,
                 serviceUpdateHandler, serviceUndeploymentHandler, serviceInstancePersistence,
-                serviceOfferingVersionHandler, systemAuthentication, Clock.systemUTC());
+                serviceOfferingVersionHandler, systemAuthentication, serviceJobRegistry, Clock.systemUTC());
     }
 
     GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository, JobGateProfileJpaRepository profileRepository,
@@ -69,7 +73,8 @@ public class GatedJobRunner {
                    ServiceUndeploymentHandler serviceUndeploymentHandler,
                    ServiceInstancePersistence serviceInstancePersistence,
                    ServiceOfferingVersionHandler serviceOfferingVersionHandler,
-                   Supplier<JwtAuthenticationToken> systemAuthentication, Clock clock) {
+                   Supplier<JwtAuthenticationToken> systemAuthentication, ServiceJobRegistry serviceJobRegistry,
+                   Clock clock) {
         this.gatedJobRepository = gatedJobRepository;
         this.profileRepository = profileRepository;
         this.evaluator = evaluator;
@@ -80,6 +85,7 @@ public class GatedJobRunner {
         this.serviceInstancePersistence = serviceInstancePersistence;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.systemAuthentication = systemAuthentication;
+        this.serviceJobRegistry = serviceJobRegistry;
         this.clock = clock;
     }
 
@@ -133,6 +139,13 @@ public class GatedJobRunner {
     }
 
     private void start(GatedServiceJob job) {
+        if (this.serviceJobRegistry.find(ServiceJobRun.key(correlationTypeOf(job.getType()),
+                String.valueOf(job.getServiceInstanceId()))).isPresent()) {
+            // An operation of the same kind is still running on the instance: try again at the next evaluation
+            job.setLastEvaluation("Window open, but another " + job.getType() + " of the service instance is running");
+            this.gatedJobRepository.save(job);
+            return;
+        }
         try {
             var system = this.systemAuthentication.get();
             switch (job.getType()) {
@@ -141,12 +154,6 @@ public class GatedJobRunner {
                 case UNDEPLOY -> this.startUndeployment(job, system);
             }
         } catch (ResponseStatusException e) {
-            if (e.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
-                // Another job of the instance is running: try again at the next evaluation
-                job.setLastEvaluation("Window open, but another job of the service instance is running");
-                this.gatedJobRepository.save(job);
-                return;
-            }
             this.jobGateService.finish(job, GatedJobState.FAILED, null, JobGateEventType.GATE_FAILED,
                     "Starting the job failed: " + e.getReason());
             return;
@@ -157,6 +164,14 @@ public class GatedJobRunner {
         }
         this.jobGateService.finish(job, GatedJobState.STARTED, null, JobGateEventType.GATE_OPENED,
                 "Production window open, " + job.getType() + " started on behalf of " + job.getRequestedBy());
+    }
+
+    static String correlationTypeOf(GatedJobType type) {
+        return switch (type) {
+            case DEPLOY -> ServiceJobRun.CORRELATION_TYPE_DEPLOY;
+            case UPDATE, ROLLBACK -> ServiceJobRun.CORRELATION_TYPE_UPDATE;
+            case UNDEPLOY -> ServiceJobRun.CORRELATION_TYPE_UNDEPLOY;
+        };
     }
 
     private void startDeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
@@ -178,7 +193,7 @@ public class GatedJobRunner {
                 .orElseThrow(() -> new IllegalStateException("Service instance no longer exists"));
         var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(instance.getServiceOfferingId(),
                 job.getServiceOfferingVersionId());
-        var type = job.getType() == org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType.ROLLBACK
+        var type = job.getType() == GatedJobType.ROLLBACK
                 ? ServiceOrderType.ROLLBACK : ServiceOrderType.UPDATE;
         this.serviceUpdateHandler.updateServiceInstance(system, instance, version, type, job.getReason(),
                 job.getRequestedBy(), job.getChangeRequestId());

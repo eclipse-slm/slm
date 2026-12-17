@@ -76,7 +76,8 @@ class PostDeploymentVerifierTest {
                         "u", instance.getId(), new ServiceOrder(), instance.getResourceId(), v1));
 
         verifier = new PostDeploymentVerifier(orders, persistence, offeringHandler, runner, updateHandler,
-                () -> jwt(), eventSender, Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
+                () -> jwt(), eventSender, mock(org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService.class),
+                Clock.fixed(Instant.ofEpochMilli(now.getTime()), ZoneOffset.UTC));
     }
 
     private ServiceOrder order(ServiceOfferingVersion v, ServiceOrderType t, int day) {

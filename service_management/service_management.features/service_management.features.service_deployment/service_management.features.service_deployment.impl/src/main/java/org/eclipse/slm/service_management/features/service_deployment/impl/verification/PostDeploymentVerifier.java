@@ -1,6 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.verification;
 
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckSpec;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
@@ -56,6 +58,7 @@ public class PostDeploymentVerifier {
     private final Supplier<JwtAuthenticationToken> systemAuthentication;
     private final ServiceInstanceEventMessageSender eventMessageSender;
     private final Clock clock;
+    private final JobGateService jobGateService;
 
     /** Orders with a check in flight. */
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
@@ -67,9 +70,10 @@ public class PostDeploymentVerifier {
                                   ServiceCheckRunner serviceCheckRunner,
                                   ServiceUpdateHandler serviceUpdateHandler,
                                   @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
-                                  ServiceInstanceEventMessageSender eventMessageSender) {
+                                  ServiceInstanceEventMessageSender eventMessageSender,
+                                  JobGateService jobGateService) {
         this(serviceOrderJpaRepository, serviceInstancePersistence, serviceOfferingHandler, serviceCheckRunner,
-                serviceUpdateHandler, systemAuthentication, eventMessageSender, Clock.systemUTC());
+                serviceUpdateHandler, systemAuthentication, eventMessageSender, jobGateService, Clock.systemUTC());
     }
 
     PostDeploymentVerifier(ServiceOrderJpaRepository serviceOrderJpaRepository,
@@ -77,7 +81,9 @@ public class PostDeploymentVerifier {
                            ServiceOfferingHandler serviceOfferingHandler, ServiceCheckRunner serviceCheckRunner,
                            ServiceUpdateHandler serviceUpdateHandler,
                            Supplier<JwtAuthenticationToken> systemAuthentication,
-                           ServiceInstanceEventMessageSender eventMessageSender, Clock clock) {
+                           ServiceInstanceEventMessageSender eventMessageSender, JobGateService jobGateService,
+                           Clock clock) {
+        this.jobGateService = jobGateService;
         this.serviceOrderJpaRepository = serviceOrderJpaRepository;
         this.serviceInstancePersistence = serviceInstancePersistence;
         this.serviceOfferingHandler = serviceOfferingHandler;
@@ -202,6 +208,10 @@ public class PostDeploymentVerifier {
         }
         var reason = "Automatic rollback: post-deployment check " + result + " (update order " + order.getId() + ")";
         LOG.warn("Service instance [id='{}']: {}", serviceInstance.getId(), reason);
+        // Not gated by the production window: it undoes the update that just ran in the window, waiting would keep
+        // the failing version running. Recorded as skipped window (event GATE_BYPASSED).
+        this.jobGateService.recordBypass(GatedJobType.ROLLBACK, serviceInstance.getResourceId(), serviceInstance.getId(),
+                onBehalfOfOf(order), order.getChangeRequestId(), reason);
         try {
             var jobRun = this.serviceUpdateHandler.updateServiceInstance(this.systemAuthentication.get(),
                     serviceInstance, targetVersion, ServiceOrderType.ROLLBACK, reason,

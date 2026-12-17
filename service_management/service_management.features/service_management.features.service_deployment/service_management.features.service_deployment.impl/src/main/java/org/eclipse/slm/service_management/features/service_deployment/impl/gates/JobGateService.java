@@ -134,6 +134,27 @@ public class JobGateService {
     }
 
     /**
+     * Records that a job of the core skips the production window on purpose (e.g. the automatic rollback after a failed
+     * post-deployment check), if the resource has one: logged and sent as GATE_BYPASSED with the reason. Waiting jobs
+     * of the instance are left alone.
+     */
+    public void recordBypass(GatedJobType type, UUID resourceId, UUID serviceInstanceId, String onBehalfOf,
+                             UUID changeRequestId, String reason) {
+        if (resourceId == null || !this.assignmentRepository.existsById(resourceId)) {
+            return;
+        }
+        var job = new GatedServiceJob();
+        job.setType(type);
+        job.setResourceId(resourceId);
+        job.setServiceInstanceId(serviceInstanceId);
+        job.setRequestedBy(onBehalfOf != null ? onBehalfOf : "system");
+        job.setChangeRequestId(changeRequestId);
+        LOG.warn("Production window of resource [id='{}'] skipped for {} of instance [id='{}']: {}",
+                resourceId, type, serviceInstanceId, reason);
+        this.eventSender.send(job, JobGateEventType.GATE_BYPASSED, reason);
+    }
+
+    /**
      * Cancels a waiting job.
      *
      * @return the job, or empty if it does not exist
