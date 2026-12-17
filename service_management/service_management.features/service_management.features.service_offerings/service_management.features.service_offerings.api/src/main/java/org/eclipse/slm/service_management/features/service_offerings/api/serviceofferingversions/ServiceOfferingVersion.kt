@@ -82,6 +82,12 @@ class ServiceOfferingVersion(
     @Column(name = "post_deployment_check", columnDefinition = "LONGTEXT")
     var postDeploymentCheck: PostDeploymentCheckRule? = null
 
+    /** Hash of everything that changes what is installed, see [ServiceOfferingVersionContentHash]. Calculated, read-only. */
+    @get:jakarta.persistence.Transient
+    @get:JsonProperty("contentHash", access = JsonProperty.Access.READ_ONLY)
+    val contentHash: String
+        get() = ServiceOfferingVersionContentHash.of(this)
+
     /**
      * Service instances of other service offerings that have to run when an instance of this version is deployed.
      * The bill of materials is no field of the version, see [ServiceOfferingVersionBillOfMaterials].

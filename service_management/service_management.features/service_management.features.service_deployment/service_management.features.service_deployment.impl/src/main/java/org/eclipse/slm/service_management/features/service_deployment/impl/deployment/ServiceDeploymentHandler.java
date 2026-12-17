@@ -27,6 +27,7 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.compose.DockerComposeDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.filearchive.FileArchiveDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
 import org.apache.commons.lang3.NotImplementedException;
@@ -149,6 +150,11 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 // The application is fetched by the playbook via a short-lived pre-signed URL; the URL is a secret
                 secretVars.put("application_url", this.minioClient.getPresignedGetUrl(CODESYS_BUCKET,
                         codesysDeploymentDefinition.getApplicationPath(), CODESYS_URL_VALIDITY));
+            }
+            break;
+            case FILE_ARCHIVE: {
+                FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
+                        serviceOrder.getServiceOptionValues(), serviceId, serviceName, vars, secretVars);
             }
             break;
             default:

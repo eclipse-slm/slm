@@ -19,11 +19,160 @@ components:
       - "UP"
       - "DOWN"
       type: "string"
+    ChangeLogActor:
+      properties:
+        source:
+          type:
+          - "string"
+          - "null"
+        subject:
+          type: "string"
+        type:
+          $ref: "#/components/schemas/ChangeLogActorType"
+      type: "object"
+    ChangeLogActorType:
+      enum:
+      - "HUMAN"
+      - "AGENT"
+      - "DEVICE"
+      - "POLICY"
+      - "SYSTEM"
+      type: "string"
+    ChangeLogApproval:
+      properties:
+        approverRef:
+          type: "string"
+        approverType:
+          $ref: "#/components/schemas/ChangeLogActorType"
+        decidedAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        decision:
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ChangeLogEntry:
+      properties:
+        action:
+          type: "string"
+        actor:
+          oneOf:
+          - $ref: "#/components/schemas/ChangeLogActor"
+          - type: "null"
+        approvals:
+          items:
+            $ref: "#/components/schemas/ChangeLogApproval"
+          type: "array"
+        changeRequestId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        details:
+          additionalProperties:
+            type: "string"
+          type: "object"
+        diffRef:
+          type:
+          - "string"
+          - "null"
+        entryId:
+          format: "uuid"
+          type: "string"
+        evidenceRefs:
+          items:
+            $ref: "#/components/schemas/ChangeLogEvidence"
+          type: "array"
+        fromVersion:
+          type:
+          - "string"
+          - "null"
+        jobId:
+          type:
+          - "string"
+          - "null"
+        model:
+          oneOf:
+          - $ref: "#/components/schemas/ChangeLogModel"
+          - type: "null"
+        occurredAt:
+          format: "date-time"
+          type: "string"
+        orderId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        policy:
+          oneOf:
+          - $ref: "#/components/schemas/ChangeLogPolicy"
+          - type: "null"
+        requestRef:
+          type:
+          - "string"
+          - "null"
+        summary:
+          type:
+          - "string"
+          - "null"
+        toVersion:
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ChangeLogEvidence:
+      properties:
+        ref:
+          type:
+          - "string"
+          - "null"
+        status:
+          type:
+          - "string"
+          - "null"
+        summary:
+          type:
+          - "string"
+          - "null"
+        type:
+          type: "string"
+      type: "object"
+    ChangeLogModel:
+      properties:
+        hash:
+          type:
+          - "string"
+          - "null"
+        name:
+          type: "string"
+        version:
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ChangeLogPolicy:
+      properties:
+        hash:
+          type:
+          - "string"
+          - "null"
+        id:
+          type: "string"
+        version:
+          type:
+          - "string"
+          - "null"
+      type: "object"
     CodesysDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
       - properties:
           applicationPath:
+            type: "string"
+          sha256:
             type: "string"
         type: "object"
     DeploymentDefinition:
@@ -120,6 +269,26 @@ components:
       - "ON_FAILURE"
       - "UNLESS_STOPPED"
       type: "string"
+    FileArchiveDeploymentDefinition:
+      allOf:
+      - $ref: "#/components/schemas/DeploymentDefinition"
+      - properties:
+          archiveFilename:
+            type: "string"
+          archivePath:
+            type: "string"
+          archiveType:
+            type: "string"
+          secretVariables:
+            additionalProperties:
+              type: "string"
+            type: "object"
+          sha256:
+            type: "string"
+          variables:
+            additionalProperties: {}
+            type: "object"
+        type: "object"
     KubernetesDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
@@ -482,6 +651,9 @@ components:
       type: "object"
     ServiceOfferingVersion:
       properties:
+        contentHash:
+          readOnly: true
+          type: "string"
         created:
           format: "date-time"
           type: "string"
@@ -494,6 +666,7 @@ components:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
           - $ref: "#/components/schemas/DockerComposeDeploymentDefinition"
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
+          - $ref: "#/components/schemas/FileArchiveDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
         id:
@@ -548,6 +721,11 @@ components:
           - "string"
           - "null"
           writeOnly: true
+        contentHash:
+          readOnly: true
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           readOnly: true
@@ -565,6 +743,7 @@ components:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
           - $ref: "#/components/schemas/DockerComposeDeploymentDefinition"
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
+          - $ref: "#/components/schemas/FileArchiveDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
         hasBillOfMaterials:
@@ -968,6 +1147,25 @@ components:
         username:
           type: "string"
       type: "object"
+    StoredChangeLogEntry:
+      properties:
+        entry:
+          $ref: "#/components/schemas/ChangeLogEntry"
+        hash:
+          type: "string"
+        origin:
+          type: "string"
+        previousHash:
+          type:
+          - "string"
+          - "null"
+        receivedAt:
+          format: "date-time"
+          type: "string"
+        sequence:
+          format: "int64"
+          type: "integer"
+      type: "object"
     SystemVariable:
       properties:
         key:
@@ -1149,6 +1347,48 @@ paths:
       summary: "Delete a service instance"
       tags:
       - "Service Instances"
+  /services/instances/{serviceInstanceId}/change-log:
+    get:
+      operationId: "getEntries"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/StoredChangeLogEntry"
+                type: "array"
+          description: "OK"
+      tags:
+      - "service-instance-change-log-rest-controller"
+  /services/instances/{serviceInstanceId}/change-log/verify:
+    get:
+      operationId: "verify"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                additionalProperties:
+                  type: "boolean"
+                type: "object"
+          description: "OK"
+      tags:
+      - "service-instance-change-log-rest-controller"
   /services/instances/{serviceInstanceId}/details:
     get:
       operationId: "getServiceInstanceDetails"
