@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedJobsRestController;
+
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.AvailableServiceInstanceVersionChange;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
@@ -48,15 +51,14 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     }
 
     @Override
-    public ResponseEntity<Void> deleteServiceInstance(
+    public ResponseEntity<GatedServiceJob> deleteServiceInstance(
         UUID serviceInstanceId)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
             ServiceOfferingVersionNotFoundException, SSLException, CapabilityServiceNotFoundException {
 
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        this.serviceInstancesHandler.deleteServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
-
-        return ResponseEntity.ok().build();
+        return GatedJobsRestController.acceptedOrOk(
+                this.serviceInstancesHandler.deleteServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken));
     }
 
     @Override
@@ -72,16 +74,15 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     }
 
     @Override
-    public ResponseEntity<Void> updateServiceInstanceToVersion(
+    public ResponseEntity<GatedServiceJob> updateServiceInstanceToVersion(
             UUID serviceInstanceId,
             UUID targetServiceOfferingVersionId
     ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException,
             ServiceInstanceUpdateException, SSLException, JacksonException, ServiceOptionNotFoundException,
             InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        this.serviceInstancesHandler.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, jwtAuthenticationToken);
-
-        return ResponseEntity.ok().build();
+        return GatedJobsRestController.acceptedOrOk(this.serviceInstancesHandler.updateServiceInstanceToVersion(
+                serviceInstanceId, targetServiceOfferingVersionId, jwtAuthenticationToken));
     }
 
     @Override
@@ -93,7 +94,7 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     }
 
     @Override
-    public ResponseEntity<Void> rollbackServiceInstance(
+    public ResponseEntity<GatedServiceJob> rollbackServiceInstance(
             UUID serviceInstanceId,
             UUID targetServiceOfferingVersionId,
             String reason
@@ -101,8 +102,8 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
             ServiceInstanceUpdateException, JacksonException, ServiceOptionNotFoundException,
             InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        this.serviceInstancesHandler.rollbackServiceInstance(serviceInstanceId, targetServiceOfferingVersionId, reason, jwtAuthenticationToken);
-        return ResponseEntity.ok().build();
+        return GatedJobsRestController.acceptedOrOk(this.serviceInstancesHandler.rollbackServiceInstance(
+                serviceInstanceId, targetServiceOfferingVersionId, reason, jwtAuthenticationToken));
     }
 
     @Override

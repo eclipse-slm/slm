@@ -127,6 +127,154 @@
     "Service_Options": "Serviceoptionen",
     "Requirements": "Anforderungen"
   },
+  "ProductionWindows": {
+    "Title": "Produktionsfenster",
+    "Hint": "Service-Jobs (Bereitstellen, Aktualisieren, Zurücksetzen, Entfernen) auf einer Ressource mit Produktionsfenster starten nur, solange das Fenster offen ist; sonst warten sie.",
+    "Tabs": {
+      "Profiles": "Profile",
+      "Assignments": "Ressourcen"
+    },
+    "Profiles": {
+      "None": "Keine Produktionsfenster-Profile definiert",
+      "Add": "Profil hinzufügen",
+      "Edit": "Bearbeiten",
+      "Delete": "Löschen",
+      "AddTitle": "Produktionsfenster-Profil hinzufügen",
+      "EditTitle": "Produktionsfenster-Profil bearbeiten",
+      "DeleteTitle": "Profil löschen",
+      "DeleteText": "Produktionsfenster-Profil '{name}' löschen?",
+      "Created": "Profil angelegt",
+      "Updated": "Profil aktualisiert",
+      "Deleted": "Profil gelöscht",
+      "CreateFailed": "Profil konnte nicht angelegt werden",
+      "UpdateFailed": "Profil konnte nicht aktualisiert werden",
+      "DeleteFailed": "Profil konnte nicht gelöscht werden",
+      "DeleteConflict": "Profil kann nicht gelöscht werden: {detail}",
+      "Columns": {
+        "Name": "Name",
+        "Window": "Fenster",
+        "Conditions": "Bedingungen",
+        "Timeout": "Timeout (min)",
+        "Resources": "Ressourcen",
+        "Actions": "Aktionen"
+      },
+      "NonProductionTime": "außerhalb der Schichten"
+    },
+    "Form": {
+      "Name": "Name",
+      "Description": "Beschreibung",
+      "Calendar": "Produktionskalender",
+      "CalendarSemanticId": "Semantic ID des Kalender-Submodels",
+      "CalendarSemanticIdHint": "Standard: IDTA Production Calendar",
+      "WindowVariables": "Fenstervariablen",
+      "WindowVariablesHint": "iCalendar-X-Properties von Kalenderereignissen, die als Fenster zählen, z. B. X-MAINTENANCE. Mit Enter hinzufügen.",
+      "NonProductionTime": "Zeit außerhalb von Produktionsereignissen zählt ebenfalls als Fenster",
+      "MinRemainingWindowMinutes": "Mindestrestdauer des Fensters (min)",
+      "MinRemainingWindowMinutesHint": "Ein Job startet nur, wenn das Fenster noch mindestens so lange offen ist",
+      "MaxCalendarAgeMinutes": "Maximales Kalenderalter (min)",
+      "MaxCalendarAgeMinutesHint": "Fenster bleibt zu, wenn der Kalender in dieser Zeit nicht aktualisiert wurde; leer: keine Grenze",
+      "Timing": "Warten",
+      "TimeoutMinutes": "Timeout (min)",
+      "TimeoutMinutesHint": "Ein Job, der länger wartet, startet nicht",
+      "PollIntervalSeconds": "Prüfintervall (s)",
+      "PollIntervalSecondsHint": "Wie oft ein wartender Job geprüft wird (mindestens 10 s)",
+      "Conditions": "Bedingungen",
+      "ConditionsHint": "Werte von AAS-Properties der Ressource, die zusätzlich erfüllt sein müssen",
+      "NoConditions": "Keine Bedingungen",
+      "AddCondition": "Bedingung hinzufügen",
+      "RemoveCondition": "Bedingung entfernen",
+      "Condition": "Bedingung {number}",
+      "SubmodelSemanticId": "Semantic ID des Submodels",
+      "IdShortPath": "idShort-Pfad",
+      "Operator": "Operator",
+      "Values": "Werte",
+      "ValuesHint": "Mit Enter einen Wert hinzufügen",
+      "TimestampPath": "Zeitstempel-Pfad",
+      "TimestampPathHint": "Optional, zusammen mit maximalem Alter",
+      "MaxAgeSeconds": "Maximales Alter (s)",
+      "ConditionDescription": "Beschreibung",
+      "NameTaken": "Ein Profil mit diesem Namen existiert bereits",
+      "Save": "Änderungen speichern",
+      "Create": "Profil anlegen",
+      "Cancel": "Abbrechen"
+    },
+    "Operators": {
+      "EQUALS": "gleich",
+      "NOT_EQUALS": "ungleich",
+      "IN": "in",
+      "NOT_IN": "nicht in",
+      "LESS_THAN": "kleiner als",
+      "GREATER_THAN": "größer als"
+    },
+    "Validation": {
+      "nameRequired": "Name ist erforderlich",
+      "calendarSemanticIdRequired": "Semantic ID des Kalenders ist erforderlich",
+      "windowVariableInvalid": "'{variable}' ist kein iCalendar-X-Property-Name (z. B. X-MAINTENANCE)",
+      "windowSourceRequired": "Fenstervariablen, Zeit außerhalb von Produktionsereignissen oder Bedingungen angeben",
+      "timeoutPositive": "Timeout muss positiv sein",
+      "pollIntervalMin": "Prüfintervall muss mindestens {min} s betragen",
+      "minRemainingNotNegative": "Mindestrestdauer darf nicht negativ sein",
+      "maxCalendarAgePositive": "Maximales Kalenderalter muss positiv oder leer sein",
+      "conditionPathRequired": "Bedingung {number}: Semantic ID des Submodels und idShort-Pfad sind erforderlich",
+      "conditionValuesRequired": "Bedingung {number}: mindestens ein Wert ist erforderlich",
+      "conditionTimestampPair": "Bedingung {number}: Zeitstempel-Pfad und maximales Alter gehören zusammen",
+      "conditionMaxAgePositive": "Bedingung {number}: maximales Alter muss positiv sein"
+    },
+    "Assignments": {
+      "None": "Keine Ressource hat ein Produktionsfenster",
+      "Resources": "Ressourcen",
+      "Profile": "Profil",
+      "Assign": "Zuweisen",
+      "Remove": "Produktionsfenster entfernen",
+      "Refresh": "Zustand aktualisieren",
+      "Assigned": "Produktionsfenster zugewiesen",
+      "AssignFailed": "Produktionsfenster konnte nicht zugewiesen werden",
+      "Removed": "Produktionsfenster entfernt",
+      "RemoveFailed": "Produktionsfenster konnte nicht entfernt werden",
+      "Columns": {
+        "Resource": "Ressource",
+        "Profile": "Profil",
+        "State": "Fenster",
+        "Detail": "Detail",
+        "OpenUntil": "Offen bis",
+        "NextWindowStart": "Nächstes Fenster",
+        "Actions": "Aktionen"
+      },
+      "Open": "offen",
+      "Closed": "geschlossen",
+      "NoWindow": "keins",
+      "Unknown": "unbekannt"
+    },
+    "Jobs": {
+      "Title": "Jobs, die auf ein Produktionsfenster warten",
+      "Columns": {
+        "Type": "Job",
+        "Target": "Service",
+        "Resource": "Ressource",
+        "Reason": "Grund",
+        "LastEvaluation": "Wartet, weil",
+        "NextWindowStart": "Nächstes Fenster",
+        "Deadline": "Frist",
+        "Actions": "Aktionen"
+      },
+      "NewInstance": "neue Instanz",
+      "Cancel": "Job abbrechen",
+      "CancelTitle": "Wartenden Job abbrechen",
+      "CancelText": "Wartenden {type}-Job abbrechen? Er wird nicht gestartet.",
+      "Cancelled": "Wartender Job abgebrochen",
+      "CancelFailed": "Wartender Job konnte nicht abgebrochen werden",
+      "Waiting": "wartet auf Produktionsfenster"
+    },
+    "JobTypes": {
+      "DEPLOY": "Bereitstellen",
+      "UPDATE": "Aktualisieren",
+      "ROLLBACK": "Zurücksetzen",
+      "UNDEPLOY": "Entfernen"
+    },
+    "Notice": {
+      "Waiting": "Job wartet auf das Produktionsfenster der Ressource"
+    }
+  },
   "drawer": {
     "section": {
       "services": {

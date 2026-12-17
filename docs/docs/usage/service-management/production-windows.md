@@ -1,0 +1,174 @@
+# Production windows
+
+Deploying, updating, rolling back or removing a service changes the target. On a machine in production that is only
+allowed at certain times, e.g. during a maintenance window or while the machine is idle. A **production window** makes
+service jobs on a resource wait until such a time.
+
+- The window belongs to the **target resource**, not to the job: an administrator assigns a production window profile
+  to the resource. Every deploy, update, rollback and undeploy of a service on that resource then waits for the window.
+  Resources without a profile are not affected.
+- The times come from the **AAS of the resource**: a *Production Calendar* submodel (IDTA 02067) and, optionally,
+  properties of other submodels (e.g. the operating state of the machine). Any system can provide them, typically an
+  adapter of the MES or a driver that reads the machine. The SLM does not talk to the MES itself.
+- If the window cannot be determined (no calendar, calendar too old, AAS not reachable, value missing), it is
+  **closed**. Jobs never start because of an error.
+- Only **service jobs** wait. Jobs of the resource management (installing or removing capabilities, creating or
+  scaling clusters, firmware updates) do not check the window yet.
+
+## Behaviour of a job
+
+| Situation | Result |
+|---|---|
+| Resource has no profile | The job starts right away (HTTP 200, as before). |
+| Window open now | The job starts right away (HTTP 200). |
+| Window closed | The job is stored as *waiting* (HTTP 202, header `Location: /services/gated-jobs/{id}`). |
+
+A waiting job is checked every poll interval of its profile and at the start of the next calendar window. When the
+window opens, the job is built and started at that moment (credentials and download links are created then, not
+when it was requested). It runs as the SLM system user *on behalf of* the user who requested it.
+
+**Rights are checked when the job is requested**, exactly as for a job that starts right away: access to the instance
+or resource, the role `slm-operator`, and change control (agents and devices cannot let a job wait, and an operation
+that needs an approved change request is refused at once with HTTP 409). Nothing is stored or replaced before these
+checks pass. When the window opens, change control is checked again (e.g. if the resource came under change control
+meanwhile), but the roles and access rights of the requester are not: a user who loses them while their job waits
+should have it cancelled by an administrator.
+
+- **Timeout:** if the window does not open before the timeout of the profile, the job ends as `TIMED_OUT`.
+- **Cancel:** the requester, users who may run jobs on the instance and administrators can cancel a waiting job; a
+  job of a change request only administrators (cancelling it fails the approved change request). Agents and devices
+  cannot cancel jobs.
+- **One waiting job per instance:** a second update while one waits is refused (HTTP 409). A rollback, an undeploy or
+  a job that skips the window (see below) replaces the waiting job; the waiting job of a change request only if an
+  administrator or another change request asks for it (otherwise HTTP 409). A job that is being started cannot be
+  replaced (HTTP 409, try again when it has started).
+- **Another job still running** on the instance when the window opens: the waiting job starts at the next check.
+- **Profile changed** while jobs wait: the new settings apply from the next check. Removing the assignment of a
+  resource does not release waiting jobs; they keep their profile until they start, time out or are cancelled.
+
+States of a waiting job: `WAITING`, `STARTING` (being submitted, can no longer be cancelled), `STARTED`, `TIMED_OUT`,
+`CANCELLED`, `FAILED`. A job that was `STARTING` when the service management stopped is not started again (it may
+already have been submitted) but ends as `FAILED`; check the instance before requesting it again.
+
+### Jobs that skip the window
+
+- **Automatic rollback** after a failed post-deployment check: it undoes an update that just ran in the window, so
+  it starts right away.
+- **Emergency change requests**: executed by an administrator and reviewed afterwards, they start right away.
+- **Extensions** can let a job skip the window (Java SPI `JobGateBypass`).
+
+All are logged and sent as event `GATE_BYPASSED` with the reason.
+
+### Change requests
+
+A job of an approved (standard) change request waits for the window like any other job; the change request stays
+*executing* meanwhile. When the window opens, the job starts within the change request, so change control lets it
+pass for exactly the approved targets. If the change request is no longer executing by then, the job does not start.
+If the job times out or is cancelled, the change request fails with that reason. Only the job of the change request
+completes it: other jobs on the same instance that finish meanwhile do not.
+
+The approval of a change request is valid for a limited time (`approvalValidityHours` of change control, default 72).
+A job of a change request therefore waits at most until its window timeout or until the approval expires, whichever
+comes first; after that the change request fails ("The approval expired at …") and the job does not start. The same
+applies if an autonomy policy that approved the change request is switched off meanwhile.
+
+## Profiles
+
+Administrators manage profiles under **Admin → Production windows** or via
+`/services/production-windows/profiles`. One profile is usually assigned to many resources.
+
+| Field | Meaning |
+|---|---|
+| `calendarSemanticId` | Semantic id of the calendar submodel; default `https://admin-shell.io/idta/SubmodelTemplate/ProductionCalendar/1/0` |
+| `windowVariables` | iCalendar properties whose periods are windows, default `X-MAINTENANCE`; e.g. `X-BREAK` or an own `X-CHANGE-WINDOW` |
+| `nonProductionTime` | Also open outside the production time (outside all shifts of the calendar) |
+| `minRemainingWindowMinutes` | Only start if the window stays open at least this long |
+| `maxCalendarAgeMinutes` | Closed if the calendar was not updated within this time (`DTSTAMP`/`LAST-MODIFIED`); empty: no limit |
+| `conditions` | Values in the AAS that must hold as well, see below |
+| `timeoutMinutes` | How long a job waits at most (default 1440, at most 43200 = 30 days) |
+| `pollIntervalSeconds` | How often a waiting job is checked (default 60, at least 10) |
+
+A profile without window variables and without `nonProductionTime` ignores the calendar and only uses conditions.
+
+### Conditions
+
+A condition compares a property in a submodel of the resource:
+
+```json
+{
+  "submodelSemanticId": "https://example.com/ids/sm/OperatingState",
+  "idShortPath": "State",
+  "operator": "IN",
+  "values": ["IDLE", "STOPPED"],
+  "timestampPath": "LastUpdate",
+  "maxAgeSeconds": 120,
+  "description": "machine is idle"
+}
+```
+
+Operators: `EQUALS`, `NOT_EQUALS`, `IN`, `NOT_IN`, `LESS_THAN`, `GREATER_THAN` (numeric, compared with the first
+value). With `timestampPath` the property at that path (an `xs:dateTime` in the same submodel) must be at most
+`maxAgeSeconds` old, so a value nobody maintains any more keeps the window closed. Timestamps more than 5 minutes in
+the future (also the `DTSTAMP` of the calendar) close the window as well.
+
+Prefer allow-lists (`EQUALS`, `IN`): with `NOT_EQUALS` / `NOT_IN` an unexpected or garbled value opens the window.
+The window is also closed if the resource has more than one submodel with the semantic id of the calendar or a
+condition, and if `nonProductionTime` is set but the calendar has no events at all.
+
+### Assignment
+
+`PUT /services/production-windows/assignments/{resourceId}` with `{"profileId": "..."}`, or several at once with
+`PUT /services/production-windows/assignments`. `GET /services/production-windows/resources/{resourceId}/state`
+shows whether the window of a resource is open now and when the next one starts (administrators, and users who can
+access the resource). Profiles and assignments can only be read by administrators.
+
+## Providing the data (contract for adapters)
+
+An adapter (MES, planning system, machine driver) keeps the data in the AAS of the resource up to date:
+
+1. **Calendar:** a submodel with semantic id `https://admin-shell.io/idta/SubmodelTemplate/ProductionCalendar/1/0`
+   and a `File` element `calendar` holding an iCalendar (`text/calendar`).
+   - Shifts are `VEVENT`s, recurring ones with `RRULE`.
+   - Windows are periods in the window variables, e.g. `X-MAINTENANCE:20261218T060000Z/20261218T080000Z`
+     (`start/end`, `start/duration` or `start-end`). A period on a recurring event recurs with it (IDTA 02067).
+     **Write a one-off window (a single maintenance) as its own `VEVENT` without `RRULE`**, otherwise it opens
+     at every occurrence of the shift.
+   - Set `DTSTAMP` or `LAST-MODIFIED` on every update if profiles use `maxCalendarAgeMinutes`.
+   - Instead of an own `calendar` file, the submodel may point with the `ReferenceElement` `inheritedFrom` to the
+     calendar submodel of a line or plant (registered in the submodel registry); the whole calendar is inherited.
+2. **Registration:** register the submodel descriptor at the shell `Resource_<resource id>` in the AAS registry
+   (the SLM keeps descriptors that others added). Inherited calendars only need to be in the submodel registry.
+3. **Endpoints:** the SLM only reads submodels from the origins (scheme, host and port) in
+   `service-management.job-gates.trusted-origins` and from the origin of its own public URL (`deployment.url`, which
+   BaSyx also uses for the descriptors it registers), and does not follow redirects.
+4. **Conditions:** write the properties (and their timestamps) into a submodel of the resource and register it the
+   same way.
+
+The time zone of times without `TZID` is `service-management.job-gates.default-time-zone`.
+
+::: warning Who can open a window
+The window is only as trustworthy as the data in the AAS. Today every user with the BaSyx write role (part of the
+default role of the realm) and every service in the internal network can write any submodel, and so also the calendar
+and the condition values of a resource. Give the adapter its own client, and restrict write access to these submodels
+once the AAS components support per-submodel authorization.
+:::
+
+## Events
+
+Exchange `services`, routing key `gated-job.<eventType>`, message `JobGateEventMessage` with `gatedJobId`,
+`jobType`, `resourceId`, `serviceInstanceId`, `changeRequestId`, `requestedBy`, `detail` and `eventType`:
+`GATE_WAITING`, `GATE_OPENED`, `GATE_TIMEOUT`, `GATE_CANCELLED`, `GATE_FAILED`, `GATE_BYPASSED`.
+`serviceOrderId` is set when the job started an order.
+
+The requester gets a notification (category `SERVICES`, sub category `PRODUCTION_WINDOW`) when the waiting job
+starts, times out or fails, and when someone else cancels it or a rollback or undeployment replaces it.
+
+## Configuration
+
+| Property | Default | Meaning |
+|---|---|---|
+| `service-management.job-gates.trusted-origins` | `http://aas-environment:8081,http://resource-management:9010` | Origins (`scheme://host:port`) the SLM reads submodels from with its own token, in addition to the origin of `deployment.url` |
+| `service-management.job-gates.aas-timeout` | `10s` | Timeout of AAS requests |
+| `service-management.job-gates.default-time-zone` | `UTC` | Time zone of calendar times without `TZID` |
+| `service-management.job-gates.horizon` | `31d` | How far ahead the next window is searched |
+| `service-management.job-gates.tick-ms` | `10000` | How often waiting jobs are looked at |

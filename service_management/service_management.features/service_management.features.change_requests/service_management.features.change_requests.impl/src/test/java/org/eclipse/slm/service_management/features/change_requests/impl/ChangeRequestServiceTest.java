@@ -586,10 +586,39 @@ class ChangeRequestServiceTest {
         store.get(cr.id()).jobIds.add(jobId.toString());
 
         service.onServiceOperationFinished(new ServiceOperationFinishedEvent(ServiceOperationType.UPDATE,
-                UUID.randomUUID(), jobId.toString(), false, Instant.now(), null));
+                UUID.randomUUID(), jobId.toString(), false, Instant.now(), null, null));
 
         assertThat(store.get(cr.id()).state).isEqualTo(ChangeRequestState.FAILED);
         assertThat(store.get(cr.id()).executionDetail).contains(jobId.toString());
+    }
+
+    @Test
+    void jobOfTheChangeRequestCompletesItByItsId() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        var instanceId = store.get(cr.id()).targetServiceInstanceId;
+
+        // e.g. a job that waited for the production window: submitted later, under a job id the change request
+        // does not know
+        service.onServiceOperationFinished(new ServiceOperationFinishedEvent(ServiceOperationType.UPDATE,
+                instanceId, UUID.randomUUID().toString(), true, Instant.now(), null, cr.id()));
+
+        assertThat(store.get(cr.id()).state).isEqualTo(ChangeRequestState.SUCCEEDED);
+    }
+
+    @Test
+    void foreignJobOnTheSameInstanceDoesNotCompleteTheChangeRequest() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        var instanceId = store.get(cr.id()).targetServiceInstanceId;
+
+        // an update that was already running (or a manual one) finishes while the job of the change request waits
+        service.onServiceOperationFinished(new ServiceOperationFinishedEvent(ServiceOperationType.UPDATE,
+                instanceId, UUID.randomUUID().toString(), true, Instant.now(), null, null));
+        service.onServiceOperationFinished(new ServiceOperationFinishedEvent(ServiceOperationType.UPDATE,
+                instanceId, UUID.randomUUID().toString(), false, Instant.now(), null, null));
+
+        assertThat(store.get(cr.id()).state).isEqualTo(ChangeRequestState.EXECUTING);
     }
 
     @Test

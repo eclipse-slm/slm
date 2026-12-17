@@ -379,6 +379,8 @@ import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import {useEnvStore} from "@/stores/environmentStore";
 import {encodeAasId} from "@/utils/aasId";
+import {isWaitingForProductionWindow} from "@/utils/gatedJob";
+import {useGatedJobsStore} from "@/stores/gatedJobsStore";
 
 export default {
     name: 'ServiceInstanceDetailsDialog',
@@ -486,8 +488,13 @@ export default {
         this.rollbackDialog = false
         ServiceManagementClient.serviceInstancesApi.rollbackServiceInstance(
             this.serviceInstance.id, this.previousEntry.serviceOfferingVersionId, 'Manual rollback from UI')
-            .then(() => {
-              this.$toast.info('Rollback started')
+            .then(response => {
+              if (isWaitingForProductionWindow(response)) {
+                this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
+                useGatedJobsStore().getWaitingJobs()
+              } else {
+                this.$toast.info('Rollback started')
+              }
               this.loadHistory()
             }).catch(logRequestError)
       },
