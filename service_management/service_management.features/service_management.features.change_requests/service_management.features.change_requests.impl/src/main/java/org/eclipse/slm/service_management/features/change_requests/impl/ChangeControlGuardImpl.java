@@ -56,7 +56,8 @@ public class ChangeControlGuardImpl implements ChangeControlGuard {
         // deny wins: agents and devices never start jobs themselves, whatever other roles they have (devices get
         // slm-operator through the default role)
         if (authorities.contains("ROLE_" + ChangeManagementRoles.AGENT)
-                || authorities.contains("ROLE_" + ChangeManagementRoles.DEVICE)) {
+                || authorities.contains("ROLE_" + ChangeManagementRoles.DEVICE)
+                || AgentClients.isAgentClient(authentication)) {
             throw new AccessDeniedException("Agents and devices cannot start " + operation.action()
                     + " themselves, they propose a change request");
         }
