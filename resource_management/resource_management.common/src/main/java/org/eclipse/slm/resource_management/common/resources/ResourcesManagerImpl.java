@@ -7,6 +7,7 @@ import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
 import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.adapters.ResourcesVaultClient;
 import org.eclipse.slm.resource_management.common.aas.ResourcesAasHandler;
@@ -95,8 +96,13 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
 
     @Override
     public Optional<BasicResource> getResourceById(UUID resourceId, UserContext userContext) throws ResourceRuntimeException {
+        return this.getResourceById(resourceId, userContext, AccessMode.WRITE);
+    }
+
+    @Override
+    public Optional<BasicResource> getResourceById(UUID resourceId, UserContext userContext, AccessMode mode) throws ResourceRuntimeException {
         try {
-            return Optional.of(this.getResourceByIdOrThrow(resourceId, userContext));
+            return Optional.of(this.getResourceByIdOrThrow(resourceId, userContext, mode));
         } catch (ResourceNotFoundException e) {
             return Optional.empty();
         }
@@ -104,8 +110,14 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
 
 
     public BasicResource getResourceByIdOrThrow(UUID resourceId, UserContext userContext) throws ResourceRuntimeException, ResourceNotFoundException {
-        if (!accessControlService.hasAccess(
-                AccessControlObjectType.RESOURCE, resourceId, userContext)) {
+        return this.getResourceByIdOrThrow(resourceId, userContext, AccessMode.WRITE);
+    }
+
+    private BasicResource getResourceByIdOrThrow(UUID resourceId, UserContext userContext, AccessMode mode) throws ResourceRuntimeException, ResourceNotFoundException {
+        var hasAccess = mode == AccessMode.WRITE
+                ? accessControlService.hasAccess(AccessControlObjectType.RESOURCE, resourceId, userContext)
+                : accessControlService.hasAccess(AccessControlObjectType.RESOURCE, resourceId, userContext, mode);
+        if (!hasAccess) {
             throw new ResourceNotFoundException(resourceId);
         }
         var resource = resourceJpaRepository.findById(resourceId)
