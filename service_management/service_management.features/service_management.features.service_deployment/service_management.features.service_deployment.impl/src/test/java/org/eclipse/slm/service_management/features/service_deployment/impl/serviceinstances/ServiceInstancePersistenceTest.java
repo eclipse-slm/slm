@@ -66,6 +66,18 @@ public class ServiceInstancePersistenceTest {
     }
 
     @Test
+    public void createWithSeveralOwnersRegistersOnePolicyPerOwner() {
+        var id = UUID.randomUUID();
+
+        persistence.create(instance(id), java.util.List.of("/groups/line-1", "/groups/maintenance", "/users/agent"));
+
+        for (var owner : java.util.List.of("/groups/line-1", "/groups/maintenance", "/users/agent")) {
+            verify(accessControlService).createSingleObjectPolicy(
+                    anyString(), eq(owner), eq(ServiceInstanceObjectTypes.SERVICE_INSTANCE), eq(id));
+        }
+    }
+
+    @Test
     public void createUsesPolicyNamePrefix() {
         var id = UUID.randomUUID();
         var nameCaptor = ArgumentCaptor.forClass(String.class);

@@ -54,16 +54,20 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
 
     private final ObjectProvider<VersionContentHash> versionContentHash;
 
+    private final ChangeRequestJpaRepository changeRequests;
+
     ServiceChangeRequestActionHandler(ServiceOfferingOrderHandler serviceOfferingOrderHandler,
                                       ServiceInstancesHandler serviceInstancesHandler,
                                       ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                       ServiceJobRegistry serviceJobRegistry,
-                                      ObjectProvider<VersionContentHash> versionContentHash) {
+                                      ObjectProvider<VersionContentHash> versionContentHash,
+                                      ChangeRequestJpaRepository changeRequests) {
         this.serviceOfferingOrderHandler = serviceOfferingOrderHandler;
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceJobRegistry = serviceJobRegistry;
         this.versionContentHash = versionContentHash;
+        this.changeRequests = changeRequests;
     }
 
     @Override
@@ -217,14 +221,34 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         serviceOrder.setServiceOptionValues(values);
         serviceOrder.setOnBehalfOf(cr.executedOnBehalfOf());
         serviceOrder.setChangeRequestId(cr.id());
-        // the instance belongs to the person who asked for it, not to the approver; changes of agents (service
-        // accounts) belong to the person whose rights were checked
-        serviceOrder.setOwnerSubject(cr.requester() != null && cr.requester().type() == RequesterType.HUMAN
-                ? cr.requester().subject() : cr.executedOnBehalfOf());
+        serviceOrder.setOwners(this.ownersOfDeployment(cr));
         this.serviceOfferingOrderHandler.orderServiceOfferingById(cr.serviceOfferingId(), cr.toVersionId(),
                 serviceOrder, jwt);
         return this.started(ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceOrder.getServiceInstanceId());
     }
+
+    /**
+     * Who the instance of a deploy change request belongs to (not the approver): a person who asked for it owns it; an
+     * agent's instance belongs to all owner groups of the target resource, and the agent keeps access to propose
+     * follow-up changes (it cannot start jobs itself). Without owner groups: the person whose rights were checked.
+     */
+    List<String> ownersOfDeployment(ChangeRequest cr) {
+        var requester = cr.requester();
+        if (requester != null && requester.type() == RequesterType.HUMAN && requester.subject() != null) {
+            return List.of(USER_PREFIX + requester.subject());
+        }
+        var owners = new java.util.LinkedHashSet<String>(this.changeRequests.findById(cr.id())
+                .map(entity -> entity.resourceOwnerGroups).orElse(List.of()));
+        if (owners.isEmpty() && cr.executedOnBehalfOf() != null) {
+            owners.add(USER_PREFIX + cr.executedOnBehalfOf());
+        }
+        if (requester != null && requester.subject() != null) {
+            owners.add(USER_PREFIX + requester.subject());
+        }
+        return new ArrayList<>(owners);
+    }
+
+    private static final String USER_PREFIX = "/users/";
 
     private ExecutionResult started(String correlationType, UUID serviceInstanceId) {
         var jobId = this.serviceJobRegistry.find(ServiceJobRun.key(correlationType, serviceInstanceId.toString()))

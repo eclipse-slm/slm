@@ -32,13 +32,22 @@ public class ServiceInstancePersistence {
     // owner forever, a policy without an instance grants access to nothing.
     @Transactional
     public ServiceInstance create(ServiceInstance serviceInstance, String fullPathOwnerGroupId) {
+        return this.create(serviceInstance, java.util.List.of(fullPathOwnerGroupId));
+    }
+
+    /** As above with several owners (e.g. all owner groups of the target resource): one policy per owner. */
+    @Transactional
+    public ServiceInstance create(ServiceInstance serviceInstance, java.util.Collection<String> owners) {
         var entity = mapper.toEntity(serviceInstance);
         repository.save(entity);
-        accessControlService.createSingleObjectPolicy(
-                SERVICE_INSTANCE_POLICY_PREFIX + serviceInstance.getId(),
-                fullPathOwnerGroupId,
-                ServiceInstanceObjectTypes.SERVICE_INSTANCE,
-                serviceInstance.getId());
+        var index = 0;
+        for (var owner : owners) {
+            accessControlService.createSingleObjectPolicy(
+                    SERVICE_INSTANCE_POLICY_PREFIX + serviceInstance.getId() + (index++ == 0 ? "" : "-" + index),
+                    owner,
+                    ServiceInstanceObjectTypes.SERVICE_INSTANCE,
+                    serviceInstance.getId());
+        }
         return mapper.toDomain(entity);
     }
 

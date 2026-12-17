@@ -294,19 +294,19 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         serviceOrder.setTriggeredBy(userUuid);
         serviceOrder.setAnsibleJobId(event.getJobId());
         // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
-        // a job that runs as system for a person (e.g. an approved change request) belongs to that person
-        var ownerUuid = serviceOrder.getOwnerSubject() != null && !serviceOrder.getOwnerSubject().isBlank()
-                ? serviceOrder.getOwnerSubject() : userUuid;
-        var fullPathOwnerGroupId = "/users/" + ownerUuid;
+        // a job that runs as system for others (e.g. an approved change request) belongs to them
+        var owners = serviceOrder.getOwners() != null && !serviceOrder.getOwners().isEmpty()
+                ? new java.util.LinkedHashSet<>(serviceOrder.getOwners())
+                : new java.util.LinkedHashSet<>(java.util.List.of("/users/" + userUuid));
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
-            LOG.info("Service '" + serviceInstance.getId() + "' deployed for user '" + ownerUuid + "'");
+            LOG.info("Service '" + serviceInstance.getId() + "' deployed for " + owners);
 
-            this.serviceInstancePersistence.create(serviceInstance, fullPathOwnerGroupId);
+            this.serviceInstancePersistence.create(serviceInstance, owners);
 
             serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
             this.serviceInstanceEventMessageSender.sendMessage(
-                    serviceInstance, ServiceInstanceEventType.CREATED, Set.of(fullPathOwnerGroupId));
+                    serviceInstance, ServiceInstanceEventType.CREATED, Set.copyOf(owners));
         }
         else {
             serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);

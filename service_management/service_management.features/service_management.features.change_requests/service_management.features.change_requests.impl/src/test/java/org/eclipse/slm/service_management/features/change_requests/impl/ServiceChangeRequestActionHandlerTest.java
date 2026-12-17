@@ -24,10 +24,11 @@ class ServiceChangeRequestActionHandlerTest {
     private final ServiceInstancesHandler instances = mock(ServiceInstancesHandler.class);
     private final ServiceJobRegistry jobs = mock(ServiceJobRegistry.class);
     private final ServiceOfferingOrderHandler orders = mock(ServiceOfferingOrderHandler.class);
+    private final ChangeRequestJpaRepository changeRequests = mock(ChangeRequestJpaRepository.class);
     @SuppressWarnings("unchecked")
     private final ServiceChangeRequestActionHandler handler = new ServiceChangeRequestActionHandler(
             orders, instances, mock(ServiceOfferingVersionHandler.class), jobs,
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class), changeRequests);
     private final JwtAuthenticationToken system = mock(JwtAuthenticationToken.class);
 
     private ChangeRequest changeRequest(ChangeRequestAction action) {
@@ -92,8 +93,32 @@ class ServiceChangeRequestActionHandlerTest {
         handler.execute(cr, system);
 
         verify(orders).orderServiceOfferingById(any(), any(), order.capture(), any());
-        org.assertj.core.api.Assertions.assertThat(order.getValue().getOwnerSubject()).isEqualTo("bob");
+        org.assertj.core.api.Assertions.assertThat(order.getValue().getOwners()).containsExactly("/users/bob");
         org.assertj.core.api.Assertions.assertThat(order.getValue().getOnBehalfOf()).isEqualTo("alice");
         org.assertj.core.api.Assertions.assertThat(order.getValue().getChangeRequestId()).isEqualTo(cr.id());
+    }
+
+    private ChangeRequest agentDeploy(java.util.List<String> ownerGroups) {
+        var cr = changeRequest(ChangeRequestAction.DEPLOY);
+        when(cr.requester()).thenReturn(new org.eclipse.slm.service_management.features.change_requests.api.Requester(
+                "agent-sa", "agent", org.eclipse.slm.service_management.features.change_requests.api.RequesterType.AGENT));
+        var entity = new ChangeRequestEntity(cr.id());
+        entity.resourceOwnerGroups = new java.util.ArrayList<>(ownerGroups);
+        when(changeRequests.findById(cr.id())).thenReturn(Optional.of(entity));
+        return cr;
+    }
+
+    @Test
+    void instanceOfAnAgentBelongsToTheOwnerGroupsOfTheResourceAndTheAgentKeepsAccess() {
+        var cr = agentDeploy(java.util.List.of("/groups/line-1", "/groups/maintenance"));
+        org.assertj.core.api.Assertions.assertThat(handler.ownersOfDeployment(cr))
+                .containsExactly("/groups/line-1", "/groups/maintenance", "/users/agent-sa");
+    }
+
+    @Test
+    void instanceOfAnAgentOnAResourceWithoutOwnerGroupsBelongsToThePersonWhoseRightsWereChecked() {
+        var cr = agentDeploy(java.util.List.of());
+        org.assertj.core.api.Assertions.assertThat(handler.ownersOfDeployment(cr))
+                .containsExactly("/users/alice", "/users/agent-sa");
     }
 }
