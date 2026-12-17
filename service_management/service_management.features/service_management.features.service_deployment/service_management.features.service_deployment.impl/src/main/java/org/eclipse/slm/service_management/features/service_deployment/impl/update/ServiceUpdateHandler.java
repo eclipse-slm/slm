@@ -155,6 +155,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
                         serviceInstance.getResourceId(), serviceName, vars,
                         ServiceRepositorySecretRefs.of(serviceOfferingVersion), Map.of(), updateJobRun);
+                this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
 
                 return updateJobRun;
             }
@@ -235,6 +236,15 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             serviceOrder.setServiceOrderResult(ServiceOrderResult.FAILED);
             LOG.info("Service '" + serviceInstanceId + "'not updated to version '" + serviceOfferingVersion.getVersion()
                     + "' for user '" + userUuid + "', because job '" + event.getJobId() +"' " + event.getStatus());
+            if (serviceOrder.getType() == ServiceOrderType.ROLLBACK) {
+                // The instance stays on the version that was rolled back from: tell the owners
+                serviceOrder.setReason(("Rollback job " + event.getStatus() + ": the instance was not rolled back. "
+                        + (serviceOrder.getReason() == null ? "" : serviceOrder.getReason())).trim());
+                this.serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId).ifPresent(instance ->
+                        this.serviceInstanceEventMessageSender.sendMessage(instance,
+                                ServiceInstanceEventType.CHECK_NEEDS_ATTENTION,
+                                this.serviceInstancePersistence.getOwnerGroups(serviceInstanceId)));
+            }
         }
 
         this.serviceOrderJpaRepository.save(serviceOrder);
