@@ -12,6 +12,10 @@ import java.util.UUID;
  */
 public interface ChangeRequestExecutions {
 
-    /** The execution of the change request while it is executing, empty in any other state. */
+    /**
+     * The execution of the change request while it is executing, empty in any other state. If its approvals no longer
+     * hold ({@link ApprovalValidity}), the change request is failed with the reason and the result is empty: the caller
+     * must not start the held-back operation and has nothing else to do.
+     */
     Optional<ChangeRequestExecutionScope.Execution> executionOf(UUID changeRequestId);
 }

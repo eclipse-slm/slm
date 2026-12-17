@@ -400,6 +400,10 @@ class ChangeRequestServiceTest {
         assertThat(service.executionOf(cr.id())).isPresent();
         revoked.set("Autonomy was switched off");
         assertThat(service.executionOf(cr.id())).isEmpty();
+        var failed = service.get(cr.id(), ALICE);
+        assertThat(failed.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(failed.executionDetail()).isEqualTo("Autonomy was switched off");
+        assertThat(failed.finishedAt()).isNotNull();
     }
 
     @Test

@@ -946,16 +946,21 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     @Override
     public Optional<ChangeRequestExecutionScope.Execution> executionOf(UUID changeRequestId) {
-        return this.repository.findById(changeRequestId)
-                .filter(entity -> entity.state == ChangeRequestState.EXECUTING)
-                .filter(entity -> {
-                    // e.g. a job held back until a window opens: it must not start once the approval no longer holds
-                    var revoked = this.approvalRevoked(entity);
-                    revoked.ifPresent(reason -> LOG.info("Change request [id='{}']: approval no longer holds ({})",
-                            entity.id, reason));
-                    return revoked.isEmpty();
-                })
-                .map(ChangeRequestService::executionScopeOf);
+        var executing = this.repository.findById(changeRequestId)
+                .filter(entity -> entity.state == ChangeRequestState.EXECUTING);
+        if (executing.isEmpty()) {
+            return Optional.empty();
+        }
+        var entity = executing.get();
+        // e.g. a job held back until a window opens: it must not start once the approval no longer holds, and the
+        // change request ends here instead of depending on what the caller does with "empty"
+        var revoked = this.approvalRevoked(entity);
+        if (revoked.isPresent()) {
+            LOG.info("Change request [id='{}']: approval no longer holds ({})", entity.id, revoked.get());
+            this.finish(entity, false, revoked.get());
+            return Optional.empty();
+        }
+        return Optional.of(executionScopeOf(entity));
     }
 
     static ChangeRequestAction actionOf(ServiceOperationType operationType) {

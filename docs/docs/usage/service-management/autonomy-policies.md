@@ -68,7 +68,8 @@ reasons are shown on the change request ("why a human has to decide").
 - Kill switches also act on changes that were approved by a policy but have not started yet (e.g. with
   `executeOnApproval: false`, or a job waiting for a production window): if the policy level or the global level was
   lowered, or the policy was revoked, in the meantime, the change request fails before its start with the reason. A
-  person has to approve a new change request. Approvals by persons and the rollback rule are not affected.
+  person has to approve a new change request. Approvals by persons and the rollback rule are not affected. A new
+  version of the policy does not cancel approvals of the previous one: to stop them, lower the level or revoke.
 - Nobody who created or edited a version can approve it (four-eyes principle; can be disabled with
   `service-management.autonomy-policies.require-distinct-approver: false`). A draft written with an API key does not
   count as the work of a second person: the policy is the decision of the one approver. The approval names the content hash of the
