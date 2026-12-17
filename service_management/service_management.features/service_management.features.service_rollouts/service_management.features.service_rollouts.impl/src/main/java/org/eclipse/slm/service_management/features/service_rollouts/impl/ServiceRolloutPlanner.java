@@ -28,9 +28,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -166,6 +169,8 @@ public class ServiceRolloutPlanner {
                         ServiceRolloutTargetState.WAITING)));
 
         var userContext = UserContext.fromJwt(jwtAuthenticationToken);
+        var planned = new LinkedHashMap<ServiceRolloutTarget, ServiceOfferingVersion>();
+        var plannedInstances = new HashMap<ServiceRolloutTarget, ServiceInstance>();
         var position = 0;
         for (var instance : instances) {
             var target = new ServiceRolloutTarget();
@@ -196,30 +201,63 @@ public class ServiceRolloutPlanner {
                 skip(target, MESSAGE_ROLLBACK_BLOCKED + blocked.get());
                 continue;
             }
-            this.checkDependencies(target, instance, to.get(), userContext);
+            planned.put(target, to.get());
+            plannedInstances.put(target, instance);
         }
+        this.checkDependencies(offering, planned, plannedInstances, userContext);
         return rollout;
     }
 
     /**
-     * The dependency check of the per-instance update / rollback ({@link OfferingDependencyChecker#checkVersionChange},
-     * both directions) for one target, with the user's rights: with enforcement ENFORCE a violating target is skipped
-     * with the violations as message (like the other targets the planner cannot change), with WARN it stays planned
-     * and carries the warning. Each target is checked against the instances as they run now, not against the state
-     * after the targets before it; the executor checks again right before each target starts.
+     * The dependency check between service offerings for the planned targets, as for the per-instance update /
+     * rollback, but for the rollout as a whole:
+     * <ul>
+     *     <li>forward, per target: the dependencies of the version it is changed to, on its resource;</li>
+     *     <li>reverse, once for all targets ({@link OfferingDependencyChecker#checkDependentsAfter}): the dependents
+     *     that are fulfilled now and would not be once every planned target runs its new version. Checking each
+     *     target alone against the others' current versions would let all but the last change of a shared dependency
+     *     through, and the rollout would fail halfway.</li>
+     * </ul>
+     * With enforcement ENFORCE an affected target is skipped with the violations as message (like the other targets
+     * the planner cannot change); skipping the targets that break a dependent keeps it fulfilled. With WARN they stay
+     * planned and carry the warning. Checked with the user's rights; the executor checks each target again right
+     * before it starts.
      */
-    private void checkDependencies(ServiceRolloutTarget target, ServiceInstance instance, ServiceOfferingVersion to,
-                                   UserContext userContext) {
-        var violations = this.offeringDependencyChecker.checkVersionChange(instance, to, userContext);
-        if (violations.isEmpty()) {
-            return;
-        }
-        var detail = violations.stream().map(OfferingDependencyViolation::message).collect(Collectors.joining("; "));
-        if (this.offeringDependencyChecker.getEnforcement() == OfferingDependencyEnforcement.ENFORCE) {
-            skip(target, ServiceRolloutExecutor.truncate(MESSAGE_DEPENDENCIES_VIOLATED + detail));
-        } else {
-            target.setMessage(ServiceRolloutExecutor.truncate(MESSAGE_DEPENDENCIES_WARNING + detail));
-        }
+    private void checkDependencies(ServiceOffering offering, Map<ServiceRolloutTarget, ServiceOfferingVersion> planned,
+                                   Map<ServiceRolloutTarget, ServiceInstance> instances, UserContext userContext) {
+        var enforce = this.offeringDependencyChecker.getEnforcement() == OfferingDependencyEnforcement.ENFORCE;
+        var violations = new LinkedHashMap<ServiceRolloutTarget, List<OfferingDependencyViolation>>();
+        var changes = new HashMap<UUID, ServiceOfferingVersion>();
+        var targetsByInstance = new HashMap<UUID, ServiceRolloutTarget>();
+        planned.forEach((target, to) -> {
+            var instance = instances.get(target);
+            var forward = this.offeringDependencyChecker.check(to, instance.getResourceId(), userContext);
+            if (!forward.isEmpty()) {
+                violations.put(target, new ArrayList<>(forward));
+            }
+            if (!enforce || forward.isEmpty()) {
+                // a target skipped for its own dependencies keeps its version
+                changes.put(instance.getId(), to);
+                targetsByInstance.put(instance.getId(), target);
+            }
+        });
+        this.offeringDependencyChecker.checkDependentsAfter(offering.getId(), changes, userContext)
+                .forEach((instanceId, reverse) -> violations
+                        .computeIfAbsent(targetsByInstance.get(instanceId), t -> new ArrayList<>()).addAll(reverse));
+        violations.forEach((target, list) -> {
+            var detail = list.stream().map(OfferingDependencyViolation::message).collect(Collectors.joining("; "));
+            if (enforce) {
+                skip(target, ServiceRolloutExecutor.truncate(MESSAGE_DEPENDENCIES_VIOLATED + detail));
+            } else {
+                target.setMessage(ServiceRolloutExecutor.truncate(MESSAGE_DEPENDENCIES_WARNING + detail));
+            }
+        });
+    }
+
+    /** Whether the target was skipped because its change would violate dependencies between service offerings. */
+    static boolean skippedForDependencies(ServiceRolloutTarget target) {
+        return target.getState() == ServiceRolloutTargetState.SKIPPED && target.getMessage() != null
+                && target.getMessage().startsWith(MESSAGE_DEPENDENCIES_VIOLATED);
     }
 
     private List<ServiceInstance> selectInstances(ServiceRolloutRequest request, ServiceOffering offering,

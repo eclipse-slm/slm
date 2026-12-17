@@ -379,15 +379,26 @@ in both directions:
   and by no other instance of the offering in the scope of the dependency (on the same resource for `SAME_RESOURCE`,
   anywhere for `ANY`). Example: rolling a model server back to `1.0.0` while an agent on the same resource needs
   `>=2.0.0`. A dependent whose dependency is not fulfilled before the change does not block it. Dependents of other
-  users count as well, but the message names only instances the user can access.
+  users count as well, but only instances the user can access are named: for the others the violation has no version
+  id and no dependency details.
 
 With `ENFORCE` the update or rollback is rejected with HTTP 409 and the violations, with `WARN` it is logged and runs.
 The check runs wherever the update or rollback comes from: the REST API and UI, an approved change request, or a
 [rollout](./service-rollouts.md). If the job has to wait for a [production window](./production-windows.md), the
 check runs before the job is stored (a violating job never waits) and again when the window opens, against the
 instances that run then; a violation at that point fails the waiting job with the reason. The same re-check applies
-to waiting deployments. The automatic rollback after a failed post-deployment check is not checked: it restores the
-version the instance ran on before.
+to waiting deployments. When the check runs again as the window opens, the SLM does not know the requester's access
+rights at that moment, so the failure message names no service instances and no versions of other instances.
+
+The automatic rollback after a failed post-deployment check is not checked, because it restores the version the
+instance ran on before. A manual rollback is checked. So with `ENFORCE` a manual rollback can be refused (HTTP 409)
+in a situation where the automatic one would have run, e.g. when an agent that needs the new model server version
+was deployed after the update. To get out of this, an operator can:
+
+- update or remove the dependent instance first (here the agent), so that the old version no longer breaks it, and
+  then roll back; or
+- temporarily set `service-management.offering-dependencies.enforcement` to `WARN`, roll back (the violation is
+  logged), fix the dependent, and switch back to `ENFORCE`.
 
 The check can be run without changing the instance:
 `GET /services/instances/{instanceId}/versions/{versionId}/dependency-check`. The UI uses it to show the violations as

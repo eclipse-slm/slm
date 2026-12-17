@@ -42,7 +42,8 @@ import java.util.function.Supplier;
  * each job at the poll interval of its profile and at the start of the next calendar window) and starts a job when
  * its window opens: the job is built only now, as system (service account, role slm-system) on behalf of the user
  * who requested it. Before the start the dependencies between service offerings are checked again
- * ({@link OfferingDependencyChecker}, as system): with enforcement ENFORCE a violation fails the job. A job whose
+ * ({@link OfferingDependencyChecker}, as system; the failure message names no instances and versions, as the
+ * requester's rights are not known here): with enforcement ENFORCE a violation fails the job. A job whose
  * deadline passed times out. Assumes one replica of the service management, like the
  * job registry.
  */
@@ -236,8 +237,9 @@ public class GatedJobRunner {
     private UUID startDeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
         var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(job.getServiceOfferingId(),
                 job.getServiceOfferingVersionId());
-        // Checked when the job was requested; again now, the instances may have changed while the job waited
-        this.offeringDependencyChecker.checkAndEnforce(version, job.getResourceId(), UserContext.fromJwt(system));
+        // Checked when the job was requested; again now, the instances may have changed while the job waited (as system,
+        // but the message tells nothing the requester might not see)
+        this.offeringDependencyChecker.checkAndEnforceOnBehalf(version, job.getResourceId(), UserContext.fromJwt(system));
         var order = new ServiceOrder();
         order.setServiceInstanceId(job.getServiceInstanceId());
         order.setDeploymentCapabilityServiceId(job.getDeploymentCapabilityServiceId());
@@ -255,8 +257,10 @@ public class GatedJobRunner {
                 .orElseThrow(() -> new IllegalStateException("Service instance no longer exists"));
         var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(instance.getServiceOfferingId(),
                 job.getServiceOfferingVersionId());
-        // Checked when the job was requested; again now, the instances may have changed while the job waited
-        this.offeringDependencyChecker.checkVersionChangeAndEnforce(instance, version, UserContext.fromJwt(system));
+        // Checked when the job was requested; again now, the instances may have changed while the job waited (as system,
+        // but the message tells nothing the requester might not see)
+        this.offeringDependencyChecker.checkVersionChangeAndEnforceOnBehalf(instance, version,
+                UserContext.fromJwt(system));
         var type = job.getType() == GatedJobType.ROLLBACK
                 ? ServiceOrderType.ROLLBACK : ServiceOrderType.UPDATE;
         return this.serviceUpdateHandler.updateServiceInstance(system, instance, version, type, job.getReason(),

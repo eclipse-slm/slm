@@ -227,7 +227,7 @@ class GatedJobRunnerTest {
     void checksDependenciesAgainWhenReleasedAndFailsOnViolation() throws Exception {
         var job = job(GatedJobType.ROLLBACK);
         windowOpen(true);
-        when(dependencyChecker.checkVersionChangeAndEnforce(eq(instance), eq(version), any()))
+        when(dependencyChecker.checkVersionChangeAndEnforceOnBehalf(eq(instance), eq(version), any()))
                 .thenThrow(new OfferingDependencyViolationException("would break agent", java.util.List.of()));
         runner.process(job);
         verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
@@ -239,7 +239,7 @@ class GatedJobRunnerTest {
     void checksDependenciesOfADeploymentAgainWhenReleased() throws Exception {
         var job = job(GatedJobType.DEPLOY);
         windowOpen(true);
-        when(dependencyChecker.checkAndEnforce(eq(version), eq(job.getResourceId()), any()))
+        when(dependencyChecker.checkAndEnforceOnBehalf(eq(version), eq(job.getResourceId()), any()))
                 .thenThrow(new OfferingDependencyViolationException("model server missing", java.util.List.of()));
         runner.process(job);
         verify(deploymentHandler, never()).deployServiceOfferingToResource(any(), any(), any());

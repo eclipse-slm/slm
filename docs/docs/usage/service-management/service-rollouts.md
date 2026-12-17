@@ -43,16 +43,24 @@ expired or was revoked), the rollout ends as `CANCELLED`.
 
 ## Dependencies between service offerings
 
-When a rollout is planned (preview and create), each target is checked like a single update or rollback (see
-[dependencies](./service-offerings.md#updates-rollbacks-and-rollouts)): the dependencies of the version it is changed
-to, and the dependents on other offerings it would break. With enforcement `ENFORCE` a target that would violate a
-dependency is **skipped** with the violations as message, the other targets are planned as usual. With `WARN` it stays
-planned and its message carries the warning. Each target is checked against the instances as they run at planning
-time, not against the state after the targets before it.
+When a rollout is planned (preview and create), its targets are checked like single updates or rollbacks (see
+[dependencies](./service-offerings.md#updates-rollbacks-and-rollouts)):
 
-When a target starts, its update / rollback runs the check again. A violation then (e.g. a dependent was deployed
-meanwhile, or an earlier target of the same rollout changed the picture) **fails the target** with the reason; it
-counts towards `maxFailures`.
+- **Dependencies of the new version**, per target, on the target's resource.
+- **Dependents the rollout would break**, checked once for the whole rollout against the state **after** it, with
+  every planned target on its new version. Example: three instances of an offering are updated from 1.x to 2.0 and an
+  agent needs the offering in `>=1.0.0 <2.0.0` anywhere (scope `ANY`). Checked one by one, the first two updates
+  look fine because the other instances still run 1.x; only the last one would break the agent, and the rollout would
+  stop halfway. Checked as a whole, all three targets are affected.
+
+With enforcement `ENFORCE` every affected target is **skipped** with the violations as message; the other targets
+are planned as usual, and skipping the affected ones keeps the dependents fulfilled. If no target is left, creating
+the rollout is refused with HTTP 409 (the preview shows the skipped targets and why). With `WARN` the affected targets
+stay planned and their messages carry the warning.
+
+When a target starts, its update / rollback runs the check again as a safety net. With `ENFORCE` a violation then
+(e.g. a dependent was deployed after the rollout was planned) **fails the target** with the reason; it counts towards
+`maxFailures`.
 
 ## Production windows
 

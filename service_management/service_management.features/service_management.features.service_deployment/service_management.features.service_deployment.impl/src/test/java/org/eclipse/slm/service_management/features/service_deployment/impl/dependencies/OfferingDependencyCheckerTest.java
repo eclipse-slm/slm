@@ -238,10 +238,53 @@ class OfferingDependencyCheckerTest {
         // Dependents of other users are not named
         when(persistence.getAccessible(any())).thenAnswer(i -> List.of(modelServerInstance));
         assertThat(checker.checkVersionChange(modelServerInstance, oldModelServer, user)).singleElement()
-                .satisfies(violation -> assertThat(violation.message())
-                        .doesNotContain(agentInstance.getId().toString()).contains("another user"));
+                .satisfies(violation -> {
+                    assertThat(violation.message()).doesNotContain(agentInstance.getId().toString())
+                            .contains("can not access");
+                    assertThat(violation.serviceOfferingVersionId()).isNull();
+                    assertThat(violation.dependency()).isNull();
+                });
 
         instance(version(modelServer, "1.3.0"), otherResource);
         assertThat(checker.checkVersionChange(modelServerInstance, oldModelServer, user)).isEmpty();
+    }
+
+    @Test
+    void onBehalfChecksWithTheSystemsInstancesButTellsNothingTheRequesterMightNotSee() {
+        var agentVersion = version(agent, "2.0.0", needsModelServer(">=1.2.0", ServiceOfferingVersionDependencyScope.SAME_RESOURCE));
+        var agentInstance = instance(agentVersion, resource);
+        var oldModelServer = version(modelServer, "1.1.0");
+        var modelServerInstance = instance(version(modelServer, "1.4.0"), resource);
+        // the system sees every instance
+        var system = new UserContext(Set.of(), true);
+
+        assertThatThrownBy(() -> checker(OfferingDependencyEnforcement.ENFORCE)
+                .checkVersionChangeAndEnforceOnBehalf(modelServerInstance, oldModelServer, system))
+                .isInstanceOfSatisfying(OfferingDependencyViolationException.class, e -> {
+                    assertThat(e.getReason()).doesNotContain(agentInstance.getId().toString()).contains("can not access");
+                    assertThat(e.getViolations()).singleElement().satisfies(violation -> {
+                        assertThat(violation.serviceOfferingVersionId()).isNull();
+                        assertThat(violation.dependency()).isNull();
+                    });
+                });
+
+        // Forward direction: versions of the instances found are not told either
+        var newAgent = version(agent, "3.0.0", needsModelServer(">=2.0.0", ServiceOfferingVersionDependencyScope.SAME_RESOURCE));
+        assertThatThrownBy(() -> checker(OfferingDependencyEnforcement.ENFORCE)
+                .checkVersionChangeAndEnforceOnBehalf(agentInstance, newAgent, system))
+                .isInstanceOfSatisfying(OfferingDependencyViolationException.class, e -> {
+                    assertThat(e.getReason()).doesNotContain("1.4.0");
+                    assertThat(e.getViolations()).singleElement()
+                            .satisfies(violation -> assertThat(violation.foundVersions()).isEmpty());
+                });
+        assertThatThrownBy(() -> checker(OfferingDependencyEnforcement.ENFORCE)
+                .checkAndEnforceOnBehalf(newAgent, resource, system))
+                .isInstanceOfSatisfying(OfferingDependencyViolationException.class,
+                        e -> assertThat(e.getReason()).doesNotContain("1.4.0"));
+
+        // The same check for the user names what the user can access
+        assertThat(checker(OfferingDependencyEnforcement.WARN).checkVersionChange(modelServerInstance, oldModelServer, user))
+                .singleElement().satisfies(violation -> assertThat(violation.message())
+                        .contains(agentInstance.getId().toString()));
     }
 }
