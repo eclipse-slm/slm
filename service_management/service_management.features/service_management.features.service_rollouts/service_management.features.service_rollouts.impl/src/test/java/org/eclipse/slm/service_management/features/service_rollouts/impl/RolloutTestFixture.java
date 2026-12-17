@@ -77,6 +77,9 @@ class RolloutTestFixture {
     final Map<String, ServiceJobRun> runs = new ConcurrentHashMap<>();
     final Map<UUID, ServiceOrder> orders = new ConcurrentHashMap<>();
     final Map<UUID, ServiceRollout> rollouts = new LinkedHashMap<>();
+    /** State of each rollout as last saved (the stored rollout is the same object the code changes). */
+    final Map<UUID, org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutState> savedStates =
+            new HashMap<>();
     /** Post-deployment verification per service order (default: none). */
     final Map<UUID, ServiceRolloutTargetVerification.Result> verifications = new ConcurrentHashMap<>();
     /** Execution scope seen by each started update / rollback. */
@@ -136,6 +139,7 @@ class RolloutTestFixture {
         when(rolloutRepository.save(any())).thenAnswer(inv -> {
             ServiceRollout r = inv.getArgument(0);
             rollouts.put(r.getId(), r);
+            savedStates.put(r.getId(), r.getState());
             return r;
         });
         when(rolloutRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(rollouts.get(inv.<UUID>getArgument(0))));
@@ -253,6 +257,9 @@ class RolloutTestFixture {
         final Map<UUID, ChangeRequest> requests = new LinkedHashMap<>();
         final Map<UUID, ResolvedTarget> targets = new HashMap<>();
         final List<String> completions = new CopyOnWriteArrayList<>();
+        /** The saved state of the rollout when its change request was completed. */
+        final Map<UUID, org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutState>
+                savedStateAtCompletion = new HashMap<>();
 
         @Override
         public ChangeRequest propose(ChangeRequestCreateRequest request, Authentication requester) {
@@ -294,6 +301,12 @@ class RolloutTestFixture {
             return end(id, ChangeRequestState.FAILED, ChangeRequestEventType.FAILED);
         }
 
+        /** Ends the change request without an event (the rollout only notices that it no longer executes). */
+        void endWithoutEvent(UUID id, ChangeRequestState state) {
+            var cr = requests.get(id);
+            requests.put(id, with(cr, state, cr.contentHash(), cr.executedOnBehalfOf()));
+        }
+
         ChangeRequest reject(UUID id) {
             return end(id, ChangeRequestState.REJECTED, ChangeRequestEventType.REJECTED);
         }
@@ -319,8 +332,13 @@ class RolloutTestFixture {
         public void complete(UUID changeRequestId, boolean succeeded, String detail) {
             completions.add(changeRequestId + ":" + succeeded + ":" + detail);
             var cr = requests.get(changeRequestId);
-            requests.put(changeRequestId, with(cr, succeeded ? ChangeRequestState.SUCCEEDED : ChangeRequestState.FAILED,
-                    cr.contentHash(), cr.executedOnBehalfOf()));
+            savedStateAtCompletion.put(changeRequestId, savedStates.get(UUID.fromString(cr.targetRef())));
+            if (cr.state() != ChangeRequestState.EXECUTING) {
+                return;   // as the change request service: completion of an ended change request is ignored
+            }
+            // as the change request service: the event is delivered synchronously, inside complete
+            end(changeRequestId, succeeded ? ChangeRequestState.SUCCEEDED : ChangeRequestState.FAILED,
+                    succeeded ? ChangeRequestEventType.SUCCEEDED : ChangeRequestEventType.FAILED);
         }
 
         @Override

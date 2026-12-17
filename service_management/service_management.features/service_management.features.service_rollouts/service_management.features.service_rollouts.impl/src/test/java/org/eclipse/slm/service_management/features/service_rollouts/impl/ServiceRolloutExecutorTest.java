@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_rollouts.impl;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRollout;
 import org.eclipse.slm.service_management.features.service_rollouts.api.ServiceRolloutMode;
@@ -157,7 +158,7 @@ class ServiceRolloutExecutorTest {
     void pausesWhenTheChangeRequestIsNotExecuting() throws Exception {
         var f = new RolloutTestFixture(2);
         var rollout = f.createUpdate(1, 1);
-        f.changeRequests.complete(rollout.getChangeRequestId(), false, "ended elsewhere");
+        f.changeRequests.endWithoutEvent(rollout.getChangeRequestId(), ChangeRequestState.FAILED);
 
         rollout = tick(f, rollout);
 
@@ -190,6 +191,47 @@ class ServiceRolloutExecutorTest {
         assertThat(states(rollout)).containsExactly(SUCCEEDED, SKIPPED, SKIPPED);
         assertThat(rollout.getFinished()).isNotNull();
         verify(f.serviceInstancesHandler, times(1)).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any());
+    }
+
+    /**
+     * The executor saves the end state of the rollout before it completes the change request, whose FAILED / SUCCEEDED
+     * event reaches the rollout handler synchronously: the handler then finds an ended rollout and leaves it alone.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = ServiceOrderResult.class, names = {"SUCCESSFULL", "FAILED"})
+    void rolloutEndedByTheExecutorKeepsItsStateWhenItsChangeRequestCompletes(ServiceOrderResult result) throws Exception {
+        var f = new RolloutTestFixture(1);
+        var rollout = tick(f, f.createUpdate(1, 1));
+        f.finishJob(f.instances.get(0).getId(), result);
+
+        rollout = tick(f, rollout);
+
+        var succeeded = result == ServiceOrderResult.SUCCESSFULL;
+        var ended = succeeded ? ServiceRolloutState.COMPLETED : ServiceRolloutState.FAILED;
+        // the end state was saved before the change request was completed (and its event handled)
+        assertThat(f.changeRequests.savedStateAtCompletion).containsEntry(rollout.getChangeRequestId(), ended);
+        assertThat(f.changeRequests.only().state())
+                .isEqualTo(succeeded ? ChangeRequestState.SUCCEEDED : ChangeRequestState.FAILED);
+        assertThat(rollout.getState()).isEqualTo(succeeded ? ServiceRolloutState.COMPLETED : ServiceRolloutState.FAILED);
+        assertThat(states(rollout)).containsExactly(succeeded ? SUCCEEDED : FAILED);
+        if (!succeeded) {
+            assertThat(rollout.getStateMessage()).isEqualTo("1 target(s) failed");
+        }
+    }
+
+    @Test
+    void rolloutCancelledByAUserStaysCancelledWhenItsChangeRequestFails() throws Exception {
+        var f = new RolloutTestFixture(2);
+        var rollout = f.createUpdate(1, 1);
+
+        rollout = f.handler.cancel(rollout.getId(), f.jwt(RolloutTestFixture.CREATOR, false));
+
+        assertThat(f.changeRequests.savedStateAtCompletion)
+                .containsEntry(rollout.getChangeRequestId(), ServiceRolloutState.CANCELLED);
+        assertThat(f.changeRequests.only().state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(f.rollout(rollout.getId()).getState()).isEqualTo(ServiceRolloutState.CANCELLED);
+        assertThat(f.rollout(rollout.getId()).getStateMessage()).isEqualTo("Cancelled by user");
+        assertThat(states(f.rollout(rollout.getId()))).allMatch(s -> s == SKIPPED);
     }
 
     @Test
