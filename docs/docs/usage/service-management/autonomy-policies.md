@@ -57,12 +57,9 @@ resource, so instances on the same resource (or cluster) share the count: with `
 approvals on instances A and B on one resource exhaust the limit for both, and with no stacking an unreviewed
 automatic approval on A blocks one on B. Instances of the same offering on other resources are counted separately.
 
-**Rollouts.** A rollout change request has no single target; it names its offering and all its targets. It is
-evaluated against the policy covering its offering (the envelope must allow `ROLLOUT`), and that policy alone must
-cover every affected instance and resource (for the affected resources, the offering of the rollout counts). A
-target that another approved policy covers too (e.g. by its resource) escalates the rollout to people. The rate limit
-and the no-stacking rule count the change requests on all targets of the rollout, and a rollout counts for each of
-its targets afterwards. A rollout of an offering that no policy covers by offering is never approved by a policy.
+**Rollouts.** A rollout change request has no single target (it names its offering and all its targets). For now
+no policy approves a rollout automatically, also not one scoped by the offering of the rollout: a rollout always needs
+a person. `ROLLOUT` in `allowedActions` has no effect yet.
 
 `serviceOfferingIds` is optional. An empty list is left out of the canonical JSON, so policies without it keep their
 content hash.
@@ -82,7 +79,8 @@ All conditions must hold for an automatic approval:
   needs two or more approvals always goes to people.
 - **Actions**: the action of the change request is listed in `allowedActions` (default: `UPDATE` only, so e.g. an
   `UNDEPLOY` is never approved automatically). Allowed values: `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLOUT`; rollbacks
-  follow their own rule and are never approved by a policy.
+  follow their own rule and are never approved by a policy, and rollouts always need a person for now (see
+  [Scope](#scope)).
 - **Allowed changes**: the change request contains structured changes (key, old value, new value), and every key is
   listed in `allowedChanges`. Only changes the SLM derived itself count (e.g. `version` with the version ids, or
   `option.<serviceOptionId>` from the service options of the change request); a change the requester only declared

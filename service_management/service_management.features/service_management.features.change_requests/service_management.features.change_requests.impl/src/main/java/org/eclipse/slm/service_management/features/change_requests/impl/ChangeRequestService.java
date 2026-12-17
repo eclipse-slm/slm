@@ -60,7 +60,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 /**
  * Life cycle of change requests: create, submit (approval rule of the risk class and the approval policies), approve /
@@ -822,16 +821,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     @Override
     public List<ChangeRequest> findByTarget(UUID targetId, Set<ChangeRequestState> states, Instant createdSince) {
-        var effectiveStates = states == null || states.isEmpty() ? ALL_STATES : states;
-        var since = createdSince == null ? Instant.EPOCH : createdSince;
-        var id = targetId == null ? null : targetId.toString();
-        // change requests without a single target (rollouts) that affect the target
-        var affecting = this.repository.findWithoutSingleTarget(effectiveStates, since).stream()
-                .filter(c -> id != null && (c.affectedResourceIds.contains(id) || c.affectedServiceInstanceIds.contains(id)));
-        return Stream.concat(this.repository.findByTarget(targetId, effectiveStates, since).stream(), affecting)
-                .sorted(java.util.Comparator.comparing((ChangeRequestEntity c) -> c.createdAt,
-                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
-                .map(ChangeRequestMapper::toDto).toList();
+        return this.repository.findByTarget(targetId, states == null || states.isEmpty() ? ALL_STATES : states,
+                        createdSince == null ? Instant.EPOCH : createdSince)
+                .stream().map(ChangeRequestMapper::toDto).toList();
     }
 
     @Override

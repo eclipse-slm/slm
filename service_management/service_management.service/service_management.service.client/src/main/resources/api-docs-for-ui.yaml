@@ -377,11 +377,6 @@ components:
       properties:
         action:
           type: "string"
-        affectedTargetIds:
-          items:
-            format: "uuid"
-            type: "string"
-          type: "array"
         changeRequestId:
           format: "uuid"
           type: "string"

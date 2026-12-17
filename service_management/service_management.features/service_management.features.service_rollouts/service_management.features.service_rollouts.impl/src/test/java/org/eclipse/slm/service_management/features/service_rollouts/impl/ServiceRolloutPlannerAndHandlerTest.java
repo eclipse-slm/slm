@@ -289,31 +289,6 @@ class ServiceRolloutPlannerAndHandlerTest {
                 .isEqualTo(rollout.getId().toString());
     }
 
-    /**
-     * A rollout change request has no single target, but names its offering and all its targets: autonomy policies
-     * scoped by the offering evaluate it by the offering and check every affected target.
-     */
-    @Test
-    void rolloutChangeRequestNamesItsOfferingAndAllTargetsButNoSingleTarget() throws Exception {
-        var f = new RolloutTestFixture(3);
-        f.changeRequests.autoApprove = false;
-        var rollout = f.createUpdate(1, 1);
-        rollout.setChangeRequestId(null);
-        var request = new org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest(
-                "rollout", null, ChangeRequestAction.ROLLOUT, null, null, rollout.getId().toString(), null, null, null,
-                null, null, null, null, null, null, null, null, null, null);
-
-        var target = f.actionHandler.resolve(request, f.jwt(CREATOR, false));
-
-        assertThat(target.targetResourceId()).isNull();
-        assertThat(target.targetServiceInstanceId()).isNull();
-        assertThat(target.serviceOfferingId()).isNotNull().isEqualTo(rollout.getServiceOfferingId());
-        assertThat(target.affectedServiceInstanceIds()).containsExactlyInAnyOrderElementsOf(
-                f.instances.stream().map(i -> i.getId()).toList());
-        assertThat(target.affectedResourceIds()).containsExactlyInAnyOrderElementsOf(
-                f.instances.stream().map(i -> i.getResourceId()).distinct().toList());
-    }
-
     /** Rollbacks name every planned target with the version it goes back to (the rule is applied per target). */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(ServiceRolloutMode.class)

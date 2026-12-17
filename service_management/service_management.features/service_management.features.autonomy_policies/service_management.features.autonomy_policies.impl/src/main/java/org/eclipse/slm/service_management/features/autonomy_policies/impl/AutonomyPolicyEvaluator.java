@@ -109,14 +109,13 @@ public final class AutonomyPolicyEvaluator {
     }
 
     /**
-     * Ids the rate limit and the stacking rule count change requests by: the target resource and instance, and the
-     * further affected resources and instances (e.g. of a rollout). Never the service offering: an instance shares
-     * the count with its resource (and so with the other instances on it), not with all instances of the offering.
+     * Ids the rate limit and the stacking rule count change requests by: the target resource and instance. Never the
+     * service offering: an instance shares the count with its resource (and so with the other instances on it), not
+     * with all instances of the offering.
      */
     static List<UUID> targetIds(ChangeProposal proposal) {
-        return Stream.concat(Stream.of(proposal.targetResourceId(), proposal.targetServiceInstanceId()),
-                        proposal.affectedTargetIds().stream())
-                .filter(java.util.Objects::nonNull).distinct().toList();
+        return Stream.of(proposal.targetResourceId(), proposal.targetServiceInstanceId())
+                .filter(java.util.Objects::nonNull).toList();
     }
 
     private static AutonomyEvaluation requireHuman(AutonomyPolicy policy, AutonomyLevel level, List<String> reasons) {
