@@ -58,6 +58,20 @@
         </tr>
       </template>
 
+      <template #item.id="{ item : serviceInstance }">
+        {{ serviceInstance.id }}
+        <v-chip
+          v-if="waitingJobOfServiceInstance(serviceInstance.id)"
+          size="x-small"
+          color="info"
+          prepend-icon="mdi-calendar-clock"
+          class="ml-1"
+        >
+          {{ $t(`ProductionWindows.JobTypes.${waitingJobOfServiceInstance(serviceInstance.id).type}`) }}:
+          {{ $t('ProductionWindows.Jobs.Waiting') }}
+        </v-chip>
+      </template>
+
       <template #item.offering="{ item : serviceInstance }">
         <div
           cols="10"
@@ -159,6 +173,8 @@ import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
+import {useGatedJobsStore} from "@/stores/gatedJobsStore";
+import {isWaitingForProductionWindow} from "@/utils/gatedJob";
 
 export default {
     name: 'ServiceInstancesTable',
@@ -176,7 +192,9 @@ export default {
       const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
       const {resourceById} = storeToRefs(resourceDevicesStore)
       const {clusterById} = storeToRefs(useResourceClustersStore())
-      return {serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById};
+      const gatedJobsStore = useGatedJobsStore()
+      const {waitingJobOfServiceInstance} = storeToRefs(gatedJobsStore)
+      return {serviceInstancesStore, resourceDevicesStore, gatedJobsStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById, waitingJobOfServiceInstance};
     },
     data () {
       return {
@@ -288,10 +306,17 @@ export default {
         this.serviceToDelete = null
       },
       onServiceDeleteConfirmed () {
-        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(this.serviceToDelete.id).then(() => {
-          this.serviceInstancesStore.setServiceMarkedForDelete(this.serviceToDelete);
+        const serviceToDelete = this.serviceToDelete
+        this.serviceToDelete = null
+        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(serviceToDelete.id).then(response => {
+          if (isWaitingForProductionWindow(response)) {
+            // The instance keeps running until the window opens
+            this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
+            this.gatedJobsStore.getWaitingJobs()
+            return
+          }
+          this.serviceInstancesStore.setServiceMarkedForDelete(serviceToDelete);
           this.serviceInstancesStore.updateStore()
-          this.serviceToDelete = null
           this.$toast.info('Service deletion started')
         }).catch(logRequestError)
       },
@@ -311,10 +336,21 @@ export default {
       },
 
       onServiceInstanceVersionChangedConfirmed() {
+        this.serviceVersionChange.dialog = false
         ServiceManagementClient.serviceInstancesApi.updateServiceInstanceToVersion(
             this.serviceVersionChange.serviceInstance.id,
             this.serviceVersionChange.targetServiceVersion.serviceOfferingVersionId
-        ).then().catch(logRequestError)
+        ).then(response => {
+          if (isWaitingForProductionWindow(response)) {
+            this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
+            this.gatedJobsStore.getWaitingJobs()
+          } else {
+            this.$toast.info('Version change started')
+          }
+        }).catch(error => {
+          this.$toast.error('Version change request failed')
+          logRequestError(error)
+        })
       },
 
       onServiceInstanceClicked (event, serviceInstance) {

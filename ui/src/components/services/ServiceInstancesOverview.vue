@@ -1,5 +1,8 @@
 <template>
   <div>
+    <!-- Outside the instance list: a waiting deployment has no instance yet -->
+    <gated-service-jobs-table class="mb-4" />
+
     <base-material-card>
       <template #heading>
         <overview-heading text="Service Instances" />
@@ -31,10 +34,13 @@ import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import ServiceInstanceDetailsDialog from "@/components/services/dialog/ServiceInstanceDetailsDialog.vue";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
+import GatedServiceJobsTable from "@/components/services/GatedServiceJobsTable.vue";
+import {useGatedJobsStore} from "@/stores/gatedJobsStore";
 
 export default {
     name: 'ServiceInstancesOverview',
     components: {
+      GatedServiceJobsTable,
       ServiceInstanceDetailsDialog,
       OverviewHeading,
       ServiceInstancesTable,
@@ -42,7 +48,8 @@ export default {
     },
     setup(){
       const serviceInstancesStore = useServiceInstancesStore();
-      return {serviceInstancesStore};
+      const gatedJobsStore = useGatedJobsStore();
+      return {serviceInstancesStore, gatedJobsStore};
     },
     data () {
       return {
@@ -53,6 +60,12 @@ export default {
       services () {
         return this.serviceInstancesStore.services
       },
+    },
+    mounted () {
+      this.gatedJobsStore.startPolling()
+    },
+    beforeUnmount () {
+      this.gatedJobsStore.stopPolling()
     },
     methods: {
       onServiceInstanceClicked (serviceInstance) {

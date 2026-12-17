@@ -12,10 +12,13 @@ import ServiceManagementClient from "@/api/service-management/service-management
 import * as yup from "yup";
 import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
 import {useToast} from "vue-toast-notification";
+import {useI18n} from "vue-i18n";
+import {isWaitingForProductionWindow} from "@/utils/gatedJob";
 
 const route = useRoute();
 const required = yup.string().required();
 const $toast = useToast();
+const {t} = useI18n();
 const resourceDevicesStore = useResourceDevicesStore();
 const resourceClustersStore = useResourceClustersStore();
 const { resourceById } = storeToRefs(resourceDevicesStore);
@@ -72,8 +75,11 @@ const order = () => {
       serviceOfferingVersionId.value,
       serviceOfferingVersionOrder
   ).then(response => {
-    console.log(response);
-    $toast.info('Service deployment started');
+    if (isWaitingForProductionWindow(response)) {
+      $toast.info(t('ProductionWindows.Notice.Waiting'));
+    } else {
+      $toast.info('Service deployment started');
+    }
     router.push({ path: '/services/instances' });
     orderButtonPressed.value = false;
     showProgressCircular.value = false;
