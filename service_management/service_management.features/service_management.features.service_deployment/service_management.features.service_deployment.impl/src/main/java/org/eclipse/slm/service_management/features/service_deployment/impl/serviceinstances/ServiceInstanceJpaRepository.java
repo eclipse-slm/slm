@@ -12,5 +12,6 @@ public interface ServiceInstanceJpaRepository extends JpaRepository<ServiceInsta
 
     List<ServiceInstanceEntity> findByIdIn(Set<UUID> ids);
 
+    boolean existsByServiceOfferingVersionId(UUID serviceOfferingVersionId);
     List<ServiceInstanceEntity> findByResourceId(UUID resourceId);
 }

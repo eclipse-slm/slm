@@ -4,6 +4,7 @@ import org.eclipse.slm.common.utils.objectmapper.ObjectMapperUtils;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.DeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.codesys.CodesysDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.compose.DockerComposeDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.filearchive.FileArchiveDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.kubernetes.KubernetesDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.ServiceVendorDeveloper;
@@ -36,6 +37,8 @@ public class DTOConfig {
                 .setProvider(provisionRequest -> ObjectMapperUtils.map(provisionRequest.getSource(), DockerComposeDeploymentDefinition.class));
         ObjectMapperUtils.modelMapper.typeMap(KubernetesDeploymentDefinition.class, DeploymentDefinition.class)
                 .setProvider(provisionRequest -> ObjectMapperUtils.map(provisionRequest.getSource(), KubernetesDeploymentDefinition.class));
+        ObjectMapperUtils.modelMapper.typeMap(FileArchiveDeploymentDefinition.class, DeploymentDefinition.class)
+                .setProvider(provisionRequest -> ObjectMapperUtils.map(provisionRequest.getSource(), FileArchiveDeploymentDefinition.class));
         ObjectMapperUtils.modelMapper.typeMap(CodesysDeploymentDefinition.class, DeploymentDefinition.class)
                 .setProvider(provisionRequest -> ObjectMapperUtils.map(provisionRequest.getSource(), CodesysDeploymentDefinition.class));
         // Keycloak UserRepresentation --> ServiceVendorDeveloperDTO
