@@ -136,10 +136,17 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         try {
             return switch (cr.action()) {
                 case DEPLOY -> this.deploy(cr, jwt);
-                case UPDATE, ROLLBACK -> {
+                case UPDATE -> {
                     this.requireUnchangedSinceApproval(cr, jwt);
                     this.serviceInstancesHandler.updateServiceInstanceToVersion(cr.targetServiceInstanceId(),
-                            cr.toVersionId(), jwt);
+                            cr.toVersionId(), cr.title(), cr.executedOnBehalfOf(), cr.id(), jwt);
+                    yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
+                }
+                case ROLLBACK -> {
+                    // runs as rollback order: the service management checks that the version ran on the instance
+                    this.requireUnchangedSinceApproval(cr, jwt);
+                    this.serviceInstancesHandler.rollbackServiceInstance(cr.targetServiceInstanceId(),
+                            cr.toVersionId(), cr.title(), cr.executedOnBehalfOf(), cr.id(), jwt);
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
                 }
                 case UNDEPLOY -> {
