@@ -77,6 +77,28 @@ class ChangeRequestJpaRepositoryIT {
     }
 
     @Test
+    void changeRequestsWithoutSingleTargetAreFoundAsAffecting() {
+        var resource = UUID.randomUUID();
+        var instance = UUID.randomUUID();
+        var rollout = new ChangeRequestEntity(UUID.randomUUID());
+        rollout.title = "Rollout";
+        rollout.type = ChangeRequestType.STANDARD;
+        rollout.action = ChangeRequestAction.ROLLOUT;
+        rollout.state = ChangeRequestState.SUCCEEDED;
+        rollout.targetRef = UUID.randomUUID().toString();
+        rollout.affectedResourceIds = new java.util.ArrayList<>(List.of(resource.toString()));
+        rollout.affectedServiceInstanceIds = new java.util.ArrayList<>(List.of(instance.toString()));
+        rollout.createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        repository.saveAndFlush(rollout);
+
+        assertThat(repository.findWithoutSingleTarget(EnumSet.of(ChangeRequestState.SUCCEEDED), Instant.EPOCH))
+                .extracting(c -> c.id).contains(rollout.id);
+        assertThat(repository.findWithoutSingleTarget(EnumSet.of(ChangeRequestState.DRAFT), Instant.EPOCH))
+                .extracting(c -> c.id).doesNotContain(rollout.id);
+        assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.SUCCEEDED), Instant.EPOCH)).isEmpty();
+    }
+
+    @Test
     void storesRiskClasses() {
         var service = new RiskClassService(riskClassRepository);
         service.seedDefaults();

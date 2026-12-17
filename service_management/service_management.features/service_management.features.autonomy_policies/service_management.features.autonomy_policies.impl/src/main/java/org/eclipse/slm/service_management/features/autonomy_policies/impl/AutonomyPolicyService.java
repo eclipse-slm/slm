@@ -225,9 +225,15 @@ public class AutonomyPolicyService {
             return new Target(resourceId, null, serviceOfferingId);
         }
         var resolver = serviceInstanceTargets.getIfAvailable();
-        var resolved = resolver == null ? Optional.<ServiceInstanceTargets.ServiceInstanceTarget>empty()
-                : resolver.resolve(serviceInstanceId);
+        if (resolver == null) {
+            LOG.warn("No ServiceInstanceTargets available: resource and service offering of service instance [{}] are"
+                    + " not resolved, policies scoped by them do not cover it", serviceInstanceId);
+            return new Target(resourceId, serviceInstanceId, serviceOfferingId);
+        }
+        var resolved = resolver.resolve(serviceInstanceId);
         if (resolved.isEmpty()) {
+            LOG.warn("Service instance [{}] is unknown: its resource and service offering are not resolved, policies"
+                    + " scoped by them do not cover it", serviceInstanceId);
             return new Target(resourceId, serviceInstanceId, serviceOfferingId);
         }
         var instance = resolved.get();
@@ -426,8 +432,10 @@ public class AutonomyPolicyService {
      */
     @Transactional
     public AutonomyEvaluation evaluate(ChangeProposal proposal, boolean dryRun) {
-        if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null) {
-            throw new AutonomyPolicyInvalidException("targetResourceId or targetServiceInstanceId is required");
+        if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null
+                && proposal.targetServiceOfferingId() == null) {
+            throw new AutonomyPolicyInvalidException(
+                    "targetResourceId, targetServiceInstanceId or targetServiceOfferingId is required");
         }
         proposal = withResolvedTarget(proposal);
         var covering = coveringPolicies(new Target(proposal.targetResourceId(), proposal.targetServiceInstanceId(),

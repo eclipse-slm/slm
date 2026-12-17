@@ -47,7 +47,8 @@ class AutonomyPolicyServiceIT {
     @Configuration
     @EntityScan(basePackages = "org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence")
     @EnableJpaRepositories(basePackages = "org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence")
-    @Import({AutonomyPolicyService.class, DevicePolicyAccess.class})
+    @Import({AutonomyPolicyService.class, DevicePolicyAccess.class,
+            org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests.AutonomyApprovalPolicyEvaluator.class})
     static class Config {
         @Bean
         FakeChangeRequestHistory changeRequestHistory() {
@@ -71,6 +72,10 @@ class AutonomyPolicyServiceIT {
 
     @Autowired
     private DevicePolicyAccess deviceAccess;
+
+    @Autowired
+    private org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests.AutonomyApprovalPolicyEvaluator
+            approvalEvaluator;
 
     @MockitoBean
     private CurrentActor actor;
@@ -615,5 +620,79 @@ class AutonomyPolicyServiceIT {
         }
         // two policies (offering and resource) cover the instance: no effective policy for the device either
         assertThat(service.getEffectivePolicy(null, instance)).isEmpty();
+    }
+
+    /** As a rollout change request is resolved: no single target, its offering, all targets affected. */
+    private static org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest rolloutChangeRequest(
+            UUID offering, java.util.List<UUID> resources, java.util.List<UUID> instances) {
+        var now = Instant.now();
+        return new org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest(UUID.randomUUID(),
+                "rollout", null, null,
+                org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLOUT, null,
+                null, null, UUID.randomUUID().toString(), resources, instances, null, offering, null, null,
+                java.util.List.of(), 1, 1, null, null, null, null, null, null,
+                java.util.List.of(new org.eclipse.slm.service_management.features.change_requests.api.Change(
+                        "timeout_s", "5", "7",
+                        org.eclipse.slm.service_management.features.change_requests.api.RecordedBy.SLM)),
+                java.util.List.of(new org.eclipse.slm.service_management.features.change_requests.api.Evidence(
+                        "TWIN_TEST",
+                        org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus.PASSED, "job",
+                        null, org.eclipse.slm.service_management.features.change_requests.api.RecordedBy.SLM)),
+                java.util.List.of(), java.util.List.of(), java.util.List.of(), null, null, null, null,
+                org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus.NOT_REQUIRED, null, false,
+                now, now, now, null, java.util.List.of());
+    }
+
+    private static org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec allowingRollouts(
+            org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec spec) {
+        var e = spec.envelope();
+        return new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec(spec.name(),
+                spec.description(), spec.scope(),
+                new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Envelope(
+                        e.maxRiskClass(), java.util.List.of("UPDATE", "ROLLOUT"), e.allowedChanges(), e.rateLimit(),
+                        e.requiredEvidence(), e.allowStacking()),
+                spec.review());
+    }
+
+    private static final org.eclipse.slm.service_management.features.change_requests.api.RiskClass ONE_APPROVAL =
+            new org.eclipse.slm.service_management.features.change_requests.api.RiskClass(1, "param", null, 1,
+                    java.util.Set.of(), java.util.Set.of(), true, false);
+
+    @Test
+    void rolloutOfAnOfferingIsApprovedByThePolicyOfTheOffering() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        var policy = approve(allowingRollouts(scoped(null, null, java.util.List.of(OFFERING))), true);
+
+        var result = approvalEvaluator.evaluate(rolloutChangeRequest(OFFERING,
+                java.util.List.of(RESOURCE, OTHER_RESOURCE), java.util.List.of(i1, i2)), ONE_APPROVAL);
+
+        assertThat(result).isInstanceOfSatisfying(
+                org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.AutoApprove.class,
+                approve -> assertThat(approve.approverRef()).isEqualTo(policy.approverRef()));
+        // rate limit and stacking look at every target of the rollout
+        assertThat(history.askedTargetIds).isNotEmpty().allSatisfy(ids -> assertThat(ids)
+                .containsExactlyInAnyOrder(RESOURCE, OTHER_RESOURCE, i1, i2));
+    }
+
+    @Test
+    void rolloutWithATargetCoveredByAnotherPolicyNeedsAHuman() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        approve(allowingRollouts(scoped(null, null, java.util.List.of(OFFERING))), true);
+        approve(spec(OTHER_RESOURCE), true);
+
+        var result = approvalEvaluator.evaluate(rolloutChangeRequest(OFFERING,
+                java.util.List.of(RESOURCE, OTHER_RESOURCE), java.util.List.of(i1, i2)), ONE_APPROVAL);
+
+        assertThat(result).isInstanceOf(
+                org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.RequireHuman.class);
+        assertThat(((org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.RequireHuman)
+                result).reasons()).singleElement().asString().contains("not covered by the policy alone")
+                .contains(OTHER_RESOURCE.toString()).contains(i2.toString());
     }
 }

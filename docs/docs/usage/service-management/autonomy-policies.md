@@ -45,12 +45,24 @@ dry run, `GET /effective` and devices alike.
 rolled out and back with it) is scoped by `serviceOfferingIds`: the offering id is known before deployment, while
 instance ids exist only afterwards.
 
-The scope widens which targets a policy applies to, not how its limits are counted: the rate limit and the no-stacking
-rule apply **per target** (the resource and service instance of the change), never to all instances of an offering
-together. A policy with `maxChanges: 2` scoped by offering allows two automatic approvals per instance and window.
+**Deployments on any resource.** An offering scope also covers a `DEPLOY` of the offering, on **any** resource. A
+policy cannot restrict that by resource: the lists of a scope widen it (any listed id covers), they do not narrow
+each other. To bound it, leave `DEPLOY` out of `allowedActions` (the default allows `UPDATE` only), or use a separate
+policy for deployments scoped by `resourceIds` (and keep `DEPLOY` out of the offering policy).
 
-A rollout over several instances is approved by a policy only if the policy alone covers every affected instance and
-resource (for the affected resources of a rollout, the offering of the change request counts).
+**Counting.** The scope widens which targets a policy applies to, not how its limits are counted. The rate limit and
+the no-stacking rule count the change requests on the resource **and** on the service instance of a change, never
+all instances of an offering together. A change request on an instance has the instance's resource as its target
+resource, so instances on the same resource (or cluster) share the count: with `maxChanges: 2`, two automatic
+approvals on instances A and B on one resource exhaust the limit for both, and with no stacking an unreviewed
+automatic approval on A blocks one on B. Instances of the same offering on other resources are counted separately.
+
+**Rollouts.** A rollout change request has no single target; it names its offering and all its targets. It is
+evaluated against the policy covering its offering (the envelope must allow `ROLLOUT`), and that policy alone must
+cover every affected instance and resource (for the affected resources, the offering of the rollout counts). A
+target that another approved policy covers too (e.g. by its resource) escalates the rollout to people. The rate limit
+and the no-stacking rule count the change requests on all targets of the rollout, and a rollout counts for each of
+its targets afterwards. A rollout of an offering that no policy covers by offering is never approved by a policy.
 
 `serviceOfferingIds` is optional. An empty list is left out of the canonical JSON, so policies without it keep their
 content hash.

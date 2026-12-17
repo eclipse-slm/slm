@@ -44,7 +44,9 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
 
     @Override
     public ApprovalEvaluation evaluate(ChangeRequest changeRequest, RiskClass riskClass) {
-        if (changeRequest.targetResourceId() == null && changeRequest.targetServiceInstanceId() == null) {
+        if (changeRequest.targetResourceId() == null && changeRequest.targetServiceInstanceId() == null
+                && changeRequest.serviceOfferingId() == null) {
+            // no single target and no offering: no policy can cover it
             return ApprovalEvaluation.abstain();
         }
         try {
@@ -145,7 +147,13 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                 .map(e -> new ChangeProposal.Evidence(e.type(), e.status() == null ? null : e.status().name(),
                         e.ref(), e.summary(), recordedBy(e.recordedBy())))
                 .toList();
+        var affected = java.util.stream.Stream.concat(
+                        (cr.affectedResourceIds() == null ? List.<UUID>of() : cr.affectedResourceIds()).stream(),
+                        (cr.affectedServiceInstanceIds() == null ? List.<UUID>of() : cr.affectedServiceInstanceIds()).stream())
+                .toList();
+        // a change without a single target (a rollout) is evaluated against the policy of its offering; that policy
+        // must also cover every affected target alone (see uncoveredAffectedTargets)
         return new ChangeProposal(cr.id(), cr.action() == null ? null : cr.action().name(), cr.targetResourceId(),
-                cr.targetServiceInstanceId(), cr.riskClass(), changes, evidence, cr.serviceOfferingId());
+                cr.targetServiceInstanceId(), cr.riskClass(), changes, evidence, cr.serviceOfferingId(), affected);
     }
 }
