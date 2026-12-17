@@ -261,4 +261,37 @@ class JobGateServiceTest {
         assertThatThrownBy(() -> service.cancel(waiting.getId(), "user"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
     }
+
+    private static org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken admin() {
+        var jwt = new org.springframework.security.oauth2.jwt.Jwt("t", NOW, NOW.plusSeconds(60), java.util.Map.of("alg", "none"),
+                java.util.Map.of("sub", UUID.randomUUID().toString(), "groups", List.of()));
+        return new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(jwt,
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_slm-admin")));
+    }
+
+    @Test
+    void rollbackOfAnOperatorDoesNotReplaceTheWaitingJobOfAChangeRequest() {
+        var waiting = waitingJob(GatedJobType.UPDATE);
+        waiting.setChangeRequestId(UUID.randomUUID());
+        when(jobs.findByServiceInstanceIdAndState(instanceId, GatedJobState.WAITING)).thenReturn(List.of(waiting));
+
+        assertThatThrownBy(() -> service.gate(GatedJobType.ROLLBACK, resourceId, instanceId, null, null, jwt(), j -> { }))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        assertThat(waiting.getState()).isEqualTo(GatedJobState.WAITING);
+
+        // an administrator, or a job that is itself part of a change request, replaces it
+        assertThat(service.gate(GatedJobType.ROLLBACK, resourceId, instanceId, null, null, admin(), j -> { })).isEmpty();
+        assertThat(waiting.getState()).isEqualTo(GatedJobState.CANCELLED);
+    }
+
+    @Test
+    void replacingAJobThatIsBeingStartedIsAConflict() {
+        var waiting = waitingJob(GatedJobType.UPDATE);
+        when(jobs.findByServiceInstanceIdAndState(instanceId, GatedJobState.WAITING)).thenReturn(List.of(waiting));
+        doThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(GatedServiceJob.class, waiting.getId()))
+                .when(jobs).save(any());
+
+        assertThatThrownBy(() -> service.gate(GatedJobType.UNDEPLOY, resourceId, instanceId, null, null, jwt(), j -> { }))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+    }
 }

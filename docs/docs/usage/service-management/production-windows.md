@@ -39,7 +39,9 @@ should have it cancelled by an administrator.
   job of a change request only administrators (cancelling it fails the approved change request). Agents and devices
   cannot cancel jobs.
 - **One waiting job per instance:** a second update while one waits is refused (HTTP 409). A rollback, an undeploy or
-  a job that skips the window (see below) replaces the waiting job.
+  a job that skips the window (see below) replaces the waiting job; the waiting job of a change request only if an
+  administrator or another change request asks for it (otherwise HTTP 409). A job that is being started cannot be
+  replaced (HTTP 409, try again when it has started).
 - **Another job still running** on the instance when the window opens: the waiting job starts at the next check.
 - **Profile changed** while jobs wait: the new settings apply from the next check. Removing the assignment of a
   resource does not release waiting jobs; they keep their profile until they start, time out or are cancelled.

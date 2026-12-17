@@ -21,6 +21,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.guard.Cha
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAssignment;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.eclipse.slm.common.access.UserContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Date;
@@ -125,7 +126,7 @@ public class JobGateService {
             }
         }
         if (serviceInstanceId != null) {
-            this.handleWaitingJobsOfInstance(type, serviceInstanceId);
+            this.handleWaitingJobsOfInstance(type, serviceInstanceId, changeRequestId, jwt);
         }
         if (assignment.isEmpty()) {
             return Optional.empty();
@@ -234,26 +235,52 @@ public class JobGateService {
     }
 
     private void cancelWaitingJobsOfInstance(UUID serviceInstanceId, String detail) {
-        for (var job : this.gatedJobRepository.findByServiceInstanceIdAndState(serviceInstanceId, GatedJobState.WAITING)) {
-            this.finish(job, GatedJobState.CANCELLED, "replaced", JobGateEventType.GATE_CANCELLED, detail);
-        }
+        this.cancelWaitingJobs(this.gatedJobRepository.findByServiceInstanceIdAndState(serviceInstanceId,
+                GatedJobState.WAITING), "replaced", detail);
     }
 
-    private void handleWaitingJobsOfInstance(GatedJobType type, UUID serviceInstanceId) {
+    private void handleWaitingJobsOfInstance(GatedJobType type, UUID serviceInstanceId, UUID changeRequestId,
+                                             JwtAuthenticationToken jwt) {
         var waiting = this.gatedJobRepository.findByServiceInstanceIdAndState(serviceInstanceId, GatedJobState.WAITING);
         if (waiting.isEmpty()) {
             return;
         }
         if (type == GatedJobType.ROLLBACK || type == GatedJobType.UNDEPLOY) {
-            for (var job : waiting) {
-                this.finish(job, GatedJobState.CANCELLED, "replaced by " + type, JobGateEventType.GATE_CANCELLED,
-                        "Replaced by " + type + " of the instance");
+            // Replacing the job of an approved change request fails that change request: same rule as for cancel
+            // (admins, or a job that is itself part of a change request)
+            var ofChangeRequest = waiting.stream().filter(j -> j.getChangeRequestId() != null).findFirst();
+            if (ofChangeRequest.isPresent() && changeRequestId == null && !isAdmin(jwt)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The " + ofChangeRequest.get().getType()
+                        + " of change request '" + ofChangeRequest.get().getChangeRequestId() + "' waits for the "
+                        + "production window of service instance '" + serviceInstanceId + "' (gated job '"
+                        + ofChangeRequest.get().getId() + "'); only an administrator can replace it");
             }
+            this.cancelWaitingJobs(waiting, "replaced by " + type, "Replaced by " + type + " of the instance");
             return;
         }
         throw new ResponseStatusException(HttpStatus.CONFLICT, "A " + waiting.get(0).getType()
                 + " of service instance '" + serviceInstanceId + "' waits for the production window (gated job '"
                 + waiting.get(0).getId() + "'); cancel it first");
+    }
+
+    private static boolean isAdmin(JwtAuthenticationToken jwt) {
+        try {
+            return jwt != null && UserContext.fromJwt(jwt).isAdmin();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Cancels waiting jobs; 409 if one is being started meanwhile (claimed by the runner). */
+    private void cancelWaitingJobs(List<GatedServiceJob> jobs, String cancelledBy, String detail) {
+        for (var job : jobs) {
+            try {
+                this.finish(job, GatedJobState.CANCELLED, cancelledBy, JobGateEventType.GATE_CANCELLED, detail);
+            } catch (OptimisticLockingFailureException e) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + job.getId() + "' of the "
+                        + "service instance is being started; try again when it has started");
+            }
+        }
     }
 
     GatedServiceJob finish(GatedServiceJob job, GatedJobState state, String cancelledBy, JobGateEventType event,
