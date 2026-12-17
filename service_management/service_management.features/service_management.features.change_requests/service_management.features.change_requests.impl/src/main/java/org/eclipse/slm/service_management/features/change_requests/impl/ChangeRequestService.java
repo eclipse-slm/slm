@@ -19,6 +19,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.RiskClass
 import org.eclipse.slm.service_management.features.change_requests.api.events.ChangeRequestEvent;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalPolicyEvaluator;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApproverResolver;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestQueries;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceOperationFinishedEvent;
@@ -104,6 +105,13 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     @Autowired(required = false)
     void setVersionContentHash(ObjectProvider<VersionContentHash> versionContentHash) {
         this.versionContentHash = versionContentHash;
+    }
+
+    private ObjectProvider<ApprovalValidity> approvalValidity;
+
+    @Autowired(required = false)
+    void setApprovalValidity(ObjectProvider<ApprovalValidity> approvalValidity) {
+        this.approvalValidity = approvalValidity;
     }
 
     @Autowired(required = false)
@@ -471,6 +479,10 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (entity.approvalExpiresAt != null && now.isAfter(entity.approvalExpiresAt)) {
             return this.failBeforeStart(entity, "The approval expired at " + entity.approvalExpiresAt);
         }
+        var revoked = this.approvalRevoked(entity);
+        if (revoked.isPresent()) {
+            return this.failBeforeStart(entity, revoked.get());
+        }
         // fail closed: what was decided on must be verifiable and unchanged
         var currentHash = handler.contentHash(ChangeRequestMapper.toInternalDto(entity));
         if (entity.contentHash == null || currentHash == null) {
@@ -521,6 +533,27 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         reload = this.repository.save(reload);
         this.publish(reload, ChangeRequestEventType.JOB_STARTED);
         return reload;
+    }
+
+    /** Reason why the approvals of the change request no longer hold (see {@link ApprovalValidity}). */
+    private Optional<String> approvalRevoked(ChangeRequestEntity entity) {
+        if (this.approvalValidity == null) {
+            return Optional.empty();
+        }
+        var dto = ChangeRequestMapper.toDto(entity);
+        for (var validity : this.approvalValidity.orderedStream().toList()) {
+            try {
+                var reason = validity.revokedReason(dto);
+                if (reason != null && reason.isPresent()) {
+                    return reason;
+                }
+            } catch (RuntimeException e) {
+                LOG.error("Approval validity check {} failed for change request [id='{}']",
+                        validity.getClass().getSimpleName(), entity.id, e);
+                return Optional.of("The approval could not be verified");
+            }
+        }
+        return Optional.empty();
     }
 
     private ChangeRequestEntity failBeforeStart(ChangeRequestEntity entity, String reason) {
@@ -760,6 +793,11 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     }
 
     @Override
+    public Optional<RiskClass> findRiskClass(int level) {
+        return this.riskClassService.find(level);
+    }
+
+    @Override
     public Optional<ChangeRequest> findByJobId(String jobId) {
         return this.repository.findByJobId(jobId).map(ChangeRequestMapper::toDto);
     }
@@ -910,6 +948,13 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     public Optional<ChangeRequestExecutionScope.Execution> executionOf(UUID changeRequestId) {
         return this.repository.findById(changeRequestId)
                 .filter(entity -> entity.state == ChangeRequestState.EXECUTING)
+                .filter(entity -> {
+                    // e.g. a job held back until a window opens: it must not start once the approval no longer holds
+                    var revoked = this.approvalRevoked(entity);
+                    revoked.ifPresent(reason -> LOG.info("Change request [id='{}']: approval no longer holds ({})",
+                            entity.id, reason));
+                    return revoked.isEmpty();
+                })
                 .map(ChangeRequestService::executionScopeOf);
     }
 

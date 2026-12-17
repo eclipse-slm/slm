@@ -367,6 +367,59 @@ class ChangeRequestServiceTest {
         verify(executor, never()).execute(any(), any());
     }
 
+    @SuppressWarnings("unchecked")
+    private java.util.concurrent.atomic.AtomicReference<String> revokeApprovals() {
+        var reason = new java.util.concurrent.atomic.AtomicReference<String>();
+        ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity> validity =
+                mock(ObjectProvider.class);
+        when(validity.orderedStream()).thenAnswer(inv -> Stream.of(
+                (org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity)
+                        changeRequest -> Optional.ofNullable(reason.get())));
+        service.setApprovalValidity(validity);
+        return reason;
+    }
+
+    @Test
+    void approvalThatNoLongerHoldsIsNotExecuted() {
+        var revoked = revokeApprovals();
+        executeOnApproval = false;
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        revoked.set("Autonomy was switched off");
+        var result = service.execute(cr.id(), CAROL);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).isEqualTo("Autonomy was switched off");
+        verify(executor, never()).execute(any(), any());
+    }
+
+    @Test
+    void heldBackOperationDoesNotStartOnceTheApprovalNoLongerHolds() {
+        var revoked = revokeApprovals();
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        assertThat(service.executionOf(cr.id())).isPresent();
+        revoked.set("Autonomy was switched off");
+        assertThat(service.executionOf(cr.id())).isEmpty();
+    }
+
+    @Test
+    void failingValidityCheckCountsAsRevoked() {
+        executeOnApproval = false;
+        @SuppressWarnings("unchecked")
+        ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity> validity =
+                mock(ObjectProvider.class);
+        when(validity.orderedStream()).thenAnswer(inv -> Stream.of(
+                (org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity) changeRequest -> {
+                    throw new IllegalStateException("db down");
+                }));
+        service.setApprovalValidity(validity);
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);
+        var result = service.execute(cr.id(), CAROL);
+        assertThat(result.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(result.executionDetail()).isEqualTo("The approval could not be verified");
+    }
+
     @Test
     void changedContentAfterApprovalIsNotExecuted() {
         executeOnApproval = false;
