@@ -1,0 +1,49 @@
+package org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.JsonNodeFactory
+import com.fasterxml.jackson.databind.node.ObjectNode
+import java.security.MessageDigest
+
+/**
+ * SHA-256 over everything of a service offering version that changes what is installed: the deployment definition
+ * (including the hashes of uploaded files and inline content), the service option definitions, requirements,
+ * repositories, ports, the version string and the deployment type. Descriptions and the creation date are not part of it.
+ * The input is canonical JSON (object keys sorted), so the hash is stable.
+ */
+object ServiceOfferingVersionContentHash {
+
+    private val mapper = ObjectMapper().findAndRegisterModules()
+
+    @JvmStatic
+    fun of(version: ServiceOfferingVersion): String {
+        val root = JsonNodeFactory.instance.objectNode()
+        root.put("version", version.version)
+        root.set<JsonNode>("deploymentType", mapper.valueToTree(version.deploymentDefinition?.deploymentType?.name))
+        root.set<JsonNode>("deploymentDefinition", mapper.valueToTree(version.deploymentDefinition))
+        root.set<JsonNode>("serviceOptionCategories", mapper.valueToTree(version.serviceOptionCategories))
+        root.set<JsonNode>("serviceRequirements", mapper.valueToTree(version.serviceRequirements))
+        root.set<JsonNode>("serviceRepositories", mapper.valueToTree(version.serviceRepositories))
+        root.set<JsonNode>("servicePorts", mapper.valueToTree(version.servicePorts))
+        root.set<JsonNode>("dependencies", mapper.valueToTree(version.dependencies))
+        val canonical = mapper.writeValueAsString(sorted(root))
+        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sorted(node: JsonNode): JsonNode = when (node) {
+        is ObjectNode -> {
+            val result = JsonNodeFactory.instance.objectNode()
+            node.fieldNames().asSequence().sorted().forEach { result.set<JsonNode>(it, sorted(node.get(it))) }
+            result
+        }
+        is ArrayNode -> {
+            val result = JsonNodeFactory.instance.arrayNode()
+            node.forEach { result.add(sorted(it)) }
+            result
+        }
+        else -> node
+    }
+}
