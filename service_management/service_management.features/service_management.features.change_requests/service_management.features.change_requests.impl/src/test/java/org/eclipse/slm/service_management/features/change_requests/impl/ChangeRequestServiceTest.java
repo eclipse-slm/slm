@@ -232,6 +232,9 @@ class ChangeRequestServiceTest {
                 SERVICE_ACCOUNT);
         assertThat(bySa.requester().type()).isEqualTo(RequesterType.AGENT);
         assertThat(bySa.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        var byDevice = service.create(update(0, List.of(new Evidence("STAGING_TEST", EvidenceStatus.PASSED, "r", "ok"))),
+                caller("guard", "slm-user", "slm-operator", "slm-device"));
+        assertThat(byDevice.requester().type()).isEqualTo(RequesterType.AGENT);
     }
 
     @Test

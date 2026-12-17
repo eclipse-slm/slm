@@ -109,4 +109,11 @@ class ChangeControlGuardImplTest {
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
                 .isInstanceOf(AccessDeniedException.class);
     }
+
+    @Test
+    void deviceRoleWinsOverOperatorRoleFromTheDefaultRole() {
+        authenticate("ROLE_slm-user", "ROLE_slm-operator", "ROLE_slm-device");
+        assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
 }
