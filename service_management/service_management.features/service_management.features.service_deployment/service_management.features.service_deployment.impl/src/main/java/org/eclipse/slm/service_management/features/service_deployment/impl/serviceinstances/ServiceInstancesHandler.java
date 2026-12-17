@@ -139,6 +139,20 @@ public class ServiceInstancesHandler {
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
             JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, reason, null, null,
+                jwtAuthenticationToken);
+    }
+
+    /**
+     * @param onBehalfOf      subject of the user whose rights were checked at decision time when {@code jwt} is the
+     *                        system token, else null
+     * @param changeRequestId change request that authorised the update, or null
+     */
+    public void updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+                                               String onBehalfOf, UUID changeRequestId,
+                                               JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
+            JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
         var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
 
@@ -146,7 +160,7 @@ public class ServiceInstancesHandler {
         if ((currentServiceOfferingVersionOptional
                 = serviceOffering.hasVersionWithId(targetServiceOfferingVersionId)).isPresent()) {
             serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, currentServiceOfferingVersionOptional.get(),
-                    ServiceOrderType.UPDATE, reason);
+                    ServiceOrderType.UPDATE, reason, onBehalfOf, changeRequestId);
         }
         else {
             throw new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId() +"' has no version " +
@@ -196,6 +210,17 @@ public class ServiceInstancesHandler {
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException,
             JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException,
             CapabilityServiceNotFoundException {
+        this.rollbackServiceInstance(serviceInstanceId, targetServiceOfferingVersionId, reason, null, null,
+                jwtAuthenticationToken);
+    }
+
+    /** As above; {@code onBehalfOf} and {@code changeRequestId} are recorded on the order (see ServiceOrder). */
+    public void rollbackServiceInstance(UUID serviceInstanceId, UUID targetServiceOfferingVersionId, String reason,
+                                        String onBehalfOf, UUID changeRequestId,
+                                        JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException,
+            JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException,
+            CapabilityServiceNotFoundException {
         var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
         var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
 
@@ -218,7 +243,7 @@ public class ServiceInstancesHandler {
                 .orElseThrow(() -> new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId()
                         + "' has no version with id '" + targetServiceOfferingVersionId + "'"));
         serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, targetVersion,
-                ServiceOrderType.ROLLBACK, reason);
+                ServiceOrderType.ROLLBACK, reason, onBehalfOf, changeRequestId);
     }
 
     /**

@@ -1,0 +1,22 @@
+name: Docker Hub mirror
+description: >
+  Pulls images of Docker Hub through the public mirror mirror.gcr.io (daemon registry-mirrors, falls back to
+  Docker Hub if the mirror does not have an image). Anonymous pulls from the shared
+  IPs of GitHub-hosted runners are throttled by Docker Hub ("toomanyrequests"). Does nothing on self-hosted runners.
+runs:
+  using: composite
+  steps:
+    - name: Configure registry mirror
+      if: runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo mkdir -p /etc/docker
+        [ -s /etc/docker/daemon.json ] || echo '{}' | sudo tee /etc/docker/daemon.json >/dev/null
+        jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' /etc/docker/daemon.json | sudo tee /etc/docker/daemon.json.new >/dev/null
+        sudo mv /etc/docker/daemon.json.new /etc/docker/daemon.json
+        sudo systemctl restart docker
+        docker info --format '{{range .RegistryConfig.Mirrors}}registry mirror: {{.}}{{"\n"}}{{end}}'
+        # Testcontainers pulls through the daemon as well, so ryuk and test images use the mirror too. Do not set
+        # TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: it has no fallback, and the mirror answers 429 for images it has not
+        # cached yet.

@@ -15,6 +15,23 @@ Every version of an offering has exactly one deployment type. To be deployable, 
 | `DOCKER_COMPOSE` | Compose file plus optional `.env` and env files | Docker, Portainer |
 | `KUBERNETES` | Kubernetes manifest file | K3s-single |
 | `CODESYS` | CODESYS manifest file | CODESYS |
+| `FILE_ARCHIVE` | An uploaded archive (`.tar.gz`, `.tgz` or `.zip`) that is delivered to the target; unpacking and activation are done by the capability | Capabilities that list `FILE_ARCHIVE` as supported deployment type |
+
+### File archives
+
+For `FILE_ARCHIVE` (and `CODESYS`) the file is uploaded to the service offering version. The server validates the archive
+(no absolute paths, no `..`, no links in tar archives, size limit `slm.service-management.file-archive.max-size`, default
+200 MB) and calculates its SHA-256. The deployment playbook receives the variables `service_id`, `service_name`,
+`service_version`, `artifact_sha256`, `artifact_filename`, `archive_type` (`tar.gz` or `zip`) and the secret `artifact_url`,
+a short-lived pre-signed download URL. Offering-specific parameters go into the free maps `variables` (passed unchanged as
+top-level playbook variables) and `secretVariables` (secret, `slm_secrets.params.<key>`) of the deployment definition; the
+core does not interpret the keys, and string values may reference service option values as `${<option key>}`. The variables
+of the core above take precedence. As soon as a service instance exists for a version, its file can no longer be
+replaced (HTTP 409); create a new version instead.
+
+Every version carries a read-only `contentHash`: a SHA-256 over everything that changes what is installed (deployment
+definition including file hashes, service options, requirements, repositories, ports and version). It changes whenever
+the content changes, e.g. to bind an approval to exactly this content.
 
 Private container registries can be attached to a version as **service repositories** (type `DOCKER_REGISTRY`) so the
 target can pull the images.
@@ -80,6 +97,8 @@ version:
 | `version.serviceOptionCategories` | [Service options](#service-options) the user can fill in when ordering. |
 | `version.serviceRequirements` | [Requirements](#service-requirements) the target device must fulfill. |
 | `version.serviceRepositories` | IDs of container registries needed to pull images. |
+| `version.dependencies` | Optional [dependencies on other service offerings](#dependencies-on-other-service-offerings). |
+| `version.bomFilename` | Optional [bill of materials](#bill-of-materials) (CycloneDX JSON file next to `fabos.yaml`). |
 
 Go to the section `Service Vendor`, select the service vendor for which you want to create a new service offering, and click on the `ADD SERVICE OFFERING` button.
 ![service-offering-create-1](/img/figures/use/service-offerings/service-offering-create-1.png)
@@ -244,6 +263,86 @@ serviceRequirements:
 
 When a user orders the version, SLM asks the Resource Management for all targets with a deployment capability that
 supports the deployment type and filters single devices by their requirements. Only matching devices can be selected.
+
+## Dependencies on other service offerings
+
+A version can depend on service instances of other service offerings, e.g. an application that needs a database or
+model server in a certain version. Each dependency names the service offering, a version range and a scope:
+
+```yaml
+version:
+  dependencies:
+    - serviceOfferingId: 6b1f8c2e-0f0e-4a3b-9a57-3c2d4f1e5a10
+      versionRange: ">=1.2.0 <2.0.0"
+      scope: SAME_RESOURCE
+```
+
+| Field | Description |
+|---|---|
+| `serviceOfferingId` | Service offering that has to run. |
+| `versionRange` | Comparators `>=`, `>`, `<=`, `<`, `=` (or none for `=`) separated by spaces must all match, `\|\|` separates alternatives; empty or `*` matches every version. Versions are compared like semantic versions (`1.10.0` > `1.9.0`, `1.0.0-rc.1` < `1.0.0`, `1.2` = `1.2.0`). |
+| `scope` | `SAME_RESOURCE`: an instance has to run on the device or cluster the new instance is deployed to. `ANY` (default): an instance has to run anywhere, among the service instances the user can access. |
+
+Dependencies are checked when a version is saved (HTTP 400 otherwise): a version can not depend on its own service
+offering, and dependencies must not form a cycle. For the cycle check the dependencies of a service offering are those
+of its latest version (highest version, the newest one if equal): saving a version of A that depends on B is rejected
+if the latest version of B depends on A, directly or through further offerings (A -> B -> A, A -> B -> C -> A). Older
+versions of the other offerings are not considered. A Git import skips a version with invalid dependencies, the
+initializer skips the offering (both logged).
+
+A dependency on a service offering that does not exist (yet) is accepted with a warning in the log, through the API
+as well as by imports: catalogs (initializer, Git repositories) are imported in no particular order, so the offering
+may follow later. Offerings that do not exist take no part in the cycle check until they are imported. Whether the
+dependency is fulfilled is checked when the version is ordered (no instance found: missing dependency).
+
+Updating a version without the field `dependencies` keeps the stored dependencies, an empty list removes them. So
+clients that do not know the field do not remove them.
+
+When a version with dependencies is ordered, Service Management checks that for each dependency a service instance of
+the service offering runs in a matching version. What happens if not is configured with
+`service-management.offering-dependencies.enforcement` (environment variable
+`SERVICE_MANAGEMENT_OFFERING_DEPENDENCIES_ENFORCEMENT`): `WARN` (default) logs a warning and deploys anyway, `ENFORCE`
+rejects the order with HTTP 409 and the unfulfilled dependencies. The check can also be run without ordering:
+`GET /services/offerings/{offeringId}/versions/{versionId}/dependency-check?resourceId=<resource id>`; the resource has
+to be one the caller may read (404 otherwise).
+
+For `SAME_RESOURCE` all service instances on the resource count, also those of other users (e.g. a shared model
+server). The result only tells the versions of instances the user can access: if only instances of others in a
+version out of range are there, the violation is a version mismatch without versions.
+
+In the UI the dependencies are edited in the last step of the version wizard and shown in the **Dependencies** tab of
+the offering details.
+
+## Bill of materials
+
+A version can carry a bill of materials (BOM) as [CycloneDX](https://cyclonedx.org/) JSON document: the software
+components, libraries, container images and, for AI services, machine learning models with their model cards
+(CycloneDX 1.5+ ML-BOM). Service Management accepts any CycloneDX JSON document with `bomFormat: CycloneDX` and a
+`specVersion` (no schema validation) and stores it with the version (in a table of its own, so it is only read
+when the BOM itself is requested). Documents larger than `service-management.bill-of-materials.max-size` (default
+`5MB`, environment variable `SERVICE_MANAGEMENT_BILL_OF_MATERIALS_MAX_SIZE`) are rejected with HTTP 413.
+
+A BOM is a supply-chain statement about the version. Writing it is authorized like editing the version itself: every
+SLM user and API key may set or remove it (the version endpoints have no offering-specific write permission).
+
+| Method | Path | Description |
+|---|---|---|
+| `PUT` | `/services/offerings/{offeringId}/versions/{versionId}/bill-of-materials` | Set or replace the BOM (body: the JSON document, `application/json` or `application/vnd.cyclonedx+json`) |
+| `GET` | same | Download the BOM (404 if the version has none) |
+| `DELETE` | same | Remove the BOM |
+
+A Git-based or imported offering references the BOM file with `version.bomFilename`. The version API shows with
+`hasBillOfMaterials` whether a version has one. In the UI the **Bill of Materials** tab of the offering details lists
+the components (for machine learning models also task, architecture family, quantization and datasets of the model
+card) and uploads, downloads and removes the BOM.
+
+The digital twin of a version with a BOM gets the submodel `BillOfMaterials` (id `BillOfMaterials-<version id>`,
+semantic ID `https://eclipse.dev/slm/aas/sm/BillOfMaterials`): a `File` element `BillOfMaterialsFile` with the
+download URL of the full document, the format data (`SpecVersion`, `SerialNumber`, ...) and the list `Components` with
+name, version, type, purl, SHA-256 hash and licenses of each component, and a `ModelCard` collection for machine
+learning models. `Components` lists at most `service-management.bill-of-materials.aas.max-components` (default 2000)
+components; `ComponentCount` is the number of all components and `ComponentsTruncated` tells whether the list lacks
+some of them.
 
 ## Ordering and service instances
 

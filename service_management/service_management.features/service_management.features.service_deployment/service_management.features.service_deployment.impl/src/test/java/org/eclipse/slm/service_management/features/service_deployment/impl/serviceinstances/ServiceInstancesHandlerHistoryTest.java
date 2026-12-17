@@ -78,14 +78,14 @@ class ServiceInstancesHandlerHistoryTest {
     void rollbackWithoutTargetUsesPreviousVersion() throws Exception {
         handler.rollbackServiceInstance(instance.getId(), null, "why", jwt());
 
-        verify(serviceUpdateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), eq("why"));
+        verify(serviceUpdateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), eq("why"), isNull(), isNull());
     }
 
     @Test
     void rollbackToExplicitVersion() throws Exception {
         handler.rollbackServiceInstance(instance.getId(), v1.getId(), null, jwt());
 
-        verify(serviceUpdateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), isNull());
+        verify(serviceUpdateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), isNull(), isNull(), isNull());
     }
 
     @Test

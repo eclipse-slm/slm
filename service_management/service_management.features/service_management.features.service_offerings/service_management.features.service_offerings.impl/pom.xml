@@ -54,6 +54,11 @@
             <version>${slm.common.version}</version>
         </dependency>
         <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>${commons-compress.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.minio.client</artifactId>
             <version>${slm.common.version}</version>

@@ -41,6 +41,15 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 1000)
     var reason: String? = null
 
+    /**
+     * Keycloak subject of the user whose rights were checked when the order was decided (submitter, or approver when
+     * a change request executes). Set if the order runs as system without that user's token.
+     */
+    var onBehalfOf: String? = null
+
+    /** Change request that authorised this order, if any. */
+    var changeRequestId: java.util.UUID? = null
+
     @Column(length = 36)
     var ansibleJobId: UUID? = null
 

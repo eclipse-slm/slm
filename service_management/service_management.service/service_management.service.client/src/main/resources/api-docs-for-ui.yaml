@@ -19,11 +19,160 @@ components:
       - "UP"
       - "DOWN"
       type: "string"
+    ChangeLogActor:
+      properties:
+        source:
+          type:
+          - "string"
+          - "null"
+        subject:
+          type: "string"
+        type:
+          $ref: "#/components/schemas/ChangeLogActorType"
+      type: "object"
+    ChangeLogActorType:
+      enum:
+      - "HUMAN"
+      - "AGENT"
+      - "DEVICE"
+      - "POLICY"
+      - "SYSTEM"
+      type: "string"
+    ChangeLogApproval:
+      properties:
+        approverRef:
+          type: "string"
+        approverType:
+          $ref: "#/components/schemas/ChangeLogActorType"
+        decidedAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        decision:
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ChangeLogEntry:
+      properties:
+        action:
+          type: "string"
+        actor:
+          oneOf:
+          - $ref: "#/components/schemas/ChangeLogActor"
+          - type: "null"
+        approvals:
+          items:
+            $ref: "#/components/schemas/ChangeLogApproval"
+          type: "array"
+        changeRequestId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        details:
+          additionalProperties:
+            type: "string"
+          type: "object"
+        diffRef:
+          type:
+          - "string"
+          - "null"
+        entryId:
+          format: "uuid"
+          type: "string"
+        evidenceRefs:
+          items:
+            $ref: "#/components/schemas/ChangeLogEvidence"
+          type: "array"
+        fromVersion:
+          type:
+          - "string"
+          - "null"
+        jobId:
+          type:
+          - "string"
+          - "null"
+        model:
+          oneOf:
+          - $ref: "#/components/schemas/ChangeLogModel"
+          - type: "null"
+        occurredAt:
+          format: "date-time"
+          type: "string"
+        orderId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        policy:
+          oneOf:
+          - $ref: "#/components/schemas/ChangeLogPolicy"
+          - type: "null"
+        requestRef:
+          type:
+          - "string"
+          - "null"
+        summary:
+          type:
+          - "string"
+          - "null"
+        toVersion:
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ChangeLogEvidence:
+      properties:
+        ref:
+          type:
+          - "string"
+          - "null"
+        status:
+          type:
+          - "string"
+          - "null"
+        summary:
+          type:
+          - "string"
+          - "null"
+        type:
+          type: "string"
+      type: "object"
+    ChangeLogModel:
+      properties:
+        hash:
+          type:
+          - "string"
+          - "null"
+        name:
+          type: "string"
+        version:
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ChangeLogPolicy:
+      properties:
+        hash:
+          type:
+          - "string"
+          - "null"
+        id:
+          type: "string"
+        version:
+          type:
+          - "string"
+          - "null"
+      type: "object"
     CodesysDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
       - properties:
           applicationPath:
+            type: "string"
+          sha256:
             type: "string"
         type: "object"
     DeploymentDefinition:
@@ -39,6 +188,7 @@ components:
       - "DOCKER_COMPOSE"
       - "KUBERNETES"
       - "CODESYS"
+      - "FILE_ARCHIVE"
       type: "string"
     DeploymentVariableType:
       enum:
@@ -119,6 +269,26 @@ components:
       - "ON_FAILURE"
       - "UNLESS_STOPPED"
       type: "string"
+    FileArchiveDeploymentDefinition:
+      allOf:
+      - $ref: "#/components/schemas/DeploymentDefinition"
+      - properties:
+          archiveFilename:
+            type: "string"
+          archivePath:
+            type: "string"
+          archiveType:
+            type: "string"
+          secretVariables:
+            additionalProperties:
+              type: "string"
+            type: "object"
+          sha256:
+            type: "string"
+          variables:
+            additionalProperties: {}
+            type: "object"
+        type: "object"
     KubernetesDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
@@ -137,6 +307,27 @@ components:
           format: "uuid"
           type: "string"
       type: "object"
+    OfferingDependencyViolation:
+      properties:
+        dependency:
+          $ref: "#/components/schemas/ServiceOfferingVersionDependency"
+        foundVersions:
+          items:
+            type: "string"
+          type: "array"
+        message:
+          type: "string"
+        reason:
+          $ref: "#/components/schemas/OfferingDependencyViolationReason"
+        serviceOfferingVersionId:
+          format: "uuid"
+          type: "string"
+      type: "object"
+    OfferingDependencyViolationReason:
+      enum:
+      - "MISSING"
+      - "VERSION_MISMATCH"
+      type: "string"
     RequirementLogicType:
       enum:
       - "ANY"
@@ -444,14 +635,22 @@ components:
       type: "object"
     ServiceOfferingVersion:
       properties:
+        contentHash:
+          readOnly: true
+          type: "string"
         created:
           format: "date-time"
           type: "string"
+        dependencies:
+          items:
+            $ref: "#/components/schemas/ServiceOfferingVersionDependency"
+          type: "array"
         deploymentDefinition:
           oneOf:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
           - $ref: "#/components/schemas/DockerComposeDeploymentDefinition"
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
+          - $ref: "#/components/schemas/FileArchiveDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
         id:
@@ -497,19 +696,41 @@ components:
       type: "object"
     ServiceOfferingVersionDTOApi:
       properties:
+        billOfMaterials:
+          type:
+          - "string"
+          - "null"
+          writeOnly: true
+        contentHash:
+          readOnly: true
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           readOnly: true
           type:
           - "string"
           - "null"
+        dependencies:
+          items:
+            $ref: "#/components/schemas/ServiceOfferingVersionDependency"
+          type:
+          - "array"
+          - "null"
         deploymentDefinition:
           oneOf:
           - $ref: "#/components/schemas/CodesysDeploymentDefinition"
           - $ref: "#/components/schemas/DockerComposeDeploymentDefinition"
           - $ref: "#/components/schemas/DockerContainerDeploymentDefinition"
+          - $ref: "#/components/schemas/FileArchiveDeploymentDefinition"
           - $ref: "#/components/schemas/KubernetesDeploymentDefinition"
           - type: "null"
+        hasBillOfMaterials:
+          readOnly: true
+          type:
+          - "boolean"
+          - "null"
         id:
           format: "uuid"
           type:
@@ -564,6 +785,25 @@ components:
       required:
       - "version"
       type: "object"
+    ServiceOfferingVersionDependency:
+      properties:
+        scope:
+          $ref: "#/components/schemas/ServiceOfferingVersionDependencyScope"
+        serviceOfferingId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        versionRange:
+          type: "string"
+      required:
+      - "serviceOfferingId"
+      type: "object"
+    ServiceOfferingVersionDependencyScope:
+      enum:
+      - "SAME_RESOURCE"
+      - "ANY"
+      type: "string"
     ServiceOption:
       properties:
         defaultValue: {}
@@ -668,6 +908,11 @@ components:
           type:
           - "string"
           - "null"
+        changeRequestId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           type: "string"
@@ -679,6 +924,10 @@ components:
         id:
           format: "uuid"
           type: "string"
+        onBehalfOf:
+          type:
+          - "string"
+          - "null"
         reason:
           type:
           - "string"
@@ -1090,6 +1339,25 @@ components:
         username:
           type: "string"
       type: "object"
+    StoredChangeLogEntry:
+      properties:
+        entry:
+          $ref: "#/components/schemas/ChangeLogEntry"
+        hash:
+          type: "string"
+        origin:
+          type: "string"
+        previousHash:
+          type:
+          - "string"
+          - "null"
+        receivedAt:
+          format: "date-time"
+          type: "string"
+        sequence:
+          format: "int64"
+          type: "integer"
+      type: "object"
     SystemVariable:
       properties:
         key:
@@ -1263,6 +1531,48 @@ paths:
       summary: "Delete a service instance"
       tags:
       - "Service Instances"
+  /services/instances/{serviceInstanceId}/change-log:
+    get:
+      operationId: "getEntries"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/StoredChangeLogEntry"
+                type: "array"
+          description: "OK"
+      tags:
+      - "service-instance-change-log-rest-controller"
+  /services/instances/{serviceInstanceId}/change-log/verify:
+    get:
+      operationId: "verify"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                additionalProperties:
+                  type: "boolean"
+                type: "object"
+          description: "OK"
+      tags:
+      - "service-instance-change-log-rest-controller"
   /services/instances/{serviceInstanceId}/details:
     get:
       operationId: "getServiceInstanceDetails"
@@ -1802,6 +2112,121 @@ paths:
           description: "OK"
       summary: "Create new service offering version with specified id or update existing\
         \ one"
+      tags:
+      - "Service Offering Versions"
+  /services/offerings/{serviceOfferingId}/versions/{serviceOfferingVersionId}/bill-of-materials:
+    delete:
+      operationId: "deleteServiceOfferingVersionBillOfMaterials"
+      parameters:
+      - in: "path"
+        name: "serviceOfferingId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "serviceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Remove the bill of materials of a service offering version"
+      tags:
+      - "Service Offering Versions"
+    get:
+      operationId: "getServiceOfferingVersionBillOfMaterials"
+      parameters:
+      - in: "path"
+        name: "serviceOfferingId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "serviceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: "string"
+          description: "OK"
+      summary: "Get the bill of materials (CycloneDX JSON) of a service offering version"
+      tags:
+      - "Service Offering Versions"
+    put:
+      operationId: "setServiceOfferingVersionBillOfMaterials"
+      parameters:
+      - in: "path"
+        name: "serviceOfferingId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "serviceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: "string"
+          application/vnd.cyclonedx+json:
+            schema:
+              type: "string"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+      summary: "Set or replace the bill of materials (CycloneDX JSON with bomFormat\
+        \ and specVersion) of a service offering version"
+      tags:
+      - "Service Offering Versions"
+  /services/offerings/{serviceOfferingId}/versions/{serviceOfferingVersionId}/dependency-check:
+    get:
+      description: "resourceId has to be a resource the caller may read (404 otherwise).\
+        \ Versions of service instances the caller can not access are not reported."
+      operationId: "checkServiceOfferingVersionDependencies"
+      parameters:
+      - in: "path"
+        name: "serviceOfferingId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "path"
+        name: "serviceOfferingVersionId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "resourceId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/OfferingDependencyViolation"
+                type: "array"
+          description: "OK"
+      summary: "Check the dependencies of a service offering version on other service\
+        \ offerings for a deployment to a resource"
       tags:
       - "Service Offering Versions"
   /services/offerings/{serviceOfferingId}/versions/{serviceOfferingVersionId}/file:

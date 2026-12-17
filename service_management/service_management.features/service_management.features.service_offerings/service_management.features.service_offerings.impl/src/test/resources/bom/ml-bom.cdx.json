@@ -1,0 +1,46 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T10:00:00Z",
+    "component": { "type": "application", "name": "example-agent", "version": "2.1.0" }
+  },
+  "components": [
+    {
+      "type": "container",
+      "bom-ref": "image",
+      "name": "example-agent",
+      "version": "2.1.0",
+      "purl": "pkg:oci/example-agent@sha256%3Aabc",
+      "hashes": [
+        { "alg": "SHA-1", "content": "da39a3ee5e6b4b0d3255bfef95601890afd80709" },
+        { "alg": "SHA-256", "content": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }
+      ],
+      "licenses": [ { "license": { "id": "Apache-2.0" } } ],
+      "components": [
+        { "type": "library", "name": "requests", "version": "2.32.3", "purl": "pkg:pypi/requests@2.32.3",
+          "licenses": [ { "expression": "Apache-2.0 OR MIT" } ] }
+      ]
+    },
+    {
+      "type": "machine-learning-model",
+      "bom-ref": "model",
+      "group": "example",
+      "name": "small-llm",
+      "version": "1.0",
+      "licenses": [ { "license": { "name": "Custom model license" } } ],
+      "properties": [ { "name": "example:quantization", "value": "Q4_K_M" } ],
+      "modelCard": {
+        "modelParameters": {
+          "approach": { "type": "self-supervised" },
+          "task": "text-generation",
+          "architectureFamily": "llama",
+          "modelArchitecture": "LlamaForCausalLM",
+          "datasets": [ { "ref": "dataset-1" }, { "type": "dataset", "name": "example-corpus" } ]
+        }
+      }
+    }
+  ]
+}

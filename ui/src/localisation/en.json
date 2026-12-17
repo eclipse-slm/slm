@@ -289,7 +289,46 @@
     "Documents": "Documents",
     "Service_Requirements": "Service Requirements",
     "Overview": "Overview",
-    "ChooseDeploymentType": "Choose a Deployment Type"
+    "ChooseDeploymentType": "Choose a Deployment Type",
+    "Bill_Of_Materials": "Bill of Materials",
+    "Dependencies": "Dependencies"
+  },
+
+  "BillOfMaterials": {
+    "Title": "Bill of materials",
+    "None": "This version has no bill of materials.",
+    "Upload": "Upload",
+    "Download": "Download",
+    "Remove": "Remove",
+    "File": "CycloneDX JSON file",
+    "Uploaded": "Bill of materials uploaded",
+    "Removed": "Bill of materials removed",
+    "UploadFailed": "Upload of the bill of materials failed",
+    "Format": "Format",
+    "Subject": "Describes",
+    "Name": "Name",
+    "Version": "Version",
+    "Type": "Type",
+    "Licenses": "Licenses",
+    "ModelCard": "Model card",
+    "Task": "Task",
+    "ArchitectureFamily": "Architecture family",
+    "Quantization": "Quantization",
+    "Datasets": "Datasets"
+  },
+
+  "OfferingDependencies": {
+    "Title": "Dependencies",
+    "Hint": "Service instances of other service offerings that must run when an instance of this version is deployed.",
+    "None": "This version has no dependencies.",
+    "ServiceOffering": "Service offering",
+    "VersionRange": "Version range",
+    "VersionRangeHint": "e.g. >=1.2.0 <2.0.0, empty for any version",
+    "Scope": "Scope",
+    "SAME_RESOURCE": "Same resource",
+    "ANY": "Anywhere",
+    "Add": "Add dependency",
+    "InvalidVersionRange": "Invalid version range"
   },
 
   "ServiceStepper": {

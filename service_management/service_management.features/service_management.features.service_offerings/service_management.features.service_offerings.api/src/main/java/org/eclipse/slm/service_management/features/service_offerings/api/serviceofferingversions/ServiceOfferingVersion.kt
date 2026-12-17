@@ -14,6 +14,7 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionCategory
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionType
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.dependencies.ServiceOfferingVersionDependency
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import org.slf4j.Logger
@@ -75,6 +76,21 @@ class ServiceOfferingVersion(
     @JsonProperty("servicePorts")
     @Column(name = "service_ports", columnDefinition = "LONGTEXT")
     var servicePorts: List<Int> = mutableListOf()
+
+    /** Hash of everything that changes what is installed, see [ServiceOfferingVersionContentHash]. Calculated, read-only. */
+    @get:jakarta.persistence.Transient
+    @get:JsonProperty("contentHash", access = JsonProperty.Access.READ_ONLY)
+    val contentHash: String
+        get() = ServiceOfferingVersionContentHash.of(this)
+
+    /**
+     * Service instances of other service offerings that have to run when an instance of this version is deployed.
+     * The bill of materials is no field of the version, see [ServiceOfferingVersionBillOfMaterials].
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @JsonProperty("dependencies")
+    @Column(name = "dependencies", columnDefinition = "LONGTEXT")
+    var dependencies: List<ServiceOfferingVersionDependency> = mutableListOf()
 
     @Throws(ServiceOptionNotFoundException::class)
     fun getServiceOptionOfValue(serviceOptionValue: ServiceOptionValue): ServiceOption

@@ -63,26 +63,54 @@
         >
           <v-btn
             variant="text"
-            @click="SelectedServiceOverview = true"
+            @click="selectedTab = 'overview'"
           >
             {{ $t('ServiceLabels.Overview') }}
           </v-btn>
           <v-btn
             variant="text"
-            @click="SelectedServiceOverview = false"
+            @click="selectedTab = 'requirements'"
           >
             {{ $t('ServiceLabels.Service_Requirements') }}
+          </v-btn>
+          <v-btn
+            variant="text"
+            @click="selectedTab = 'dependencies'"
+          >
+            {{ $t('ServiceLabels.Dependencies') }}
+          </v-btn>
+          <v-btn
+            variant="text"
+            @click="selectedTab = 'billOfMaterials'"
+          >
+            {{ $t('ServiceLabels.Bill_Of_Materials') }}
           </v-btn>
         </v-row>
 
         <!-- Displays the ServiceInfoOverview -->
-        <v-col v-show="SelectedServiceOverview">
+        <v-col v-show="selectedTab === 'overview'">
           <service-details-overview :service-offering="serviceOffering" />
         </v-col>
 
         <!-- Displays the ServiceInfoRequirements -->
-        <v-col v-show="!SelectedServiceOverview">
+        <v-col v-show="selectedTab === 'requirements'">
           <service-details-requirements
+            :service-offering="serviceOffering"
+            :service-offering-version-id="selectedServiceOfferingVersionId"
+          />
+        </v-col>
+
+        <!-- Dependencies of the selected version on other service offerings -->
+        <v-col v-if="selectedTab === 'dependencies'">
+          <service-details-dependencies
+            :service-offering="serviceOffering"
+            :service-offering-version-id="selectedServiceOfferingVersionId"
+          />
+        </v-col>
+
+        <!-- Bill of materials of the selected version -->
+        <v-col v-if="selectedTab === 'billOfMaterials'">
+          <service-details-bill-of-materials
             :service-offering="serviceOffering"
             :service-offering-version-id="selectedServiceOfferingVersionId"
           />
@@ -108,6 +136,8 @@
 import ServiceCard from '@/components/service_offerings/ServiceOfferingCardGrid'
 import ServiceDetailsOverview from '@/components/service_offerings/ServiceOfferingDetailsOverview'
 import ServiceDetailsRequirements from '@/components/service_offerings/ServiceOfferingDetailsRequirements.vue'
+import ServiceDetailsDependencies from '@/components/service_offerings/bill_of_materials/ServiceOfferingDetailsDependencies.vue'
+import ServiceDetailsBillOfMaterials from '@/components/service_offerings/bill_of_materials/ServiceOfferingDetailsBillOfMaterials.vue'
 import ApiState from '@/api/apiState'
 import ServiceRolloutDialog from '@/components/service_rollouts/ServiceRolloutDialog.vue'
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
@@ -118,6 +148,8 @@ export default {
       ServiceCard,
       ServiceDetailsOverview,
       ServiceDetailsRequirements,
+      ServiceDetailsDependencies,
+      ServiceDetailsBillOfMaterials,
       ServiceRolloutDialog,
     },
     props: {
@@ -138,7 +170,7 @@ export default {
     },
     data () {
       return {
-        SelectedServiceOverview: true,
+        selectedTab: 'overview',
         rolloutDialog: false,
         apiState: ApiState.INIT,
         selectedServiceOfferingVersionId: null
