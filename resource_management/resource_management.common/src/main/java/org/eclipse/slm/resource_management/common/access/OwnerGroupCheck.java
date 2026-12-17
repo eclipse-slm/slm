@@ -12,13 +12,21 @@ import java.util.stream.Collectors;
 /**
  * Checks the owner group a caller assigns to a new object (resource, remote access, capability service, import).
  * The owner group gets the access policy of the object and, for resources, the Vault policy of its secrets, so a
- * user may only assign a group they are a member of. Admins and backend services (service account tokens) may
- * assign any group.
+ * user may only assign a group they are a member of. Admins and the internal backend services may assign any
+ * group. Other service accounts (for example of autonomous agents) are treated like users.
+ * <p>
+ * An internal backend service is a service account token ({@code client_id} claim) whose {@code groups} claim contains
+ * a group below {@value #BACKEND_SERVICES_GROUP_PREFIX}: the installation puts the service accounts of the clients of the
+ * SLM services (platform_management, resource_management, service_management, notification_service) into
+ * {@code /backendServices/<client id>}.
  */
 public final class OwnerGroupCheck {
 
     /** Claim that Keycloak puts into service account tokens, but not into tokens of users. */
     static final String CLAIM_CLIENT_ID = "client_id";
+
+    /** Parent group of the service accounts of the internal SLM services. */
+    static final String BACKEND_SERVICES_GROUP_PREFIX = "/backendServices/";
 
     private OwnerGroupCheck() {
     }
@@ -27,11 +35,16 @@ public final class OwnerGroupCheck {
         if (jwtAuthenticationToken == null || fullPathOwnerGroupId == null) {
             return false;
         }
-        if (KeycloakTokenUtil.isAdmin(jwtAuthenticationToken)
-                || jwtAuthenticationToken.getToken().hasClaim(CLAIM_CLIENT_ID)) {
+        if (KeycloakTokenUtil.isAdmin(jwtAuthenticationToken) || isInternalBackendService(jwtAuthenticationToken)) {
             return true;
         }
         return getGroups(jwtAuthenticationToken).contains(fullPathOwnerGroupId);
+    }
+
+    /** Service account of one of the SLM services: {@code client_id} claim and a group below /backendServices. */
+    static boolean isInternalBackendService(JwtAuthenticationToken jwtAuthenticationToken) {
+        return jwtAuthenticationToken.getToken().hasClaim(CLAIM_CLIENT_ID)
+                && getGroups(jwtAuthenticationToken).stream().anyMatch(g -> g.startsWith(BACKEND_SERVICES_GROUP_PREFIX));
     }
 
     /** Groups claim as list, also when it was built as an array (e.g. in tests). */

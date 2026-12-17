@@ -139,6 +139,12 @@
         </v-col>
       </v-row>
 
+      <service-offering-version-dependencies-editor
+        v-model="localVersion.dependencies"
+        :service-offering-id="localVersion.serviceOfferingId"
+        class="mt-6"
+      />
+
       <!-- Navigation Buttons-->
       <v-card-actions>
         <v-btn
@@ -171,10 +177,12 @@ import serviceOfferingVersionStepMixin
   from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import 'vue-json-pretty/lib/styles.css'
 import {Form as ValidationForm} from "vee-validate";
+import ServiceOfferingVersionDependenciesEditor
+  from "@/components/service_offerings/bill_of_materials/ServiceOfferingVersionDependenciesEditor.vue";
 
 export default {
   name: 'ServiceOfferingVersionWizardStep4Requirements',
-  components: {ValidationForm},
+  components: {ValidationForm, ServiceOfferingVersionDependenciesEditor},
   mixins: [serviceOfferingVersionStepMixin],
   props: {
     editMode: {

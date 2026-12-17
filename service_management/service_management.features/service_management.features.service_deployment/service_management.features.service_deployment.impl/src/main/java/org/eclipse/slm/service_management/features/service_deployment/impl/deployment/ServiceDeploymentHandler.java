@@ -25,6 +25,7 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.compose.DockerComposeDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.filearchive.FileArchiveDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
@@ -284,6 +285,10 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         var userUuid = jobDetails.getUserUuid();
         var serviceInstance = jobDetails.getServiceInstance();
         var serviceOrder = jobDetails.getServiceOrder();
+        serviceOrder.setType(ServiceOrderType.DEPLOY);
+        serviceOrder.setServiceOfferingVersionId(serviceInstance.getServiceOfferingVersionId());
+        serviceOrder.setTriggeredBy(userUuid);
+        serviceOrder.setAnsibleJobId(event.getJobId());
         // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
         var fullPathOwnerGroupId = "/users/" + userUuid;
 

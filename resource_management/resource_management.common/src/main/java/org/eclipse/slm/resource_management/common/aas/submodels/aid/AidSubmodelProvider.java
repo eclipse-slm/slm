@@ -1,13 +1,18 @@
 package org.eclipse.slm.resource_management.common.aas.submodels.aid;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.slm.aas.model.aid.AidInterfaceSpec;
 import org.eclipse.slm.aas.model.aid.AidSubmodelBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.aas.server.core.provider.TypedSubmodelProvider;
 import org.eclipse.slm.resource_management.common.aas.ResourceAccess;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -17,13 +22,16 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Serves the Asset Interfaces Description of every resource that runs services with reported interfaces (id
  * {@code AssetInterfacesDescription-<resource id>}), generated on each request from the database. No interfaces: no
- * submodel (404).
+ * submodel (404). The interfaces come from all {@link ResourceServiceInterfaces} (capability services, interfaces entered
+ * at the resource).
  *
  * <p>Readable by whoever may see the resource, and by service accounts with the realm role
  * {@value ResourceAccess#ROLE_RESOURCE_READER} (prometheus-aas).
  */
 @Component
 public class AidSubmodelProvider extends TypedSubmodelProvider<UUID> {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AidSubmodelProvider.class);
 
     public static final String ID_SHORT = "AssetInterfacesDescription";
     public static final String ID_PREFIX = ID_SHORT + "-";
@@ -68,11 +76,18 @@ public class AidSubmodelProvider extends TypedSubmodelProvider<UUID> {
 
     /** The AID of the resource without access check (for publishing); empty if it has no interfaces. */
     public Optional<Submodel> build(UUID resourceId) {
-        var source = interfaces.getIfAvailable();
-        if (source == null) {
-            return Optional.empty();
-        }
-        var specs = source.interfacesOf(resourceId);
+        var specs = new ArrayList<AidInterfaceSpec>();
+        var idShorts = new HashSet<String>();
+        interfaces.orderedStream().forEach(source -> {
+            for (var spec : source.interfacesOf(resourceId)) {
+                if (idShorts.add(spec.idShort())) {
+                    specs.add(spec);
+                } else {
+                    LOG.warn("Resource [id='{}']: interface '{}' is reported twice, only the first is described",
+                            resourceId, spec.idShort());
+                }
+            }
+        });
         if (specs.isEmpty()) {
             return Optional.empty();
         }
@@ -86,8 +101,9 @@ public class AidSubmodelProvider extends TypedSubmodelProvider<UUID> {
 
     /** The resources that have interfaces right now, from the database. */
     public Set<UUID> resourcesWithInterfaces() {
-        var source = interfaces.getIfAvailable();
-        return source == null ? Set.of() : source.resourcesWithInterfaces();
+        var result = new HashSet<UUID>();
+        interfaces.orderedStream().forEach(source -> result.addAll(source.resourcesWithInterfaces()));
+        return result;
     }
 
     void setHasInterfaces(UUID resourceId, boolean has) {

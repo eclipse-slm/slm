@@ -13,7 +13,7 @@ import java.util.UUID
  */
 interface ServiceJobRun {
 
-    /** One of [CORRELATION_TYPE_DEPLOY], [CORRELATION_TYPE_UPDATE], [CORRELATION_TYPE_UNDEPLOY]. */
+    /** One of [CORRELATION_TYPE_DEPLOY], [CORRELATION_TYPE_UPDATE], [CORRELATION_TYPE_UNDEPLOY], [CORRELATION_TYPE_CHECK]. */
     val correlationType: String
 
     /** Id of the service instance, also the correlation id of the job. */
@@ -41,6 +41,7 @@ interface ServiceJobRun {
         const val CORRELATION_TYPE_DEPLOY = "SERVICE_DEPLOY"
         const val CORRELATION_TYPE_UPDATE = "SERVICE_UPDATE"
         const val CORRELATION_TYPE_UNDEPLOY = "SERVICE_UNDEPLOY"
+        const val CORRELATION_TYPE_CHECK = "SERVICE_CHECK"
 
         @JvmStatic
         fun key(correlationType: String, serviceInstanceId: String): String = "$correlationType:$serviceInstanceId"

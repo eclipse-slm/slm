@@ -252,7 +252,8 @@ export default {
             archiveFilename: '',
             sha256: ''
           },
-          serviceRequirements: []
+          serviceRequirements: [],
+          dependencies: []
         },
       }
     },
@@ -320,6 +321,9 @@ export default {
         switch (stepNumber) {
           case 4:
             const serviceOfferingVersionDTO = JSON.parse(JSON.stringify(this.newServiceOfferingVersion))
+            // Rows of the dependency editor without service offering are incomplete
+            serviceOfferingVersionDTO.dependencies = (serviceOfferingVersionDTO.dependencies ?? [])
+              .filter(dependency => dependency.serviceOfferingId)
 
             // Delete all port mappings, volumes, labels and environment variables which are service options
             if (serviceOfferingVersionDTO.deploymentDefinition.deploymentType === 'DOCKER_CONTAINER') {

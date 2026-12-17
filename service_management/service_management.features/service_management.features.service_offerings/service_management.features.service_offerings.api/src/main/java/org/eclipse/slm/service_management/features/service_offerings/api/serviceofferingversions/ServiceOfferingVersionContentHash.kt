@@ -27,6 +27,7 @@ object ServiceOfferingVersionContentHash {
         root.set<JsonNode>("serviceRequirements", mapper.valueToTree(version.serviceRequirements))
         root.set<JsonNode>("serviceRepositories", mapper.valueToTree(version.serviceRepositories))
         root.set<JsonNode>("servicePorts", mapper.valueToTree(version.servicePorts))
+        root.set<JsonNode>("dependencies", mapper.valueToTree(version.dependencies))
         val canonical = mapper.writeValueAsString(sorted(root))
         return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }

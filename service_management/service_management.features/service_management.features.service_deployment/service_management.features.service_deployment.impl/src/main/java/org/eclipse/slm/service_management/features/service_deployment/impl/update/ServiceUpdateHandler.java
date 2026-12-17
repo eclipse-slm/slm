@@ -23,6 +23,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.servi
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidServiceOfferingDefinitionException;
@@ -31,6 +32,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -63,13 +66,54 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             ServiceInstance serviceInstance,
             ServiceOfferingVersion serviceOfferingVersion)
             throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        return this.updateServiceInstance(jwtAuthenticationToken, serviceInstance, serviceOfferingVersion,
+                ServiceOrderType.UPDATE, null);
+    }
+
+    /**
+     * @param type   {@link ServiceOrderType#UPDATE} or {@link ServiceOrderType#ROLLBACK}, recorded in the history
+     * @param reason optional free text for the history
+     */
+    public UpdateJobRun updateServiceInstance(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            ServiceInstance serviceInstance,
+            ServiceOfferingVersion serviceOfferingVersion,
+            ServiceOrderType type,
+            String reason)
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        return this.updateServiceInstance(jwtAuthenticationToken, serviceInstance, serviceOfferingVersion, type, reason,
+                null, null);
+    }
+
+    /**
+     * @param onBehalfOf      subject of the user whose rights were checked at decision time, when the caller passes a
+     *                        system token (time-shifted job, approved change request, automatic rollback); else null
+     * @param changeRequestId change request that authorised the order, or null
+     */
+    public UpdateJobRun updateServiceInstance(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            ServiceInstance serviceInstance,
+            ServiceOfferingVersion serviceOfferingVersion,
+            ServiceOrderType type,
+            String reason,
+            String onBehalfOf,
+            UUID changeRequestId)
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
 
         var serviceOrders = serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId());
         var successfulServiceOrdersSortedDescendingCreated = serviceOrders.stream()
                 .filter(so -> so.getServiceOrderResult().equals(ServiceOrderResult.SUCCESSFULL))
                 .sorted(Comparator.comparing(ServiceOrder::getCreated).reversed())
                 .collect(Collectors.toList());
-        var latestServiceOrder = successfulServiceOrdersSortedDescendingCreated.get(0);
+        if (successfulServiceOrdersSortedDescendingCreated.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service instance '" + serviceInstance.getId()
+                    + "' has no successful order to take the service options from");
+        }
+        // Options belong to a version: take those of the last successful order on the target version if there is one
+        // (rollback), otherwise those of the latest order
+        var latestServiceOrder = successfulServiceOrdersSortedDescendingCreated.stream()
+                .filter(so -> serviceOfferingVersion.getId().equals(so.getServiceOfferingVersionId()))
+                .findFirst().orElse(successfulServiceOrdersSortedDescendingCreated.get(0));
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, latestServiceOrder.getDeploymentCapabilityServiceId());
         var deploymentCapability = (DeploymentCapability)serviceHoster.getCapabilityService().getCapability();
@@ -98,6 +142,12 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
                 updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
                 updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
+                updateServiceOrder.setServiceOfferingVersionId(serviceOfferingVersion.getId());
+                updateServiceOrder.setType(type);
+                updateServiceOrder.setTriggeredBy(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+                updateServiceOrder.setReason(reason);
+                updateServiceOrder.setOnBehalfOf(onBehalfOf);
+                updateServiceOrder.setChangeRequestId(changeRequestId);
                 var updateJobRun = new UpdateJobRun(
                         KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                         updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
@@ -149,6 +199,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var serviceInstanceId = jobDetails.getServiceInstanceId();
         var serviceOfferingVersion = jobDetails.getServiceOfferingVersion();
         var serviceOrder = jobDetails.getServiceOrder();
+        serviceOrder.setAnsibleJobId(event.getJobId());
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL)
         {
             var optionalServiceInstance = this.serviceInstancePersistence
