@@ -12,6 +12,8 @@ import ServiceManagementClient from "@/api/service-management/service-management
 import * as yup from "yup";
 import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
 import {useToast} from "vue-toast-notification";
+import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
+import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
 
 const route = useRoute();
 const required = yup.string().required();
@@ -43,6 +45,9 @@ const apiStateError = computed(() => apiState.value.serviceOfferingVersion === A
 
 
 const router = useRouter();
+
+// set when change control rejects the deployment: offers to submit it as a change request
+const changeRequestProposal = ref(null);
 
 const order = () => {
   if (orderButtonPressed.value) {
@@ -78,8 +83,24 @@ const order = () => {
     orderButtonPressed.value = false;
     showProgressCircular.value = false;
   }).catch(error => {
-    $toast.error('Service deployment request failed. See log for more information.');
     orderButtonPressed.value = false;
+    showProgressCircular.value = false;
+    if (isChangeRequestRequired(error)) {
+      changeRequestProposal.value = {
+        reason: errorMessage(error),
+        draft: {
+          action: 'DEPLOY',
+          title: `Deploy ${serviceOfferingVersion.value.version ?? 'version'} on resource ${selectedResourceId.value}`,
+          serviceOfferingId: serviceOfferingId.value,
+          toVersionId: serviceOfferingVersionId.value,
+          targetResourceId: selectedResourceId.value,
+          deploymentCapabilityServiceId: serviceOfferingVersionOrder.deploymentCapabilityServiceId,
+          serviceOptionValues: serviceOptionValues,
+        },
+      };
+      return;
+    }
+    $toast.error('Service deployment request failed. See log for more information.');
     logRequestError(error);
     showProgressCircular.value = false;
   });
@@ -292,6 +313,14 @@ onMounted(() => {
     <progress-circular
       :show-as-overlay="true"
       :overlay="showProgressCircular"
+    />
+
+    <ChangeRequestProposalDialog
+      :show="changeRequestProposal !== null"
+      :draft="changeRequestProposal?.draft"
+      :reason="changeRequestProposal?.reason"
+      @canceled="changeRequestProposal = null"
+      @submitted="changeRequestProposal = null"
     />
   </v-container>
 </template>

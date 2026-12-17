@@ -23,6 +23,12 @@
             <artifactId>service_management.features.service_offerings.api</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Change control guard (an approved change request may be required before a job starts) !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>service_management.features.change_requests.api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>service_management.features.service_offerings.impl</artifactId>

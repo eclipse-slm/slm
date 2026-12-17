@@ -143,6 +143,14 @@
       @canceled="serviceVersionChange.dialog = false"
       @confirmed="onServiceInstanceVersionChangedConfirmed"
     />
+
+    <ChangeRequestProposalDialog
+      :show="changeRequestProposal !== null"
+      :draft="changeRequestProposal?.draft"
+      :reason="changeRequestProposal?.reason"
+      @canceled="changeRequestProposal = null"
+      @submitted="changeRequestProposal = null"
+    />
   </v-container>
 </template>
 
@@ -159,13 +167,15 @@ import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
+import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
+import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
 
 export default {
     name: 'ServiceInstancesTable',
     comments: {
       ServiceInstanceDeleteDialog,
     },
-    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog },
+    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog, ChangeRequestProposalDialog },
     mixins: [ serviceInstanceMixin ],
     emits: ['service-instance-clicked'],
     setup(){
@@ -198,6 +208,8 @@ export default {
           serviceInstance: null,
           targetServiceVersion: null
         },
+        // set when change control rejects an update or undeploy: offers to submit it as a change request
+        changeRequestProposal: null,
         groupedServices: [],
         groupByServiceInstanceGroups: 0,
         searchServices: undefined
@@ -288,12 +300,28 @@ export default {
         this.serviceToDelete = null
       },
       onServiceDeleteConfirmed () {
-        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(this.serviceToDelete.id).then(() => {
-          this.serviceInstancesStore.setServiceMarkedForDelete(this.serviceToDelete);
+        const serviceInstance = this.serviceToDelete
+        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(serviceInstance.id).then(() => {
+          this.serviceInstancesStore.setServiceMarkedForDelete(serviceInstance);
           this.serviceInstancesStore.updateStore()
           this.serviceToDelete = null
           this.$toast.info('Service deletion started')
-        }).catch(logRequestError)
+        }).catch(error => {
+          this.serviceToDelete = null
+          this.offerChangeRequestOrLog(error, {
+            action: 'UNDEPLOY',
+            title: `Undeploy service instance ${serviceInstance.id}`,
+            targetServiceInstanceId: serviceInstance.id,
+          })
+        })
+      },
+
+      offerChangeRequestOrLog (error, draft) {
+        if (isChangeRequestRequired(error)) {
+          this.changeRequestProposal = { draft, reason: errorMessage(error) }
+        } else {
+          logRequestError(error)
+        }
       },
 
       onServiceOfferingTextClicked (serviceOfferingId) {
@@ -311,10 +339,18 @@ export default {
       },
 
       onServiceInstanceVersionChangedConfirmed() {
+        const serviceInstance = this.serviceVersionChange.serviceInstance
+        const target = this.serviceVersionChange.targetServiceVersion
+        this.serviceVersionChange.dialog = false
         ServiceManagementClient.serviceInstancesApi.updateServiceInstanceToVersion(
-            this.serviceVersionChange.serviceInstance.id,
-            this.serviceVersionChange.targetServiceVersion.serviceOfferingVersionId
-        ).then().catch(logRequestError)
+            serviceInstance.id,
+            target.serviceOfferingVersionId
+        ).then().catch(error => this.offerChangeRequestOrLog(error, {
+          action: 'UPDATE',
+          title: `Update service instance ${serviceInstance.id} to version ${target.version}`,
+          targetServiceInstanceId: serviceInstance.id,
+          toVersionId: target.serviceOfferingVersionId,
+        }))
       },
 
       onServiceInstanceClicked (event, serviceInstance) {

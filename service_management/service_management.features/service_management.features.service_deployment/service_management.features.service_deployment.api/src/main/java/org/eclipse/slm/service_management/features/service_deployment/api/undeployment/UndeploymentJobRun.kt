@@ -25,4 +25,16 @@ data class UndeploymentJobRun(
 
     @Volatile
     override var ansibleJobId: UUID? = null
+
+    /** Person whose rights were checked when the undeployment was decided, if it runs as system (see ServiceOrder). */
+    @Volatile
+    var onBehalfOf: String? = null
+
+    /** Change request that authorised the undeployment, if any. */
+    @Volatile
+    var changeRequestId: UUID? = null
+
+    /** OAuth client through which the undeployment was requested (see ServiceOrder.requestedVia). */
+    @Volatile
+    var requestedVia: String? = null
 }
