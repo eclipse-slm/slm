@@ -192,6 +192,11 @@ public class AasGateSource implements GateAasSource {
     }
 
     private SubmodelServiceClient client(SubmodelDescriptor descriptor) {
+        return this.openClient(descriptor, this.trustedHref(descriptor));
+    }
+
+    /** The first endpoint of the descriptor, if its host is trusted. */
+    String trustedHref(SubmodelDescriptor descriptor) {
         var href = descriptor.getEndpoints() == null ? null : descriptor.getEndpoints().stream()
                 .map(e -> e.getProtocolInformation() == null ? null : e.getProtocolInformation().getHref())
                 .filter(h -> h != null && !h.isBlank())
@@ -199,11 +204,21 @@ public class AasGateSource implements GateAasSource {
         if (href == null) {
             throw new GateSourceException("Submodel '" + descriptor.getId() + "' has no endpoint");
         }
-        var host = URI.create(href).getHost();
+        String host;
+        try {
+            host = URI.create(href).getHost();
+        } catch (IllegalArgumentException e) {
+            host = null;
+        }
         if (host == null || !this.trustedHosts.contains(host.toLowerCase(Locale.ROOT))) {
             throw new GateSourceException("Submodel '" + descriptor.getId() + "' is served by host '" + host
                     + "', which is not in service-management.job-gates.trusted-hosts");
         }
+        return href;
+    }
+
+    /** Client for a trusted submodel endpoint (overridden in tests). */
+    SubmodelServiceClient openClient(SubmodelDescriptor descriptor, String href) {
         var token = this.systemAuthentication.get().getToken().getTokenValue();
         var auth = new AuthRequestInterceptor() {
             @Override

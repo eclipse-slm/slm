@@ -78,6 +78,9 @@ public class JobGateEvaluator {
             return Evaluation.open(openUntil);
         } catch (GateAasSource.GateSourceException | IllegalArgumentException e) {
             return Evaluation.closed(e.getMessage(), null);
+        } catch (RuntimeException e) {
+            // Fail closed: a window that cannot be evaluated is not open
+            return Evaluation.closed("Production window could not be evaluated (" + e.getClass().getSimpleName() + ")", null);
         }
     }
 
