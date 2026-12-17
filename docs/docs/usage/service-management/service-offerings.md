@@ -174,6 +174,26 @@ itself (e.g. the automatic rollback after a failed post-deployment check).
           editable: false
 ```
 
+For `DOCKER_COMPOSE` offerings, an `ENVIRONMENT_VARIABLE` option only replaces a variable that the compose file already
+declares. The option id is `<relation>|<key>`, where the relation is the name of the compose service, so the option
+above sets `AAS_CLIENT_SECRET` of the service `app`, and only if `app` lists it under `environment:`. Otherwise the value
+never reaches the container:
+
+```yaml
+services:
+  app:
+    image: ...
+    environment:
+      AAS_TOKEN_URL: ""
+      AAS_CLIENT_ID: ""
+      AAS_CLIENT_SECRET: ""
+```
+
+Alternatively the variable is declared in an env file referenced with `env_file:` (option with relation = env file
+name, e.g. `env.list`) or in `.env` and referenced as `${AAS_CLIENT_SECRET}` in the compose file; in both cases it is
+replaced only if the file already contains the key. `DOCKER_CONTAINER` offerings need no declaration: Service
+Management adds every `ENVIRONMENT_VARIABLE` option to the container's environment itself.
+
 #### Access to the Service Management API (device audit events)
 
 A component that belongs to a service instance and runs on the device, e.g. a local guard that applies, rolls back or
@@ -220,6 +240,20 @@ such a policy) and lower their autonomy level, but nothing else of the autonomy 
           valueType: DEPLOYMENT_VARIABLE
           required: true
           editable: false
+```
+
+As for the `AAS_*` variables, a `DOCKER_COMPOSE` offering must declare the variables in the compose service named by
+the relation (here `guard`), in an env file or in `.env`; `DOCKER_CONTAINER` offerings get them added automatically:
+
+```yaml
+services:
+  guard:
+    image: ...
+    environment:
+      SLM_API_URL: ""
+      SLM_TOKEN_URL: ""
+      SLM_CLIENT_ID: ""
+      SLM_CLIENT_SECRET: ""
 ```
 
 The component fetches a token with the client credentials grant (`grant_type=client_credentials`, `client_id`,
