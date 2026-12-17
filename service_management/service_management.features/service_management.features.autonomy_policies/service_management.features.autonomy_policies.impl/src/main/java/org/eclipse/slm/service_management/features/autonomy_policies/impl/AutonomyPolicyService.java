@@ -214,7 +214,7 @@ public class AutonomyPolicyService {
      * All approved policies covering the target. Normally at most one; more if one policy covers a resource and another
      * a service instance on it (scopes are only compared by id).
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
     public List<AutonomyPolicy> getCoveringPolicies(UUID resourceId, UUID serviceInstanceId) {
         return versions.findByStatus(AutonomyPolicyStatus.APPROVED).stream()
                 .map(AutonomyPolicyService::toDto)
@@ -254,6 +254,22 @@ public class AutonomyPolicyService {
             throw new AutonomyPolicyForbiddenException("Not allowed to raise the global autonomy level");
         }
         return changeLevel(entity, level, actor.id(), reason);
+    }
+
+    /**
+     * Creates the row of the global level (on) at start-up if it is missing, so that evaluations always lock it and
+     * switching autonomy off waits for running evaluations from the very first time.
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    @Transactional
+    public void ensureGlobalLevel() {
+        if (!levels.existsById(GLOBAL_LEVEL_ID)) {
+            try {
+                levels.saveAndFlush(defaultGlobalLevel());
+            } catch (org.springframework.dao.DataIntegrityViolationException e) {
+                LOG.debug("Global autonomy level was created concurrently");
+            }
+        }
     }
 
     private AutonomyLevel globalLevel() {
@@ -348,7 +364,7 @@ public class AutonomyPolicyService {
      * level rows of the covering policies are locked until it commits, so concurrent submissions on the same policy are
      * evaluated one after the other (rate limit, no stacking). Records nothing; see {@link #recordEvaluation}.
      */
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, noRollbackFor = RuntimeException.class)
     public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal) {
         // the global switch first (same lock order everywhere): switching it off waits for running evaluations
         levels.findForUpdate(GLOBAL_LEVEL_ID);
@@ -362,7 +378,7 @@ public class AutonomyPolicyService {
      * Records a decision computed by a dry run (audit log and notification), once the caller has applied it, e.g.
      * when a change request was approved automatically or escalated because of the policy.
      */
-    @Transactional
+    @Transactional(noRollbackFor = RuntimeException.class)
     public void recordEvaluation(ChangeProposal proposal, AutonomyEvaluation result) {
         if (result.policyId() == null || result.policyVersion() == null) {
             return;

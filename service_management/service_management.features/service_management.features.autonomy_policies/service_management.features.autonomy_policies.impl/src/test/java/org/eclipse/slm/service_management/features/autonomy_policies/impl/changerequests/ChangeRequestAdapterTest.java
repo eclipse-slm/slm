@@ -73,6 +73,16 @@ class ChangeRequestAdapterTest {
     }
 
     @Test
+    void failedEvaluationLeavesTheDecisionToAPerson() {
+        var service = mock(AutonomyPolicyService.class);
+        var evaluator = new AutonomyApprovalPolicyEvaluator(service);
+        var cr = changeRequest(UUID.randomUUID(), ReviewStatus.NOT_REQUIRED, null);
+        when(service.evaluateForChangeRequest(any())).thenThrow(new IllegalStateException("db down"));
+        assertThat(evaluator.evaluate(cr, CLASS_1)).isEqualTo(
+                new ApprovalEvaluation.RequireHuman(List.of("Autonomy policy could not be evaluated")));
+    }
+
+    @Test
     void policyNeverReplacesSeveralApprovals() {
         var service = mock(AutonomyPolicyService.class);
         var evaluator = new AutonomyApprovalPolicyEvaluator(service);

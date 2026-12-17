@@ -67,6 +67,9 @@ class AutonomyPolicyServiceIT {
     @Autowired
     private org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyLevelJpaRepository levels;
 
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     @MockitoBean
     private AutonomyNotifier notifier;
 
@@ -76,6 +79,7 @@ class AutonomyPolicyServiceIT {
         history.unreviewed = false;
         history.overdue.clear();
         levels.deleteById(AutonomyPolicyService.GLOBAL_LEVEL_ID);
+        service.ensureGlobalLevel();
         actAs("author", false);
     }
 
@@ -324,5 +328,26 @@ class AutonomyPolicyServiceIT {
         actAs("agent", false);
         when(actor.isAgent()).thenReturn(true);
         assertThatThrownBy(() -> service.revoke(policy.policyId(), "x")).isInstanceOf(AutonomyPolicyForbiddenException.class);
+    }
+
+    @Test
+    void globalLevelRowExistsFromTheStartSoEvaluationsLockIt() {
+        assertThat(levels.existsById(AutonomyPolicyService.GLOBAL_LEVEL_ID)).isTrue();
+        assertThat(service.getGlobalLevel().level()).isEqualTo(AutonomyLevel.ENVELOPE);
+    }
+
+    @Test
+    void failedEvaluationDoesNotSpoilTheTransactionOfTheSubmission() {
+        var policy = createApprovedPolicy(RESOURCE);
+        var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var invalid = new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(null, "UPDATE", null, null, 1, java.util.List.of(), java.util.List.of());
+        // like ChangeRequestService.submit: the evaluator's exception is caught, the submission commits
+        template.executeWithoutResult(status -> {
+            assertThatThrownBy(() -> service.evaluateForChangeRequest(invalid))
+                    .isInstanceOf(AutonomyPolicyInvalidException.class);
+            assertThat(status.isRollbackOnly()).isFalse();
+            assertThat(service.getCoveringPolicies(RESOURCE, null)).hasSize(1);
+        });
+        assertThat(service.getLevel(policy.policyId())).isNotNull();
     }
 }

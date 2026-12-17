@@ -34,6 +34,8 @@ import java.util.UUID;
 @Order(Ordered.HIGHEST_PRECEDENCE + 100)
 public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator {
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AutonomyApprovalPolicyEvaluator.class);
+
     private final AutonomyPolicyService service;
 
     public AutonomyApprovalPolicyEvaluator(AutonomyPolicyService service) {
@@ -45,6 +47,16 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
         if (changeRequest.targetResourceId() == null && changeRequest.targetServiceInstanceId() == null) {
             return ApprovalEvaluation.abstain();
         }
+        try {
+            return decide(changeRequest, riskClass);
+        } catch (RuntimeException e) {
+            // never fail the submission (the service methods do not mark the transaction rollback-only): a person decides
+            LOG.error("Autonomy policy evaluation failed for change request [id='{}']", changeRequest.id(), e);
+            return new ApprovalEvaluation.RequireHuman(List.of("Autonomy policy could not be evaluated"));
+        }
+    }
+
+    private ApprovalEvaluation decide(ChangeRequest changeRequest, RiskClass riskClass) {
         var proposal = toProposal(changeRequest);
         var result = service.evaluateForChangeRequest(proposal);
         return switch (result.decision()) {

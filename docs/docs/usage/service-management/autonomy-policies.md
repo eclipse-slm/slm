@@ -58,6 +58,8 @@ reasons are shown on the change request ("why a human has to decide").
   or an approver of the highest risk class the policy approves automatically. Never via API key and never an agent
   (role `slm-agent` or `slm-device`, a service account or a configured agent client, the same rules as for change
   requests). Agents may not create or change policies.
+  The right to approve is derived from the risk class only, not from the scope: an approver of risk class 1 may approve
+  a policy for any target. Restrict who may approve the classes a policy can reach accordingly.
 - **Global kill switch**: every user may set the global autonomy level to `PROPOSE_ONLY` (UI: "Switch off all
   autonomy"). Then no policy approves a change automatically, whatever its own level; the levels of the policies stay
   as they are. Only a signed-in `slm-admin` switches it on again. Rollbacks of agents to the directly previous version
