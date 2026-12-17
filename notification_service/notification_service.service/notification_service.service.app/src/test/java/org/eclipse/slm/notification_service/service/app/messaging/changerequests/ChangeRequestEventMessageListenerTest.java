@@ -11,7 +11,10 @@ import org.eclipse.slm.service_management.features.change_requests.api.Requester
 import org.eclipse.slm.service_management.features.change_requests.api.events.ChangeRequestEventMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.util.List;
@@ -20,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ChangeRequestEventMessageListenerTest {
@@ -65,5 +69,16 @@ class ChangeRequestEventMessageListenerTest {
         var recipients = listener.recipients(message(ChangeRequestEventType.SUCCEEDED, ChangeRequestState.SUCCEEDED,
                 Set.of("maintenance"), Set.of()));
         assertThat(recipients).containsExactlyInAnyOrder("owner", "lead", "worker", "agent");
+    }
+
+    @Test
+    void declaresItsDurableTopicExchange() {
+        var admin = mock(RabbitAdmin.class);
+        listener.declareExchange(admin);
+        var exchange = ArgumentCaptor.forClass(TopicExchange.class);
+        verify(admin).declareExchange(exchange.capture());
+        assertThat(exchange.getValue().getName()).isEqualTo(ChangeRequestEventMessage.EXCHANGE_NAME);
+        assertThat(exchange.getValue().isDurable()).isTrue();
+        assertThat(exchange.getValue().isAutoDelete()).isFalse();
     }
 }
