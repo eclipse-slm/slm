@@ -72,6 +72,15 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         this.serviceInstanceEventMessageSender = serviceInstanceEventMessageSender;
     }
 
+    /**
+     * Resource (device or cluster) of the capability service a deployment goes to, read with the caller's rights (so
+     * it also checks that the caller may use the capability service).
+     */
+    public UUID getResourceIdOfCapabilityService(JwtAuthenticationToken jwtAuthenticationToken, UUID capabilityServiceId)
+            throws CapabilityServiceNotFoundException {
+        return getResourceIdOfServiceHoster(this.getServiceHoster(jwtAuthenticationToken, capabilityServiceId));
+    }
+
     public DeploymentJobRun deployServiceOfferingToResource(
             JwtAuthenticationToken jwtAuthenticationToken,
             ServiceOfferingVersion serviceOfferingVersion,
@@ -100,9 +109,10 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             case DOCKER_CONTAINER:
             case DOCKER_COMPOSE: {
                 DockerComposeFile deployableComposeFile;
-                try (var ignored = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
                         serviceOfferingVersion, serviceOrder.getServiceOptionValues(), serviceId)) {
                     deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, serviceOrder);
+                    clientSecret.addSecretVarTo(secretVars);
                 }
                 serviceMetaData = this.getServiceMetaData(serviceOfferingVersion, serviceOrder, deployableComposeFile);
                 servicePorts = this.getServicePorts(serviceOfferingVersion, serviceOrder, deployableComposeFile);
@@ -110,7 +120,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
-                // in the job request of the ansible_service).
+                // in the job request of the ansible_service). An issued client secret is also a secret var, so the
+                // ansible_service masks it in the job log.
                 vars.put("docker_compose_file", deployableComposeFile);
 
                 if (serviceHoster.getCapabilityService().getCapability().getName().toLowerCase().contains("transferapp")) {
@@ -125,10 +136,11 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             }
             case KUBERNETES: {
                 Object deployableManifest;
-                try (var ignored = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
                         serviceOfferingVersion, serviceOrder.getServiceOptionValues(), serviceId)) {
                     deployableManifest = KubernetesManifestFileParser.manifestFinalizer(
                             this.getDeployableManifestFile(serviceOfferingVersion, serviceOrder));
+                    clientSecret.addSecretVarTo(secretVars);
                 }
 
                 // resource_id is the capability service id here (unchanged playbook variable contract)
@@ -156,8 +168,14 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
             }
             break;
             case FILE_ARCHIVE: {
-                FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
-                        serviceOrder.getServiceOptionValues(), serviceId, serviceName, vars, secretVars);
+                // A client secret may only be referenced in the secretVariables of the offering
+                try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
+                        serviceOfferingVersion, serviceOrder.getServiceOptionValues(), serviceId)) {
+                    FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
+                            serviceOrder.getServiceOptionValues(), serviceId, serviceName, vars, secretVars,
+                            clientSecret.optionIds());
+                    clientSecret.addSecretVarTo(secretVars);
+                }
             }
             break;
             default:
@@ -294,10 +312,12 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         serviceOrder.setTriggeredBy(userUuid);
         serviceOrder.setAnsibleJobId(event.getJobId());
         // TODO: Get full path owner group id from REST call that initiated the service deployment instead of reconstructing / assuming it here
-        // a job that runs as system for others (e.g. an approved change request) belongs to them
+        // a job that runs as system for others belongs to them: the owners of an approved change request, or the user
+        // a deployment started for when the production window opened
+        var owner = serviceOrder.getOnBehalfOf() != null ? serviceOrder.getOnBehalfOf() : userUuid;
         var owners = serviceOrder.getOwners() != null && !serviceOrder.getOwners().isEmpty()
                 ? new java.util.LinkedHashSet<>(serviceOrder.getOwners())
-                : new java.util.LinkedHashSet<>(java.util.List.of("/users/" + userUuid));
+                : new java.util.LinkedHashSet<>(java.util.List.of("/users/" + owner));
 
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
             LOG.info("Service '" + serviceInstance.getId() + "' deployed for " + owners);

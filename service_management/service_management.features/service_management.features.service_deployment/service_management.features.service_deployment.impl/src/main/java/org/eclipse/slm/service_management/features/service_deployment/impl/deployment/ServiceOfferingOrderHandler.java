@@ -1,5 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
+import java.util.Optional;
+
 import tools.jackson.core.JacksonException;
 import org.eclipse.slm.common.parent.service.controller.SystemVariableHandler;
 import org.eclipse.slm.common.access.UserContext;
@@ -59,6 +64,8 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
 
     private final OfferingDependencyChecker offeringDependencyChecker;
 
+    private final JobGateService jobGateService;
+
     public ServiceOfferingOrderHandler(ServiceOfferingHandler serviceOfferingHandler,
                                        ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                        ServiceDeploymentHandler serviceDeploymentHandler,
@@ -66,7 +73,8 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                                        ServiceOfferingVersionRequirementsHandler serviceOfferingVersionRequirementsHandler,
                                        SystemVariableHandler systemVariableHandler,
                                        ServiceInstanceClientCredentialsIssuer serviceInstanceClientCredentialsIssuer,
-                                       OfferingDependencyChecker offeringDependencyChecker) {
+                                       OfferingDependencyChecker offeringDependencyChecker,
+                                       JobGateService jobGateService) {
         this.serviceOfferingHandler = serviceOfferingHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceDeploymentHandler = serviceDeploymentHandler;
@@ -75,6 +83,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         this.systemVariableHandler = systemVariableHandler;
         this.serviceInstanceClientCredentialsIssuer = serviceInstanceClientCredentialsIssuer;
         this.offeringDependencyChecker = offeringDependencyChecker;
+        this.jobGateService = jobGateService;
     }
 
     /**
@@ -100,7 +109,8 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         serviceOrder.setServiceOptionValues(serviceOptionValues);
     }
 
-    public void orderServiceOfferingById(UUID serviceOfferingId, UUID serviceOfferingVersionId,
+    @Override
+    public Optional<GatedServiceJob> orderServiceOfferingById(UUID serviceOfferingId, UUID serviceOfferingVersionId,
                                          ServiceOrder serviceOrder,
                                          JwtAuthenticationToken jwtAuthenticationToken)
             throws SSLException, JacksonException, ServiceOptionNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
@@ -110,7 +120,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         applyDefaultValuesOfNonEditableServiceOptions(serviceOfferingVersion, serviceOrder);
         this.checkDependencies(serviceOfferingVersion, serviceOrder, jwtAuthenticationToken);
         // The id of the new service instance is decided here (a value sent by the client is ignored), as the
-        // deployment variable AAS_CLIENT_ID depends on it
+        // deployment variables AAS_CLIENT_ID and SLM_CLIENT_ID depend on it
         var serviceInstanceId = UUID.randomUUID();
         serviceOrder.setServiceInstanceId(serviceInstanceId);
         serviceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
@@ -169,15 +179,19 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                                         optionalServiceOptionValue.get().setValue(resourceIp);
                                     }
 
-                                    case AAS_TOKEN_URL -> optionalServiceOptionValue.get()
+                                    case AAS_TOKEN_URL, SLM_TOKEN_URL -> optionalServiceOptionValue.get()
                                             .setValue(this.serviceInstanceClientCredentialsIssuer.tokenUrl());
 
-                                    case AAS_CLIENT_ID -> optionalServiceOptionValue.get()
+                                    // Both refer to the same client of the service instance
+                                    case AAS_CLIENT_ID, SLM_CLIENT_ID -> optionalServiceOptionValue.get()
                                             .setValue(ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId));
 
-                                    // Stays the variable name in the order, the secret is issued when the compose
+                                    case SLM_API_URL -> optionalServiceOptionValue.get()
+                                            .setValue(this.serviceInstanceClientCredentialsIssuer.serviceManagementUrl());
+
+                                    // Stay the variable name in the order, the secret is issued when the compose
                                     // file / manifest is generated (see ServiceInstanceClientCredentialsIssuer)
-                                    case AAS_CLIENT_SECRET -> { }
+                                    case AAS_CLIENT_SECRET, SLM_CLIENT_SECRET -> { }
                                 }
                             }
                         }
@@ -187,7 +201,23 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
             }
         }
 
+        // Production window of the target resource (resolved with the caller's rights)
+        var resourceId = this.serviceDeploymentHandler.getResourceIdOfCapabilityService(jwtAuthenticationToken,
+                serviceOrder.getDeploymentCapabilityServiceId());
+        var gated = this.jobGateService.gate(GatedJobType.DEPLOY, resourceId, serviceInstanceId,
+                serviceOrder.getOnBehalfOf(), serviceOrder.getChangeRequestId(), jwtAuthenticationToken, job -> {
+                    job.setServiceOfferingId(serviceOfferingId);
+                    job.setServiceOfferingVersionId(serviceOfferingVersionId);
+                    job.setDeploymentCapabilityServiceId(serviceOrder.getDeploymentCapabilityServiceId());
+                    job.setServiceOptionValues(new ArrayList<>(serviceOrder.getServiceOptionValues()));
+                    job.setReason(serviceOrder.getReason());
+                    job.setOwners(serviceOrder.getOwners() == null ? null : new ArrayList<>(serviceOrder.getOwners()));
+                });
+        if (gated.isPresent()) {
+            return gated;
+        }
         this.serviceDeploymentHandler.deployServiceOfferingToResource(jwtAuthenticationToken, serviceOfferingVersion, serviceOrder);
+        return Optional.empty();
     }
 
     /**

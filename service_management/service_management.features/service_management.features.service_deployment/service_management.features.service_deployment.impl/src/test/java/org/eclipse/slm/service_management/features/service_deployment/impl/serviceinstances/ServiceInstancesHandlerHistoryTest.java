@@ -49,7 +49,9 @@ class ServiceInstancesHandlerHistoryTest {
                 UUID.randomUUID(), offering.getId(), v2.getId(), new ArrayList<>(), new ArrayList<>());
         when(persistence.getById(eq(instance.getId()), any(), any())).thenReturn(Optional.of(instance));
         when(orders.findByServiceInstanceId(instance.getId())).thenReturn(orderList);
-        handler = new ServiceInstancesHandler(null, serviceUpdateHandler, null, offeringHandler, orders, persistence, null);
+        // No production window: the gate lets every job through (Mockito answers Optional.empty())
+        handler = new ServiceInstancesHandler(null, serviceUpdateHandler, null, offeringHandler, orders, persistence, null,
+                mock(org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService.class));
 
         orderList.add(order(v1, ServiceOrderType.DEPLOY, ServiceOrderResult.SUCCESSFULL, 1));
         orderList.add(order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, 2));

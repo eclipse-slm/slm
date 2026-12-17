@@ -14,17 +14,25 @@ import org.eclipse.slm.service_management.features.service_deployment.api.deploy
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.DockerComposeFile;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
+import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceEventMessageSender;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOption;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionCategory;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionType;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -63,6 +71,7 @@ class ServiceUpdateHandlerTest {
     private ServiceInstance serviceInstance;
     private ServiceOfferingVersion targetVersion;
     private org.eclipse.slm.common.minio.client.MinioClient minioClient;
+    private ResourceManagementClientFactory resourceManagementClientFactory;
 
     @BeforeEach
     void setUp() {
@@ -73,7 +82,7 @@ class ServiceUpdateHandlerTest {
         serviceInstancePersistence = mock(ServiceInstancePersistence.class);
         serviceInstanceEventMessageSender = mock(ServiceInstanceEventMessageSender.class);
 
-        var resourceManagementClientFactory = mock(ResourceManagementClientFactory.class);
+        resourceManagementClientFactory = mock(ResourceManagementClientFactory.class);
         var resourceManagementClient = mock(ResourceManagementClient.class);
         var providersApiClient = mock(ProvidersApiClient.class);
         when(resourceManagementClientFactory.createWithBearerTokenAuth(USER_TOKEN)).thenReturn(resourceManagementClient);
@@ -160,6 +169,53 @@ class ServiceUpdateHandlerTest {
         assertThat(updateJobRun.getUserUuid()).isEqualTo(USER_UUID);
         assertThat(updateJobRun.getAnsibleJobId()).isEqualTo(ansibleJobId);
         assertThat(serviceJobRegistry.find("SERVICE_UPDATE:" + serviceInstance.getId())).containsSame(updateJobRun);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rollbackWithTheSystemTokenIssuesOneSecretAndSendsItAsSecretVar() throws Exception {
+        var issued = new ArrayList<ServiceInstanceClientCredentialsIssuer.ClientAccess>();
+        // Keycloak is only reached through the issuer's own (service account) access, never with the caller's token
+        var issuer = new ServiceInstanceClientCredentialsIssuer(
+                () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token") {
+            @Override
+            public String issueSecret(UUID serviceInstanceId, ClientAccess access) {
+                issued.add(access);
+                return "issued-secret-value";
+            }
+        };
+        var handler = new ServiceUpdateHandler(serviceJobRegistry, resourceManagementClientFactory,
+                serviceOrderJpaRepository, serviceInstancePersistence, serviceInstanceEventMessageSender, issuer,
+                minioClient);
+        targetVersion.setServiceOptionCategories(List.of(new ServiceOptionCategory(0L, "Access", List.of(
+                deploymentVariableOption("AAS_SECRET", "AAS_CLIENT_SECRET"),
+                deploymentVariableOption("SLM_SECRET", "SLM_CLIENT_SECRET")))));
+        var latestOrder = serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId()).get(0);
+        latestOrder.setServiceOptionValues(new ArrayList<>(List.of(
+                new ServiceOptionValue("app|AAS_SECRET", "AAS_CLIENT_SECRET"),
+                new ServiceOptionValue("app|SLM_SECRET", "SLM_CLIENT_SECRET"))));
+        // system token of Service Management (automatic rollback): no user, no roles, no groups
+        var systemToken = new JwtAuthenticationToken(Jwt.withTokenValue(USER_TOKEN).header("alg", "none")
+                .subject("service-account-service_management").claim("azp", "service_management").build(), List.of());
+
+        handler.updateServiceInstance(systemToken, serviceInstance, targetVersion,
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK,
+                "Automatic rollback: check FAILED", null, null);
+
+        assertThat(issued).containsExactly(new ServiceInstanceClientCredentialsIssuer.ClientAccess(true, true));
+        ArgumentCaptor<Map<String, String>> secretVars = ArgumentCaptor.forClass(Map.class);
+        verify(ansibleJobSubmitter).submit(eq(USER_TOKEN), any(), eq(serviceInstance.getResourceId()), anyString(),
+                anyMap(), secretVars.capture(), any());
+        assertThat(secretVars.getValue()).containsEntry(ServiceInstanceClientCredentialsIssuer.SECRET_VAR,
+                "issued-secret-value");
+        // the stored order keeps the variable names
+        assertThat(latestOrder.getServiceOptionValues()).extracting(ServiceOptionValue::getValue)
+                .containsExactly("AAS_CLIENT_SECRET", "SLM_CLIENT_SECRET");
+    }
+
+    private static ServiceOption deploymentVariableOption(String key, String variable) {
+        return new ServiceOption("app", key, key, "", ServiceOptionType.ENVIRONMENT_VARIABLE, variable,
+                ServiceOptionValueType.DEPLOYMENT_VARIABLE, false, false);
     }
 
     @Test

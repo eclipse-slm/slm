@@ -228,6 +228,12 @@ export const defaultRoutes: RouteRecordRaw[] = [
         meta: { adminPermissionRequired: true },
       },
       {
+        name: 'AdminProductionWindows',
+        path: '/admin/production-windows',
+        component: () => import('@/pages/AdminProductionWindowsPage.vue'),
+        meta: { adminPermissionRequired: true },
+      },
+      {
         name: 'AdminAnsibleService',
         path: '/admin/ansible-service',
         component: () => import('@/pages/AdminAnsibleServicePage.vue'),

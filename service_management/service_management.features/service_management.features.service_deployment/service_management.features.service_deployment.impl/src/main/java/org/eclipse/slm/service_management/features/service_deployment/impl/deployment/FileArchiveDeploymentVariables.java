@@ -10,7 +10,9 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,19 +40,54 @@ public final class FileArchiveDeploymentVariables {
                            Map<String, Object> vars,
                            Map<String, String> secretVars)
             throws InvalidServiceOfferingDefinitionException, ServiceOptionNotFoundException {
+        add(minioClient, serviceOfferingVersion, serviceOptionValues, serviceId, serviceName, vars, secretVars, Set.of());
+    }
+
+    /**
+     * Like {@link #add(MinioClient, ServiceOfferingVersion, Collection, UUID, String, Map, Map)}; the options with the
+     * given ids hold a client secret ({@link ServiceInstanceClientCredentialsIssuer.ClientSecretScope#optionIds()}):
+     * they may be referenced in {@code secretVariables} only, a reference in {@code variables} (sent as normal,
+     * stored job variable) is an invalid definition.
+     */
+    public static void add(MinioClient minioClient,
+                           ServiceOfferingVersion serviceOfferingVersion,
+                           Collection<ServiceOptionValue> serviceOptionValues,
+                           UUID serviceId,
+                           String serviceName,
+                           Map<String, Object> vars,
+                           Map<String, String> secretVars,
+                           Set<String> secretOptionIds)
+            throws InvalidServiceOfferingDefinitionException, ServiceOptionNotFoundException {
         var archive = (FileArchiveDeploymentDefinition) serviceOfferingVersion.getDeploymentDefinition();
         if (archive.getArchivePath().isEmpty()) {
             throw new InvalidServiceOfferingDefinitionException("No archive uploaded to service offering version '"
                     + serviceOfferingVersion.getVersion() + "'");
         }
         var optionValues = new HashMap<String, String>();
+        var nonSecretOptionValues = new HashMap<String, String>();
+        var secretOptionKeys = new HashSet<String>();
         for (var optionValue : serviceOptionValues) {
-            optionValues.put(serviceOfferingVersion.getServiceOptionOfValue(optionValue).getKey(),
-                    String.valueOf(optionValue.getValue()));
+            var key = serviceOfferingVersion.getServiceOptionOfValue(optionValue).getKey();
+            optionValues.put(key, String.valueOf(optionValue.getValue()));
+            if (secretOptionIds.contains(optionValue.getServiceOptionId())) {
+                secretOptionKeys.add(key);
+            } else {
+                nonSecretOptionValues.put(key, String.valueOf(optionValue.getValue()));
+            }
         }
         for (var variable : archive.getVariables().entrySet()) {
             var value = variable.getValue();
-            vars.put(variable.getKey(), value instanceof String text ? substituteOptionValues(text, optionValues) : value);
+            if (value instanceof String text) {
+                var secretReference = referencedKeys(text).stream().filter(secretOptionKeys::contains).findFirst();
+                if (secretReference.isPresent()) {
+                    throw new InvalidServiceOfferingDefinitionException("Variable '" + variable.getKey()
+                            + "' references service option '" + secretReference.get() + "', which holds a client "
+                            + "secret: reference it in secretVariables");
+                }
+                vars.put(variable.getKey(), substituteOptionValues(text, nonSecretOptionValues));
+            } else {
+                vars.put(variable.getKey(), value);
+            }
         }
         for (var variable : archive.getSecretVariables().entrySet()) {
             secretVars.put(variable.getKey(), substituteOptionValues(variable.getValue(), optionValues));
@@ -62,6 +99,16 @@ public final class FileArchiveDeploymentVariables {
         vars.put("artifact_filename", archive.getArchiveFilename());
         vars.put("archive_type", archive.getArchiveType());
         secretVars.put("artifact_url", minioClient.getPresignedGetUrl(BUCKET, archive.getArchivePath(), URL_VALIDITY));
+    }
+
+    /** Keys of the service options referenced as {@code ${<service option key>}} in the text. */
+    static Set<String> referencedKeys(String text) {
+        var keys = new HashSet<String>();
+        var matcher = OPTION_REFERENCE.matcher(text);
+        while (matcher.find()) {
+            keys.add(matcher.group(1));
+        }
+        return keys;
     }
 
     /** Replaces {@code ${<service option key>}} by the value of the order; an unknown key is an invalid definition. */

@@ -50,6 +50,7 @@ describe('navigation', () => {
         ['main-menu-button-admin-service-vendors', 'service-vendors', undefined],
         ['main-menu-button-admin-capabilities', 'capabilities', undefined],
         ['main-menu-button-admin-profilers', 'profilers', undefined],
+        ['main-menu-button-admin-production-windows', 'production-windows', undefined],
         ['main-menu-button-admin-ansible-service', 'ansible-service', undefined],
         ['main-menu-button-admin-change-management', 'change-management', undefined],
         ['main-menu-button-admin-users', 'users', undefined],

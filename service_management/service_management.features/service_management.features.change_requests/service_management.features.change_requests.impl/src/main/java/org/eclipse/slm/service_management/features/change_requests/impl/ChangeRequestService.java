@@ -54,7 +54,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -600,17 +599,16 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     /** Completes the executing change request of a finished deploy / update / undeploy. */
     @EventListener
     public void onServiceOperationFinished(ServiceOperationFinishedEvent event) {
+        // Only the jobs of a change request complete it: matched by the change request id the job carries, else by the
+        // id of its ansible job. A job outside a change request (manual, emergency without change request, a job that
+        // was already running) never completes one, even on the same instance (e.g. while the job of the change
+        // request waits for the production window).
         Optional<ChangeRequestEntity> match = Optional.empty();
-        if (event.getAnsibleJobId() != null) {
-            match = this.repository.findByJobId(event.getAnsibleJobId());
+        if (event.getChangeRequestId() != null) {
+            match = this.repository.findById(event.getChangeRequestId());
         }
-        if (match.isEmpty() && event.getServiceInstanceId() != null) {
-            var action = actionOf(event.getOperationType());
-            match = this.repository.findByStateAndTargetServiceInstanceId(ChangeRequestState.EXECUTING,
-                            event.getServiceInstanceId()).stream()
-                    .filter(c -> c.action == action
-                            || (action == ChangeRequestAction.UPDATE && c.action == ChangeRequestAction.ROLLBACK))
-                    .max(Comparator.comparing(c -> c.createdAt));
+        if (match.isEmpty() && event.getAnsibleJobId() != null) {
+            match = this.repository.findByJobId(event.getAnsibleJobId());
         }
         if (match.isEmpty() || match.get().state != ChangeRequestState.EXECUTING) {
             return;

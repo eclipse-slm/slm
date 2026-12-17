@@ -32,17 +32,21 @@ public interface DeviceAuditEventsRestApi {
                     + "or drop the invalid entries. Idempotent over eventId per service instance: events that are "
                     + "already stored are reported as duplicates (same content) or conflicts (other content) and not "
                     + "stored again. Every accepted event is also appended to the change log (provenance) of the "
-                    + "service instance. Works after the undeployment of the instance as well. Requires the Keycloak "
-                    + "realm role slm-device in addition to access to the service instance.")
+                    + "service instance. Works after the undeployment of the instance as well. Bound to the service "
+                    + "instance: requires a token of the instance's own Keycloak client slm-service-<serviceInstanceId> "
+                    + "(claim azp) with the realm role slm-device; the credentials come from the deployment variables "
+                    + "SLM_TOKEN_URL, SLM_CLIENT_ID and SLM_CLIENT_SECRET. No group membership is needed and no other "
+                    + "identity may report for the instance.")
     @ApiResponse(responseCode = "200", description = "Batch accepted",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventIngestResult.class)))
     @ApiResponse(responseCode = "400", description = "At least one event is invalid; nothing was stored",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
-    @ApiResponse(responseCode = "404", description = "Service instance not found or not accessible",
+    @ApiResponse(responseCode = "404", description = "Service instance not found",
             content = @Content)
     @ApiResponse(responseCode = "403", description = "Not authenticated with a Keycloak access token (e.g. API key), "
-            + "or the token lacks the realm role slm-device",
-            content = @Content)
+            + "the token lacks the realm role slm-device, or it was not issued to the instance's own client "
+            + "slm-service-<serviceInstanceId> (claim azp)",
+            content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     @ApiResponse(responseCode = "413", description = "Batch has more events or bytes than allowed; split it",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     @ApiResponse(responseCode = "429", description = "Rate limit of the service instance exceeded; retry after the "
@@ -60,7 +64,9 @@ public interface DeviceAuditEventsRestApi {
 
     @RequestMapping(value = "/{serviceInstanceId}/audit-events", method = RequestMethod.GET)
     @Operation(summary = "Get the audit events reported by devices for a service instance",
-            description = "Paged, newest (occurredAt) first.")
+            description = "Paged, newest (occurredAt) first. Readable by callers with access to the service "
+                    + "instance and by the instance's own client slm-service-<serviceInstanceId> (claim azp, realm "
+                    + "role slm-device).")
     @ApiResponse(responseCode = "200", description = "One page of events")
     @ApiResponse(responseCode = "404", description = "Service instance not found or not accessible",
             content = @Content)
