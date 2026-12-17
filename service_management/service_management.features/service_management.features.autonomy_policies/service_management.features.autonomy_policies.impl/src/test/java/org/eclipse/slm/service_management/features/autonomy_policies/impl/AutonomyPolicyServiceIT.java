@@ -350,4 +350,44 @@ class AutonomyPolicyServiceIT {
         });
         assertThat(service.getLevel(policy.policyId())).isNotNull();
     }
+
+    @Test
+    void coverageOfAServiceInstanceForDevices() {
+        var instance = UUID.randomUUID();
+        var otherInstance = UUID.randomUUID();
+        var base = spec();
+        var instanceSpec = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec(
+                base.name(), base.description(),
+                new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Scope(
+                        java.util.List.of(), java.util.List.of(instance)),
+                base.envelope(), base.review());
+
+        // only a draft: the latest version decides
+        var draft = service.create(instanceSpec);
+        assertThat(service.policyCoversServiceInstance(draft.policyId(), instance)).isTrue();
+        assertThat(service.policyCoversServiceInstance(draft.policyId(), otherInstance)).isFalse();
+        assertThat(service.versionCoversServiceInstance(draft.policyId(), 1, instance)).isTrue();
+        assertThat(service.versionCoversServiceInstance(draft.policyId(), 2, instance)).isFalse();
+
+        // approved; a new draft for another instance does not change the coverage of the approved version
+        actAs("approver", true);
+        service.approve(draft.policyId(), 1, draft.contentHash());
+        actAs("author", false);
+        var otherSpec = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec(
+                base.name(), base.description(),
+                new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Scope(
+                        java.util.List.of(), java.util.List.of(otherInstance)),
+                base.envelope(), base.review());
+        service.updateDraft(draft.policyId(), otherSpec);
+        assertThat(service.policyCoversServiceInstance(draft.policyId(), instance)).isTrue();
+        assertThat(service.policyCoversServiceInstance(draft.policyId(), otherInstance)).isFalse();
+        assertThat(service.versionCoversServiceInstance(draft.policyId(), 2, otherInstance)).isTrue();
+        assertThat(service.versionCoversServiceInstance(draft.policyId(), 2, instance)).isFalse();
+
+        // unknown policy, resource scopes and null never cover
+        assertThat(service.policyCoversServiceInstance(UUID.randomUUID(), instance)).isFalse();
+        var resourcePolicy = service.create(spec(OTHER_RESOURCE));
+        assertThat(service.policyCoversServiceInstance(resourcePolicy.policyId(), OTHER_RESOURCE)).isFalse();
+        assertThat(service.policyCoversServiceInstance(draft.policyId(), null)).isFalse();
+    }
 }

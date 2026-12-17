@@ -203,6 +203,11 @@ answers 403. No membership in the owner group of the instance and no `groups` cl
 (`GET .../audit-events`); owners read them as before. The role `slm-device` marks the client as a device: it cannot
 start deploy, update or other jobs itself (change control).
 
+With the same token, the device may read the autonomy policies that cover its own service instance
+(`GET <SLM_API_URL>/autonomy-policies/effective?serviceInstanceId=<service instance id>`, versions and autonomy level of
+such a policy) and lower their autonomy level, but nothing else of the autonomy policies API; see
+[Autonomy Policies](/docs/usage/service-management/autonomy-policies#access-for-devices).
+
 ```yaml
         - relation: guard
           key: SLM_CLIENT_SECRET

@@ -223,6 +223,30 @@ public class AutonomyPolicyService {
                 .toList();
     }
 
+    /**
+     * Whether the policy covers the service instance: its approved version or, if it has none, its latest version
+     * lists the instance in its scope. False if the policy does not exist.
+     */
+    @Transactional(readOnly = true)
+    public boolean policyCoversServiceInstance(UUID policyId, UUID serviceInstanceId) {
+        var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED);
+        var relevant = approved.isPresent() ? approved : versions.findFirstByPolicyIdOrderByVersionDesc(policyId);
+        return relevant.map(v -> coversServiceInstance(v, serviceInstanceId)).orElse(false);
+    }
+
+    /** Whether this version of the policy lists the service instance in its scope. False if it does not exist. */
+    @Transactional(readOnly = true)
+    public boolean versionCoversServiceInstance(UUID policyId, int version, UUID serviceInstanceId) {
+        return versions.findByPolicyIdAndVersion(policyId, version)
+                .map(v -> coversServiceInstance(v, serviceInstanceId))
+                .orElse(false);
+    }
+
+    private static boolean coversServiceInstance(AutonomyPolicyVersionEntity version, UUID serviceInstanceId) {
+        return serviceInstanceId != null
+                && PolicyJson.fromJson(version.getSpecJson()).scope().covers(null, serviceInstanceId);
+    }
+
     // ---------------------------------------------------------------- autonomy level
 
     @Transactional(readOnly = true)

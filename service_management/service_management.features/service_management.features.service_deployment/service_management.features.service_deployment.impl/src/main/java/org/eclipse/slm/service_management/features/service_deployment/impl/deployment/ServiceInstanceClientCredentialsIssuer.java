@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.change_requests.api.DeviceIdentity;
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.NotFoundException;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
@@ -61,7 +62,7 @@ public class ServiceInstanceClientCredentialsIssuer {
 
     private static final Logger LOG = LoggerFactory.getLogger(ServiceInstanceClientCredentialsIssuer.class);
 
-    public static final String CLIENT_ID_PREFIX = "slm-service-";
+    public static final String CLIENT_ID_PREFIX = DeviceIdentity.CLIENT_ID_PREFIX;
     public static final String AUDIENCE = "basyx";
     public static final String AUDIENCE_MAPPER_NAME = "basyx-audience";
     public static final String SERVICE_MANAGEMENT_AUDIENCE_MAPPER_NAME = "service-management-audience";
@@ -114,7 +115,7 @@ public class ServiceInstanceClientCredentialsIssuer {
     }
 
     public static String clientId(UUID serviceInstanceId) {
-        return CLIENT_ID_PREFIX + serviceInstanceId;
+        return DeviceIdentity.clientId(serviceInstanceId);
     }
 
     /** Token endpoint of the realm (external URL, as in the Keycloak configuration of Service Management). */
