@@ -47,6 +47,8 @@ open class ServiceOfferingVersionDTOApi {
     @JsonProperty("postDeploymentCheck", required = false)
     var postDeploymentCheck: PostDeploymentCheckRule? = null
 
+    @JsonProperty("contentHash", required = false, access = JsonProperty.Access.READ_ONLY)
+    var contentHash: String? = null
     /**
      * Dependencies on other service offerings. Null (not sent) on update keeps the stored ones, an empty list removes
      * them, so clients that do not know the field do not wipe them.

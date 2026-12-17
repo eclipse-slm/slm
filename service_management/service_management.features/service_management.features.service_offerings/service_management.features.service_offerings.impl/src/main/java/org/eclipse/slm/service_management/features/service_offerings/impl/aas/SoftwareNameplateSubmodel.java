@@ -20,13 +20,20 @@ public class SoftwareNameplateSubmodel extends DefaultSubmodel {
                     .value(SEMANTIC_ID_VALUE).build()).build();
 
     public SoftwareNameplateSubmodel(ServiceOfferingVersion serviceOfferingVersion)  {
+        this(serviceOfferingVersion,
+                SoftwareNameplateSubmodel.getSubmodelIdForServiceOfferingVersionId(serviceOfferingVersion.getId()),
+                SoftwareNameplateSubmodel.getSubmodelIdShortForServiceOfferingVersion(serviceOfferingVersion)
+                        .replace(" ", "_")
+                        .replace(".", "_")
+                        .replace("(", "")
+                        .replace(")", ""));
+    }
+
+    /** Software nameplate of a service offering version under a different submodel id (e.g. of a service instance). */
+    public SoftwareNameplateSubmodel(ServiceOfferingVersion serviceOfferingVersion, String submodelId, String submodelIdShort)  {
         super();
-        this.id = SoftwareNameplateSubmodel.getSubmodelIdForServiceOfferingVersionId(serviceOfferingVersion.getId());
-        this.idShort = SoftwareNameplateSubmodel.getSubmodelIdShortForServiceOfferingVersion(serviceOfferingVersion)
-                .replace(" ", "_")
-                .replace(".", "_")
-                .replace("(", "")
-                .replace(")", "");
+        this.id = submodelId;
+        this.idShort = submodelIdShort;
         this.setSemanticId(SoftwareNameplateSubmodel.SEMANTIC_ID);
 
         var smesSoftwareNameplateType = new ArrayList<SubmodelElement>();
@@ -76,6 +83,7 @@ public class SoftwareNameplateSubmodel extends DefaultSubmodel {
                 .valueType(DataTypeDefXsd.STRING)
                 .qualifiers(SubmodelUtils.QUALIFIER_ONE)
                 .semanticId(SubmodelUtils.generateSemanticId("https://admin-shell.io/idta/SoftwareNameplate/1/0/SoftwareNameplate/SoftwareNameplateType/BuildDate"))
+                .value(isoDate(serviceOfferingVersion))
                 .build();
         smesSoftwareNameplateType.add(propBuildDate);
         // Property | ReleaseDate
@@ -85,6 +93,7 @@ public class SoftwareNameplateSubmodel extends DefaultSubmodel {
                 .valueType(DataTypeDefXsd.STRING)
                 .qualifiers(SubmodelUtils.QUALIFIER_ONE)
                 .semanticId(SubmodelUtils.generateSemanticId("https://admin-shell.io/idta/SoftwareNameplate/1/0/SoftwareNameplate/SoftwareNameplateType/ReleaseDate"))
+                .value(isoDate(serviceOfferingVersion))
                 .build();
         smesSoftwareNameplateType.add(propReleaseDate);
 
@@ -109,7 +118,18 @@ public class SoftwareNameplateSubmodel extends DefaultSubmodel {
 
         // Property InstallerType
 
-        // Property InstallationChecksum
+        // Property InstallationChecksum: SHA-256 over the deployment definition of this version
+        var checksum = deploymentDefinitionChecksum(serviceOfferingVersion);
+        if (checksum != null) {
+            smesSoftwareNameplateType.add(new DefaultProperty.Builder()
+                    .idShort("InstallationChecksum")
+                    .category(SubmodelUtils.CATEGORY_PARAMETER)
+                    .valueType(DataTypeDefXsd.STRING)
+                    .qualifiers(SubmodelUtils.QUALIFIER_ZERO_TO_ONE)
+                    .semanticId(SubmodelUtils.generateSemanticId("https://admin-shell.io/idta/SoftwareNameplate/1/0/SoftwareNameplate/SoftwareNameplateType/InstallationChecksum"))
+                    .value("sha256:" + checksum)
+                    .build());
+        }
 
 
         var smcSoftwareNameplateType = new DefaultSubmodelElementCollection.Builder()
@@ -122,6 +142,27 @@ public class SoftwareNameplateSubmodel extends DefaultSubmodel {
         this.setSubmodelElements(List.of(smcSoftwareNameplateType));
 
 
+    }
+
+    /** Creation time of the version in the SLM, used as build and release date (ISO-8601 date). */
+    private static String isoDate(ServiceOfferingVersion v) {
+        return v.getCreated() == null ? null : v.getCreated().toInstant().atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
+    }
+
+    private static String deploymentDefinitionChecksum(ServiceOfferingVersion v) {
+        if (v.getDeploymentDefinition() == null) {
+            return null;
+        }
+        try {
+            var json = tools.jackson.databind.json.JsonMapper.builder()
+                    .enable(tools.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+                    .enable(tools.jackson.databind.MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+                    .build().writeValueAsString(v.getDeploymentDefinition());
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static String getSubmodelIdForServiceOfferingVersionId(UUID serviceOfferingVersionId) {
