@@ -124,7 +124,8 @@ export default defineConfig({
               text: "Service Management",
               collapsed: true,
               items: [
-                { text: "Service Offerings", link: "/docs/usage/service-management/service-offerings" }
+                { text: "Service Offerings", link: "/docs/usage/service-management/service-offerings" },
+                { text: "Production Windows", link: "/docs/usage/service-management/production-windows" }
               ]
             },
           ],
