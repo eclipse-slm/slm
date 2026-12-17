@@ -15,6 +15,12 @@ whether a human has to approve it before it is executed.
 | Autonomy level | Per policy: `PROPOSE_ONLY` (0, every change needs a human), `ENVELOPE` (1, changes within the envelope are approved automatically). A global level is the upper bound for all policies. |
 | Review | An automatically approved change has to be confirmed or reverted by a human within the review window. |
 
+A policy applies to every change request on a covered target, whoever submitted it: a change request of a person
+inside the envelope is approved by the policy as well, so no second person has to approve it (the review window still
+applies). Outside the envelope it goes to the normal approval and shows the reasons. A person's change of a risk class
+that approves by itself keeps that, even if a policy would not allow it; for agents and service accounts the policy
+decides on a covered target.
+
 A target can be covered by at most one approved policy. A new policy starts at level `PROPOSE_ONLY`; autonomy has to be
 switched on explicitly after approval.
 
