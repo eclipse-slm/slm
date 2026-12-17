@@ -45,6 +45,9 @@
         "services": {
           "title": "Services"
         },
+        "rollouts": {
+          "title": "Rollouts"
+        },
         "autonomyPolicies": {
           "title": "Autonomy Policies",
           "intro": "An autonomy policy is a versioned, human-approved envelope for a set of resources and service instances. Change requests inside the envelope are approved automatically.",
@@ -597,6 +600,61 @@
           }
         }
       }
+    }
+  },
+  "ServiceRollouts": {
+    "title": "Rollouts",
+    "rollout": "Rollout",
+    "bulkAction": "Update / roll back ({n})",
+    "bulkActionHint": "Select instances of one service offering",
+    "rollOutVersion": "Roll out version…",
+    "dialogTitle": "Update / roll back '{name}'",
+    "selectedInstances": "{n} selected service instance(s)",
+    "allInstances": "All service instances of the offering",
+    "mode": "Operation",
+    "modes": {
+      "UPDATE_TO_VERSION": "Update to version",
+      "ROLLBACK_TO_PREVIOUS": "Roll back to previous version",
+      "ROLLBACK_TO_VERSION": "Roll back to version"
+    },
+    "targetVersion": "Target version",
+    "currentVersionFilter": "Only instances currently on version",
+    "maxParallel": "Max. parallel",
+    "maxFailures": "Pause after failures",
+    "maxFailuresHint": "The rollout pauses once this many instances failed",
+    "reason": "Reason",
+    "preview": "Preview",
+    "start": "Start rollout",
+    "close": "Close",
+    "planned": "{pending} of {total} instance(s) will be changed, {skipped} skipped",
+    "started": "Rollout started",
+    "awaitingApproval": "Rollout created, it starts once its change request is approved",
+    "changeRequest": "Change request",
+    "showChangeRequest": "Show change request (approval, log)",
+    "notFound": "Rollout not found",
+    "actionFailed": "Action failed",
+    "job": "Job",
+    "progress": "{done} / {total}",
+    "progressDetail": "{done} of {total} done: {succeeded} succeeded, {failed} failed, {skipped} skipped, {running} running, {waiting} waiting for the production window, {pending} pending",
+    "hiddenTargets": "{n} further instance(s) of this rollout are not shown because you have no access to them. Only the creator and admins can control the rollout.",
+    "hiddenTargetsShort": "+{n} not visible",
+    "headers": {
+      "created": "Created",
+      "finished": "Finished",
+      "offering": "Service Offering",
+      "mode": "Operation",
+      "state": "State",
+      "progress": "Progress",
+      "actions": "Actions",
+      "instance": "Instance",
+      "resource": "Resource",
+      "version": "Version",
+      "message": "Message"
+    },
+    "actions": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel rollout"
     }
   },
   "ProductionWindows": {

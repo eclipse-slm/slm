@@ -136,6 +136,13 @@ export const defaultNavigation: NavItem[] = [
         visible: true,
     },
     {
+        id: 'main-menu-button-service-rollouts',
+        titleKey: 'drawer.section.services.rollouts.title',
+        icon: 'mdi-update',
+        to: '/services/rollouts',
+        visible: true,
+    },
+    {
         id: 'main-menu-button-autonomy-policies',
         titleKey: 'drawer.section.services.autonomyPolicies.title',
         icon: 'mdi-robot-outline',

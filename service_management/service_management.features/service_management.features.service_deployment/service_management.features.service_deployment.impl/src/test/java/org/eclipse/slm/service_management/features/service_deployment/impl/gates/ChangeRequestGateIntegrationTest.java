@@ -79,7 +79,7 @@ class ChangeRequestGateIntegrationTest {
         var executions = mock(ChangeRequestExecutions.class);
         when(executions.executionOf(CR)).thenReturn(Optional.of(execution(ChangeRequestType.STANDARD)));
         var lifecycle = new ChangeRequestGateIntegration.ChangeRequestLifecycle(provider(executions),
-                provider(mock(ChangeRequestCompletion.class)));
+                provider(mock(ChangeRequestCompletion.class)), provider(null));
         var seen = new AtomicReference<ChangeRequestExecutionScope.Execution>();
 
         lifecycle.aroundStart(job(CR), () -> seen.set(ChangeRequestExecutionScope.current().orElse(null)));
@@ -93,7 +93,7 @@ class ChangeRequestGateIntegrationTest {
         var executions = mock(ChangeRequestExecutions.class);
         when(executions.executionOf(CR)).thenReturn(Optional.of(execution(ChangeRequestType.STANDARD)));
         var lifecycle = new ChangeRequestGateIntegration.ChangeRequestLifecycle(provider(executions),
-                provider(mock(ChangeRequestCompletion.class)));
+                provider(mock(ChangeRequestCompletion.class)), provider(null));
 
         assertThatThrownBy(() -> lifecycle.aroundStart(job(CR), () -> {
             throw new IOException("ssl");
@@ -105,7 +105,7 @@ class ChangeRequestGateIntegrationTest {
         var executions = mock(ChangeRequestExecutions.class);
         when(executions.executionOf(CR)).thenReturn(Optional.empty());
         var lifecycle = new ChangeRequestGateIntegration.ChangeRequestLifecycle(provider(executions),
-                provider(mock(ChangeRequestCompletion.class)));
+                provider(mock(ChangeRequestCompletion.class)), provider(null));
         var started = new AtomicReference<Boolean>(false);
 
         assertThatThrownBy(() -> lifecycle.aroundStart(job(CR), () -> started.set(true)))
@@ -115,7 +115,7 @@ class ChangeRequestGateIntegrationTest {
 
     @Test
     void jobWithoutChangeRequestJustStarts() throws Exception {
-        var lifecycle = new ChangeRequestGateIntegration.ChangeRequestLifecycle(provider(null), provider(null));
+        var lifecycle = new ChangeRequestGateIntegration.ChangeRequestLifecycle(provider(null), provider(null), provider(null));
         var started = new AtomicReference<Boolean>(false);
         lifecycle.aroundStart(job(null), () -> started.set(true));
         assertThat(started.get()).isTrue();
@@ -124,7 +124,7 @@ class ChangeRequestGateIntegrationTest {
     @Test
     void endWithoutStartFailsTheChangeRequest() {
         var completion = mock(ChangeRequestCompletion.class);
-        var lifecycle = new ChangeRequestGateIntegration.ChangeRequestLifecycle(provider(null), provider(completion));
+        var lifecycle = new ChangeRequestGateIntegration.ChangeRequestLifecycle(provider(null), provider(completion), provider(null));
         var timedOut = job(CR);
         timedOut.setState(GatedJobState.TIMED_OUT);
         timedOut.setFailure("Production window did not open before ...");
@@ -134,5 +134,30 @@ class ChangeRequestGateIntegrationTest {
 
         verify(completion).complete(eq(CR), eq(false), contains("did not open"));
         verify(completion, never()).complete(eq(null), anyBoolean(), any());
+    }
+
+    @Test
+    void jobOfARolloutThatEndsWithoutStartLeavesItsChangeRequestToTheRollout() {
+        var completion = mock(ChangeRequestCompletion.class);
+        var queries = mock(org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestQueries.class);
+        var rollout = mock(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest.class);
+        when(rollout.action()).thenReturn(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLOUT);
+        var update = mock(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest.class);
+        when(update.action()).thenReturn(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE);
+        var updateCr = UUID.randomUUID();
+        when(queries.findById(CR)).thenReturn(Optional.of(rollout));
+        when(queries.findById(updateCr)).thenReturn(Optional.of(update));
+        var lifecycle = new ChangeRequestGateIntegration.ChangeRequestLifecycle(provider(null), provider(completion),
+                provider(queries));
+        var ofRollout = job(CR);
+        ofRollout.setState(GatedJobState.TIMED_OUT);
+        var ofUpdate = job(updateCr);
+        ofUpdate.setState(GatedJobState.TIMED_OUT);
+
+        lifecycle.onEndedWithoutStart(ofRollout);
+        lifecycle.onEndedWithoutStart(ofUpdate);
+
+        verify(completion, never()).complete(eq(CR), anyBoolean(), any());
+        verify(completion).complete(eq(updateCr), eq(false), any());
     }
 }

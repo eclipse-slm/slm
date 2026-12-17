@@ -29,6 +29,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.spi.Chang
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestProposals;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -70,7 +71,8 @@ import java.util.UUID;
  * propose classes closed to them. Every step is logged on the request and published as {@link ChangeRequestEvent}.
  */
 @Service
-public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion, ChangeRequestExecutions {
+public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion, ChangeRequestExecutions,
+        ChangeRequestProposals {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeRequestService.class);
 
@@ -282,8 +284,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toInternalDto(entity));
         this.log(entity, ChangeRequestEventType.SUBMITTED, caller.name(), null);
 
-        var rollbackRule = entity.action == ChangeRequestAction.ROLLBACK ? this.approvalFreeRollback(entity)
-                : this.approvalFreeRolloutBack(entity);
+        var rollbackRule = this.approvalFreeRollback(entity);
         if (rollbackRule != null) {
             this.approveByRule(entity, rollbackRule, null);
             entity.executedOnBehalfOf = entity.requesterSubject;
@@ -316,6 +317,16 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             this.publish(entity, ChangeRequestEventType.ESCALATED);
         }
         return entity;
+    }
+
+    @Override
+    public ChangeRequest propose(ChangeRequestCreateRequest request, Authentication requester) {
+        return this.create(request, Caller.of(requester));
+    }
+
+    @Override
+    public ChangeRequest withdraw(UUID changeRequestId, Authentication caller) {
+        return this.withdraw(changeRequestId, Caller.of(caller));
     }
 
     public ChangeRequest withdraw(UUID id, Caller caller) {
@@ -635,54 +646,84 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     // Rollback without approval, action handlers, expiry
 
     /**
-     * The rule that approves a rollback without a person, or null if it needs an approval: the SLM itself (requester
-     * SYSTEM); persons to any version that already ran on the instance; agents only to the directly previous version
-     * and at most {@code agentRollbacksPerDay} times per instance and 24 hours.
+     * The rule that approves a rollback without a person, or null if it needs an approval. A rollback is a single
+     * ROLLBACK, or a change request whose action handler names its {@link ChangeRequestActionHandler#rollbackTargets
+     * rollback targets} (e.g. a rollout back to a version or to the previous versions).
      */
     private String approvalFreeRollback(ChangeRequestEntity entity) {
-        if (entity.requesterType == RequesterType.SYSTEM) {
-            return ROLLBACK_APPROVER_REF + ":system";
+        if (entity.action == ChangeRequestAction.ROLLBACK) {
+            if (entity.requesterType == RequesterType.SYSTEM) {
+                return ROLLBACK_APPROVER_REF + ":system";   // the SLM itself (e.g. after a failed post-deployment check)
+            }
+            if (entity.targetServiceInstanceId == null || entity.toVersionId == null) {
+                return null;
+            }
+            return this.approvalFreeRollbackTo(entity, List.of(new ChangeRequestActionHandler.RollbackTarget(
+                    entity.targetServiceInstanceId, entity.serviceOfferingId, entity.toVersionId)));
         }
+        var targets = this.handlerFor(entity.action).rollbackTargets(ChangeRequestMapper.toInternalDto(entity));
+        if (targets == null || targets.isEmpty()) {
+            return null;
+        }
+        return entity.requesterType == RequesterType.SYSTEM ? ROLLBACK_APPROVER_REF + ":system"
+                : this.approvalFreeRollbackTo(entity, targets);
+    }
+
+    /**
+     * Rule A3 for every target: persons may go back without approval to any version that already ran on the instance
+     * (with the same content); agents only to the directly previous version and at most {@code agentRollbacksPerDay}
+     * times per instance and 24 hours. Every target has to meet it, otherwise a person decides. The targets have to be
+     * exactly the affected service instances of the change request: a list that leaves one out exempts nothing.
+     */
+    private String approvalFreeRollbackTo(ChangeRequestEntity entity,
+                                          List<ChangeRequestActionHandler.RollbackTarget> targets) {
         var history = this.versionHistory == null ? null : this.versionHistory.getIfAvailable();
-        if (history == null || entity.targetServiceInstanceId == null || entity.toVersionId == null) {
+        if (history == null || targets.stream().anyMatch(java.util.Objects::isNull)) {
             return null;
         }
-        var ranBefore = history.versionsRunBefore(entity.targetServiceInstanceId);
-        var ran = ranBefore.stream().filter(v -> entity.toVersionId.equals(v.serviceOfferingVersionId())).findFirst();
-        // "ran before" counts only for the same content: a version that was changed since then is new content
-        if (ran.isEmpty() || !this.sameContentAsWhenItRan(entity, ran.get())) {
+        var affected = new java.util.HashSet<>(ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds));
+        if (entity.targetServiceInstanceId != null) {
+            affected.add(entity.targetServiceInstanceId);
+        }
+        var named = targets.stream().map(ChangeRequestActionHandler.RollbackTarget::serviceInstanceId)
+                .collect(java.util.stream.Collectors.toSet());
+        if (!named.equals(affected)) {
+            LOG.warn("Change request [id='{}']: rollback targets {} differ from the affected service instances {}, "
+                    + "a person decides", entity.id, named, affected);
             return null;
+        }
+        var allDirectlyPrevious = true;
+        for (var target : targets) {
+            if (target.serviceInstanceId() == null || target.serviceOfferingVersionId() == null) {
+                return null;
+            }
+            var ranBefore = history.versionsRunBefore(target.serviceInstanceId());
+            var ran = ranBefore.stream()
+                    .filter(v -> target.serviceOfferingVersionId().equals(v.serviceOfferingVersionId())).findFirst();
+            // "ran before" counts only for the same content: a version that was changed since then is new content
+            if (ran.isEmpty() || !this.sameContentAsWhenItRan(target, ran.get())) {
+                return null;
+            }
+            allDirectlyPrevious &= ran.get().directlyPrevious();
         }
         if (entity.requesterType == RequesterType.HUMAN) {
             return ROLLBACK_APPROVER_REF + ":version-ran-before";
         }
-        if (!ran.get().directlyPrevious()) {
+        if (!allDirectlyPrevious) {
             return null;
         }
-        return this.withinAgentRollbackLimit(entity, List.of(entity.targetServiceInstanceId))
-                ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+        var instances = targets.stream().map(ChangeRequestActionHandler.RollbackTarget::serviceInstanceId).toList();
+        return this.withinAgentRollbackLimit(entity, instances) ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
     }
 
-    private boolean sameContentAsWhenItRan(ChangeRequestEntity entity,
+    private boolean sameContentAsWhenItRan(ChangeRequestActionHandler.RollbackTarget target,
                                            ServiceInstanceVersionHistory.RanVersion ran) {
         var hashes = this.versionContentHash == null ? null : this.versionContentHash.getIfAvailable();
         if (hashes == null || ran.contentHash() == null) {
             return false;   // content cannot be compared: a person decides
         }
-        return hashes.hashOf(entity.serviceOfferingId, entity.toVersionId).map(ran.contentHash()::equals)
-                .orElse(false);
-    }
-
-    /** A change of several targets that only goes back to the directly previous versions (handler decides). */
-    private String approvalFreeRolloutBack(ChangeRequestEntity entity) {
-        if (!this.handlerFor(entity.action).isRollbackToPrevious(ChangeRequestMapper.toInternalDto(entity))) {
-            return null;
-        }
-        if (entity.requesterType != RequesterType.AGENT) {
-            return ROLLBACK_APPROVER_REF + ":previous-version";
-        }
-        return this.withinAgentRollbackLimit(entity, ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds))
-                ? ROLLBACK_APPROVER_REF + ":previous-version" : null;
+        return hashes.hashOf(target.serviceOfferingId(), target.serviceOfferingVersionId())
+                .map(ran.contentHash()::equals).orElse(false);
     }
 
     /** Agents: at most agentRollbacksPerDay approval-free rollbacks per service instance and 24 hours. */
@@ -740,16 +781,18 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
                 .filter(c -> includeArchived || !c.archived)
                 .filter(c -> states == null || states.isEmpty() || states.contains(c.state))
                 .filter(c -> targetId == null || targetId.equals(c.targetResourceId)
-                        || targetId.equals(c.targetServiceInstanceId))
+                        || targetId.equals(c.targetServiceInstanceId)
+                        || c.affectedResourceIds.contains(targetId.toString())
+                        || c.affectedServiceInstanceIds.contains(targetId.toString()))
                 .filter(c -> !awaitingMyDecision || this.awaitsDecisionOf(c, caller))
                 .toList();
         if (caller.isAdmin()) {
             return candidates.stream().map(ChangeRequestMapper::toDto).toList();
         }
         var readable = this.resourceAccess.readable(caller, candidates.stream()
-                .map(c -> c.targetResourceId).filter(Objects::nonNull).toList());
+                .flatMap(c -> affectedResources(c).stream()).filter(Objects::nonNull).distinct().toList());
         return candidates.stream()
-                .filter(c -> caller.subject().equals(c.requesterSubject) || readable.contains(c.targetResourceId))
+                .filter(c -> caller.subject().equals(c.requesterSubject) || this.mayReadTargets(c, readable))
                 .map(ChangeRequestMapper::toDto)
                 .toList();
     }
@@ -897,10 +940,24 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (caller.isAdmin() || caller.subject().equals(entity.requesterSubject)) {
             return;
         }
-        if (!this.resourceAccess.mayRead(caller, entity.targetResourceId)) {
+        var mayRead = entity.targetResourceId != null ? this.resourceAccess.mayRead(caller, entity.targetResourceId)
+                : this.mayReadTargets(entity, this.resourceAccess.readable(caller, affectedResources(entity)));
+        if (!mayRead) {
             // not found instead of forbidden: do not reveal change requests of foreign resources
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Change request [" + entity.id + "] not found");
         }
+    }
+
+    /**
+     * Whether the caller may read the targets of the change request: its target resource, or for a change of several
+     * targets without a single one (e.g. a rollout) every affected resource.
+     */
+    private boolean mayReadTargets(ChangeRequestEntity entity, Set<UUID> readable) {
+        if (entity.targetResourceId != null) {
+            return readable.contains(entity.targetResourceId);
+        }
+        var resources = affectedResources(entity);
+        return !resources.isEmpty() && readable.containsAll(resources);
     }
 
     private static void requireRequesterOrAdmin(ChangeRequestEntity entity, Caller caller) {

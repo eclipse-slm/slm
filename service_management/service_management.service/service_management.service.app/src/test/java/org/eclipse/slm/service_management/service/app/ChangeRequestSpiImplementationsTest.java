@@ -7,6 +7,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.spi.Appro
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestProposals;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestQueries;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
@@ -38,7 +39,7 @@ class ChangeRequestSpiImplementationsTest {
 
     @ParameterizedTest
     @ValueSource(classes = {ApproverResolver.class, AgentRecognizer.class, ChangeRequestCompletion.class,
-            ChangeRequestExecutions.class, ChangeRequestQueries.class, ServiceInstanceVersionHistory.class,
+            ChangeRequestExecutions.class, ChangeRequestProposals.class, ChangeRequestQueries.class, ServiceInstanceVersionHistory.class,
             VersionContentHash.class})
     void singleBeanSpisHaveExactlyOneImplementation(Class<?> spi) throws Exception {
         assertThat(implementationsOf(spi)).as(spi.getSimpleName()).hasSize(1);

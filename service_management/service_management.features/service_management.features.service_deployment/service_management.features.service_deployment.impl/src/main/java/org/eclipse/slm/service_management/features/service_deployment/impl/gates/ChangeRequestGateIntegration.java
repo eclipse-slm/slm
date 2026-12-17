@@ -1,9 +1,11 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestType;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestQueries;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobLifecycle;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobRequest;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobStart;
@@ -22,7 +24,8 @@ import org.springframework.context.annotation.Configuration;
  *       change control lets it pass for exactly the approved targets; if the change request no longer executes (e.g.
  *       cancelled meanwhile), the start is refused;</li>
  *   <li>a job of a change request that ends without starting (timeout, cancel, refused start) fails its change
- *       request.</li>
+ *       request, except a rollout (one change request for many instances): its handler counts the job as a failed
+ *       target and completes the change request itself.</li>
  * </ul>
  */
 @Configuration
@@ -45,19 +48,23 @@ public class ChangeRequestGateIntegration {
 
     @Bean
     public GatedJobLifecycle changeRequestGatedJobLifecycle(ObjectProvider<ChangeRequestExecutions> executions,
-                                                            ObjectProvider<ChangeRequestCompletion> completion) {
-        return new ChangeRequestLifecycle(executions, completion);
+                                                            ObjectProvider<ChangeRequestCompletion> completion,
+                                                            ObjectProvider<ChangeRequestQueries> queries) {
+        return new ChangeRequestLifecycle(executions, completion, queries);
     }
 
     static class ChangeRequestLifecycle implements GatedJobLifecycle {
 
         private final ObjectProvider<ChangeRequestExecutions> executions;
         private final ObjectProvider<ChangeRequestCompletion> completion;
+        private final ObjectProvider<ChangeRequestQueries> queries;
 
         ChangeRequestLifecycle(ObjectProvider<ChangeRequestExecutions> executions,
-                               ObjectProvider<ChangeRequestCompletion> completion) {
+                               ObjectProvider<ChangeRequestCompletion> completion,
+                               ObjectProvider<ChangeRequestQueries> queries) {
             this.executions = executions;
             this.completion = completion;
+            this.queries = queries;
         }
 
         @Override
@@ -93,13 +100,20 @@ public class ChangeRequestGateIntegration {
         public void onEndedWithoutStart(GatedServiceJob job) {
             var changeRequestId = job.getChangeRequestId();
             var completion = this.completion.getIfAvailable();
-            if (changeRequestId == null || completion == null) {
+            if (changeRequestId == null || completion == null || this.isRollout(changeRequestId)) {
                 return;
             }
             var detail = job.getFailure() != null ? job.getFailure()
                     : "Job " + job.getState() + " while waiting for the production window"
                     + (job.getCancelledBy() != null ? " (" + job.getCancelledBy() + ")" : "");
             completion.complete(changeRequestId, false, detail);
+        }
+
+        /** A rollout is completed by its own handler (same rule as for finished jobs in the change request service). */
+        private boolean isRollout(java.util.UUID changeRequestId) {
+            var provider = this.queries.getIfAvailable();
+            return provider != null && provider.findById(changeRequestId)
+                    .map(cr -> cr.action() == ChangeRequestAction.ROLLOUT).orElse(false);
         }
     }
 
