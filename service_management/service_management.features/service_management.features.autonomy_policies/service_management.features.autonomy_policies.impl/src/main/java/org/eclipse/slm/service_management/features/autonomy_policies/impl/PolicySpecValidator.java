@@ -75,6 +75,9 @@ public final class PolicySpecValidator {
                 errors.add(path + ".allowedChanges['" + allowed.key() + "']: maxStep < 0");
             }
         }
+        if (envelope.maxTargets() != null && envelope.maxTargets() < 1) {
+            errors.add(path + ".maxTargets must be >= 1");
+        }
         if (envelope.rateLimit() != null) {
             if (envelope.rateLimit().maxChanges() < 0) {
                 errors.add(path + ".rateLimit.maxChanges must be >= 0");

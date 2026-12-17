@@ -347,6 +347,17 @@ class ServiceRolloutPlannerAndHandlerTest {
                     .toList());
             assertThat(rollout.getState()).isEqualTo(ServiceRolloutState.PENDING);
         }
+
+        // per target as a single change: UPDATE to the target version, or ROLLBACK (also to a named version)
+        var perTarget = f.actionHandler.perTargetChanges(f.changeRequests.only()).orElseThrow();
+        var update = mode == ServiceRolloutMode.UPDATE_TO_VERSION;
+        assertThat(perTarget.action()).isEqualTo(update ? ChangeRequestAction.UPDATE : ChangeRequestAction.ROLLBACK);
+        assertThat(perTarget.targets()).containsExactlyElementsOf(f.instances.stream()
+                .map(i -> new org.eclipse.slm.service_management.features.change_requests.api.spi
+                        .ChangeRequestActionHandler.TargetChange(i.getId(), i.getResourceId(),
+                        rollout.getServiceOfferingId(), update ? f.v1.getId() : f.v2.getId(),
+                        update ? f.v2.getId() : f.v1.getId()))
+                .toList());
     }
 
     @Test

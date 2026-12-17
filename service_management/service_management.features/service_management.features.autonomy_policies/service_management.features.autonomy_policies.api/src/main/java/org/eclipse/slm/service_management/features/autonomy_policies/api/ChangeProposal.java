@@ -17,8 +17,6 @@ import java.util.UUID;
  * @param targetServiceOfferingId service offering of the target (optional): for a service instance the SLM takes it,
  *                                and the resource, from the instance; for a deployment it is the offering deployed;
  *                                for a change without a single target (a rollout) it is the main target
- * @param affectedTargetIds       further resources and service instances the change affects (e.g. all targets of a
- *                                rollout); the rate limit and the no-stacking rule count these too
  *
  * <p>{@code recordedBy}: {@link #RECORDED_BY_SLM} if the SLM derived or recorded it itself; anything else (including
  * null) counts as only declared by the requester. A dry run ({@link #asDryRun()}) assumes values recorded by the SLM
@@ -32,8 +30,7 @@ public record ChangeProposal(
         Integer riskClass,
         List<Change> changes,
         List<Evidence> evidence,
-        UUID targetServiceOfferingId,
-        List<UUID> affectedTargetIds
+        UUID targetServiceOfferingId
 ) {
     public static final String RECORDED_BY_SLM = "SLM";
     public static final String RECORDED_BY_REQUESTER = "REQUESTER";
@@ -41,19 +38,17 @@ public record ChangeProposal(
     public ChangeProposal {
         changes = changes == null ? List.of() : List.copyOf(changes);
         evidence = evidence == null ? List.of() : List.copyOf(evidence);
-        affectedTargetIds = affectedTargetIds == null ? List.of() : List.copyOf(affectedTargetIds);
     }
 
     public ChangeProposal(UUID changeRequestId, String action, UUID targetResourceId, UUID targetServiceInstanceId,
                           Integer riskClass, List<Change> changes, List<Evidence> evidence) {
-        this(changeRequestId, action, targetResourceId, targetServiceInstanceId, riskClass, changes, evidence, null,
-                null);
+        this(changeRequestId, action, targetResourceId, targetServiceInstanceId, riskClass, changes, evidence, null);
     }
 
     /** Copy with the given target (e.g. completed with the resource and offering of the service instance). */
     public ChangeProposal withTarget(UUID resourceId, UUID serviceInstanceId, UUID serviceOfferingId) {
         return new ChangeProposal(changeRequestId, action, resourceId, serviceInstanceId, riskClass, changes, evidence,
-                serviceOfferingId, affectedTargetIds);
+                serviceOfferingId);
     }
 
     /** Copy for a dry run: missing recordedBy becomes SLM, a missing action UPDATE. */
@@ -64,7 +59,7 @@ public record ChangeProposal(
                         ? new Change(c.key(), c.oldValue(), c.newValue(), RECORDED_BY_SLM) : c).toList(),
                 evidence.stream().map(e -> e.recordedBy() == null
                         ? new Evidence(e.type(), e.status(), e.ref(), e.summary(), RECORDED_BY_SLM) : e).toList(),
-                targetServiceOfferingId, affectedTargetIds);
+                targetServiceOfferingId);
     }
 
     public record Change(String key, String oldValue, String newValue, String recordedBy) {

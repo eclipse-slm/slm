@@ -21,6 +21,33 @@ public interface ChangeRequestQueries {
      */
     List<ChangeRequest> findByTarget(UUID targetId, Set<ChangeRequestState> states, Instant createdSince);
 
+    /**
+     * The change requests of any of the given targets (as {@link #findByTarget}: target resource or service instance,
+     * or affected by a change request without a single target), each once, newest first, in all states. Only those
+     * created, submitted or decided at or after {@code activeSince} (null: all): an automatic approval is decided when
+     * the change request is submitted, so a lower bound of a time window finds every automatic approval within it,
+     * also of a change request created earlier.
+     */
+    default List<ChangeRequest> findByTargets(java.util.Collection<UUID> targetIds, Instant activeSince) {
+        var byId = new java.util.LinkedHashMap<UUID, ChangeRequest>();
+        for (var targetId : targetIds) {
+            for (var cr : findByTarget(targetId, Set.of(), null)) {
+                if (activeSince == null || isActiveSince(cr, activeSince)) {
+                    byId.putIfAbsent(cr.id(), cr);
+                }
+            }
+        }
+        return byId.values().stream()
+                .sorted(java.util.Comparator.comparing(ChangeRequest::createdAt,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .toList();
+    }
+
+    private static boolean isActiveSince(ChangeRequest cr, Instant since) {
+        return java.util.stream.Stream.of(cr.createdAt(), cr.submittedAt(), cr.decidedAt())
+                .anyMatch(t -> t != null && !t.isBefore(since));
+    }
+
     /** Number of change requests of the target with an approval of {@code approverType} since {@code since}. */
     long countByTargetAndApproverTypeSince(UUID targetId, ApproverType approverType, Instant since);
 

@@ -377,11 +377,6 @@ components:
       properties:
         action:
           type: "string"
-        affectedTargetIds:
-          items:
-            format: "uuid"
-            type: "string"
-          type: "array"
         changeRequestId:
           format: "uuid"
           type: "string"
@@ -936,6 +931,9 @@ components:
             $ref: "#/components/schemas/AllowedChange"
           type: "array"
         maxRiskClass:
+          format: "int32"
+          type: "integer"
+        maxTargets:
           format: "int32"
           type: "integer"
         rateLimit:

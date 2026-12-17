@@ -415,6 +415,8 @@
             "maxChanges": "Max. Änderungen",
             "window": "pro Zeitfenster",
             "allowStacking": "Aufeinanderfolgende Änderungen erlauben",
+            "maxTargets": "Max. Ziele eines Rollouts",
+            "maxTargetsHint": "Leer: Rollouts werden nie automatisch genehmigt",
             "allowedChanges": "Erlaubte Änderungen",
             "addAllowedChange": "Erlaubte Änderung hinzufügen",
             "key": "Schlüssel",

@@ -64,6 +64,9 @@ class ChangeRequestJpaRepositoryIT {
         assertThat(loaded.serviceOptionValues.get(0).serviceOptionId()).isEqualTo("env|PORT");
 
         assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.EXECUTING), Instant.EPOCH)).hasSize(1);
+        assertThat(repository.findByTargets(List.of(UUID.randomUUID(), resource), Instant.EPOCH)).hasSize(1);
+        assertThat(repository.findByTargets(List.of(entity.targetServiceInstanceId), entity.createdAt.plusSeconds(1)))
+                .isEmpty();
         assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.DRAFT), Instant.EPOCH)).isEmpty();
         assertThat(repository.findByStateAndTargetServiceInstanceId(ChangeRequestState.EXECUTING,
                 entity.targetServiceInstanceId)).hasSize(1);
@@ -91,9 +94,8 @@ class ChangeRequestJpaRepositoryIT {
         rollout.createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         repository.saveAndFlush(rollout);
 
-        assertThat(repository.findWithoutSingleTarget(EnumSet.of(ChangeRequestState.SUCCEEDED), Instant.EPOCH))
-                .extracting(c -> c.id).contains(rollout.id);
-        assertThat(repository.findWithoutSingleTarget(EnumSet.of(ChangeRequestState.DRAFT), Instant.EPOCH))
+        assertThat(repository.findWithoutSingleTarget(Instant.EPOCH)).extracting(c -> c.id).contains(rollout.id);
+        assertThat(repository.findWithoutSingleTarget(rollout.createdAt.plusSeconds(1)))
                 .extracting(c -> c.id).doesNotContain(rollout.id);
         assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.SUCCEEDED), Instant.EPOCH)).isEmpty();
     }

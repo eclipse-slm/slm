@@ -224,6 +224,31 @@ public class ServiceRolloutChangeRequestActionHandler implements ChangeRequestAc
     }
 
     /**
+     * What the rollout does to each planned target: an update to version (UPDATE) or a rollback (ROLLBACK, also
+     * {@link ServiceRolloutMode#ROLLBACK_TO_VERSION}), with the version each target changes from and to. Empty if the
+     * rollout is unknown.
+     */
+    @Override
+    public Optional<PerTargetChanges> perTargetChanges(ChangeRequest changeRequest) {
+        UUID rolloutId;
+        try {
+            rolloutId = parse(changeRequest.targetRef());
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+        var rollout = this.serviceRolloutJpaRepository.findById(rolloutId).orElse(null);
+        if (rollout == null) {
+            return Optional.empty();
+        }
+        var action = rollout.getMode() == ServiceRolloutMode.UPDATE_TO_VERSION ? ChangeRequestAction.UPDATE
+                : ChangeRequestAction.ROLLBACK;
+        return Optional.of(new PerTargetChanges(action, pendingTargets(rollout).stream()
+                .map(t -> new TargetChange(t.getServiceInstanceId(), t.getResourceId(), rollout.getServiceOfferingId(),
+                        t.getFromServiceOfferingVersionId(), t.getToServiceOfferingVersionId()))
+                .toList()));
+    }
+
+    /**
      * A rollout follows its change request when that ends without the rollout:
      * <ul>
      *     <li>waiting for approval: rejected or withdrawn cancels it, failed before the start (e.g. approval expired,
