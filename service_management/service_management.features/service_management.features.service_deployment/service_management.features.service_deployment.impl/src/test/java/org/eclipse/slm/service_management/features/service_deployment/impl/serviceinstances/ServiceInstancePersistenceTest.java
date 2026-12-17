@@ -145,11 +145,23 @@ public class ServiceInstancePersistenceTest {
     }
 
     @Test
+    public void getByIdChecksAccessInTheRequestedMode() {
+        var id = UUID.randomUUID();
+        var system = new UserContext(Set.of(), false, "", true);
+        when(repository.findById(id)).thenReturn(Optional.of(entityWithId(id)));
+        when(accessControlService.hasAccess(ServiceInstanceObjectTypes.SERVICE_INSTANCE, id, system,
+                org.eclipse.slm.common.access.AccessMode.EXECUTE)).thenReturn(true);
+
+        assertThat(persistence.getById(id, system, org.eclipse.slm.common.access.AccessMode.EXECUTE)).isPresent();
+        assertThat(persistence.getById(id, system)).isEmpty();
+    }
+
+    @Test
     public void getByIdReturnsEmptyWhenAccessDenied() {
         var id = UUID.randomUUID();
         var userContext = new UserContext(Set.of("/Org/CustomerB"), false);
         when(accessControlService.hasAccess(
-                ServiceInstanceObjectTypes.SERVICE_INSTANCE, id, userContext))
+                ServiceInstanceObjectTypes.SERVICE_INSTANCE, id, userContext, org.eclipse.slm.common.access.AccessMode.WRITE))
                 .thenReturn(false);
 
         assertThat(persistence.getById(id, userContext)).isEmpty();
@@ -161,7 +173,7 @@ public class ServiceInstancePersistenceTest {
         var userContext = new UserContext(Set.of("/Org/CustomerA"), false);
         when(repository.findById(id)).thenReturn(Optional.of(entityWithId(id)));
         when(accessControlService.hasAccess(
-                ServiceInstanceObjectTypes.SERVICE_INSTANCE, id, userContext))
+                ServiceInstanceObjectTypes.SERVICE_INSTANCE, id, userContext, org.eclipse.slm.common.access.AccessMode.WRITE))
                 .thenReturn(true);
 
         assertThat(persistence.getById(id, userContext)).isPresent();

@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.springframework.stereotype.Component;
@@ -78,8 +79,17 @@ public class ServiceInstancePersistence {
     }
 
     public Optional<ServiceInstance> getById(UUID serviceInstanceId, UserContext userContext) {
+        return this.getById(serviceInstanceId, userContext, AccessMode.WRITE);
+    }
+
+    /**
+     * The instance if the user may access it in the given mode. The policies grant the same for every mode; the mode
+     * only decides whether the system role bypasses them (READ and EXECUTE: yes, e.g. an approved change request that
+     * runs as system; WRITE: no).
+     */
+    public Optional<ServiceInstance> getById(UUID serviceInstanceId, UserContext userContext, AccessMode mode) {
         if (!accessControlService.hasAccess(
-                ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId, userContext)) {
+                ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId, userContext, mode)) {
             return Optional.empty();
         }
         return repository.findById(serviceInstanceId).map(mapper::toDomain);
