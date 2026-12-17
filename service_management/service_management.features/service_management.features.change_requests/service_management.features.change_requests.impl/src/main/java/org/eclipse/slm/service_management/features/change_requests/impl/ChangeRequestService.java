@@ -615,7 +615,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (entity.requesterType == RequesterType.HUMAN) {
             return ROLLBACK_APPROVER_REF + ":version-ran-before";
         }
-        if (!entity.toVersionId.equals(ranBefore.get(0).serviceOfferingVersionId())) {
+        if (!ran.get().directlyPrevious()) {
             return null;
         }
         return this.withinAgentRollbackLimit(entity, List.of(entity.targetServiceInstanceId))
