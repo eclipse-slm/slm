@@ -18,7 +18,25 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
+import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingHandler;
+import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
+import org.mockito.ArgumentCaptor;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+
+import java.util.Optional;
+import java.util.function.Consumer;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ServiceOfferingOrderHandlerTest {
@@ -97,5 +115,43 @@ class ServiceOfferingOrderHandlerTest {
         assertThatThrownBy(() -> DockerContainerServiceOfferingOrderUtil
                 .generateDockerContainerEnvironmentVariables(version, order.getServiceOptionValues()))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("A deployment held back by the production window already has its service instance id and owners")
+    @SuppressWarnings("unchecked")
+    void deferredDeploymentKeepsInstanceIdAndOwners() throws Exception {
+        var offeringHandler = mock(ServiceOfferingHandler.class);
+        var versionHandler = mock(ServiceOfferingVersionHandler.class);
+        var deploymentHandler = mock(ServiceDeploymentHandler.class);
+        var jobGateService = mock(JobGateService.class);
+        var handler = new ServiceOfferingOrderHandler(offeringHandler, versionHandler, deploymentHandler, null, null,
+                null, null, null, jobGateService);
+        var offeringId = UUID.randomUUID();
+        var version = dockerContainerVersion();
+        var resourceId = UUID.randomUUID();
+        var changeRequestId = UUID.randomUUID();
+        when(versionHandler.getServiceOfferingVersionById(offeringId, version.getId())).thenReturn(version);
+        when(deploymentHandler.getResourceIdOfCapabilityService(any(), any())).thenReturn(resourceId);
+        var fill = ArgumentCaptor.forClass(Consumer.class);
+        var instanceId = ArgumentCaptor.forClass(UUID.class);
+        var waiting = new GatedServiceJob();
+        when(jobGateService.gate(eq(GatedJobType.DEPLOY), eq(resourceId), instanceId.capture(), eq("user-1"),
+                eq(changeRequestId), any(), fill.capture())).thenReturn(Optional.of(waiting));
+        var order = order();
+        order.setOnBehalfOf("user-1");
+        order.setChangeRequestId(changeRequestId);
+        order.setOwners(List.of("/groups/line-1"));
+        var jwt = new JwtAuthenticationToken(Jwt.withTokenValue("t").header("alg", "none").claim("sub", "system")
+                .claim("azp", "service-management").build());
+
+        var result = handler.orderServiceOfferingById(offeringId, version.getId(), order, jwt);
+
+        assertThat(result).containsSame(waiting);
+        // a change request that executes this order finds its instance (and completes when the deferred job ends)
+        assertThat(order.getServiceInstanceId()).isNotNull().isEqualTo(instanceId.getValue());
+        fill.getValue().accept(waiting);
+        assertThat(waiting.getOwners()).containsExactly("/groups/line-1");
+        verify(deploymentHandler, never()).deployServiceOfferingToResource(any(), any(), any());
     }
 }
