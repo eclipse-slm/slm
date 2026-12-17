@@ -104,8 +104,9 @@ An adapter (MES, planning system, machine driver) keeps the data in the AAS of t
      calendar submodel of a line or plant (registered in the submodel registry); the whole calendar is inherited.
 2. **Registration:** register the submodel descriptor at the shell `Resource_<resource id>` in the AAS registry
    (the SLM keeps descriptors that others added). Inherited calendars only need to be in the submodel registry.
-3. **Endpoints:** the SLM only reads submodels from hosts in `service-management.job-gates.trusted-hosts` and does
-   not follow redirects. Register the internal address the service management can reach.
+3. **Endpoints:** the SLM only reads submodels from hosts in `service-management.job-gates.trusted-hosts` and from the
+   host of its own public URL (`deployment.url`, which BaSyx also uses for the descriptors it registers), and does not
+   follow redirects.
 4. **Conditions:** write the properties (and their timestamps) into a submodel of the resource and register it the
    same way.
 
@@ -122,7 +123,7 @@ Exchange `services`, routing key `gated-job.<eventType>`, message `JobGateEventM
 
 | Property | Default | Meaning |
 |---|---|---|
-| `service-management.job-gates.trusted-hosts` | `aas-environment,resource-management` | Hosts the SLM reads submodels from |
+| `service-management.job-gates.trusted-hosts` | `aas-environment,resource-management` | Hosts the SLM reads submodels from, in addition to the host of `deployment.url` |
 | `service-management.job-gates.aas-timeout` | `10s` | Timeout of AAS requests |
 | `service-management.job-gates.default-time-zone` | `UTC` | Time zone of calendar times without `TZID` |
 | `service-management.job-gates.horizon` | `31d` | How far ahead the next window is searched |

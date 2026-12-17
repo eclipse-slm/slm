@@ -58,10 +58,30 @@ public class AasGateSource implements GateAasSource {
                          SubmodelRegistryClientFactory submodelRegistryClientFactory,
                          @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
                          @Value("${service-management.job-gates.trusted-hosts:aas-environment,resource-management}") Set<String> trustedHosts,
-                         @Value("${service-management.job-gates.aas-timeout:10s}") Duration timeout) {
+                         @Value("${service-management.job-gates.aas-timeout:10s}") Duration timeout,
+                         @Value("${deployment.url:}") String deploymentUrl) {
         this(AasClientSupport.aasRegistryClient(aasRegistryClientFactory),
                 AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory),
-                systemAuthentication, trustedHosts, timeout);
+                systemAuthentication, withHostOf(trustedHosts, deploymentUrl), timeout);
+    }
+
+    /**
+     * The trusted hosts plus the host of the public URL of this SLM: the AAS components of the SLM register their
+     * submodels with their external URL (e.g. BaSyx with {@code BASYX_EXTERNALURL}).
+     */
+    static Set<String> withHostOf(Set<String> trustedHosts, String url) {
+        var hosts = new HashSet<>(trustedHosts);
+        if (url != null && !url.isBlank()) {
+            try {
+                var host = URI.create(url.trim()).getHost();
+                if (host != null) {
+                    hosts.add(host);
+                }
+            } catch (IllegalArgumentException e) {
+                // no valid deployment URL: only the configured hosts
+            }
+        }
+        return hosts;
     }
 
     AasGateSource(AasRegistryClient aasRegistryClient, SubmodelRegistryClient submodelRegistryClient,
