@@ -27,6 +27,8 @@ interface ChangeRequestJpaRepository extends JpaRepository<ChangeRequestEntity, 
 
     List<ChangeRequestEntity> findAllByOrderByCreatedAtDesc();
 
+    boolean existsByToVersionIdAndStateIn(UUID toVersionId, Collection<ChangeRequestState> states);
+
     @Query("select c from ChangeRequestEntity c where c.reviewStatus = :status and c.reviewDueAt < :dueBefore")
     List<ChangeRequestEntity> findByReviewStatusAndReviewDueAtBefore(@Param("status") ReviewStatus status,
                                                                      @Param("dueBefore") Instant dueBefore);
