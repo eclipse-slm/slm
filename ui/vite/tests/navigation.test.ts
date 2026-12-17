@@ -40,6 +40,7 @@ describe('navigation', () => {
       ['main-menu-button-service-offering', '/services/offerings', undefined],
       ['main-menu-button-service-instances', '/services/instances', undefined],
       ['main-menu-button-service-rollouts', '/services/rollouts', undefined],
+      ['main-menu-button-autonomy-policies', '/services/autonomy-policies', undefined],
       ['main-menu-button-change-requests', '/change-requests', undefined],
       ['main-menu-button-service-vendors', '/services/vendors', undefined],
       ['main-menu-divider-admin', undefined, undefined],

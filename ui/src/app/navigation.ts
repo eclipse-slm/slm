@@ -143,6 +143,13 @@ export const defaultNavigation: NavItem[] = [
         visible: true,
     },
     {
+        id: 'main-menu-button-autonomy-policies',
+        titleKey: 'drawer.section.services.autonomyPolicies.title',
+        icon: 'mdi-robot-outline',
+        to: '/services/autonomy-policies',
+        visible: true,
+    },
+    {
         id: 'main-menu-button-change-requests',
         titleKey: 'drawer.section.services.changeRequests.title',
         icon: 'mdi-source-pull',

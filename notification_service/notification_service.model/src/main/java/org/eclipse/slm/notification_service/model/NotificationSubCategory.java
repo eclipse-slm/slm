@@ -12,5 +12,6 @@ public enum NotificationSubCategory {
     AGENT_ACTION,
     /** An AI agent waits for the approval of a human. */
     APPROVAL,
+    AUTONOMY,
     CHANGE_REQUEST,
 }

@@ -25,6 +25,9 @@ class NotificationTextGenerator {
         if (notification.subCategory === 'CLUSTER') {
             return NotificationTextGenerator.clusterText(notification)
         }
+        if (notification.subCategory === 'AUTONOMY') {
+            return NotificationTextGenerator.autonomyText(notification)
+        }
         if (notification.subCategory === 'AGENT_ACTION' || notification.subCategory === 'APPROVAL') {
             return NotificationTextGenerator.agentText(notification)
         }
@@ -161,6 +164,21 @@ class NotificationTextGenerator {
             default:
                 return `Cluster '${name}': ${notification.eventType}`
         }
+    }
+
+    /**
+     * The payload carries policyId, policyVersion, policyName, kind, changeRequestId and a ready-made message
+     * (service management, autonomy policies).
+     */
+    static autonomyText(notification: StoredNotification): string {
+        const payload = notification.payload ?? {}
+        const message = payload['message']
+        if (typeof message === 'string' && message.trim() !== '') {
+            return message
+        }
+        const name = (payload['policyName'] ?? payload['policyId'] ?? 'unknown') as string
+        const kind = (payload['kind'] ?? notification.eventType ?? 'event') as string
+        return `Autonomy policy '${name}': ${kind}`
     }
 }
 

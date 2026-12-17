@@ -16,6 +16,7 @@
         <module>service_management.features.service_offerings</module>
         <module>service_management.features.service_deployment</module>
         <module>service_management.features.service_rollouts</module>
+        <module>service_management.features.autonomy_policies</module>
         <module>service_management.features.change_requests</module>
     </modules>
 </project>

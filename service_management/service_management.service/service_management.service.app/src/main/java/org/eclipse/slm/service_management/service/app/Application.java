@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         "org.eclipse.slm.service_management",
         "org.eclipse.slm.service_management.features.service_deployment",
         "org.eclipse.slm.service_management.features.service_offerings",
+        "org.eclipse.slm.service_management.features.autonomy_policies",
         "org.eclipse.slm.notification_service.messaging",
         "org.eclipse.slm.resource_management.service.client",
         // AnsibleJobSubmitter and the shared job event listener/dispatcher (RabbitMQ connection factory and template
@@ -41,6 +42,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         "org.eclipse.slm.service_management.features.service_offerings",
         "org.eclipse.slm.service_management.features.service_deployment",
         "org.eclipse.slm.service_management.features.service_rollouts",
+        "org.eclipse.slm.service_management.features.autonomy_policies",
         "org.eclipse.slm.service_management.features.change_requests",
         "org.eclipse.slm.common.access"
 })

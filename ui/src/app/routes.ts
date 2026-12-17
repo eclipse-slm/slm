@@ -173,6 +173,12 @@ export const defaultRoutes: RouteRecordRaw[] = [
         component: () => import('@/pages/ServiceRolloutDetailPage.vue'),
         props: true,
       },
+      // Autonomy Policies
+      {
+        name: 'Autonomy Policies',
+        path: '/services/autonomy-policies',
+        component: () => import('@/pages/AutonomyPoliciesPage.vue'),
+      },
       // Change Requests
       {
         name: 'Change Requests',

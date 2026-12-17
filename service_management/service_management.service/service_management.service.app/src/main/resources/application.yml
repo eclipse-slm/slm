@@ -259,6 +259,41 @@ service-management:
       # Most components listed in the BillOfMaterials submodel (ComponentsTruncated tells if there are more)
       max-components: 2000
 
+  # Audit events that devices report late (POST /services/instances/{id}/audit-events, store-and-forward)
+  audit-events:
+    # Events per request; larger batches are answered with HTTP 413 and have to be split by the device.
+    # Keep it at most rate-limit-per-minute (a larger batch could never be accepted).
+    max-batch-size: 50
+    # Sum of the JSON sizes of the events of one request (HTTP 413 above)
+    max-request-bytes: 524288
+    # Size of the details (and of the additional fields) of one event (bytes of its JSON)
+    max-details-bytes: 4096
+    max-action-length: 128
+    # source, actor, policy id/version/hash, from/to version (columns are VARCHAR(255); action and these at most 255,
+    # max-summary-length at most 16383, otherwise Service Management does not start)
+    max-field-length: 255
+    max-summary-length: 1024
+    # occurredAt window: at most this far in the future (device clock skew) and at most this old. max-age must be at
+    # least as long as a device may buffer events while offline, otherwise its buffer is rejected after an outage.
+    max-future-skew: 5m
+    max-age: 30d
+    # Stored events per service instance (HTTP 507 above). Every accepted event is also an entry of the change log
+    # (and of the AAS) of the instance, so this bounds how much a device can add there.
+    max-events-per-instance: 5000
+    # Submitted events per service instance and minute (HTTP 429 with Retry-After above); 0 disables the limit.
+    # Kept in memory (single replica).
+    rate-limit-per-minute: 60
+    # Page size limit of GET /services/instances/{id}/audit-events
+    max-page-size: 500
+    # Job that appends PENDING events (change log unavailable or append failed) to the change log (ISO-8601 duration)
+    change-log-retry-interval: PT5M
+    change-log-retry-batch-size: 500
+    # Attempts to append an event to the change log (the one at ingest included); then it is FAILED (dead letter).
+    # Between attempts the event waits change-log-retry-backoff, doubled per failure, at most change-log-retry-max-backoff.
+    change-log-max-attempts: 10
+    change-log-retry-backoff: 5m
+    change-log-retry-max-backoff: 6h
+
 ### Logging
 logging:
   level:
