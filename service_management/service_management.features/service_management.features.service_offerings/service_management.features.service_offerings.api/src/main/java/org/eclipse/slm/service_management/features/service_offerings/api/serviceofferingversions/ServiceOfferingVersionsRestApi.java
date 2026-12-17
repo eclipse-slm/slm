@@ -28,6 +28,9 @@ import java.util.UUID;
 
 public interface ServiceOfferingVersionsRestApi {
 
+    /** Media type of CycloneDX JSON documents */
+    String BILL_OF_MATERIALS_MEDIA_TYPE = "application/vnd.cyclonedx+json";
+
     @RequestMapping(value = "/{serviceOfferingId}/versions", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get service offering versions of service offering")
     ResponseEntity<List<ServiceOfferingVersionDTOApi>> getServiceOfferingVersionsOfServiceOffering(
@@ -78,6 +81,29 @@ public interface ServiceOfferingVersionsRestApi {
             @PathVariable(name = "serviceOfferingVersionId") UUID serviceOfferingVersionId
     ) throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException, ServiceVendorNotFoundException, ServiceCategoryNotFoundException;
 
+    @RequestMapping(value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/bill-of-materials", method = RequestMethod.GET,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get the bill of materials (CycloneDX JSON) of a service offering version")
+    ResponseEntity<String> getServiceOfferingVersionBillOfMaterials(
+            @PathVariable(name = "serviceOfferingId") UUID serviceOfferingId,
+            @PathVariable(name = "serviceOfferingVersionId") UUID serviceOfferingVersionId
+    ) throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException;
+
+    @RequestMapping(value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/bill-of-materials", method = RequestMethod.PUT,
+            consumes = {MediaType.APPLICATION_JSON_VALUE, BILL_OF_MATERIALS_MEDIA_TYPE})
+    @Operation(summary = "Set or replace the bill of materials (CycloneDX JSON with bomFormat and specVersion) of a service offering version")
+    ResponseEntity<Void> setServiceOfferingVersionBillOfMaterials(
+            @PathVariable(name = "serviceOfferingId") UUID serviceOfferingId,
+            @PathVariable(name = "serviceOfferingVersionId") UUID serviceOfferingVersionId,
+            @RequestBody String billOfMaterials
+    ) throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException;
+
+    @RequestMapping(value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/bill-of-materials", method = RequestMethod.DELETE)
+    @Operation(summary = "Remove the bill of materials of a service offering version")
+    ResponseEntity<Void> deleteServiceOfferingVersionBillOfMaterials(
+            @PathVariable(name = "serviceOfferingId") UUID serviceOfferingId,
+            @PathVariable(name = "serviceOfferingVersionId") UUID serviceOfferingVersionId
+    ) throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException;
 
     @RequestMapping(value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/file", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE}, method = RequestMethod.POST)
     @Operation(summary = "Upload new service offering file for deployment ")

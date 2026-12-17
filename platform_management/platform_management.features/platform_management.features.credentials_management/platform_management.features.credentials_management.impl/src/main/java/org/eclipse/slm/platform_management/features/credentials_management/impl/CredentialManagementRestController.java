@@ -145,14 +145,17 @@ public class CredentialManagementRestController implements CredentialManagementR
 
     /**
      * The owner group gets the Vault policy of the credential, so a user may only assign one of their own groups.
-     * Admins and backend services (service account tokens carry the claim client_id) may assign any group.
+     * Admins and the internal backend services (service account with client_id claim and a group below /backendServices)
+     * may assign any group; other service accounts are treated like users.
      *
      * @return true if the caller is an admin or a backend service
      */
     private boolean checkOwnerGroup(String fullPathOwnerGroupId) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         if (KeycloakTokenUtil.isAdmin(jwtAuthenticationToken)
-                || jwtAuthenticationToken.getToken().hasClaim(CLAIM_CLIENT_ID)) {
+                || (jwtAuthenticationToken.getToken().hasClaim(CLAIM_CLIENT_ID)
+                    && KeycloakTokenUtil.getGroups(jwtAuthenticationToken).stream()
+                            .anyMatch(g -> g.startsWith("/backendServices/")))) {
             return true;
         }
         if (fullPathOwnerGroupId == null || fullPathOwnerGroupId.isBlank()) {
