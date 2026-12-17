@@ -60,6 +60,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Life cycle of change requests: create, submit (approval rule of the risk class and the approval policies), approve /
@@ -821,9 +822,35 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     @Override
     public List<ChangeRequest> findByTarget(UUID targetId, Set<ChangeRequestState> states, Instant createdSince) {
-        return this.repository.findByTarget(targetId, states == null || states.isEmpty() ? ALL_STATES : states,
-                        createdSince == null ? Instant.EPOCH : createdSince)
-                .stream().map(ChangeRequestMapper::toDto).toList();
+        var allStates = states == null || states.isEmpty();
+        return this.findByTargets(targetId == null ? List.of() : List.of(targetId), createdSince).stream()
+                .filter(c -> allStates || states.contains(c.state()))
+                .filter(c -> createdSince == null || (c.createdAt() != null && !c.createdAt().isBefore(createdSince)))
+                .toList();
+    }
+
+    /**
+     * Two queries for all targets: the change requests with one of them as target, and those without a single target
+     * (rollouts, loaded once) that affect one of them.
+     */
+    @Override
+    public List<ChangeRequest> findByTargets(java.util.Collection<UUID> targetIds, Instant activeSince) {
+        if (targetIds == null || targetIds.isEmpty()) {
+            return List.of();
+        }
+        var since = activeSince == null ? Instant.EPOCH : activeSince;
+        var ids = targetIds.stream().filter(java.util.Objects::nonNull).map(UUID::toString)
+                .collect(java.util.stream.Collectors.toSet());
+        var affecting = this.repository.findWithoutSingleTarget(since).stream()
+                .filter(c -> c.affectedResourceIds.stream().anyMatch(ids::contains)
+                        || c.affectedServiceInstanceIds.stream().anyMatch(ids::contains));
+        var byId = new java.util.LinkedHashMap<UUID, ChangeRequestEntity>();
+        Stream.concat(this.repository.findByTargets(targetIds, since).stream(), affecting)
+                .forEach(c -> byId.putIfAbsent(c.id, c));
+        return byId.values().stream()
+                .sorted(java.util.Comparator.comparing((ChangeRequestEntity c) -> c.createdAt,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .map(ChangeRequestMapper::toDto).toList();
     }
 
     @Override

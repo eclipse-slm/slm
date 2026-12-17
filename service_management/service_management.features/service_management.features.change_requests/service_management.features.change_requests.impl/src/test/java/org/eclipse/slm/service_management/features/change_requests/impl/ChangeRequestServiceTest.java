@@ -113,9 +113,13 @@ class ChangeRequestServiceTest {
         when(repository.findApprovalFreeAgentRollbacksSince(any())).thenAnswer(inv -> store.values().stream()
                 .filter(e -> e.requesterType == RequesterType.AGENT && !e.createdAt.isBefore(inv.<Instant>getArgument(0))
                         && (e.action == ChangeRequestAction.ROLLBACK || e.action == ChangeRequestAction.ROLLOUT)).toList());
-        when(repository.findByTarget(any(), any(), any())).thenAnswer(inv -> store.values().stream()
-                .filter(e -> inv.getArgument(0).equals(e.targetServiceInstanceId))
-                .filter(e -> inv.getArgument(2) == null || !e.createdAt.isBefore(inv.<Instant>getArgument(2))).toList());
+        when(repository.findWithoutSingleTarget(any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> e.targetResourceId == null && e.targetServiceInstanceId == null)
+                .filter(e -> activeSince(e, inv.getArgument(0))).toList());
+        when(repository.findByTargets(any(), any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> java.util.stream.Stream.of(e.targetServiceInstanceId, e.targetResourceId)
+                        .anyMatch(id -> id != null && inv.<java.util.Collection<UUID>>getArgument(0).contains(id)))
+                .filter(e -> activeSince(e, inv.getArgument(1))).toList());
 
         resourceAccess = mock(ResourceAccess.class);
         when(resourceAccess.mayRead(any(), any())).thenReturn(true);
@@ -284,7 +288,8 @@ class ChangeRequestServiceTest {
         assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
         assertThat(cr.reviewStatus()).isEqualTo(ReviewStatus.PENDING);
         assertThat(cr.reviewDueAt()).isEqualTo(due);
-        assertThat(service.countByTargetAndApproverTypeSince(RESOURCE, ApproverType.POLICY, null)).isZero();
+        assertThat(service.countByTargetAndApproverTypeSince(RESOURCE, ApproverType.POLICY, null)).isEqualTo(1);
+        assertThat(service.countByTargetAndApproverTypeSince(RESOURCE, ApproverType.HUMAN, null)).isZero();
 
         assertThatThrownBy(() -> service.confirmReview(cr.id(), null, AGENT)).isInstanceOf(AccessDeniedException.class);
         assertThat(service.confirmReview(cr.id(), "fine", BOB).reviewStatus()).isEqualTo(ReviewStatus.CONFIRMED);
@@ -813,5 +818,63 @@ class ChangeRequestServiceTest {
         assertThatThrownBy(() -> service.approve(cr.id(), null, ALICE)).isInstanceOf(AccessDeniedException.class);
         var lead = caller("lead", "slm-user", "slm-operator", "shift-lead");
         assertThat(service.approve(cr.id(), null, lead).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    private static boolean activeSince(ChangeRequestEntity e, Instant since) {
+        return since == null || java.util.stream.Stream.of(e.createdAt, e.submittedAt, e.decidedAt)
+                .anyMatch(t -> t != null && !t.isBefore(since));
+    }
+
+    @Test
+    void findByTargetsLoadsTargetsAndRolloutsInTwoQueriesWithTheLowerBound() {
+        var a = UUID.randomUUID();
+        var b = UUID.randomUUID();
+        var onA = new ChangeRequestEntity(UUID.randomUUID());
+        onA.targetResourceId = RESOURCE;
+        onA.targetServiceInstanceId = a;
+        onA.createdAt = clock.now.minusSeconds(7200);
+        onA.submittedAt = clock.now.minusSeconds(60);   // created before the window, approved within it
+        var old = new ChangeRequestEntity(UUID.randomUUID());
+        old.targetServiceInstanceId = b;
+        old.createdAt = clock.now.minusSeconds(7200);
+        old.submittedAt = clock.now.minusSeconds(7200);
+        var rollout = new ChangeRequestEntity(UUID.randomUUID());
+        rollout.action = ChangeRequestAction.ROLLOUT;
+        rollout.affectedServiceInstanceIds = new ArrayList<>(List.of(a.toString(), b.toString()));
+        rollout.createdAt = clock.now;
+        for (var e : List.of(onA, old, rollout)) {
+            store.put(e.id, e);
+        }
+
+        var found = service.findByTargets(List.of(a, b), clock.now.minusSeconds(3600));
+
+        assertThat(found).extracting(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest::id)
+                .containsExactly(rollout.id, onA.id);
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.times(1)).findWithoutSingleTarget(any());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.times(1)).findByTargets(any(), any());
+    }
+
+    @Test
+    void findByTargetAlsoFindsRolloutsAffectingTheTarget() {
+        var instance = UUID.randomUUID();
+        var single = new ChangeRequestEntity(UUID.randomUUID());
+        single.targetResourceId = RESOURCE;
+        single.targetServiceInstanceId = instance;
+        single.createdAt = clock.now.minusSeconds(60);
+        var rollout = new ChangeRequestEntity(UUID.randomUUID());
+        rollout.action = ChangeRequestAction.ROLLOUT;
+        rollout.affectedResourceIds = new ArrayList<>(List.of(RESOURCE.toString()));
+        rollout.affectedServiceInstanceIds = new ArrayList<>(List.of(instance.toString()));
+        rollout.createdAt = clock.now;
+        var otherRollout = new ChangeRequestEntity(UUID.randomUUID());
+        otherRollout.action = ChangeRequestAction.ROLLOUT;
+        otherRollout.affectedServiceInstanceIds = new ArrayList<>(List.of(UUID.randomUUID().toString()));
+        otherRollout.createdAt = clock.now;
+        store.put(single.id, single);
+        store.put(rollout.id, rollout);
+        store.put(otherRollout.id, otherRollout);
+
+        assertThat(service.findByTarget(instance, Set.of(), null)).extracting(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest::id)
+                .containsExactly(rollout.id, single.id);
     }
 }

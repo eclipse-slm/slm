@@ -15,7 +15,8 @@ import java.util.UUID;
  * @param changes                 structured changes (key, old value, new value, who recorded it)
  * @param evidence                evidence attached to the change (tests, KPIs, ...) and who recorded it
  * @param targetServiceOfferingId service offering of the target (optional): for a service instance the SLM takes it,
- *                                and the resource, from the instance; for a deployment it is the offering deployed
+ *                                and the resource, from the instance; for a deployment it is the offering deployed;
+ *                                for a change without a single target (a rollout) it is the main target
  *
  * <p>{@code recordedBy}: {@link #RECORDED_BY_SLM} if the SLM derived or recorded it itself; anything else (including
  * null) counts as only declared by the requester. A dry run ({@link #asDryRun()}) assumes values recorded by the SLM

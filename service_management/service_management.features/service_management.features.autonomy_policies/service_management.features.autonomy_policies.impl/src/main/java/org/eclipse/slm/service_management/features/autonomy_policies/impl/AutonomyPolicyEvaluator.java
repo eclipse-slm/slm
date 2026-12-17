@@ -118,6 +118,59 @@ public final class AutonomyPolicyEvaluator {
                 .filter(java.util.Objects::nonNull).toList();
     }
 
+    /**
+     * Evaluates a change without a single target (a rollout), given as the proposal of the whole change and one
+     * proposal per target with what it does to that target (action and version as for a single change). Approved
+     * automatically only if the envelope allows the action of the whole change (e.g. {@code ROLLOUT}), sets
+     * {@code maxTargets} and the change has at most that many targets, and the change of every target would be
+     * approved on its own (risk class, action, allowed changes, evidence, rate limit and no stacking per target).
+     */
+    public static AutonomyEvaluation evaluateTargets(ChangeProposal whole, List<ChangeProposal> perTarget,
+                                                     AutonomyPolicy policy, AutonomyLevel level,
+                                                     ChangeRequestHistory history, Instant now) {
+        if (policy == null) {
+            return AutonomyEvaluation.abstain();
+        }
+        var reasons = new ArrayList<String>();
+        if (level == AutonomyLevel.PROPOSE_ONLY) {
+            reasons.add("Autonomy level of the target is PROPOSE_ONLY");
+            return requireHuman(policy, level, reasons);
+        }
+        var envelope = policy.spec().envelope();
+        if (whole.action() == null) {
+            reasons.add("Action of the change is unknown");
+        } else if (envelope.effectiveAllowedActions().stream().noneMatch(a -> a.equalsIgnoreCase(whole.action()))) {
+            reasons.add("Action " + whole.action() + " is not allowed by the envelope (allowed: "
+                    + envelope.effectiveAllowedActions() + ")");
+        }
+        if (envelope.maxTargets() == null) {
+            reasons.add("The envelope sets no maxTargets: changes of several targets are not approved automatically");
+        } else if (perTarget.size() > envelope.maxTargets()) {
+            reasons.add("The change has " + perTarget.size() + " targets, more than maxTargets "
+                    + envelope.maxTargets() + " of the envelope");
+        }
+        if (perTarget.isEmpty()) {
+            reasons.add("What the change does to each target is unknown");
+        }
+        for (var target : perTarget) {
+            var result = evaluate(target, policy, level, history, now);
+            if (result.decision() != AutonomyDecision.AUTO_APPROVE) {
+                var label = target.targetServiceInstanceId() != null ? target.targetServiceInstanceId()
+                        : target.targetResourceId();
+                result.reasons().forEach(reason -> reasons.add("Target " + label + ": " + reason));
+            }
+        }
+        if (!reasons.isEmpty()) {
+            return requireHuman(policy, level, reasons);
+        }
+        Instant reviewDueAt = null;
+        if (policy.spec().review() != null && policy.spec().review().window() != null) {
+            reviewDueAt = now.plus(Duration.parse(policy.spec().review().window()));
+        }
+        return new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE, policy.policyId(), policy.version(), level,
+                policy.approverRef(), reviewDueAt, List.of());
+    }
+
     private static AutonomyEvaluation requireHuman(AutonomyPolicy policy, AutonomyLevel level, List<String> reasons) {
         return new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, policy.policyId(), policy.version(), level,
                 null, null, List.copyOf(reasons));

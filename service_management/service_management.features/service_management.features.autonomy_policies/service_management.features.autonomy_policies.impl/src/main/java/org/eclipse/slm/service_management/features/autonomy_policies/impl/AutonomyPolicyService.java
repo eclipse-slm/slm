@@ -432,8 +432,19 @@ public class AutonomyPolicyService {
      */
     @Transactional
     public AutonomyEvaluation evaluate(ChangeProposal proposal, boolean dryRun) {
-        if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null) {
-            throw new AutonomyPolicyInvalidException("targetResourceId or targetServiceInstanceId is required");
+        return evaluate(proposal, null, dryRun);
+    }
+
+    /**
+     * As {@link #evaluate(ChangeProposal, boolean)}; with {@code perTarget} (a change without a single target, e.g. a
+     * rollout) the policy covering the whole change decides by
+     * {@link AutonomyPolicyEvaluator#evaluateTargets what it does to each target}.
+     */
+    private AutonomyEvaluation evaluate(ChangeProposal proposal, List<ChangeProposal> perTarget, boolean dryRun) {
+        if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null
+                && proposal.targetServiceOfferingId() == null) {
+            throw new AutonomyPolicyInvalidException(
+                    "targetResourceId, targetServiceInstanceId or targetServiceOfferingId is required");
         }
         proposal = withResolvedTarget(proposal);
         var covering = coveringPolicies(new Target(proposal.targetResourceId(), proposal.targetServiceInstanceId(),
@@ -458,7 +469,10 @@ public class AutonomyPolicyService {
             return result;
         }
         var level = findLevel(policy.get().policyId()).getLevel();
-        var result = AutonomyPolicyEvaluator.evaluate(proposal, policy.get(), level, changeRequestHistory, now());
+        var result = perTarget == null
+                ? AutonomyPolicyEvaluator.evaluate(proposal, policy.get(), level, changeRequestHistory, now())
+                : AutonomyPolicyEvaluator.evaluateTargets(proposal, perTarget, policy.get(), level,
+                        changeRequestHistory, now());
         if (!dryRun) {
             record(proposal, policy.get(), result);
         }
@@ -472,13 +486,23 @@ public class AutonomyPolicyService {
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, noRollbackFor = RuntimeException.class)
     public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal) {
+        return evaluateForChangeRequest(proposal, null);
+    }
+
+    /**
+     * As {@link #evaluateForChangeRequest(ChangeProposal)} for a change request without a single target (e.g. a
+     * rollout): {@code proposal} names its offering, {@code perTarget} what it does to each target (null: a change
+     * request with a single target).
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, noRollbackFor = RuntimeException.class)
+    public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal, List<ChangeProposal> perTarget) {
         // the global switch first (same lock order everywhere): switching it off waits for running evaluations
         levels.findForUpdate(GLOBAL_LEVEL_ID);
         for (var policy : getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId(),
                 proposal.targetServiceOfferingId())) {
             levels.findForUpdate(policy.policyId());
         }
-        return evaluate(proposal, true);
+        return evaluate(proposal, perTarget, true);
     }
 
     /**

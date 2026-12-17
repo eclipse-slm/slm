@@ -16,12 +16,9 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -45,8 +42,8 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
     public long countAutoApprovedSince(UUID policyId, Collection<UUID> targetIds, Instant since) {
         var prefix = "policy:" + policyId + "@";
         // Counted by the time of the approval, not of the creation: a change request created earlier and submitted
-        // later counts as well
-        return changeRequestsOf(targetIds, null)
+        // later counts as well (findByTargets also finds change requests submitted or decided since then)
+        return changeRequestsOf(targetIds, since)
                 .filter(cr -> policyApproval(cr)
                         .filter(a -> a.approverRef() != null && a.approverRef().startsWith(prefix))
                         .filter(a -> a.decidedAt() != null && !a.decidedAt().isBefore(since))
@@ -84,19 +81,13 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
                 .toList();
     }
 
-    /** The change requests of the given targets, each once. */
-    private Stream<ChangeRequest> changeRequestsOf(Collection<UUID> targetIds, Instant createdSince) {
+    /** The change requests of the given targets, each once, active since the given time (null: all), in one call. */
+    private Stream<ChangeRequest> changeRequestsOf(Collection<UUID> targetIds, Instant activeSince) {
         var crQueries = queries.getIfAvailable();
-        if (crQueries == null) {
+        if (crQueries == null || targetIds.isEmpty()) {
             return Stream.empty();
         }
-        Map<UUID, ChangeRequest> byId = new LinkedHashMap<>();
-        for (var targetId : targetIds) {
-            for (var cr : crQueries.findByTarget(targetId, Set.of(), createdSince)) {
-                byId.putIfAbsent(cr.id(), cr);
-            }
-        }
-        return byId.values().stream();
+        return crQueries.findByTargets(targetIds, activeSince).stream();
     }
 
     private static Optional<Approval> policyApproval(ChangeRequest cr) {

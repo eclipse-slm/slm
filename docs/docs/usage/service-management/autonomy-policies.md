@@ -57,9 +57,33 @@ resource, so instances on the same resource (or cluster) share the count: with `
 approvals on instances A and B on one resource exhaust the limit for both, and with no stacking an unreviewed
 automatic approval on A blocks one on B. Instances of the same offering on other resources are counted separately.
 
-**Rollouts.** A rollout change request has no single target (it names its offering and all its targets). For now
-no policy approves a rollout automatically, also not one scoped by the offering of the rollout: a rollout always needs
-a person. `ROLLOUT` in `allowedActions` has no effect yet.
+**Rollouts.** A rollout change request has no single target; it names its offering and all its targets. It is
+evaluated against the policy covering its offering, and approved automatically only if all of the following hold:
+
+- the envelope allows `ROLLOUT` and sets `maxTargets`, and the rollout has at most `maxTargets` targets. Without
+  `maxTargets` no rollout is approved automatically (opt-in);
+- that policy alone covers every affected instance and resource (for the affected resources, the offering of the
+  rollout counts). A target that another approved policy covers too (e.g. by its resource) escalates the rollout to
+  people;
+- the change of **every** target would be approved on its own. Per target the rollout is checked as a single change
+  of that instance: an update to a version is the action `UPDATE` with the SLM-recorded change `version` from the
+  instance's current version to the target version (so `allowedActions` must contain `UPDATE`, and `allowedChanges`
+  must allow the target version, e.g. `allowedValues` with its id); the risk class, `requiredEvidence`, the rate limit
+  and the no-stacking rule apply per target.
+
+A rollout back to a version (`ROLLBACK_TO_PREVIOUS`, `ROLLBACK_TO_VERSION`) is a `ROLLBACK` on each target, and a
+policy never approves a rollback (see Actions). Such a rollout is approved without a person only by the rollback rule
+of the change requests, which allows an agent only the directly previous version of each target; otherwise people
+decide. A rollout of an offering that no policy covers by offering is never approved by a policy.
+
+The risk class of a rollout change request is the default risk class of the change control settings (the rollout
+does not set one), and it applies to every target: with a `maxRiskClass` below it, no rollout is approved
+automatically. Evidence on the rollout change request would count for every target, but a rollout records none, so
+a policy with `requiredEvidence` escalates every rollout to people.
+
+The rate limit and the no-stacking rule look at each target as for a single change (its resource and instance), and an
+approved rollout counts for each of its targets afterwards. The rate limit counts the automatic approvals decided
+within its window, also those of change requests created earlier.
 
 `serviceOfferingIds` is optional. An empty list is left out of the canonical JSON, so policies without it keep their
 content hash.
@@ -79,8 +103,10 @@ All conditions must hold for an automatic approval:
   needs two or more approvals always goes to people.
 - **Actions**: the action of the change request is listed in `allowedActions` (default: `UPDATE` only, so e.g. an
   `UNDEPLOY` is never approved automatically). Allowed values: `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLOUT`; rollbacks
-  follow their own rule and are never approved by a policy, and rollouts always need a person for now (see
-  [Scope](#scope)).
+  follow their own rule and are never approved by a policy. A rollout needs `ROLLOUT` and, for its targets, `UPDATE`
+  (see Rollouts).
+- **Max. targets** (`maxTargets`, optional, at least 1): the most service instances a rollout may change to be approved
+  automatically. Absent: rollouts are never approved automatically. Single changes are not affected.
 - **Allowed changes**: the change request contains structured changes (key, old value, new value), and every key is
   listed in `allowedChanges`. Only changes the SLM derived itself count (e.g. `version` with the version ids, or
   `option.<serviceOptionId>` from the service options of the change request); a change the requester only declared

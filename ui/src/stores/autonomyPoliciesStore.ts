@@ -222,6 +222,7 @@ function normalizeEnvelope(envelope: Envelope | undefined): Envelope | undefined
         maxRiskClass: optionalNumber(envelope.maxRiskClass),
         allowedActions: (envelope.allowedActions ?? []).length > 0 ? [...envelope.allowedActions!] : undefined,
         allowStacking: !!envelope.allowStacking,
+        maxTargets: optionalNumber(envelope.maxTargets),
         rateLimit: rateLimit.maxChanges === undefined && rateLimit.window === undefined ? undefined : rateLimit,
         allowedChanges: (envelope.allowedChanges ?? []).map(change => {
             const allowedValues = (change.allowedValues ?? []).map(value => String(value).trim()).filter(value => value !== '');

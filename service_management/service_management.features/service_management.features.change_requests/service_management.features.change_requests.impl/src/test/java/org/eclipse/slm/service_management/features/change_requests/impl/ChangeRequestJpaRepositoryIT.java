@@ -64,6 +64,9 @@ class ChangeRequestJpaRepositoryIT {
         assertThat(loaded.serviceOptionValues.get(0).serviceOptionId()).isEqualTo("env|PORT");
 
         assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.EXECUTING), Instant.EPOCH)).hasSize(1);
+        assertThat(repository.findByTargets(List.of(UUID.randomUUID(), resource), Instant.EPOCH)).hasSize(1);
+        assertThat(repository.findByTargets(List.of(entity.targetServiceInstanceId), entity.createdAt.plusSeconds(1)))
+                .isEmpty();
         assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.DRAFT), Instant.EPOCH)).isEmpty();
         assertThat(repository.findByStateAndTargetServiceInstanceId(ChangeRequestState.EXECUTING,
                 entity.targetServiceInstanceId)).hasSize(1);
@@ -74,6 +77,27 @@ class ChangeRequestJpaRepositoryIT {
         loaded.state = ChangeRequestState.SUCCEEDED;
         repository.saveAndFlush(loaded);
         assertThat(usage.isInUse(entity.toVersionId)).isFalse();
+    }
+
+    @Test
+    void changeRequestsWithoutSingleTargetAreFoundAsAffecting() {
+        var resource = UUID.randomUUID();
+        var instance = UUID.randomUUID();
+        var rollout = new ChangeRequestEntity(UUID.randomUUID());
+        rollout.title = "Rollout";
+        rollout.type = ChangeRequestType.STANDARD;
+        rollout.action = ChangeRequestAction.ROLLOUT;
+        rollout.state = ChangeRequestState.SUCCEEDED;
+        rollout.targetRef = UUID.randomUUID().toString();
+        rollout.affectedResourceIds = new java.util.ArrayList<>(List.of(resource.toString()));
+        rollout.affectedServiceInstanceIds = new java.util.ArrayList<>(List.of(instance.toString()));
+        rollout.createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        repository.saveAndFlush(rollout);
+
+        assertThat(repository.findWithoutSingleTarget(Instant.EPOCH)).extracting(c -> c.id).contains(rollout.id);
+        assertThat(repository.findWithoutSingleTarget(rollout.createdAt.plusSeconds(1)))
+                .extracting(c -> c.id).doesNotContain(rollout.id);
+        assertThat(repository.findByTarget(resource, EnumSet.of(ChangeRequestState.SUCCEEDED), Instant.EPOCH)).isEmpty();
     }
 
     @Test
