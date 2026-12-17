@@ -55,6 +55,16 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
     }
 
     @Override
+    public java.util.OptionalInt requiredApprovals(int riskClass) {
+        var crQueries = queries.getIfAvailable();
+        if (crQueries == null) {
+            return java.util.OptionalInt.empty();
+        }
+        return crQueries.findRiskClass(riskClass).map(rc -> java.util.OptionalInt.of(rc.requiredApprovals()))
+                .orElseGet(java.util.OptionalInt::empty);
+    }
+
+    @Override
     public boolean hasUnreviewedAutoApproval(Collection<UUID> targetIds) {
         return changeRequestsOf(targetIds, null).anyMatch(cr -> cr.reviewStatus() == ReviewStatus.PENDING);
     }

@@ -65,6 +65,11 @@ reasons are shown on the change request ("why a human has to decide").
   as they are. Only a signed-in `slm-admin` switches it on again. Rollbacks of agents to the directly previous version
   are not policy approvals: they follow the rollback rule of the change requests (daily limit per service instance)
   and keep running, so an agent can still undo its last change.
+- Kill switches also act on changes that were approved by a policy but have not started yet (e.g. with
+  `executeOnApproval: false`, or a job waiting for a production window): if the policy level or the global level was
+  lowered, or the policy was revoked, in the meantime, the change request fails before its start with the reason. A
+  person has to approve a new change request. Approvals by persons and the rollback rule are not affected. A new
+  version of the policy does not cancel approvals of the previous one: to stop them, lower the level or revoke.
 - Nobody who created or edited a version can approve it (four-eyes principle; can be disabled with
   `service-management.autonomy-policies.require-distinct-approver: false`). A draft written with an API key does not
   count as the work of a second person: the policy is the decision of the one approver. The approval names the content hash of the
@@ -105,7 +110,7 @@ Base path `/service-management/autonomy-policies` (tag "Autonomy Policies" in th
 | `GET`/`PUT /global-autonomy-level` | read or switch the global autonomy level (`PROPOSE_ONLY` = global kill switch); its audit log is `GET /00000000-0000-0000-0000-000000000000/audit` |
 | `GET /{policyId}/audit` | audit log |
 | `GET /effective?resourceId=…&serviceInstanceId=…` | approved policy covering a target |
-| `POST /evaluate` | dry run: would this change be approved automatically, and if not, why (missing `recordedBy` counts as recorded by the SLM, a missing action as `UPDATE`) |
+| `POST /evaluate` | dry run with the same checks as for a change request (envelope, levels, single-approval risk classes): would this change be approved automatically, and if not, why (missing `recordedBy` counts as recorded by the SLM, a missing action as `UPDATE`) |
 | `GET /schema` | JSON schema of the policy format |
 
 The `contentHash` is the SHA-256 (hex) of the canonical JSON of `spec`: object keys sorted recursively, no whitespace,

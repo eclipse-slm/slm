@@ -30,6 +30,16 @@ class AutonomyPolicyEvaluatorTest {
     }
 
     @Test
+    void classesThatNeedSeveralApprovalsAreNeverApprovedByAPolicy() {
+        history.requiredApprovals.put(1, 1);
+        assertThat(eval(proposal("5", "7"), AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+        history.requiredApprovals.put(1, 2);
+        var result = eval(proposal("5", "7"), AutonomyLevel.ENVELOPE);
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
+        assertThat(result.reasons()).containsExactly("Risk class 1 needs 2 approvals, an autonomy policy replaces only one");
+    }
+
+    @Test
     void noPolicyAbstains() {
         var result = AutonomyPolicyEvaluator.evaluate(proposal("5", "7"), null, AutonomyLevel.ENVELOPE, history, NOW);
         assertThat(result.decision()).isEqualTo(AutonomyDecision.ABSTAIN);

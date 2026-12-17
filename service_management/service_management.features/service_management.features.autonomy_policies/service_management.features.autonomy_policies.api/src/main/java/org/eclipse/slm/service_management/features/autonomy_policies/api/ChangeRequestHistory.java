@@ -20,6 +20,14 @@ public interface ChangeRequestHistory {
     /** Whether a change request on one of the given targets was approved automatically and is not reviewed yet. */
     boolean hasUnreviewedAutoApproval(Collection<UUID> targetIds);
 
+    /**
+     * Number of approvals the risk class needs, empty if it is unknown here (e.g. without change requests). A policy
+     * replaces only a single approval.
+     */
+    default java.util.OptionalInt requiredApprovals(int riskClass) {
+        return java.util.OptionalInt.empty();
+    }
+
     /** Automatically approved change requests whose review deadline has passed and that are still not reviewed. */
     List<OverdueReview> findOverdueReviews(Instant now);
 
