@@ -24,6 +24,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -313,6 +314,10 @@ class AutonomyPolicyServiceIT {
         actAs("someone", false);
         var off = service.setGlobalLevel(AutonomyLevel.PROPOSE_ONLY, "incident");
         assertThat(off.changedBy()).isEqualTo("someone");
+        // the global row has no spec: the reviewers of the approved policies are informed
+        verify(notifier).notify(org.mockito.ArgumentMatchers.eq(List.of("user-1")), org.mockito.ArgumentMatchers.argThat(
+                n -> n.policyId().equals(AutonomyPolicyService.GLOBAL_LEVEL_ID)
+                        && n.kind() == AutonomyAuditAction.LEVEL_CHANGED && n.message().contains("someone")));
         var result = service.evaluate(proposal("5", "7"), true);
         assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
         assertThat(result.reasons()).containsExactly("Autonomy is switched off globally");

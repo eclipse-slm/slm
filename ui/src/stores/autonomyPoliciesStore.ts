@@ -16,6 +16,9 @@ import type {
 } from "@/api/service-management/client";
 
 /** Order of the autonomy levels, lowest first (raising needs slm-admin, lowering is allowed for everybody). */
+/** Id of the row of the global level (its audit entries are read like those of a policy). */
+export const GLOBAL_AUTONOMY_LEVEL_ID = '00000000-0000-0000-0000-000000000000';
+
 export const AUTONOMY_LEVELS: AutonomyLevel[] = ['PROPOSE_ONLY', 'ENVELOPE'];
 
 export function isRaise(from: AutonomyLevel | undefined, to: AutonomyLevel): boolean {

@@ -417,10 +417,16 @@ public class AutonomyPolicyService {
         levels.save(entity);
         audit(entity.getPolicyId(), null, AutonomyAuditAction.LEVEL_CHANGED, null,
                 previous + " -> " + level + (reason == null ? "" : ": " + reason), by);
-        latestSpec(entity.getPolicyId()).ifPresent(spec -> notifier.notify(reviewers(spec),
-                new AutonomyNotification(entity.getPolicyId(), null, spec.name(), AutonomyAuditAction.LEVEL_CHANGED,
-                        null, "Autonomy level of '" + spec.name() + "' changed from " + previous + " to " + level
-                        + (reason == null ? "" : ": " + reason))));
+        var change = "changed from " + previous + " to " + level + (reason == null ? "" : ": " + reason);
+        if (GLOBAL_LEVEL_ID.equals(entity.getPolicyId())) {
+            // The global level has no spec of its own: inform the reviewers of all policies that were ever approved.
+            notifier.notify(allReviewers(), new AutonomyNotification(entity.getPolicyId(), null, "Global autonomy level",
+                    AutonomyAuditAction.LEVEL_CHANGED, null, "Global autonomy level " + change + " (by " + by + ")"));
+        } else {
+            latestSpec(entity.getPolicyId()).ifPresent(spec -> notifier.notify(reviewers(spec),
+                    new AutonomyNotification(entity.getPolicyId(), null, spec.name(), AutonomyAuditAction.LEVEL_CHANGED,
+                            null, "Autonomy level of '" + spec.name() + "' " + change)));
+        }
         return toDto(entity);
     }
 
@@ -619,6 +625,17 @@ public class AutonomyPolicyService {
         if (actor.isAgent()) {
             throw new AutonomyPolicyForbiddenException("Agents may not write autonomy policies");
         }
+    }
+
+    /** Reviewers of all policies except the global row, without duplicates. */
+    private List<String> allReviewers() {
+        var result = new java.util.LinkedHashSet<String>();
+        for (var level : levels.findAll()) {
+            if (!GLOBAL_LEVEL_ID.equals(level.getPolicyId())) {
+                latestSpec(level.getPolicyId()).ifPresent(spec -> result.addAll(reviewers(spec)));
+            }
+        }
+        return List.copyOf(result);
     }
 
     private static List<String> reviewers(AutonomyPolicySpec spec) {
