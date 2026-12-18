@@ -2,7 +2,7 @@ package org.eclipse.slm.information_service.service.app;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
-import org.eclipse.slm.aas.model.IDTASubmodelTemplates;
+import org.eclipse.slm.aas.submodeltemplates.IDTASubmodelTemplates;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;

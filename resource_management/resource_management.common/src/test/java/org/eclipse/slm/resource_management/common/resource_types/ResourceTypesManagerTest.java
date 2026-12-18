@@ -21,7 +21,7 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
-import org.eclipse.slm.aas.model.IDTASubmodelTemplates;
+import org.eclipse.slm.aas.submodeltemplates.IDTASubmodelTemplates;
 import org.eclipse.slm.resource_management.common.resources.ResourceType;
 import org.junit.jupiter.api.Test;
 

@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.persistence;
 
-import org.eclipse.slm.aas.model.aid.AidInterfaceSpec;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidInterfaceSpec;
 import org.eclipse.slm.common.providedservices.ProvidedServicesAid;
 import org.eclipse.slm.resource_management.common.aas.submodels.aid.ResourceServiceInterfaces;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;

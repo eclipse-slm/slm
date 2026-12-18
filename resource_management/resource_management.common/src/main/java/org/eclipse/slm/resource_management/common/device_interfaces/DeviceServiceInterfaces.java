@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.common.device_interfaces;
 
-import org.eclipse.slm.aas.model.aid.AidInterfaceSpec;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidInterfaceSpec;
 import org.eclipse.slm.resource_management.common.aas.submodels.aid.ResourceServiceInterfaces;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.springframework.core.annotation.Order;

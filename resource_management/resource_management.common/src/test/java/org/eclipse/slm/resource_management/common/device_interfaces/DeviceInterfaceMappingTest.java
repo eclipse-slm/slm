@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.common.device_interfaces;
 
-import org.eclipse.slm.aas.model.aid.AidProtocol;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidProtocol;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

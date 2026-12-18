@@ -1,8 +1,8 @@
 package org.eclipse.slm.resource_management.common.aas.submodels.aid;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
-import org.eclipse.slm.aas.model.aid.AidInterfaceSpec;
-import org.eclipse.slm.aas.model.aid.AidSubmodelBuilder;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidInterfaceSpec;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidSubmodelBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;

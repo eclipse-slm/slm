@@ -110,6 +110,10 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.submodel-templates</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
             <artifactId>aas.server.mqtt</artifactId>
         </dependency>
         <dependency>
