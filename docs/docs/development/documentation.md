@@ -58,3 +58,30 @@ The workflow [`build-docs.yml`](https://github.com/eclipse-slm/slm/blob/develop/
 builds the documentation on every push to `main` and `develop` and publishes it to the root of the `github-pages`
 branch. When a GitHub release is published, the documentation is additionally published under `/version/<major.minor>/`.
 The version switcher in the navigation bar lists all versions found in the `github-pages` branch.
+
+## Documentation bundled with an installation
+
+Every SLM version also ships its documentation as a container image, `ghcr.io/eclipse-slm/slm/docs`, so that an
+installation has the documentation of exactly its version, also without internet access. The Maven module `docs`
+builds the image from [`docs/Dockerfile`](https://github.com/eclipse-slm/slm/blob/develop/docs/Dockerfile) in the
+job *ui-image* of Build Core, with the same tags as the other images (version, `X.Y.Z-rc.N`, branch tags).
+
+The image serves the site with nginx below `/docs/` (port 80; a request for `/` is redirected there). The installer
+routes `https://<host>/docs/` to it. Two variables of the build switch the site into this mode:
+
+| Variable | Meaning |
+|---|---|
+| `DOCS_BASE` | Path the site is served at (default in the image: `/docs/`). Unset for GitHub Pages (`/slm/`). |
+| `DOCS_VERSION` | Version shown in the navigation bar instead of the version switcher (set by Maven to the project version). Its menu links to the online documentation of all versions. |
+
+In this mode the *last updated* date is not shown, because the image build has no git history. To try it locally:
+
+```sh
+cd docs
+DOCS_BASE=/docs/ DOCS_VERSION=dev npm run build && npm run preview   # http://localhost:4173/docs/
+docker build -t slm-docs:local . && docker run --rm -p 8080:80 slm-docs:local   # http://localhost:8080/docs/
+```
+
+Downstream projects can build their own documentation on top of this one: take the `docs/` folder of the matching
+version, add or replace pages, import `.vitepress/config.mts` and extend its navigation and sidebar, and build the
+image from the same `Dockerfile`.

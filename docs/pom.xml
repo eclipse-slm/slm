@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>docs</artifactId>
+
+    <name>Eclipse SLM - docs</name>
+    <description>Documentation image: the VitePress site, bundled with an installation</description>
+    <version>${revision}</version>
+    <packaging>pom</packaging>
+
+    <parent>
+        <groupId>org.eclipse.slm</groupId>
+        <artifactId>slm</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <properties>
+        <docker.image.name>slm/docs</docker.image.name>
+        <docker.dockerfile.path>${project.basedir}/Dockerfile</docker.dockerfile.path>
+        <!-- shown in the version menu of the bundled docs !-->
+        <docker.buildArg.DOCS_VERSION>${project.version}</docker.buildArg.DOCS_VERSION>
+    </properties>
+
+    <build>
+        <plugins>
+            <!-- Docker Image !-->
+            <plugin>
+                <groupId>io.fabric8</groupId>
+                <artifactId>docker-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
