@@ -23,6 +23,9 @@ type StoredResource = ResourceDTO & { markedForDelete?: boolean };
  */
 type ResourceSubmodelValues = Record<string, Record<string, unknown>>;
 
+// idShorts of the submodels whose values the device list and the device details show
+export const DEVICE_VIEW_SUBMODEL_ID_SHORTS = ['Nameplate', 'DeviceInfo'];
+
 interface ResourceDevicesStoreState{
     apiState: number,
 
@@ -159,9 +162,13 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
                 })
         },
 
+        // Only the submodels the device views read (getResourceSubmodelByIdShort,
+        // getSubmodelElementValueOfResourceSubmodel): the values of the other submodels of a device, e.g. those of
+        // other servers, can be large and are not needed here
         async getResourceAasValues () {
             return await Promise.all(this.resources.map(async (resource) => {
-                await ResourceManagementClient.submodelsApi.getResourceSubmodelValues(resource.id)
+                await ResourceManagementClient.submodelsApi.getResourceSubmodelValues(resource.id,
+                    DEVICE_VIEW_SUBMODEL_ID_SHORTS)
                     .then(
                         response => {
                             this.resourceAASValues[resource.id] = response.data;
