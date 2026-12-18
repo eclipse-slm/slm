@@ -16,3 +16,12 @@ consul:
 vault:
   host: vault
   port: 8200
+
+### Other SLM services (asked before a shared user group is deleted whether it still owns objects)
+resource-management:
+  host: resource-management
+  port: 9010
+
+service-management:
+  host: service-management
+  port: 9020

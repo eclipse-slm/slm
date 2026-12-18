@@ -81,3 +81,40 @@ The installer creates the users listed in the `USERS` key of the [configuration]
 
 The Swagger UI of the Platform Management (`https://<host>/platform-management/swagger-ui/index.html`) can be used to
 explore and test the endpoints.
+
+## Shared user groups (teams)
+
+Besides the personal groups, objects can be owned by a shared group `/userGroups/<name>`, e.g. a team or the
+service account of an autonomous agent together with the people it works for. All members of the group see and use the
+objects of the group. Like the personal groups, a shared group needs a Vault group with a JWT alias of the same path;
+the Platform Management creates both. Groups created only in Keycloak cannot own objects: creating a device with such a
+group as owner (`fullPathOwnerGroupId`) is rejected with `422`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/user-groups` | List the shared groups with their members |
+| `POST` | `/user-groups` | Create a group (`{"name": "team-a", "description": "..."}`); idempotent, also completes a group that exists only in Keycloak |
+| `DELETE` | `/user-groups/{name}` | Delete a group; rejected with `409` as long as it owns objects |
+| `PUT` | `/user-groups/{name}/members/{username}` | Add a user, or the service account of a client (`service-account-<client id>`) |
+| `DELETE` | `/user-groups/{name}/members/{username}` | Remove a member |
+
+Group names consist of lower case letters, digits and `-` (at most 63 characters). The full path
+`/userGroups/<name>` is the owner group of objects. All endpoints require the `slm-admin` role or an
+[API key](/docs/usage/common/api#api-key).
+
+```sh
+curl --request POST \
+  --url https://<host>/platform-management/user-groups \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{"name": "team-a", "description": "Team A"}'
+
+curl --request PUT \
+  --url https://<host>/platform-management/user-groups/team-a/members/max.mustermann \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+A group is only deleted when it no longer owns anything: no devices, clusters, capabilities, remote accesses or
+service instances, and no credentials or other Vault policies. Otherwise a new group with the same name would inherit
+the access to these objects. Delete the objects first. Membership changes take effect with the next token of the
+member (at the latest after the access token lifespan of the realm).
