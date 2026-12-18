@@ -3333,6 +3333,8 @@ paths:
       - "Resources AAS"
   /resources/{resourceId}/submodels/values:
     get:
+      description: "With idShort, only the submodels with one of these idShorts; submodels\
+        \ of other servers whose descriptor names another idShort are not read."
       operationId: "getResourceSubmodelValues"
       parameters:
       - in: "path"
@@ -3341,6 +3343,13 @@ paths:
         schema:
           format: "uuid"
           type: "string"
+      - in: "query"
+        name: "idShort"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
       responses:
         "200":
           content:
