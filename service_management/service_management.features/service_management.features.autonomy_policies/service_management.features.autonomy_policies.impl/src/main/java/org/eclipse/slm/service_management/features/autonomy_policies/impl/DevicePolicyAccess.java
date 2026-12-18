@@ -17,6 +17,8 @@ import java.util.UUID;
  *     <li>a version of a policy if that version covers its instance,</li>
  *     <li>the autonomy level of a policy covering its instance.</li>
  * </ul>
+ * A policy covers the instance if its scope lists the instance, the resource it runs on or its service offering
+ * (resolved by the SLM from the instance, see {@link AutonomyPolicyService#resolveTarget}).
  * Everything else is forbidden for devices (HTTP 403): listing, creating, changing, approving or revoking policies,
  * switching the autonomy level of a policy (also lowering it), the global autonomy level, the audit log, dry runs.
  * A device stops autonomy locally (its own emergency stop); lowering the level of a policy for all its targets is done

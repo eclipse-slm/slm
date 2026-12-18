@@ -57,7 +57,7 @@ export function emptyAutonomyPolicySpec(): AutonomyPolicySpec {
     return {
         name: '',
         description: '',
-        scope: {resourceIds: [], serviceInstanceIds: []},
+        scope: {resourceIds: [], serviceInstanceIds: [], serviceOfferingIds: []},
         envelope: {
             maxRiskClass: 0,
             allowedChanges: [],
@@ -193,6 +193,7 @@ export function completeSpec(spec: AutonomyPolicySpec | undefined): AutonomyPoli
         scope: {
             resourceIds: [...(source.scope?.resourceIds ?? [])],
             serviceInstanceIds: [...(source.scope?.serviceInstanceIds ?? [])],
+            serviceOfferingIds: [...(source.scope?.serviceOfferingIds ?? [])],
         },
         envelope: completeEnvelope(source.envelope),
         review: {...empty.review, ...source.review, notifyUserIds: [...(source.review?.notifyUserIds ?? [])]},
@@ -253,13 +254,16 @@ export function normalizeSpec(spec: AutonomyPolicySpec): AutonomyPolicySpec {
         scope: {
             resourceIds: [...(spec.scope?.resourceIds ?? [])],
             serviceInstanceIds: [...(spec.scope?.serviceInstanceIds ?? [])],
+            // left out when empty, like the backend does for the content hash
+            serviceOfferingIds: (spec.scope?.serviceOfferingIds ?? []).length > 0 ? [...spec.scope!.serviceOfferingIds!] : undefined,
         },
         envelope: normalizeEnvelope(spec.envelope),
         review,
     };
 }
 
-/** Number of resources and service instances in the scope of a spec. */
+/** Number of resources, service instances and service offerings in the scope of a spec. */
 export function scopeSize(spec: AutonomyPolicySpec | undefined): number {
-    return (spec?.scope?.resourceIds?.length ?? 0) + (spec?.scope?.serviceInstanceIds?.length ?? 0);
+    return (spec?.scope?.resourceIds?.length ?? 0) + (spec?.scope?.serviceInstanceIds?.length ?? 0)
+        + (spec?.scope?.serviceOfferingIds?.length ?? 0);
 }

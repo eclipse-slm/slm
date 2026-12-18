@@ -230,6 +230,7 @@ import {useI18n} from "vue-i18n";
 import type {AutonomyDecision, AutonomyEvaluation, AutonomyPolicy, Change, Evidence} from "@/api/service-management/client";
 import {requestErrorMessage, useAutonomyPoliciesStore} from "@/stores/autonomyPoliciesStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 
 const props = defineProps<{ policy: AutonomyPolicy }>();
 
@@ -237,6 +238,7 @@ const {t} = useI18n();
 const prefix = 'drawer.section.services.autonomyPolicies';
 const store = useAutonomyPoliciesStore();
 const resourceDevicesStore = useResourceDevicesStore();
+const serviceInstancesStore = useServiceInstancesStore();
 
 type TargetKind = 'resource' | 'serviceInstance';
 
@@ -264,7 +266,12 @@ const targetItems = computed(() => {
             title: resourceDevicesStore.resourceById(id)?.hostname ? `${resourceDevicesStore.resourceById(id).hostname} (${id})` : id,
         }));
     }
-    return (scope?.serviceInstanceIds ?? []).map(id => ({value: id, title: id}));
+    // listed instances and the known instances of the listed offerings (the SLM resolves the offering of an instance)
+    const offerings = scope?.serviceOfferingIds ?? [];
+    const ofOfferings = (serviceInstancesStore.services ?? [])
+        .filter(instance => instance.serviceOfferingId && offerings.includes(instance.serviceOfferingId))
+        .map(instance => instance.id);
+    return [...new Set([...(scope?.serviceInstanceIds ?? []), ...ofOfferings])].map(id => ({value: id, title: id}));
 });
 
 watch(targetKind, () => {

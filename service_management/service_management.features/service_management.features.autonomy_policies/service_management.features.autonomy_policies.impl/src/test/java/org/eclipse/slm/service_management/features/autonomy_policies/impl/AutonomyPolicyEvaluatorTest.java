@@ -141,4 +141,17 @@ class AutonomyPolicyEvaluatorTest {
                 .anyMatch(r -> r.contains("only declared by the requester"));
         assertThat(eval(noAction.asDryRun(), AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
     }
+
+    @Test
+    void rateLimitAndStackingCountPerTargetNeverPerOffering() {
+        var instance = UUID.randomUUID();
+        var offering = UUID.randomUUID();
+        var base = proposal("5", "7");
+        var proposal = base.withTarget(RESOURCE, instance, offering);
+
+        assertThat(AutonomyPolicyEvaluator.targetIds(proposal)).containsExactly(RESOURCE, instance);
+        assertThat(eval(proposal, AutonomyLevel.ENVELOPE).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+        assertThat(history.askedTargetIds).isNotEmpty()
+                .allSatisfy(ids -> assertThat(ids).containsExactly(RESOURCE, instance));
+    }
 }

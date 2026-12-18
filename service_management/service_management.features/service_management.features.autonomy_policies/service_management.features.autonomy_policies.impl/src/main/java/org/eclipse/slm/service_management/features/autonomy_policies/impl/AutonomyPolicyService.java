@@ -23,8 +23,10 @@ import org.eclipse.slm.service_management.features.autonomy_policies.impl.persis
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyLevelJpaRepository;
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyPolicyVersionEntity;
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyPolicyVersionJpaRepository;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceTargets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +57,7 @@ public class AutonomyPolicyService {
     private final ChangeRequestHistory changeRequestHistory;
     private final AutonomyNotifier notifier;
     private final CurrentActor actor;
+    private final ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets;
     private final Clock clock;
     private final boolean requireDistinctApprover;
 
@@ -64,6 +67,7 @@ public class AutonomyPolicyService {
                                  ChangeRequestHistory changeRequestHistory,
                                  AutonomyNotifier notifier,
                                  CurrentActor actor,
+                                 ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets,
                                  Optional<Clock> clock,
                                  @Value("${service-management.autonomy-policies.require-distinct-approver:true}")
                                  boolean requireDistinctApprover) {
@@ -73,6 +77,7 @@ public class AutonomyPolicyService {
         this.changeRequestHistory = changeRequestHistory;
         this.notifier = notifier;
         this.actor = actor;
+        this.serviceInstanceTargets = serviceInstanceTargets;
         this.clock = clock.orElse(Clock.systemUTC());
         this.requireDistinctApprover = requireDistinctApprover;
     }
@@ -203,6 +208,39 @@ public class AutonomyPolicyService {
         return toDto(approved);
     }
 
+    /**
+     * A target of a change: resource, service instance and service offering. A policy covers it if its scope lists any
+     * of the three.
+     */
+    public record Target(UUID resourceId, UUID serviceInstanceId, UUID serviceOfferingId) {
+    }
+
+    /**
+     * Completes a target with the resource and the service offering of its service instance, as recorded by the SLM
+     * (they take precedence over given values). Values that cannot be resolved (no instance, unknown instance) are
+     * kept as given.
+     */
+    public Target resolveTarget(UUID resourceId, UUID serviceInstanceId, UUID serviceOfferingId) {
+        if (serviceInstanceId == null) {
+            return new Target(resourceId, null, serviceOfferingId);
+        }
+        var resolver = serviceInstanceTargets.getIfAvailable();
+        if (resolver == null) {
+            LOG.warn("No ServiceInstanceTargets available: resource and service offering of service instance [{}] are"
+                    + " not resolved, policies scoped by them do not cover it", serviceInstanceId);
+            return new Target(resourceId, serviceInstanceId, serviceOfferingId);
+        }
+        var resolved = resolver.resolve(serviceInstanceId);
+        if (resolved.isEmpty()) {
+            LOG.warn("Service instance [{}] is unknown: its resource and service offering are not resolved, policies"
+                    + " scoped by them do not cover it", serviceInstanceId);
+            return new Target(resourceId, serviceInstanceId, serviceOfferingId);
+        }
+        var instance = resolved.get();
+        return new Target(instance.resourceId() != null ? instance.resourceId() : resourceId, serviceInstanceId,
+                instance.serviceOfferingId() != null ? instance.serviceOfferingId() : serviceOfferingId);
+    }
+
     /** The approved policy covering the given target, if exactly one does. */
     @Transactional(readOnly = true)
     public Optional<AutonomyPolicy> getEffectivePolicy(UUID resourceId, UUID serviceInstanceId) {
@@ -210,22 +248,35 @@ public class AutonomyPolicyService {
         return covering.size() == 1 ? Optional.of(covering.get(0)) : Optional.empty();
     }
 
-    /**
-     * All approved policies covering the target. Normally at most one; more if one policy covers a resource and another
-     * a service instance on it (scopes are only compared by id).
-     */
+    /** All approved policies covering the target; see {@link #getCoveringPolicies(UUID, UUID, UUID)}. */
     @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
     public List<AutonomyPolicy> getCoveringPolicies(UUID resourceId, UUID serviceInstanceId) {
+        return getCoveringPolicies(resourceId, serviceInstanceId, null);
+    }
+
+    /**
+     * All approved policies covering the target, whose service instance is completed with its resource and offering
+     * ({@link #resolveTarget}). Normally at most one; more if, e.g., one policy covers a resource or an offering and
+     * another a service instance on that resource or of that offering (scopes are only compared by id of the same kind
+     * on approval).
+     */
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
+    public List<AutonomyPolicy> getCoveringPolicies(UUID resourceId, UUID serviceInstanceId, UUID serviceOfferingId) {
+        return coveringPolicies(resolveTarget(resourceId, serviceInstanceId, serviceOfferingId));
+    }
+
+    private List<AutonomyPolicy> coveringPolicies(Target target) {
         return versions.findByStatus(AutonomyPolicyStatus.APPROVED).stream()
                 .map(AutonomyPolicyService::toDto)
-                .filter(p -> p.spec().scope().covers(resourceId, serviceInstanceId))
+                .filter(p -> p.spec().scope().covers(target.resourceId(), target.serviceInstanceId(),
+                        target.serviceOfferingId()))
                 .sorted(Comparator.comparing(AutonomyPolicy::policyId))
                 .toList();
     }
 
     /**
      * Whether the policy covers the service instance: its approved version or, if it has none, its latest version
-     * lists the instance in its scope. False if the policy does not exist.
+     * lists the instance, its resource or its service offering in its scope. False if the policy does not exist.
      */
     @Transactional(readOnly = true)
     public boolean policyCoversServiceInstance(UUID policyId, UUID serviceInstanceId) {
@@ -234,7 +285,10 @@ public class AutonomyPolicyService {
         return relevant.map(v -> coversServiceInstance(v, serviceInstanceId)).orElse(false);
     }
 
-    /** Whether this version of the policy lists the service instance in its scope. False if it does not exist. */
+    /**
+     * Whether this version of the policy lists the service instance, its resource or its service offering in its scope.
+     * False if it does not exist.
+     */
     @Transactional(readOnly = true)
     public boolean versionCoversServiceInstance(UUID policyId, int version, UUID serviceInstanceId) {
         return versions.findByPolicyIdAndVersion(policyId, version)
@@ -242,9 +296,13 @@ public class AutonomyPolicyService {
                 .orElse(false);
     }
 
-    private static boolean coversServiceInstance(AutonomyPolicyVersionEntity version, UUID serviceInstanceId) {
-        return serviceInstanceId != null
-                && PolicyJson.fromJson(version.getSpecJson()).scope().covers(null, serviceInstanceId);
+    private boolean coversServiceInstance(AutonomyPolicyVersionEntity version, UUID serviceInstanceId) {
+        if (serviceInstanceId == null) {
+            return false;
+        }
+        var target = resolveTarget(null, serviceInstanceId, null);
+        return PolicyJson.fromJson(version.getSpecJson()).scope()
+                .covers(target.resourceId(), target.serviceInstanceId(), target.serviceOfferingId());
     }
 
     // ---------------------------------------------------------------- autonomy level
@@ -377,7 +435,9 @@ public class AutonomyPolicyService {
         if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null) {
             throw new AutonomyPolicyInvalidException("targetResourceId or targetServiceInstanceId is required");
         }
-        var covering = getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId());
+        proposal = withResolvedTarget(proposal);
+        var covering = coveringPolicies(new Target(proposal.targetResourceId(), proposal.targetServiceInstanceId(),
+                proposal.targetServiceOfferingId()));
         if (covering.isEmpty()) {
             return AutonomyEvaluation.abstain();
         }
@@ -414,7 +474,8 @@ public class AutonomyPolicyService {
     public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal) {
         // the global switch first (same lock order everywhere): switching it off waits for running evaluations
         levels.findForUpdate(GLOBAL_LEVEL_ID);
-        for (var policy : getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId())) {
+        for (var policy : getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId(),
+                proposal.targetServiceOfferingId())) {
             levels.findForUpdate(policy.policyId());
         }
         return evaluate(proposal, true);
@@ -452,6 +513,16 @@ public class AutonomyPolicyService {
                     AutonomyAuditAction.ESCALATED, proposal.changeRequestId(),
                     "Change outside the envelope of '" + spec.name() + "', approval required: " + reasons));
         }
+    }
+
+    /**
+     * The proposal with the resource and service offering of its service instance. The rate limit and the stacking
+     * rule keep counting per resource and instance (never per offering), see {@link AutonomyPolicyEvaluator}.
+     */
+    private ChangeProposal withResolvedTarget(ChangeProposal proposal) {
+        var target = resolveTarget(proposal.targetResourceId(), proposal.targetServiceInstanceId(),
+                proposal.targetServiceOfferingId());
+        return proposal.withTarget(target.resourceId(), target.serviceInstanceId(), target.serviceOfferingId());
     }
 
     // ---------------------------------------------------------------- review
@@ -510,6 +581,12 @@ public class AutonomyPolicyService {
 
     // ---------------------------------------------------------------- helpers
 
+    /**
+     * Rejects approving a policy whose scope lists a resource, service instance or service offering that an other
+     * approved policy lists too. Overlaps between kinds (a resource or an offering and an instance on that resource or
+     * of that offering) depend on the deployments at the time of a change and are handled at evaluation: a target
+     * covered by more than one approved policy is not approved automatically and has no effective policy.
+     */
     private void checkNoOverlap(UUID policyId, AutonomyPolicySpec spec) {
         for (var other : versions.findByStatus(AutonomyPolicyStatus.APPROVED)) {
             if (other.getPolicyId().equals(policyId)) {

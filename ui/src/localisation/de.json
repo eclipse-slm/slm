@@ -398,6 +398,8 @@
             "scope": "Umfang",
             "resources": "Ressourcen",
             "serviceInstances": "Service-Instanzen",
+            "serviceOfferings": "Service-Angebote",
+            "serviceOfferingsHint": "Gilt für jede Instanz des Angebots; für Richtlinien, die mit einer Angebotsversion ausgeliefert werden",
             "envelope": "Rahmen",
             "review": "Überprüfung",
             "reviewWindow": "Überprüfungsintervall",

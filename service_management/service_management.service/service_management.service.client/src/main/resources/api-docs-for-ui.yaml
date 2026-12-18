@@ -397,6 +397,9 @@ components:
         targetServiceInstanceId:
           format: "uuid"
           type: "string"
+        targetServiceOfferingId:
+          format: "uuid"
+          type: "string"
       type: "object"
     ChangeRequest:
       properties:
@@ -1403,6 +1406,11 @@ components:
             type: "string"
           type: "array"
         serviceInstanceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        serviceOfferingIds:
           items:
             format: "uuid"
             type: "string"
@@ -2682,13 +2690,15 @@ paths:
       - "Autonomy Policies"
   /autonomy-policies/effective:
     get:
-      description: "No content if no approved policy or more than one covers the target.\
-        \ A device (realm role slm-device, token of the instance's own client slm-service-<serviceInstanceId>,\
-        \ claim azp) may call it only with serviceInstanceId = its own instance and\
-        \ without resourceId, otherwise 403. For a device, no content means 'unknown',\
-        \ not 'no restriction': policies scoped only to the resource the instance\
-        \ runs on are not visible to devices, and more than one covering policy also\
-        \ gives no content. A guard must then behave restrictively."
+      description: "A policy covers a service instance if its scope lists the instance,\
+        \ the resource it runs on or its service offering (resource and offering are\
+        \ taken from the instance). No content if no approved policy or more than\
+        \ one covers the target. A device (realm role slm-device, token of the instance's\
+        \ own client slm-service-<serviceInstanceId>, claim azp) may call it only\
+        \ with serviceInstanceId = its own instance and without resourceId, otherwise\
+        \ 403. For a device, no content means 'unknown', not 'no restriction': more\
+        \ than one covering policy also gives no content. A guard must then behave\
+        \ restrictively."
       operationId: "getEffectiveAutonomyPolicy"
       parameters:
       - in: "query"
@@ -2716,6 +2726,8 @@ paths:
       - "Autonomy Policies"
   /autonomy-policies/evaluate:
     post:
+      description: "For a target service instance, its resource and service offering\
+        \ are taken from the instance, as for a change request."
       operationId: "evaluateChangeProposal"
       requestBody:
         content:
@@ -2935,7 +2947,8 @@ paths:
   /autonomy-policies/{policyId}/versions/{version}:
     get:
       description: "A device (realm role slm-device) may read a version only if its\
-        \ scope lists the device's own service instance, otherwise 403."
+        \ scope lists the device's own service instance, the resource it runs on or\
+        \ its service offering, otherwise 403."
       operationId: "getAutonomyPolicyVersion"
       parameters:
       - in: "path"

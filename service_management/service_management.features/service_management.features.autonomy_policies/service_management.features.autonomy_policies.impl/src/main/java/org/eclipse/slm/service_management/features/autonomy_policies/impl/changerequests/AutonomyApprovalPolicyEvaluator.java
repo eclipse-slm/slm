@@ -45,6 +45,7 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
     @Override
     public ApprovalEvaluation evaluate(ChangeRequest changeRequest, RiskClass riskClass) {
         if (changeRequest.targetResourceId() == null && changeRequest.targetServiceInstanceId() == null) {
+            // no single target (e.g. a rollout): not approved by a policy for now, a person decides
             return ApprovalEvaluation.abstain();
         }
         try {
@@ -100,25 +101,31 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
         };
     }
 
-    /** Affected targets besides the main target that the approving policy does not cover alone. */
+    /**
+     * Affected targets besides the main target that the approving policy does not cover alone. An affected resource
+     * counts as a target of the change request's service offering (e.g. a rollout of the offering over several
+     * resources), an affected instance with its own resource and offering.
+     */
     private List<UUID> uncoveredAffectedTargets(ChangeRequest cr, String approverRef) {
         var policyId = AutonomyPolicy.policyIdOfApproverRef(approverRef);
         var uncovered = new java.util.ArrayList<UUID>();
         for (var resourceId : cr.affectedResourceIds() == null ? List.<UUID>of() : cr.affectedResourceIds()) {
-            if (!resourceId.equals(cr.targetResourceId()) && !coveredOnlyBy(policyId, resourceId, null)) {
+            if (!resourceId.equals(cr.targetResourceId())
+                    && !coveredOnlyBy(policyId, resourceId, null, cr.serviceOfferingId())) {
                 uncovered.add(resourceId);
             }
         }
         for (var instanceId : cr.affectedServiceInstanceIds() == null ? List.<UUID>of() : cr.affectedServiceInstanceIds()) {
-            if (!instanceId.equals(cr.targetServiceInstanceId()) && !coveredOnlyBy(policyId, null, instanceId)) {
+            if (!instanceId.equals(cr.targetServiceInstanceId())
+                    && !coveredOnlyBy(policyId, null, instanceId, cr.serviceOfferingId())) {
                 uncovered.add(instanceId);
             }
         }
         return uncovered;
     }
 
-    private boolean coveredOnlyBy(UUID policyId, UUID resourceId, UUID serviceInstanceId) {
-        var covering = service.getCoveringPolicies(resourceId, serviceInstanceId);
+    private boolean coveredOnlyBy(UUID policyId, UUID resourceId, UUID serviceInstanceId, UUID serviceOfferingId) {
+        var covering = service.getCoveringPolicies(resourceId, serviceInstanceId, serviceOfferingId);
         return covering.size() == 1 && covering.get(0).policyId().equals(policyId);
     }
 
@@ -139,7 +146,7 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                 .map(e -> new ChangeProposal.Evidence(e.type(), e.status() == null ? null : e.status().name(),
                         e.ref(), e.summary(), recordedBy(e.recordedBy())))
                 .toList();
-        return new ChangeProposal(cr.id(), cr.action() == null ? null : cr.action().name(), cr.targetResourceId(), cr.targetServiceInstanceId(), cr.riskClass(),
-                changes, evidence);
+        return new ChangeProposal(cr.id(), cr.action() == null ? null : cr.action().name(), cr.targetResourceId(),
+                cr.targetServiceInstanceId(), cr.riskClass(), changes, evidence, cr.serviceOfferingId());
     }
 }

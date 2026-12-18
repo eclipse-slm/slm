@@ -40,19 +40,22 @@ public interface AutonomyPoliciesRestApi {
 
     @RequestMapping(value = "/effective", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get the approved autonomy policy covering a resource or service instance, if any",
-            description = "No content if no approved policy or more than one covers the target. A device (realm role "
-                    + "slm-device, token of the instance's own client slm-service-<serviceInstanceId>, claim azp) may "
-                    + "call it only with serviceInstanceId = its own instance and without resourceId, otherwise 403. "
-                    + "For a device, no content means 'unknown', not 'no restriction': policies scoped only to the "
-                    + "resource the instance runs on are not visible to devices, and more than one covering policy "
-                    + "also gives no content. A guard must then behave restrictively.")
+            description = "A policy covers a service instance if its scope lists the instance, the resource it runs "
+                    + "on or its service offering (resource and offering are taken from the instance). No content if "
+                    + "no approved policy or more than one covers the target. A device (realm role slm-device, token "
+                    + "of the instance's own client slm-service-<serviceInstanceId>, claim azp) may call it only with "
+                    + "serviceInstanceId = its own instance and without resourceId, otherwise 403. For a device, no "
+                    + "content means 'unknown', not 'no restriction': more than one covering policy also gives no "
+                    + "content. A guard must then behave restrictively.")
     ResponseEntity<AutonomyPolicy> getEffectiveAutonomyPolicy(
             @RequestParam(name = "resourceId", required = false) UUID resourceId,
             @RequestParam(name = "serviceInstanceId", required = false) UUID serviceInstanceId);
 
     @RequestMapping(value = "/evaluate", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE,
             consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Dry run: would this change proposal be approved automatically, and if not, why")
+    @Operation(summary = "Dry run: would this change proposal be approved automatically, and if not, why",
+            description = "For a target service instance, its resource and service offering are taken from the "
+                    + "instance, as for a change request.")
     ResponseEntity<AutonomyEvaluation> evaluateChangeProposal(@RequestBody ChangeProposal proposal);
 
     @RequestMapping(value = "/global-autonomy-level", method = RequestMethod.GET,
@@ -74,7 +77,7 @@ public interface AutonomyPoliciesRestApi {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get one version of an autonomy policy",
             description = "A device (realm role slm-device) may read a version only if its scope lists the device's "
-                    + "own service instance, otherwise 403.")
+                    + "own service instance, the resource it runs on or its service offering, otherwise 403.")
     ResponseEntity<AutonomyPolicy> getAutonomyPolicyVersion(@PathVariable(name = "policyId") UUID policyId,
                                                             @PathVariable(name = "version") int version);
 
