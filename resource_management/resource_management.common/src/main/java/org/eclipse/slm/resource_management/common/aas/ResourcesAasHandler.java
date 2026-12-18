@@ -8,7 +8,7 @@ import org.eclipse.slm.aas.clients.core.error.AasClientException;
 import org.eclipse.slm.aas.clients.core.auth.AuthRequestInterceptor;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelElementNotFoundException;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
-import org.eclipse.slm.aas.model.IDTASubmodelTemplates;
+import org.eclipse.slm.aas.submodeltemplates.IDTASubmodelTemplates;
 import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClient;
 import org.eclipse.slm.aas.clients.shellregistry.AasRegistryClientFactory;

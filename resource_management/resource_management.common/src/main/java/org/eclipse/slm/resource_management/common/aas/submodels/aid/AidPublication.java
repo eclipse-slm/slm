@@ -12,7 +12,7 @@ import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelDescriptorNotFoundException;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
-import org.eclipse.slm.aas.model.aid.AidSemantics;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidSemantics;
 import org.eclipse.slm.aas.server.core.endpoint.AasChangeEvent;
 import org.eclipse.slm.aas.server.core.endpoint.AasChangePublisher;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
