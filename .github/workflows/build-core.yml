@@ -182,16 +182,16 @@ jobs:
       - name: Build 'backend' snapshots with Maven and push Docker Images
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
         # The Central upload of the backend modules (~6.5 min) runs in the parallel job 'central-snapshots'.
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui' deploy
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
 
       - name: Build 'backend' release artifacts with Maven and push Docker Images
         if: needs.prepare.outputs.should_release_deploy == 'true'
-        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui' deploy
+        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       - name: Build 'backend' with Maven
         if: needs.prepare.outputs.should_verify == 'true'
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects '!ui' verify
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects '!ui,!docs' verify
       - name: Log in to GitHub Container Registry (branch deploy)
         if: needs.prepare.outputs.should_branch_deploy == 'true'
         uses: docker/login-action@v4
@@ -250,7 +250,7 @@ jobs:
 
   ui-image:
     needs: prepare
-    # Docker image of the UI. Runs in parallel to 'build' (backend); the npm package is built by 'ui-package'.
+    # Docker images of the UI and the docs. Runs in parallel to 'build' (backend); the npm package is built by 'ui-package'.
     if: needs.prepare.outputs.should_verify == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -299,16 +299,16 @@ jobs:
           ]'
       - name: Build 'frontend' snapshots with Maven and push Docker Images
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui' deploy
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
 
       - name: Build 'frontend' release artifacts with Maven and push Docker Images
         if: needs.prepare.outputs.should_release_deploy == 'true'
-        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui' deploy
+        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       - name: Build 'frontend' with Maven
         if: needs.prepare.outputs.should_verify == 'true'
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects 'ui' verify
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects 'ui,docs' verify
       - name: Log in to GitHub Container Registry (branch deploy)
         if: needs.prepare.outputs.should_branch_deploy == 'true'
         uses: docker/login-action@v4
@@ -374,7 +374,7 @@ jobs:
             }
           ]'
       - name: Upload snapshots to Maven Central
-        run: mvn -Psnapshot -s ci/ci_maven_settings.xml --batch-mode --errors --show-version --no-transfer-progress -T 1C -DinstallAtEnd=true -DdeployAtEnd=true -Dmaven.repository.credentialScope=id -DskipTests -Ddocker.image.skip=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui' deploy
+        run: mvn -Psnapshot -s ci/ci_maven_settings.xml --batch-mode --errors --show-version --no-transfer-progress -T 1C -DinstallAtEnd=true -DdeployAtEnd=true -Dmaven.repository.credentialScope=id -DskipTests -Ddocker.image.skip=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
 
   ui-package:
     # Runs in parallel to the Maven build; only publishing (ui-publish) waits for it.

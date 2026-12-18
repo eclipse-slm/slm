@@ -14,6 +14,7 @@
         <module>resource_management</module>
         <module>service_management</module>
         <module>ui</module>
+        <module>docs</module>
         <module>notification_service</module>
         <module>information_service</module>
     </modules>
