@@ -11,6 +11,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageLimitException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventsRestApiConfig;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.StoredDeviceAuditEvent;
+import org.eclipse.slm.service_management.features.change_requests.api.DeviceIdentity;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.InstanceProvenanceAccess;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
@@ -27,7 +28,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -281,10 +281,7 @@ public class DeviceAuditEventHandler {
     }
 
     private static boolean hasDeviceRole(JwtAuthenticationToken jwtAuthenticationToken) {
-        var authority = "ROLE_" + DeviceAuditEventsRestApiConfig.DEVICE_ROLE;
-        return jwtAuthenticationToken.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority::equals);
+        return DeviceIdentity.isDevice(jwtAuthenticationToken);
     }
 
     /**
@@ -292,8 +289,8 @@ public class DeviceAuditEventHandler {
      * Checked before the existence of the instance, so a foreign client learns nothing about it.
      */
     static void checkInstanceClient(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken) {
-        var expectedClientId = ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId);
-        if (!expectedClientId.equals(jwtAuthenticationToken.getToken().getClaimAsString("azp"))) {
+        var expectedClientId = DeviceIdentity.clientId(serviceInstanceId);
+        if (!DeviceIdentity.isIssuedToInstanceClient(jwtAuthenticationToken, serviceInstanceId)) {
             throw new AccessDeniedException("Device audit events of service instance " + serviceInstanceId
                     + " can only be reported with a token of its own client '" + expectedClientId
                     + "' (claim azp); credentials come from the deployment variables SLM_CLIENT_ID and "
@@ -303,9 +300,7 @@ public class DeviceAuditEventHandler {
 
     /** The instance's own client (claim azp) with the role slm-device. */
     static boolean isInstanceClient(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken) {
-        return hasDeviceRole(jwtAuthenticationToken)
-                && ServiceInstanceClientCredentialsIssuer.clientId(serviceInstanceId)
-                        .equals(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
+        return DeviceIdentity.isBoundTo(jwtAuthenticationToken, serviceInstanceId);
     }
 
     /** The instance is known to the provenance (also after the undeployment) or exists live. */

@@ -63,14 +63,15 @@ to the normal approval and the reasons are shown on the change request ("why a h
   automatic approval, escalation, level change and overdue review.
 - If a review is overdue, the SLM lowers the autonomy level to `PROPOSE_ONLY` (`onOverdue: LOWER_TO_PROPOSE_ONLY`,
   default) or only notifies (`NOTIFY_ONLY`).
-- Every user may lower the autonomy level of a policy at any time (kill switch). Revoking a policy (which also switches
+- Every user may lower the autonomy level of a policy at any time (kill switch); a device may not (see
+  [Access for devices](#access-for-devices)). Revoking a policy (which also switches
   autonomy off), raising the level and approving policy versions require a person who may approve: an `slm-admin`,
   or an approver of the highest risk class the policy approves automatically. Never via API key and never an agent
   (role `slm-agent` or `slm-device`, a service account or a configured agent client, the same rules as for change
   requests). Agents may not create or change policies.
   The right to approve is derived from the risk class only, not from the scope: an approver of risk class 1 may approve
   a policy for any target. Restrict who may approve the classes a policy can reach accordingly.
-- **Global kill switch**: every user may set the global autonomy level to `PROPOSE_ONLY` (UI: "Switch off all
+- **Global kill switch**: every user (not a device) may set the global autonomy level to `PROPOSE_ONLY` (UI: "Switch off all
   autonomy"). Then no policy approves a change automatically, whatever its own level; the levels of the policies stay
   as they are. Only a signed-in `slm-admin` switches it on again. Rollbacks of agents to the directly previous version
   are not policy approvals: they follow the rollback rule of the change requests (daily limit per service instance)
@@ -122,6 +123,34 @@ Base path `/service-management/autonomy-policies` (tag "Autonomy Policies" in th
 | `GET /effective?resourceId=…&serviceInstanceId=…` | approved policy covering a target |
 | `POST /evaluate` | dry run with the same checks as for a change request (envelope, levels, single-approval risk classes): would this change be approved automatically, and if not, why (missing `recordedBy` counts as recorded by the SLM, a missing action as `UPDATE`) |
 | `GET /schema` | JSON schema of the policy format |
+
+### Access for devices
+
+A device (e.g. the local guard on an edge device) authenticates with the Keycloak client of its service instance
+`slm-service-<service instance id>` (deployment variables `SLM_CLIENT_ID` / `SLM_CLIENT_SECRET`, see
+[Service Offerings](/docs/usage/service-management/service-offerings)). Its token carries the realm role `slm-device` and the claim `azp` =
+`slm-service-<service instance id>`, which binds it to that instance. A device may only read:
+
+| Method and path | Allowed for a device |
+|---|---|
+| `GET /effective?serviceInstanceId=<id>` | only for its own instance, without `resourceId` |
+| `GET /{policyId}/versions/{version}` | only if that version lists its instance in `scope.serviceInstanceIds` |
+| `GET /{policyId}/autonomy-level` | only if the policy covers its instance (the approved version, or the latest version if none is approved) |
+
+A device does not change the autonomy level, not even to lower it. It stops autonomy locally, with its own emergency
+stop on the device. The level belongs to the policy and acts on every resource and service instance the policy covers;
+lowering it for all of them is done by a person in the SLM (kill switch above).
+
+For a device, a `204 No Content` from `GET /effective` means "unknown", not "no restriction". A device does not see
+policies scoped only to the resource its instance runs on, and more than one covering policy also gives no content. A
+guard must then behave restrictively (e.g. as with `PROPOSE_ONLY`: block or escalate changes instead of applying them).
+
+Every other request of a device gets 403: listing, creating, changing, approving or revoking policies, switching the
+autonomy level of a policy (`PUT /{policyId}/autonomy-level`, also to lower it), the global
+autonomy level (also the global kill switch), the audit log, the dry run and the schema. A token with the role
+`slm-device` that is not issued to an instance's own client may do nothing; the role `slm-device` wins over
+`slm-user`. Only policies that list the instance itself are visible to the device; a policy scoped to the resource the
+instance runs on is not. Persons and API keys keep the access described above.
 
 The `contentHash` is the SHA-256 (hex) of the canonical JSON of `spec`: object keys sorted recursively, no whitespace,
 UTF-8 without escaping non-ASCII characters, `null` values omitted. Consumers outside the SLM (e.g. a guard on an edge

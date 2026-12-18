@@ -39,7 +39,13 @@ public interface AutonomyPoliciesRestApi {
     ResponseEntity<String> getAutonomyPolicySchema();
 
     @RequestMapping(value = "/effective", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Get the approved autonomy policy covering a resource or service instance, if any")
+    @Operation(summary = "Get the approved autonomy policy covering a resource or service instance, if any",
+            description = "No content if no approved policy or more than one covers the target. A device (realm role "
+                    + "slm-device, token of the instance's own client slm-service-<serviceInstanceId>, claim azp) may "
+                    + "call it only with serviceInstanceId = its own instance and without resourceId, otherwise 403. "
+                    + "For a device, no content means 'unknown', not 'no restriction': policies scoped only to the "
+                    + "resource the instance runs on are not visible to devices, and more than one covering policy "
+                    + "also gives no content. A guard must then behave restrictively.")
     ResponseEntity<AutonomyPolicy> getEffectiveAutonomyPolicy(
             @RequestParam(name = "resourceId", required = false) UUID resourceId,
             @RequestParam(name = "serviceInstanceId", required = false) UUID serviceInstanceId);
@@ -66,7 +72,9 @@ public interface AutonomyPoliciesRestApi {
 
     @RequestMapping(value = "/{policyId}/versions/{version}", method = RequestMethod.GET,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Get one version of an autonomy policy")
+    @Operation(summary = "Get one version of an autonomy policy",
+            description = "A device (realm role slm-device) may read a version only if its scope lists the device's "
+                    + "own service instance, otherwise 403.")
     ResponseEntity<AutonomyPolicy> getAutonomyPolicyVersion(@PathVariable(name = "policyId") UUID policyId,
                                                             @PathVariable(name = "version") int version);
 
@@ -93,12 +101,19 @@ public interface AutonomyPoliciesRestApi {
 
     @RequestMapping(value = "/{policyId}/autonomy-level", method = RequestMethod.GET,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Get the autonomy level of the targets of a policy")
+    @Operation(summary = "Get the autonomy level of the targets of a policy",
+            description = "A device (realm role slm-device) may read it only if the policy (its approved version, or "
+                    + "the latest one if none is approved) covers the device's own service instance, otherwise 403.")
     ResponseEntity<AutonomyLevelState> getAutonomyLevel(@PathVariable(name = "policyId") UUID policyId);
 
     @RequestMapping(value = "/{policyId}/autonomy-level", method = RequestMethod.PUT,
             produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Switch the autonomy level; lowering it to PROPOSE_ONLY is the kill switch")
+    @Operation(summary = "Switch the autonomy level; lowering it to PROPOSE_ONLY is the kill switch",
+            description = "Denied to devices (realm role slm-device, 403), also for lowering the level: the level "
+                    + "belongs to the whole policy, and switching autonomy off for all its targets is done by a "
+                    + "person in the SLM. A device stops autonomy locally with its own emergency stop. Devices may "
+                    + "only read: the effective policy of their own instance, versions and the level of policies "
+                    + "covering it.")
     ResponseEntity<AutonomyLevelState> setAutonomyLevel(@PathVariable(name = "policyId") UUID policyId,
                                                         @RequestBody AutonomyLevelUpdate update);
 
