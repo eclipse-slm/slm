@@ -2,6 +2,7 @@ import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
+import {mapWithConcurrency} from "@/utils/mapWithConcurrency";
 import {JSONPath} from "jsonpath-plus";
 import type {
     AssetAdministrationShell,
@@ -13,6 +14,9 @@ import type {
     ResourceType,
     UpdateInformationResource,
 } from "@/api/resource-management/client";
+
+/** Upper bound of concurrent per-resource requests (submodel values, update information). */
+const MAX_PARALLEL_RESOURCE_REQUESTS = 4;
 
 /** Resource as held in the store; markedForDelete is a UI-only flag. */
 type StoredResource = ResourceDTO & { markedForDelete?: boolean };
@@ -166,7 +170,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
         // getSubmodelElementValueOfResourceSubmodel): the values of the other submodels of a device, e.g. those of
         // other servers, can be large and are not needed here
         async getResourceAasValues () {
-            return await Promise.all(this.resources.map(async (resource) => {
+            return await mapWithConcurrency(this.resources, MAX_PARALLEL_RESOURCE_REQUESTS, async (resource) => {
                 await ResourceManagementClient.submodelsApi.getResourceSubmodelValues(resource.id,
                     DEVICE_VIEW_SUBMODEL_ID_SHORTS)
                     .then(
@@ -174,7 +178,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
                             this.resourceAASValues[resource.id] = response.data;
                         }
                     ).catch(logRequestError)
-            }));
+            });
         },
 
         getResourceSubmodelByIdShort (resourceId, submodelIdShort) {
@@ -199,13 +203,13 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
         },
 
         async getFirmwareUpdateInformationOfAllResources() {
-            return await Promise.all(this.resources.map(async (resource) => {
+            return await mapWithConcurrency(this.resources, MAX_PARALLEL_RESOURCE_REQUESTS, async (resource) => {
                 await ResourceManagementClient.resourcesUpdatesApi.getUpdateInformationOfResource(resource.id).then(
                     response => {
                         this.firmwareUpdateInformationOfResources[resource.id] = response.data;
                     }
                 ).catch(logRequestError)
-            }));
+            });
         },
 
         async getFirmwareUpdateInformationOfResource(resourceId: string) {
