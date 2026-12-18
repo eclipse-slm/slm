@@ -18,6 +18,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdminOrApiKey;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,6 +54,7 @@ public class CapabilitiesRestController implements CapabilitiesRestApi {
         return ResponseEntity.ok(capabilityDTOApiList);
     }
 
+    @AuthorizedAsSlmAdminOrApiKey
     public ResponseEntity<Void> createCapability(
             CapabilityDTOApi capabilityDTOApi
     ) throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JacksonException {
@@ -62,12 +65,14 @@ public class CapabilitiesRestController implements CapabilitiesRestApi {
         return new ResponseEntity<>(HttpStatus.CREATED);
     }
 
+    @AuthorizedAsSlmAdminOrApiKey
     public ResponseEntity<CapabilityDTOApi> importCapabilityFromGit(
             CapabilityGitImportRequest request
     ) {
         return ResponseEntity.ok(capabilityGitImporter.importCapability(request));
     }
 
+    @AuthorizedAsSlmAdminOrApiKey
     public ResponseEntity<Object> deleteCapability(
             UUID capabilityId
     ) {
