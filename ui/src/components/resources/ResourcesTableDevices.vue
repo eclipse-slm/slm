@@ -10,7 +10,7 @@ import FirmwareUpdateVersion from "@/components/updates/FirmwareUpdateVersion.vu
 import ApiState from "@/api/apiState";
 import DeviceUtils from '@/utils/deviceUtils';
 import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ResourcesDeleteDialog from "@/components/resources/ResourcesDeleteDialog.vue";
 import {useCapabilityUtils} from "@/utils/capabilityUtils";
 
