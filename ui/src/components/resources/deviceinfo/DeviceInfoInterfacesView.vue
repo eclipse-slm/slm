@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import {computed, onMounted, ref} from "vue";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import logRequestError from "@/api/restApiHelper";

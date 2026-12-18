@@ -5,7 +5,7 @@ import NotificationServiceClient from "@/api/notification-service/notification-s
 import logRequestError from "@/api/restApiHelper";
 import {useDiscoveryStore} from "@/stores/discoveryStore";
 import ApiState from "@/api/apiState";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {
   CapabilityJobEventNotification,
   EventNotification,

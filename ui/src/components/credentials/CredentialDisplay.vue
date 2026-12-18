@@ -2,7 +2,7 @@
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import { computed } from 'vue'
 import {CredentialDataType} from "@/api/platform-management/client";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {useClipboard} from "@vueuse/core";
 
 const props = defineProps({

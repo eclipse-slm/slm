@@ -2,7 +2,7 @@
 import {computed, ref, watch} from "vue";
 import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
 import type {ServiceRollout, ServiceRolloutRequest} from "@/api/service-management/client";

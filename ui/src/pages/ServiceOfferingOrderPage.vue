@@ -11,7 +11,7 @@ import { storeToRefs } from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import * as yup from "yup";
 import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {useI18n} from "vue-i18n";
 import {isWaitingForProductionWindow} from "@/utils/gatedJob";
 import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";

@@ -87,7 +87,7 @@
 
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import logRequestError from "@/api/restApiHelper";
 import type {RiskClass} from "@/api/service-management/client";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";

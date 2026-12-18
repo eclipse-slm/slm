@@ -3,7 +3,7 @@
 import {computed, onMounted, ref} from 'vue';
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import {ResourceCredentialReadDTO, ResourceCredentialScope} from "@/api/resource-management/client";
-import { useToast } from 'vue-toast-notification';
+import { useToast } from '@/utils/toast';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import PlatformManagementClient from "@/api/platform-management/platform-management-client";
 import CredentialDisplay from '@/components/credentials/CredentialDisplay.vue';

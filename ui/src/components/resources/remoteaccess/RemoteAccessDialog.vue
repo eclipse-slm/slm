@@ -2,7 +2,7 @@
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {ref, computed} from "vue";
 import logRequestError from "@/api/restApiHelper";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {useUserStore} from "@/stores/userStore";
 import RemoteAccessForm from './RemoteAccessForm.vue';
 import {RemoteAccessFormData} from "@/components/resources/remoteaccess/RemoteAccessTypes";

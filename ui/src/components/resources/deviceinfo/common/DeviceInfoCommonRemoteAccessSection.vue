@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { useToast } from "vue-toast-notification";
+import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import RemoteAccessDialog from "@/components/resources/remoteaccess/RemoteAccessDialog.vue";

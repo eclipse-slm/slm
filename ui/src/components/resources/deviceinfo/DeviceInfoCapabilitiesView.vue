@@ -5,7 +5,7 @@ import {computed, onMounted, ref} from "vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import {formatDateTime} from "@/utils/dateUtils";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {storeToRefs} from "pinia";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import VCodeBlock from '@wdns/vue-code-block';
