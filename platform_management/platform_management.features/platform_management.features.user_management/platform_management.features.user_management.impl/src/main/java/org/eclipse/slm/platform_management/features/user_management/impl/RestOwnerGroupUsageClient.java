@@ -56,7 +56,9 @@ public class RestOwnerGroupUsageClient implements OwnerGroupUsageClient {
                         .retrieve()
                         .body(USAGE_TYPE);
             } catch (Exception e) {
-                throw new IllegalStateException("Cannot ask " + service.getKey() + " for the objects of the group", e);
+                // e.g. 403 if the token of the platform management lacks the audience of the service
+                throw new IllegalStateException("Cannot ask " + service.getKey() + " for the objects of the group ("
+                        + e.getMessage() + ")", e);
             }
             if (serviceUsage != null && serviceUsage.values().stream().anyMatch(count -> count != null && count > 0)) {
                 usage.put(service.getKey(), serviceUsage);
