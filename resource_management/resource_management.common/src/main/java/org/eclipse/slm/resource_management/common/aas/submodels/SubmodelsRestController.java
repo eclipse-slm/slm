@@ -25,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -65,15 +67,19 @@ public class SubmodelsRestController {
     }
 
     @RequestMapping(value = "/{resourceId}/submodels/values", method = RequestMethod.GET)
-    @Operation(summary = "Get the values of all submodels of a resource (local and remote), by submodel idShort")
+    @Operation(summary = "Get the values of all submodels of a resource (local and remote), by submodel idShort",
+            description = "With idShort, only the submodels with one of these idShorts; submodels of other servers "
+                    + "whose descriptor names another idShort are not read.")
     public ResponseEntity getResourceSubmodelValues(
-            @PathVariable(name = "resourceId") UUID resourceId
+            @PathVariable(name = "resourceId") UUID resourceId,
+            @RequestParam(name = "idShort", required = false) List<String> idShorts
     ) throws ResourceNotFoundException {
         var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         var jwtAuthenticationToken =
                 (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         return ResponseEntity.ok(resourceSubmodelValues.collect(
-                resource.getId(), jwtAuthenticationToken.getToken().getTokenValue()));
+                resource.getId(), jwtAuthenticationToken.getToken().getTokenValue(),
+                idShorts == null ? Set.of() : Set.copyOf(idShorts)));
     }
 
     @RequestMapping(value = "/{resourceId}/submodels", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE}, method = RequestMethod.POST)
