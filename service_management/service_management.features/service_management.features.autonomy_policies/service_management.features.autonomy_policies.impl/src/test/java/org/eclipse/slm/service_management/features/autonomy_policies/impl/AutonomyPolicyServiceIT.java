@@ -90,6 +90,9 @@ class AutonomyPolicyServiceIT {
     @MockitoBean
     private AutonomyNotifier notifier;
 
+    @MockitoBean
+    private org.eclipse.slm.common.keycloak.config.KeycloakAdminClient keycloakAdminClient;
+
     @BeforeEach
     void setUp() {
         history.autoApproved = 0;
@@ -306,6 +309,7 @@ class AutonomyPolicyServiceIT {
 
     @Test
     void globalKillSwitchStopsEveryPolicyAndOnlyAnAdminSwitchesItOnAgain() {
+        when(keycloakAdminClient.getUserIdsAssignedToRole("slm-admin")).thenReturn(List.of("admin-1", "user-1"));
         var policy = createApprovedPolicy(RESOURCE);
         service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
         assertThat(service.getGlobalLevel().level()).isEqualTo(AutonomyLevel.ENVELOPE);
@@ -314,8 +318,8 @@ class AutonomyPolicyServiceIT {
         actAs("someone", false);
         var off = service.setGlobalLevel(AutonomyLevel.PROPOSE_ONLY, "incident");
         assertThat(off.changedBy()).isEqualTo("someone");
-        // the global row has no spec: the reviewers of the approved policies are informed
-        verify(notifier).notify(org.mockito.ArgumentMatchers.eq(List.of("user-1")), org.mockito.ArgumentMatchers.argThat(
+        // the global row has no spec: the SLM admins and the reviewers of the approved policies are informed
+        verify(notifier).notify(org.mockito.ArgumentMatchers.eq(List.of("admin-1", "user-1")), org.mockito.ArgumentMatchers.argThat(
                 n -> n.policyId().equals(AutonomyPolicyService.GLOBAL_LEVEL_ID)
                         && n.kind() == AutonomyAuditAction.LEVEL_CHANGED && n.message().contains("someone")));
         var result = service.evaluate(proposal("5", "7"), true);

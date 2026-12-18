@@ -49,6 +49,7 @@ public class AutonomyPolicyService {
     private static final Logger LOG = LoggerFactory.getLogger(AutonomyPolicyService.class);
 
     /** Row of the global autonomy level in the level table; no policy has this id. */
+    private static final String ADMIN_ROLE = "slm-admin";
     public static final UUID GLOBAL_LEVEL_ID = new UUID(0L, 0L);
 
     private final AutonomyPolicyVersionJpaRepository versions;
@@ -57,6 +58,7 @@ public class AutonomyPolicyService {
     private final ChangeRequestHistory changeRequestHistory;
     private final AutonomyNotifier notifier;
     private final CurrentActor actor;
+    private final ObjectProvider<org.eclipse.slm.common.keycloak.config.KeycloakAdminClient> keycloakAdminClient;
     private final ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets;
     private final Clock clock;
     private final boolean requireDistinctApprover;
@@ -67,6 +69,7 @@ public class AutonomyPolicyService {
                                  ChangeRequestHistory changeRequestHistory,
                                  AutonomyNotifier notifier,
                                  CurrentActor actor,
+                                 ObjectProvider<org.eclipse.slm.common.keycloak.config.KeycloakAdminClient> keycloakAdminClient,
                                  ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets,
                                  Optional<Clock> clock,
                                  @Value("${service-management.autonomy-policies.require-distinct-approver:true}")
@@ -77,6 +80,7 @@ public class AutonomyPolicyService {
         this.changeRequestHistory = changeRequestHistory;
         this.notifier = notifier;
         this.actor = actor;
+        this.keycloakAdminClient = keycloakAdminClient;
         this.serviceInstanceTargets = serviceInstanceTargets;
         this.clock = clock.orElse(Clock.systemUTC());
         this.requireDistinctApprover = requireDistinctApprover;
@@ -627,9 +631,20 @@ public class AutonomyPolicyService {
         }
     }
 
-    /** Reviewers of all policies except the global row, without duplicates. */
+    /**
+     * Recipients of a change of the global level: the SLM admins (realm role {@code slm-admin}) and the reviewers of
+     * all policies except the global row, without duplicates. A failing Keycloak lookup does not stop the change.
+     */
     private List<String> allReviewers() {
         var result = new java.util.LinkedHashSet<String>();
+        var keycloak = keycloakAdminClient.getIfAvailable();
+        if (keycloak != null) {
+            try {
+                result.addAll(keycloak.getUserIdsAssignedToRole(ADMIN_ROLE));
+            } catch (RuntimeException e) {
+                LOG.warn("Could not look up the users with role '{}': {}", ADMIN_ROLE, e.getMessage());
+            }
+        }
         for (var level : levels.findAll()) {
             if (!GLOBAL_LEVEL_ID.equals(level.getPolicyId())) {
                 latestSpec(level.getPolicyId()).ifPresent(spec -> result.addAll(reviewers(spec)));
