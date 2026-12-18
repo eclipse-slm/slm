@@ -10,7 +10,10 @@ public sealed interface ApprovalEvaluation {
      * Approve without a person. {@code approverRef} names the rule (e.g. {@code policy:<id>@<version>}); with
      * {@code reviewDueAt} a person has to review the change until then (review status PENDING), otherwise no review.
      */
-    record AutoApprove(String approverRef, Instant reviewDueAt) implements ApprovalEvaluation {
+    record AutoApprove(String approverRef, Instant reviewDueAt, String comment) implements ApprovalEvaluation {
+        public AutoApprove(String approverRef, Instant reviewDueAt) {
+            this(approverRef, reviewDueAt, null);
+        }
     }
 
     /** Persons have to approve according to the risk class; the reasons are shown on the change request. */

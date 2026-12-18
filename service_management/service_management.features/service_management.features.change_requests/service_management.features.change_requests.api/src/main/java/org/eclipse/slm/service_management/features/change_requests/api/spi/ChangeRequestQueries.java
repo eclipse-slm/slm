@@ -21,6 +21,15 @@ public interface ChangeRequestQueries {
     /** Number of change requests of the target with an approval of {@code approverType} since {@code since}. */
     long countByTargetAndApproverTypeSince(UUID targetId, ApproverType approverType, Instant since);
 
+    /**
+     * Change requests decided (approved or rejected) since {@code since}, whatever their target. Bounded by the time
+     * window, not by the number of change requests of a target.
+     */
+    List<ChangeRequest> findDecidedSince(Instant since);
+
+    /** The change requests of the target ({@code targetId} as resource or instance) whose review is still pending. */
+    List<ChangeRequest> findPendingReviewsByTarget(UUID targetId);
+
     /** The change request that started the ansible job, if any. */
     Optional<ChangeRequest> findByJobId(String jobId);
 

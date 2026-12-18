@@ -93,6 +93,8 @@ components:
           type: "string"
         autonomyLevel:
           $ref: "#/components/schemas/AutonomyLevel"
+        contentHash:
+          type: "string"
         decision:
           $ref: "#/components/schemas/AutonomyDecision"
         policyId:
@@ -377,6 +379,11 @@ components:
       properties:
         action:
           type: "string"
+        affectedIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
         changeRequestId:
           format: "uuid"
           type: "string"

@@ -86,7 +86,8 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                     yield new ApprovalEvaluation.RequireHuman(escalated.reasons());
                 }
                 service.recordEvaluation(proposal, result);
-                yield new ApprovalEvaluation.AutoApprove(result.approverRef(), result.reviewDueAt());
+                yield new ApprovalEvaluation.AutoApprove(result.approverRef(), result.reviewDueAt(),
+                        result.contentHash() == null ? null : "Policy content hash " + result.contentHash());
             }
             case REQUIRE_HUMAN -> {
                 // A person's change the policy does not approve takes the normal way of its risk class (also a class
@@ -138,6 +139,13 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
         return recordedBy == RecordedBy.SLM ? ChangeProposal.RECORDED_BY_SLM : ChangeProposal.RECORDED_BY_REQUESTER;
     }
 
+    private static List<UUID> affectedIds(ChangeRequest cr) {
+        return java.util.stream.Stream.concat(
+                cr.affectedResourceIds() == null ? java.util.stream.Stream.<UUID>empty() : cr.affectedResourceIds().stream(),
+                cr.affectedServiceInstanceIds() == null ? java.util.stream.Stream.<UUID>empty() : cr.affectedServiceInstanceIds().stream()
+        ).filter(java.util.Objects::nonNull).toList();
+    }
+
     static ChangeProposal toProposal(ChangeRequest cr) {
         var changes = cr.changes() == null ? List.<ChangeProposal.Change>of() : cr.changes().stream()
                 .map(c -> new ChangeProposal.Change(c.key(), c.oldValue(), c.newValue(), recordedBy(c.recordedBy())))
@@ -147,6 +155,6 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
                         e.ref(), e.summary(), recordedBy(e.recordedBy())))
                 .toList();
         return new ChangeProposal(cr.id(), cr.action() == null ? null : cr.action().name(), cr.targetResourceId(),
-                cr.targetServiceInstanceId(), cr.riskClass(), changes, evidence, cr.serviceOfferingId());
+                cr.targetServiceInstanceId(), cr.riskClass(), changes, evidence, cr.serviceOfferingId(), affectedIds(cr));
     }
 }

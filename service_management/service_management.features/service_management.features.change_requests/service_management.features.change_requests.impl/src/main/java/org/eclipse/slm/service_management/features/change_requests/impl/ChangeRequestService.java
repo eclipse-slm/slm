@@ -286,7 +286,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
         var rollbackRule = this.approvalFreeRollback(entity);
         if (rollbackRule != null) {
-            this.approveByRule(entity, rollbackRule, null);
+            this.approveByRule(entity, rollbackRule, null, null);
             entity.executedOnBehalfOf = entity.requesterSubject;
             entity = this.repository.save(entity);
             this.publish(entity, ChangeRequestEventType.SUBMITTED);
@@ -296,7 +296,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
         var evaluation = this.evaluate(ChangeRequestMapper.toDto(entity), riskClass);
         if (evaluation instanceof ApprovalEvaluation.AutoApprove autoApprove) {
-            this.approveByRule(entity, autoApprove.approverRef(), autoApprove.reviewDueAt());
+            this.approveByRule(entity, autoApprove.approverRef(), autoApprove.reviewDueAt(), autoApprove.comment());
             entity.executedOnBehalfOf = entity.requesterSubject;
             entity = this.repository.save(entity);
             this.publish(entity, ChangeRequestEventType.SUBMITTED);
@@ -836,6 +836,17 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     }
 
     @Override
+    public List<ChangeRequest> findDecidedSince(Instant since) {
+        return this.repository.findDecidedSince(since).stream().map(ChangeRequestMapper::toDto).toList();
+    }
+
+    @Override
+    public List<ChangeRequest> findPendingReviewsByTarget(UUID targetId) {
+        return this.repository.findByTargetAndReviewStatus(targetId, ReviewStatus.PENDING).stream()
+                .map(ChangeRequestMapper::toDto).toList();
+    }
+
+    @Override
     public List<ChangeRequest> findPendingReviewsDueBefore(Instant dueBefore) {
         return this.repository.findByReviewStatusAndReviewDueAtBefore(ReviewStatus.PENDING, dueBefore).stream()
                 .map(ChangeRequestMapper::toDto).toList();
@@ -871,10 +882,10 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         return new ApprovalEvaluation.RequireHuman(List.of());
     }
 
-    private void approveByRule(ChangeRequestEntity entity, String approverRef, Instant reviewDueAt) {
+    private void approveByRule(ChangeRequestEntity entity, String approverRef, Instant reviewDueAt, String comment) {
         var now = this.clock.instant();
         entity.approvals.add(new Approval(ApproverType.POLICY, approverRef, approverRef, ApprovalDecision.APPROVED,
-                null, now));
+                comment, now));
         entity.requiredApprovals = 0;
         this.transition(entity, ChangeRequestState.APPROVED);
         entity.decidedAt = now;

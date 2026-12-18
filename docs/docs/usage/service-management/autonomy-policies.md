@@ -56,6 +56,7 @@ all instances of an offering together. A change request on an instance has the i
 resource, so instances on the same resource (or cluster) share the count: with `maxChanges: 2`, two automatic
 approvals on instances A and B on one resource exhaust the limit for both, and with no stacking an unreviewed
 automatic approval on A blocks one on B. Instances of the same offering on other resources are counted separately.
+The automatic approval on the change request and the audit entry `AUTO_APPROVED` name the content hash of the policy version that decided.
 
 **Rollouts.** A rollout change request has no single target (it names its offering and all its targets). For now
 no policy approves a rollout automatically, also not one scoped by the offering of the rollout: a rollout always needs
@@ -90,7 +91,9 @@ All conditions must hold for an automatic approval:
   counts, unless the policy sets `acceptRequesterEvidence: true` for that entry (an explicit decision to trust the
   requester's statement).
 - **Unknown fields** in a policy are rejected (a typo must not silently drop a restriction).
-- **Rate limit**: at most `maxChanges` automatic approvals per target within `window` (ISO-8601 duration, e.g. `PT8H`).
+- **Rate limit**: at most `maxChanges` automatic approvals per target within `window` (ISO-8601 duration, e.g. `PT8H`). Every automatic
+  approval counts, whichever policy made it (revoking and recreating a policy does not reset the count), and for every target
+  of the change request, including the further affected resources and instances of a rollout.
 - **No stacking** (default): no automatic approval while an earlier automatic approval on the same target is not yet
   reviewed. Set `allowStacking: true` to allow it.
 

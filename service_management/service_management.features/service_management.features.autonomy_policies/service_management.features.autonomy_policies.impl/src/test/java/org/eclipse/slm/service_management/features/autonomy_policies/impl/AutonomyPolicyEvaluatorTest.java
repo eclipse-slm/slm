@@ -154,4 +154,27 @@ class AutonomyPolicyEvaluatorTest {
         assertThat(history.askedTargetIds).isNotEmpty()
                 .allSatisfy(ids -> assertThat(ids).containsExactly(RESOURCE, instance));
     }
+
+    @Test
+    void rateLimitAlsoCountsTheAffectedTargets() {
+        var affectedInstance = UUID.randomUUID();
+        var affectedResource = UUID.randomUUID();
+        var base = proposal("5", "7");
+        var rollout = new ChangeProposal(base.changeRequestId(), base.action(), RESOURCE, null, 1, base.changes(),
+                base.evidence(), null, List.of(affectedInstance, affectedResource, RESOURCE));
+
+        eval(rollout, AutonomyLevel.ENVELOPE);
+
+        assertThat(history.askedRateLimitTargetIds).singleElement()
+                .satisfies(ids -> assertThat(ids).containsExactly(RESOURCE, affectedInstance, affectedResource));
+        // the no-stacking rule still looks at the main target only
+        assertThat(history.askedTargetIds).anySatisfy(ids -> assertThat(ids).containsExactly(RESOURCE));
+    }
+
+    @Test
+    void autoApprovalCarriesTheContentHashOfThePolicyVersion() {
+        var result = eval(proposal("5", "7"), AutonomyLevel.ENVELOPE);
+        assertThat(result.decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+        assertThat(result.contentHash()).isEqualTo("hash");
+    }
 }

@@ -459,6 +459,16 @@ class RolloutTestFixture {
         }
 
         @Override
+        public List<ChangeRequest> findDecidedSince(Instant since) {
+            return List.of();
+        }
+
+        @Override
+        public List<ChangeRequest> findPendingReviewsByTarget(UUID targetId) {
+            return List.of();
+        }
+
+        @Override
         public Optional<ChangeRequest> findByJobId(String jobId) {
             return Optional.empty();
         }

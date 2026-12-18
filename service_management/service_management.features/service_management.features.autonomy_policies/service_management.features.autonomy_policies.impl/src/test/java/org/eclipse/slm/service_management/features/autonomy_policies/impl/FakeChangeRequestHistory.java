@@ -17,6 +17,9 @@ class FakeChangeRequestHistory implements ChangeRequestHistory {
     /** Target ids the rate limit and the stacking rule were asked for, in call order. */
     final List<Collection<UUID>> askedTargetIds = new ArrayList<>();
 
+    /** Target ids the rate limit was asked for. */
+    final List<Collection<UUID>> askedRateLimitTargetIds = new ArrayList<>();
+
     @Override
     public java.util.OptionalInt requiredApprovals(int riskClass) {
         var required = requiredApprovals.get(riskClass);
@@ -24,8 +27,8 @@ class FakeChangeRequestHistory implements ChangeRequestHistory {
     }
 
     @Override
-    public long countAutoApprovedSince(UUID policyId, Collection<UUID> targetIds, Instant since) {
-        askedTargetIds.add(List.copyOf(targetIds));
+    public long countAutoApprovedSince(Collection<UUID> targetIds, Instant since) {
+        askedRateLimitTargetIds.add(List.copyOf(targetIds));
         return autoApproved;
     }
 
