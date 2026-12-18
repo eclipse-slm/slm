@@ -151,6 +151,36 @@ components:
       - "lastName"
       - "username"
       type: "object"
+    UserGroup:
+      properties:
+        description:
+          type:
+          - "string"
+          - "null"
+        members:
+          items:
+            type: "string"
+          type: "array"
+        name:
+          type: "string"
+        path:
+          type: "string"
+      type: "object"
+    UserGroupCreateRequest:
+      properties:
+        description:
+          maxLength: 255
+          minLength: 0
+          type:
+          - "string"
+          - "null"
+        name:
+          minLength: 1
+          pattern: "^[a-z0-9][a-z0-9-]{0,62}$"
+          type: "string"
+      required:
+      - "name"
+      type: "object"
   securitySchemes:
     bearer_auth:
       bearerFormat: "JWT"
@@ -414,6 +444,95 @@ paths:
       summary: "Add scopes to credential"
       tags:
       - "Credential Management"
+  /user-groups:
+    get:
+      operationId: "getUserGroups"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/UserGroup"
+                type: "array"
+          description: "OK"
+      summary: "Get the shared user groups (/userGroups/<name>) with their members"
+      tags:
+      - "User Groups"
+    post:
+      operationId: "createUserGroup"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserGroupCreateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserGroup"
+          description: "OK"
+      summary: "Create a shared user group that can own objects (idempotent: an existing\
+        \ group gets its Vault group and alias)"
+      tags:
+      - "User Groups"
+  /user-groups/{name}:
+    delete:
+      operationId: "deleteUserGroup"
+      parameters:
+      - in: "path"
+        name: "name"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Delete a shared user group; rejected with 409 as long as it owns objects"
+      tags:
+      - "User Groups"
+  /user-groups/{name}/members/{username}:
+    delete:
+      operationId: "removeUserGroupMember"
+      parameters:
+      - in: "path"
+        name: "name"
+        required: true
+        schema:
+          type: "string"
+      - in: "path"
+        name: "username"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Remove a user from a shared user group"
+      tags:
+      - "User Groups"
+    put:
+      operationId: "addUserGroupMember"
+      parameters:
+      - in: "path"
+        name: "name"
+        required: true
+        schema:
+          type: "string"
+      - in: "path"
+        name: "username"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Add a user (or the service account of an agent, service-account-<client>)\
+        \ to a shared user group"
+      tags:
+      - "User Groups"
   /users:
     get:
       operationId: "getUsers"

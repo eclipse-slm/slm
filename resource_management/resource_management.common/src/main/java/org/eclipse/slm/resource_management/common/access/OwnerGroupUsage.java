@@ -1,7 +1,6 @@
 package org.eclipse.slm.resource_management.common.access;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,8 +18,11 @@ public class OwnerGroupUsage {
     static final String QUERY = "SELECT o.objectType, COUNT(DISTINCT o.objectId) FROM AccessControlPolicy p "
             + "JOIN p.objects o JOIN p.subjects s WHERE s = :group GROUP BY o.objectType";
 
-    @PersistenceContext
-    private EntityManager entityManager;
+    private final EntityManager entityManager;
+
+    public OwnerGroupUsage(EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
 
     @Transactional(readOnly = true)
     public Map<String, Long> countObjectsByType(String fullPathGroupId) {
