@@ -32,6 +32,7 @@ printf "%-38s %s\n" "KEYCLOAK_URL:" "$KEYCLOAK_URL"
 printf "%-38s %s\n" "KEYCLOAK_REALM:" "$KEYCLOAK_REALM"
 printf "%-38s %s\n" "KEYCLOAK_CLIENT_ID:" "$KEYCLOAK_CLIENT_ID"
 printf "%-38s %s\n" "BASYX_AAS_GUI_URL:" "$BASYX_AAS_GUI_URL"
+printf "%-38s %s\n" "DOCS_URL:" "$DOCS_URL"
 
 # Replace the placeholders in all relevant files (.js, .html, .css)
 find /usr/share/nginx/html -type f \( -name '*.js' -o -name '*.html' -o -name '*.css' \) -exec sed -i \
@@ -47,6 +48,7 @@ find /usr/share/nginx/html -type f \( -name '*.js' -o -name '*.html' -o -name '*
     -e "s|/__ENV_KEYCLOAK_REALM__PLACEHOLDER__/|$KEYCLOAK_REALM|g" \
     -e "s|/__ENV_KEYCLOAK_CLIENT_ID__PLACEHOLDER__/|$KEYCLOAK_CLIENT_ID|g" \
     -e "s|/__ENV_BASYX_AAS_GUI_URL__PLACEHOLDER__/|$BASYX_AAS_GUI_URL|g" \
+    -e "s|/__ENV_DOCS_URL__PLACEHOLDER__/|$DOCS_URL|g" \
     {} \;
 
 # Wait until Keycloak is running

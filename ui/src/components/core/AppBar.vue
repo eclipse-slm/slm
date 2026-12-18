@@ -23,6 +23,21 @@
 
     <div class="mx-3" />
 
+    <v-btn
+      v-if="envStore.docsUrl"
+      id="docs-button"
+      class="ml-2"
+      min-width="0"
+      variant="text"
+      :href="envStore.docsUrl"
+      target="_blank"
+      rel="noopener"
+      title="Documentation"
+      aria-label="Documentation"
+    >
+      <v-icon icon="mdi-book-open-variant" />
+    </v-btn>
+
     <v-menu
       v-model="menu"
       :close-on-content-click="false"
@@ -217,6 +232,7 @@
 import {useTheme} from "vuetify";
 import {useNotificationStore} from "@/stores/notificationStore";
 import {useStore} from "@/stores/store";
+import {useEnvStore} from "@/stores/environmentStore";
 import {globals} from "@/app/appInstance";
 
 export default {
@@ -239,8 +255,9 @@ export default {
       };
       const notificationStore = useNotificationStore();
       const store = useStore();
+      const envStore = useEnvStore();
 
-      return {toggleTheme, currentTheme, notificationStore, store}
+      return {toggleTheme, currentTheme, notificationStore, store, envStore}
     },
 
     data: () => ({
