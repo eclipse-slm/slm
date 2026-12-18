@@ -49,7 +49,7 @@
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
 import {useRouter} from "vue-router";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import type {ChangeRequestCreateRequest} from "@/api/service-management/client";

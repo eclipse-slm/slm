@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useToast } from 'vue-toast-notification';
+import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import type { JobGateProfile } from '@/api/service-management/client';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';

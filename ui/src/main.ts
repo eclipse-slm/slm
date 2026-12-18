@@ -4,7 +4,7 @@ import router from './pages/router';
 import 'material-design-icons-iconfont/dist/material-design-icons.css';
 import setupTokenInterceptor from '@/utils/tokenInterceptor';
 import VueKeycloakJs from '@dsb-norge/vue-keycloak-js'
-import VueToast from 'vue-toast-notification';
+import {useToast} from '@/utils/toast';
 import 'vue-toast-notification/dist/theme-sugar.css';
 import enums from 'vue-enums';
 import moment from 'moment';
@@ -166,11 +166,12 @@ app.use(router);
 
 app.use(i18nInstance);
 
-app.use(VueToast,{
+// Global $toast for templates and the Options API; escapes the message like every useToast() (see utils/toast.ts)
+app.config.globalProperties.$toast = useToast({
     position: 'bottom-right',
     duration: 5000,
-    dismissible: true,}
-);
+    dismissible: true,
+});
 
 customizeApp(app);
 app.mount('#app');

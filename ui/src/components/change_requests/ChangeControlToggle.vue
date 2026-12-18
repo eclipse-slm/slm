@@ -43,7 +43,7 @@
 
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import {useUserStore} from "@/stores/userStore";

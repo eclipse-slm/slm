@@ -100,7 +100,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useToast } from 'vue-toast-notification';
+import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import { formatDateTime } from '@/utils/dateUtils';
 import { useProductionWindowsStore } from '@/stores/productionWindowsStore';
