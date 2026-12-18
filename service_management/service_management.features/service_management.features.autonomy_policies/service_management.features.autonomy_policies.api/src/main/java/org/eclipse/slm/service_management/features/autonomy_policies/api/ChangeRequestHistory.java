@@ -12,10 +12,11 @@ import java.util.UUID;
 public interface ChangeRequestHistory {
 
     /**
-     * Number of change requests on one of the given targets that were approved automatically by the given policy
-     * since the given time.
+     * Highest number, over the given targets, of change requests that were approved automatically by any policy since
+     * the given time. A change request counts for its main target and for every further affected resource and
+     * instance. Independent of the policy: revoking and recreating a policy does not reset the count.
      */
-    long countAutoApprovedSince(UUID policyId, Collection<UUID> targetIds, Instant since);
+    long countAutoApprovedSince(Collection<UUID> targetIds, Instant since);
 
     /** Whether a change request on one of the given targets was approved automatically and is not reviewed yet. */
     boolean hasUnreviewedAutoApproval(Collection<UUID> targetIds);

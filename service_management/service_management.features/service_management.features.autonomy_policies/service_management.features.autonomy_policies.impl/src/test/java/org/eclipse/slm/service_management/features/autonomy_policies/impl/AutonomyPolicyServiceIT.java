@@ -142,6 +142,7 @@ class AutonomyPolicyServiceIT {
         var on = service.evaluate(proposal("5", "7"), false);
         assertThat(on.decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
         assertThat(on.approverRef()).isEqualTo("policy:" + draft.policyId() + "@1");
+        assertThat(on.contentHash()).isEqualTo(draft.contentHash());
         verify(notifier, atLeastOnce()).notify(anyCollection(), any());
 
         assertThat(service.getAudit(draft.policyId())).extracting(a -> a.action()).containsSubsequence(

@@ -84,8 +84,10 @@ public final class AutonomyPolicyEvaluator {
 
         var targetIds = targetIds(proposal);
         if (envelope.rateLimit() != null) {
+            // per target incl. the further affected ones, over all policies
+            var rateTargetIds = rateLimitTargetIds(proposal);
             var since = now.minus(Duration.parse(envelope.rateLimit().window()));
-            var count = history.countAutoApprovedSince(policy.policyId(), targetIds, since);
+            var count = history.countAutoApprovedSince(rateTargetIds, since);
             if (count >= envelope.rateLimit().maxChanges()) {
                 reasons.add("Rate limit reached: " + count + " automatic approvals within "
                         + envelope.rateLimit().window() + " (max " + envelope.rateLimit().maxChanges() + ")");
@@ -105,7 +107,7 @@ public final class AutonomyPolicyEvaluator {
             reviewDueAt = now.plus(Duration.parse(spec.review().window()));
         }
         return new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE, policy.policyId(), policy.version(), level,
-                policy.approverRef(), reviewDueAt, List.of());
+                policy.approverRef(), reviewDueAt, List.of(), policy.contentHash());
     }
 
     /**
@@ -116,6 +118,11 @@ public final class AutonomyPolicyEvaluator {
     static List<UUID> targetIds(ChangeProposal proposal) {
         return Stream.of(proposal.targetResourceId(), proposal.targetServiceInstanceId())
                 .filter(java.util.Objects::nonNull).toList();
+    }
+
+    /** {@link #targetIds} plus the further resources and instances the change touches. */
+    static List<UUID> rateLimitTargetIds(ChangeProposal proposal) {
+        return Stream.concat(targetIds(proposal).stream(), proposal.affectedIds().stream()).distinct().toList();
     }
 
     private static AutonomyEvaluation requireHuman(AutonomyPolicy policy, AutonomyLevel level, List<String> reasons) {

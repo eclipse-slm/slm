@@ -233,11 +233,41 @@ class ChangeRequestAdapterTest {
                 policyApproval("policy:" + POLICY + "@1"));
         var other = changeRequest(UUID.randomUUID(), ReviewStatus.NOT_REQUIRED, null,
                 policyApproval("risk-class:0"));
-        when(queries.findByTarget(eq(TARGET), any(), any())).thenReturn(List.of(mine, other));
+        when(queries.findDecidedSince(any())).thenReturn(List.of(mine, other));
+        when(queries.findPendingReviewsByTarget(TARGET)).thenReturn(List.of(mine));
 
-        assertThat(adapter.countAutoApprovedSince(POLICY, List.of(TARGET), NOW.minusSeconds(3600))).isEqualTo(1);
+        assertThat(adapter.countAutoApprovedSince(List.of(TARGET), NOW.minusSeconds(3600))).isEqualTo(1);
         assertThat(adapter.hasUnreviewedAutoApproval(List.of(TARGET))).isTrue();
         verify(provider, never()).getObject();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void rateLimitIsIndependentOfThePolicyAndCountsAffectedTargets() {
+        var queries = mock(ChangeRequestQueries.class);
+        ObjectProvider<ChangeRequestQueries> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(queries);
+        var adapter = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class));
+        var revokedPolicy = UUID.randomUUID();
+        var instance = UUID.randomUUID();
+        var otherResource = UUID.randomUUID();
+        // approved by another (e.g. revoked and recreated) policy, touching otherResource and instance only as affected
+        var rollout = changeRequest(UUID.randomUUID(), List.of(otherResource), List.of(instance), null,
+                ReviewStatus.NOT_REQUIRED, null, policyApproval("policy:" + revokedPolicy + "@3"));
+        var human = changeRequest(UUID.randomUUID(), ReviewStatus.NOT_REQUIRED, null,
+                new Approval(ApproverType.HUMAN, "user-1", "User", ApprovalDecision.APPROVED, null, NOW));
+        var old = changeRequest(UUID.randomUUID(), ReviewStatus.NOT_REQUIRED, null,
+                new Approval(ApproverType.POLICY, "policy:" + POLICY + "@1", "x", ApprovalDecision.APPROVED, null,
+                        NOW.minusSeconds(7200)));
+        when(queries.findDecidedSince(any())).thenReturn(List.of(rollout, human, old));
+        var since = NOW.minusSeconds(3600);
+
+        assertThat(adapter.countAutoApprovedSince(List.of(TARGET), since)).isEqualTo(1);
+        assertThat(adapter.countAutoApprovedSince(List.of(otherResource), since)).isEqualTo(1);
+        assertThat(adapter.countAutoApprovedSince(List.of(instance), since)).isEqualTo(1);
+        assertThat(adapter.countAutoApprovedSince(List.of(UUID.randomUUID()), since)).isZero();
+        // loaded by the window, never the whole history of a target
+        verify(queries, never()).findByTarget(any(), any(), any());
     }
 
     private static org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy offeringPolicy(
@@ -283,7 +313,8 @@ class ChangeRequestAdapterTest {
         // an automatic approval on instance A on the resource TARGET, review still pending
         var onA = changeRequest(UUID.randomUUID(), ReviewStatus.PENDING, NOW.plusSeconds(3600),
                 policyApproval("policy:" + POLICY + "@1"));
-        when(queries.findByTarget(eq(TARGET), any(), any())).thenReturn(List.of(onA));
+        when(queries.findDecidedSince(any())).thenReturn(List.of(onA));
+        when(queries.findPendingReviewsByTarget(TARGET)).thenReturn(List.of(onA));
         when(queries.findRiskClass(1)).thenReturn(java.util.Optional.of(CLASS_1));
 
         var stacked = org.eclipse.slm.service_management.features.autonomy_policies.impl.AutonomyPolicyEvaluator
