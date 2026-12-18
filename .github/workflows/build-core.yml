@@ -1,8 +1,10 @@
 name: Build Core
 
+# A newer push cancels the running build of the same ref, except on develop, main and release/*: those runs publish
+# images and deploy to staging, so a push during a release candidate run must not abort it.
 concurrency:
   group: build-core-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') }}
 
 on:
   push:
