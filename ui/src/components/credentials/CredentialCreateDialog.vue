@@ -2,7 +2,7 @@
 import { ref, watch, computed, PropType } from 'vue';
 import CustomDialog from '@/components/base/CustomDialog.vue';
 import PlatformManagementClient from '@/api/platform-management/platform-management-client';
-import { useToast } from 'vue-toast-notification';
+import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import { useUserStore } from '@/stores/userStore';
 import { Credential, CredentialCreateRequest } from '@/api/platform-management/client';

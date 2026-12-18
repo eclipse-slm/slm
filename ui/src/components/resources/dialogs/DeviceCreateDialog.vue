@@ -8,7 +8,7 @@ import {RemoteAccessFormData} from "@/components/resources/remoteaccess/RemoteAc
 import { remoteAccessHandler } from "@/components/resources/remoteaccess/RemoteAccessHandler";
 import DeviceCreateDeviceDetailsForm from "@/components/resources/dialogs/DeviceCreateDeviceDetailsForm";
 import { DeviceDetailsForm } from "@/components/resources/dialogs/DeviceDialogCreateTypes";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 
 const props = defineProps({

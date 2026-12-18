@@ -2,7 +2,7 @@
 import { ref, watch, computed } from "vue";
 import { useField } from "vee-validate";
 import { useClipboard } from "@vueuse/core";
-import { useToast } from "vue-toast-notification";
+import { useToast } from "@/utils/toast";
 
 const props = defineProps({
   label: {

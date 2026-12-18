@@ -8,7 +8,7 @@ import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import formatDate from "@/utils/dateUtils";
 import axios from 'axios'
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 
 const $toast = useToast();

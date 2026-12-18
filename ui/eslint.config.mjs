@@ -22,4 +22,17 @@ export default defineConfigWithVueTs(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
     },
   },
+  {
+    // vue-toast-notification renders messages as HTML; src/utils/toast.ts escapes them
+    ignores: ['src/utils/toast.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{
+          name: 'vue-toast-notification',
+          importNames: ['useToast', 'default', 'ToastPlugin'],
+          message: 'Use useToast from @/utils/toast, it escapes the message (the library renders it as HTML).',
+        }],
+      }],
+    },
+  },
 )

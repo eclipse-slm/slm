@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed, onMounted } from 'vue';
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {CredentialDataType} from "@/api/platform-management/client";
 import {debounce} from "chart.js/helpers";
 import {CredentialFormData, KeyPairData, UsernamePasswordData} from "@/components/credentials/CredentialTypes";

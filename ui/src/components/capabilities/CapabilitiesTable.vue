@@ -127,7 +127,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useToast } from 'vue-toast-notification';
+import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import NoItemAvailableNote from '@/components/base/NoItemAvailableNote.vue';

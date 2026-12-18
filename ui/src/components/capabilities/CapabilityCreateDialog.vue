@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, toRef } from 'vue';
-import { useToast } from 'vue-toast-notification';
+import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import CapabilityCreateForm from '@/components/capabilities/CapabilityCreateForm.vue';

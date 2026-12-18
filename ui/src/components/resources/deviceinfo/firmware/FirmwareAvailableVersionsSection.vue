@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { useToast } from "vue-toast-notification";
+import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";

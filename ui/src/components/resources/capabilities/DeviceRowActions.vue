@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, ref} from "vue";
 import {storeToRefs} from "pinia";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 import {useCapabilityUtils} from "@/utils/capabilityUtils";
