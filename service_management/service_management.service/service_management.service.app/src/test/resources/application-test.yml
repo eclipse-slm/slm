@@ -5,10 +5,9 @@ application:
   timestamp: "^timestamp^"
 
 ### Server / API
+spring.web.error.include-message: always
 server:
   port: 9010
-  error:
-    include-message: always
 
 ### Database
 database:

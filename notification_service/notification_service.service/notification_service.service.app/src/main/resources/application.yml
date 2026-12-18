@@ -13,10 +13,9 @@ deployment:
   url: ${deployment.scheme}://${deployment.hostname}:${deployment.port}${deployment.path}
 
 ### Server / API
+spring.web.error.include-message: always
 server:
   port: 9002
-  error:
-    include-message: always
   servlet:
     context-path: ${deployment.path}
   forward-headers-strategy: framework

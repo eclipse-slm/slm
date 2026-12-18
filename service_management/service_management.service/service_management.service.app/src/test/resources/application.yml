@@ -9,10 +9,9 @@ deployment:
   hostname: localhost
 
 ### Server / API
+spring.web.error.include-message: always
 server:
   port: 9020
-  error:
-    include-message: always
 
 open-api:
   title: Service Management
