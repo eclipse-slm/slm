@@ -13,7 +13,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
-import org.eclipse.slm.common.utils.keycloak.CustomJwtDecoder;
+import org.eclipse.slm.common.parent.service.config.ResourceServerJwtDecoders;
 
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
@@ -22,6 +22,12 @@ import static java.util.Objects.nonNull;
 public class AuthorizationSocketInterceptor implements ChannelInterceptor {
 
     private final static Logger LOG = LoggerFactory.getLogger(AuthorizationSocketInterceptor.class);
+
+    private final ResourceServerJwtDecoders jwtDecoders;
+
+    public AuthorizationSocketInterceptor(ResourceServerJwtDecoders jwtDecoders) {
+        this.jwtDecoders = jwtDecoders;
+    }
 
     @Override
     public Message<?> preSend(final Message<?> message, final MessageChannel channel) {
@@ -47,8 +53,8 @@ public class AuthorizationSocketInterceptor implements ChannelInterceptor {
 
                     Jwt jwt;
                     try {
-                        //Validate JWT token with any resource server
-                        JwtDecoder jwtDecoder = CustomJwtDecoder.fromIssuer(issuerHeader);
+                        // Same decoders as the REST API: only configured issuers, audience checked
+                        JwtDecoder jwtDecoder = jwtDecoders.forIssuer(issuerHeader);
                         jwt = jwtDecoder.decode(token);
                     } catch (JwtException ex) {
                         //In case the JWT token is expired or cannot be decoded, an AccessDeniedException should be thrown
