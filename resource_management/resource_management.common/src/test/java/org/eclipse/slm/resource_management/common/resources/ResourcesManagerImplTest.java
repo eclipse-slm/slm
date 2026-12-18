@@ -54,6 +54,7 @@ class ResourcesManagerImplTest {
         remoteAccessManager = mock(RemoteAccessManager.class);
         capabilitiesManager = mock(ICapabilitiesManager.class);
         when(resourceJpaRepository.save(any(BasicResource.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(resourcesVaultClient.ownerGroupHasVaultGroup(any())).thenReturn(true);
 
         resourcesManager = new ResourcesManagerImpl(resourceJpaRepository, accessControlService, resourcesVaultClient,
                 Optional.of(capabilitiesManager), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class),
@@ -108,6 +109,20 @@ class ResourcesManagerImplTest {
                     .isInstanceOf(ResourceDefinitionException.class)
                     .hasMessageContaining("fullPathOwnerGroupId");
             assertNothingCreated();
+        }
+
+        @Test
+        void ownerGroupWithoutVaultGroupIsRejectedWith422BeforeAnythingIsStored() {
+            when(resourcesVaultClient.ownerGroupHasVaultGroup("/userGroups/unknown")).thenReturn(false);
+
+            assertThatThrownBy(() -> createResource("host", "10.0.0.1", new DigitalNameplateV3(), "/userGroups/unknown"))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("/userGroups/unknown")
+                    .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                            .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+            verifyNoInteractions(resourceJpaRepository, accessControlService, resourcesAasHandler,
+                    resourceEventMessageSender);
+            verify(resourcesVaultClient, never()).initResourceKV(any(), any());
         }
 
         private void assertNothingCreated() {

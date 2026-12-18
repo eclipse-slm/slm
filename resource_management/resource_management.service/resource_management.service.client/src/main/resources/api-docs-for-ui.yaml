@@ -1902,6 +1902,29 @@ paths:
           description: "OK"
       tags:
       - "Metrics"
+  /owner-groups/usage:
+    get:
+      operationId: "getOwnerGroupUsage"
+      parameters:
+      - in: "query"
+        name: "group"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  format: "int64"
+                  type: "integer"
+                type: "object"
+          description: "OK"
+      summary: "Count the objects per type that the group owns (admins and backend\
+        \ services only)"
+      tags:
+      - "Owner Groups"
   /resources:
     get:
       operationId: "getResources"
