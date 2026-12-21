@@ -6,6 +6,7 @@ import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import { useUserStore } from '@/stores/userStore';
 import { Credential, CredentialCreateRequest } from '@/api/platform-management/client';
+import OwnerGroupSelect from '@/components/user/OwnerGroupSelect.vue';
 import CredentialForm from '@/components/credentials/CredentialForm.vue';
 import { CredentialFormData } from '@/components/credentials/CredentialTypes';
 
@@ -27,6 +28,7 @@ const dialogActive = ref(false);
 watch(() => props.show, (v) => { dialogActive.value = v; });
 
 const userStore = useUserStore();
+const ownerGroup = ref<string | undefined>(undefined);
 
 // Credential form child
 const credentialFormData = ref<CredentialFormData | undefined>(undefined);
@@ -41,6 +43,7 @@ const canSubmit = computed(() => {
 
 function clearForm() {
   credentialFormData.value = undefined;
+  ownerGroup.value = undefined;
   apiError.value = null;
   submitting.value = false;
 }
@@ -58,7 +61,7 @@ async function onSubmit() {
   const credentialId = props.credentialId ?? (globalThis.crypto?.randomUUID?.() ?? undefined);
   const request: CredentialCreateRequest = {
     entityLinks: props.entityLinks,
-    fullPathOwnerGroupId: userStore.fullPathUserGroupId,
+    fullPathOwnerGroupId: ownerGroup.value ?? userStore.fullPathUserGroupId,
     credential: {
       id: credentialId,
       name: credentialFormData.value.formData.credentialName,
@@ -102,6 +105,8 @@ function onCancel() {
         >
           {{ apiError }}
         </v-alert>
+
+        <OwnerGroupSelect v-model="ownerGroup" />
 
         <!-- Credential input -->
         <CredentialForm

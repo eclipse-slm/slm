@@ -12,6 +12,19 @@ export interface UserOverviewResponse {
     admin: boolean;
 }
 
+export interface UserGroup {
+    name: string;
+    /** Full path, used as owner group of objects, e.g. /userGroups/team-a */
+    path: string;
+    description?: string;
+    members: string[];
+}
+
+export interface UserGroupCreateRequest {
+    name: string;
+    description?: string;
+}
+
 class PlatformManagementClient{
 
     apiUrl = "/platform-management";
@@ -33,6 +46,36 @@ class PlatformManagementClient{
     async makeUserAdmin(username: string): Promise<void> {
         return axios
             .post(`${this.apiUrl}/users/${encodeURIComponent(username)}/admin`)
+            .then(() => undefined);
+    }
+
+    async getUserGroups(): Promise<UserGroup[]> {
+        return axios
+            .get<UserGroup[]>(`${this.apiUrl}/user-groups`)
+            .then(response => response.data);
+    }
+
+    async createUserGroup(request: UserGroupCreateRequest): Promise<UserGroup> {
+        return axios
+            .post<UserGroup>(`${this.apiUrl}/user-groups`, request)
+            .then(response => response.data);
+    }
+
+    async deleteUserGroup(name: string): Promise<void> {
+        return axios
+            .delete(`${this.apiUrl}/user-groups/${encodeURIComponent(name)}`)
+            .then(() => undefined);
+    }
+
+    async addUserGroupMember(name: string, username: string): Promise<void> {
+        return axios
+            .put(`${this.apiUrl}/user-groups/${encodeURIComponent(name)}/members/${encodeURIComponent(username)}`)
+            .then(() => undefined);
+    }
+
+    async removeUserGroupMember(name: string, username: string): Promise<void> {
+        return axios
+            .delete(`${this.apiUrl}/user-groups/${encodeURIComponent(name)}/members/${encodeURIComponent(username)}`)
             .then(() => undefined);
     }
 
