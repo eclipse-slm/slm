@@ -245,4 +245,35 @@ class ChangeLogServiceImplTest {
         strict.appendBySlm(unknown, entry(UUID.randomUUID(), "DEPLOY")); // a failed first deployment has a log too
         assertThat(guarded.count(unknown)).isEqualTo(1);
     }
+    @Test
+    void removingTheNewestEntriesIsNotDetectedByTheChainButTheHeadHashChanges() {
+        // documented limit: truncation at the end keeps a valid chain; the head hash (and the entry count) expose it
+        var instance = UUID.randomUUID();
+        for (int i = 0; i < 4; i++) service.append(instance, entry(UUID.randomUUID(), "CHANGED"));
+        var headBefore = service.getLatest(instance, null, 1).get(0).getHash();
+        jdbc.update("delete from change_log_entry where service_instance_id = ? and sequence_no > 2", instance.toString());
+        entityManager.clear();
+        assertThat(service.verify(instance)).isTrue();
+        assertThat(service.count(instance)).isEqualTo(2);
+        assertThat(service.getLatest(instance, null, 1).get(0).getHash()).isNotEqualTo(headBefore);
+    }
+
+    @Test
+    void removingAnEntryFromTheMiddleOrManipulatingTheAnchorIsDetected() throws Exception {
+        var instance = UUID.randomUUID();
+        for (int i = 0; i < 5; i++) service.append(instance, entry(UUID.randomUUID(), "CHANGED"));
+        Thread.sleep(1200);
+        assertThat(service.prune(instance)).isEqualTo(3);
+        assertThat(service.verify(instance)).isTrue();
+
+        jdbc.update("update change_log_anchor set last_pruned_hash = 'deadbeef' where service_instance_id = ?", instance.toString());
+        entityManager.clear();
+        assertThat(service.verify(instance)).isFalse();
+
+        var other = UUID.randomUUID();
+        for (int i = 0; i < 4; i++) service.append(other, entry(UUID.randomUUID(), "CHANGED"));
+        jdbc.update("delete from change_log_entry where service_instance_id = ? and sequence_no = 2", other.toString());
+        entityManager.clear();
+        assertThat(service.verify(other)).isFalse();
+    }
 }
