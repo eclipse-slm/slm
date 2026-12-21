@@ -4,6 +4,10 @@ import com.c4_soft.springaddons.security.oauth2.test.annotations.Claims;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.OpenIdClaims;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.StringArrayClaim;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithMockJwtAuth;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceUnderChangeControlException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -23,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -44,6 +49,9 @@ class CapabilityJobsRestControllerTest {
 
     @MockitoBean
     private CapabilityJobService capabilityJobService;
+
+    @MockitoBean
+    private ResourceJobGuard resourceJobGuard;
 
     private org.springframework.test.web.servlet.ResultActions installCapability() throws Exception {
         return installCapability("/users/u");
@@ -84,6 +92,16 @@ class CapabilityJobsRestControllerTest {
     @Test
     void installOfCapabilityIsAccepted() throws Exception {
         installCapability().andExpect(status().isOk());
+        verify(resourceJobGuard).check(ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL, resourceId));
+    }
+
+    @Test
+    void installOnResourceUnderChangeControlIsAConflictAndStartsNoJob() throws Exception {
+        doThrow(new ResourceUnderChangeControlException("under change control"))
+                .when(resourceJobGuard).check(any());
+
+        installCapability().andExpect(status().isConflict());
+        verifyNoInteractions(capabilityJobService);
     }
 
     @Test

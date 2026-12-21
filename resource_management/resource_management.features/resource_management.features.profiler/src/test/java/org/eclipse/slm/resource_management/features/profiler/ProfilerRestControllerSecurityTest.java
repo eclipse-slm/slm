@@ -25,7 +25,8 @@ class ProfilerRestControllerSecurityTest {
 
     @Configuration
     @EnableMethodSecurity(proxyTargetClass = true)
-    @Import(ProfilerRestController.class)
+    @Import({ProfilerRestController.class,
+            org.eclipse.slm.common.restserver.access.SlmOperatorAccessAutoConfiguration.class})
     static class MethodSecurityConfig {
     }
 
@@ -48,6 +49,41 @@ class ProfilerRestControllerSecurityTest {
     private static void authenticateWith(String authority) {
         var authentication = new TestingAuthenticationToken("user", null, authority);
         SecurityContextHolder.getContext().setAuthentication(authentication);
+    }
+
+    @Test
+    void agentCannotRunProfilers() {
+        var authentication = new TestingAuthenticationToken("agent", null, "ROLE_slm-user", "ROLE_slm-operator",
+                "ROLE_slm-agent");
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+
+        assertThrows(AccessDeniedException.class, () -> profilerRestController.runProfiler());
+        assertThrows(AccessDeniedException.class, () -> profilerRestController.runProfiler(profilerId));
+
+        verifyNoInteractions(profilerService);
+    }
+
+    @Test
+    void userWithoutOperatorRoleCannotRunProfilers() {
+        authenticateWith("ROLE_slm-user");
+
+        assertThrows(AccessDeniedException.class, () -> profilerRestController.runProfiler(profilerId));
+
+        verifyNoInteractions(profilerService);
+    }
+
+    @Test
+    void operatorCanRunProfilers() {
+        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none")
+                .subject("user").build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(jwt,
+                        org.springframework.security.core.authority.AuthorityUtils.createAuthorityList(
+                                "ROLE_slm-user", "ROLE_slm-operator")));
+
+        profilerRestController.runProfiler(profilerId);
+
+        verify(profilerService).runProfilerAction(any(), any());
     }
 
     @Test

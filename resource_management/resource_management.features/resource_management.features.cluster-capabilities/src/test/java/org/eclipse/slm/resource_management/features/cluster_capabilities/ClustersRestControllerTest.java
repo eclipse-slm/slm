@@ -61,6 +61,9 @@ class ClustersRestControllerTest {
     @MockitoBean
     private AccessControlService accessControlService;
 
+    @MockitoBean
+    private org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard resourceJobGuard;
+
     private void access(String objectType, UUID objectId, boolean granted) {
         when(accessControlService.hasAccess(eq(objectType), eq(objectId), any())).thenReturn(granted);
     }
@@ -169,6 +172,36 @@ class ClustersRestControllerTest {
                 .andExpect(status().isOk());
 
         verify(clusterHandler).delete(any(), eq(clusterId));
+        verify(clusterHandler, never()).forceDelete(any(), any());
+    }
+
+    @Test
+    void addingAMemberChecksClusterMembersAndNewResource() throws Exception {
+        var existingMember = UUID.randomUUID();
+        access(AccessControlObjectType.CAPABILITY_SERVICE, clusterId, true);
+        access(AccessControlObjectType.RESOURCE, resourceId, true);
+        when(clusterHandler.getClusterMembers(clusterId)).thenReturn(List.of(existingMember));
+
+        mockMvc.perform(post("/resources/clusters/" + clusterId + "/members").with(csrf())
+                        .param("resourceId", resourceId.toString()))
+                .andExpect(status().isOk());
+
+        verify(resourceJobGuard).check(org.eclipse.slm.resource_management.common.jobguard.ResourceOperation.of(
+                org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind.CLUSTER_SCALE,
+                clusterId, existingMember, resourceId));
+    }
+
+    @Test
+    void deleteUnderChangeControlIsAConflictAndStartsNoJob() throws Exception {
+        access(AccessControlObjectType.CAPABILITY_SERVICE, clusterId, true);
+        org.mockito.Mockito.doThrow(new org.eclipse.slm.resource_management.common.jobguard
+                        .ResourceUnderChangeControlException("under change control"))
+                .when(resourceJobGuard).check(any());
+
+        mockMvc.perform(delete("/resources/clusters/" + clusterId).with(csrf()))
+                .andExpect(status().isConflict());
+
+        verify(clusterHandler, never()).delete(any(), any());
         verify(clusterHandler, never()).forceDelete(any(), any());
     }
 }

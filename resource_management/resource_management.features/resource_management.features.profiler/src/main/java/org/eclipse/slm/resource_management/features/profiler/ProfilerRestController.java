@@ -2,6 +2,7 @@ package org.eclipse.slm.resource_management.features.profiler;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdminOrApiKey;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
 import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImportRequest;
 import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImporter;
 import org.slf4j.Logger;
@@ -35,6 +36,7 @@ public class ProfilerRestController implements ProfilerRestApi {
         return ResponseEntity.ok(profilerService.getProfiler());
     }
 
+    @AuthorizedAsSlmOperator
     public ResponseEntity<Void> runProfiler() {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
 
@@ -49,6 +51,7 @@ public class ProfilerRestController implements ProfilerRestApi {
         return ResponseEntity.ok(profilerService.getProfiler(profilerId));
     }
 
+    @AuthorizedAsSlmOperator
     public ResponseEntity<Void> runProfiler(UUID profilerId) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
 
