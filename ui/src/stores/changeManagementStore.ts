@@ -11,7 +11,7 @@ interface ChangeManagementStoreState {
 
 /**
  * What the change request views need besides the requests themselves: the permissions of the current user, the
- * risk classes (names, rules) and the global settings. Not persisted: permissions must come from the server.
+ * risk classes (names; the rules only for admins, operators and approvers) and the global settings (only for them). Not persisted: permissions must come from the server.
  */
 export const useChangeManagementStore = defineStore('changeManagementStore', {
     state: (): ChangeManagementStoreState => ({
@@ -30,11 +30,12 @@ export const useChangeManagementStore = defineStore('changeManagementStore', {
             const [permissions, riskClasses, settings] = await Promise.all([
                 api.getMyPermissions(),
                 api.getRiskClasses(),
-                api.getSettings(),
+                // only admins, operators and approvers may read the settings (403 for others): then without them
+                api.getSettings().then(response => response.data, () => null),
             ]);
             this.permissions = permissions.data;
             this.riskClasses = [...(riskClasses.data ?? [])].sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
-            this.settings = settings.data;
+            this.settings = settings;
             this.loaded = true;
         },
 

@@ -55,6 +55,15 @@ record Caller(JwtAuthenticationToken jwt, String subject, String name, Set<Strin
         return roles.contains(ChangeManagementRoles.ADMIN);
     }
 
+    /**
+     * Whether the caller may read the rules of the change control (approvers and automatic approval of the risk
+     * classes, global settings): persons with slm-admin, slm-operator or slm-approver; never agents or devices, which
+     * could align their proposals with the rules.
+     */
+    boolean mayReadChangeControlRules() {
+        return !isAgent() && (isAdmin() || isOperator() || roles.contains(ChangeManagementRoles.APPROVER));
+    }
+
     boolean isOperator() {
         return roles.contains(ChangeManagementRoles.OPERATOR);
     }

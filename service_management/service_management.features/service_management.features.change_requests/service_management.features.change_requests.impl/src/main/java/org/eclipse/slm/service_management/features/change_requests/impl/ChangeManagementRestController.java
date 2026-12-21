@@ -61,9 +61,22 @@ public class ChangeManagementRestController {
     }
 
     @GetMapping("/risk-classes")
-    @Operation(summary = "Get the risk classes with their approval rules")
+    @Operation(summary = "Get the risk classes with their approval rules",
+            description = "Approver roles and groups and the flags agentsMayPropose and autoApprove are only filled for"
+                    + " persons with slm-admin, slm-operator or slm-approver; others (e.g. agents) get level, name,"
+                    + " description and the number of required approvals")
     public ResponseEntity<List<RiskClass>> getRiskClasses() {
-        return ResponseEntity.ok(this.riskClassService.getAll());
+        var all = this.riskClassService.getAll();
+        if (Caller.current().mayReadChangeControlRules()) {
+            return ResponseEntity.ok(all);
+        }
+        return ResponseEntity.ok(all.stream().map(ChangeManagementRestController::withoutRules).toList());
+    }
+
+    /** What everyone may see of a risk class: what it is called and how many approvals it needs. */
+    static RiskClass withoutRules(RiskClass riskClass) {
+        return new RiskClass(riskClass.level(), riskClass.name(), riskClass.description(),
+                riskClass.requiredApprovals(), java.util.Set.of(), java.util.Set.of(), false, false);
     }
 
     @PutMapping("/risk-classes/{level}")
@@ -85,8 +98,13 @@ public class ChangeManagementRestController {
     }
 
     @GetMapping("/settings")
-    @Operation(summary = "Get the global settings of the change control")
+    @Operation(summary = "Get the global settings of the change control",
+            description = "Only for persons with slm-admin, slm-operator or slm-approver (403 otherwise)")
     public ResponseEntity<ChangeControlSettings> getSettings() {
+        if (!Caller.current().mayReadChangeControlRules()) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Reading the change control settings needs the role slm-admin, slm-operator or slm-approver");
+        }
         return ResponseEntity.ok(this.changeControlService.getSettings());
     }
 
