@@ -4,6 +4,7 @@ import {
     AutonomyPoliciesApi,
     ChangeRequestsApi,
     ServiceCategoriesApi,
+    ServiceInstanceChangeLogApi,
     ServiceInstanceGroupsApi,
     ServiceInstancesApi,
     ServiceManagementVariablesApi,
@@ -22,6 +23,7 @@ class ServiceManagementClient {
 
     serviceInstancesGroupsApi = new ServiceInstanceGroupsApi(undefined, this.api);
     serviceInstancesApi = new ServiceInstancesApi(undefined, this.api);
+    serviceInstanceChangeLogApi = new ServiceInstanceChangeLogApi(undefined, this.api);
     variablesApi = new ServiceManagementVariablesApi(undefined, this.api);
     serviceOfferingsApi = new ServiceOfferingsApi(undefined, this.api);
     serviceOfferingVersionsApi = new ServiceOfferingVersionsApi(undefined, this.api);

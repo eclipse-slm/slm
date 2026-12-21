@@ -3958,7 +3958,7 @@ paths:
       - "Service Instance Audit Events"
   /services/instances/{serviceInstanceId}/change-log:
     get:
-      operationId: "getEntries"
+      operationId: "getChangeLogEntries"
       parameters:
       - in: "path"
         name: "serviceInstanceId"
@@ -3994,11 +3994,12 @@ paths:
                   $ref: "#/components/schemas/StoredChangeLogEntry"
                 type: "array"
           description: "OK"
+      summary: "Get a page of the change log of a service instance"
       tags:
-      - "service-instance-change-log-rest-controller"
+      - "Service Instance Change Log"
   /services/instances/{serviceInstanceId}/change-log/verify:
     get:
-      operationId: "verify"
+      operationId: "verifyChangeLog"
       parameters:
       - in: "path"
         name: "serviceInstanceId"
@@ -4015,8 +4016,9 @@ paths:
                   type: "boolean"
                 type: "object"
           description: "OK"
+      summary: "Verify the hash chain of the change log"
       tags:
-      - "service-instance-change-log-rest-controller"
+      - "Service Instance Change Log"
   /services/instances/{serviceInstanceId}/details:
     get:
       operationId: "getServiceInstanceDetails"

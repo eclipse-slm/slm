@@ -18,6 +18,12 @@ published in the AAS of the service instance as the *ChangeLog* submodel.
 - The actions `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLBACK`, `VERIFICATION` and `LOG_PRUNED` (in any letter case) are reserved for the SLM. `VERIFICATION` records the outcome of the post-deployment verification of an update (`PASSED`, `FAILED` or `INCONCLUSIVE`, details `passedChecks` and `lastCheckResult`); it is written when the observation window ends, not when it is aborted.
   Entries for an instance the SLM does not know are rejected.
 
+## In the UI
+
+Open a service instance (*Services → Service Instances → details*) and expand **Change Log**: the newest entries first
+with time, action, who, version change and summary; *Load older entries* pages back, *Verify chain* checks the hash
+chain. Failed operations are shown in red.
+
 ## REST API
 
 All endpoints are below `/services/instances/{id}/change-log`. A caller sees the log if they may see the instance
@@ -35,9 +41,11 @@ page; absent on the last page). To walk the whole log, repeat the request with t
 
 The submodel shows the **newest entries only** (default 100, `service-management.change-log.submodel-entries`).
 `EntryCount` is the total, `EntriesShown` the number embedded, `HeadHash` the hash of the newest entry and
-`ChainValid` the result of verifying the complete chain. Use the REST API to read older entries.
+`ChainValid` the result of verifying the complete chain (a successful result is reused for `chain-valid-cache` while the log is unchanged; a broken chain is re-checked on every read). Use the REST API to read older entries.
 
 ## Retention
+
+All values are configuration properties; set them as environment variables of the service management (e.g. `SERVICE_MANAGEMENT_CHANGE_LOG_RETENTION=180d`).
 
 | Property (`service-management.change-log.…`) | Default | Meaning |
 |---|---|---|
@@ -46,4 +54,11 @@ The submodel shows the **newest entries only** (default 100, `service-management
 | `undeployed-retention` | 730 days | Log, AAS and provenance of an undeployed (or never successfully deployed) instance are deleted this long after the undeployment. `0` disables it. |
 | `retention-cron` / `undeployed-retention-cron` | `0 30 3 * * *` / `0 45 3 * * *` | When the retention jobs run. |
 | `submodel-entries` | 100 | Entries embedded in the AAS submodel. |
+| `chain-valid-cache` | 1 minute | How long the AAS submodel reuses a successful verification of an unchanged log. `0` verifies on every read. |
 | `chunk-size` | 500 | Entries read per database round trip when verifying. |
+
+## Notes
+
+- A rollback is recorded with the action `ROLLBACK` and announced as operation type `ROLLBACK`.
+- The software nameplate of an offering version and of an instance carries `URIOfTheProduct` as
+  `urn:slm:service-offering-version:<id>`; the catalog holds no web address of a product.
