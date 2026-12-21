@@ -41,7 +41,7 @@ page; absent on the last page). To walk the whole log, repeat the request with t
 
 The submodel shows the **newest entries only** (default 100, `service-management.change-log.submodel-entries`).
 `EntryCount` is the total, `EntriesShown` the number embedded, `HeadHash` the hash of the newest entry and
-`ChainValid` the result of verifying the complete chain (a successful result is reused for `chain-valid-cache` while the log is unchanged; a broken chain is re-checked on every read). Use the REST API to read older entries.
+`ChainValid` the result of verifying the complete chain (a successful result is reused for `chain-valid-cache` while the number of entries and the head hash are unchanged, so a change in the middle of the log shows up in the submodel up to that long later; `/verify` always recomputes, and a broken chain is re-checked on every read). Use the REST API to read older entries.
 
 ## Retention
 
@@ -55,6 +55,7 @@ All values are configuration properties; set them as environment variables of th
 | `retention-cron` / `undeployed-retention-cron` | `0 30 3 * * *` / `0 45 3 * * *` | When the retention jobs run. |
 | `submodel-entries` | 100 | Entries embedded in the AAS submodel. |
 | `chain-valid-cache` | 1 minute | How long the AAS submodel reuses a successful verification of an unchanged log. `0` verifies on every read. |
+| `append-attempts` | 10 | Attempts of one append when several SLM replicas append to the same log at the same moment. |
 | `chunk-size` | 500 | Entries read per database round trip when verifying. |
 
 ## Notes
