@@ -3160,6 +3160,10 @@ paths:
       - "Change Requests"
   /change-management/risk-classes:
     get:
+      description: "Approver roles and groups and the flags agentsMayPropose and autoApprove\
+        \ are only filled for persons with slm-admin, slm-operator or slm-approver;\
+        \ others (e.g. agents) get level, name, description and the number of required\
+        \ approvals"
       operationId: "getRiskClasses"
       responses:
         "200":
@@ -3216,6 +3220,8 @@ paths:
       - "Change Requests"
   /change-management/settings:
     get:
+      description: "Only for persons with slm-admin, slm-operator or slm-approver\
+        \ (403 otherwise)"
       operationId: "getSettings"
       responses:
         "200":

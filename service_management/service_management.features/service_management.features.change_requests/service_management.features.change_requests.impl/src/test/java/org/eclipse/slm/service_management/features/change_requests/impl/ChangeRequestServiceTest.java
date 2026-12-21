@@ -1081,4 +1081,29 @@ class ChangeRequestServiceTest {
         assertThat(captured.get().toVersionId()).isEqualTo(request.toVersionId());
         assertThat(captured.get().requestedVia()).isEqualTo("mcp-server");
     }
+
+    @Test
+    void foreignChangeRequestsRevealNoState() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);   // EXECUTING now
+        when(resourceAccess.mayRead(any(), any())).thenReturn(false);
+
+        // without read access every action says "not found", never "is EXECUTING" or "forbidden"
+        assertThatThrownBy(() -> service.approve(cr.id(), null, BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+        assertThatThrownBy(() -> service.reject(cr.id(), null, BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+        assertThatThrownBy(() -> service.confirmReview(cr.id(), null, BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+        assertThatThrownBy(() -> service.withdraw(cr.id(), BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+        assertThatThrownBy(() -> service.execute(cr.id(), BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+
+        // with read access the real reason
+        when(resourceAccess.mayRead(any(), any())).thenReturn(true);
+        assertThatThrownBy(() -> service.approve(cr.id(), null, BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(409));
+        assertThatThrownBy(() -> service.withdraw(cr.id(), BOB)).isInstanceOf(AccessDeniedException.class);
+    }
 }

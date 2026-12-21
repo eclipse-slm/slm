@@ -54,6 +54,29 @@ approved changes are handled by their autonomy policy.
 Administrators maintain the risk classes in the change management settings. A risk class cannot be deleted while it is
 the default risk class or while change requests that are not finished yet use it (HTTP 409).
 
+A risk class names who may approve: **approver roles** (e.g. `slm-approver`, `shift-lead`) and/or **approver groups**
+(Keycloak groups including their subgroups). Without either, only administrators approve. Agents and devices never
+approve, whatever role or group they have.
+
+::: warning Approver groups grant approval rights
+Every member of an approver group may approve changes of the class, also without the role `slm-approver`. Do not use
+groups that own resources or services (e.g. a shared user group `/userGroups/<name>`) as approver groups: adding
+someone to such a group to give them access would also let them approve changes. Use groups that exist only for
+approvals, or approver roles.
+:::
+
+**Who sees the rules:** every user sees the level, name, description and the number of required approvals of the risk
+classes. The approver roles and groups, whether agents may propose a class and whether it approves automatically, as
+well as the global settings of the change control (`GET /change-management/settings`), are only visible to persons
+with `slm-admin`, `slm-operator` or `slm-approver`. Agents and devices see the reduced view, so that they cannot align
+their proposals with the rules.
+
+## Access to change requests
+
+A change request is visible to its requester, to administrators and to everyone who may read its targets. For a change
+request the caller cannot see, every action (approve, reject, review, withdraw, execute) answers *not found* (404),
+never with its state.
+
 ## Listing change requests
 
 `GET /change-requests` returns the change requests the caller may see, newest first. With `page` (from 0) and `size`

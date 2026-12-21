@@ -399,6 +399,8 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     /** Review of an automatically approved change: confirmed by a person who may approve its risk class. */
     public ChangeRequest confirmReview(UUID id, String comment, Caller caller) {
         var entity = this.load(id);
+        // first whether the caller may see it at all: never reveal the state of foreign change requests
+        this.requireReadAccess(entity, caller);
         if (entity.reviewStatus != ReviewStatus.PENDING) {
             throw conflict("Change request [" + id + "] has no pending review");
         }
@@ -409,7 +411,6 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             throw new AccessDeniedException("Only other persons who may approve risk class " + entity.riskClass
                     + " may review the change");
         }
-        this.requireReadAccess(entity, caller);
         entity.reviewStatus = ReviewStatus.CONFIRMED;
         this.log(entity, ChangeRequestEventType.REVIEW_CONFIRMED, caller.name(), comment);
         entity = this.repository.save(entity);
@@ -1187,6 +1188,8 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (caller.isAgent()) {
             throw new AccessDeniedException("Agents cannot approve or reject change requests");
         }
+        // first whether the caller may see it at all: never reveal the state of foreign change requests
+        this.requireReadAccess(entity, caller);
         if (entity.state != ChangeRequestState.SUBMITTED) {
             throw conflict("Change request [" + entity.id + "] is " + entity.state + ", only SUBMITTED can be decided");
         }
@@ -1200,7 +1203,6 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (!this.approverResolver.canApprove(entity.riskClass, caller.jwt())) {
             throw new AccessDeniedException("You may not approve changes of risk class " + entity.riskClass);
         }
-        this.requireReadAccess(entity, caller);
     }
 
     private boolean awaitsDecisionOf(ChangeRequestEntity entity, Caller caller) {
@@ -1235,8 +1237,10 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         return !resources.isEmpty() && readable.containsAll(resources);
     }
 
-    private static void requireRequesterOrAdmin(ChangeRequestEntity entity, Caller caller) {
+    private void requireRequesterOrAdmin(ChangeRequestEntity entity, Caller caller) {
         if (!caller.subject().equals(entity.requesterSubject) && !caller.isAdmin()) {
+            // 404 for change requests the caller cannot see, 403 only for those it can
+            this.requireReadAccess(entity, caller);
             throw new AccessDeniedException("Only the requester or an administrator may do this");
         }
     }
