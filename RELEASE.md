@@ -50,6 +50,14 @@ Replace `1.5.0` / `1.6.0` below with the release and the next version. Each step
 
 ### 2. Release the components (dependency order)
 
+During development the repositories may depend on each other's SNAPSHOTs (e.g. slm `develop` on an aas-sdk
+`X.Y.Z-SNAPSHOT`); not every change needs a release. A release must not contain any SNAPSHOT: this step replaces them
+all. The root POM of slm enforces it (`requireReleaseDeps`, only when `<revision>` is not a SNAPSHOT), so the build of
+an RC or release fails while one is left.
+
+0. [ ] List the SNAPSHOT dependencies of `develop`: `grep -n SNAPSHOT pom.xml` (properties such as `aas.sdk.version`,
+       `slm.common.version`, `ansible.service.version`) and `roles/env/defaults/main.yml` of ansible-collection-slm.
+       Every component found there is released below and its version pinned.
 1. [ ] Libraries: vault-client, consul-client, aas-sdk (only if changed).
 2. [ ] slm-common (uses the library releases; no `-SNAPSHOT` dependency is allowed in a release build).
 3. [ ] slm-ansible-service (uses slm-common).
