@@ -4,6 +4,11 @@ import org.eclipse.slm.service_management.features.service_deployment.api.servic
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckResult;
+import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogActor;
+import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogActorType;
+import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogEntry;
+import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogEvidence;
+import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogServiceImpl;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckSpec;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
@@ -61,6 +66,14 @@ public class PostDeploymentVerifier {
     private final ServiceInstanceEventMessageSender eventMessageSender;
     private final Clock clock;
     private final JobGateService jobGateService;
+
+    /** Change log of the instances; optional so that unit tests need not provide it. */
+    private ChangeLogServiceImpl changeLogService;
+
+    @Autowired(required = false)
+    public void setChangeLogService(ChangeLogServiceImpl changeLogService) {
+        this.changeLogService = changeLogService;
+    }
 
     /** Orders with a check in flight. */
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
@@ -273,5 +286,47 @@ public class PostDeploymentVerifier {
     private void finish(ServiceOrder order, VerificationState state) {
         order.setVerificationState(state);
         this.serviceOrderJpaRepository.save(order);
+        if (state == VerificationState.PASSED || state == VerificationState.FAILED
+                || state == VerificationState.INCONCLUSIVE) {
+            this.recordVerification(order, state);
+        }
+    }
+
+    /**
+     * The outcome of the observation window is part of the provenance of the version: it says whether what was
+     * installed was verified. Aborted windows are not recorded (a newer operation of the instance follows). Best
+     * effort: a failing change log never changes the verification.
+     */
+    private void recordVerification(ServiceOrder order, VerificationState state) {
+        if (this.changeLogService == null) {
+            return;
+        }
+        try {
+            var version = this.serviceInstancePersistence.getByIdUnfiltered(order.getServiceInstanceId())
+                    .flatMap(i -> this.serviceOfferingHandler.getServiceOfferingById(i.getServiceOfferingId())
+                            .hasVersionWithId(order.getServiceOfferingVersionId()))
+                    .map(v -> v.getVersion()).orElse(null);
+            var details = new java.util.LinkedHashMap<String, String>();
+            details.put("result", state.name());
+            details.put("passedChecks", String.valueOf(order.getVerificationPassedChecks()));
+            if (order.getVerificationLastResult() != null) {
+                details.put("lastCheckResult", order.getVerificationLastResult());
+            }
+            var entry = new ChangeLogEntry(
+                    UUID.nameUUIDFromBytes(("verification:" + order.getId()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    java.time.Instant.now(), "VERIFICATION",
+                    new ChangeLogActor(ChangeLogActorType.SYSTEM, SYSTEM_ACTOR, "slm"),
+                    null, order.getChangeRequestId(), null, null,
+                    java.util.List.of(new ChangeLogEvidence("post-deployment-check", state.name(), null,
+                            order.getReason())),
+                    java.util.List.of(), null, null, null, version,
+                    "Post-deployment verification " + state.name(), details, order.getId());
+            if (!this.changeLogService.exists(order.getServiceInstanceId(), entry.getEntryId())) {
+                this.changeLogService.appendBySlm(order.getServiceInstanceId(), entry);
+            }
+        } catch (Exception e) {
+            LOG.warn("Change log entry of the verification of order [id='{}'] failed ({})", order.getId(),
+                    e.getClass().getSimpleName());
+        }
     }
 }

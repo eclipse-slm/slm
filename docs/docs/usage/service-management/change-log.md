@@ -15,7 +15,7 @@ published in the AAS of the service instance as the *ChangeLog* submodel.
 - The SLM writes its entry when the job ends, **also when completing the job failed** (for example a cleanup step after
   an undeploy): the entry then carries the detail `completionError`. If the context of a change request or policy
   cannot be resolved, the entry is written without it and carries `contextError`.
-- The actions `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLBACK` and `LOG_PRUNED` (in any letter case) are reserved for the SLM.
+- The actions `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLBACK`, `VERIFICATION` and `LOG_PRUNED` (in any letter case) are reserved for the SLM. `VERIFICATION` records the outcome of the post-deployment verification of an update (`PASSED`, `FAILED` or `INCONCLUSIVE`, details `passedChecks` and `lastCheckResult`); it is written when the observation window ends, not when it is aborted.
   Entries for an instance the SLM does not know are rejected.
 
 ## REST API

@@ -227,6 +227,39 @@ class PostDeploymentVerifierTest {
     }
 
     @Test
+    void theOutcomeOfTheWindowIsWrittenToTheChangeLog() throws Exception {
+        var changeLog = mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogServiceImpl.class);
+        verifier.setChangeLogService(changeLog);
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.PASSED, rule);
+        updateOrder.setVerificationDeadline(new Date(now.getTime() - 1));
+
+        verifier.process(updateOrder);
+
+        var entry = org.mockito.ArgumentCaptor.forClass(
+                org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogEntry.class);
+        verify(changeLog).appendBySlm(eq(instance.getId()), entry.capture());
+        assertThat(entry.getValue().getAction()).isEqualTo("VERIFICATION");
+        assertThat(entry.getValue().getToVersion()).isEqualTo("2.0.0");
+        assertThat(entry.getValue().getOrderId()).isEqualTo(updateOrder.getId());
+        assertThat(entry.getValue().getEvidenceRefs()).extracting("status").containsExactly("PASSED");
+        assertThat(entry.getValue().getDetails()).containsEntry("result", "PASSED").containsEntry("passedChecks", "1");
+    }
+
+    @Test
+    void aFailedCheckIsWrittenToTheChangeLogAndAFailingChangeLogChangesNothing() throws Exception {
+        var changeLog = mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogServiceImpl.class);
+        when(changeLog.appendBySlm(any(), any())).thenThrow(new IllegalStateException("db down"));
+        verifier.setChangeLogService(changeLog);
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.FAILED);
+        verify(changeLog).appendBySlm(eq(instance.getId()), argThat(e -> e.getDetails().get("result").equals("FAILED")));
+        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK),
+                any(), any(), any());
+    }
+
+    @Test
     void passedChecksAreCountedAndWindowPasses() throws Exception {
         verifier.onCheckResult(updateOrder.getId(), CheckResult.PASSED, rule);
         updateOrder.setVerificationDeadline(new Date(now.getTime() - 1));

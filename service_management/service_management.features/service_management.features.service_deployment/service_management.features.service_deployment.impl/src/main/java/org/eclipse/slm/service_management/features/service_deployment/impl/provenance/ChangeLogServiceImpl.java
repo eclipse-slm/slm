@@ -73,7 +73,7 @@ public class ChangeLogServiceImpl implements ChangeLogService {
     }
 
     private static final java.util.Set<String> RESERVED_ACTIONS =
-            java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLBACK", "LOG_PRUNED", "ACCESS_CHANGED");
+            java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLBACK", "VERIFICATION", "LOG_PRUNED", "ACCESS_CHANGED");
 
     @Override
     public ChangeLogEntryResult append(UUID serviceInstanceId, ChangeLogEntry entry) {

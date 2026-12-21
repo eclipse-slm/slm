@@ -448,6 +448,35 @@ Undeploying an instance does not check its dependents.
 In the UI the dependencies are edited in the last step of the version wizard and shown in the **Dependencies** tab of
 the offering details.
 
+### Versions in use and what a rollback restores
+
+A version that service instances run on, or that an order of an existing instance installed, is **immutable**: changing
+its content or deleting it is refused with HTTP 409 and the reason. Uploading the same content again is accepted (for
+example a repeated import). If a Git-based offering changes the content of such a version in the repository, the SLM
+logs it, keeps the stored version and goes on with the other versions of the offering.
+
+The content that is locked and recorded as a hash on every order is the deployment definition, the service options,
+requirements, repositories, ports, dependencies, the post-deployment check rule and the version name. So a running
+observation window keeps the rule it started with. The bill of materials of such a version cannot be replaced or
+removed either (adding one that is missing is possible), because it is part of the provenance of what was installed.
+
+A rollback restores the **definition** of the earlier version, not necessarily the identical bits. These are not part
+of the hash:
+
+- image tags that can move (for example `latest` or a branch tag): pin images by digest if a rollback has to restore
+  the same image;
+- service repositories, which a version references by ID: changing a repository (URL, credentials) affects all
+  versions that use it;
+- the playbooks of the deployment capability: they are versioned with the capability, not with the offering.
+
+The job of an automatic rollback or post-deployment check runs as the service account of the service management. The
+user on whose behalf it runs (the user of the update) can read its log in the job list. A running update or rollback
+is continued when the service management restarts: its result is recorded as soon as the job event arrives. The
+outcome of the post-deployment verification is written to the [change log](./change-log.md) as `VERIFICATION`.
+
+The service account is taken from the realm of the installation. An installation with several realms is not supported
+for these automatic jobs yet.
+
 ## Bill of materials
 
 A version can carry a bill of materials (BOM) as [CycloneDX](https://cyclonedx.org/) JSON document: the software
