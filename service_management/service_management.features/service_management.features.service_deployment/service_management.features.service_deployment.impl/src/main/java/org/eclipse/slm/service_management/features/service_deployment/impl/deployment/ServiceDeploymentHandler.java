@@ -93,7 +93,7 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         var serviceOfferingDeploymentType = serviceOfferingVersion.getDeploymentType();
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceOrder.getDeploymentCapabilityServiceId());
         serviceOrder.setDeploymentCapabilityServiceId(serviceOrder.getDeploymentCapabilityServiceId());
-        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.DEPLOY, serviceHoster.getCapabilityService().getCapability());
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.DEPLOY, serviceHoster, jwtAuthenticationToken);
         var resourceId = getResourceIdOfServiceHoster(serviceHoster);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
         // Before credentials for the instance are issued; checked again when the job is submitted

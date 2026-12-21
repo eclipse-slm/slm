@@ -10,7 +10,12 @@ import org.eclipse.slm.resource_management.common.execution_targets.ExecutionTar
 import org.eclipse.slm.resource_management.common.execution_targets.ExecutionTargetsSelector;
 import org.eclipse.slm.resource_management.common.execution_targets.ResourceAddress;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
+import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessAddedEvent;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeProbe;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -24,7 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Component
-public class ProfilerService {
+public class ProfilerService implements TargetRuntimeProbe {
     private static final Logger LOG = LoggerFactory.getLogger(ProfilerService.class);
 
     /**
@@ -37,17 +42,20 @@ public class ProfilerService {
     private final AnsibleJobSubmitter ansibleJobSubmitter;
     private final ResourceJpaRepository resourceJpaRepository;
     private final ExecutionTargetsLookupsFactory executionTargetsLookupsFactory;
+    private final TargetRuntimeService targetRuntimeService;
 
     public ProfilerService(
             ProfilerJpaRepository profilerJpaRepository,
             AnsibleJobSubmitter ansibleJobSubmitter,
             ResourceJpaRepository resourceJpaRepository,
-            ExecutionTargetsLookupsFactory executionTargetsLookupsFactory
+            ExecutionTargetsLookupsFactory executionTargetsLookupsFactory,
+            TargetRuntimeService targetRuntimeService
     ) {
         this.profilerJpaRepository = profilerJpaRepository;
         this.ansibleJobSubmitter = ansibleJobSubmitter;
         this.resourceJpaRepository = resourceJpaRepository;
         this.executionTargetsLookupsFactory = executionTargetsLookupsFactory;
+        this.targetRuntimeService = targetRuntimeService;
     }
 
     /** Correlation of the job of {@code profilerId} on {@code resourceId}. */
@@ -67,6 +75,7 @@ public class ProfilerService {
         if (profiler.getAction() instanceof AnsibleAction action) {
             AnsibleActionValidator.validate("profiler action", action.getRepo(), action.getRef(),
                     action.getPlaybook(), action.getConnectionTypes(), action.getTimeoutMinutes());
+            AnsibleActionValidator.validateImages("profiler action", action.getImages());
         }
         ProfilerPlaybookContract.validate(profiler.getName(), profiler.getPlaybookContract(), profiler.getAction());
 
@@ -91,6 +100,7 @@ public class ProfilerService {
         }
         AnsibleActionValidator.validate("profiler action", action.getRepo(), action.getRef(),
                 action.getPlaybook(), action.getConnectionTypes(), action.getTimeoutMinutes());
+        AnsibleActionValidator.validateImages("profiler action", action.getImages());
         ProfilerPlaybookContract.validate(profiler.getName(), profiler.getPlaybookContract(), action);
 
         profiler.setId(profilerId);
@@ -160,9 +170,15 @@ public class ProfilerService {
         var userToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
         ProfilerRunRejectedException firstRejection = null;
         for (var resourceId : targets) {
+            var selection = this.targetRuntimeService.select(action.getImage(), action.getImages(), List.of(resourceId));
+            if (!selection.isRunnable()) {
+                LOG.info("Profiler [id='{}']: skipping resource [id='{}']: {}", profilerId, resourceId,
+                        selection.message());
+                continue;
+            }
             try {
-                var job = this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, null, Map.of(), Map.of(),
-                        correlation(profilerId, resourceId));
+                var job = this.ansibleJobSubmitter.submit(userToken, action.toDto(null, selection.image()), resourceId,
+                        null, Map.of(), Map.of(), correlation(profilerId, resourceId));
                 LOG.info("Started ansible job [id='{}'] for profiler [id='{}'] on resource [id='{}']", job.id(),
                         profilerId, resourceId);
             } catch (AnsibleJobRejectedException e) {
@@ -180,6 +196,87 @@ public class ProfilerService {
         if (firstRejection != null) {
             throw firstRejection;
         }
+    }
+
+    /**
+     * Runs the profilers marked with {@link ProfilerTrigger#REMOTE_ACCESS_ADDED} on the resource whose remote access was
+     * added, asynchronously and with the identity of the caller who added it.
+     */
+    @Async
+    @EventListener
+    public void onRemoteAccessAdded(RemoteAccessAddedEvent event) {
+        if (event.jwt() == null) {
+            LOG.info("Remote access [id='{}'] of resource [id='{}'] was added without user token, no probe started",
+                    event.remoteAccessId(), event.resourceId());
+            return;
+        }
+        this.probe(event.resourceId(), event.jwt());
+    }
+
+    /**
+     * Starts the profilers marked with {@link ProfilerTrigger#REMOTE_ACCESS_ADDED} (read-only probes such as the target
+     * runtime probe) on one resource, if it has a matching remote access.
+     *
+     * <p>Intentionally not checked by the operator / change control guard of the public {@code run*} methods: it runs
+     * only the probe profilers, which only read the target, as a side effect of a change the caller was allowed to make
+     * (adding a remote access) or on an explicit probe request for a resource the caller may read. The public
+     * {@code run*} methods must never be routed through it.
+     *
+     * @return the number of started jobs
+     */
+    @Override
+    public int probe(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        var probes = getProfiler().stream()
+                .filter(profiler -> profiler.getRunOn().contains(ProfilerTrigger.REMOTE_ACCESS_ADDED))
+                .filter(profiler -> profiler.getAction() instanceof AnsibleAction)
+                .toList();
+        if (probes.isEmpty()) {
+            LOG.info("No profiler runs on {}, resource [id='{}'] is not probed", ProfilerTrigger.REMOTE_ACCESS_ADDED,
+                    resourceId);
+            return 0;
+        }
+        ExecutionTargetsResolver.Lookups lookups;
+        try {
+            lookups = this.executionTargetsLookupsFactory.create(jwtAuthenticationToken);
+        } catch (RuntimeException e) {
+            LOG.warn("Probe of resource [id='{}'] not started, lookups failed ({})", resourceId,
+                    e.getClass().getSimpleName());
+            return 0;
+        }
+        var userToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
+        var started = 0;
+        for (var profiler : probes) {
+            var action = (AnsibleAction) profiler.getAction();
+            var actionDto = action.toDto();
+            if (!hasMatchingHost(resourceId, actionDto.connectionTypes(), lookups)) {
+                LOG.info("Probe profiler [id='{}']: resource [id='{}'] has no remote access of type {}",
+                        profiler.getId(), resourceId, actionDto.connectionTypes());
+                continue;
+            }
+            var selection = this.targetRuntimeService.select(action.getImage(), action.getImages(), List.of(resourceId));
+            if (!selection.isRunnable()) {
+                LOG.warn("Probe profiler [id='{}'] cannot run on resource [id='{}']: {}", profiler.getId(), resourceId,
+                        selection.message());
+                continue;
+            }
+            try {
+                var job = this.ansibleJobSubmitter.submit(userToken, action.toDto(null, selection.image()), resourceId,
+                        null, Map.of(), Map.of(), correlation(profiler.getId(), resourceId));
+                LOG.info("Started ansible job [id='{}'] of probe profiler [id='{}'] on resource [id='{}']", job.id(),
+                        profiler.getId(), resourceId);
+                started++;
+            } catch (AnsibleJobRejectedException e) {
+                LOG.warn("Probe profiler [id='{}'], resource [id='{}']: {}", profiler.getId(), resourceId,
+                        e.getMessage());
+                if (e.isOutcomeUnknown()) {
+                    started++;
+                }
+            } catch (RuntimeException e) {
+                LOG.warn("Probe profiler [id='{}'], resource [id='{}'] not started ({})", profiler.getId(), resourceId,
+                        e.getClass().getSimpleName());
+            }
+        }
+        return started;
     }
 
     /**

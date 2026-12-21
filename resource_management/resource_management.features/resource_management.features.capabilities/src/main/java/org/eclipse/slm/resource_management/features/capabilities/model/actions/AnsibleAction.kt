@@ -9,6 +9,7 @@ import org.eclipse.slm.ansible_service.api.model.NamedSecretRef
 import org.eclipse.slm.ansible_service.api.model.VaultSecretRef
 import org.eclipse.slm.resource_management.common.actions.ActionParameter
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType
+import org.eclipse.slm.resource_management.common.target_runtime.ImageVariant
 import java.util.Locale
 
 /**
@@ -26,8 +27,15 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
 
     var playbook: String = ""
 
-    /** Runner image; null uses the default image of the ansible_service. */
+    /** Runner image; null uses the default image of the ansible_service. Ignored if [images] is not empty. */
     var image: String? = null
+
+    /**
+     * Runner images with the requirements a target has to meet for them (first fitting entry wins, see
+     * [org.eclipse.slm.resource_management.common.target_runtime.ImageSelector]). Empty: [image] is used on every
+     * target.
+     */
+    var images: List<ImageVariant> = emptyList()
 
     /** Vault secrets exposed to the playbook as `slm_secrets.refs.<name>`. */
     var secretRefs: List<NamedSecretRef> = emptyList()
@@ -78,11 +86,17 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
      * @param defaultTimeoutMinutes used when the action itself defines no [timeoutMinutes]
      */
     @JvmOverloads
-    fun toDto(defaultTimeoutMinutes: Int? = null): AnsibleActionDTO = AnsibleActionDTO(
+    fun toDto(defaultTimeoutMinutes: Int? = null): AnsibleActionDTO = toDto(defaultTimeoutMinutes, image)
+
+    /**
+     * Like [toDto], with the runner image selected for the job's targets (see
+     * [org.eclipse.slm.resource_management.common.target_runtime.ImageSelection]).
+     */
+    fun toDto(defaultTimeoutMinutes: Int?, selectedImage: String?): AnsibleActionDTO = AnsibleActionDTO(
         repo,
         ref,
         playbook,
-        image,
+        selectedImage,
         connectionTypes.map { it.name.lowercase(Locale.ROOT) }.toSet(),
         secretRefs.toList(),
         repoCredentialRef,
@@ -91,16 +105,43 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
         resources
     )
 
+    /**
+     * A copy of this action that runs with [selectedImage] (selected for the job's targets, see
+     * [org.eclipse.slm.resource_management.common.target_runtime.ImageSelection]) and without [images].
+     */
+    fun withSelectedImage(selectedImage: String?): AnsibleAction {
+        val copy = AnsibleAction(repo, ref, playbook, connectionTypes)
+        copy.actionType = actionType
+        copy.skipable = skipable
+        copy.configParameters = configParameters
+        copy.image = selectedImage
+        copy.images = emptyList()
+        copy.secretRefs = secretRefs
+        copy.repoCredentialRef = repoCredentialRef
+        copy.tokenAccess = tokenAccess
+        copy.issueResourceCertificate = issueResourceCertificate
+        copy.issueResourceClientCredentials = issueResourceClientCredentials
+        copy.timeoutMinutes = timeoutMinutes
+        copy.resources = resources
+        copy.parameter = parameter
+        return copy
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AnsibleAction) return false
-        return repo == other.repo && ref == other.ref && playbook == other.playbook
+        // image and images included: Hibernate compares the JSON column of the capability with equals, so a changed
+        // runner image would otherwise not be stored
+        return repo == other.repo && ref == other.ref && playbook == other.playbook && image == other.image &&
+                images == other.images
     }
 
     override fun hashCode(): Int {
         var result = repo.hashCode()
         result = 31 * result + ref.hashCode()
         result = 31 * result + playbook.hashCode()
+        result = 31 * result + (image?.hashCode() ?: 0)
+        result = 31 * result + images.hashCode()
         return result
     }
 

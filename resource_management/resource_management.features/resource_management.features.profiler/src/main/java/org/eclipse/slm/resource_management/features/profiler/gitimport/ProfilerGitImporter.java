@@ -86,5 +86,8 @@ public class ProfilerGitImporter {
         if (image != null && image.contains(PROFILER_VERSION_PLACEHOLDER)) {
             action.setImage(image.replace(PROFILER_VERSION_PLACEHOLDER, ref));
         }
+        action.setImages(action.getImages().stream()
+                .map(variant -> variant.replaceInImage(PROFILER_VERSION_PLACEHOLDER, ref))
+                .toList());
     }
 }

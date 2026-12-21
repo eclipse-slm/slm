@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
@@ -72,6 +73,13 @@ public class CapabilityJobExecutor {
         this.jobTimeoutInMinutes = jobTimeoutInMinutes;
     }
 
+    private TargetRuntimeService targetRuntimeService;
+
+    /** Optional: without it the action runs with its own image. */
+    public void setTargetRuntimeService(TargetRuntimeService targetRuntimeService) {
+        this.targetRuntimeService = targetRuntimeService;
+    }
+
     public void addCapabilityJobExecutorListener(CapabilityJobExecutorListener listener) {
         this.capabilityJobExecutorListeners.add(listener);
     }
@@ -116,7 +124,19 @@ public class CapabilityJobExecutor {
 
     private void submit(ActionType actionType, AnsibleAction action, String userToken,
                         JwtAuthenticationToken jwtAuthenticationToken) {
-        var actionDto = action.toDto(this.jobTimeoutInMinutes);
+        var image = action.getImage();
+        if (this.targetRuntimeService != null) {
+            // checked when the job was requested; checked again here in case the target runtime changed meanwhile
+            var selection = this.targetRuntimeService.select(action.getImage(), action.getImages(),
+                    List.of(this.capabilityJob.getResourceId()));
+            if (!selection.isRunnable()) {
+                LOG.warn("Capability job [id='{}']: {}", this.capabilityJob.getId(), selection.message());
+                this.notifyError(actionType + " cannot run on the resource: " + selection.message());
+                return;
+            }
+            image = selection.image();
+        }
+        var actionDto = action.toDto(this.jobTimeoutInMinutes, image);
         var correlationType = actionType == ActionType.UNINSTALL ? CORRELATION_TYPE_UNINSTALL : CORRELATION_TYPE_INSTALL;
         var correlation = new JobCorrelation(correlationType, this.capabilityJob.getId().toString());
 

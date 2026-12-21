@@ -127,8 +127,11 @@ class ProfilerInitRunnerTest {
 
         var entries = ProfilerInitFile.parse(content, Map.of(), new ObjectMapper());
 
+        // the target runtime probe first: it runs on every new remote access, the other profilers pick their image
+        // from its result
         assertThat(entries).containsExactly(
-                new ProfilerInitEntry.Reference(FACTS_REPO, "2.0.0", null),
+                new ProfilerInitEntry.Reference(FACTS_REPO, "2.2.0", "profiler-probe.json"),
+                new ProfilerInitEntry.Reference(FACTS_REPO, "2.2.0", null),
                 new ProfilerInitEntry.Reference(WEBCAMS_REPO, "2.0.0", null));
     }
 

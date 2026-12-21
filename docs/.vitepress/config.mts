@@ -130,6 +130,7 @@ export default defineConfig({
                 { text: "Clusters", link: "/docs/usage/resource-management/clusters" },
                 { text: "Discovery", link: "/docs/usage/resource-management/discovery" },
                 { text: "Profiler", link: "/docs/usage/resource-management/profiler" },
+                { text: "Target Runtime", link: "/docs/usage/resource-management/target-runtime" },
                 { text: "Firmware Update", link: "/docs/usage/resource-management/firmware-update" },
               ]
             },

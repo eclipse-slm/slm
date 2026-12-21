@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
+import org.eclipse.slm.resource_management.common.target_runtime.ImageSelector;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobErrorCode;
@@ -58,6 +60,7 @@ class ProfilerServiceTest {
     private ExecutionTargetsResolver.Lookups lookups;
     private ProfilerService profilerService;
     private JwtAuthenticationToken jwtAuthenticationToken;
+    private TargetRuntimeService targetRuntimeService;
 
     @BeforeEach
     void setUp() {
@@ -67,8 +70,12 @@ class ProfilerServiceTest {
         lookups = mock(ExecutionTargetsResolver.Lookups.class);
         var lookupsFactory = mock(ExecutionTargetsLookupsFactory.class);
         when(lookupsFactory.create(any())).thenReturn(lookups);
+        targetRuntimeService = mock(TargetRuntimeService.class);
+        // no target runtimes known: actions without image variants run with their own image
+        when(targetRuntimeService.select(any(), any(), any())).thenAnswer(invocation -> ImageSelector.select(
+                invocation.getArgument(0), invocation.getArgument(1), List.of(), List.of()));
         profilerService = new ProfilerService(profilerJpaRepository, ansibleJobSubmitter, resourceJpaRepository,
-                lookupsFactory);
+                lookupsFactory, targetRuntimeService);
         var jwt = Jwt.withTokenValue(USER_TOKEN).header("alg", "none").subject("user-1").claim("scope", "x").build();
         jwtAuthenticationToken = new JwtAuthenticationToken(jwt);
     }

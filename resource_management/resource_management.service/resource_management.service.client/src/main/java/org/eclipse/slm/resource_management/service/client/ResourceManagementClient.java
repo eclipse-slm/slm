@@ -15,6 +15,7 @@ public class ResourceManagementClient extends AbstractApiClient {
     private final CapabilitiesApiClient capabilitiesApiClient;
     private final ProvidersApiClient providersApiClient;
     private final ResourcesApiClient resourcesApiClient;
+    private final TargetRuntimeApiClient targetRuntimeApiClient;
 
     public ResourceManagementClient(String resourceManagementBaseUrl,
                                     ObjectProvider<FeignHttpMessageConverters> messageConverters,
@@ -29,6 +30,7 @@ public class ResourceManagementClient extends AbstractApiClient {
         this.providersApiClient = this.buildFeignClient(ProvidersApiClient.class, providersRestApiBaseUrl);
         var resourcesRestApiBaseUrl = this.baseUrl + ResourcesRestApiConfig.BASE_PATH;
         this.resourcesApiClient = this.buildFeignClient(ResourcesApiClient.class, resourcesRestApiBaseUrl);
+        this.targetRuntimeApiClient = this.buildFeignClient(TargetRuntimeApiClient.class, resourcesRestApiBaseUrl);
     }
 
     public ProfilerRestApiClient profiler() {
@@ -43,5 +45,9 @@ public class ResourceManagementClient extends AbstractApiClient {
 
     public ResourcesApiClient resources() {
         return resourcesApiClient;
+    }
+
+    public TargetRuntimeApiClient targetRuntimes() {
+        return targetRuntimeApiClient;
     }
 }

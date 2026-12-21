@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.profiler.jobs;
 
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeSubmodel;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
@@ -38,11 +40,13 @@ class ProfilerJobEventHandlerTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private ResourcesSubmodelManager submodelManager;
     private ProfilerJobEventHandler handler;
+    private TargetRuntimeService targetRuntimeService;
 
     @BeforeEach
     void setUp() {
         submodelManager = mock(ResourcesSubmodelManager.class);
-        handler = new ProfilerJobEventHandler(submodelManager);
+        targetRuntimeService = mock(TargetRuntimeService.class);
+        handler = new ProfilerJobEventHandler(submodelManager, targetRuntimeService);
     }
 
     /** A submodel in the AAS V3 JSON format, as returned by the profiler playbooks. */
@@ -108,6 +112,59 @@ class ProfilerJobEventHandlerTest {
         var collection = (SubmodelElementCollection) webcams.getSubmodelElements().get(0);
         assertThat(((Property) collection.getValue().get(0)).getValue()).isEqualTo("/dev/video0");
         assertThat(captor.getAllValues().get(1).getId()).isEqualTo("AnsibleFacts-" + RESOURCE_ID);
+    }
+
+    /** The result of the target runtime probe (probe.yml of slm-pr-ansible-facts, convert_to_sm). */
+    private Map<String, Object> targetRuntime(UUID resourceId) throws Exception {
+        var json = """
+                {
+                  "modelType": "Submodel",
+                  "id": "TargetRuntime-%s",
+                  "idShort": "TargetRuntime",
+                  "semanticId": {"type": "ExternalReference", "keys": [{"type": "GlobalReference", "value": "https://eclipse-slm.github.io/semantics/target-runtime/1"}]},
+                  "submodelElements": [
+                    {
+                      "modelType": "SubmodelElementList",
+                      "idShort": "python_interpreters",
+                      "typeValueListElement": "SubmodelElementCollection",
+                      "value": [
+                        {"modelType": "SubmodelElementCollection", "value": [
+                          {"modelType": "Property", "idShort": "path", "valueType": "xs:string", "value": "/usr/bin/python3"},
+                          {"modelType": "Property", "idShort": "version", "valueType": "xs:string", "value": "3.6.9"}
+                        ]}
+                      ]
+                    },
+                    {"modelType": "Property", "idShort": "os_id", "valueType": "xs:string", "value": "ubuntu"},
+                    {"modelType": "Property", "idShort": "init_system", "valueType": "xs:string", "value": "systemd"}
+                  ]
+                }
+                """.formatted(resourceId);
+        return objectMapper.readValue(json, new TypeReference<>() {});
+    }
+
+    @Test
+    void targetRuntimeGoesToTheDatabaseNotToTheSubmodelRepository() throws Exception {
+        var data = Map.<String, Object>of(ProfilerJobEventHandler.ARTIFACT_SUBMODELS,
+                Map.of(RESOURCE_ID.toString(), List.of(targetRuntime(RESOURCE_ID))));
+
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, correlationId(), data));
+
+        var captor = ArgumentCaptor.forClass(Submodel.class);
+        verify(targetRuntimeService).store(eq(RESOURCE_ID), captor.capture());
+        var runtime = TargetRuntimeSubmodel.parse(RESOURCE_ID, captor.getValue(), null);
+        assertThat(runtime.pythonVersions()).containsExactly("3.6.9");
+        assertThat(runtime.osId()).isEqualTo("ubuntu");
+        verifyNoInteractions(submodelManager);
+    }
+
+    @Test
+    void targetRuntimeWithForeignIdIsIgnored() throws Exception {
+        var data = Map.<String, Object>of(ProfilerJobEventHandler.ARTIFACT_SUBMODELS,
+                Map.of(RESOURCE_ID.toString(), List.of(targetRuntime(OTHER_RESOURCE_ID))));
+
+        handler.handle(event(AnsibleJobStatus.SUCCESSFUL, correlationId(), data));
+
+        verifyNoInteractions(targetRuntimeService, submodelManager);
     }
 
     @Test

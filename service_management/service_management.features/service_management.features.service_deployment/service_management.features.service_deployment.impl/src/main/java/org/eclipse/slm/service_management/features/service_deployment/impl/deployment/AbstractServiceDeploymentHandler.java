@@ -24,12 +24,21 @@ import org.eclipse.slm.service_management.features.service_deployment.api.deploy
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.eclipse.slm.common.restclient.feign.FeignResponseException;
+import org.eclipse.slm.resource_management.common.target_runtime.ImageSelection;
+import org.eclipse.slm.resource_management.common.target_runtime.ImageSelector;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntime;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 public class AbstractServiceDeploymentHandler {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AbstractServiceDeploymentHandler.class);
 
     /** Vault KV engine of the cluster secrets of Resource Management (kubeconfig at {@code resources/<cluster id>}). */
     protected static final String KUBERNETES_CLUSTER_SECRET_ENGINE = "resources";
@@ -79,6 +88,67 @@ public class AbstractServiceDeploymentHandler {
             throw new RuntimeException("Deployment Capability '" + capability.getName() + "' has no 'CapabilityActionType."
                     + actionType + "'");
         }
+    }
+
+    /**
+     * The action of the deployment capability for the job on the service hoster, with the runner image selected for
+     * its targets (the device, or all members of a cluster) from the action's image variants, see
+     * {@link ImageSelector}. Used by every job of a service (deploy, update, rollback, undeploy, check), so all of them
+     * run with the same execution environment.
+     *
+     * @throws ResponseStatusException 409 with the reason if a target is not profiled yet (the probe is started, the
+     *                                 user can retry once it is done) or no image of the action fits the targets
+     */
+    protected AnsibleAction getAnsibleDeployCapabilityAction(ActionType actionType, ServiceHoster serviceHoster,
+                                                             JwtAuthenticationToken jwtAuthenticationToken) {
+        var capability = serviceHoster.getCapabilityService().getCapability();
+        var action = this.getAnsibleDeployCapabilityAction(actionType, capability);
+        if (action.getImages() == null || action.getImages().isEmpty()) {
+            return action;
+        }
+        List<UUID> resourceIds;
+        if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService cluster) {
+            resourceIds = clusterTargets(cluster, action).stream().map(AnsibleJobTargetDTO::resourceId).distinct()
+                    .toList();
+        } else {
+            resourceIds = List.of(getResourceIdOfServiceHoster(serviceHoster));
+        }
+        var client = this.resourceManagementClientFactory.createWithBearerTokenAuth(
+                jwtAuthenticationToken.getToken().getTokenValue()).targetRuntimes();
+        var runtimes = new ArrayList<TargetRuntime>();
+        var notProfiled = new ArrayList<UUID>();
+        for (var resourceId : resourceIds) {
+            try {
+                var response = client.getTargetRuntime(resourceId);
+                if (response != null && response.getBody() != null) {
+                    runtimes.add(response.getBody());
+                } else {
+                    notProfiled.add(resourceId);
+                }
+            } catch (FeignResponseException e) {
+                if (e.getStatusCode() != HttpStatus.NOT_FOUND.value()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The target runtime of resource [id='"
+                            + resourceId + "'] could not be read (HTTP " + e.getStatusCode() + ")");
+                }
+                notProfiled.add(resourceId);
+            }
+        }
+        var selection = ImageSelector.select(action.getImage(), action.getImages(), runtimes, notProfiled);
+        if (selection.status() == ImageSelection.Status.NOT_PROFILED) {
+            for (var resourceId : notProfiled) {
+                try {
+                    client.probeTargetRuntime(resourceId);
+                } catch (RuntimeException e) {
+                    LOG.warn("Probe of resource [id='{}'] could not be started ({})", resourceId,
+                            e.getClass().getSimpleName());
+                }
+            }
+        }
+        if (!selection.isRunnable()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, actionType + " with capability '"
+                    + capability.getName() + "': " + selection.message());
+        }
+        return action.withSelectedImage(selection.image());
     }
 
     /**

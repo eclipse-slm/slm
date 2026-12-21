@@ -1,7 +1,12 @@
 [
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-pr-ansible-facts",
-    "ref": "2.0.0"
+    "ref": "2.2.0",
+    "filePath": "profiler-probe.json"
+  },
+  {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-pr-ansible-facts",
+    "ref": "2.2.0"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-pr-webcams",

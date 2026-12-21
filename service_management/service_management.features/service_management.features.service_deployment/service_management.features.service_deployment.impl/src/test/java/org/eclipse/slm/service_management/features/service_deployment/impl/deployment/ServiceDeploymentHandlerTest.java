@@ -13,6 +13,12 @@ import org.eclipse.slm.resource_management.features.capabilities.providers.Servi
 import org.eclipse.slm.resource_management.service.client.ProvidersApiClient;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClient;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
+import org.eclipse.slm.resource_management.service.client.TargetRuntimeApiClient;
+import org.eclipse.slm.resource_management.common.target_runtime.ImageVariant;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntime;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
+import org.eclipse.slm.common.restclient.feign.FeignResponseException;
+import org.springframework.http.ResponseEntity;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
@@ -74,6 +80,7 @@ public class ServiceDeploymentHandlerTest {
     private UUID resourceId;
     private UUID capabilityServiceId;
     private ServiceHoster serviceHoster;
+    private TargetRuntimeApiClient targetRuntimeApiClient;
 
     @BeforeEach
     public void initEach() {
@@ -89,6 +96,8 @@ public class ServiceDeploymentHandlerTest {
         providersApiClient = mock(ProvidersApiClient.class);
         when(resourceManagementClientFactory.createWithBearerTokenAuth(USER_TOKEN)).thenReturn(resourceManagementClient);
         when(resourceManagementClient.providers()).thenReturn(providersApiClient);
+        targetRuntimeApiClient = mock(TargetRuntimeApiClient.class);
+        when(resourceManagementClient.targetRuntimes()).thenReturn(targetRuntimeApiClient);
 
         resourceId = UUID.randomUUID();
         capabilityServiceId = UUID.randomUUID();
@@ -213,6 +222,87 @@ public class ServiceDeploymentHandlerTest {
 
         verify(serviceInstancePersistence).create(instance,
                 new java.util.LinkedHashSet<>(List.of("/groups/line-1", "/users/agent-sa")));
+    }
+
+    /** The capability with one image for Python >= 3.9 and one for 2.7 / 3.6 - 3.8 on every action. */
+    private DeploymentCapability capabilityWithImageVariants() {
+        var capability = capability("Systemd Service");
+        capability.getActions().values().forEach(action -> {
+            var ansibleAction = (AnsibleAction) action;
+            ansibleAction.setImage("ghcr.io/eclipse-slm/ee:1.0.0");
+            ansibleAction.setImages(List.of(
+                    new ImageVariant("ghcr.io/eclipse-slm/ee:1.0.0", Map.of("python", List.of(">=3.9"))),
+                    new ImageVariant("ghcr.io/eclipse-slm/ee-legacy:1.0.0", Map.of("python", List.of("2.7", ">=3.6,<3.9")))));
+        });
+        return capability;
+    }
+
+    private void targetRuntimeWithPython(String version) {
+        when(targetRuntimeApiClient.getTargetRuntime(resourceId)).thenReturn(ResponseEntity.ok(new TargetRuntime(
+                resourceId, List.of(new TargetRuntime.PythonInterpreter("/usr/bin/python3", version)), "debian", "9",
+                null, "armv7l", "systemd", "232", null)));
+    }
+
+    @Test
+    public void deployRunsWithTheImageThatFitsTheDevice() throws Exception {
+        useHoster(capabilityWithImageVariants());
+        targetRuntimeWithPython("3.6.9");
+
+        serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), dockerContainerVersion(), order());
+
+        assertThat(verifySubmit().action().image()).isEqualTo("ghcr.io/eclipse-slm/ee-legacy:1.0.0");
+    }
+
+    @Test
+    public void deployOnANewDeviceRunsWithTheDefaultImage() throws Exception {
+        useHoster(capabilityWithImageVariants());
+        targetRuntimeWithPython("3.13.1");
+
+        serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), dockerContainerVersion(), order());
+
+        assertThat(verifySubmit().action().image()).isEqualTo("ghcr.io/eclipse-slm/ee:1.0.0");
+    }
+
+    @Test
+    public void deployOnAnIncompatibleDeviceIsRejected() {
+        useHoster(capabilityWithImageVariants());
+        targetRuntimeWithPython("3.5.3");
+
+        assertThatThrownBy(() -> serviceDeploymentHandler.deployServiceOfferingToResource(jwt(),
+                dockerContainerVersion(), order()))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> {
+                    assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ResponseStatusException) e).getReason()).contains("python 3.5.3");
+                });
+        verifyNoInteractions(ansibleJobSubmitter);
+        verify(targetRuntimeApiClient, never()).probeTargetRuntime(any());
+    }
+
+    @Test
+    public void deployOnADeviceThatIsNotProfiledIsRejectedAndStartsTheProbe() {
+        useHoster(capabilityWithImageVariants());
+        var notFound = mock(FeignResponseException.class);
+        when(notFound.getStatusCode()).thenReturn(404);
+        when(targetRuntimeApiClient.getTargetRuntime(resourceId)).thenThrow(notFound);
+
+        assertThatThrownBy(() -> serviceDeploymentHandler.deployServiceOfferingToResource(jwt(),
+                dockerContainerVersion(), order()))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> {
+                    assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ResponseStatusException) e).getReason()).contains("not profiled");
+                });
+        verify(targetRuntimeApiClient).probeTargetRuntime(resourceId);
+        verifyNoInteractions(ansibleJobSubmitter);
+    }
+
+    @Test
+    public void capabilityWithoutImageVariantsDoesNotAskForTheTargetRuntime() throws Exception {
+        serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), dockerContainerVersion(), order());
+
+        verifySubmit();
+        verifyNoInteractions(targetRuntimeApiClient);
     }
 
     @Test
