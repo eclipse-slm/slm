@@ -139,6 +139,16 @@
                 </tbody>
               </v-table>
             </v-list-group>
+            <v-list-group value="Access">
+              <template #activator="{props}">
+                <v-list-item
+                  v-bind="props"
+                  prepend-icon="mdi-account-key"
+                  title="Access"
+                />
+              </template>
+              <service-instance-access :service-instance-id="serviceInstance.id" />
+            </v-list-group>
             <v-list-group value="Service Options">
               <template #activator="{props}">
                 <v-list-item
@@ -397,10 +407,11 @@ import {encodeAasId} from "@/utils/aasId";
 import {isWaitingForProductionWindow} from "@/utils/gatedJob";
 import {versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
 import {useGatedJobsStore} from "@/stores/gatedJobsStore";
+import ServiceInstanceAccess from "@/components/services/dialog/ServiceInstanceAccess.vue";
 
 export default {
     name: 'ServiceInstanceDetailsDialog',
-    components: {NoItemAvailableNote, ProgressCircular, DeviceInfoView },
+    components: {NoItemAvailableNote, ProgressCircular, DeviceInfoView, ServiceInstanceAccess },
     mixins: [ serviceInstanceMixin ],
     props: {
       serviceInstance: {
