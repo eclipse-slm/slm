@@ -91,8 +91,11 @@ class NotificationTextGenerator {
                     case ServiceInstanceEventType.CheckNeedsAttention: {
                         return `Service '${serviceInstanceEventNotification.serviceInstance.id}': post-deployment check needs attention (not verified or rollback not started)`
                     }
-                    default: {
+                    case ServiceInstanceEventType.RolledBack: {
                         return `Service '${serviceInstanceEventNotification.serviceInstance.id}' rolled back`
+                    }
+                    default: {
+                        return `Service '${serviceInstanceEventNotification.serviceInstance.id}': event '${serviceInstanceEventNotification.eventType}'`
                     }
                 }
             }

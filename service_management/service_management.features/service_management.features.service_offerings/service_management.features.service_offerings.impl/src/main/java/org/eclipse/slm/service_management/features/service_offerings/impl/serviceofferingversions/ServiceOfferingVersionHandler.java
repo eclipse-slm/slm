@@ -777,6 +777,11 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             } catch (InvalidServiceOfferingVersionDependencyException e) {
                 LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
                         + serviceOffering + ", its dependencies are invalid: " + e.getMessage());
+            } catch (ServiceOfferingVersionLockedException e) {
+                // The content of a version that is in use changed in the repository: keep the stored version and
+                // go on with the other versions of the sync
+                LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
+                        + serviceOffering + ", it is in use and cannot be changed: " + e.getMessage());
             }
         }
 

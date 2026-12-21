@@ -264,6 +264,15 @@ class ServiceUpdateHandlerTest {
     }
 
     @Test
+    void pendingVerificationIsAbortedBeforeTheJobStarts() throws Exception {
+        serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion);
+
+        var inOrder = org.mockito.Mockito.inOrder(serviceOrderJpaRepository, ansibleJobSubmitter);
+        inOrder.verify(serviceOrderJpaRepository).abortPendingVerification(serviceInstance.getId());
+        inOrder.verify(ansibleJobSubmitter).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
+    }
+
+    @Test
     void failedRollbackJobNotifiesTheOwnersAndSaysSo() throws Exception {
         var updateJobRun = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,
                 org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK,

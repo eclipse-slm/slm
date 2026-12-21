@@ -197,9 +197,10 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var updateJobRun = new UpdateJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                 updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
+        // Before the job starts: a check result arriving between start and abort must not roll back while the new job runs
+        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
         this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
                 serviceInstance.getResourceId(), serviceName, vars, secretRefs, secretVars, updateJobRun);
-        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
 
         return updateJobRun;
     }
