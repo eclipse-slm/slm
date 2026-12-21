@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.jobs;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
@@ -34,8 +35,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * operations in memory until their result arrives as job event (see {@link ServiceJobEventHandler}). Key is
  * {@code <correlationType>:<serviceInstanceId>}, so at most one operation per type runs for a service instance.
  *
- * <p>The running operations are not persisted: after a restart events for them are ignored, and only a single replica
- * of the service management may consume the job events. Entries without result after the timeout sent with the job
+ * <p>Running updates and rollbacks are persisted ({@link RunningOperationStore}) and restored after a restart
+ * ({@link RunningOperationRecovery}), the other operations are not: after a restart events for them are ignored. Only
+ * a single replica of the service management may consume the job events. Entries without result after the timeout sent with the job
  * (action timeout or configured default) plus the stale grace period
  * ({@code service-management.deployment.stale-grace-minutes}, covering queue wait, repository fetch and image pull)
  * are dropped, so the map cannot grow unbounded.
@@ -54,6 +56,22 @@ public class ServiceJobRegistry {
     private final Clock clock;
 
     private final Map<String, ServiceJobRun> serviceJobRuns = new ConcurrentHashMap<>();
+
+    /** Keeps running updates and rollbacks over a restart, see {@link RunningOperationRecovery}; null in unit tests. */
+    private volatile RunningOperationStore runningOperationStore;
+
+    @Autowired(required = false)
+    public void setRunningOperationStore(RunningOperationStore runningOperationStore) {
+        this.runningOperationStore = runningOperationStore;
+    }
+
+    /**
+     * Registers a run that was running before a restart again (no submission). Returns false if an operation of the
+     * same key is already registered.
+     */
+    boolean restore(ServiceJobRun jobRun) {
+        return this.serviceJobRuns.putIfAbsent(jobRun.getKey(), jobRun) == null;
+    }
 
     @Autowired
     public ServiceJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter,
@@ -134,6 +152,9 @@ public class ServiceJobRegistry {
                     : this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, serviceName, jobVars,
                             jobSecretVars, correlation);
             jobRun.setAnsibleJobId(ansibleJob.id());
+            if (this.runningOperationStore != null && jobRun instanceof UpdateJobRun updateJobRun) {
+                this.runningOperationStore.save(updateJobRun);
+            }
             LOG.info("Started ansible job [id='{}'] for {} of service instance [id='{}']", ansibleJob.id(),
                     jobRun.getCorrelationType(), jobRun.getServiceInstanceId());
         } catch (AnsibleJobRejectedException e) {
@@ -236,6 +257,9 @@ public class ServiceJobRegistry {
             }
             return current;
         });
+        if (removed[0] && this.runningOperationStore != null) {
+            this.runningOperationStore.delete(key);
+        }
         return removed[0];
     }
 }
