@@ -10,4 +10,12 @@ import java.util.UUID;
 public interface VersionContentHash {
 
     Optional<String> hashOf(UUID serviceOfferingId, UUID serviceOfferingVersionId);
+
+    /**
+     * The hashed content of the version as readable text (indented canonical JSON), from which the diff of a change
+     * request is built; empty if the version is unknown.
+     */
+    default Optional<String> contentOf(UUID serviceOfferingId, UUID serviceOfferingVersionId) {
+        return Optional.empty();
+    }
 }

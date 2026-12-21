@@ -246,7 +246,6 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             entity.modelHash = request.model().hash();
         }
         entity.diffRef = request.diffRef();
-        entity.diffText = request.diffText();
         entity.secretOptionIds = new ArrayList<>(this.handlerFor(entity.action).secretOptionIds(request));
         entity.changes = new ArrayList<>(maskSecrets(mergeChanges(derivedChanges(entity, request), request.changes()),
                 entity.secretOptionIds));
@@ -254,6 +253,8 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity.evidence = new ArrayList<>(nullToEmpty(request.evidence()).stream()
                 .map(e -> e.withRecordedBy(RecordedBy.REQUESTER)).toList());
         entity.serviceOptionValues = new ArrayList<>(nullToEmpty(request.serviceOptionValues()));
+        // the diff is built by the SLM from what the change does; a diff text sent by the requester is ignored
+        entity.diffText = this.diffOf(entity);
 
         this.log(entity, ChangeRequestEventType.CREATED, caller.name(), null);
         entity = this.repository.save(entity);
@@ -472,6 +473,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity.changes = new ArrayList<>(derivedChanges(entity, new ChangeRequestCreateRequest(null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)));
         entity.executedOnBehalfOf = change.onBehalfOf();
+        entity.diffText = this.diffOf(entity);
         this.log(entity, ChangeRequestEventType.CREATED, change.actor(), change.reason());
         this.transition(entity, ChangeRequestState.SUBMITTED);
         entity.submittedAt = now;
@@ -1326,6 +1328,16 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     }
 
     /** The changes the service sees itself: version change and the option values that are set. */
+    /** Diff the handler builds for the change request; a failure only leaves the diff empty. */
+    private String diffOf(ChangeRequestEntity entity) {
+        try {
+            return this.handlerFor(entity.action).diff(ChangeRequestMapper.toInternalDto(entity));
+        } catch (RuntimeException e) {
+            LOG.warn("Diff of change request [id='{}'] could not be built: {}", entity.id, e.getMessage());
+            return null;
+        }
+    }
+
     static List<Change> maskSecrets(List<Change> changes, List<String> secretOptionIds) {
         if (secretOptionIds == null || secretOptionIds.isEmpty()) {
             return changes;

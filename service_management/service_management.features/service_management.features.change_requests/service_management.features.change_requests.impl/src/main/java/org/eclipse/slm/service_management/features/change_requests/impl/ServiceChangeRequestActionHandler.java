@@ -158,6 +158,38 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         return sha256(content.toString());
     }
 
+    /**
+     * Content of the version before (the instance's current version; empty for a new instance) against the target
+     * version, as unified diff of the canonical JSON the content hash is built from. Null without a target version
+     * (undeploy, rollout) or if the content of a version cannot be read.
+     */
+    @Override
+    public String diff(ChangeRequest cr) {
+        if (cr.toVersionId() == null || cr.serviceOfferingId() == null
+                || cr.toVersionId().equals(cr.fromVersionId())) {
+            return null;
+        }
+        var contents = this.versionContentHash.stream().findFirst();
+        if (contents.isEmpty()) {
+            return null;
+        }
+        var to = contents.get().contentOf(cr.serviceOfferingId(), cr.toVersionId());
+        if (to.isEmpty()) {
+            return null;
+        }
+        String from = null;
+        if (cr.fromVersionId() != null) {
+            var before = contents.get().contentOf(cr.serviceOfferingId(), cr.fromVersionId());
+            if (before.isEmpty()) {
+                return null;
+            }
+            from = before.get();
+        }
+        var diff = LineDiff.unified(cr.fromVersionId() == null ? "/dev/null" : "version " + cr.fromVersionId(), from,
+                "version " + cr.toVersionId(), to.get());
+        return diff.isEmpty() ? null : diff;
+    }
+
     @Override
     public java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request) {
         if (request.serviceOptionValues() == null || request.serviceOptionValues().isEmpty()
@@ -306,7 +338,8 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
      * agent's instance belongs to the owner groups the target resource has at execution time (read fresh from the
      * Resource Management; fails closed if they cannot be read), and the agent may operate it (read it, propose
      * follow-up changes; it cannot start jobs itself, the guard holds them) but not change who has access or delete
-     * it. Without owner groups: the person whose rights were checked.
+     * it. Without owner groups: the person whose rights were checked (the approver); if a rule approved the change,
+     * nobody (only administrators).
      */
     DeploymentAccess accessOfDeployment(ChangeRequest cr, JwtAuthenticationToken jwt) {
         var requester = cr.requester();
@@ -326,7 +359,10 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         for (var resourceId : resourceIds) {
             owners.addAll(new java.util.TreeSet<>(this.resourceAccess.currentOwnerGroups(caller, resourceId)));
         }
-        if (owners.isEmpty() && cr.executedOnBehalfOf() != null) {
+        // the person whose rights were checked (the approver); never the agent itself when a rule approved its
+        // change: an agent does not become owner of what it deployed (then only administrators have full access)
+        if (owners.isEmpty() && cr.executedOnBehalfOf() != null
+                && (requester == null || !cr.executedOnBehalfOf().equals(requester.subject()))) {
             owners.add(USER_PREFIX + cr.executedOnBehalfOf());
         }
         var operators = new ArrayList<String>();

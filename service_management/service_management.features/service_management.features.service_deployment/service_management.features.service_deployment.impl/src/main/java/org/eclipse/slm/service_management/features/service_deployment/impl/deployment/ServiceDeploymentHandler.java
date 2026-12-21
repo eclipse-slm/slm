@@ -315,7 +315,9 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         // a job that runs as system for others belongs to them: the owners of an approved change request, or the user
         // a deployment started for when the production window opened
         var owner = serviceOrder.getOnBehalfOf() != null ? serviceOrder.getOnBehalfOf() : userUuid;
-        var owners = serviceOrder.getOwners() != null && !serviceOrder.getOwners().isEmpty()
+        // owners set by the order (also an empty list: e.g. an agent's change approved by a rule on a resource
+        // without owner groups belongs to nobody, only administrators) win over the user of the job
+        var owners = serviceOrder.getOwners() != null
                 ? new java.util.LinkedHashSet<>(serviceOrder.getOwners())
                 : new java.util.LinkedHashSet<>(java.util.List.of("/users/" + owner));
 

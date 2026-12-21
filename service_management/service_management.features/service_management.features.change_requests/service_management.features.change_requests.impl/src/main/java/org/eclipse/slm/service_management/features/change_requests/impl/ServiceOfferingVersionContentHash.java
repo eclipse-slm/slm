@@ -31,4 +31,18 @@ class ServiceOfferingVersionContentHash implements VersionContentHash {
             return Optional.empty();
         }
     }
+
+    @Override
+    public Optional<String> contentOf(UUID serviceOfferingId, UUID serviceOfferingVersionId) {
+        if (serviceOfferingId == null || serviceOfferingVersionId == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions
+                    .ServiceOfferingVersionContentHash.canonicalJson(this.serviceOfferingVersionHandler
+                            .getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId)));
+        } catch (ServiceOfferingNotFoundException | ServiceOfferingVersionNotFoundException e) {
+            return Optional.empty();
+        }
+    }
 }

@@ -19,6 +19,20 @@ object ServiceOfferingVersionContentHash {
 
     @JvmStatic
     fun of(version: ServiceOfferingVersion): String {
+        val canonical = mapper.writeValueAsString(canonicalTree(version))
+        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * The hashed content as indented canonical JSON, one value per line: the base of the diff a change request shows
+     * between two versions.
+     */
+    @JvmStatic
+    fun canonicalJson(version: ServiceOfferingVersion): String =
+        mapper.writerWithDefaultPrettyPrinter().writeValueAsString(canonicalTree(version))
+
+    private fun canonicalTree(version: ServiceOfferingVersion): JsonNode {
         val root = JsonNodeFactory.instance.objectNode()
         root.put("version", version.version)
         root.set<JsonNode>("deploymentType", mapper.valueToTree(version.deploymentDefinition?.deploymentType?.name))
@@ -29,9 +43,7 @@ object ServiceOfferingVersionContentHash {
         root.set<JsonNode>("servicePorts", mapper.valueToTree(version.servicePorts))
         root.set<JsonNode>("dependencies", mapper.valueToTree(version.dependencies))
         root.set<JsonNode>("postDeploymentCheck", mapper.valueToTree(version.postDeploymentCheck))
-        val canonical = mapper.writeValueAsString(sorted(root))
-        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        return sorted(root)
     }
 
     private fun sorted(node: JsonNode): JsonNode = when (node) {
