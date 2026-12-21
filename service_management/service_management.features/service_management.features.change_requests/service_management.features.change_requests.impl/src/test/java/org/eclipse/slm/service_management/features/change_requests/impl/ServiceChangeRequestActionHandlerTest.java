@@ -157,7 +157,7 @@ class ServiceChangeRequestActionHandlerTest {
         verify(instances, never()).deleteServiceInstanceOfUser(any(), any(), any(), any());
     }
 
-    private void systemToken() {
+    private void stubSystemToken() {
         when(system.getToken()).thenReturn(org.springframework.security.oauth2.jwt.Jwt.withTokenValue("system")
                 .header("alg", "none").subject("sm").build());
     }
@@ -177,7 +177,7 @@ class ServiceChangeRequestActionHandlerTest {
 
     @Test
     void executionStatusAsksTheAnsibleServiceForTheLastJob() {
-        systemToken();
+        stubSystemToken();
         var cr = changeRequest(ChangeRequestAction.UPDATE);
         var jobId = UUID.randomUUID();
         when(cr.jobIds()).thenReturn(java.util.List.of(jobId.toString()));

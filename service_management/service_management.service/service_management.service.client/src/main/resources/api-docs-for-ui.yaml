@@ -608,6 +608,7 @@ components:
       - "EMERGENCY_EXECUTED"
       - "RECORDED"
       - "JOB_GATE"
+      - "REVIEW_OVERDUE"
       type: "string"
     ChangeRequestLogEntry:
       properties:
@@ -3274,6 +3275,20 @@ paths:
         schema:
           default: false
           type: "boolean"
+      - description: "Page (from 0); without page and size all are returned"
+        in: "query"
+        name: "page"
+        required: false
+        schema:
+          format: "int32"
+          type: "integer"
+      - description: "Page size, at most 500"
+        in: "query"
+        name: "size"
+        required: false
+        schema:
+          format: "int32"
+          type: "integer"
       responses:
         "200":
           content:
