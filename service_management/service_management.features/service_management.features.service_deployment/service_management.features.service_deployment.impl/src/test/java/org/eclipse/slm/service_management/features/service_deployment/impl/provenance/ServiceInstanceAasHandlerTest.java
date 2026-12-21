@@ -117,4 +117,19 @@ class ServiceInstanceAasHandlerTest {
         assertThatCode(handler::init).doesNotThrowAnyException();
         verify(persistence, timeout(5000)).getAllUnfiltered();
     }
+    @Test
+    void oneBrokenInstanceDoesNotKeepTheOthersFromTheBackfill() {
+        var broken = new ServiceInstance(UUID.randomUUID(), List.of(), Map.of(), resourceId, UUID.randomUUID(),
+                UUID.randomUUID(), versionId, List.of(), List.of());
+        var good = new ServiceInstance(instanceId, List.of(), Map.of(), resourceId, UUID.randomUUID(),
+                UUID.randomUUID(), versionId, List.of(), List.of());
+        when(persistence.getAllUnfiltered()).thenReturn(List.of(broken, good));
+        when(persistence.getOwnerGroups(broken.getId())).thenThrow(new NullPointerException("group_ids is null"));
+        when(persistence.getOwnerGroups(instanceId)).thenReturn(java.util.Set.of("/users/a"));
+        when(provenance.find(any())).thenReturn(Optional.empty());
+
+        handler.init();
+
+        verify(provenance, timeout(5000)).record(eq(instanceId), any(), any(), eq("DEPLOYED"), any());
+    }
 }
