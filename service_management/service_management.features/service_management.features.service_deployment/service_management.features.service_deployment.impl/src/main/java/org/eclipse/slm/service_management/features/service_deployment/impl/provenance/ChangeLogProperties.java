@@ -27,6 +27,9 @@ public class ChangeLogProperties {
      */
     private Duration chainValidCache = Duration.ofMinutes(1);
 
+    /** Attempts of one append when other replicas append to the same log at the same time (unique sequence conflict). */
+    private int appendAttempts = 10;
+
     /** Entries read per database round trip when verifying or pruning a log. */
     private int chunkSize = 500;
 
@@ -37,6 +40,8 @@ public class ChangeLogProperties {
     public void setSubmodelEntries(int submodelEntries) { this.submodelEntries = Math.max(1, submodelEntries); }
     public Duration getChainValidCache() { return chainValidCache; }
     public void setChainValidCache(Duration chainValidCache) { this.chainValidCache = chainValidCache; }
+    public int getAppendAttempts() { return appendAttempts; }
+    public void setAppendAttempts(int appendAttempts) { this.appendAttempts = Math.max(1, appendAttempts); }
     public int getChunkSize() { return chunkSize; }
     public void setChunkSize(int chunkSize) { this.chunkSize = Math.max(10, chunkSize); }
     public Duration getRetention() { return retention; }
