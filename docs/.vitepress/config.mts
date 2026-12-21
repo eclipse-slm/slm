@@ -132,6 +132,7 @@ export default defineConfig({
                 { text: "Profiler", link: "/docs/usage/resource-management/profiler" },
                 { text: "Target Runtime", link: "/docs/usage/resource-management/target-runtime" },
                 { text: "Firmware Update", link: "/docs/usage/resource-management/firmware-update" },
+                { text: "Who May Start Jobs", link: "/docs/usage/resource-management/job-permissions" },
               ]
             },
             {

@@ -160,6 +160,17 @@ notification-service:
   port: 9002
   path: "/notification-service"
   url: ${notification-service.scheme}://${notification-service.host}:${notification-service.port}${notification-service.path}
+service-management:
+  scheme: "http"
+  host: "localhost"
+  port: 9020
+  path: "/service-management"
+  url: ${service-management.scheme}://${service-management.host}:${service-management.port}${service-management.path}
+
+change-management:
+  # OAuth clients through which agents act (azp of their tokens, comma separated), same list as in the service
+  # management: their calls cannot start jobs (capabilities, clusters, firmware updates, ...)
+  agent-clients: ""
 
 ### Security
 security:
