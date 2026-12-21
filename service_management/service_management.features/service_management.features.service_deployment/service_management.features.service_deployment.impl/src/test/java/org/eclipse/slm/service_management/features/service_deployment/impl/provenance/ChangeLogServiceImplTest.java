@@ -17,10 +17,14 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+// appends run in their own transaction (REQUIRES_NEW), so the test must not hold an outer one
+@org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
 @Import(ChangeLogServiceImpl.class)
 @TestPropertySource(properties = {"service-management.change-log.retention=1s", "service-management.change-log.min-entries-kept=2"})
 class ChangeLogServiceImplTest {
@@ -29,6 +33,9 @@ class ChangeLogServiceImplTest {
     @Autowired ChangeLogEntryRepository repository;
     @Autowired JdbcTemplate jdbc;
     @Autowired jakarta.persistence.EntityManager entityManager;
+    @Autowired ChangeLogProperties properties;
+    @Autowired ChangeLogAnchorRepository anchors;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private static ChangeLogEntry entry(UUID id, String action) {
         return new ChangeLogEntry(id, Instant.now(), action,
@@ -86,7 +93,7 @@ class ChangeLogServiceImplTest {
         service.append(instance, entry(UUID.randomUUID(), "A"));
         service.append(instance, entry(UUID.randomUUID(), "B"));
         repository.flush();
-        jdbc.update("update change_log_entry set received_at = received_at + interval 1 day where sequence_no = 1");
+        jdbc.update("update change_log_entry set received_at = received_at + interval 1 day where sequence_no = 1 and service_instance_id = ?", instance.toString());
         entityManager.clear();
         assertThat(service.verify(instance)).isFalse();
     }
@@ -114,7 +121,6 @@ class ChangeLogServiceImplTest {
     }
 
     @Test
-    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     void parallelAppendsKeepASingleVerifiableChain() throws Exception {
         var instance = UUID.randomUUID();
         var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
@@ -139,7 +145,7 @@ class ChangeLogServiceImplTest {
         service.append(instance, entry(UUID.randomUUID(), "INSTALLED"));
         service.append(instance, entry(UUID.randomUUID(), "CHANGED"));
         repository.flush();
-        assertThat(jdbc.update("update change_log_entry set payload = replace(payload, 'CHANGED', 'HACKED') where payload like '%CHANGED%'"))
+        assertThat(jdbc.update("update change_log_entry set payload = replace(payload, 'CHANGED', 'HACKED') where payload like '%CHANGED%' and service_instance_id = ?", instance.toString()))
                 .isEqualTo(1);
         entityManager.clear(); // read the manipulated row, not the cached entity
         assertThat(service.verify(instance)).isFalse();
@@ -168,5 +174,75 @@ class ChangeLogServiceImplTest {
         service.append(instance, entry(UUID.randomUUID(), "CHANGED"));
         assertThat(service.getEntries(instance)).hasSize(3);
         assertThat(service.verify(instance)).isTrue();
+    }
+    @Test
+    void reservedActionsAreRecognisedRegardlessOfCase() {
+        var instance = UUID.randomUUID();
+        for (var action : List.of("deploy", "Undeploy", " ROLLBACK ", "log_pruned")) {
+            assertThatThrownBy(() -> service.append(instance, entry(UUID.randomUUID(), action)))
+                    .as(action).isInstanceOf(ChangeLogReservedActionException.class);
+        }
+        assertThat(service.getEntries(instance)).isEmpty();
+    }
+
+    @Test
+    void pagingWalksTheLogInBothDirections() {
+        var instance = UUID.randomUUID();
+        for (int i = 0; i < 7; i++) service.append(instance, entry(UUID.randomUUID(), "CHANGED"));
+        assertThat(service.count(instance)).isEqualTo(7);
+        assertThat(service.getPage(instance, 0, 3)).extracting(e -> e.getSequence()).containsExactly(1L, 2L, 3L);
+        assertThat(service.getPage(instance, 3, 3)).extracting(e -> e.getSequence()).containsExactly(4L, 5L, 6L);
+        assertThat(service.getPage(instance, 6, 3)).extracting(e -> e.getSequence()).containsExactly(7L);
+        assertThat(service.getPage(instance, 7, 3)).isEmpty();
+        assertThat(service.getLatest(instance, null, 3)).extracting(e -> e.getSequence()).containsExactly(7L, 6L, 5L);
+        assertThat(service.getLatest(instance, 5L, 10)).extracting(e -> e.getSequence()).containsExactly(4L, 3L, 2L, 1L);
+    }
+
+    @Test
+    void verifyCoversSeveralChunksAndDetectsManipulationInALaterOne() {
+        var instance = UUID.randomUUID();
+        properties.setChunkSize(10);
+        try {
+            for (int i = 0; i < 35; i++) service.append(instance, entry(UUID.randomUUID(), "CHANGED"));
+            assertThat(service.verify(instance)).isTrue();
+            jdbc.update("update change_log_entry set payload = replace(payload, 'CHANGED', 'HACKED') where sequence_no = 27 and service_instance_id = ?",
+                    instance.toString());
+            entityManager.clear();
+            assertThat(service.verify(instance)).isFalse();
+        } finally {
+            properties.setChunkSize(500);
+        }
+    }
+
+    @Test
+    void anAppendFailingInsideACallersTransactionDoesNotRollItBack() {
+        var instance = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        service.append(instance, entry(id, "INSTALLED"));
+        var txm = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        txm.executeWithoutResult(status -> {
+            // a conflict is thrown by the append, the caller's transaction is still usable and commits
+            assertThatThrownBy(() -> service.append(instance, entry(id, "OTHER"))).isInstanceOf(ChangeLogConflictException.class);
+            assertThat(status.isRollbackOnly()).isFalse();
+        });
+    }
+
+    @Test
+    void anEntryOfAnUnknownInstanceIsRejectedButTheSlmMayWriteIt() {
+        var known = UUID.randomUUID();
+        var check = mock(KnownInstanceCheck.class);
+        when(check.exists(known)).thenReturn(true);
+        var guarded = new ChangeLogServiceImpl(repository, anchors, transactionManager, properties,
+                new org.springframework.beans.factory.support.DefaultListableBeanFactory().getBeanProvider(KnownInstanceCheck.class));
+        // without the check bean everything is accepted (slice tests); with it only known instances
+        var provider = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
+        provider.registerSingleton("check", check);
+        var strict = new ChangeLogServiceImpl(repository, anchors, transactionManager, properties, provider.getBeanProvider(KnownInstanceCheck.class));
+        strict.append(known, entry(UUID.randomUUID(), "X"));
+        var unknown = UUID.randomUUID();
+        assertThatThrownBy(() -> strict.append(unknown, entry(UUID.randomUUID(), "X")))
+                .isInstanceOf(ChangeLogUnknownInstanceException.class);
+        strict.appendBySlm(unknown, entry(UUID.randomUUID(), "DEPLOY")); // a failed first deployment has a log too
+        assertThat(guarded.count(unknown)).isEqualTo(1);
     }
 }

@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -49,6 +50,7 @@ class ServiceJobEventHandlerTest {
     private ServiceUpdateHandler updateHandler;
     private ServiceUndeploymentHandler undeploymentHandler;
     private ServiceJobEventHandler handler;
+    private org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ServiceOperationRecorder recorder;
     private AnsibleAction action;
     private UUID ansibleJobId;
 
@@ -60,9 +62,10 @@ class ServiceJobEventHandlerTest {
         deploymentHandler = mock(ServiceDeploymentHandler.class);
         updateHandler = mock(ServiceUpdateHandler.class);
         undeploymentHandler = mock(ServiceUndeploymentHandler.class);
+        recorder = mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ServiceOperationRecorder.class);
         handler = new ServiceJobEventHandler(registry, deploymentHandler, updateHandler, undeploymentHandler,
                 mock(org.eclipse.slm.service_management.features.service_deployment.impl.checks.ServiceCheckRunner.class),
-                mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ServiceOperationRecorder.class),
+                recorder,
                 mock(org.springframework.context.ApplicationEventPublisher.class));
         action = new AnsibleAction(REPO, "main", "deploy.yml", Set.of(ConnectionType.ssh));
         ansibleJobId = UUID.randomUUID();
@@ -190,5 +193,37 @@ class ServiceJobEventHandlerTest {
         assertThatCode(() -> handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_DEPLOY",
                 run.getServiceInstanceId()))).doesNotThrowAnyException();
         assertThat(registry.find(run.getKey())).isEmpty();
+    }
+    @Test
+    void deployUpdateAndUndeployAreRecordedInTheChangeLogButChecksAreNot() {
+        var instanceId = UUID.randomUUID();
+        var version = new ServiceOfferingVersion(UUID.randomUUID(), new ServiceOffering(UUID.randomUUID()), "1",
+                new DockerContainerDeploymentDefinition());
+        var deploy = submit(new DeploymentJobRun(USER_UUID, instance(), new ServiceOrder()));
+        handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_DEPLOY", deploy.getServiceInstanceId()));
+        verify(recorder).record(same(deploy), any(), any(), org.mockito.ArgumentMatchers.isNull());
+
+        var update = submit(new UpdateJobRun(USER_UUID, instanceId, new ServiceOrder(), UUID.randomUUID(), version));
+        handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_UPDATE", instanceId));
+        verify(recorder).record(same(update), any(), any(), org.mockito.ArgumentMatchers.isNull());
+
+        var undeploy = submit(new UndeploymentJobRun(USER_UUID, instanceId, UUID.randomUUID()));
+        handler.handle(event(ansibleJobId, AnsibleJobStatus.FAILED, "SERVICE_UNDEPLOY", instanceId));
+        verify(recorder).record(same(undeploy), any(), any(), org.mockito.ArgumentMatchers.isNull());
+
+        var check = submit(new org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckJobRun(USER_UUID, instanceId, new java.util.concurrent.CompletableFuture<>()));
+        handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_CHECK", instanceId));
+        verify(recorder, never()).before(same(check));
+        verify(recorder, times(3)).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void theEntryIsWrittenEvenIfTheCompletionLogicFails() {
+        var run = submitDeployment();
+        doThrow(new IllegalStateException("token=secret")).when(deploymentHandler).onDeploymentJobFinished(any(), any());
+
+        handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_DEPLOY", run.getServiceInstanceId()));
+
+        verify(recorder).record(same(run), any(), any(), org.mockito.ArgumentMatchers.eq("IllegalStateException"));
     }
 }

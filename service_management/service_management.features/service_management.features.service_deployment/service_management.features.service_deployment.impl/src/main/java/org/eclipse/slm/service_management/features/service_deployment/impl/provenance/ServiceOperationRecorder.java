@@ -25,6 +25,8 @@ import java.util.UUID;
 @Component
 public class ServiceOperationRecorder {
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ServiceOperationRecorder.class);
+
     /** State captured before the completion logic of the handlers changes it. */
     public record Before(String fromVersion) {}
 
@@ -64,6 +66,14 @@ public class ServiceOperationRecorder {
     }
 
     public void record(ServiceJobRun jobRun, AnsibleJobEventMessage event, Before before) {
+        record(jobRun, event, before, null);
+    }
+
+    /**
+     * @param completionError class name of the exception that the completion logic of the handler ended with, null if
+     *                        it succeeded; the entry and the state are written all the same
+     */
+    public void record(ServiceJobRun jobRun, AnsibleJobEventMessage event, Before before, String completionError) {
         var instanceId = jobRun.getServiceInstanceId();
         var jobId = event.getJobId() == null ? null : event.getJobId().toString();
         var successful = event.getStatus() == org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus.SUCCESSFUL;
@@ -89,6 +99,9 @@ public class ServiceOperationRecorder {
         details.put("result", successful ? "SUCCESSFUL" : "FAILED");
         details.put("jobStatus", String.valueOf(event.getStatus()));
         details.put("resourceId", resourceId(jobRun));
+        if (completionError != null) {
+            details.put("completionError", completionError);
+        }
 
         var order = serviceOrder(jobRun);
         var undeployment = jobRun instanceof UndeploymentJobRun u ? u : null;
@@ -117,10 +130,23 @@ public class ServiceOperationRecorder {
                 actor,
                 null, changeRequestId, null, null, List.of(), List.of(), jobId, null,
                 before == null ? null : before.fromVersion(), toVersion,
-                action + (successful ? " succeeded" : " failed"), details, orderId(jobRun));
-        var entry = jobId == null ? base : withContext(base, jobId);
+                action + (successful ? " succeeded" : " failed") + (completionError != null ? " (completion failed)" : ""),
+                details, orderId(jobRun));
         // an instance that was never created has a log too: it is keyed by the id the deployment generated up front
         try {
+            // context providers of other modules must not cost the entry: without their context it is still written
+            var entry = base;
+            if (jobId != null) {
+                try {
+                    entry = withContext(base, jobId);
+                } catch (RuntimeException e) {
+                    LOG.warn("Change log context of job {} unavailable ({}), entry written without it", jobId,
+                            e.getClass().getSimpleName());
+                    var withError = new LinkedHashMap<>(base.getDetails());
+                    withError.put("contextError", e.getClass().getSimpleName());
+                    entry = copyWithDetails(base, withError);
+                }
+            }
             // a job event delivered twice must not conflict with the entry of the first delivery
             if (!changeLogService.exists(instanceId, entry.getEntryId())) {
                 changeLogService.appendBySlm(instanceId, entry);
@@ -129,6 +155,12 @@ public class ServiceOperationRecorder {
             // state and AAS follow the operation even if the log write failed
             updateProvenance(jobRun, successful);
         }
+    }
+
+    private static ChangeLogEntry copyWithDetails(ChangeLogEntry b, Map<String, String> details) {
+        return new ChangeLogEntry(b.getEntryId(), b.getOccurredAt(), b.getAction(), b.getActor(), b.getRequestRef(),
+                b.getChangeRequestId(), b.getModel(), b.getDiffRef(), b.getEvidenceRefs(), b.getApprovals(), b.getJobId(),
+                b.getPolicy(), b.getFromVersion(), b.getToVersion(), b.getSummary(), details, b.getOrderId());
     }
 
     private void updateProvenance(ServiceJobRun jobRun, boolean successful) {

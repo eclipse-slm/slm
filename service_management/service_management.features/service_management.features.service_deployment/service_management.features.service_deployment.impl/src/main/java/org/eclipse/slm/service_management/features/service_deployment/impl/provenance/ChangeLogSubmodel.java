@@ -19,7 +19,8 @@ public class ChangeLogSubmodel extends DefaultSubmodel {
     public static final String SEMANTIC_ID_VALUE = "https://eclipse.dev/slm/aas/sm/ChangeLog/1/0";
     private static final String ENTRY_SEMANTIC = SEMANTIC_ID_VALUE + "/Entry";
 
-    public ChangeLogSubmodel(UUID serviceInstanceId, List<StoredChangeLogEntry> entries, boolean chainValid, String state) {
+    public ChangeLogSubmodel(UUID serviceInstanceId, List<StoredChangeLogEntry> entries, long totalEntries,
+                          boolean chainValid, String state) {
         this.id = SUBMODEL_ID_PREFIX + serviceInstanceId;
         this.idShort = "ChangeLog";
         this.semanticId = SubmodelUtils.generateSemanticId(SEMANTIC_ID_VALUE);
@@ -27,7 +28,9 @@ public class ChangeLogSubmodel extends DefaultSubmodel {
         var elements = new ArrayList<SubmodelElement>();
         elements.add(prop("InstanceState", state));
         elements.add(prop("ChainValid", String.valueOf(chainValid)));
-        elements.add(prop("EntryCount", String.valueOf(entries.size())));
+        elements.add(prop("EntryCount", String.valueOf(totalEntries)));
+        // only the newest entries are embedded; the REST API pages through the rest
+        elements.add(prop("EntriesShown", String.valueOf(entries.size())));
         // head of the chain: store it elsewhere to detect that newest entries were removed
         elements.add(prop("HeadHash", entries.isEmpty() ? null : entries.get(entries.size() - 1).getHash()));
 

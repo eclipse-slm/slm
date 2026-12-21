@@ -18,11 +18,14 @@ public class ChangeLogSubmodelProvider extends TypedSubmodelProvider<UUID> {
 
     private final ChangeLogService changeLogService;
     private final InstanceProvenanceService provenance;
+    private final ChangeLogProperties properties;
 
-    public ChangeLogSubmodelProvider(ChangeLogService changeLogService, InstanceProvenanceService provenance) {
+    public ChangeLogSubmodelProvider(ChangeLogService changeLogService, InstanceProvenanceService provenance,
+                                     ChangeLogProperties properties) {
         super(ChangeLogSubmodel.SUBMODEL_ID_PREFIX);
         this.changeLogService = changeLogService;
         this.provenance = provenance;
+        this.properties = properties;
     }
 
     @Override
@@ -38,8 +41,9 @@ public class ChangeLogSubmodelProvider extends TypedSubmodelProvider<UUID> {
         if (!provenance.canRead(serviceInstanceId, ctx.principal().orElse(null))) {
             return Optional.empty();
         }
-        var entries = changeLogService.getEntries(serviceInstanceId);
+        var latest = new java.util.ArrayList<>(changeLogService.getLatest(serviceInstanceId, null, properties.getSubmodelEntries()));
+        java.util.Collections.reverse(latest);
         var state = provenance.find(serviceInstanceId).map(p -> p.getState()).orElse("UNKNOWN");
-        return Optional.of(new ChangeLogSubmodel(serviceInstanceId, entries, changeLogService.verify(serviceInstanceId), state));
+        return Optional.of(new ChangeLogSubmodel(serviceInstanceId, latest, changeLogService.count(serviceInstanceId), changeLogService.verify(serviceInstanceId), state));
     }
 }

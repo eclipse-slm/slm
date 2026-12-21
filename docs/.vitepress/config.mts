@@ -140,7 +140,8 @@ export default defineConfig({
                 { text: "Service Offerings", link: "/docs/usage/service-management/service-offerings" },
                 { text: "Service Rollouts", link: "/docs/usage/service-management/service-rollouts" },
                 { text: "Production Windows", link: "/docs/usage/service-management/production-windows" },
-                { text: "Autonomy Policies", link: "/docs/usage/service-management/autonomy-policies" }
+                { text: "Autonomy Policies", link: "/docs/usage/service-management/autonomy-policies" },
+                { text: "Change Log", link: "/docs/usage/service-management/change-log" }
               ]
             },
           ],

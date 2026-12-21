@@ -26,11 +26,21 @@ interface ChangeLogService {
     /**
      * Appends an entry submitted by another module or a device; idempotent over [ChangeLogEntry.entryId] (per
      * instance). The actions of the SLM itself (DEPLOY, UPDATE, UNDEPLOY, ROLLBACK, LOG_PRUNED) are reserved and
-     * rejected with an [IllegalArgumentException].
+     * rejected (case-insensitive) with a ChangeLogReservedActionException, an instance the SLM does not know with a ChangeLogUnknownInstanceException (both runtime exceptions of the implementation).
      */
     fun append(serviceInstanceId: UUID, entry: ChangeLogEntry): ChangeLogEntryResult
 
+    /** The complete log. Only for small logs and tests; everything that serves a request pages ([getPage], [getLatest]). */
     fun getEntries(serviceInstanceId: UUID): List<StoredChangeLogEntry>
+
+    /** Up to [limit] entries with a sequence greater than [afterSequence], oldest first. */
+    fun getPage(serviceInstanceId: UUID, afterSequence: Long, limit: Int): List<StoredChangeLogEntry>
+
+    /** Up to [limit] entries, newest first, only those with a sequence smaller than [beforeSequence] (null = from the head). */
+    fun getLatest(serviceInstanceId: UUID, beforeSequence: Long?, limit: Int): List<StoredChangeLogEntry>
+
+    /** Number of entries currently stored (pruned entries are not counted). */
+    fun count(serviceInstanceId: UUID): Long
 
     /** Recomputes the hash chain; false if an entry was changed or removed from the middle. */
     fun verify(serviceInstanceId: UUID): Boolean
