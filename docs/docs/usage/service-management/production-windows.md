@@ -57,7 +57,9 @@ already have been submitted) but ends as `FAILED`; check the instance before req
 ### Jobs that skip the window
 
 - **Automatic rollback** after a failed post-deployment check: it undoes an update that just ran in the window, so
-  it starts right away.
+  it starts right away. It is recorded as a change request of type `SYSTEM` (requester: the SLM itself, approved by the
+  rule `rule:post-deployment-check`, no person involved), so the change history of the instance shows it like every other
+  change. The change request names the failed update (trigger `POST_DEPLOYMENT_CHECK`) and ends with the rollback job.
 - **Emergency change requests**: executed by an administrator and reviewed afterwards, they start right away.
 - **Extensions** can let a job skip the window (Java SPI `JobGateBypass`).
 

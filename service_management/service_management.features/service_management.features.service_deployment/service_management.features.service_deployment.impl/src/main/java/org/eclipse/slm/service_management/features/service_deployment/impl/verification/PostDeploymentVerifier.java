@@ -20,6 +20,12 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.servi
 import org.eclipse.slm.service_management.features.service_deployment.impl.update.ServiceUpdateHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.PostDeploymentCheckRule;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingHandler;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.Trigger;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.SystemChangeRequests;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
+import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType;
@@ -32,6 +38,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -55,6 +62,9 @@ public class PostDeploymentVerifier {
     /** Recorded as trigger of automatic rollbacks. */
     public static final String SYSTEM_ACTOR = "system:post-deployment-check";
 
+    /** The rule that allows the automatic rollback without a person, recorded as approver of its change request. */
+    static final String APPROVER_REF = "rule:post-deployment-check";
+
     private static final Logger LOG = LoggerFactory.getLogger(PostDeploymentVerifier.class);
 
     private final ServiceOrderJpaRepository serviceOrderJpaRepository;
@@ -73,6 +83,16 @@ public class PostDeploymentVerifier {
     @Autowired(required = false)
     public void setChangeLogService(ChangeLogServiceImpl changeLogService) {
         this.changeLogService = changeLogService;
+    }
+
+    private ObjectProvider<SystemChangeRequests> systemChangeRequests;
+    private ObjectProvider<ChangeRequestCompletion> changeRequestCompletion;
+
+    @Autowired(required = false)
+    void setChangeRequests(ObjectProvider<SystemChangeRequests> systemChangeRequests,
+                           ObjectProvider<ChangeRequestCompletion> changeRequestCompletion) {
+        this.systemChangeRequests = systemChangeRequests;
+        this.changeRequestCompletion = changeRequestCompletion;
     }
 
     /** Orders with a check in flight. */
@@ -244,16 +264,58 @@ public class PostDeploymentVerifier {
         LOG.warn("Service instance [id='{}']: {}", serviceInstance.getId(), reason);
         // Not gated by the production window: it undoes the update that just ran in the window, waiting would keep
         // the failing version running. Recorded as skipped window (event GATE_BYPASSED).
+        var changeRequestId = this.recordChangeRequest(order, serviceInstance, targetVersion, reason);
         this.jobGateService.recordBypass(GatedJobType.ROLLBACK, serviceInstance.getResourceId(), serviceInstance.getId(),
-                onBehalfOfOf(order), order.getChangeRequestId(), reason);
+                onBehalfOfOf(order), changeRequestId, reason);
         try {
             var jobRun = this.serviceUpdateHandler.updateServiceInstance(this.systemAuthentication.get(),
                     serviceInstance, targetVersion, ServiceOrderType.ROLLBACK, reason,
-                    onBehalfOfOf(order), order.getChangeRequestId());
+                    onBehalfOfOf(order), changeRequestId);
             jobRun.getServiceOrder().setTriggeredBy(SYSTEM_ACTOR);
         } catch (Exception e) {
+            this.completeChangeRequest(changeRequestId, "The rollback could not be started ("
+                    + e.getClass().getSimpleName() + ")");
             this.recordRollbackProblem(order, "Post-deployment check " + result + ", but the rollback could not be "
                     + "started (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /**
+     * The rollback as change request of the SLM itself, so that the change history of the instance shows it like any
+     * other change. Best effort: without change requests (or if recording fails) the rollback still runs, then with the
+     * change request of the failed update as before.
+     */
+    private UUID recordChangeRequest(ServiceOrder order, ServiceInstance serviceInstance,
+                                     ServiceOfferingVersion targetVersion, String reason) {
+        var provider = this.systemChangeRequests == null ? null : this.systemChangeRequests.getIfAvailable();
+        if (provider == null) {
+            return order.getChangeRequestId();
+        }
+        try {
+            var ownerGroups = this.serviceInstancePersistence.getOwnerGroups(serviceInstance.getId());
+            var change = provider.recordStarted(new SystemChangeRequests.SystemChange(ChangeRequestAction.ROLLBACK,
+                    "Automatic rollback of " + serviceInstance.getId(), reason, APPROVER_REF, SYSTEM_ACTOR,
+                    onBehalfOfOf(order), new Trigger("POST_DEPLOYMENT_CHECK", order.getId().toString()),
+                    order.getChangeRequestId(), serviceInstance.getResourceId(), serviceInstance.getId(),
+                    serviceInstance.getServiceOfferingId(), order.getServiceOfferingVersionId(),
+                    targetVersion.getId(), ownerGroups == null ? List.of() : List.copyOf(ownerGroups)));
+            return change.id();
+        } catch (RuntimeException e) {
+            LOG.warn("Change request for the automatic rollback of order [id='{}'] could not be recorded ({})",
+                    order.getId(), e.getClass().getSimpleName());
+            return order.getChangeRequestId();
+        }
+    }
+
+    private void completeChangeRequest(UUID changeRequestId, String detail) {
+        var completion = this.changeRequestCompletion == null ? null : this.changeRequestCompletion.getIfAvailable();
+        if (completion != null && changeRequestId != null) {
+            try {
+                completion.complete(changeRequestId, false, detail);
+            } catch (RuntimeException e) {
+                LOG.warn("Change request [id='{}'] could not be completed ({})", changeRequestId,
+                        e.getClass().getSimpleName());
+            }
         }
     }
 

@@ -31,6 +31,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.spi.Execu
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestProposals;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.SystemChangeRequests;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.core.Authentication;
@@ -72,7 +73,7 @@ import java.util.UUID;
  */
 @Service
 public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion, ChangeRequestExecutions,
-        ChangeRequestProposals {
+        ChangeRequestProposals, SystemChangeRequests {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeRequestService.class);
 
@@ -424,6 +425,66 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
                 revertingChangeRequestId == null ? null : "Reverted by change request " + revertingChangeRequestId);
         entity = this.repository.save(entity);
         this.publish(entity, ChangeRequestEventType.REVIEW_REVERTED);
+        return ChangeRequestMapper.toDto(entity);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Changes the SLM starts itself
+
+    /**
+     * Records an operation of the SLM itself (e.g. an automatic rollback) as executing change request. No approval of a
+     * person and no execution: the rule that allows it is the approval, the caller starts the operation.
+     */
+    @Override
+    public ChangeRequest recordStarted(SystemChange change) {
+        if (change.action() == null || change.serviceInstanceId() == null || change.resourceId() == null) {
+            throw badRequest("action, resource and service instance are required");
+        }
+        var now = this.clock.instant();
+        var entity = new ChangeRequestEntity(UUID.randomUUID());
+        entity.title = change.title();
+        entity.description = change.relatedChangeRequestId() == null ? change.reason()
+                : change.reason() + " (follows change request " + change.relatedChangeRequestId() + ")";
+        entity.type = ChangeRequestType.SYSTEM;
+        entity.action = change.action();
+        entity.state = ChangeRequestState.DRAFT;
+        entity.createdAt = now;
+        entity.targetResourceId = change.resourceId();
+        entity.targetServiceInstanceId = change.serviceInstanceId();
+        entity.affectedResourceIds = ChangeRequestMapper.strings(List.of(change.resourceId()));
+        entity.affectedServiceInstanceIds = ChangeRequestMapper.strings(List.of(change.serviceInstanceId()));
+        entity.serviceOfferingId = change.serviceOfferingId();
+        entity.fromVersionId = change.fromVersionId();
+        entity.toVersionId = change.toVersionId();
+        entity.resourceOwnerGroups = new ArrayList<>(nullToEmpty(change.ownerGroups()));
+        entity.riskClass = this.changeControlService.getSettings().defaultRiskClass();
+        entity.requesterSubject = change.actor();
+        entity.requesterName = change.actor();
+        entity.requesterType = RequesterType.SYSTEM;
+        if (change.trigger() != null) {
+            entity.triggerType = change.trigger().type();
+            entity.triggerRef = change.trigger().ref();
+        }
+        entity.changes = new ArrayList<>(derivedChanges(entity, new ChangeRequestCreateRequest(null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)));
+        entity.executedOnBehalfOf = change.onBehalfOf();
+        this.log(entity, ChangeRequestEventType.CREATED, change.actor(), change.reason());
+        this.transition(entity, ChangeRequestState.SUBMITTED);
+        entity.submittedAt = now;
+        entity.approvals.add(new Approval(ApproverType.POLICY, change.approverRef(), change.approverRef(),
+                ApprovalDecision.APPROVED, null, now));
+        entity.requiredApprovals = 0;
+        this.transition(entity, ChangeRequestState.APPROVED);
+        entity.decidedAt = now;
+        entity.reviewStatus = ReviewStatus.NOT_REQUIRED;
+        this.log(entity, ChangeRequestEventType.AUTO_APPROVED, change.approverRef(), null);
+        this.transition(entity, ChangeRequestState.EXECUTING);
+        this.log(entity, ChangeRequestEventType.EXECUTING, change.actor(), change.onBehalfOf() == null ? null
+                : "On behalf of " + change.onBehalfOf());
+        entity = this.repository.save(entity);
+        this.publish(entity, ChangeRequestEventType.CREATED);
+        this.publish(entity, ChangeRequestEventType.AUTO_APPROVED);
+        this.publish(entity, ChangeRequestEventType.EXECUTING);
         return ChangeRequestMapper.toDto(entity);
     }
 

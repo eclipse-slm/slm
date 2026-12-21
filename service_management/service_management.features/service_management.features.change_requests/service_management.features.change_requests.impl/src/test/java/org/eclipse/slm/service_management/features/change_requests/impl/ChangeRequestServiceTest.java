@@ -752,6 +752,40 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void systemChangeIsRecordedAsExecutingAndCompletedByItsJob() {
+        var resourceId = UUID.randomUUID();
+        var instanceId = UUID.randomUUID();
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
+
+        var cr = service.recordStarted(new org.eclipse.slm.service_management.features.change_requests.api.spi
+                .SystemChangeRequests.SystemChange(ChangeRequestAction.ROLLBACK, "Automatic rollback", "check failed",
+                "rule:post-deployment-check", "system:post-deployment-check", "approver",
+                new org.eclipse.slm.service_management.features.change_requests.api.Trigger("POST_DEPLOYMENT_CHECK",
+                        "order-1"), null, resourceId, instanceId, UUID.randomUUID(), from, to, List.of("group-a")));
+
+        assertThat(cr.type()).isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestType.SYSTEM);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(cr.requester().type()).isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.RequesterType.SYSTEM);
+        assertThat(cr.approvals()).singleElement().satisfies(a -> {
+            assertThat(a.approverType()).isEqualTo(ApproverType.POLICY);
+            assertThat(a.approverRef()).isEqualTo("rule:post-deployment-check");
+        });
+        assertThat(cr.executedOnBehalfOf()).isEqualTo("approver");
+        assertThat(cr.affectedServiceInstanceIds()).containsExactly(instanceId);
+        assertThat(cr.changes()).singleElement().satisfies(c -> {
+            assertThat(c.oldValue()).isEqualTo(from.toString());
+            assertThat(c.newValue()).isEqualTo(to.toString());
+        });
+        assertThat(service.executionOf(cr.id())).isPresent();
+
+        service.onServiceOperationFinished(new ServiceOperationFinishedEvent(ServiceOperationType.ROLLBACK,
+                instanceId, "job-9", true, Instant.now(), null, cr.id()));
+
+        assertThat(store.get(cr.id()).state).isEqualTo(ChangeRequestState.SUCCEEDED);
+    }
+
+    @Test
     void jobOfTheChangeRequestCompletesItByItsId() {
         var cr = service.create(update(1, List.of()), AGENT);
         service.approve(cr.id(), null, ALICE);
