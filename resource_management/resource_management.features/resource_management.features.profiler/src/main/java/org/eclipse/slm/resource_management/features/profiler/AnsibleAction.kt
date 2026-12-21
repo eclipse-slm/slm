@@ -9,6 +9,7 @@ import org.eclipse.slm.ansible_service.api.model.NamedSecretRef
 import org.eclipse.slm.ansible_service.api.model.VaultSecretRef
 import org.eclipse.slm.resource_management.common.actions.ActionParameter
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType
+import org.eclipse.slm.resource_management.common.target_runtime.ImageVariant
 import java.util.Locale
 
 /**
@@ -26,8 +27,15 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
 
     var playbook: String = ""
 
-    /** Runner image; null uses the default image of the ansible_service. */
+    /** Runner image; null uses the default image of the ansible_service. Ignored if [images] is not empty. */
     var image: String? = null
+
+    /**
+     * Runner images with the requirements a target has to meet for them (first fitting entry wins, see
+     * [org.eclipse.slm.resource_management.common.target_runtime.ImageSelector]). Empty: [image] is used on every
+     * target.
+     */
+    var images: List<ImageVariant> = emptyList()
 
     /** Vault secrets exposed to the playbook as `slm_secrets.refs.<name>`. */
     var secretRefs: List<NamedSecretRef> = emptyList()
@@ -63,11 +71,14 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
      * @param defaultTimeoutMinutes used when the action itself defines no [timeoutMinutes]
      */
     @JvmOverloads
-    fun toDto(defaultTimeoutMinutes: Int? = null): AnsibleActionDTO = AnsibleActionDTO(
+    fun toDto(defaultTimeoutMinutes: Int? = null): AnsibleActionDTO = toDto(defaultTimeoutMinutes, image)
+
+    /** Like [toDto], with the runner image selected for the job's target. */
+    fun toDto(defaultTimeoutMinutes: Int?, selectedImage: String?): AnsibleActionDTO = AnsibleActionDTO(
         repo,
         ref,
         playbook,
-        image,
+        selectedImage,
         connectionTypes.map { it.name.lowercase(Locale.ROOT) }.toSet(),
         secretRefs.toList(),
         repoCredentialRef,
@@ -91,6 +102,7 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
                 ref == other.ref &&
                 playbook == other.playbook &&
                 image == other.image &&
+                images == other.images &&
                 secretRefs == other.secretRefs &&
                 repoCredentialRef == other.repoCredentialRef &&
                 tokenAccess == other.tokenAccess &&
@@ -102,7 +114,7 @@ class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
     override fun hashCode(): Int {
         return listOf(
             actionClass, actionType, skipable, configParameters, connectionTypes, repo, ref, playbook, image,
-            secretRefs, repoCredentialRef, tokenAccess, timeoutMinutes, resources, parameter.orEmpty()
+            images, secretRefs, repoCredentialRef, tokenAccess, timeoutMinutes, resources, parameter.orEmpty()
         ).hashCode()
     }
 

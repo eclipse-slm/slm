@@ -36,6 +36,37 @@ const capabilitiesStore = useCapabilitiesStore();
 const {availableDeviceCapabilities, isCapabilityInstalledOnResource} = storeToRefs(capabilitiesStore);
 const capabilityUtils = useCapabilityUtils();
 
+// Compatibility of the capabilities with the device (from its target runtime), loaded when the menu opens
+interface Compatibility { compatible: boolean; status?: string; message?: string }
+const compatibility = ref<Record<string, Compatibility>>({});
+
+const loadCompatibility = () => {
+  ResourceManagementClient.capabilityApi.getCapabilityCompatibilityOfResource(props.resourceId)
+      .then(response => {
+        compatibility.value = Object.fromEntries((response.data ?? []).map(entry => [entry.capabilityId, entry]));
+      })
+      .catch(logRequestError);
+};
+
+const incompatibleReason = (capabilityId: string): string | undefined => {
+  const entry = compatibility.value[capabilityId];
+  if (!entry || entry.compatible) return undefined;
+  return entry.status === 'NOT_PROFILED'
+      ? 'Device not profiled yet: the target runtime probe has to run first'
+      : `Capability not compatible with the device${entry.message ? ': ' + entry.message : ''}`;
+};
+
+const anyNotProfiled = () => Object.values(compatibility.value).some(entry => entry.status === 'NOT_PROFILED');
+
+const probeDevice = () => {
+  ResourceManagementClient.targetRuntimeApi.probeTargetRuntimeOfResource(props.resourceId)
+      .then(() => $toast.info(`Profiling device '${resourceById.value(props.resourceId)?.hostname}' started`))
+      .catch(error => {
+        $toast.error(`Failed to profile device '${resourceById.value(props.resourceId)?.hostname}'`);
+        logRequestError(error);
+      });
+};
+
 const insertWhiteSpaceInCamelCase = (string: string) => string.replace(/([A-Z])/g, ' $1').trim();
 
 const addCapability = (capabilityId: string, skipInstall: boolean, configParameterMap: Record<string, unknown>) => {
@@ -91,7 +122,8 @@ const capabilityEntries = (): RowAction[] => {
                 title: `Install ${capability.name}`,
                 icon: capability.logo || fallbackLogo(capability.name),
                 color: 'primary',
-                disabled: !remoteAccess,
+                disabled: !remoteAccess || !!incompatibleReason(capability.id),
+                tooltip: incompatibleReason(capability.id),
                 onClick: () => onInstallClicked(capability.id, false),
               },
               {
@@ -103,7 +135,16 @@ const capabilityEntries = (): RowAction[] => {
                 onClick: () => onInstallClicked(capability.id, true),
               },
             ]),
-  ]);
+  ]).concat(anyNotProfiled() ? [
+    {key: 'probe-divider', divider: true},
+    {
+      key: 'probe',
+      title: 'Profile device (target runtime)',
+      icon: 'mdi-magnify-scan',
+      disabled: !remoteAccess,
+      onClick: probeDevice,
+    },
+  ] : []);
 };
 
 const items = computed<RowAction[]>(() => {
@@ -123,7 +164,10 @@ const items = computed<RowAction[]>(() => {
 
 <template>
   <div>
-    <RowActionsMenu :items="items" />
+    <RowActionsMenu
+      :items="items"
+      @opened="loadCompatibility"
+    />
     <CapabilityParamsDialog
       :show="showCapabilityParamsDialog"
       :capability-id="selectedCapabilityId"

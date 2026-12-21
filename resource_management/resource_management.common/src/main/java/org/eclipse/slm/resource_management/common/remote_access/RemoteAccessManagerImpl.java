@@ -15,6 +15,9 @@ import org.eclipse.slm.resource_management.common.credentials.ResourceCredential
 import org.eclipse.slm.resource_management.common.resources.ResourceUpdatedListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 
@@ -35,6 +38,7 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
     private final AccessControlService accessControlService;
     private final ResourceCredentialsManager resourceCredentialsManager;
     private final List<ResourceUpdatedListener> resourceUpdatedListeners = new ArrayList<>();
+    private ApplicationEventPublisher eventPublisher;
 
     public RemoteAccessManagerImpl(
             RemoteAccessJpaRepository remoteAccessJpaRepository,
@@ -43,6 +47,12 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
         this.remoteAccessJpaRepository = remoteAccessJpaRepository;
         this.accessControlService = accessControlService;
         this.resourceCredentialsManager = resourceCredentialsManager;
+    }
+
+    /** Optional: without a publisher (e.g. in unit tests) no {@link RemoteAccessAddedEvent} is published. */
+    @Autowired(required = false)
+    public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -190,11 +200,27 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
                 listener.onResourceUpdated(resourceId, new UserContext(Set.of(), true));
             }
             LOG.info("Added remote access '{}' for resource '{}'", entity.getId(), resourceId);
+            publishAdded(resourceId, entity);
 
             return getRemoteAccessByIdOrThrow(resourceId, entity.getId(), jwtAccessToken);
         } catch (Exception ex) {
             removeIncompleteRemoteAccess(entity);
             throw new RemoteAccessRuntimeException("Error while adding remote access service: " + ex.getMessage(), ex);
+        }
+    }
+
+    private void publishAdded(UUID resourceId, RemoteAccessEntity entity) {
+        if (eventPublisher == null) {
+            return;
+        }
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        var jwt = authentication instanceof JwtAuthenticationToken token ? token : null;
+        try {
+            eventPublisher.publishEvent(new RemoteAccessAddedEvent(resourceId, entity.getId(),
+                    entity.getConnectionType(), jwt));
+        } catch (RuntimeException e) {
+            // listeners must not undo the remote access
+            LOG.warn("Listener of added remote access '{}' failed ({})", entity.getId(), e.getClass().getSimpleName());
         }
     }
 

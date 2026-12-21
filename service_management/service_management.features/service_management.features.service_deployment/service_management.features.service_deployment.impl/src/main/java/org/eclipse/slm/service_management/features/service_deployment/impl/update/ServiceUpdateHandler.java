@@ -130,7 +130,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             case DOCKER_CONTAINER, DOCKER_COMPOSE, FILE_ARCHIVE -> { }
             default -> throw new NotImplementedException("Update for deployment type '" + serviceOfferingVersion.getDeploymentType() + "' not supported");
         }
-        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, deploymentCapability);
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, serviceHoster, jwtAuthenticationToken);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
         Map<String, Object> vars = new HashMap<>();

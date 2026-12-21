@@ -52,7 +52,7 @@ public class ServiceCheckRunner extends AbstractServiceDeploymentHandler {
         try {
             var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceInstance.getCapabilityServiceId());
             var deploymentCapability = (DeploymentCapability) serviceHoster.getCapabilityService().getCapability();
-            var action = this.getAnsibleDeployCapabilityAction(ActionType.CHECK, deploymentCapability);
+            var action = this.getAnsibleDeployCapabilityAction(ActionType.CHECK, serviceHoster, jwtAuthenticationToken);
             var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
             var vars = new HashMap<String, Object>(spec.getParameters());

@@ -22,5 +22,9 @@
   {
     "repositoryUrl": "https://github.com/eclipse-slm/ansible-role-resource-self-description-service",
     "ref": "2.1.2"
+  },
+  {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-systemd-service",
+    "ref": "1.0.0"
   }
 ]

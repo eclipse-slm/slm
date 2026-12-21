@@ -75,7 +75,7 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceInstance.getCapabilityServiceId());
 
-        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UNDEPLOY, serviceHoster.getCapabilityService().getCapability());
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UNDEPLOY, serviceHoster, jwtAuthenticationToken);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
         var secretRefs = new ArrayList<NamedSecretRef>();

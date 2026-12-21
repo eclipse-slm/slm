@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeMismatchException;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
@@ -57,6 +59,14 @@ public class ClusterJobRegistry {
 
     private final Duration cancelPollInterval;
 
+    /** Optional: without it (e.g. in unit tests) actions run with their own image. */
+    private TargetRuntimeService targetRuntimeService;
+
+    @Autowired(required = false)
+    public void setTargetRuntimeService(TargetRuntimeService targetRuntimeService) {
+        this.targetRuntimeService = targetRuntimeService;
+    }
+
     @Autowired
     public ClusterJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter,
                               @Value("${resource-management.capabilities.job-timeout-in-minutes:15}") int jobTimeoutInMinutes,
@@ -97,6 +107,8 @@ public class ClusterJobRegistry {
      * <p>If the outcome of the submission is unknown, the entry is kept (a job event or the stale entry cleanup
      * decides) and the job is never submitted again.
      *
+     * @throws TargetRuntimeMismatchException (409) if a target is not profiled yet or no image of the action fits all
+     *                                 targets
      * @throws ResponseStatusException 409 if an operation of the same type is already running on the cluster; the
      *                                 status mapped by {@link AnsibleJobRejectionStatus} if the ansible_service rejected
      *                                 the job (the entry is removed then)
@@ -104,7 +116,17 @@ public class ClusterJobRegistry {
     public void submit(ClusterJob clusterJob, String userToken, AnsibleAction action,
                        List<AnsibleJobTargetDTO> targets, Map<String, Object> vars, String secretOutputPath) {
         var key = clusterJob.getKey();
-        var actionDto = action.toDto(this.jobTimeoutInMinutes);
+        var image = action.getImage();
+        if (this.targetRuntimeService != null) {
+            var selection = this.targetRuntimeService.select(action.getImage(), action.getImages(),
+                    targets.stream().map(AnsibleJobTargetDTO::resourceId).distinct().toList());
+            if (!selection.isRunnable()) {
+                throw new TargetRuntimeMismatchException(clusterJob.getCorrelationType() + " of cluster [id='"
+                        + clusterJob.getClusterServiceId() + "']", selection);
+            }
+            image = selection.image();
+        }
+        var actionDto = action.toDto(this.jobTimeoutInMinutes, image);
         clusterJob.setSubmittedAt(this.clock.instant());
         clusterJob.setTimeoutMinutes(actionDto.timeoutMinutes());
         clusterJob.setAnsibleJobId(null);

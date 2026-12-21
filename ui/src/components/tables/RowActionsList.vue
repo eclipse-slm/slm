@@ -22,39 +22,50 @@ const run = (item: RowAction) => {
       <v-list-subheader v-else-if="item.header">
         {{ item.title }}
       </v-list-subheader>
-      <v-list-item
+      <!-- A disabled item gets no pointer events, so the tooltip hangs on a wrapper around it -->
+      <v-tooltip
         v-else
-        :disabled="item.disabled"
-        :title="item.title"
-        :append-icon="item.children ? 'mdi-chevron-right' : undefined"
-        @click.stop="item.children ? undefined : run(item)"
+        :text="item.tooltip"
+        :disabled="!item.tooltip"
+        location="end"
       >
-        <!-- Text stays in the default colour; only the icon carries the colour of the entry -->
-        <template
-          v-if="item.icon"
-          #prepend
-        >
-          <!-- Full opacity: the list's default dims icons so far that the colours can't be told apart -->
-          <v-icon
-            :icon="item.icon"
-            :color="item.color"
-            style="opacity: 1"
-          />
+        <template #activator="{ props: tooltipProps }">
+          <div v-bind="tooltipProps">
+            <v-list-item
+              :disabled="item.disabled"
+              :title="item.title"
+              :append-icon="item.children ? 'mdi-chevron-right' : undefined"
+              @click.stop="item.children ? undefined : run(item)"
+            >
+              <!-- Text stays in the default colour; only the icon carries the colour of the entry -->
+              <template
+                v-if="item.icon"
+                #prepend
+              >
+                <!-- Full opacity: the list's default dims icons so far that the colours can't be told apart -->
+                <v-icon
+                  :icon="item.icon"
+                  :color="item.color"
+                  style="opacity: 1"
+                />
+              </template>
+              <!-- Submenu opens beside the item; its entries close the whole menu through 'done' -->
+              <v-menu
+                v-if="item.children"
+                activator="parent"
+                submenu
+                open-on-hover
+                location="start top"
+              >
+                <RowActionsList
+                  :items="item.children"
+                  @done="emit('done')"
+                />
+              </v-menu>
+            </v-list-item>
+          </div>
         </template>
-        <!-- Submenu opens beside the item; its entries close the whole menu through 'done' -->
-        <v-menu
-          v-if="item.children"
-          activator="parent"
-          submenu
-          open-on-hover
-          location="start top"
-        >
-          <RowActionsList
-            :items="item.children"
-            @done="emit('done')"
-          />
-        </v-menu>
-      </v-list-item>
+      </v-tooltip>
     </template>
   </v-list>
 </template>

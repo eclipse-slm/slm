@@ -90,6 +90,9 @@ public class CapabilityGitImporter {
             if (image != null && image.contains(CAPABILITY_VERSION_PLACEHOLDER)) {
                 ansibleAction.setImage(image.replace(CAPABILITY_VERSION_PLACEHOLDER, ref));
             }
+            ansibleAction.setImages(ansibleAction.getImages().stream()
+                    .map(variant -> variant.replaceInImage(CAPABILITY_VERSION_PLACEHOLDER, ref))
+                    .toList());
         }
     }
 }
