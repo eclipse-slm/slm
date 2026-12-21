@@ -607,6 +607,7 @@ components:
       - "REVIEW_REVERTED"
       - "EMERGENCY_EXECUTED"
       - "RECORDED"
+      - "JOB_GATE"
       type: "string"
     ChangeRequestLogEntry:
       properties:

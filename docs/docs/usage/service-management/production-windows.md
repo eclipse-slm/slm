@@ -57,7 +57,9 @@ already have been submitted) but ends as `FAILED`; check the instance before req
 ### Jobs that skip the window
 
 - **Automatic rollback** after a failed post-deployment check: it undoes an update that just ran in the window, so
-  it starts right away.
+  it starts right away. It is recorded as a change request of type `SYSTEM` (requester: the SLM itself, approved by the
+  rule `rule:post-deployment-check`, no person involved), so the change history of the instance shows it like every other
+  change. The change request names the failed update (trigger `POST_DEPLOYMENT_CHECK`) and ends with the rollback job.
 - **Emergency change requests**: executed by an administrator and reviewed afterwards, they start right away.
 - **Extensions** can let a job skip the window (Java SPI `JobGateBypass`).
 
@@ -72,6 +74,10 @@ If the job times out or is cancelled, the change request fails with that reason.
 completes it: other jobs on the same instance that finish meanwhile do not. A [rollout](./service-rollouts.md) is the
 exception: its change request covers many jobs, so a job that does not start only fails its target, and the rollout
 completes the change request.
+
+The events of the job at its gate (`GATE_WAITING`, `GATE_OPENED`, `GATE_BYPASSED`, `GATE_TIMEOUT`, `GATE_CANCELLED`,
+`GATE_FAILED`) are also entered in the log of its change request as `JOB_GATE` with the reason, so the history of the
+change request shows why and for how long it waited.
 
 The approval of a change request is valid for a limited time (`approvalValidityHours` of change control, default 72).
 A job of a change request therefore waits at most until its window timeout or until the approval expires, whichever
