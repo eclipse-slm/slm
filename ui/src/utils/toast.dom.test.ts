@@ -9,7 +9,7 @@ const payload = '<img src=x onerror="window.__toastXss=true"> <script>window.__t
 
 afterEach(() => {
   document.body.innerHTML = '';
-  delete (window as any).__toastXss;
+  delete (window as unknown as {__toastXss?: boolean}).__toastXss;
 });
 
 describe('useToast with the real library', () => {
@@ -20,6 +20,6 @@ describe('useToast with the real library', () => {
     expect(text.querySelector('img, script')).toBeNull();
     expect(document.querySelector('img, script')).toBeNull();
     expect(text.textContent).toBe(payload);
-    expect((window as any).__toastXss).toBeUndefined();
+    expect((window as unknown as {__toastXss?: boolean}).__toastXss).toBeUndefined();
   });
 });
