@@ -283,6 +283,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
                         throw new ServiceOfferingVersionLockedException(savedServiceOfferingVersion.getId(),
                                 "its content cannot be changed");
                     }
+                    this.assertBillOfMaterialsNotReplaced(savedServiceOfferingVersion.getId(), billOfMaterials);
                 }
                 applyUpdate(savedServiceOfferingVersion, serviceOfferingVersion, replaceDependencies);
                 serviceOfferingVersion = this.serviceOfferingVersionJpaRepository.save(savedServiceOfferingVersion);
@@ -571,6 +572,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
         CycloneDxBom.validate(billOfMaterials, this.billOfMaterialsMaxSize);
         var serviceOfferingVersion = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        this.assertBillOfMaterialsNotReplaced(serviceOfferingVersionId, billOfMaterials);
         this.storeBillOfMaterials(serviceOfferingVersionId, billOfMaterials);
         LOG.info("Bill of materials of service offering version " + serviceOfferingVersion + " set");
         publisher.publishEvent(new ServiceOfferingVersionEvent(this, serviceOfferingVersionId, ServiceOfferingVersionEvent.Operation.UPDATE));
@@ -583,10 +585,27 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         if (!this.billOfMaterialsJpaRepository.existsById(serviceOfferingVersionId)) {
             throw new BillOfMaterialsNotFoundException(serviceOfferingVersionId);
         }
+        this.assertNotInUse(serviceOfferingVersionId, "its bill of materials cannot be removed");
         this.billOfMaterialsJpaRepository.deleteById(serviceOfferingVersionId);
         this.billOfMaterialsSummaryCache.invalidate(serviceOfferingVersionId);
         LOG.info("Bill of materials of service offering version " + serviceOfferingVersion + " removed");
         publisher.publishEvent(new ServiceOfferingVersionEvent(this, serviceOfferingVersionId, ServiceOfferingVersionEvent.Operation.UPDATE));
+    }
+
+    /**
+     * The bill of materials is part of the provenance of what was installed: once a version is in use, an existing
+     * one cannot be replaced by a different one (the same content is accepted, a missing one can still be added).
+     */
+    private void assertBillOfMaterialsNotReplaced(UUID serviceOfferingVersionId, String billOfMaterials) {
+        if (billOfMaterials == null || !this.isInUse(serviceOfferingVersionId)) {
+            return;
+        }
+        this.billOfMaterialsJpaRepository.findById(serviceOfferingVersionId)
+                .filter(existing -> !existing.getContent().equals(billOfMaterials))
+                .ifPresent(existing -> {
+                    throw new ServiceOfferingVersionLockedException(serviceOfferingVersionId,
+                            "its bill of materials cannot be replaced");
+                });
     }
 
     /** Stores a checked bill of materials of a saved version, null does nothing */
