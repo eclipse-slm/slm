@@ -77,6 +77,13 @@
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
+        <!-- Testing | start-up test of the application !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.startup-test-support</artifactId>
+            <version>${slm.common.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
