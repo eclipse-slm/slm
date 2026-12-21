@@ -21,6 +21,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.spi.Appro
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalPolicyEvaluator;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalValidity;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApproverResolver;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestNotes;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestQueries;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceOperationFinishedEvent;
 import org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceOperationType;
@@ -73,7 +74,7 @@ import java.util.UUID;
  */
 @Service
 public class ChangeRequestService implements ChangeRequestQueries, ChangeRequestCompletion, ChangeRequestExecutions,
-        ChangeRequestProposals, SystemChangeRequests {
+        ChangeRequestProposals, SystemChangeRequests, ChangeRequestNotes {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeRequestService.class);
 
@@ -644,6 +645,14 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity = this.repository.save(entity);
         this.publish(entity, ChangeRequestEventType.FAILED);
         return entity;
+    }
+
+    @Override
+    public void note(UUID changeRequestId, ChangeRequestEventType type, String actor, String message) {
+        this.repository.findById(changeRequestId).ifPresent(entity -> {
+            this.log(entity, type, actor, message);
+            this.repository.save(entity);
+        });
     }
 
     /** Completion reported by an action handler that runs longer than one job (e.g. a rollout). */

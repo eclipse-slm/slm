@@ -786,6 +786,20 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void noteAppendsToTheLogOnly() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        var before = store.get(cr.id()).state;
+
+        service.note(cr.id(), org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestEventType.JOB_GATE,
+                "system", "GATE_WAITING: window closed");
+        service.note(UUID.randomUUID(), org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestEventType.JOB_GATE,
+                "system", "unknown change request is ignored");
+
+        assertThat(store.get(cr.id()).state).isEqualTo(before);
+        assertThat(store.get(cr.id()).log).anySatisfy(e -> assertThat(e.message()).isEqualTo("GATE_WAITING: window closed"));
+    }
+
+    @Test
     void jobOfTheChangeRequestCompletesItByItsId() {
         var cr = service.create(update(1, List.of()), AGENT);
         service.approve(cr.id(), null, ALICE);

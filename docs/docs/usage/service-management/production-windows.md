@@ -75,6 +75,10 @@ completes it: other jobs on the same instance that finish meanwhile do not. A [r
 exception: its change request covers many jobs, so a job that does not start only fails its target, and the rollout
 completes the change request.
 
+The events of the job at its gate (`GATE_WAITING`, `GATE_OPENED`, `GATE_BYPASSED`, `GATE_TIMEOUT`, `GATE_CANCELLED`,
+`GATE_FAILED`) are also entered in the log of its change request as `JOB_GATE` with the reason, so the history of the
+change request shows why and for how long it waited.
+
 The approval of a change request is valid for a limited time (`approvalValidityHours` of change control, default 72).
 A job of a change request therefore waits at most until its window timeout or until the approval expires, whichever
 comes first; after that the change request fails ("The approval expired at …") and the job does not start. The same
