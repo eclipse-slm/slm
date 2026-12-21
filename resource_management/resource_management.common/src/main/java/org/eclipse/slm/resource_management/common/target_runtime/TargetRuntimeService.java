@@ -5,6 +5,7 @@ import org.eclipse.slm.resource_management.common.resources.ResourceEvent;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -37,6 +38,7 @@ public class TargetRuntimeService {
     private final ObjectProvider<TargetRuntimeProbe> probe;
     private final Clock clock;
 
+    @Autowired
     public TargetRuntimeService(TargetRuntimeJpaRepository repository, ResourceJpaRepository resources,
                                 ObjectProvider<TargetRuntimeProbe> probe) {
         this(repository, resources, probe, Clock.systemUTC());
