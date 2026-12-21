@@ -98,6 +98,11 @@ group as owner (`fullPathOwnerGroupId`) is rejected with `422`.
 | `PUT` | `/user-groups/{name}/members/{username}` | Add a user, or the service account of a client (`service-account-<client id>`) |
 | `DELETE` | `/user-groups/{name}/members/{username}` | Remove a member |
 
+In the UI, administrators manage the groups under **Admin > User Management > Groups**: create a group, add or
+remove members (users or `service-account-<client id>`), and delete a group. If a group still owns objects, the
+dialog shows the reason and the group is kept. Users who belong to shared groups can choose the owner (personal group
+or one of their shared groups) when they add a device, create a credential or onboard discovered devices.
+
 Group names consist of lower case letters, digits and `-` (at most 63 characters). The full path
 `/userGroups/<name>` is the owner group of objects. All endpoints require the `slm-admin` role or an
 [API key](/docs/usage/common/api#api-key).
