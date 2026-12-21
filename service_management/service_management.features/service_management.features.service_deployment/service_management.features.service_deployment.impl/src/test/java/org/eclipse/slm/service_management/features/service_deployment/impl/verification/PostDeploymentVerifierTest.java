@@ -98,11 +98,11 @@ class PostDeploymentVerifierTest {
 
     @Test
     void runsCheckWithRuleParametersAndRemembersTime() throws Exception {
-        when(runner.runOnce(any(), eq(instance), any())).thenReturn(new CompletableFuture<>());
+        when(runner.runOnce(any(), eq(instance), any(), any())).thenReturn(new CompletableFuture<>());
 
         verifier.process(updateOrder);
 
-        verify(runner).runOnce(any(), eq(instance), argThat(spec -> spec.getParameters().equals(Map.of("limit", 3))));
+        verify(runner).runOnce(any(), eq(instance), argThat(spec -> spec.getParameters().equals(Map.of("limit", 3))), any());
         assertThat(updateOrder.getLastCheckAt()).isEqualTo(now);
     }
 
