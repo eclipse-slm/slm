@@ -42,6 +42,8 @@ public class SoftwareNameplateSubmodel extends DefaultSubmodel {
                 .idShort("URIOfTheProduct")
                 .category(SubmodelUtils.CATEGORY_CONSTANT)
                 .valueType(DataTypeDefXsd.STRING)
+                // no web address of a product exists in the catalog: the URN identifies the product (the offering version)
+                .value(serviceOfferingVersion.getId() == null ? null : "urn:slm:service-offering-version:" + serviceOfferingVersion.getId())
                 .qualifiers(SubmodelUtils.QUALIFIER_ONE)
                 .semanticId(SubmodelUtils.generateSemanticId("0173-1#02-AAY811#001"))
                 .build();

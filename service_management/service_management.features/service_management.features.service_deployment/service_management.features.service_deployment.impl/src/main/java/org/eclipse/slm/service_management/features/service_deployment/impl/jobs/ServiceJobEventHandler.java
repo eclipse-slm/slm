@@ -132,7 +132,9 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
         try {
             var type = switch (jobRun.getCorrelationType()) {
                 case ServiceJobRun.CORRELATION_TYPE_DEPLOY -> ServiceOperationType.DEPLOY;
-                case ServiceJobRun.CORRELATION_TYPE_UPDATE -> ServiceOperationType.UPDATE;
+                case ServiceJobRun.CORRELATION_TYPE_UPDATE ->
+                        jobRun instanceof UpdateJobRun update && update.isRollback()
+                                ? ServiceOperationType.ROLLBACK : ServiceOperationType.UPDATE;
                 default -> ServiceOperationType.UNDEPLOY;
             };
             this.eventPublisher.publishEvent(new ServiceOperationFinishedEvent(type, jobRun.getServiceInstanceId(),

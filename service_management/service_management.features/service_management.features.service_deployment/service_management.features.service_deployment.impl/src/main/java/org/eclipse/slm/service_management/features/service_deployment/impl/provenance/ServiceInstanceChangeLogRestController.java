@@ -2,6 +2,8 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.prov
 
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.StoredChangeLogEntry;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** Reads the change log of a service instance. There is deliberately no write, update or delete endpoint. */
+@Tag(name = "Service Instance Change Log")
 @RestController
 @RequestMapping("/services/instances/{serviceInstanceId}/change-log")
 public class ServiceInstanceChangeLogRestController {
@@ -38,6 +41,7 @@ public class ServiceInstanceChangeLogRestController {
      * {@code cursor}. The header {@code X-Next-Cursor} carries the cursor of the next page (absent on the last page),
      * {@code X-Total-Count} the number of stored entries.
      */
+    @Operation(operationId = "getChangeLogEntries", summary = "Get a page of the change log of a service instance")
     @GetMapping
     public ResponseEntity<List<StoredChangeLogEntry>> getEntries(@PathVariable("serviceInstanceId") UUID serviceInstanceId,
                                                                  @RequestParam(value = "limit", defaultValue = "" + DEFAULT_LIMIT) int limit,
@@ -64,6 +68,7 @@ public class ServiceInstanceChangeLogRestController {
         return response.body(page);
     }
 
+    @Operation(operationId = "verifyChangeLog", summary = "Verify the hash chain of the change log")
     @GetMapping("/verify")
     public ResponseEntity<Map<String, Boolean>> verify(@PathVariable("serviceInstanceId") UUID serviceInstanceId, JwtAuthenticationToken jwt){
         this.checkAccess(serviceInstanceId, jwt);

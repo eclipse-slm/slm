@@ -9,6 +9,7 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
 import org.eclipse.slm.service_management.features.service_offerings.impl.aas.AasClientSupport;
 import org.eclipse.slm.service_management.features.service_offerings.impl.aas.SoftwareNameplateSubmodel;
@@ -20,6 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -65,16 +67,24 @@ public class ServiceInstanceAasHandler {
     }
 
     private void backfill() {
+        List<ServiceInstance> instances;
         try {
-            for (var instance : this.persistence.getAllUnfiltered()) {
+            instances = this.persistence.getAllUnfiltered();
+        } catch (RuntimeException e) {
+            LOG.warn("Creating AAS of existing service instances failed: {}", e.getMessage());
+            return;
+        }
+        // one broken instance must not keep the others from getting their provenance and AAS
+        for (var instance : instances) {
+            try {
                 if (this.provenance.find(instance.getId()).isEmpty()) {
                     this.provenance.record(instance.getId(), instance.getResourceId(), instance.getServiceOfferingVersionId(),
                             InstanceProvenanceService.DEPLOYED, this.persistence.getOwnerGroups(instance.getId()));
                 }
                 this.ensureAas(instance.getId());
+            } catch (RuntimeException e) {
+                LOG.warn("Creating provenance and AAS of service instance [id='{}'] failed: {}", instance.getId(), e.getMessage());
             }
-        } catch (RuntimeException e) {
-            LOG.warn("Creating AAS of existing service instances failed: {}", e.getMessage());
         }
     }
 

@@ -288,6 +288,16 @@
                 Roll back to previous version
               </v-btn>
             </v-list-group>
+            <v-list-group value="ChangeLog">
+              <template #activator="{ props }">
+                <v-list-item
+                  v-bind="props"
+                  prepend-icon="mdi-link-variant"
+                  title="Change Log"
+                />
+              </template>
+              <ServiceInstanceChangeLog :service-instance-id="serviceInstance.id" />
+            </v-list-group>
             <v-list-group>
               <template #activator="{ props }">
                 <v-list-item
@@ -408,10 +418,11 @@ import {isWaitingForProductionWindow} from "@/utils/gatedJob";
 import {versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
 import {useGatedJobsStore} from "@/stores/gatedJobsStore";
 import ServiceInstanceAccess from "@/components/services/dialog/ServiceInstanceAccess.vue";
+import ServiceInstanceChangeLog from "@/components/services/dialog/ServiceInstanceChangeLog.vue";
 
 export default {
     name: 'ServiceInstanceDetailsDialog',
-    components: {NoItemAvailableNote, ProgressCircular, DeviceInfoView, ServiceInstanceAccess },
+    components: {NoItemAvailableNote, ProgressCircular, DeviceInfoView, ServiceInstanceAccess, ServiceInstanceChangeLog },
     mixins: [ serviceInstanceMixin ],
     props: {
       serviceInstance: {

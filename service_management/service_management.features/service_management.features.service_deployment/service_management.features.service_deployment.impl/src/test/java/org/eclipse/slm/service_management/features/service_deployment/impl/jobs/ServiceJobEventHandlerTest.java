@@ -50,6 +50,7 @@ class ServiceJobEventHandlerTest {
     private ServiceUpdateHandler updateHandler;
     private ServiceUndeploymentHandler undeploymentHandler;
     private ServiceJobEventHandler handler;
+    private org.springframework.context.ApplicationEventPublisher publisher;
     private org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ServiceOperationRecorder recorder;
     private AnsibleAction action;
     private UUID ansibleJobId;
@@ -62,11 +63,12 @@ class ServiceJobEventHandlerTest {
         deploymentHandler = mock(ServiceDeploymentHandler.class);
         updateHandler = mock(ServiceUpdateHandler.class);
         undeploymentHandler = mock(ServiceUndeploymentHandler.class);
+        publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
         recorder = mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ServiceOperationRecorder.class);
         handler = new ServiceJobEventHandler(registry, deploymentHandler, updateHandler, undeploymentHandler,
                 mock(org.eclipse.slm.service_management.features.service_deployment.impl.checks.ServiceCheckRunner.class),
                 recorder,
-                mock(org.springframework.context.ApplicationEventPublisher.class));
+                publisher);
         action = new AnsibleAction(REPO, "main", "deploy.yml", Set.of(ConnectionType.ssh));
         ansibleJobId = UUID.randomUUID();
         when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(job(ansibleJobId));
@@ -225,5 +227,22 @@ class ServiceJobEventHandlerTest {
         handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_DEPLOY", run.getServiceInstanceId()));
 
         verify(recorder).record(same(run), any(), any(), org.mockito.ArgumentMatchers.eq("IllegalStateException"));
+    }
+    @Test
+    void aRollbackIsAnnouncedAsRollbackAndAnUpdateAsUpdate() {
+        var instanceId = UUID.randomUUID();
+        var version = new ServiceOfferingVersion(UUID.randomUUID(), new ServiceOffering(UUID.randomUUID()), "1",
+                new DockerContainerDeploymentDefinition());
+        var rollbackOrder = new ServiceOrder();
+        rollbackOrder.setType(org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK);
+        submit(new UpdateJobRun(USER_UUID, instanceId, rollbackOrder, UUID.randomUUID(), version));
+        handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_UPDATE", instanceId));
+        submit(new UpdateJobRun(USER_UUID, instanceId, new ServiceOrder(), UUID.randomUUID(), version));
+        handler.handle(event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, "SERVICE_UPDATE", instanceId));
+
+        var events = org.mockito.ArgumentCaptor.forClass(
+                org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceOperationFinishedEvent.class);
+        verify(publisher, times(2)).publishEvent(events.capture());
+        assertThat(events.getAllValues()).extracting(e -> e.getOperationType().name()).containsExactly("ROLLBACK", "UPDATE");
     }
 }
