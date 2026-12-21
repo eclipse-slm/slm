@@ -31,6 +31,7 @@ class ApplicationStartupIT {
 
     static final MariaDBContainer MARIADB = new MariaDBContainer("mariadb:11.8");
     static final GenericContainer<?> RABBITMQ = new GenericContainer<>("rabbitmq:4-alpine")
+            .withEnv("RABBITMQ_DEFAULT_USER", "myuser").withEnv("RABBITMQ_DEFAULT_PASS", "secret")
             .withExposedPorts(5672).waitingFor(Wait.forLogMessage(".*Server startup complete.*", 1));
 
     /** The filtered application.yml of the service without the import of the configuration from Consul. */
@@ -52,13 +53,65 @@ class ApplicationStartupIT {
         MARIADB.start();
         RABBITMQ.start();
         CONSUL.start();
+        startKeycloakStub();
         putKeycloakConfig();
+        declareExchanges();
+    }
+
+    /** The exchanges the installer creates (role slm of the ansible collection, "Create RabbitMQ exchanges"). */
+    static void declareExchanges() {
+        var factory = new com.rabbitmq.client.ConnectionFactory();
+        factory.setHost(RABBITMQ.getHost());
+        factory.setPort(RABBITMQ.getMappedPort(5672));
+        factory.setUsername("myuser");
+        factory.setPassword("secret");
+        try (var connection = factory.newConnection(); var channel = connection.createChannel()) {
+            for (var exchange : java.util.List.of("resources", "services", "notifications", "ansible", "change-requests")) {
+                channel.exchangeDeclare(exchange, "topic", true);
+            }
+        } catch (java.io.IOException | java.util.concurrent.TimeoutException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static com.sun.net.httpserver.HttpServer keycloakStub;
+
+    /** Keycloak is not started; the services only read the OpenID configuration of the realm when they start. */
+    static void startKeycloakStub() {
+        try {
+            keycloakStub = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("localhost", 0), 0);
+            var generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var publicKey = (java.security.interfaces.RSAPublicKey) generator.generateKeyPair().getPublic();
+            var encoder = java.util.Base64.getUrlEncoder().withoutPadding();
+            var jwks = ("{\"keys\": [{\"kty\": \"RSA\", \"use\": \"sig\", \"alg\": \"RS256\", \"kid\": \"startup-it\", \"n\": \""
+                    + encoder.encodeToString(publicKey.getModulus().toByteArray()).replaceFirst("^A+", "")
+                    + "\", \"e\": \"" + encoder.encodeToString(publicKey.getPublicExponent().toByteArray()) + "\"}]}")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var issuer = "http://localhost:" + keycloakStub.getAddress().getPort() + "/auth/realms/fabos";
+            var body = ("{\"issuer\": \"" + issuer + "\", \"jwks_uri\": \"" + issuer + "/protocol/openid-connect/certs\", "
+                    + "\"token_endpoint\": \"" + issuer + "/protocol/openid-connect/token\", "
+                    + "\"authorization_endpoint\": \"" + issuer + "/protocol/openid-connect/auth\", "
+                    + "\"subject_types_supported\": [\"public\"], \"id_token_signing_alg_values_supported\": [\"RS256\"]}")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            keycloakStub.createContext("/", exchange -> {
+                var response = exchange.getRequestURI().getPath().endsWith("/certs")
+                        ? jwks : body;
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, response.length);
+                exchange.getResponseBody().write(response);
+                exchange.close();
+            });
+            keycloakStub.start();
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Client config of the realm in the Consul KV (as the installer provides it); Keycloak itself is not started. */
     static void putKeycloakConfig() {
         try {
-            var config = "{\"realm\": \"fabos\", \"auth-server-url\": \"http://localhost:1/auth/\", \"ssl-required\": \"none\", "
+            var config = "{\"realm\": \"fabos\", \"auth-server-url\": \"http://localhost:" + keycloakStub.getAddress().getPort() + "/auth/\", \"ssl-required\": \"none\", "
                     + "\"resource\": \"resource-management\", \"credentials\": {\"secret\": \"secret\"}, \"confidential-port\": 0}";
             var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://" + CONSUL.getHost() + ":"
                     + CONSUL.getMappedPort(8500) + "/v1/kv/config/resource_management/keycloak"))
@@ -85,6 +138,8 @@ class ApplicationStartupIT {
         registry.add("deployment.url", () -> "http://localhost");
     }
 
+    /** Object store (SILO) is not started. */
+    @MockitoBean org.eclipse.slm.common.minio.client.MinioClient minioClient;
     @MockitoBean KeycloakServiceClient keycloakServiceClient;
     @MockitoBean KeycloakAdminClient keycloakAdminClient;
     @MockitoBean(answers = Answers.RETURNS_DEEP_STUBS) VaultClientFactory vaultClientFactory;
