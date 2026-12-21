@@ -24,7 +24,7 @@ public class RestChangeControlClient implements ChangeControlClient {
 
     private final KeycloakServiceClient keycloakServiceClient;
 
-    public RestChangeControlClient(@Value("${service-management.url}") String serviceManagementUrl,
+    public RestChangeControlClient(@Value("${service-management.url:http://localhost:9020/service-management}") String serviceManagementUrl,
                                    KeycloakServiceClient keycloakServiceClient) {
         this.restClient = RestClient.builder().baseUrl(serviceManagementUrl).build();
         this.keycloakServiceClient = keycloakServiceClient;

@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.common.restserver.access.SlmOperatorAccess;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestRequiredException;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
@@ -37,7 +38,7 @@ class ChangeControlGuardImplTest {
     @AfterEach
     void clear() {
         SecurityContextHolder.clearContext();
-        AgentClients.configure(List.of());
+        SlmOperatorAccess.configureAgentClients(List.of());
     }
 
     private static void authenticate(String... authorities) {
@@ -114,7 +115,7 @@ class ChangeControlGuardImplTest {
 
     @Test
     void tokensOfConfiguredAgentClientsAreAgentsEvenWithTheRolesOfAPerson() {
-        AgentClients.configure(List.of("mcp-server"));
+        SlmOperatorAccess.configureAgentClients(List.of("mcp-server"));
         var exchanged = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
                 org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none").subject("alice")
                         .claim("azp", "mcp-server").build(),
@@ -122,7 +123,7 @@ class ChangeControlGuardImplTest {
         SecurityContextHolder.getContext().setAuthentication(exchanged);
         assertThatThrownBy(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE)))
                 .isInstanceOf(AccessDeniedException.class);
-        AgentClients.configure(List.of());
+        SlmOperatorAccess.configureAgentClients(List.of());
         assertThatCode(() -> guard.check(op(ChangeRequestAction.DEPLOY, FREE))).doesNotThrowAnyException();
     }
 

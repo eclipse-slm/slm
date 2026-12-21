@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.common.target_runtime;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.eclipse.slm.resource_management.common.resources.ResourcesRestApiConfig;
 import org.springframework.http.HttpStatus;
@@ -58,7 +59,9 @@ public class TargetRuntimeRestController implements TargetRuntimeRestApi {
                         "Resource [id='" + resourceId + "'] has not been profiled yet"));
     }
 
+    /** Starts a job: only for operators (not agents or devices); read-only, so change control does not apply. */
     @Override
+    @AuthorizedAsSlmOperator
     public ResponseEntity<Void> probeTargetRuntime(UUID resourceId) {
         var jwt = jwt();
         // starts a read-only job on the resource
