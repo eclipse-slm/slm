@@ -3821,6 +3821,25 @@ paths:
         schema:
           format: "uuid"
           type: "string"
+      - in: "query"
+        name: "limit"
+        required: false
+        schema:
+          default: 100
+          format: "int32"
+          type: "integer"
+      - in: "query"
+        name: "cursor"
+        required: false
+        schema:
+          format: "int64"
+          type: "integer"
+      - in: "query"
+        name: "order"
+        required: false
+        schema:
+          default: "asc"
+          type: "string"
       responses:
         "200":
           content:

@@ -188,4 +188,31 @@ class ServiceOperationRecorderTest {
         verify(changeLog).appendBySlm(eq(instanceId), entry.capture());
         assertThat(entry.getValue().getAction()).isEqualTo("ROLLBACK");
     }
+    @Test
+    void aFailingContextProviderDoesNotCostTheEntry() {
+        when(contextProviders.orderedStream()).thenAnswer(i -> Stream.<ChangeLogContextProvider>of(j -> { throw new IllegalStateException("boom"); }));
+        var run = new UndeploymentJobRun(ServiceJobTestData.USER_UUID, instanceId, resourceId);
+
+        recorder.record(run, ServiceJobTestData.event(jobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, instanceId), new ServiceOperationRecorder.Before(null));
+
+        var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLog).appendBySlm(eq(instanceId), entry.capture());
+        assertThat(entry.getValue().getDetails()).containsEntry("contextError", "IllegalStateException");
+        verify(provenance).record(instanceId, null, null, "UNDEPLOYED", null);
+    }
+
+    @Test
+    void aCompletionErrorIsNotedInTheEntryAndTheStateStillFollows() {
+        var run = new UndeploymentJobRun(ServiceJobTestData.USER_UUID, instanceId, resourceId);
+
+        recorder.record(run, ServiceJobTestData.event(jobId, AnsibleJobStatus.SUCCESSFUL,
+                ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, instanceId), new ServiceOperationRecorder.Before(null), "ClientException");
+
+        var entry = ArgumentCaptor.forClass(ChangeLogEntry.class);
+        verify(changeLog).appendBySlm(eq(instanceId), entry.capture());
+        assertThat(entry.getValue().getDetails()).containsEntry("completionError", "ClientException");
+        assertThat(entry.getValue().getSummary()).contains("completion failed");
+        verify(provenance).record(instanceId, null, null, "UNDEPLOYED", null);
+    }
 }

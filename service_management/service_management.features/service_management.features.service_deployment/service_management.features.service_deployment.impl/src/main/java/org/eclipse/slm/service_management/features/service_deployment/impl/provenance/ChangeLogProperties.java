@@ -17,9 +17,19 @@ public class ChangeLogProperties {
     /** Log and AAS of an undeployed instance are deleted this long after the undeployment. */
     private Duration undeployedRetention = Duration.ofDays(730);
 
+    /** The AAS submodel of an instance shows only this many of the newest entries (all stay available through the REST API). */
+    private int submodelEntries = 100;
+
+    /** Entries read per database round trip when verifying or pruning a log. */
+    private int chunkSize = 500;
+
     /** Cron expression of the retention job. */
     private String retentionCron = "0 30 3 * * *";
 
+    public int getSubmodelEntries() { return submodelEntries; }
+    public void setSubmodelEntries(int submodelEntries) { this.submodelEntries = Math.max(1, submodelEntries); }
+    public int getChunkSize() { return chunkSize; }
+    public void setChunkSize(int chunkSize) { this.chunkSize = Math.max(10, chunkSize); }
     public Duration getRetention() { return retention; }
     public void setRetention(Duration retention) { this.retention = retention; }
     public int getMinEntriesKept() { return minEntriesKept; }

@@ -92,6 +92,7 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
 
         // Checks do not change the instance: no change log entry, no operation event
         var before = jobRun instanceof CheckJobRun ? null : this.serviceOperationRecorder.before(jobRun);
+        String completionError = null;
         try {
             if (jobRun instanceof DeploymentJobRun deploymentJobRun) {
                 this.serviceDeploymentHandler.onDeploymentJobFinished(deploymentJobRun, event);
@@ -105,23 +106,25 @@ public class ServiceJobEventHandler implements AnsibleJobEventHandler {
                 LOG.warn("Ignoring ansible job event of job [id='{}'] with correlation type '{}'", event.getJobId(),
                         jobRun.getCorrelationType());
             }
-            this.finished(jobRun, event, before);
         } catch (RuntimeException e) {
+            completionError = e.getClass().getSimpleName();
             // Class name only: messages of Keycloak / Consul client exceptions may contain tokens
             LOG.error("Completing {} of service instance [id='{}'] after ansible job [id='{}'] failed ({})",
                     jobRun.getCorrelationType(), jobRun.getServiceInstanceId(), event.getJobId(),
                     e.getClass().getSimpleName());
         }
+        // also after a failed completion (e.g. Keycloak unreachable on undeploy): the entry and the state must follow
+        this.finished(jobRun, event, before, completionError);
     }
 
     /** Records the operation in the change log of the instance and announces it; neither may fail the completion. */
     private void finished(ServiceJobRun jobRun, AnsibleJobEventMessage event,
-                          ServiceOperationRecorder.Before before) {
+                          ServiceOperationRecorder.Before before, String completionError) {
         if (jobRun instanceof CheckJobRun) {
             return;
         }
         try {
-            this.serviceOperationRecorder.record(jobRun, event, before);
+            this.serviceOperationRecorder.record(jobRun, event, before, completionError);
         } catch (RuntimeException e) {
             LOG.error("Recording the change log entry of {} of service instance [id='{}'] failed ({})",
                     jobRun.getCorrelationType(), jobRun.getServiceInstanceId(), e.getClass().getSimpleName());
