@@ -19,6 +19,15 @@
 
     <build>
         <plugins>
+            <!-- Sign and publish to Maven Central like the other modules (the plugins of the root pom are not inherited) !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+            </plugin>
             <!-- The default flatten mode (ossrh) of the parent drops the dependencyManagement; bom keeps it, with all
                  versions resolved !-->
             <plugin>
