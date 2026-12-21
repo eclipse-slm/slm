@@ -10,6 +10,7 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>bom</module>
         <module>platform_management</module>
         <module>resource_management</module>
         <module>service_management</module>
