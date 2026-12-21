@@ -70,6 +70,14 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(columnDefinition = "LONGTEXT")
     var owners: List<String>? = null
 
+    /**
+     * Subjects that may operate the new service instance (read it, start jobs and propose changes) without owning it,
+     * e.g. the agent that asked for it by a change request ("/users/<subject>").
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "LONGTEXT")
+    var operators: List<String>? = null
+
     /** Change request that authorised this order, if any. */
     var changeRequestId: java.util.UUID? = null
 

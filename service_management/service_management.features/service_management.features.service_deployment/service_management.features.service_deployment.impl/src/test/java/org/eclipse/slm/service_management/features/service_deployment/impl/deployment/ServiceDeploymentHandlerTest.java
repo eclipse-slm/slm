@@ -197,7 +197,8 @@ public class ServiceDeploymentHandlerTest {
                 event(ansibleJobId, AnsibleJobStatus.SUCCESSFUL, ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceId));
 
         verify(serviceInstancePersistence).create(
-                deploymentJobRun.getServiceInstance(), new java.util.LinkedHashSet<>(List.of("/users/" + USER_UUID)));
+                deploymentJobRun.getServiceInstance(), new java.util.LinkedHashSet<>(List.of("/users/" + USER_UUID)),
+                List.of());
         verify(serviceInstanceEventMessageSender).sendMessage(deploymentJobRun.getServiceInstance(),
                 ServiceInstanceEventType.CREATED, Set.of("/users/" + USER_UUID));
         assertThat(deploymentJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.SUCCESSFULL);
@@ -206,10 +207,11 @@ public class ServiceDeploymentHandlerTest {
     }
 
     @Test
-    public void instanceDeployedAsSystemForAPersonBelongsToThatPerson() {
+    public void instanceDeployedAsSystemBelongsToTheOwnersOfTheOrderAndTheOperatorsMayOperateIt() {
         var order = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder();
         order.setOnBehalfOf("approver-sub");
-        order.setOwners(List.of("/groups/line-1", "/users/agent-sa"));
+        order.setOwners(List.of("/groups/line-1"));
+        order.setOperators(List.of("/users/agent-sa"));
         var instanceId = UUID.randomUUID();
         var instance = new org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance(
                 instanceId, List.of(), Map.of(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
@@ -221,7 +223,7 @@ public class ServiceDeploymentHandlerTest {
                 event(UUID.randomUUID(), AnsibleJobStatus.SUCCESSFUL, ServiceJobRun.CORRELATION_TYPE_DEPLOY, instanceId));
 
         verify(serviceInstancePersistence).create(instance,
-                new java.util.LinkedHashSet<>(List.of("/groups/line-1", "/users/agent-sa")));
+                new java.util.LinkedHashSet<>(List.of("/groups/line-1")), List.of("/users/agent-sa"));
     }
 
     /** The capability with one image for Python >= 3.9 and one for 2.7 / 3.6 - 3.8 on every action. */

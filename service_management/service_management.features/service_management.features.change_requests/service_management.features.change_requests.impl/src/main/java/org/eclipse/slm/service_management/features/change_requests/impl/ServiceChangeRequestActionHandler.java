@@ -54,20 +54,20 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
 
     private final ObjectProvider<VersionContentHash> versionContentHash;
 
-    private final ChangeRequestJpaRepository changeRequests;
+    private final ResourceAccess resourceAccess;
 
     ServiceChangeRequestActionHandler(ServiceOfferingOrderHandler serviceOfferingOrderHandler,
                                       ServiceInstancesHandler serviceInstancesHandler,
                                       ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                       ServiceJobRegistry serviceJobRegistry,
                                       ObjectProvider<VersionContentHash> versionContentHash,
-                                      ChangeRequestJpaRepository changeRequests) {
+                                      ResourceAccess resourceAccess) {
         this.serviceOfferingOrderHandler = serviceOfferingOrderHandler;
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceJobRegistry = serviceJobRegistry;
         this.versionContentHash = versionContentHash;
-        this.changeRequests = changeRequests;
+        this.resourceAccess = resourceAccess;
     }
 
     @Override
@@ -95,8 +95,9 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             if (request.action() != ChangeRequestAction.UNDEPLOY) {
                 require(request.toVersionId() != null, request.action() + " needs toVersionId");
             }
+            // proposing a change to an instance needs operate access (read access is not enough)
             var instance = this.serviceInstancesHandler.getServiceInstanceOfUser(request.targetServiceInstanceId(),
-                    jwt);
+                    jwt, org.eclipse.slm.common.access.AccessMode.EXECUTE);
             if (request.toVersionId() != null) {
                 this.serviceOfferingVersionHandler.getServiceOfferingVersionById(instance.getServiceOfferingId(),
                         request.toVersionId());
@@ -221,31 +222,52 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         serviceOrder.setServiceOptionValues(values);
         serviceOrder.setOnBehalfOf(cr.executedOnBehalfOf());
         serviceOrder.setChangeRequestId(cr.id());
-        serviceOrder.setOwners(this.ownersOfDeployment(cr));
+        var access = this.accessOfDeployment(cr, jwt);
+        serviceOrder.setOwners(access.owners());
+        serviceOrder.setOperators(access.operators());
         this.serviceOfferingOrderHandler.orderServiceOfferingById(cr.serviceOfferingId(), cr.toVersionId(),
                 serviceOrder, jwt);
         return this.started(ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceOrder.getServiceInstanceId());
     }
 
+    /** Who gets access to the instance of a deploy change request: owners (OWNER) and operators (OPERATE). */
+    record DeploymentAccess(List<String> owners, List<String> operators) {
+    }
+
     /**
-     * Who the instance of a deploy change request belongs to (not the approver): a person who asked for it owns it; an
-     * agent's instance belongs to all owner groups of the target resource, and the agent keeps access to propose
-     * follow-up changes (it cannot start jobs itself). Without owner groups: the person whose rights were checked.
+     * Who the instance of a deploy change request belongs to (not the approver): a person who asked for it owns it. An
+     * agent's instance belongs to the owner groups the target resource has at execution time (read fresh from the
+     * Resource Management; fails closed if they cannot be read), and the agent may operate it (read it, propose
+     * follow-up changes; it cannot start jobs itself, the guard holds them) but not change who has access or delete
+     * it. Without owner groups: the person whose rights were checked.
      */
-    List<String> ownersOfDeployment(ChangeRequest cr) {
+    DeploymentAccess accessOfDeployment(ChangeRequest cr, JwtAuthenticationToken jwt) {
         var requester = cr.requester();
         if (requester != null && requester.type() == RequesterType.HUMAN && requester.subject() != null) {
-            return List.of(USER_PREFIX + requester.subject());
+            return new DeploymentAccess(List.of(USER_PREFIX + requester.subject()), List.of());
         }
-        var owners = new java.util.LinkedHashSet<String>(this.changeRequests.findById(cr.id())
-                .map(entity -> entity.resourceOwnerGroups).orElse(List.of()));
+        // same resources as the snapshot taken when the change request was created: target first, then affected
+        var resourceIds = new java.util.LinkedHashSet<UUID>();
+        if (cr.targetResourceId() != null) {
+            resourceIds.add(cr.targetResourceId());
+        }
+        if (cr.affectedResourceIds() != null) {
+            resourceIds.addAll(cr.affectedResourceIds());
+        }
+        var caller = Caller.of(jwt);
+        var owners = new java.util.LinkedHashSet<String>();
+        for (var resourceId : resourceIds) {
+            owners.addAll(new java.util.TreeSet<>(this.resourceAccess.currentOwnerGroups(caller, resourceId)));
+        }
         if (owners.isEmpty() && cr.executedOnBehalfOf() != null) {
             owners.add(USER_PREFIX + cr.executedOnBehalfOf());
         }
-        if (requester != null && requester.subject() != null) {
-            owners.add(USER_PREFIX + requester.subject());
+        var operators = new ArrayList<String>();
+        if (requester != null && requester.subject() != null
+                && !owners.contains(USER_PREFIX + requester.subject())) {
+            operators.add(USER_PREFIX + requester.subject());
         }
-        return new ArrayList<>(owners);
+        return new DeploymentAccess(new ArrayList<>(owners), operators);
     }
 
     private static final String USER_PREFIX = "/users/";

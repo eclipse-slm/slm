@@ -66,6 +66,11 @@ class GatedServiceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(columnDefinition = "LONGTEXT")
     var owners: List<String>? = null
 
+    /** Deployment only: subjects that may operate the instance (see ServiceOrder.operators), else null. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "LONGTEXT")
+    var operators: List<String>? = null
+
     /** Keycloak subject of the user whose rights were checked when the job was requested. */
     @Column(nullable = false)
     var requestedBy: String = ""

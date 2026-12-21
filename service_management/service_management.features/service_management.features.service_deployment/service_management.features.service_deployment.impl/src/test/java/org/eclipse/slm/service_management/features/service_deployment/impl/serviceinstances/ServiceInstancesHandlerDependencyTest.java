@@ -231,7 +231,7 @@ class ServiceInstancesHandlerDependencyTest {
     @Test
     void directRestUpdateGoesThroughTheCheck() {
         SecurityContextHolder.getContext().setAuthentication(jwt());
-        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE));
+        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null);
 
         assertThatThrownBy(() -> controller.updateServiceInstanceToVersion(agentInstance.getId(), agent2.getId()))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -245,7 +245,7 @@ class ServiceInstancesHandlerDependencyTest {
     @Test
     void dependencyCheckEndpointReportsBothDirectionsWithoutStartingAnything() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(jwt());
-        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE));
+        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null);
 
         assertThat(controller.checkServiceInstanceVersionChangeDependencies(modelServerInstance.getId(),
                 modelServer1.getId()).getBody()).singleElement()

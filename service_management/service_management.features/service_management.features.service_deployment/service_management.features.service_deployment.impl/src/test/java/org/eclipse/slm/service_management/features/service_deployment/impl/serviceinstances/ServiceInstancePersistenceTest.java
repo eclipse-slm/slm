@@ -106,7 +106,7 @@ public class ServiceInstancePersistenceTest {
         var permitted = UUID.randomUUID();
         var userContext = new UserContext(Set.of("/Org/CustomerA"), false);
         when(accessControlService.getAccessibleObjectIds(
-                userContext, ServiceInstanceObjectTypes.SERVICE_INSTANCE))
+                userContext, ServiceInstanceObjectTypes.SERVICE_INSTANCE, org.eclipse.slm.common.access.AccessMode.READ))
                 .thenReturn(Optional.of(Set.of(permitted)));
         when(repository.findByIdIn(Set.of(permitted)))
                 .thenReturn(List.of(entityWithId(permitted)));
@@ -123,7 +123,7 @@ public class ServiceInstancePersistenceTest {
         var b = UUID.randomUUID();
         var userContext = new UserContext(Set.of(), true);
         when(accessControlService.getAccessibleObjectIds(
-                userContext, ServiceInstanceObjectTypes.SERVICE_INSTANCE))
+                userContext, ServiceInstanceObjectTypes.SERVICE_INSTANCE, org.eclipse.slm.common.access.AccessMode.READ))
                 .thenReturn(Optional.empty());
         when(repository.findAll())
                 .thenReturn(List.of(entityWithId(a), entityWithId(b)));
@@ -137,7 +137,7 @@ public class ServiceInstancePersistenceTest {
     public void getAccessibleReturnsNothingWhenUserHasNoPermittedIds() {
         var userContext = new UserContext(Set.of("/Org/CustomerB"), false);
         when(accessControlService.getAccessibleObjectIds(
-                userContext, ServiceInstanceObjectTypes.SERVICE_INSTANCE))
+                userContext, ServiceInstanceObjectTypes.SERVICE_INSTANCE, org.eclipse.slm.common.access.AccessMode.READ))
                 .thenReturn(Optional.of(Set.of()));
 
         assertThat(persistence.getAccessible(userContext)).isEmpty();
@@ -190,12 +190,27 @@ public class ServiceInstancePersistenceTest {
     }
 
     @Test
-    public void getOwnerGroupsDelegatesToAccessControl() {
+    public void getOwnerGroupsAreTheSubjectsWithOwnerLevel() {
         var id = UUID.randomUUID();
         when(accessControlService.getSubjectsForObject(
-                ServiceInstanceObjectTypes.SERVICE_INSTANCE, id))
+                ServiceInstanceObjectTypes.SERVICE_INSTANCE, id, org.eclipse.slm.common.access.AccessLevel.OWNER))
                 .thenReturn(Set.of("/users/user-1"));
 
         assertThat(persistence.getOwnerGroups(id)).containsExactly("/users/user-1");
+    }
+
+    @Test
+    public void operatorsGetOperateLevelUnlessTheyAreOwners() {
+        var instance = instance(UUID.randomUUID());
+
+        persistence.create(instance, List.of("/groups/line-1", "/users/owner"), List.of("/users/agent", "/users/owner"));
+
+        verify(accessControlService).createSingleObjectPolicy(anyString(), eq("/groups/line-1"),
+                eq(ServiceInstanceObjectTypes.SERVICE_INSTANCE), eq(instance.getId()));
+        verify(accessControlService).grant(anyString(), eq("/users/agent"),
+                eq(ServiceInstanceObjectTypes.SERVICE_INSTANCE), eq(instance.getId()),
+                eq(org.eclipse.slm.common.access.AccessLevel.OPERATE));
+        verify(accessControlService, org.mockito.Mockito.never()).grant(anyString(), eq("/users/owner"), any(),
+                any(), any());
     }
 }
