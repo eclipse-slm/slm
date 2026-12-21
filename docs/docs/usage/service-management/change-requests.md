@@ -10,6 +10,15 @@ This page describes how an approved change request is executed and what the SLM 
 as expected. Approval rules and automatic approvals are described in [Autonomy Policies](./autonomy-policies.md),
 waiting for a production window in [Production Windows](./production-windows.md).
 
+## What changes (diff)
+
+The SLM shows what a change request does as a **diff that it builds itself** when the change request is created: the
+content of the version the instance runs now against the target version (deployment definition, options, requirements,
+ports, dependencies, post-deployment check), as unified diff. For a new instance the whole target version is shown as
+added. A diff text sent by the requester is ignored, so an agent cannot describe its change differently from what it
+does. A link to an external diff (e.g. a merge request) can still be attached as *diff reference*; it is shown as
+declared by the requester. The values of the options are listed separately under *changes*, secret ones masked.
+
 ## Execution
 
 An approved change request is executed by the SLM itself (identity `slm-system`) on behalf of the person who decided
@@ -70,6 +79,21 @@ classes. The approver roles and groups, whether agents may propose a class and w
 well as the global settings of the change control (`GET /change-management/settings`), are only visible to persons
 with `slm-admin`, `slm-operator` or `slm-approver`. Agents and devices see the reduced view, so that they cannot align
 their proposals with the rules.
+
+## Agents and ownership of new instances
+
+A new instance deployed by a change request of a person belongs to that person. An instance deployed by a change
+request of an agent (also a service account or a device) belongs to the owner groups the target resource has when the
+job starts; the agent may only operate it. If the resource has no owner groups, the instance belongs to the person who
+approved the change request. If a rule approved it automatically, it belongs to nobody: only administrators have full
+access and can assign owners. An agent never becomes owner of what it deployed.
+
+## Jobs outside of change requests
+
+Only the services of the SLM may start Ansible jobs (the Ansible service accepts jobs only from their service
+accounts), and both the Service Management and the Resource Management check change control before every job that
+changes a resource: service jobs, capability installs and removals, cluster jobs and firmware updates. There is no
+direct way around a change request.
 
 ## Access to change requests
 

@@ -293,6 +293,20 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void diffIsBuiltByTheSlmAndTheRequestersTextIsIgnored() {
+        executeOnApproval = false;
+        when(executor.diff(any())).thenReturn("--- version a\n+++ version b\n");
+        var cr = service.create(update(1, List.of()), AGENT);
+        assertThat(cr.diffText()).isEqualTo("--- version a\n+++ version b\n");
+
+        when(executor.diff(any())).thenReturn(null);
+        assertThat(service.create(update(1, List.of()), AGENT).diffText()).isNull();
+
+        when(executor.diff(any())).thenThrow(new IllegalStateException("offering service down"));
+        assertThat(service.create(update(1, List.of()), AGENT).diffText()).isNull();
+    }
+
+    @Test
     void policyEvaluatorEscalatesWithReasons() {
         evaluators.add((cr, rc) -> new ApprovalEvaluation.RequireHuman(List.of("HoldTime 4 s outside 0.5-3 s")));
         var cr = service.create(update(1, List.of()), AGENT);

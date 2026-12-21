@@ -552,6 +552,9 @@ components:
         diffRef:
           type: "string"
         diffText:
+          deprecated: true
+          description: "Ignored: the diff of a change request is built by the service\
+            \ management"
           type: "string"
         evidence:
           items:
