@@ -108,6 +108,11 @@
             </dependency>
             <dependency>
                 <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.startup-test-support</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
                 <artifactId>common.provided-services</artifactId>
                 <version>${slm.common.version}</version>
             </dependency>
