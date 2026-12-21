@@ -8,7 +8,24 @@
         <overview-heading text="User Management" />
       </template>
 
-      <div class="d-flex justify-end mb-4">
+      <v-tabs
+        v-model="activeTab"
+        class="mb-4"
+      >
+        <v-tab value="users">
+          Users
+        </v-tab>
+        <v-tab value="groups">
+          Groups
+        </v-tab>
+      </v-tabs>
+
+      <UserGroupsPanel v-if="activeTab === 'groups'" />
+
+      <div
+        v-show="activeTab === 'users'"
+        class="d-flex justify-end mb-4"
+      >
         <v-btn
           color="secondary"
           :disabled="!hasSelectedUsers || deleteUsersInProgress"
@@ -21,6 +38,7 @@
       </div>
 
       <v-data-table
+        v-show="activeTab === 'users'"
         v-model="selectedUsernames"
         :headers="userTableHeaders"
         :items="users"
@@ -179,6 +197,7 @@
     />
 
     <v-btn
+      v-if="activeTab === 'users'"
       color="secondary"
       icon="mdi-plus"
       class="create-user-fab"
@@ -190,6 +209,7 @@
 <script>
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
+import UserGroupsPanel from "@/components/admin/UserGroupsPanel.vue";
 import CustomDialog from "@/components/base/CustomDialog.vue";
 import PlatformManagementClient from "@/api/platform-management/platform-management-client";
 import { Field, Form as ValidationForm } from "vee-validate";
@@ -209,6 +229,7 @@ export default {
   name: 'AdminUsersPage',
   components: {
     OverviewHeading,
+    UserGroupsPanel,
     ConfirmDialog,
     CustomDialog,
     Field,
@@ -249,6 +270,7 @@ export default {
   },
   data() {
     return {
+      activeTab: 'users',
       users: [],
       showCreateUserDialog: false,
       showDeleteUsersDialog: false,

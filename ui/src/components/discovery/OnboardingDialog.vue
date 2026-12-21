@@ -10,6 +10,7 @@
   >
     <template #content>
       <v-container>
+        <OwnerGroupSelect v-model="ownerGroup" />
         Do you want to onboard the following discovered devices?
         <v-data-table
           :headers="tableHeaders"
@@ -23,12 +24,13 @@
 </template>
 
 <script setup lang="ts">
-import {toRef, computed, PropType} from "vue";
+import {ref, toRef, computed, PropType} from "vue";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import {useDiscoveryStore} from "@/stores/discoveryStore";
 import {storeToRefs} from "pinia";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {useUserStore} from "@/stores/userStore";
+import OwnerGroupSelect from "@/components/user/OwnerGroupSelect.vue";
 
 const props = defineProps({
   show: {
@@ -44,6 +46,7 @@ const props = defineProps({
 const emit = defineEmits(['canceled', 'completed']);
 
 const userStore = useUserStore();
+const ownerGroup = ref<string | undefined>(undefined);
 const discoveryStore = useDiscoveryStore();
 const { discoveredResourceByResultId } = storeToRefs(discoveryStore);
 
@@ -71,7 +74,7 @@ function onConfirmButtonClicked() {
       .onboardDiscoveredResources(
           {
             resultIds: props.discoveredResourcesResultIds,
-            fullPathOwnerUserGroupId: userStore.fullPathUserGroupId,
+            fullPathOwnerUserGroupId: ownerGroup.value ?? userStore.fullPathUserGroupId,
       }
       )
       .then(() => {
