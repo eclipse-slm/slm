@@ -2,12 +2,13 @@ package org.eclipse.slm.resource_management.service.initializer;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.io.FileNotFoundException;
@@ -51,7 +52,13 @@ public class ProfilerInitializer extends AbstractInitializer {
         super(fileUtil, resourceManagementClientFactory);
     }
 
-    @PostConstruct
+    /**
+     * Runs once the application context is completely refreshed, not in {@code @PostConstruct}: the init thread calls
+     * the Feign clients, whose child contexts create shared singletons (e.g. the Jackson customizers) of this context.
+     * Started during the refresh, it races with the main thread creating the same singletons; the refresh then fails
+     * ("Could not register object ... under bean name ...") and the application exits with an error.
+     */
+    @EventListener(ApplicationReadyEvent.class)
     public void init() throws FileNotFoundException {
         var files = this.fileUtil.findFiles(
                 this.getInitDirectory(),
