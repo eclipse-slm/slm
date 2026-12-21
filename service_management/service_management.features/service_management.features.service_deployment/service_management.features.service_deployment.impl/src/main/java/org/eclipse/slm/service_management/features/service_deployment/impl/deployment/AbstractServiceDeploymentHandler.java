@@ -230,9 +230,22 @@ public class AbstractServiceDeploymentHandler {
      */
     protected void checkChangeControl(ServiceJobRun jobRun, UUID resourceId) {
         var action = changeRequestActionOf(jobRun);
-        if (action != null) {
-            this.checkChangeControl(action, resourceId, jobRun.getServiceInstanceId());
+        if (action != null && this.changeControlGuard != null) {
+            this.changeControlGuard.check(new ServiceOperation(action, resourceId, jobRun.getServiceInstanceId(),
+                    versionOf(jobRun)));
         }
+    }
+
+    /** The version a job run deploys or updates to; null for undeployments. */
+    static UUID versionOf(ServiceJobRun jobRun) {
+        if (jobRun instanceof DeploymentJobRun deploymentJobRun) {
+            return deploymentJobRun.getServiceInstance() == null ? null
+                    : deploymentJobRun.getServiceInstance().getServiceOfferingVersionId();
+        } else if (jobRun instanceof UpdateJobRun updateJobRun) {
+            return updateJobRun.getServiceOfferingVersion() == null ? null
+                    : updateJobRun.getServiceOfferingVersion().getId();
+        }
+        return null;
     }
 
     /** Like {@link #checkChangeControl(ServiceJobRun, UUID)}, before the job run exists (e.g. before credentials are issued). */

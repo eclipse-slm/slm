@@ -41,6 +41,16 @@ public class ChangeControlGuardImpl implements ChangeControlGuard {
                         + operation.resourceId() + "] does not match the targets of change request ["
                         + e.changeRequestId() + "]");
             }
+            // and only what was approved: the action and the version of the change request
+            if (!e.permits(operation.action())) {
+                throw new ChangeRequestRequiredException("Operation " + operation.action() + " does not match the "
+                        + "action " + e.action() + " of change request [" + e.changeRequestId() + "]");
+            }
+            if (!e.permitsVersion(operation.serviceOfferingVersionId())) {
+                throw new ChangeRequestRequiredException("Operation " + operation.action() + " to version ["
+                        + operation.serviceOfferingVersionId() + "] does not match the version of change request ["
+                        + e.changeRequestId() + "]");
+            }
             return;
         }
 

@@ -57,6 +57,7 @@ class ChangeRequestsWiringTest {
         assertThat(context.getBean(ChangeRequestChangeLogContextProvider.class)).isNotNull();
         assertThat(context.getBean(ChangeRequestNotifier.class)).isNotNull();
         assertThat(context.getBean(ServiceChangeRequestActionHandler.class)).isNotNull();
+        assertThat(context.getBean(ChangeRequestWatchdog.class)).isNotNull();
         assertThat(context.getBean(org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory.class))
                 .isInstanceOf(ServiceOrderVersionHistory.class);
     }

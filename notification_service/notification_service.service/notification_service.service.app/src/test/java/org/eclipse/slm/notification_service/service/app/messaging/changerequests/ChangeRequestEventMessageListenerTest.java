@@ -72,6 +72,14 @@ class ChangeRequestEventMessageListenerTest {
     }
 
     @Test
+    void overdueEmergencyReviewRemindsTheAdministrators() {
+        when(keycloakAdminClient.getUserIdsAssignedToRole("slm-admin")).thenReturn(List.of("admin"));
+        var recipients = listener.recipients(message(ChangeRequestEventType.REVIEW_OVERDUE,
+                ChangeRequestState.SUCCEEDED, Set.of(), Set.of()));
+        assertThat(recipients).contains("admin", "owner");
+    }
+
+    @Test
     void declaresItsDurableTopicExchange() {
         var admin = mock(RabbitAdmin.class);
         listener.declareExchange(admin);

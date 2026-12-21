@@ -29,6 +29,8 @@ import org.eclipse.slm.service_management.features.change_requests.api.guard.Cha
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestProposals;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
@@ -592,19 +594,40 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             return reload;
         }
 
-        var reload = this.load(entity.id);
-        if (reload.targetServiceInstanceId == null && result.serviceInstanceId() != null) {
-            reload.targetServiceInstanceId = result.serviceInstanceId();
-            reload.affectedServiceInstanceIds.add(result.serviceInstanceId().toString());
+        // the job may already have ended (and completed the change request) in the meantime: retried on a fresh copy
+        var id = entity.id;
+        var started = this.retryOnConflict(() -> {
+            var reload = this.load(id);
+            if (reload.targetServiceInstanceId == null && result.serviceInstanceId() != null) {
+                reload.targetServiceInstanceId = result.serviceInstanceId();
+                reload.affectedServiceInstanceIds.add(result.serviceInstanceId().toString());
+            }
+            if (result.jobId() != null) {
+                reload.jobIds.add(result.jobId());
+            }
+            this.log(reload, ChangeRequestEventType.JOB_STARTED, "system",
+                    result.jobId() == null ? null : "Job " + result.jobId());
+            return this.repository.save(reload);
+        });
+        this.publish(started, ChangeRequestEventType.JOB_STARTED);
+        return started;
+    }
+
+    /**
+     * Runs an update of a change request that loads the entity itself; again (at most three times) if another thread
+     * saved the change request in between (version of the entity), e.g. the end of a job and the record of its start.
+     */
+    private <T> T retryOnConflict(Supplier<T> update) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return update.get();
+            } catch (ObjectOptimisticLockingFailureException e) {
+                if (attempt >= 3) {
+                    throw e;
+                }
+                LOG.debug("Change request changed concurrently, attempt {} again", attempt + 1);
+            }
         }
-        if (result.jobId() != null) {
-            reload.jobIds.add(result.jobId());
-        }
-        this.log(reload, ChangeRequestEventType.JOB_STARTED, "system",
-                result.jobId() == null ? null : "Job " + result.jobId());
-        reload = this.repository.save(reload);
-        this.publish(reload, ChangeRequestEventType.JOB_STARTED);
-        return reload;
     }
 
     /** Reason if the approval was not executed within {@code approvalValidityHours}. */
@@ -683,18 +706,160 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (match.isEmpty() || match.get().state != ChangeRequestState.EXECUTING) {
             return;
         }
-        var entity = match.get();
-        if (entity.action == ChangeRequestAction.ROLLOUT) {
+        if (match.get().action == ChangeRequestAction.ROLLOUT) {
             return;   // completed by its handler
         }
-        if (event.getAnsibleJobId() != null) {
-            entity.jobIds.add(event.getAnsibleJobId());
+        // the start of the job may be recorded concurrently (job ended before its id was saved): on a fresh copy
+        var matched = match.get();
+        var id = matched.id;
+        var first = new boolean[] {true};
+        this.retryOnConflict(() -> {
+            var entity = first[0] ? matched : this.load(id);
+            first[0] = false;
+            if (entity.state != ChangeRequestState.EXECUTING) {
+                return null;
+            }
+            if (event.getAnsibleJobId() != null) {
+                entity.jobIds.add(event.getAnsibleJobId());
+            }
+            if (event.getFinishedAt() != null) {
+                entity.finishedAt = event.getFinishedAt();
+            }
+            this.finish(entity, event.getSucceeded(), event.getSucceeded() ? null
+                    : "Job " + event.getAnsibleJobId() + " failed");
+            return null;
+        });
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Watchdog of executions
+
+    /** Change requests whose result looked lost at the last check; finished if it still looks so at the next. */
+    private final Set<UUID> suspectedLost = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Finishes executions whose result never arrives, e.g. because the service management restarted while the job ran
+     * (running jobs are only known in memory) or the job event was lost. Asks the action handler of every change
+     * request EXECUTING for longer than {@code grace}: a job that ended counts with its result, an execution without
+     * running or known job fails; both only if the second check in a row says so (a result may be on its way). A job
+     * that still runs (or waits for a production window) after {@code timeout} fails the change request. Change
+     * requests whose handler does not tell (e.g. rollouts) are left alone.
+     *
+     * @return number of change requests finished
+     */
+    public synchronized int checkExecutions(java.time.Duration grace, java.time.Duration timeout) {
+        if (this.systemAuthentication == null || this.systemAuthentication.get() == null) {
+            return 0;
         }
-        if (event.getFinishedAt() != null) {
-            entity.finishedAt = event.getFinishedAt();
+        var executor = this.systemAuthentication.get();
+        var now = this.clock.instant();
+        var suspected = new java.util.HashSet<UUID>();
+        var finished = 0;
+        for (var entity : this.repository.findByState(ChangeRequestState.EXECUTING)) {
+            var since = executingSince(entity);
+            if (since.plus(grace).isAfter(now)) {
+                continue;
+            }
+            Optional<ExecutionStatus> status;
+            try {
+                status = this.handlerFor(entity.action).executionStatus(ChangeRequestMapper.toInternalDto(entity),
+                        executor);
+            } catch (RuntimeException e) {
+                LOG.warn("Status of the execution of change request [id='{}'] not available ({})", entity.id,
+                        e.getClass().getSimpleName());
+                continue;
+            }
+            if (status == null || status.isEmpty()) {
+                continue;
+            }
+            var s = status.get();
+            if (s.progress() == ExecutionStatus.Progress.RUNNING) {
+                if (timeout != null && !timeout.isZero() && since.plus(timeout).isBefore(now)) {
+                    finished += this.finishFromWatchdog(entity.id, false, s.jobId(), "The execution did not finish"
+                            + " within " + timeout + (s.jobId() == null ? "" : "; job " + s.jobId()
+                            + " may still run, check the service instance")) ? 1 : 0;
+                }
+                continue;
+            }
+            if (!this.suspectedLost.contains(entity.id)) {
+                suspected.add(entity.id);   // confirmed at the next check
+                continue;
+            }
+            var succeeded = s.progress() == ExecutionStatus.Progress.SUCCEEDED;
+            var detail = s.progress() == ExecutionStatus.Progress.LOST
+                    ? "The result of the execution was lost: " + s.detail() : s.detail();
+            finished += this.finishFromWatchdog(entity.id, succeeded, s.jobId(), detail) ? 1 : 0;
         }
-        this.finish(entity, event.getSucceeded(), event.getSucceeded() ? null
-                : "Job " + event.getAnsibleJobId() + " failed");
+        this.suspectedLost.clear();
+        this.suspectedLost.addAll(suspected);
+        return finished;
+    }
+
+    private boolean finishFromWatchdog(UUID id, boolean succeeded, String jobId, String detail) {
+        return this.retryOnConflict(() -> {
+            var entity = this.load(id);
+            if (entity.state != ChangeRequestState.EXECUTING) {
+                return false;
+            }
+            if (jobId != null) {
+                entity.jobIds.add(jobId);
+            }
+            LOG.warn("Change request [id='{}'] finished by the execution watchdog: {}", id, detail);
+            this.finish(entity, succeeded, detail);
+            return true;
+        });
+    }
+
+    /**
+     * Marks emergency changes whose review by another administrator is overdue ({@code reviewDueAt} passed, review
+     * still pending): once per change request, logged as REVIEW_OVERDUE and announced, so that the administrators are
+     * reminded. Reviews of automatic approvals are enforced by the approving policy (e.g. it lowers its autonomy).
+     *
+     * @return number of change requests marked
+     */
+    public synchronized int markOverdueEmergencyReviews() {
+        var now = this.clock.instant();
+        var marked = 0;
+        for (var candidate : this.repository.findByReviewStatusAndReviewDueAtBefore(ReviewStatus.PENDING, now)) {
+            if (candidate.type != ChangeRequestType.EMERGENCY || hasLogEntry(candidate, ChangeRequestEventType.REVIEW_OVERDUE)) {
+                continue;
+            }
+            var id = candidate.id;
+            var updated = this.retryOnConflict(() -> {
+                var entity = this.load(id);
+                if (entity.reviewStatus != ReviewStatus.PENDING
+                        || hasLogEntry(entity, ChangeRequestEventType.REVIEW_OVERDUE)) {
+                    return null;
+                }
+                this.log(entity, ChangeRequestEventType.REVIEW_OVERDUE, "system",
+                        "The review of the emergency change was due at " + entity.reviewDueAt);
+                return this.repository.save(entity);
+            });
+            if (updated != null) {
+                LOG.warn("Review of emergency change request [id='{}'] is overdue (due {})", id, updated.reviewDueAt);
+                this.publish(updated, ChangeRequestEventType.REVIEW_OVERDUE);
+                marked++;
+            }
+        }
+        return marked;
+    }
+
+    private static boolean hasLogEntry(ChangeRequestEntity entity, ChangeRequestEventType type) {
+        return entity.log.stream().anyMatch(entry -> entry.type() == type);
+    }
+
+    /** When the execution started: the last EXECUTING entry of the log, else the decision. */
+    private static Instant executingSince(ChangeRequestEntity entity) {
+        Instant since = null;
+        for (var entry : entity.log) {
+            if (entry.type() == ChangeRequestEventType.EXECUTING && entry.occurredAt() != null) {
+                since = entry.occurredAt();
+            }
+        }
+        if (since != null) {
+            return since;
+        }
+        return entity.decidedAt != null ? entity.decidedAt : entity.createdAt;
     }
 
     private void finish(ChangeRequestEntity entity, boolean succeeded, String detail) {
@@ -847,9 +1012,39 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
      */
     public List<ChangeRequest> list(Caller caller, Set<ChangeRequestState> states, UUID targetId,
                                     boolean awaitingMyDecision, boolean includeArchived) {
-        var candidates = this.repository.findAllByOrderByCreatedAtDesc().stream()
-                .filter(c -> includeArchived || !c.archived)
-                .filter(c -> states == null || states.isEmpty() || states.contains(c.state))
+        return this.list(caller, states, targetId, awaitingMyDecision, includeArchived, 0, Integer.MAX_VALUE).items();
+    }
+
+    /** One page of the visible change requests and how many there are in all. */
+    public record Page(List<ChangeRequest> items, long total) {
+    }
+
+    /** Largest page size of {@link #list(Caller, Set, UUID, boolean, boolean, int, int)}. */
+    static final int MAX_PAGE_SIZE = 500;
+
+    /**
+     * Like {@link #list(Caller, Set, UUID, boolean, boolean)}, one page of it ({@code page} from 0). State and archive
+     * flag are filtered in the database; target, decision and access on what remains.
+     */
+    public Page list(Caller caller, Set<ChangeRequestState> states, UUID targetId, boolean awaitingMyDecision,
+                     boolean includeArchived, int page, int size) {
+        if (page < 0 || size < 1) {
+            throw badRequest("page must not be negative and size must be positive");
+        }
+        var stateFilter = states == null || states.isEmpty() ? ALL_STATES : states;
+        var fromDatabase = includeArchived
+                ? this.repository.findByStateInOrderByCreatedAtDesc(stateFilter)
+                : this.repository.findByStateInAndArchivedFalseOrderByCreatedAtDesc(stateFilter);
+        var visible = this.visible(caller, fromDatabase, targetId, awaitingMyDecision);
+        var from = (long) page * size;
+        var items = from >= visible.size() ? List.<ChangeRequestEntity>of()
+                : visible.subList((int) from, (int) Math.min(visible.size(), from + size));
+        return new Page(items.stream().map(ChangeRequestMapper::toDto).toList(), visible.size());
+    }
+
+    private List<ChangeRequestEntity> visible(Caller caller, List<ChangeRequestEntity> fromDatabase, UUID targetId,
+                                              boolean awaitingMyDecision) {
+        var candidates = fromDatabase.stream()
                 .filter(c -> targetId == null || targetId.equals(c.targetResourceId)
                         || targetId.equals(c.targetServiceInstanceId)
                         || c.affectedResourceIds.contains(targetId.toString())
@@ -857,13 +1052,12 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
                 .filter(c -> !awaitingMyDecision || this.awaitsDecisionOf(c, caller))
                 .toList();
         if (caller.isAdmin()) {
-            return candidates.stream().map(ChangeRequestMapper::toDto).toList();
+            return candidates;
         }
         var readable = this.resourceAccess.readable(caller, candidates.stream()
                 .flatMap(c -> affectedResources(c).stream()).filter(Objects::nonNull).distinct().toList());
         return candidates.stream()
                 .filter(c -> caller.subject().equals(c.requesterSubject) || this.mayReadTargets(c, readable))
-                .map(ChangeRequestMapper::toDto)
                 .toList();
     }
 
@@ -1085,7 +1279,18 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         return new ChangeRequestExecutionScope.Execution(entity.id, entity.type,
                 new java.util.HashSet<>(affectedResources(entity)),
                 new java.util.HashSet<>(ChangeRequestMapper.uuids(entity.affectedServiceInstanceIds)),
-                entity.executedOnBehalfOf);
+                entity.executedOnBehalfOf, entity.action,
+                entity.action == ChangeRequestAction.ROLLOUT ? null : entity.toVersionId,
+                requestedViaOf(entity));
+    }
+
+    /**
+     * The client the change request came through (azp of the requester's token, see create), for the jobs of its
+     * execution; null if none is known. The channel the client names itself is not used: it is not verified.
+     */
+    static String requestedViaOf(ChangeRequestEntity entity) {
+        return entity.requestedViaClientId == null || entity.requestedViaClientId.isBlank()
+                ? null : entity.requestedViaClientId;
     }
 
     @Override

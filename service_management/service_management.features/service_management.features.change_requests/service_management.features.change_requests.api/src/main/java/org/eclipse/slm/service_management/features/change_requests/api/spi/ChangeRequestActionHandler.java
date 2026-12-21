@@ -66,4 +66,13 @@ public interface ChangeRequestActionHandler {
     default java.util.List<RollbackTarget> rollbackTargets(ChangeRequest changeRequest) {
         return java.util.List.of();
     }
+
+    /**
+     * Status of a change request that is EXECUTING for some time, asked periodically with the identity of the SLM.
+     * Empty (the default): the handler does not tell, e.g. because it completes the change request itself (a rollout);
+     * such change requests are left alone.
+     */
+    default java.util.Optional<ExecutionStatus> executionStatus(ChangeRequest changeRequest, Authentication executor) {
+        return java.util.Optional.empty();
+    }
 }

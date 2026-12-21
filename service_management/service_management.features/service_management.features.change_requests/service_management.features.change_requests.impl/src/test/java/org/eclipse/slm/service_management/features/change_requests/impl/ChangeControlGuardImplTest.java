@@ -150,4 +150,48 @@ class ChangeControlGuardImplTest {
                     .hasMessageContaining("devices");
         }
     }
+
+    @Test
+    void executionOfAChangeRequestPassesOnlyItsActionAndVersion() {
+        var instance = UUID.randomUUID();
+        var version = UUID.randomUUID();
+        var execution = new org.eclipse.slm.service_management.features.change_requests.api.guard
+                .ChangeRequestExecutionScope.Execution(UUID.randomUUID(),
+                org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestType.STANDARD,
+                java.util.Set.of(CONTROLLED), java.util.Set.of(instance), "alice", ChangeRequestAction.UPDATE,
+                version, "ui");
+        org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope.runAs(
+                execution, () -> {
+                    assertThatCode(() -> guard.check(new ServiceOperation(ChangeRequestAction.UPDATE, CONTROLLED,
+                            instance, version))).doesNotThrowAnyException();
+                    // the version is not known yet (check before the job run exists)
+                    assertThatCode(() -> guard.check(new ServiceOperation(ChangeRequestAction.UPDATE, CONTROLLED,
+                            instance))).doesNotThrowAnyException();
+                    assertThatThrownBy(() -> guard.check(new ServiceOperation(ChangeRequestAction.UPDATE, CONTROLLED,
+                            instance, UUID.randomUUID()))).isInstanceOf(ChangeRequestRequiredException.class);
+                    assertThatThrownBy(() -> guard.check(new ServiceOperation(ChangeRequestAction.UNDEPLOY,
+                            CONTROLLED, instance))).isInstanceOf(ChangeRequestRequiredException.class);
+                    return null;
+                });
+    }
+
+    @Test
+    void rolloutPassesUpdatesAndRollbacksOfItsTargets() {
+        var instance = UUID.randomUUID();
+        var execution = new org.eclipse.slm.service_management.features.change_requests.api.guard
+                .ChangeRequestExecutionScope.Execution(UUID.randomUUID(),
+                org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestType.STANDARD,
+                java.util.Set.of(CONTROLLED), java.util.Set.of(instance), "alice", ChangeRequestAction.ROLLOUT,
+                null, null);
+        org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope.runAs(
+                execution, () -> {
+                    assertThatCode(() -> guard.check(new ServiceOperation(ChangeRequestAction.UPDATE, CONTROLLED,
+                            instance, UUID.randomUUID()))).doesNotThrowAnyException();
+                    assertThatCode(() -> guard.check(new ServiceOperation(ChangeRequestAction.ROLLBACK, CONTROLLED,
+                            instance, UUID.randomUUID()))).doesNotThrowAnyException();
+                    assertThatThrownBy(() -> guard.check(new ServiceOperation(ChangeRequestAction.UNDEPLOY,
+                            CONTROLLED, instance))).isInstanceOf(ChangeRequestRequiredException.class);
+                    return null;
+                });
+    }
 }

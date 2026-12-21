@@ -68,6 +68,14 @@ class ChangeRequestJpaRepositoryIT {
         assertThat(repository.findByStateAndTargetServiceInstanceId(ChangeRequestState.EXECUTING,
                 entity.targetServiceInstanceId)).hasSize(1);
 
+        assertThat(repository.findByState(ChangeRequestState.EXECUTING)).extracting(c -> c.id).contains(entity.id);
+        assertThat(repository.findByStateInAndArchivedFalseOrderByCreatedAtDesc(EnumSet.of(ChangeRequestState.EXECUTING)))
+                .extracting(c -> c.id).contains(entity.id);
+        assertThat(repository.findByStateInOrderByCreatedAtDesc(EnumSet.of(ChangeRequestState.DRAFT)))
+                .extracting(c -> c.id).doesNotContain(entity.id);
+        assertThat(repository.existsByRiskClassAndStateIn(entity.riskClass, RiskClassService.OPEN_STATES)).isTrue();
+        assertThat(repository.existsByRiskClassAndStateIn(99, RiskClassService.OPEN_STATES)).isFalse();
+
         var usage = new ChangeRequestVersionUsage(repository);
         assertThat(usage.isInUse(entity.toVersionId)).isTrue();
         assertThat(usage.isInUse(UUID.randomUUID())).isFalse();

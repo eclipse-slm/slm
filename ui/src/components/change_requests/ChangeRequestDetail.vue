@@ -597,7 +597,7 @@ function logColor(type?: string): string {
       return 'success';
     case 'REJECTED': case 'FAILED': case 'REVIEW_REVERTED':
       return 'error';
-    case 'ESCALATED': case 'EMERGENCY_EXECUTED':
+    case 'ESCALATED': case 'EMERGENCY_EXECUTED': case 'REVIEW_OVERDUE':
       return 'warning';
     case 'EXECUTING': case 'JOB_STARTED':
       return 'primary';

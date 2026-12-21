@@ -222,6 +222,27 @@ public class ServiceJobRegistry {
         return Optional.of(jobRun);
     }
 
+    /** The running operation of the change request, if one is known (not after a restart). */
+    public Optional<ServiceJobRun> findByChangeRequestId(UUID changeRequestId) {
+        if (changeRequestId == null) {
+            return Optional.empty();
+        }
+        return this.serviceJobRuns.values().stream()
+                .filter(jobRun -> changeRequestId.equals(ServiceJobEventHandler.changeRequestIdOf(jobRun)))
+                .findFirst();
+    }
+
+    /**
+     * Status of an ansible job as the ansible_service knows it; empty if the job does not exist or is not visible
+     * with the token.
+     *
+     * @throws AnsibleJobRejectedException if the ansible_service could not be asked
+     */
+    public Optional<org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus> jobStatus(String bearerToken,
+                                                                                            UUID jobId) {
+        return this.ansibleJobSubmitter.getJob(bearerToken, jobId).map(job -> job.status());
+    }
+
     /** The running operation with the key {@code <correlationType>:<serviceInstanceId>}. */
     public Optional<ServiceJobRun> find(String key) {
         return Optional.ofNullable(this.serviceJobRuns.get(key));
