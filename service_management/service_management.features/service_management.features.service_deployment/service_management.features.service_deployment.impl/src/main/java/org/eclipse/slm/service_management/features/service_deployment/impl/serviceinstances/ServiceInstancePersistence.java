@@ -1,6 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessGrant;
+import org.eclipse.slm.common.access.AccessLevel;
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
@@ -39,6 +41,16 @@ public class ServiceInstancePersistence {
     /** As above with several owners (e.g. all owner groups of the target resource): one policy per owner. */
     @Transactional
     public ServiceInstance create(ServiceInstance serviceInstance, java.util.Collection<String> owners) {
+        return this.create(serviceInstance, owners, List.of());
+    }
+
+    /**
+     * As above, plus subjects that may operate the instance without owning it ({@link AccessLevel#OPERATE}, e.g. the
+     * agent that asked for it). A subject that is also an owner stays owner.
+     */
+    @Transactional
+    public ServiceInstance create(ServiceInstance serviceInstance, java.util.Collection<String> owners,
+                                  java.util.Collection<String> operators) {
         var entity = mapper.toEntity(serviceInstance);
         repository.save(entity);
         var index = 0;
@@ -49,7 +61,30 @@ public class ServiceInstancePersistence {
                     ServiceInstanceObjectTypes.SERVICE_INSTANCE,
                     serviceInstance.getId());
         }
+        for (var operator : operators) {
+            if (!owners.contains(operator)) {
+                this.grant(serviceInstance.getId(), operator, AccessLevel.OPERATE);
+            }
+        }
         return mapper.toDomain(entity);
+    }
+
+    /** Who may access the instance and how (highest level per subject). */
+    public List<AccessGrant> getGrants(UUID serviceInstanceId) {
+        return accessControlService.getGrants(ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId);
+    }
+
+    /** Gives the subject exactly this level on the instance (replaces its own policy for the instance). */
+    @Transactional
+    public void grant(UUID serviceInstanceId, String subject, AccessLevel accessLevel) {
+        accessControlService.grant(SERVICE_INSTANCE_POLICY_PREFIX + serviceInstanceId + "_" + subject,
+                subject, ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId, accessLevel);
+    }
+
+    /** Removes the subject's own policy for the instance; whether there was one. */
+    @Transactional
+    public boolean revoke(UUID serviceInstanceId, String subject) {
+        return accessControlService.revoke(subject, ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId);
     }
 
     public void update(ServiceInstance serviceInstance) {
@@ -63,9 +98,15 @@ public class ServiceInstancePersistence {
                 ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId);
     }
 
+    /** The instances the user may read (see {@link #getAccessible(UserContext, AccessMode)}). */
     public List<ServiceInstance> getAccessible(UserContext userContext) {
+        return this.getAccessible(userContext, AccessMode.READ);
+    }
+
+    /** The instances the user may access in the given mode (system role: all for READ and EXECUTE). */
+    public List<ServiceInstance> getAccessible(UserContext userContext, AccessMode mode) {
         Optional<Set<UUID>> accessibleIds = accessControlService.getAccessibleObjectIds(
-                userContext, ServiceInstanceObjectTypes.SERVICE_INSTANCE);
+                userContext, ServiceInstanceObjectTypes.SERVICE_INSTANCE, mode);
 
         List<ServiceInstanceEntity> entities;
         if (accessibleIds.isPresent()) {
@@ -83,9 +124,9 @@ public class ServiceInstancePersistence {
     }
 
     /**
-     * The instance if the user may access it in the given mode. The policies grant the same for every mode; the mode
-     * only decides whether the system role bypasses them (READ and EXECUTE: yes, e.g. an approved change request that
-     * runs as system; WRITE: no).
+     * The instance if the user may access it in the given mode: READ needs at least {@link AccessLevel#READ}, EXECUTE
+     * (jobs) {@link AccessLevel#OPERATE}, WRITE (change, delete, access) {@link AccessLevel#OWNER}. The system role
+     * bypasses the policies for READ and EXECUTE (e.g. an approved change request that runs as system), not for WRITE.
      */
     public Optional<ServiceInstance> getById(UUID serviceInstanceId, UserContext userContext, AccessMode mode) {
         if (!accessControlService.hasAccess(
@@ -109,8 +150,9 @@ public class ServiceInstancePersistence {
         return repository.findAll().stream().map(mapper::toDomain).toList();
     }
 
+    /** The owners of the instance (groups or personal subjects with {@link AccessLevel#OWNER}). */
     public Set<String> getOwnerGroups(UUID serviceInstanceId) {
         return accessControlService.getSubjectsForObject(
-                ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId);
+                ServiceInstanceObjectTypes.SERVICE_INSTANCE, serviceInstanceId, AccessLevel.OWNER);
     }
 }

@@ -351,6 +351,7 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
 
     @Override
     public Set<String> getOwnerGroupsOfResource(UUID resourceId) {
-        return accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, resourceId);
+        return accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, resourceId,
+                org.eclipse.slm.common.access.AccessLevel.OWNER);
     }
 }

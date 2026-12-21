@@ -322,7 +322,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         if (event.getStatus() == AnsibleJobStatus.SUCCESSFUL) {
             LOG.info("Service '" + serviceInstance.getId() + "' deployed for " + owners);
 
-            this.serviceInstancePersistence.create(serviceInstance, owners);
+            var operators = serviceOrder.getOperators() == null ? java.util.List.<String>of() : serviceOrder.getOperators();
+            this.serviceInstancePersistence.create(serviceInstance, owners, operators);
 
             serviceOrder.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
             this.serviceInstanceEventMessageSender.sendMessage(

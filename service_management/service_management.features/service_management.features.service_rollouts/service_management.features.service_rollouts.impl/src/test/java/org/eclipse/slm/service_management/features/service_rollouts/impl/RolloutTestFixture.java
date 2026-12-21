@@ -135,6 +135,8 @@ class RolloutTestFixture {
         }
         when(serviceInstancesHandler.getServiceInstancesOfUser(any())).thenAnswer(inv -> List.copyOf(instances));
         when(serviceInstancesHandler.getServiceInstanceOfUser(any(), any())).thenAnswer(inv -> instance(inv.getArgument(0)));
+        when(serviceInstancesHandler.getServiceInstancesOfUser(any(), any())).thenAnswer(inv -> List.copyOf(instances));
+        when(serviceInstancesHandler.getServiceInstanceOfUser(any(), any(), any())).thenAnswer(inv -> instance(inv.getArgument(0)));
         when(serviceInstancesHandler.getOrdersOfServiceInstance(any(UUID.class))).thenAnswer(inv ->
                 ordersOf(inv.getArgument(0)));
 

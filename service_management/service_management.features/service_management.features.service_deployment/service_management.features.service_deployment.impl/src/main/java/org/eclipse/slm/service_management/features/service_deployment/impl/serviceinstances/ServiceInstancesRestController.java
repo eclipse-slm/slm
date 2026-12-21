@@ -38,9 +38,13 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
 
     private final ServiceInstancesHandler serviceInstancesHandler;
 
+    private final ServiceInstanceAccessHandler serviceInstanceAccessHandler;
+
     @Autowired
-    public ServiceInstancesRestController(ServiceInstancesHandler serviceInstancesHandler) {
+    public ServiceInstancesRestController(ServiceInstancesHandler serviceInstancesHandler,
+                                          ServiceInstanceAccessHandler serviceInstanceAccessHandler) {
         this.serviceInstancesHandler = serviceInstancesHandler;
+        this.serviceInstanceAccessHandler = serviceInstanceAccessHandler;
     }
 
     @Override
@@ -149,5 +153,28 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
 
         return ResponseEntity.ok().build();
     }
-}
 
+    @Override
+    public ResponseEntity<List<org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceAccessGrant>> getAccessOfServiceInstance(
+            UUID serviceInstanceId) throws ServiceInstanceNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        return ResponseEntity.ok(this.serviceInstanceAccessHandler.getAccess(jwtAuthenticationToken, serviceInstanceId));
+    }
+
+    @Override
+    public ResponseEntity<org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceAccessGrant> grantAccessToServiceInstance(
+            UUID serviceInstanceId,
+            org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceAccessGrantRequest request)
+            throws ServiceInstanceNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        return ResponseEntity.ok(this.serviceInstanceAccessHandler.grant(jwtAuthenticationToken, serviceInstanceId, request));
+    }
+
+    @Override
+    public ResponseEntity<Void> revokeAccessToServiceInstance(UUID serviceInstanceId, String subject)
+            throws ServiceInstanceNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        this.serviceInstanceAccessHandler.revoke(jwtAuthenticationToken, serviceInstanceId, subject);
+        return ResponseEntity.noContent().build();
+    }
+}

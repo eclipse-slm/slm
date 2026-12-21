@@ -212,6 +212,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                     job.setServiceOptionValues(new ArrayList<>(serviceOrder.getServiceOptionValues()));
                     job.setReason(serviceOrder.getReason());
                     job.setOwners(serviceOrder.getOwners() == null ? null : new ArrayList<>(serviceOrder.getOwners()));
+                    job.setOperators(serviceOrder.getOperators() == null ? null : new ArrayList<>(serviceOrder.getOperators()));
                 });
         if (gated.isPresent()) {
             return gated;
