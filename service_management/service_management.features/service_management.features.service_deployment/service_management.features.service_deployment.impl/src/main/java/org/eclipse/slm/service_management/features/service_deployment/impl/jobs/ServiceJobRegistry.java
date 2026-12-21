@@ -146,9 +146,16 @@ public class ServiceJobRegistry {
         var correlation = new JobCorrelation(jobRun.getCorrelationType(), jobRun.getServiceInstanceId().toString());
         try {
             var jobSecretVars = secretVars == null ? Map.<String, String>of() : secretVars;
+            var onBehalfOf = jobRun.getOnBehalfOf();
+            if (onBehalfOf != null && targets == null && resourceId != null) {
+                targets = List.of(new AnsibleJobTargetDTO(resourceId, null));
+            }
             var ansibleJob = targets != null
-                    ? this.ansibleJobSubmitter.submitToTargets(userToken, actionDto, targets, serviceName, jobVars,
-                            jobSecretVars, correlation, null)
+                    ? (onBehalfOf == null
+                            ? this.ansibleJobSubmitter.submitToTargets(userToken, actionDto, targets, serviceName,
+                                    jobVars, jobSecretVars, correlation, null)
+                            : this.ansibleJobSubmitter.submitToTargets(userToken, actionDto, targets, serviceName,
+                                    jobVars, jobSecretVars, correlation, null, onBehalfOf))
                     : this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, serviceName, jobVars,
                             jobSecretVars, correlation);
             jobRun.setAnsibleJobId(ansibleJob.id());

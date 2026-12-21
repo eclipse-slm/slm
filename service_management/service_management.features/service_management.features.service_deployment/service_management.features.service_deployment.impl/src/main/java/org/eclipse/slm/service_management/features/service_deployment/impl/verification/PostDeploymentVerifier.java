@@ -195,7 +195,7 @@ public class PostDeploymentVerifier {
         var spec = new CheckSpec(rule.getParameters());
         java.util.concurrent.CompletableFuture<CheckResult> future;
         try {
-            future = this.serviceCheckRunner.runOnce(token, serviceInstance, spec);
+            future = this.serviceCheckRunner.runOnce(token, serviceInstance, spec, onBehalfOfOf(order));
         } catch (RuntimeException | Error e) {
             this.inFlight.remove(order.getId());
             throw e;

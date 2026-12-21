@@ -24,6 +24,9 @@ data class UpdateJobRun(
     val isRollback: Boolean
         get() = serviceOrder.type == org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK
 
+    override val onBehalfOf: String?
+        get() = serviceOrder.onBehalfOf
+
     override val correlationType: String
         get() = ServiceJobRun.CORRELATION_TYPE_UPDATE
 
