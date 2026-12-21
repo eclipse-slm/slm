@@ -7,17 +7,24 @@ import org.eclipse.slm.service_management.features.change_requests.api.Requester
 import org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ResolvedTarget;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOfferingOrderHandler;
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedServiceJobJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -33,6 +40,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -55,6 +63,15 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
     private final ObjectProvider<VersionContentHash> versionContentHash;
 
     private final ResourceAccess resourceAccess;
+
+    private static final Logger LOG = LoggerFactory.getLogger(ServiceChangeRequestActionHandler.class);
+
+    private GatedServiceJobJpaRepository gatedJobs;
+
+    @Autowired(required = false)
+    void setGatedJobs(GatedServiceJobJpaRepository gatedJobs) {
+        this.gatedJobs = gatedJobs;
+    }
 
     ServiceChangeRequestActionHandler(ServiceOfferingOrderHandler serviceOfferingOrderHandler,
                                       ServiceInstancesHandler serviceInstancesHandler,
@@ -187,6 +204,8 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
                 }
                 case UNDEPLOY -> {
+                    // removes only the instance as it was when the change request was decided
+                    this.requireUnchangedSinceApproval(cr, jwt);
                     this.serviceInstancesHandler.deleteServiceInstanceOfUser(cr.targetServiceInstanceId(),
                             cr.executedOnBehalfOf(), cr.id(), jwt);
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, cr.targetServiceInstanceId());
@@ -197,6 +216,54 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             throw e;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, describe(e), e);
+        }
+    }
+
+    /**
+     * Where the execution stands: a job of the change request runs (known to the job registry) or waits for a
+     * production window; else what the ansible_service says about the last recorded job. Empty if the ansible_service
+     * cannot be asked right now.
+     */
+    @Override
+    public Optional<ExecutionStatus> executionStatus(ChangeRequest cr, Authentication executor) {
+        var running = this.serviceJobRegistry.findByChangeRequestId(cr.id());
+        if (running.isPresent()) {
+            var jobId = running.get().getAnsibleJobId();
+            return Optional.of(ExecutionStatus.running(jobId == null ? null : jobId.toString()));
+        }
+        if (this.gatedJobs != null && this.gatedJobs.findByChangeRequestId(cr.id()).stream()
+                .anyMatch(job -> job.getState() == GatedJobState.WAITING || job.getState() == GatedJobState.STARTING)) {
+            return Optional.of(ExecutionStatus.running(null));
+        }
+        var jobIds = cr.jobIds() == null ? List.<String>of() : cr.jobIds();
+        if (jobIds.isEmpty()) {
+            return Optional.of(ExecutionStatus.lost("No job of the change request is running and none was recorded "
+                    + "(e.g. the service management restarted while the job started)"));
+        }
+        var jobId = jobIds.get(jobIds.size() - 1);
+        UUID ansibleJobId;
+        try {
+            ansibleJobId = UUID.fromString(jobId);
+        } catch (IllegalArgumentException e) {
+            return Optional.of(ExecutionStatus.lost("Job " + jobId + " is not an ansible job"));
+        }
+        try {
+            var status = this.serviceJobRegistry.jobStatus(jwt(executor).getToken().getTokenValue(), ansibleJobId);
+            if (status.isEmpty()) {
+                return Optional.of(ExecutionStatus.lost("Job " + jobId + " is not known to the ansible service"));
+            }
+            if (!status.get().isFinal()) {
+                return Optional.of(ExecutionStatus.running(jobId));
+            }
+            var succeeded = status.get() == org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus.SUCCESSFUL;
+            return Optional.of(new ExecutionStatus(succeeded ? ExecutionStatus.Progress.SUCCEEDED
+                    : ExecutionStatus.Progress.FAILED, jobId, "Job " + jobId + " ended " + status.get()
+                    + "; its result was not received by the service management (e.g. restart), the service instance"
+                    + " may not show it"));
+        } catch (AnsibleJobRejectedException e) {
+            LOG.debug("Status of job [id='{}'] of change request [id='{}'] not available ({})", jobId, cr.id(),
+                    e.getErrorCode());
+            return Optional.empty();
         }
     }
 

@@ -20,5 +20,7 @@ public enum ChangeRequestEventType implements MessageEventType {
     EMERGENCY_EXECUTED,
     RECORDED,
     /** Something happened to a job of the change request at its gate (waiting for a window, opened, bypassed, ...). */
-    JOB_GATE
+    JOB_GATE,
+    /** The review after an emergency change or an automatic approval is overdue. */
+    REVIEW_OVERDUE
 }

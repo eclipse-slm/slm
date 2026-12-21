@@ -1,0 +1,71 @@
+# Change Requests
+
+A **change request** describes a change to a service before it runs: deploy, update, roll back or remove a service
+instance, or roll out to several instances at once. It names the target, the version and the option values, the reason
+and a **risk class**. The risk class decides who has to approve it. Resources under **change control** accept these
+operations only through an approved change request. Agents and devices never start jobs themselves: they propose a
+change request.
+
+This page describes how an approved change request is executed and what the SLM does when an execution does not end
+as expected. Approval rules and automatic approvals are described in [Autonomy Policies](./autonomy-policies.md),
+waiting for a production window in [Production Windows](./production-windows.md).
+
+## Execution
+
+An approved change request is executed by the SLM itself (identity `slm-system`) on behalf of the person who decided
+it. Right before the job starts, the SLM checks again that
+
+- the approval is still valid (not expired, not revoked),
+- the content is unchanged since the decision (content hash of version and option values),
+- for an update, rollback or removal: the service instance still runs the version it ran when the change request was
+  decided. If someone changed the instance in the meantime, the change request fails and a new one is needed.
+
+While it runs, a change request may only start jobs that match it: the same targets, the **same action** (an update
+cannot remove the instance) and the **approved version**. A rollout may update its targets and roll them back.
+
+The jobs of the execution record the client the change request was made with (e.g. the web UI, an agent gateway or
+the MCP server), so that the change log shows the original channel as *via*, not the SLM.
+
+## When the result does not arrive
+
+The service management follows running jobs in memory. If it restarts while a job runs, or the job's result is lost,
+the change request would stay *executing*. A **watchdog** checks every change request that has been executing for
+some minutes:
+
+| What the watchdog finds | Result |
+|---|---|
+| The job still runs, or waits for a production window | Nothing; the change request keeps running. |
+| The job ended, but its result was not taken over | The change request takes the job's result (*succeeded* or *failed*); the detail says that the result came from the job, and the service instance may not show it yet. |
+| Neither a running nor a finished job is known | The change request fails: *the result of the execution was lost*. Check the service instance. |
+| The execution runs longer than the execution timeout | The change request fails; the job may still run. |
+
+The watchdog acts on a finished or lost execution only when two checks in a row find it, because a result may be on
+its way. Rollouts report their end themselves and are not checked.
+
+## Reviews of emergency changes
+
+An administrator may execute an emergency change at once, without approval. Another administrator reviews it
+afterwards, within one day. If the review is overdue, the change request gets the entry *review overdue* in its log,
+and the administrators, the owners of the resource and the requester are notified once. Reviews of automatically
+approved changes are handled by their autonomy policy.
+
+## Risk classes
+
+Administrators maintain the risk classes in the change management settings. A risk class cannot be deleted while it is
+the default risk class or while change requests that are not finished yet use it (HTTP 409).
+
+## Listing change requests
+
+`GET /change-requests` returns the change requests the caller may see, newest first. With `page` (from 0) and `size`
+(at most 500) it returns one page; without them it returns all. The header `X-Total-Count` gives the number of matching
+change requests over all pages.
+
+## Configuration
+
+Properties of the service management:
+
+| Property | Default | Meaning |
+|---|---|---|
+| `service-management.change-requests.watchdog-interval-ms` | `60000` | How often the watchdog runs. |
+| `service-management.change-requests.execution-grace` | `PT5M` | How long an execution may run before the watchdog looks at it. |
+| `service-management.change-requests.execution-timeout` | `PT24H` | Executions that still run after this time fail. `PT0S` switches the timeout off. |

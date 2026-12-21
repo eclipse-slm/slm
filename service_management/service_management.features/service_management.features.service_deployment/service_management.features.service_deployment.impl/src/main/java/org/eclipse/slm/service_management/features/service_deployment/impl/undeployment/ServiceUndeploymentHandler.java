@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.undeployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.RequestChannel;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
@@ -99,7 +100,7 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(), serviceInstance.getResourceId());
         undeploymentJobRun.setOnBehalfOf(onBehalfOf);
         undeploymentJobRun.setChangeRequestId(changeRequestId);
-        undeploymentJobRun.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
+        undeploymentJobRun.setRequestedVia(RequestChannel.of(jwtAuthenticationToken));
         // The observation window of an earlier update ends before the job starts: no automatic rollback must deploy
         // the service again, not even from a check result that arrives while the job is being started
         this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());

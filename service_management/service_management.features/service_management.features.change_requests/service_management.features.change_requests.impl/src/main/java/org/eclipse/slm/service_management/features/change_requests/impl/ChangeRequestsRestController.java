@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
@@ -46,10 +47,24 @@ public class ChangeRequestsRestController {
             @RequestParam(name = "state", required = false) Set<ChangeRequestState> states,
             @RequestParam(name = "targetId", required = false) UUID targetId,
             @RequestParam(name = "awaitingMyDecision", defaultValue = "false") boolean awaitingMyDecision,
-            @RequestParam(name = "includeArchived", defaultValue = "false") boolean includeArchived) {
-        return ResponseEntity.ok(this.changeRequestService.list(Caller.current(), states, targetId,
-                awaitingMyDecision, includeArchived));
+            @RequestParam(name = "includeArchived", defaultValue = "false") boolean includeArchived,
+            @Parameter(description = "Page (from 0); without page and size all are returned")
+            @RequestParam(name = "page", required = false) Integer page,
+            @Parameter(description = "Page size, at most " + ChangeRequestService.MAX_PAGE_SIZE)
+            @RequestParam(name = "size", required = false) Integer size) {
+        if (page == null && size == null) {
+            var all = this.changeRequestService.list(Caller.current(), states, targetId, awaitingMyDecision,
+                    includeArchived, 0, Integer.MAX_VALUE);
+            return ResponseEntity.ok().header(TOTAL_COUNT_HEADER, String.valueOf(all.total())).body(all.items());
+        }
+        var pageSize = size == null ? 50 : Math.min(size, ChangeRequestService.MAX_PAGE_SIZE);
+        var result = this.changeRequestService.list(Caller.current(), states, targetId, awaitingMyDecision,
+                includeArchived, page == null ? 0 : page, pageSize);
+        return ResponseEntity.ok().header(TOTAL_COUNT_HEADER, String.valueOf(result.total())).body(result.items());
     }
+
+    /** Number of visible change requests matching the filter (all pages). */
+    static final String TOTAL_COUNT_HEADER = "X-Total-Count";
 
     @PostMapping
     @Operation(summary = "Create a change request (submitted right away unless submit=false)")

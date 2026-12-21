@@ -140,4 +140,80 @@ class ServiceChangeRequestActionHandlerTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler.accessOfDeployment(cr, systemToken()))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
+
+    @Test
+    void undeploymentFailsIfTheInstanceChangedSinceTheDecision() throws Exception {
+        var cr = changeRequest(ChangeRequestAction.UNDEPLOY);
+        var approvedVersion = UUID.randomUUID();
+        when(cr.fromVersionId()).thenReturn(approvedVersion);
+        var instance = new org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance(
+                UUID.randomUUID(), java.util.List.of(), java.util.Map.of(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), java.util.List.of(), java.util.List.of());
+        when(instances.getServiceInstanceOfUser(any(), any())).thenReturn(instance);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler.execute(cr, system))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("no longer runs version");
+        verify(instances, never()).deleteServiceInstanceOfUser(any(), any(), any(), any());
+    }
+
+    private void stubSystemToken() {
+        when(system.getToken()).thenReturn(org.springframework.security.oauth2.jwt.Jwt.withTokenValue("system")
+                .header("alg", "none").subject("sm").build());
+    }
+
+    @Test
+    void executionStatusFollowsTheRunningJob() {
+        var cr = changeRequest(ChangeRequestAction.UPDATE);
+        var run = mock(org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun.class);
+        var jobId = UUID.randomUUID();
+        when(run.getAnsibleJobId()).thenReturn(jobId);
+        when(jobs.findByChangeRequestId(cr.id())).thenReturn(Optional.of(run));
+        var status = handler.executionStatus(cr, system).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(status.progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.RUNNING);
+        org.assertj.core.api.Assertions.assertThat(status.jobId()).isEqualTo(jobId.toString());
+    }
+
+    @Test
+    void executionStatusAsksTheAnsibleServiceForTheLastJob() {
+        stubSystemToken();
+        var cr = changeRequest(ChangeRequestAction.UPDATE);
+        var jobId = UUID.randomUUID();
+        when(cr.jobIds()).thenReturn(java.util.List.of(jobId.toString()));
+        when(jobs.findByChangeRequestId(any())).thenReturn(Optional.empty());
+        when(jobs.jobStatus("system", jobId)).thenReturn(
+                Optional.of(org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus.FAILED));
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.FAILED);
+
+        when(jobs.jobStatus("system", jobId)).thenReturn(
+                Optional.of(org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus.RUNNING));
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.RUNNING);
+
+        when(jobs.jobStatus("system", jobId)).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.LOST);
+
+        when(jobs.jobStatus("system", jobId)).thenThrow(new org.eclipse.slm.ansible_service.service.client
+                .AnsibleJobRejectedException(503, null));
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system)).isEmpty();
+    }
+
+    @Test
+    void executionWithoutJobIsLostUnlessItWaitsForAWindow() {
+        var cr = changeRequest(ChangeRequestAction.UPDATE);
+        when(jobs.findByChangeRequestId(any())).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.LOST);
+
+        var gated = mock(org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedServiceJobJpaRepository.class);
+        var waiting = new org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob();
+        waiting.setState(org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState.WAITING);
+        when(gated.findByChangeRequestId(cr.id())).thenReturn(java.util.List.of(waiting));
+        handler.setGatedJobs(gated);
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.RUNNING);
+    }
 }

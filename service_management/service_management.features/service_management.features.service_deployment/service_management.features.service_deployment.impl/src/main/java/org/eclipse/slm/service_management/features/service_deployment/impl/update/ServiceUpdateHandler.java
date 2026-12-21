@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.update;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.RequestChannel;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.FileArchiveDeploymentVariables;
 import tools.jackson.core.JacksonException;
@@ -193,7 +194,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         updateServiceOrder.setReason(reason);
         updateServiceOrder.setOnBehalfOf(onBehalfOf);
         updateServiceOrder.setChangeRequestId(changeRequestId);
-        updateServiceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
+        updateServiceOrder.setRequestedVia(RequestChannel.of(jwtAuthenticationToken));
         var updateJobRun = new UpdateJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                 updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
