@@ -175,14 +175,11 @@
             <artifactId>testcontainers</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Testing | start-up test of the application !-->
         <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-mariadb</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.startup-test-support</artifactId>
+            <version>${slm.common.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- Utils !-->
