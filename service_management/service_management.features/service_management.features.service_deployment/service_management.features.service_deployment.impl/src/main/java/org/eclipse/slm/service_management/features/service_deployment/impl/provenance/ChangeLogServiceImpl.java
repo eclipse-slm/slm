@@ -101,14 +101,25 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         var normalized = normalize(entry);
         var payload = toJson(normalized);
         synchronized (locks.computeIfAbsent(serviceInstanceId, k -> new Object())) {
-            for (int attempt = 0; ; attempt++) {
+            for (int attempt = 1; ; attempt++) {
                 try {
                     return appendTx.execute(status -> doAppend(serviceInstanceId, normalized, payload, origin));
                 } catch (DataIntegrityViolationException e) {
-                    // chain forked or entryId raced: re-read and retry, at most 3 attempts
-                    if (attempt >= 2) throw e;
+                    // another replica appended at the same time (sequence taken) or the entryId raced: re-read and retry.
+                    // Every round at least one writer wins, so the attempts needed are bounded by the writers.
+                    if (attempt >= properties.getAppendAttempts()) throw e;
+                    backoff(attempt);
                 }
             }
+        }
+    }
+
+    /** A few milliseconds, random and growing, so that competing replicas do not retry in lockstep. */
+    private static void backoff(int attempt) {
+        try {
+            Thread.sleep(java.util.concurrent.ThreadLocalRandom.current().nextLong(1, 5L * Math.min(attempt, 10) + 2));
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
         }
     }
 

@@ -26,6 +26,19 @@
             class="mt-8"
           >
             Error loading service details
+            <!-- the log is independent of the details, e.g. of a device that is gone: it matters most then -->
+            <v-list class="mt-4">
+              <v-list-group value="ChangeLog">
+                <template #activator="{ props }">
+                  <v-list-item
+                    v-bind="props"
+                    prepend-icon="mdi-link-variant"
+                    title="Change Log"
+                  />
+                </template>
+                <ServiceInstanceChangeLog :service-instance-id="serviceInstance.id" />
+              </v-list-group>
+            </v-list>
           </div>
 
           <v-list

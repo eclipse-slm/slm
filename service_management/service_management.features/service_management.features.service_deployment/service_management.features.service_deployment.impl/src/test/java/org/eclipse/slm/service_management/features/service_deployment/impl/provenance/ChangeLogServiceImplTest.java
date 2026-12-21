@@ -276,4 +276,26 @@ class ChangeLogServiceImplTest {
         entityManager.clear();
         assertThat(service.verify(other)).isFalse();
     }
+    @Test
+    void twoReplicasAppendingToTheSameLogKeepOneVerifiableChain() throws Exception {
+        // a second service object has its own in-JVM locks, like a second SLM replica: only the database serializes
+        var replicaB = new ChangeLogServiceImpl(repository, anchors, transactionManager, properties,
+                new org.springframework.beans.factory.support.DefaultListableBeanFactory().getBeanProvider(KnownInstanceCheck.class));
+        var instance = UUID.randomUUID();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 30; i++) {
+                var target = i % 2 == 0 ? service : replicaB;
+                futures.add(pool.submit(() -> target.append(instance, entry(UUID.randomUUID(), "PARALLEL"))));
+            }
+            for (var f : futures) f.get(120, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            pool.shutdown();
+        }
+        assertThat(service.count(instance)).isEqualTo(30);
+        assertThat(service.getEntries(instance)).extracting(e -> e.getSequence())
+                .containsExactlyElementsOf(java.util.stream.LongStream.rangeClosed(1, 30).boxed().toList());
+        assertThat(service.verify(instance)).isTrue();
+    }
 }
