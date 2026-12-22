@@ -1,0 +1,14 @@
+{
+  "title": "Notifications",
+  "intro": "Latest first.",
+  "search": "Search notifications",
+  "all": "All",
+  "unread": "Unread",
+  "read": "Read",
+  "markAll": "Mark all as read",
+  "empty": "No notifications",
+  "emptyText": "Results of jobs and approvals appear here.",
+  "noMatch": "No notification matches",
+  "noMatchText": "Change the search or the filter.",
+  "showAll": "Show all"
+}

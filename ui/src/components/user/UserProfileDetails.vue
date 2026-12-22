@@ -1,107 +1,46 @@
 <template>
-  <base-material-card color="secondary">
-    <template #heading>
-      <div class="text-display-small font-weight-light">
-        User Profile
-      </div>
-    </template>
-
-    <v-container>
-      <v-row>
-        <v-col
-          cols="12"
-          md="4"
-        >
-          <v-text-field
-            label="User ID"
-            :readonly="true"
-            :model-value="userIdComputed"
-          />
-        </v-col>
-
-        <v-col
-          cols="12"
-          md="4"
-        >
-          <v-text-field
-            class="purple-input"
-            label="User Name"
-            :model-value="userNameComputed"
-            :readonly="true"
-          />
-        </v-col>
-
-        <v-col
-          cols="12"
-          md="4"
-        >
-          <v-text-field
-            label="Email Address"
-            class="purple-input"
-            :model-value="userInfoComputed.email"
-            :readonly="true"
-          />
-        </v-col>
-
-        <v-col
-          cols="12"
-          md="6"
-        >
-          <v-text-field
-            label="First Name"
-            class="purple-input"
-            :model-value="userInfoComputed.given_name"
-            :readonly="true"
-          />
-        </v-col>
-
-        <v-col
-          cols="12"
-          md="6"
-        >
-          <v-text-field
-            label="Last Name"
-            class="purple-input"
-            :model-value="userInfoComputed.family_name"
-            :readonly="true"
-          />
-        </v-col>
-
-        <v-col
-          cols="12"
-          class="text-right"
-        />
-      </v-row>
-    </v-container>
+  <base-material-card :title="$t('profile.account')">
+    <dl class="profile-facts">
+      <template
+        v-for="{key, value} in facts"
+        :key="key"
+      >
+        <dt>{{ $t(`profile.${key}`) }}</dt>
+        <dd :class="{mono: key === 'userId'}">
+          {{ value || '–' }}
+        </dd>
+      </template>
+    </dl>
   </base-material-card>
 </template>
 
-<script setup>
-import { computed } from 'vue'
-import { useUserStore } from '@/stores/userStore'
-
-const props = defineProps({
-  userId: { type: String, default: '' },
-  userName: { type: String, default: '' },
-  userInfo: { type: Object, default: () => ({}) }
-})
+<script setup lang="ts">
+import {computed} from 'vue';
+import {useUserStore} from '@/stores/userStore';
 
 const userStore = useUserStore();
 
-const userIdComputed = computed(() => {
-  return props.userId && props.userId.length > 0 ? props.userId : userStore.userId;
-});
-
-const userNameComputed = computed(() => {
-  return props.userName && props.userName.length > 0 ? props.userName : userStore.userName;
-});
-
-const userInfoComputed = computed(() => {
-  const pi = props.userInfo;
-  if (pi && Object.keys(pi).length > 0) return pi;
-  return userStore.userInfo ?? {};
+const facts = computed(() => {
+  const info = (userStore.userInfo ?? {}) as {email?: string, given_name?: string, family_name?: string};
+  return [
+    {key: 'userName', value: userStore.userName},
+    {key: 'firstName', value: info.given_name},
+    {key: 'lastName', value: info.family_name},
+    {key: 'email', value: info.email},
+    {key: 'roles', value: userStore.userRoles?.filter((role: string) => role.startsWith('slm-')).join(', ')},
+    {key: 'userId', value: userStore.userId},
+  ];
 });
 </script>
 
 <style scoped>
+.profile-facts {
+  display: grid;
+  gap: 10px 16px;
+  margin: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.profile-facts dt { color: rgb(var(--v-theme-muted)); }
+.profile-facts dd { margin: 0; overflow-wrap: anywhere; }
 </style>
