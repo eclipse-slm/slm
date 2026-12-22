@@ -178,8 +178,3 @@ function close() {
   }
 }
 </script>
-
-<style lang="scss">
-.slm-bulk-form { display: grid; gap: 14px; margin: 16px 0; }
-.slm-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 8px; }
-</style>

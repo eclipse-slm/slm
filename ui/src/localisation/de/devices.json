@@ -193,7 +193,19 @@
     "removeNodeFrom": "Knoten aus {name} entfernen",
     "members": "Mitglieder",
     "minimum": "Mindestens {count} Mitglieder erforderlich",
-    "onlyOnce": "Ein Gerät kann im Cluster nur eine Rolle haben."
+    "createNew": "Neuer Cluster",
+    "addExisting": "Vorhandener Cluster",
+    "createNewText": "SLM installiert den Cluster auf den gewählten Geräten.",
+    "addExistingText": "Bindet einen Cluster an, der bereits läuft. Es wird nichts installiert.",
+    "clusterType": "Cluster-Typ",
+    "noTypes": "Kein Cluster-Typ verfügbar",
+    "fileContent": "Inhalt der Datei",
+    "create": "Cluster anlegen",
+    "addExistingButton": "Cluster hinzufügen",
+    "deleteText": "{type}-Cluster {name} löschen? Er wird dabei von seinen Geräten deinstalliert.",
+    "deleteBlocked": "{name} lässt sich nicht löschen, darauf laufen noch {count} Services:",
+    "force": "Ohne Deinstallation entfernen",
+    "forceText": "Der Cluster wird sofort aus SLM entfernt, ohne Deinstallations-Job, z. B. wenn seine Geräte nicht erreichbar sind. Was er auf erreichbaren Geräten installiert hat, bleibt dort."
   },
   "installed": "Installiert",
   "hardware": {

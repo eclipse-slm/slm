@@ -136,6 +136,10 @@ button:not([class*='v-']) {
   box-shadow: 0 12px 34px rgb(4 20 30 / 18%);
 }
 
+// Content and buttons of a dialog
+.slm-bulk-form { display: grid; gap: 14px; margin: 16px 0; }
+.slm-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+
 // ---- Controls ----
 
 .v-btn {

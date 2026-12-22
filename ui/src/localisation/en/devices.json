@@ -193,7 +193,19 @@
     "removeNodeFrom": "Remove a node from {name}",
     "members": "Members",
     "minimum": "At least {count} members are required",
-    "onlyOnce": "A device can have only one role in the cluster."
+    "createNew": "New cluster",
+    "addExisting": "Existing cluster",
+    "createNewText": "SLM installs the cluster on devices you choose.",
+    "addExistingText": "Connects a cluster that already runs. Nothing is installed.",
+    "clusterType": "Cluster type",
+    "noTypes": "No cluster type available",
+    "fileContent": "Content of the file",
+    "create": "Create cluster",
+    "addExistingButton": "Add cluster",
+    "deleteText": "Delete the {type} cluster {name}? This uninstalls it from its devices.",
+    "deleteBlocked": "{name} cannot be deleted, {count} services still run on it:",
+    "force": "Remove without uninstalling",
+    "forceText": "The cluster is removed from SLM right away, without the uninstall job, e.g. if its devices cannot be reached. What it installed on reachable devices stays there."
   },
   "installed": "Installed",
   "hardware": {
