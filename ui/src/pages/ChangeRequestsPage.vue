@@ -190,6 +190,7 @@ import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import type {ChangeRequest, ChangeRequestState, DecisionRequest} from "@/api/service-management/client";
+import {useBreakpoints} from "@/app/useBreakpoints";
 import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import type {RowAction} from "@/components/tables/rowActions";
 import TargetLabel from "@/components/services/TargetLabel.vue";
@@ -217,6 +218,7 @@ import {formatDateTime} from "@/utils/dateUtils";
 type Row = ChangeRequest & { target: string, requesterName: string };
 
 const {t} = useI18n();
+const {mobile, narrow} = useBreakpoints();
 const router = useRouter();
 const store = useChangeManagementStore();
 const userStore = useUserStore();
@@ -258,7 +260,8 @@ const headers = computed(() => [
   column('target'),
   column('riskClass'),
   column('state'),
-  column('requesterName', 'requester'),
+  // Tablets have no room for it; the details show it
+  ...(narrow.value && !mobile.value ? [] : [column('requesterName', 'requester')]),
   column('createdAt'),
   {title: '', key: 'actions', sortable: false, align: 'end' as const},
 ]);
