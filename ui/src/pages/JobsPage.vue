@@ -2,17 +2,9 @@
   <jobs-overview />
 </template>
 
-<script>
-import JobsOverview from '@/components/jobs/JobsOverview'
-import {useJobsStore} from "@/stores/jobsStore";
+<script setup lang="ts">
+import JobsOverview from '@/components/jobs/JobsOverview.vue';
+import {useJobsStore} from '@/stores/jobsStore';
 
-export default {
-    components: {
-      JobsOverview,
-    },
-    created () {
-      const jobStore = useJobsStore();
-      jobStore.updateStore();
-    },
-  }
+useJobsStore().updateStore();
 </script>

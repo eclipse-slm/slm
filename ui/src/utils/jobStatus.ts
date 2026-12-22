@@ -10,16 +10,14 @@ export function isFinalJobStatus(status?: string | null): boolean {
     return !!status && FINAL_STATUSES.includes(status);
 }
 
-export function jobStatusColor(status?: string | null): string {
+export function jobStatusTone(status?: string | null): 'success' | 'warning' | 'error' | 'info' | 'neutral' {
     switch (status) {
-        case 'PENDING': return 'grey';
-        case 'PREPARING': return 'info';
-        case 'RUNNING': return 'primary';
+        case 'PREPARING':
+        case 'RUNNING': return 'info';
         case 'SUCCESSFUL': return 'success';
-        case 'FAILED': return 'error';
-        case 'CANCELED': return 'warning';
-        case 'TIMED_OUT': return 'orange-darken-2';
-        default: return 'grey';
+        case 'FAILED':
+        case 'TIMED_OUT': return 'error';
+        default: return 'neutral';
     }
 }
 
@@ -27,8 +25,8 @@ export function jobStatusIcon(status?: string | null): string {
     switch (status) {
         case 'PENDING': return 'mdi-timer-sand-empty';
         case 'PREPARING': return 'mdi-cog-sync-outline';
-        case 'RUNNING': return 'mdi-run-fast';
-        case 'SUCCESSFUL': return 'mdi-check-circle-outline';
+        case 'RUNNING': return 'mdi-progress-clock';
+        case 'SUCCESSFUL': return 'mdi-check';
         case 'FAILED': return 'mdi-alert-circle-outline';
         case 'CANCELED': return 'mdi-cancel';
         case 'TIMED_OUT': return 'mdi-clock-alert-outline';
@@ -36,13 +34,9 @@ export function jobStatusIcon(status?: string | null): string {
     }
 }
 
-export function jobStatusLabel(status?: string | null): string {
-    return (status ?? '').replace('_', ' ');
-}
-
-export function formatJobDate(time?: string | Date | null): string {
+export function formatJobDate(time?: string | Date | null, seconds = true): string {
     if (!time) return '';
-    return new Date(time).toLocaleString('de-DE');
+    return new Date(time).toLocaleString('de-DE', {dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short'});
 }
 
 /** Duration of a job in ms: started to finished, or started to now while it is still running. */
@@ -60,17 +54,4 @@ export function formatDuration(ms: number | null): string {
     const seconds = totalSeconds % 60;
     if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
     return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-}
-
-/**
- * Notice for a job whose log was removed by the log retention of the ansible_service (logsPurgedAt set), or null if
- * the log is available. Tells when it was removed and the retention that applied, so a removed log is not mistaken
- * for a job that never wrote one.
- */
-export function jobLogPurgedNotice(job?: {logsPurgedAt?: string | Date | null, logRetentionDays?: number | null} | null): string | null {
-    if (!job?.logsPurgedAt) return null;
-    const days = job.logRetentionDays;
-    const retention = days != null && days > 0 ? ` (retention ${days} ${days === 1 ? 'day' : 'days'})` : '';
-    return `Log removed by the log retention cleanup on ${formatJobDate(job.logsPurgedAt)}${retention}. `
-        + 'Status, times, events and play recap of the job are kept.';
 }
