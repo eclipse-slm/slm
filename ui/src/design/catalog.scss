@@ -1,0 +1,21 @@
+// Used by several pages and steps of the catalog and its wizards
+
+.slm-facts {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 8px 20px;
+  margin: 16px 0 0;
+
+  dt { min-width: 90px; color: rgb(var(--v-theme-muted)); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+}
+
+.slm-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 4px 16px;
+}
+
+.slm-narrow { max-width: 760px; }
+
+.slm-code textarea { font-family: var(--slm-mono); font-size: 13px; line-height: 1.5; }

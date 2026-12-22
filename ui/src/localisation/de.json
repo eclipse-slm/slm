@@ -72,15 +72,6 @@
     "PropertyValue": "Wert der Eigenschaft",
     "ParentSubmodelsSemanticIds": "Semantische Ids der übergeordneten Teilmodelle"
   },
-  "ServiceLabels": {
-    "Images": "Bilder",
-    "Documents": "Dokumente",
-    "Service_Requirements": "Serviceanforderungen",
-    "Overview": "Überblick",
-    "ChooseDeploymentType": "Wählen Sie einen Bereitstellungstype",
-    "Bill_Of_Materials": "Stückliste",
-    "Dependencies": "Abhängigkeiten"
-  },
   "BillOfMaterials": {
     "Title": "Stückliste (SBOM)",
     "None": "Diese Version hat keine Stückliste.",
@@ -91,7 +82,6 @@
     "Uploaded": "Stückliste hochgeladen",
     "Removed": "Stückliste entfernt",
     "UploadFailed": "Hochladen der Stückliste fehlgeschlagen",
-    "Format": "Format",
     "Subject": "Beschreibt",
     "Name": "Name",
     "Version": "Version",
@@ -115,12 +105,6 @@
     "ANY": "Beliebig",
     "Add": "Abhängigkeit hinzufügen",
     "InvalidVersionRange": "Ungültiger Versionsbereich"
-  },
-  "ServiceStepper": {
-    "Common": "Allgemein",
-    "Deployment_Type": "Bereitstellungstyp",
-    "Service_Options": "Serviceoptionen",
-    "Requirements": "Anforderungen"
   },
   "ServiceRollouts": {
     "title": "Rollouts",
