@@ -209,7 +209,7 @@ function selectPage(value: boolean) {
   &__progress { position: absolute !important; top: 0; z-index: 1; }
   &__check { width: 48px; }
   &__sort { display: inline-flex; gap: 4px; align-items: center; font-weight: inherit; }
-  &__name { font-weight: 600; color: rgb(var(--v-theme-heading)); text-decoration: none; }
+  &__name { white-space: nowrap; font-weight: 600; color: rgb(var(--v-theme-heading)); text-decoration: none; }
   &__name:hover { text-decoration: underline; }
   &__row--active { background: rgb(var(--v-theme-active)); }
 

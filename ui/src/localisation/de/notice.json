@@ -1,0 +1,14 @@
+{
+  "title": "Benachrichtigungen",
+  "intro": "Das Neueste zuerst.",
+  "search": "Benachrichtigungen durchsuchen",
+  "all": "Alle",
+  "unread": "Ungelesen",
+  "read": "Gelesen",
+  "markAll": "Alle als gelesen markieren",
+  "empty": "Keine Benachrichtigungen",
+  "emptyText": "Ergebnisse von Jobs und Freigaben erscheinen hier.",
+  "noMatch": "Keine passende Benachrichtigung",
+  "noMatchText": "Ändere die Suche oder den Filter.",
+  "showAll": "Alle anzeigen"
+}

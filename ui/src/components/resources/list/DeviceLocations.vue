@@ -180,7 +180,7 @@ async function remove() {
   gap: var(--slm-gap);
 
   &__legend { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
-  &__legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
+  &__legend > span > i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
   &__head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-bottom: 14px; }
   &__head h2 { font-size: 17px; font-weight: 600; }
   &__head a { color: rgb(var(--v-theme-heading)); text-decoration: none; }
@@ -194,7 +194,7 @@ async function remove() {
   border-radius: 12px;
 
   > a { display: grid; gap: 6px; padding: 14px 16px; color: inherit; text-decoration: none; }
-  > div { position: absolute; top: 8px; right: 8px; }
+  > .v-btn { position: absolute; top: 8px; right: 8px; }
   b { padding-right: 32px; font-weight: 600; color: rgb(var(--v-theme-heading)); overflow-wrap: anywhere; }
   strong { font-size: 24px; font-weight: 600; line-height: 1.1; color: rgb(var(--v-theme-heading)); }
 

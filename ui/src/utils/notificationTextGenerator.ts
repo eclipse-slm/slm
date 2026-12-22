@@ -59,9 +59,9 @@ class NotificationTextGenerator {
                 const capabilitiesStore = useCapabilitiesStore();
                 const capability = capabilitiesStore.capabilityById(capabilityJobEventNotification.capabilityJob.capabilityId);
 
-                const deviceName = useDeviceNamesStore().nameOf(capabilityJobEventNotification.capabilityJob.resourceId) ?? capabilityJobEventNotification.capabilityJob.resourceId;
+                const device = NotificationTextGenerator.deviceName(capabilityJobEventNotification.capabilityJob.resourceId);
 
-                return `Capability '${capability.name}' ${capabilityJobEventNotification.capabilityJob.state?.toLowerCase()} on device '${deviceName}'`
+                return `Capability '${capability?.name ?? capabilityJobEventNotification.capabilityJob.capabilityId}' ${capabilityJobEventNotification.capabilityJob.state?.toLowerCase()} on device '${device}'`
             }
 
             case EVENTCLASS.DiscoveryEvent: {
@@ -70,8 +70,8 @@ class NotificationTextGenerator {
 
             case EVENTCLASS.FirmwareUpdateJobEvent: {
                 const firmwareUpdateJobEventNotification = eventNotification  as unknown as FirmwareUpdateJobEventNotification;
-                const deviceName = useDeviceNamesStore().nameOf(firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId) ?? firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId;
-                return `Firmware update job on device '${deviceName}' turned into state '${firmwareUpdateJobEventNotification.firmwareUpdateJob.state}'`
+                const device = NotificationTextGenerator.deviceName(firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId);
+                return `Firmware update job on device '${device}' turned into state '${firmwareUpdateJobEventNotification.firmwareUpdateJob.state}'`
             }
 
             case EVENTCLASS.ServiceInstanceEvent: {
@@ -100,7 +100,7 @@ class NotificationTextGenerator {
 
             case EVENTCLASS.AasEvent: {
                 const aasEventNotification = eventNotification as unknown as AasEventNotification;
-                const resourceName = useDeviceNamesStore().nameOf(aasEventNotification.resourceId) ?? aasEventNotification.resourceId;
+                const resourceName = NotificationTextGenerator.deviceName(aasEventNotification.resourceId);
                 const submodelName = aasEventNotification.submodelIdShort ?? aasEventNotification.submodelId;
                 const action = aasEventNotification.eventType.toLowerCase();
 
@@ -122,10 +122,21 @@ class NotificationTextGenerator {
             }
 
             default:
-                return "Message not defined"
+                return NotificationTextGenerator.generalText(notification)
         }
 
         return `Unhandled notification event of type '${eventNotification.type}`
+    }
+
+    /** The id as long as the name is not known. */
+    static deviceName(id?: string): string {
+        return useDeviceNamesStore().nameOf(id) ?? id ?? 'unknown'
+    }
+
+    /** Notifications without a text of their own: "Resource created". */
+    static generalText({subCategory, eventType}: StoredNotification): string {
+        const text = [subCategory, eventType].filter(Boolean).join(' ').replaceAll('_', ' ').toLowerCase()
+        return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Notification'
     }
 
     /** The payload carries agent, summary and tool (an agent acting on behalf of a user). */

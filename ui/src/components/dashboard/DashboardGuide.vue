@@ -46,7 +46,7 @@ const props = defineProps<{devices: number, withCapability: number, offerings: n
 const emit = defineEmits<{skip: []}>();
 
 const steps = computed(() => [
-  {key: 'device', icon: 'mdi-monitor', done: props.devices > 0, to: '/resources/instances', action: 'dashboard.addDevice'},
+  {key: 'device', icon: 'mdi-monitor', done: props.devices > 0, to: '/resources/instances?add=1', action: 'dashboard.addDevice'},
   {key: 'capability', icon: 'mdi-puzzle-outline', done: props.withCapability > 0, to: '/resources/instances', action: 'dashboard.start.capabilityAction'},
   {key: 'catalog', icon: 'mdi-storefront-outline', done: props.services > 0, to: '/services/offerings', action: 'dashboard.start.catalogAction'},
   {key: 'service', icon: 'mdi-rocket-launch-outline', done: props.services > 0, to: '/services/offerings', action: 'dashboard.start.serviceAction'},

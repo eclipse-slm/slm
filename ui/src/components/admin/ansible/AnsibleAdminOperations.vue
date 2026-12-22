@@ -75,7 +75,7 @@
 import {computed} from "vue";
 import {useI18n} from "vue-i18n";
 import {useAnsibleAdminStore} from "@/stores/ansibleAdminStore";
-import {JOB_STATUSES, jobStatusLabel} from "@/utils/jobStatus";
+import {JOB_STATUSES} from "@/utils/jobStatus";
 
 const {t} = useI18n();
 const store = useAnsibleAdminStore();
@@ -93,7 +93,7 @@ const statCards = computed(() => {
         {key: 'failed24h', title: t(`${prefix}.failed24h`), value: num(status?.failedLast24h), highlight: num(status?.failedLast24h) > 0, color: 'error'},
         ...JOB_STATUSES.map(s => ({
             key: s,
-            title: jobStatusLabel(s),
+            title: t(`jobs.status.${s}`),
             value: num((counts as Record<string, number>)[s]),
             highlight: false,
             color: 'primary',

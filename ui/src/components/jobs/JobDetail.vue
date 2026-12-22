@@ -1,267 +1,229 @@
 <template>
-  <v-container fluid>
-    <div
-      v-if="loading"
-      class="text-center"
+  <v-progress-linear
+    v-if="loading"
+    indeterminate
+    color="secondary"
+  />
+
+  <template v-else-if="!job">
+    <base-page-header
+      :title="$t('jobs.title')"
+      :back="{title: $t('jobs.back'), to: '/jobs'}"
+    />
+    <base-empty-state
+      icon="mdi-magnify-close"
+      :title="$t(notFound ? 'jobs.detail.notFound' : 'jobs.loadFailed')"
+      :text="notFound ? $t('jobs.detail.notFoundText') : undefined"
+    />
+  </template>
+
+  <template v-else>
+    <base-page-header
+      :title="jobTitle(job)"
+      :back="{title: $t('jobs.back'), to: '/jobs'}"
     >
-      <v-progress-circular
-        :size="70"
-        :width="7"
-        color="primary"
-        indeterminate
-      />
-    </div>
+      <template #status>
+        <job-status-chip :status="job.status" />
+      </template>
+      <template #text>
+        {{ [deviceNames(job).join(', '), formatDuration(jobDurationMs(job, now))].filter(Boolean).join(' · ') }}
+      </template>
+      <v-btn
+        v-if="!isFinal"
+        prepend-icon="mdi-cancel"
+        :loading="cancelling"
+        @click="cancelDialog = true"
+      >
+        {{ $t('jobs.cancel.action') }}
+      </v-btn>
+    </base-page-header>
+
     <v-alert
-      v-else-if="notFound"
-      type="warning"
+      v-if="cancelError"
+      type="error"
+      closable
+      @click:close="cancelError = ''"
     >
-      Job not found
+      {{ cancelError }}
     </v-alert>
 
-    <base-material-card v-else-if="job">
-      <template #heading>
-        <overview-heading :text="`Job ${job.id}`" />
-      </template>
-
-      <v-row
-        class="mb-2 align-center"
+    <v-alert
+      v-if="cause"
+      type="error"
+    >
+      <strong>{{ $t(`jobs.cause.${cause}.title`) }}.</strong> {{ $t(`jobs.cause.${cause}.next`) }}
+      <div
+        v-if="job.errorMessage"
+        class="job-message mono"
       >
-        <v-col cols="auto">
-          <v-btn
-            variant="text"
-            prepend-icon="mdi-arrow-left"
-            to="/jobs"
+        {{ job.errorMessage }}
+      </div>
+    </v-alert>
+
+    <div class="slm-two">
+      <div class="job-main">
+        <v-tabs
+          v-model="tab"
+          show-arrows
+        >
+          <v-tab
+            v-for="key in ['progress', 'log', 'events', 'recap']"
+            :key="key"
+            :value="key"
           >
-            Jobs
-          </v-btn>
-        </v-col>
-        <v-col cols="auto">
-          <job-status-chip :status="job.status" />
-        </v-col>
-        <v-col cols="auto">
-          {{ formatDuration(jobDurationMs(job, now)) }}
-        </v-col>
-        <v-spacer />
-        <v-col cols="auto">
-          <v-btn
-            v-if="!isFinal"
-            color="error"
-            prepend-icon="mdi-cancel"
-            :loading="cancelling"
-            @click="cancelDialog = true"
-          >
-            Cancel job
-          </v-btn>
-        </v-col>
-      </v-row>
+            {{ $t(`jobs.tab.${key}`) }}
+          </v-tab>
+        </v-tabs>
 
-      <v-alert
-        v-if="cancelError"
-        type="error"
-        class="mb-2"
-        closable
-        @click:close="cancelError = ''"
-      >
-        {{ cancelError }}
-      </v-alert>
+        <job-steps
+          v-if="tab === 'progress'"
+          :steps="steps"
+        />
 
-      <v-alert
-        v-if="job.errorCode || job.errorMessage"
-        type="error"
-        class="mb-4"
-      >
-        <strong>{{ job.errorCode }}</strong><span v-if="job.errorCode && job.errorMessage">: </span>
-        <span v-if="job.errorMessage">{{ job.errorMessage }}</span>
-      </v-alert>
-
-      <v-table
-        density="compact"
-        class="mb-4"
-      >
-        <tbody>
-          <tr>
-            <th>Service</th>
-            <td>{{ job.serviceName }}</td>
-          </tr>
-          <tr>
-            <th>Playbook</th>
-            <td>{{ job.playbook }} <span v-if="job.ref">({{ job.ref }})</span></td>
-          </tr>
-          <tr>
-            <th>Repository</th>
-            <td>{{ job.repo }}</td>
-          </tr>
-          <tr>
-            <th>Image</th>
-            <td>{{ job.image }}</td>
-          </tr>
-          <tr v-if="job.resourceIds && job.resourceIds.length">
-            <th>{{ job.resourceIds.length > 1 ? 'Resources' : 'Resource' }}</th>
-            <td>
-              <div
-                v-for="resourceId in job.resourceIds"
-                :key="resourceId"
-              >
-                {{ resourceId }}
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <th>Owner</th>
-            <td>{{ job.owner }}</td>
-          </tr>
-          <tr>
-            <th>Created</th>
-            <td>{{ formatJobDate(job.createdAt) }}</td>
-          </tr>
-          <tr>
-            <th>Started</th>
-            <td>{{ formatJobDate(job.startedAt) }}</td>
-          </tr>
-          <tr>
-            <th>Finished</th>
-            <td>{{ formatJobDate(job.finishedAt) }}</td>
-          </tr>
-        </tbody>
-      </v-table>
-
-      <v-tabs
-        v-model="tab"
-        class="mb-2"
-      >
-        <v-tab value="logs">
-          Log
-        </v-tab>
-        <v-tab value="events">
-          Events ({{ events.length }})
-        </v-tab>
-        <v-tab value="recap">
-          Play recap
-        </v-tab>
-      </v-tabs>
-
-      <v-window v-model="tab">
-        <v-window-item value="logs">
+        <template v-else-if="tab === 'log'">
           <v-alert
             v-if="logPurgedNotice"
             type="info"
-            variant="tonal"
             icon="mdi-broom"
           >
             {{ logPurgedNotice }}
           </v-alert>
-          <div
-            v-else
-            class="d-flex align-center mb-1"
-          >
-            <v-chip
-              v-if="streaming"
-              size="x-small"
-              color="primary"
-              prepend-icon="mdi-access-point"
-            >
-              live
-            </v-chip>
-            <v-spacer />
-            <v-checkbox
-              v-model="followLog"
-              label="Follow"
-              density="compact"
-              hide-details
-            />
-          </div>
-          <pre
-            v-if="!logPurgedNotice"
-            ref="logElement"
-            class="job-log"
-          >{{ logText }}</pre>
-        </v-window-item>
+          <template v-else>
+            <div class="d-flex align-center">
+              <base-status-chip
+                v-if="streaming"
+                tone="info"
+                live
+                :text="$t('jobs.log.live')"
+              />
+              <v-spacer />
+              <v-checkbox
+                v-model="followLog"
+                :label="$t('jobs.log.follow')"
+                density="compact"
+                hide-details
+              />
+            </div>
+            <pre
+              ref="logElement"
+              class="job-log"
+            >{{ logText || $t('jobs.log.empty') }}</pre>
+          </template>
+        </template>
 
-        <v-window-item value="events">
+        <base-material-card v-else-if="tab === 'events'">
           <v-data-table
+            class="slm-stack"
             :headers="eventHeaders"
             :items="events"
-            item-key="counter"
+            item-value="counter"
             density="compact"
             :items-per-page="25"
+            :cell-props="stackedCells"
+            :no-data-text="$t('jobs.event.empty')"
           >
             <template #item.failed="{ item }">
-              <v-icon
+              <base-status-chip
                 v-if="item.failed"
-                color="error"
-              >
-                mdi-alert-circle-outline
-              </v-icon>
+                tone="error"
+                :text="$t('jobs.step.failed')"
+              />
             </template>
             <template #item.created="{ item }">
               {{ formatJobDate(item.created) }}
             </template>
           </v-data-table>
-        </v-window-item>
+        </base-material-card>
 
-        <v-window-item value="recap">
+        <base-material-card v-else-if="recapItems.length > 0">
           <v-data-table
-            v-if="recapItems.length > 0"
+            class="slm-stack"
             :headers="recapHeaders"
             :items="recapItems"
-            item-key="host"
+            item-value="host"
             density="compact"
+            :items-per-page="-1"
+            :cell-props="stackedCells"
             hide-default-footer
           />
-          <no-item-available-note
-            v-else
-            item="play recap"
-          />
-        </v-window-item>
-      </v-window>
-    </base-material-card>
+        </base-material-card>
+        <base-empty-state
+          v-else
+          icon="mdi-clipboard-text-clock-outline"
+          :title="$t('jobs.recap.empty')"
+          :text="$t('jobs.recap.emptyText')"
+        />
+      </div>
 
-    <v-dialog
-      v-model="cancelDialog"
-      max-width="420"
-    >
-      <v-card>
-        <v-card-title>Cancel job?</v-card-title>
-        <v-card-text>The running playbook will be stopped.</v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn @click="cancelDialog = false">
-            No
-          </v-btn>
-          <v-btn
-            color="error"
-            @click="cancelJob"
+      <base-material-card>
+        <dl class="job-facts">
+          <template v-if="job.resourceIds?.length">
+            <dt>{{ $t('jobs.detail.devices', job.resourceIds.length) }}</dt>
+            <dd>
+              <router-link
+                v-for="(name, index) in deviceNames(job)"
+                :key="job.resourceIds[index]"
+                :to="`/resources/instances/${job.resourceIds[index]}`"
+                class="d-block"
+              >
+                {{ name }}
+              </router-link>
+            </dd>
+          </template>
+          <template
+            v-for="fact in facts"
+            :key="fact.key"
           >
-            Cancel job
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-  </v-container>
+            <dt>{{ $t(`jobs.detail.${fact.key}`) }}</dt>
+            <dd :class="{mono: fact.mono}">
+              {{ fact.value }}
+            </dd>
+          </template>
+        </dl>
+      </base-material-card>
+    </div>
+
+    <ConfirmDialog
+      :show="cancelDialog"
+      attention
+      :title="$t('jobs.cancel.title')"
+      :text="$t('jobs.cancel.text')"
+      :confirm-button-label="$t('jobs.cancel.action')"
+      :cancel-button-label="$t('jobs.cancel.keep')"
+      @canceled="cancelDialog = false"
+      @confirmed="cancelJob"
+    />
+  </template>
 </template>
 
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {isAxiosError} from "axios";
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
+import {useI18n} from "vue-i18n";
+import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
+import JobSteps from "@/components/jobs/JobSteps.vue";
 import JobStatusChip from "@/components/jobs/JobStatusChip.vue";
 import AnsibleServiceClient from "@/api/ansible-service/ansible-service-client";
 import {streamJobLogs} from "@/api/ansible-service/ansible-service-sse";
 import type {AnsibleJobDTO, AnsibleJobEventDTO} from "@/api/ansible-service/client";
-import {formatDuration, formatJobDate, isFinalJobStatus, jobDurationMs, jobLogPurgedNotice} from "@/utils/jobStatus";
+import {formatDuration, formatJobDate, isFinalJobStatus, jobDurationMs} from "@/utils/jobStatus";
+import {jobCause, jobSteps, type JobStep} from "@/utils/jobSteps";
+import {stackedCells} from "@/utils/stackedCells";
+import {useJobNames} from "@/utils/useJobNames";
 import {useJobsStore} from "@/stores/jobsStore";
 
 const props = defineProps<{ jobId: string }>();
 
+const {t} = useI18n();
 const jobsStore = useJobsStore();
+const {jobTitle, deviceNames} = useJobNames();
 const job = ref<AnsibleJobDTO | null>(null);
 const events = ref<AnsibleJobEventDTO[]>([]);
 const logLines = ref<string[]>([]);
 const loading = ref(true);
 const notFound = ref(false);
 const streaming = ref(false);
-const tab = ref('logs');
+const tab = ref('progress');
 const followLog = ref(true);
 const cancelDialog = ref(false);
 const cancelling = ref(false);
@@ -276,26 +238,52 @@ let poller: ReturnType<typeof setInterval> | null = null;
 const isFinal = computed(() => isFinalJobStatus(job.value?.status));
 const logText = computed(() => logLines.value.join('\n'));
 // the log retention of the ansible_service removed the log (the job and its events are kept)
-const logPurgedNotice = computed(() => jobLogPurgedNotice(job.value));
+const logPurgedNotice = computed(() => {
+  const {logsPurgedAt, logRetentionDays: days} = job.value ?? {};
+  if (!logsPurgedAt) return null;
+  return [
+    t('jobs.log.purged', {date: formatJobDate(logsPurgedAt)}),
+    days ? t('jobs.log.retention', {count: days}, days) : '',
+    t('jobs.log.purgedKept'),
+  ].filter(Boolean).join(' ');
+});
 
-const eventHeaders = [
-  {title: '#', key: 'counter'},
-  {title: 'Event', key: 'event'},
-  {title: 'Host', key: 'host'},
-  {title: 'Task', key: 'task'},
-  {title: 'Failed', key: 'failed'},
-  {title: 'Time', key: 'created'},
-];
-const recapHeaders = [
-  {title: 'Host', key: 'host'},
-  {title: 'ok', key: 'ok'},
-  {title: 'changed', key: 'changed'},
-  {title: 'failures', key: 'failures'},
-  {title: 'unreachable', key: 'unreachable'},
-  {title: 'skipped', key: 'skipped'},
-  {title: 'rescued', key: 'rescued'},
-  {title: 'ignored', key: 'ignored'},
-];
+// The time before the first task (queue, repository, image) is a step of its own
+const steps = computed<JobStep[]>(() => {
+  if (!job.value) return [];
+  const tasks = jobSteps(events.value, job.value);
+  const state = tasks.length > 0 || job.value.status === 'SUCCESSFUL' ? 'done'
+    : !isFinal.value ? 'running' : job.value.status === 'CANCELED' ? 'stopped' : 'failed';
+  return [{name: t('jobs.step.prepare'), state}, ...tasks];
+});
+const cause = computed(() => job.value ? jobCause(job.value, steps.value) : undefined);
+
+const facts = computed(() => {
+  const j = job.value;
+  return [
+    {key: 'service', value: j?.serviceName, mono: true},
+    {key: 'playbook', value: [j?.playbook, j?.ref && `(${j.ref})`].filter(Boolean).join(' '), mono: true},
+    {key: 'repository', value: j?.repo, mono: true},
+    {key: 'image', value: j?.image, mono: true},
+    {key: 'owner', value: j?.owner, mono: true},
+    {key: 'created', value: formatJobDate(j?.createdAt)},
+    {key: 'started', value: formatJobDate(j?.startedAt)},
+    {key: 'finished', value: formatJobDate(j?.finishedAt)},
+    {key: 'id', value: j?.id, mono: true},
+  ].filter(fact => fact.value);
+});
+
+const eventHeaders = computed(() => [
+  {title: t('jobs.event.number'), key: 'counter'},
+  {title: t('jobs.event.event'), key: 'event'},
+  {title: t('jobs.event.host'), key: 'host'},
+  {title: t('jobs.event.task'), key: 'task'},
+  {title: t('jobs.event.failed'), key: 'failed'},
+  {title: t('jobs.event.time'), key: 'created'},
+]);
+const recapHeaders = computed(() => ['host', 'ok', 'changed', 'failures', 'unreachable', 'skipped', 'rescued', 'ignored']
+  .filter(key => !['rescued', 'ignored'].includes(key) || recapItems.value.some(item => item[key as 'rescued' | 'ignored']))
+  .map(key => ({title: t(`jobs.recap.${key}`), key})));
 const recapItems = computed(() =>
   Object.entries(job.value?.recap ?? {}).map(([host, recap]) => ({host, ...recap})));
 
@@ -360,8 +348,8 @@ async function cancelJob() {
     await loadJob();
   } catch (e: unknown) {
     cancelError.value = isAxiosError<{ detail?: string }>(e) && e.response?.status === 409
-      ? (e.response.data?.detail ?? 'Job cannot be canceled any more')
-      : 'Cancel failed';
+      ? (e.response.data?.detail ?? t('jobs.cancel.tooLate'))
+      : t('jobs.cancel.failed');
     await loadJob();
   } finally {
     cancelling.value = false;
@@ -404,15 +392,38 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.job-main {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.job-message {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .job-log {
-  background: #1e1e1e;
-  color: #d4d4d4;
-  font-family: monospace;
-  font-size: 0.85rem;
-  padding: 12px;
   height: 480px;
+  margin: 0;
+  padding: 14px 16px;
   overflow: auto;
+  border-radius: 12px;
+  background: rgb(var(--v-theme-navigation));
+  color: rgb(var(--v-theme-on-navigation));
+  font-size: 13px;
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+.job-facts {
+  display: grid;
+  gap: 10px 16px;
+  margin: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.job-facts dt { color: rgb(var(--v-theme-muted)); }
+.job-facts dd { margin: 0; overflow-wrap: anywhere; }
 </style>

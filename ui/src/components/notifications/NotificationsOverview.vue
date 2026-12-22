@@ -1,153 +1,175 @@
 <template>
-  <div>
-    <base-material-card>
-      <template #heading>
-        <v-container
-          fluid
-          class="ma-0 pa-0"
-        >
-          <v-row>
-            <v-col
-              class="bg-secondary text-display-small font-weight-light"
-            >
-              Notifications
-            </v-col>
-          </v-row>
-        </v-container>
-      </template>
-      <v-container
-        fluid
-        class="mt-4 mx-0"
+  <base-page-header
+    :title="$t('notice.title')"
+    :text="$t('notice.intro')"
+  >
+    <v-btn
+      v-if="notificationStore.notifications_unread.length > 0"
+      prepend-icon="mdi-email-open-outline"
+      @click="notificationStore.markAllAsRead()"
+    >
+      {{ $t('notice.markAll') }}
+    </v-btn>
+  </base-page-header>
+
+  <base-empty-state
+    v-if="notificationStore.notifications.length === 0"
+    icon="mdi-bell-outline"
+    :title="$t('notice.empty')"
+    :text="$t('notice.emptyText')"
+  />
+
+  <template v-else>
+    <div class="notice-filter">
+      <v-text-field
+        v-model="search"
+        :label="$t('notice.search')"
+        prepend-inner-icon="mdi-magnify"
+        density="compact"
+        clearable
+        hide-details
+      />
+      <v-chip-group
+        v-model="filter"
+        mandatory
+        selected-class="text-secondary"
       >
-        <v-row>
-          <v-col class="text-left">
-            <span class="mr-2">
-              Show only:
-            </span>
-            <v-btn
-              class="mr-2"
-              variant="outlined"
-              @click="filter(true)"
-            >
-              <v-icon icon="mdi-email-open" />
-            </v-btn>
-            <v-btn
-              variant="outlined"
+        <v-chip
+          v-for="key in ['all', 'unread', 'read']"
+          :key="key"
+          :value="key"
+          filter
+        >
+          {{ $t(`notice.${key}`) }}
+        </v-chip>
+      </v-chip-group>
+    </div>
 
-              @click="filter(false)"
-            >
-              <v-icon icon="mdi-email" />
-            </v-btn>
-          </v-col>
-          <v-col class="text-right">
-            <v-btn
-              v-if="notifications_unread.length > 0"
-              variant="outlined"
-              prepend-icon="mdi-email-open-outline"
-              @click="notificationStore.markAllAsRead()"
-            >
-              Mark all
-            </v-btn>
-          </v-col>
-        </v-row>
-      </v-container>
+    <base-empty-state
+      v-if="entries.length === 0"
+      icon="mdi-magnify-close"
+      :title="$t('notice.noMatch')"
+      :text="$t('notice.noMatchText')"
+    >
+      <v-btn @click="showAll">
+        {{ $t('notice.showAll') }}
+      </v-btn>
+    </base-empty-state>
 
-      <v-divider />
-
-      <v-data-table
-        v-if="notifications && notifications.length > 0"
+    <v-card v-else>
+      <ul
         id="notificationsTable"
-        v-model:sort-by="sortBy"
-        :footer-props="{
-          'items-per-page-options': [5, 10, 20, -1],
-        }"
-        :headers="DataTableHeaders"
-        item-key="id"
-        :items="notifications"
+        class="notice-list"
       >
-        <template
-          #item.read="{item}"
+        <li
+          v-for="entry in visible"
+          :key="entry.id"
+          :class="{'notice-list__unread': !entry.read}"
         >
-          <v-icon v-if="item.read">
-            mdi-email-open-outline
-          </v-icon>
-          <v-icon
-            v-else
-          >
-            mdi-email
-          </v-icon>
-        </template>
-
-        <template
-          #item.date="{item}"
-        >
-          {{ getFormatedDate(item.timestamp) }}
-        </template>
-
-        <template
-          #item.text="{item}"
-        >
-          {{ getNotificationText(item) }}
-        </template>
-      </v-data-table>
-    </base-material-card>
-  </div>
+          <span class="slm-card__icon"><v-icon :icon="entry.icon" /></span>
+          <div class="notice-list__text">
+            <b>{{ entry.text }}</b>
+            <small>{{ entry.about }}</small>
+          </div>
+          <base-status-chip
+            v-if="!entry.read"
+            tone="info"
+            icon="mdi-email-outline"
+            :text="$t('notice.unread')"
+          />
+        </li>
+      </ul>
+    </v-card>
+    <v-pagination
+      v-if="pages > 1"
+      v-model="page"
+      :length="pages"
+      :total-visible="5"
+      density="comfortable"
+    />
+  </template>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useNotificationStore } from '@/stores/notificationStore'
-import NotificationTextGenerator from '@/utils/notificationTextGenerator'
+import {computed, ref, watch} from 'vue';
+import {useI18n} from 'vue-i18n';
+import {useNotificationStore} from '@/stores/notificationStore';
+import {formatJobDate} from '@/utils/jobStatus';
+import NotificationTextGenerator from '@/utils/notificationTextGenerator';
 
-const { t } = useI18n()
-const notificationStore = useNotificationStore()
+const PAGE_SIZE = 25;
 
-const sortBy = ref([{ key: 'id', order: 'desc' }])
-const filterRead = ref(null)
+const ICONS: Record<string, string> = {
+  JOBS: 'mdi-format-list-checks',
+  RESOURCES: 'mdi-monitor',
+  SERVICES: 'mdi-apps',
+};
 
-const notifications = computed(() => notificationStore.notifications)
-const notifications_unread = computed(() => notificationStore.notifications_unread)
+const {t} = useI18n();
+const notificationStore = useNotificationStore();
 
-const DataTableHeaders = computed(() => [
-  {
-    value: 'read',
-    filter: value => {
-      if (filterRead.value === null) return true
-      return value === filterRead.value
-    },
-  },
-  { title: 'ID', value: 'id', sortable: true },
-  { title: 'Category', value: 'category', sortable: true },
-  { title: 'Sub Category', value: 'subCategory', sortable: true },
-  { title: 'Event Type', value: 'eventType', sortable: true },
-  { title: 'Date', value: 'timestamp', sortable: true },
-  { title: 'Text', value: 'text', sortable: false },
-])
+const search = ref<string | null>('');
+const filter = ref('all');
+const page = ref(1);
 
-function getFormatedDate(time) {
-  const options = { weekday: 'short', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }
-  const location = 'de-DE'
-  if (time !== null) {
-    return new Date(time).toLocaleDateString(location, options)
-  } else {
-    return ''
-  }
+const entries = computed(() => {
+  const text = (search.value ?? '').trim().toLowerCase();
+  return [...notificationStore.notifications]
+    .filter(note => filter.value === 'all' || Boolean(note.read) === (filter.value === 'read'))
+    .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))
+    .map(note => ({
+      id: note.id,
+      read: note.read,
+      icon: ICONS[note.category ?? ''] ?? 'mdi-bell-outline',
+      text: NotificationTextGenerator.generateLocalizedText(note as never, t),
+      about: [readable(note.subCategory ?? note.category), formatJobDate(note.timestamp, false)].filter(Boolean).join(' · '),
+    }))
+    .filter(entry => `${entry.text} ${entry.about}`.toLowerCase().includes(text));
+});
+const pages = computed(() => Math.ceil(entries.value.length / PAGE_SIZE));
+const visible = computed(() => entries.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE));
+
+watch([search, filter], () => {
+  page.value = 1;
+});
+
+/** FIRMWARE_UPDATE -> Firmware update */
+function readable(name?: string): string {
+  const text = (name ?? '').replaceAll('_', ' ').toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function getNotificationText(item) {
-  return NotificationTextGenerator.generateLocalizedText(item, t)
-}
-
-function filter(value) {
-  if (filterRead.value === value) {
-    filterRead.value = null
-  } else {
-    filterRead.value = value
-  }
+function showAll() {
+  search.value = '';
+  filter.value = 'all';
 }
 </script>
 
-<style>
+<style scoped lang="scss">
+.notice-filter {
+  display: grid;
+  gap: 8px 16px;
+  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 380px));
+}
 
+.notice-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 12px 18px;
+  }
+
+  li + li { border-top: 1px solid rgb(var(--v-theme-line)); }
+
+  &__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  &__text b { display: block; font-weight: 500; }
+  &__text small { font-size: 13px; color: rgb(var(--v-theme-muted)); }
+  &__unread b { font-weight: 600; color: rgb(var(--v-theme-heading)); }
+}
 </style>

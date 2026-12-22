@@ -1,0 +1,150 @@
+{
+  "title": "Jobs",
+  "intro": "Everything SLM runs on your devices, latest first.",
+  "back": "Jobs",
+  "loadFailed": "Jobs could not be loaded",
+  "retry": "Try again",
+  "search": "Search by job, device or cause",
+  "allStatus": "All",
+  "empty": "No jobs yet",
+  "emptyText": "Jobs appear here as soon as you install a capability or deploy a service.",
+  "noMatch": "No job matches",
+  "noMatchText": "Change the search or the status.",
+  "showAll": "Show all",
+  "moreDevices": "{name} and {count} more",
+  "column": {
+    "job": "Job",
+    "device": "Device",
+    "started": "Started",
+    "duration": "Duration",
+    "status": "Status"
+  },
+  "status": {
+    "PENDING": "Waiting",
+    "PREPARING": "Preparing",
+    "RUNNING": "Running",
+    "SUCCESSFUL": "Successful",
+    "FAILED": "Failed",
+    "CANCELED": "Canceled",
+    "TIMED_OUT": "Timed out",
+    "unknown": "Unknown"
+  },
+  "action": {
+    "install": "Install {name}",
+    "remove": "Remove {name}",
+    "deploy": "Deploy {name}",
+    "update": "Update {name}",
+    "check": "Check {name}",
+    "createCluster": "Create cluster {name}",
+    "scaleCluster": "Scale cluster {name}",
+    "deleteCluster": "Delete cluster {name}",
+    "profile": "Run profiler {name}",
+    "run": "Run {name}"
+  },
+  "actionOnly": {
+    "install": "Install capability",
+    "remove": "Remove capability",
+    "deploy": "Deploy",
+    "update": "Update",
+    "check": "Check",
+    "createCluster": "Create cluster",
+    "scaleCluster": "Scale cluster",
+    "deleteCluster": "Delete cluster",
+    "profile": "Run profiler",
+    "run": "Run playbook",
+    "service": {
+      "deploy": "Deploy service",
+      "update": "Update service",
+      "remove": "Remove service",
+      "check": "Check service",
+      "run": "Service job"
+    }
+  },
+  "detail": {
+    "notFound": "Job not found",
+    "notFoundText": "It does not exist, or you have no access to it.",
+    "devices": "Device | Device | Devices",
+    "service": "Service",
+    "playbook": "Playbook",
+    "repository": "Repository",
+    "image": "Image",
+    "owner": "Owner",
+    "created": "Created",
+    "started": "Started",
+    "finished": "Finished",
+    "id": "Job ID"
+  },
+  "tab": {
+    "progress": "Progress",
+    "log": "Log",
+    "events": "Events",
+    "recap": "Recap"
+  },
+  "step": {
+    "prepare": "Prepare job",
+    "done": "Done",
+    "failed": "Failed",
+    "skipped": "Skipped",
+    "running": "Running",
+    "stopped": "Stopped",
+    "showSkipped": "Show {count} skipped step | Show {count} skipped step | Show {count} skipped steps",
+    "hideSkipped": "Hide skipped steps"
+  },
+  "log": {
+    "live": "Live",
+    "follow": "Follow",
+    "empty": "No log output yet",
+    "purged": "The log was removed by the clean-up on {date}.",
+    "retention": "Logs are kept for {count} day. | Logs are kept for {count} day. | Logs are kept for {count} days.",
+    "purgedKept": "Status, times, events and recap are still available."
+  },
+  "event": {
+    "number": "#",
+    "event": "Event",
+    "host": "Host",
+    "task": "Task",
+    "failed": "Failed",
+    "time": "Time",
+    "empty": "No events"
+  },
+  "recap": {
+    "host": "Host",
+    "ok": "Ok",
+    "changed": "Changed",
+    "failures": "Failed",
+    "unreachable": "Unreachable",
+    "skipped": "Skipped",
+    "rescued": "Rescued",
+    "ignored": "Ignored",
+    "empty": "No recap",
+    "emptyText": "The recap is available when the playbook has finished."
+  },
+  "cancel": {
+    "action": "Cancel job",
+    "title": "Cancel job?",
+    "text": "The running playbook will be stopped. Changes already made on the device stay.",
+    "keep": "Keep running",
+    "tooLate": "The job can no longer be canceled.",
+    "failed": "The job could not be canceled."
+  },
+  "cause": {
+    "message": "Message",
+    "PORT_IN_USE": {"title": "Port is already in use", "next": "Choose another port and deploy again."},
+    "DISK_FULL": {"title": "Not enough disk space", "next": "Remove unused images or files on the device, then try again."},
+    "DEVICE_UNREACHABLE": {"title": "Device did not answer", "next": "Check power, network and credentials of the device, then try again."},
+    "TIMED_OUT": {"title": "The job took too long", "next": "Check the last step and whether the device responds, then try again."},
+    "PLAYBOOK_FAILED": {"title": "A step of the playbook failed", "next": "See the failed step and the log for the reason."},
+    "RESOURCE_NOT_FOUND": {"title": "Device not found", "next": "Check that the device still exists and that you have access to it."},
+    "SECRET_ACCESS_DENIED": {"title": "No access to the credentials", "next": "Check the credentials of the device and your access to them."},
+    "REPO_CLONE_FAILED": {"title": "Playbook repository could not be loaded", "next": "Check the repository address, the branch and the network connection of SLM."},
+    "IMAGE_PULL_FAILED": {"title": "Execution environment could not be loaded", "next": "Check that the image exists and that SLM can reach the registry."},
+    "IMAGE_NOT_ALLOWED": {"title": "Execution environment is not allowed", "next": "Ask an administrator to allow the image, or use another one."},
+    "TOKEN_ACCESS_NOT_SUPPORTED": {"title": "The playbook asks for an access token", "next": "This is not supported. Use a newer version of the playbook."},
+    "INVALID_REQUEST": {"title": "The job request was not valid", "next": "Check the entered values and try again."},
+    "AUTHORIZATION_FAILED": {"title": "Missing permission", "next": "Ask an administrator for access to the device or service."},
+    "DEPENDENCY_UNAVAILABLE": {"title": "A service of SLM did not answer", "next": "Try again in a few minutes. If it stays, ask an administrator to check the components."},
+    "SECRET_OUTPUT_NOT_CONFIGURED": {"title": "The playbook returned a secret without a place to store it", "next": "Report this to the provider of the playbook."},
+    "SERVICE_RESTARTED": {"title": "SLM was restarted while the job was running", "next": "Check the state of the device, then try again."},
+    "INTERNAL_ERROR": {"title": "Unexpected error", "next": "Try again. If it stays, send the job ID to an administrator."}
+  }
+}

@@ -52,7 +52,10 @@
       class="slm-two"
     >
       <v-card class="pa-5">
-        <DeviceFacts :device="device">
+        <DeviceFacts
+          :device="device"
+          without-basics
+        >
           <template #location>
             {{ locationPath(device.locationId) ?? $t('devices.notSet') }}
             <v-btn
