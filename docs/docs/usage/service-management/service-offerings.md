@@ -17,6 +17,33 @@ Every version of an offering has exactly one deployment type. To be deployable, 
 | `CODESYS` | CODESYS manifest file | CODESYS |
 | `FILE_ARCHIVE` | An uploaded archive (`.tar.gz`, `.tgz` or `.zip`) that is delivered to the target; unpacking and activation are done by the capability | Capabilities that list `FILE_ARCHIVE` as supported deployment type |
 
+### Docker Compose files
+
+The compose file of a `DOCKER_COMPOSE` version is passed to the target as it is, including fields Service Management does
+not know (`docker compose` on the target decides whether they are valid). Short and long syntax, anchors and merge keys
+are supported. Service Management only changes the following parts:
+
+| Part | Change |
+|---|---|
+| `environment`, `labels`, `ports`, `volumes` of a service | Values of [service options](#service-options): the value of the variable or label, the host port, the source of the volume. Everything else of the entry (host IP, `:ro`, ...) stays. |
+| `env_file` | The variables of the env files are merged into `environment`; the files themselves are not copied to the target. |
+| `${KEY}` | Replaced if `KEY` is defined in the `.env` file of the version. |
+| `name` (project name) | Not passed on, the project name is the id of the service instance. |
+| `container_name` | Not passed on, so that a service offering can be deployed more than once on a device. |
+| `version` | Not passed on, it is obsolete. |
+
+Other files next to the compose file are not copied to the target. Use inline `content` for `configs` instead of `file`,
+and images from a registry instead of `build`.
+
+A version whose compose file cannot be read (no valid YAML, no services, a wrong type of the parts above or a missing env
+file) is rejected with HTTP 400; for Git-based offerings the version is skipped and the reason is logged.
+
+:::caution
+Fields that give a container more rights on the device (e.g. `privileged`, `cap_add`, `devices`, `pid: host`,
+`network_mode: host` or mounts of host directories) are passed on as well. Check the compose file of an offering before
+you deploy it.
+:::
+
 ### File archives
 
 For `FILE_ARCHIVE` (and `CODESYS`) the file is uploaded to the service offering version. The server validates the archive

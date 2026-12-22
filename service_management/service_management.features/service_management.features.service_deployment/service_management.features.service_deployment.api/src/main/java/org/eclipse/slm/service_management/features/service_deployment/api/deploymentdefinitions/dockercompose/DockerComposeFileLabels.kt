@@ -1,8 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose
 
-class DockerComposeFileLabels() : HashMap<String, Object>()
+class DockerComposeFileLabels() : LinkedHashMap<String, Object?>()
 {
-    constructor(envMap: Map<String, Object>) : this() {
+    constructor(envMap: Map<String, Object?>) : this() {
         this.putAll(envMap)
     }
 }

@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.InvalidDockerComposeFileException;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceOfferingCategory;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.DeploymentDefinition;
@@ -189,6 +190,22 @@ public class ServiceOfferingVersionHandlerIT {
         assertThat(this.readBack(versionId).getDeploymentDefinition())
                 .isInstanceOf(DockerComposeDeploymentDefinition.class)
                 .usingRecursiveComparison().isEqualTo(edited);
+    }
+
+    @Test
+    @DisplayName("Invalid compose file is rejected on create and update, the stored version stays")
+    public void invalidComposeFileIsRejected() throws Exception {
+        var invalid = new DockerComposeDeploymentDefinition();
+        invalid.setComposeFile("services: {a: {image: nginx, env_file: missing.env}}");
+        assertThatThrownBy(() -> this.createVersion(invalid)).isInstanceOf(InvalidDockerComposeFileException.class);
+
+        var valid = new DockerComposeDeploymentDefinition();
+        valid.setComposeFile("services: {a: {image: nginx, networks: [default], user: '1000'}}");
+        var versionId = this.createVersion(valid);
+        assertThatThrownBy(() -> this.serviceOfferingVersionHandler.createOrUpdateServiceOfferingVersionWithId(
+                this.dto(versionId, "1.0.0", invalid))).isInstanceOf(InvalidDockerComposeFileException.class);
+
+        assertThat(this.readBack(versionId).getDeploymentDefinition()).usingRecursiveComparison().isEqualTo(valid);
     }
 
     @Test
