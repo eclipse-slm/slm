@@ -1,5 +1,9 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
+import org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.Evidence;
 import org.eclipse.slm.service_management.features.service_deployment.impl.update.ServiceUpdateHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
 import org.eclipse.slm.service_management.features.change_requests.api.Change;
@@ -54,6 +58,9 @@ import java.util.UUID;
  */
 @Component
 class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
+
+    /** Type of the evidence the SLM records from the post-deployment checks of a version. */
+    static final String EVIDENCE_POST_DEPLOYMENT_CHECK = "POST_DEPLOYMENT_CHECK";
 
     private final ServiceOfferingOrderHandler serviceOfferingOrderHandler;
 
@@ -226,6 +233,38 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             request.serviceOptionValues().forEach(v -> all.add(v.serviceOptionId()));
             return all;
         }
+    }
+
+    /**
+     * The newest post-deployment check of the target version with the same content and the same values of the options
+     * this change sets, whichever instance it ran on (e.g. a test instance updated before). Secret values are not
+     * compared. The order is named, not the instance: the requester may have no access to it.
+     */
+    @Override
+    public List<Evidence> evidence(ChangeRequest cr) {
+        if ((cr.action() != ChangeRequestAction.UPDATE && cr.action() != ChangeRequestAction.DEPLOY)
+                || cr.toVersionId() == null || cr.serviceOfferingId() == null) {
+            return List.of();
+        }
+        var optionValues = new java.util.HashMap<String, String>();
+        for (var value : cr.serviceOptionValues() == null ? List.<ServiceOptionValueInput>of() : cr.serviceOptionValues()) {
+            if (!ChangeRequestMapper.MASK.equals(value.value())) {
+                optionValues.put(value.serviceOptionId(), String.valueOf(value.value()));
+            }
+        }
+        ServiceOfferingVersion version;
+        try {
+            version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(cr.serviceOfferingId(), cr.toVersionId());
+        } catch (Exception e) {
+            return List.of();
+        }
+        return this.serviceInstancesHandler.getLatestVerifiedOrder(version, optionValues)
+                .map(order -> new Evidence(EVIDENCE_POST_DEPLOYMENT_CHECK,
+                        order.getVerificationState() == VerificationState.PASSED ? EvidenceStatus.PASSED : EvidenceStatus.FAILED,
+                        "service-order:" + order.getId(), "Post-deployment check of version " + version.getVersion() + " "
+                        + order.getVerificationState() + " after the update of " + order.getCreated().toInstant()
+                        + " (same content and same values of the changed options)", RecordedBy.SLM))
+                .stream().toList();
     }
 
     @Override

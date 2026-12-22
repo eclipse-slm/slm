@@ -85,11 +85,12 @@ All conditions must hold for an automatic approval:
 - **Allowed changes**: the change request contains structured changes (key, old value, new value), and every key is
   listed in `allowedChanges`. Only changes the SLM derived itself count (e.g. `version` with the version ids, or
   `option.<serviceOptionId>` from the service options of the change request); a change the requester only declared
-  leads to an escalation. Per key at least one restriction: numeric `min`/`max`, `maxStep` (absolute difference
+  leads to an escalation. For an option of an existing instance the old value is the one installed now. Per key at least one restriction: numeric `min`/`max`, `maxStep` (absolute difference
   between old and new value) or a list of `allowedValues`.
-- **Required evidence**: e.g. a test of type `STAGING_TEST` with status `PASSED`. Only evidence recorded by the SLM
-  counts, unless the policy sets `acceptRequesterEvidence: true` for that entry (an explicit decision to trust the
-  requester's statement).
+- **Required evidence**: only evidence recorded by the SLM counts, unless the policy sets
+  `acceptRequesterEvidence: true` for that entry (an explicit decision to trust the requester's statement, e.g. for a
+  test of type `STAGING_TEST`). The SLM records `POST_DEPLOYMENT_CHECK`, see
+  [Evidence recorded by the SLM](#evidence-recorded-by-the-slm).
 - **Unknown fields** in a policy are rejected (a typo must not silently drop a restriction).
 - **Rate limit**: at most `maxChanges` automatic approvals per target within `window` (ISO-8601 duration, e.g. `PT8H`). Every automatic
   approval counts, whichever policy made it (revoking and recreating a policy does not reset the count), and for every target
@@ -102,6 +103,21 @@ production window) are configured on the target.
 
 If a policy covers the target but a condition fails, the change request of an agent or service account is escalated
 to the normal approval and the reasons are shown on the change request ("why a human has to decide").
+
+### Evidence recorded by the SLM
+
+When an `UPDATE` or `DEPLOY` change request is submitted, the SLM looks for the newest update to the same version,
+**on any service instance**, whose post-deployment check ended, and adds its result as evidence of type
+`POST_DEPLOYMENT_CHECK` with status `PASSED` or `FAILED`. The run only counts if
+
+- the content of the version is still the same (content hash), and
+- the options the change request sets had the same values in that run (secret values are not compared).
+
+So a policy can require that a change ran on a test instance before: update the test instance first, wait until its
+observation window has ended, then propose the same change for the production instance. The offering version needs a
+post-deployment check; only updates are checked, not the first deployment of an instance. All other options and the
+device may differ between the two instances, and it does not matter whose instance it was: if this is not enough for a
+target, keep a human in the loop. Without such a run there is no evidence, and a policy that requires it escalates.
 
 ## Review and kill switches
 
@@ -147,7 +163,7 @@ to the normal approval and the reasons are shown on the change request ("why a h
     "allowedActions": ["UPDATE"],
     "allowedChanges": [ { "key": "option.<service-option-id>", "min": 2, "max": 10 } ],
     "rateLimit": { "maxChanges": 2, "window": "PT8H" },
-    "requiredEvidence": [ { "type": "STAGING_TEST", "status": "PASSED" } ]
+    "requiredEvidence": [ { "type": "POST_DEPLOYMENT_CHECK", "status": "PASSED" } ]
   },
   "review": { "window": "PT4H", "onOverdue": "LOWER_TO_PROPOSE_ONLY", "notifyUserIds": ["<keycloak-user-id>"] }
 }

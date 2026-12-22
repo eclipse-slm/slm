@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.api.spi;
 
+import org.eclipse.slm.service_management.features.change_requests.api.Evidence;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
@@ -52,6 +53,15 @@ public interface ChangeRequestActionHandler {
      */
     default java.util.Map<String, String> currentOptionValues(ResolvedTarget target) {
         return java.util.Map.of();
+    }
+
+    /**
+     * What the service management itself knows about the change from earlier runs, e.g. the result of the checks after
+     * the same change on another target. Asked on submission, right before the approval rules and policies decide;
+     * recorded as evidence of the SLM.
+     */
+    default java.util.List<Evidence> evidence(ChangeRequest changeRequest) {
+        return java.util.List.of();
     }
 
     /**

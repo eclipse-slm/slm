@@ -1,5 +1,16 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.impl;
 
+import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
+import org.eclipse.slm.service_management.features.change_requests.api.Requester;
+import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
+import org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.Evidence;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.Change;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyAuditAction;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyLevel;
@@ -576,6 +587,41 @@ class AutonomyPolicyServiceIT {
         }
         // two policies (offering and resource) cover the instance: no effective policy for the device either
         assertThat(service.getEffectivePolicy(null, instance)).isEmpty();
+    }
+
+    /** An update of one option as the change requests hand it over: derived change, evidence recorded by the SLM. */
+    private static ChangeRequest optionUpdate(String oldValue, String newValue, EvidenceStatus status, RecordedBy evidenceBy) {
+        var now = Instant.now();
+        return new ChangeRequest(UUID.randomUUID(), "tune", null, null, ChangeRequestAction.UPDATE, null, RESOURCE, null,
+                null, java.util.List.of(RESOURCE), java.util.List.of(), null, null, null, null, java.util.List.of(), 1, 1,
+                new Requester("agent", "agent", RequesterType.AGENT), null, null, null, null, null,
+                java.util.List.of(new Change("option.app|LIMIT", oldValue, newValue, RecordedBy.SLM)),
+                java.util.List.of(new Evidence("POST_DEPLOYMENT_CHECK", status, "service-order:1", null, evidenceBy)),
+                java.util.List.of(), java.util.List.of(), java.util.List.of(), null, null, null, null,
+                ReviewStatus.NOT_REQUIRED, null, false, now, now, now, null, java.util.List.of());
+    }
+
+    @Test
+    void optionStepWithACheckRecordedByTheSlmIsApprovedAutomatically() {
+        var spec = spec(RESOURCE);
+        var policy = approve(new AutonomyPolicySpec("tuning", null, spec.scope(),
+                new AutonomyPolicySpec.Envelope(1, null,
+                        java.util.List.of(new AutonomyPolicySpec.AllowedChange("option.app|LIMIT", null, null, 2.0, null)),
+                        null, java.util.List.of(new AutonomyPolicySpec.RequiredEvidence("POST_DEPLOYMENT_CHECK", "PASSED", null)),
+                        null), spec.review()), true);
+
+        assertThat(approvalEvaluator.evaluate(optionUpdate("5", "7", EvidenceStatus.PASSED, RecordedBy.SLM), ONE_APPROVAL))
+                .isInstanceOfSatisfying(ApprovalEvaluation.AutoApprove.class,
+                        a -> assertThat(a.approverRef()).isEqualTo(policy.approverRef()));
+        // step too large, old value unknown, check failed, or only claimed by the requester: a person decides
+        for (var escalated : java.util.List.of(optionUpdate("5", "8", EvidenceStatus.PASSED, RecordedBy.SLM),
+                optionUpdate(null, "7", EvidenceStatus.PASSED, RecordedBy.SLM),
+                optionUpdate("5", "7", EvidenceStatus.FAILED, RecordedBy.SLM),
+                optionUpdate("5", "7", EvidenceStatus.PASSED, RecordedBy.REQUESTER))) {
+            assertThat(approvalEvaluator.evaluate(escalated, ONE_APPROVAL))
+                    .isInstanceOfSatisfying(ApprovalEvaluation.RequireHuman.class,
+                            r -> assertThat(r.reasons()).hasSize(1));
+        }
     }
 
     /** As a rollout change request is resolved: no single target, its offering, all targets affected. */

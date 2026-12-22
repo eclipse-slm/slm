@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
+import org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
@@ -185,6 +187,39 @@ class ServiceChangeRequestActionHandlerTest {
 
         assertThat(h.secretOptionIds(request, new ResolvedTarget(null, UUID.randomUUID(), null, List.of(), List.of(),
                 offering, null, from, to))).containsExactlyInAnyOrder("app|PASSWORD", "app|OLD_SECRET");
+    }
+
+    @Test
+    void evidenceIsTheNewestCheckOfTheVersionWithTheChangedOptions() throws Exception {
+        var versions = mock(ServiceOfferingVersionHandler.class);
+        var h = new ServiceChangeRequestActionHandler(orders, instances, versions, jobs, mock(ObjectProvider.class),
+                resourceAccess);
+        var cr = optionUpdate("5");
+        var offering = UUID.randomUUID();
+        var to = cr.toVersionId();
+        when(cr.serviceOfferingId()).thenReturn(offering);
+        when(cr.serviceOptionValues()).thenReturn(List.of(new ServiceOptionValueInput("app|LIMIT", 7),
+                new ServiceOptionValueInput("app|PASSWORD", ChangeRequestMapper.MASK)));
+        var version = version("PASSWORD");
+        when(versions.getServiceOfferingVersionById(offering, to)).thenReturn(version);
+        // secret values are not compared
+        var options = java.util.Map.of("app|LIMIT", "7");
+        when(instances.getLatestVerifiedOrder(version, options)).thenReturn(Optional.empty());
+        assertThat(h.evidence(cr)).isEmpty();
+
+        var order = new org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder(UUID.randomUUID());
+        order.setVerificationState(VerificationState.PASSED);
+        when(instances.getLatestVerifiedOrder(version, options)).thenReturn(Optional.of(order));
+        assertThat(h.evidence(cr)).singleElement().satisfies(e -> {
+            assertThat(e.type()).isEqualTo("POST_DEPLOYMENT_CHECK");
+            assertThat(e.status()).isEqualTo(EvidenceStatus.PASSED);
+            assertThat(e.ref()).isEqualTo("service-order:" + order.getId());
+        });
+        order.setVerificationState(VerificationState.FAILED);
+        assertThat(h.evidence(cr)).singleElement().satisfies(e -> assertThat(e.status()).isEqualTo(EvidenceStatus.FAILED));
+
+        when(cr.action()).thenReturn(ChangeRequestAction.UNDEPLOY);
+        assertThat(h.evidence(cr)).isEmpty();
     }
 
     private static ServiceOfferingVersion version(String passwordOption) {
