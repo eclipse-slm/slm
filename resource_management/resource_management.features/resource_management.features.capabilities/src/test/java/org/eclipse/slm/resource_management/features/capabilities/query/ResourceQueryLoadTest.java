@@ -4,7 +4,6 @@ import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.resources.query.BulkLocationRequest;
 import org.eclipse.slm.resource_management.common.resources.query.ResourceFilter;
 import org.eclipse.slm.resource_management.common.resources.query.ResourceQueryService;
-import org.eclipse.slm.resource_management.common.resources.query.ResourceSort;
 import org.eclipse.slm.resource_management.common.resources.query.ResourceState;
 import org.eclipse.slm.resource_management.common.resources.query.SortDirection;
 import org.junit.jupiter.api.Test;
@@ -19,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -48,18 +48,21 @@ class ResourceQueryLoadTest {
         var locations = this.insertDevices();
         assertThat(jdbc.queryForObject("SELECT @@innodb_buffer_pool_size", Long.class)).isEqualTo(128L * 1024 * 1024);
         jdbc.execute("ANALYZE TABLE basic_resource, resource_search_data, policy_objects, policy_subjects,"
-                + " access_control_policy, capability_service_entity, remote_access");
+                + " access_control_policy, capability_service_entity, remote_access, test_device_rating");
 
         var admin = new UserContext(Set.of(), true);
         var member = new UserContext(Set.of("/g/0", "/g/1", "/g/2", "/g/3"), false, "", false, "42");
         var site = new ResourceFilter(null, locations.get(0), null, null, null, null);
         for (var user : List.of(admin, member)) {
             var name = user.isAdmin() ? "admin" : "group member";
-            measure(name + ": first page", 5, () -> page(ResourceFilter.ALL, ResourceSort.hostname, 0, user));
-            measure(name + ": last page by location", 5, () -> page(ResourceFilter.ALL, ResourceSort.location, 190, user));
-            measure(name + ": text search", 5, () -> page(new ResourceFilter("plc-77", null, null, null, null, null), ResourceSort.ip, 0, user));
+            measure(name + ": first page", 5, () -> page(ResourceFilter.ALL, "hostname", 0, user));
+            measure(name + ": last page by location", 5, () -> page(ResourceFilter.ALL, "location", 190, user));
+            measure(name + ": text search", 5, () -> page(new ResourceFilter("plc-77", null, null, null, null, null), "ip", 0, user));
             measure(name + ": site and state", 6, () -> page(new ResourceFilter(null, locations.get(0), null, null, null,
-                    ResourceState.UPDATE_AVAILABLE), ResourceSort.product, 0, user));
+                    ResourceState.UPDATE_AVAILABLE), "product", 0, user));
+            measure(name + ": sorted by an extension", 5, () -> page(ResourceFilter.ALL, "stars", 0, user));
+            measure(name + ": filtered by an extension", 5, () -> page(new ResourceFilter(null, null, null, null, null, null,
+                    Map.of("grade", "UNRATED")), "stars", 0, user));
             measure(name + ": facets", 2, () -> service.facets(ResourceFilter.ALL, user));
             measure(name + ": facets of a site", 4, () -> service.facets(site, user));
             measure(name + ": summary", 1, () -> service.summary(user));
@@ -74,7 +77,7 @@ class ResourceQueryLoadTest {
         assertThat(result.changed() + result.skipped().size()).isEqualTo(DEVICES * 4 / 5);
     }
 
-    private Object page(ResourceFilter filter, ResourceSort sort, int page, UserContext user) {
+    private Object page(ResourceFilter filter, String sort, int page, UserContext user) {
         return service.query(filter, sort, SortDirection.asc, page, 50, user);
     }
 
@@ -111,6 +114,7 @@ class ResourceQueryLoadTest {
         var capabilities = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         var devices = new ArrayList<Object[]>();
         var searchData = new ArrayList<Object[]>();
+        var ratings = new ArrayList<Object[]>();
         var policies = new ArrayList<Object[]>();
         var objects = new ArrayList<Object[]>();
         var subjects = new ArrayList<Object[]>();
@@ -121,6 +125,9 @@ class ResourceQueryLoadTest {
             devices.add(new Object[]{id, "asset-" + i, i % 20 == 0 ? null : locations.get(12 + i % 100).toString(),
                     "10." + i / 65536 + "." + i / 256 % 256 + "." + i % 256, "plc-" + i, "1." + i % 7});
             searchData.add(new Object[]{id, "Product " + i % 40, "Manufacturer " + i % 12, i % 7 < 3 ? "1.6" : null});
+            if (i % 3 != 0) {
+                ratings.add(new Object[]{id, i % 6});
+            }
             this.addPolicy("RESOURCE", id, "/g/" + i % 5, policies, objects, subjects);
             var remoteAccess = UUID.randomUUID().toString();
             remoteAccesses.add(new Object[]{remoteAccess, id, UUID.randomUUID().toString()});
@@ -133,6 +140,7 @@ class ResourceQueryLoadTest {
         }
         this.insert("INSERT INTO basic_resource (uuid, asset_id, location_id, ip, hostname, firmware_version) VALUES (?, ?, ?, ?, ?, ?)", devices);
         this.insert("INSERT INTO resource_search_data (resource_id, product, manufacturer, available_firmware_version) VALUES (?, ?, ?, ?)", searchData);
+        this.insert("INSERT INTO test_device_rating (resource_id, stars) VALUES (?, ?)", ratings);
         this.insert("INSERT INTO access_control_policy (uuid, name, description, access_level) VALUES (?, ?, '', 'OWNER')", policies);
         this.insert("INSERT INTO policy_objects (policy_id, object_type, object_id) VALUES (?, ?, ?)", objects);
         this.insert("INSERT INTO policy_subjects (policy_id, subject) VALUES (?, ?)", subjects);

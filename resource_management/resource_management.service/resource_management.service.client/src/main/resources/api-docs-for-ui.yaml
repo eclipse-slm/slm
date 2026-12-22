@@ -1918,6 +1918,12 @@ components:
           items:
             $ref: "#/components/schemas/IdCount"
           type: "array"
+        extensions:
+          additionalProperties:
+            items:
+              $ref: "#/components/schemas/ValueCount"
+            type: "array"
+          type: "object"
         locations:
           items:
             $ref: "#/components/schemas/IdCount"
@@ -1940,6 +1946,10 @@ components:
         capabilityId:
           format: "uuid"
           type: "string"
+        extensions:
+          additionalProperties:
+            type: "string"
+          type: "object"
         locationId:
           format: "uuid"
           type: "string"
@@ -2067,14 +2077,6 @@ components:
             type: "string"
           type: "array"
       type: "object"
-    ResourceSort:
-      enum:
-      - "hostname"
-      - "ip"
-      - "product"
-      - "firmwareVersion"
-      - "location"
-      type: "string"
     ResourceState:
       enum:
       - "UPDATE_AVAILABLE"
@@ -3778,12 +3780,23 @@ paths:
         required: false
         schema:
           $ref: "#/components/schemas/ResourceState"
-      - in: "query"
+      - description: "Filters of extensions, each as key:value; the keys and values\
+          \ are the ones of the facets"
+        in: "query"
+        name: "filter"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
+      - description: "hostname, ip, product, firmwareVersion, location or the sort\
+          \ key of an extension"
+        in: "query"
         name: "sort"
         required: false
         schema:
-          $ref: "#/components/schemas/ResourceSort"
           default: "hostname"
+          type: "string"
       - in: "query"
         name: "direction"
         required: false
@@ -3854,6 +3867,15 @@ paths:
         required: false
         schema:
           $ref: "#/components/schemas/ResourceState"
+      - description: "Filters of extensions, each as key:value; the keys and values\
+          \ are the ones of the facets"
+        in: "query"
+        name: "filter"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
       responses:
         "200":
           content:
@@ -3903,6 +3925,15 @@ paths:
         required: false
         schema:
           $ref: "#/components/schemas/ResourceState"
+      - description: "Filters of extensions, each as key:value; the keys and values\
+          \ are the ones of the facets"
+        in: "query"
+        name: "filter"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
       responses:
         "200":
           content:

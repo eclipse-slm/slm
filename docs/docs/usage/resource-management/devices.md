@@ -114,6 +114,10 @@ endpoints that filter, sort and count in the database:
 | `GET /resources/summary` | Numbers of all devices, per location and per available firmware update |
 | `PUT /resources/bulk/location` | Set or remove the location of many devices, given by their IDs or by a filter |
 
+Applications built on SLM can add sort orders and filters, see
+[Extending the device list](/docs/development/project-structure#extending-the-device-list). Their filters are passed as
+`filter=<key>:<value>`; the facets name the keys and values.
+
 A filter by location includes the locations below it. All endpoints only consider the devices you have access to.
 
 Product, manufacturer and available firmware version come from the digital twin of the device. The Resource Management
