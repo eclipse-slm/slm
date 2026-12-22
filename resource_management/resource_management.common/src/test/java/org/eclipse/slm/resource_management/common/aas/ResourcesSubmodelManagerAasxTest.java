@@ -93,6 +93,55 @@ class ResourcesSubmodelManagerAasxTest {
         verify(this.conceptDescriptionRepositoryClient, never()).upsertConceptDescription(any());
     }
 
+    @Test
+    void exportedAasxCanBeImportedAgainWithTheSameSubmodelIds() throws Exception {
+        var stored = new DefaultSubmodel.Builder().id(SUBMODEL_ID + "-" + this.resourceId).idShort("Example")
+                .semanticId(new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultReference.Builder()
+                        .type(org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes.EXTERNAL_REFERENCE)
+                        .keys(new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultKey.Builder()
+                                .type(org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes.GLOBAL_REFERENCE)
+                                .value("urn:example:semantic").build()).build())
+                .build();
+        when(this.submodelRepositoryClient.findSubmodel(stored.getId())).thenReturn(java.util.Optional.of(stored));
+        when(this.conceptDescriptionRepositoryClient.findConceptDescription("urn:example:semantic"))
+                .thenReturn(java.util.Optional.of(new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultConceptDescription
+                        .Builder().id("urn:example:semantic").build()));
+        var descriptor = new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelDescriptor.Builder()
+                .id(stored.getId()).idShort("Example").build();
+
+        var aasx = this.manager.exportAasx(this.resourceId, List.of(descriptor));
+        this.manager.addSubmodelsFromAASX(this.aasId, new ByteArrayInputStream(aasx));
+
+        var captor = ArgumentCaptor.forClass(Submodel.class);
+        verify(this.submodelRepositoryClient).upsertSubmodel(captor.capture());
+        assertThat(captor.getValue().getId()).isEqualTo(SUBMODEL_ID + "-" + this.resourceId);
+        assertThat(captor.getValue().getIdShort()).isEqualTo("Example");
+        var cdCaptor = ArgumentCaptor.forClass(org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription.class);
+        verify(this.conceptDescriptionRepositoryClient).upsertConceptDescription(cdCaptor.capture());
+        assertThat(cdCaptor.getValue().getId()).isEqualTo("urn:example:semantic");
+    }
+
+    @Test
+    void exportSelectsByIdShortOrIdAndLeavesPlatformSubmodelsOutByDefault() {
+        var own = descriptor("urn:own", "Own");
+        var other = descriptor("urn:other", "Other");
+        var platform = descriptor("urn:np", ResourcesSubmodelManager.PLATFORM_SUBMODEL_ID_SHORTS.iterator().next());
+        var all = List.of(own, other, platform);
+
+        assertThat(ResourcesSubmodelManager.selectForExport(all, null, null)).containsExactly(own, other);
+        assertThat(ResourcesSubmodelManager.selectForExport(all, java.util.Set.of("Own"), null)).containsExactly(own);
+        assertThat(ResourcesSubmodelManager.selectForExport(all, null, java.util.Set.of("urn:other")))
+                .containsExactly(other);
+        assertThat(ResourcesSubmodelManager.selectForExport(all, java.util.Set.of(platform.getIdShort()), null))
+                .containsExactly(platform);
+        assertThat(ResourcesSubmodelManager.selectForExport(all, java.util.Set.of("Missing"), null)).isEmpty();
+    }
+
+    private static org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor descriptor(String id, String idShort) {
+        return new org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelDescriptor.Builder()
+                .id(id).idShort(idShort).build();
+    }
+
     /** An AASX with one submodel whose XML part contains an empty {@code <conceptDescriptions />} element. */
     private static byte[] aasxWithEmptyConceptDescriptions() throws Exception {
         Environment environment = new DefaultEnvironment.Builder()

@@ -58,9 +58,40 @@ approvals on instances A and B on one resource exhaust the limit for both, and w
 automatic approval on A blocks one on B. Instances of the same offering on other resources are counted separately.
 The automatic approval on the change request and the audit entry `AUTO_APPROVED` name the content hash of the policy version that decided.
 
-**Rollouts.** A rollout change request has no single target (it names its offering and all its targets). For now
-no policy approves a rollout automatically, also not one scoped by the offering of the rollout: a rollout always needs
-a person. `ROLLOUT` in `allowedActions` has no effect yet.
+**Rollouts.** A rollout change request has no single target; it names its offering and all its targets. It is
+evaluated against the policy covering its offering, and approved automatically only if all of the following hold:
+
+- the envelope allows `ROLLOUT` and sets `maxTargets`, and the rollout has at most `maxTargets` targets. Without
+  `maxTargets` no rollout is approved automatically (opt-in);
+- that policy alone covers every affected instance and resource (for the affected resources, the offering of the
+  rollout counts). A target that another approved policy covers too (e.g. by its resource) escalates the rollout to
+  people;
+- the change of **every** target would be approved on its own. Per target the rollout is checked as a single change
+  of that instance: an update to a version is the action `UPDATE` with the SLM-recorded change `version` from the
+  instance's current version to the target version (so `allowedActions` must contain `UPDATE`, and `allowedChanges`
+  must allow the target version, e.g. `allowedValues` with its id); the risk class, `requiredEvidence`, the rate limit
+  and the no-stacking rule apply per target.
+
+A rollout back to a version (`ROLLBACK_TO_PREVIOUS`, `ROLLBACK_TO_VERSION`) is a `ROLLBACK` on each target, and a
+policy never approves a rollback (see Actions). Such a rollout is approved without a person only by the rollback rule
+of the change requests, which allows an agent only the directly previous version of each target; otherwise people
+decide. A rollout of an offering that no policy covers by offering is never approved by a policy.
+
+The risk class of a rollout change request is the default risk class of the change control settings (the rollout
+does not set one), and it applies to every target: with a `maxRiskClass` below it, no rollout is approved
+automatically. Evidence on the rollout change request would count for every target, but a rollout records none, so
+a policy with `requiredEvidence` escalates every rollout to people.
+
+The rate limit and the no-stacking rule look at each target as for a single change (its resource and instance). The
+rate limit counts every instance a rollout changes on a resource, both within the rollout and afterwards: with
+`maxChanges: 1` a rollout with two instances on the same resource needs a person. The no-stacking rule treats the
+rollout as one change with one review; until it is reviewed, it blocks further automatic approvals on all its targets.
+
+:::caution
+`version` in `allowedChanges` without `allowedValues` allows **every** version of the offering, also an older one: going
+back by an `UPDATE` is not a rollback for the policy. With rollouts this applies to up to `maxTargets` instances at
+once. List the allowed version ids in `allowedValues`.
+:::
 
 `serviceOfferingIds` is optional. An empty list is left out of the canonical JSON, so policies without it keep their
 content hash.
@@ -80,16 +111,19 @@ All conditions must hold for an automatic approval:
   needs two or more approvals always goes to people.
 - **Actions**: the action of the change request is listed in `allowedActions` (default: `UPDATE` only, so e.g. an
   `UNDEPLOY` is never approved automatically). Allowed values: `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLOUT`; rollbacks
-  follow their own rule and are never approved by a policy, and rollouts always need a person for now (see
-  [Scope](#scope)).
+  follow their own rule and are never approved by a policy. A rollout needs `ROLLOUT` and, for its targets, `UPDATE`
+  (see Rollouts).
+- **Max. targets** (`maxTargets`, optional, at least 1): the most service instances a rollout may change to be approved
+  automatically. Absent: rollouts are never approved automatically. Single changes are not affected.
 - **Allowed changes**: the change request contains structured changes (key, old value, new value), and every key is
   listed in `allowedChanges`. Only changes the SLM derived itself count (e.g. `version` with the version ids, or
   `option.<serviceOptionId>` from the service options of the change request); a change the requester only declared
-  leads to an escalation. Per key at least one restriction: numeric `min`/`max`, `maxStep` (absolute difference
+  leads to an escalation. For an option of an existing instance the old value is the one installed now. Per key at least one restriction: numeric `min`/`max`, `maxStep` (absolute difference
   between old and new value) or a list of `allowedValues`.
-- **Required evidence**: e.g. a test of type `STAGING_TEST` with status `PASSED`. Only evidence recorded by the SLM
-  counts, unless the policy sets `acceptRequesterEvidence: true` for that entry (an explicit decision to trust the
-  requester's statement).
+- **Required evidence**: only evidence recorded by the SLM counts, unless the policy sets
+  `acceptRequesterEvidence: true` for that entry (an explicit decision to trust the requester's statement, e.g. for a
+  test of type `STAGING_TEST`). The SLM records `POST_DEPLOYMENT_CHECK`, see
+  [Evidence recorded by the SLM](#evidence-recorded-by-the-slm).
 - **Unknown fields** in a policy are rejected (a typo must not silently drop a restriction).
 - **Rate limit**: at most `maxChanges` automatic approvals per target within `window` (ISO-8601 duration, e.g. `PT8H`). Every automatic
   approval counts, whichever policy made it (revoking and recreating a policy does not reset the count), and for every target
@@ -103,23 +137,45 @@ production window) are configured on the target.
 If a policy covers the target but a condition fails, the change request of an agent or service account is escalated
 to the normal approval and the reasons are shown on the change request ("why a human has to decide").
 
+### Evidence recorded by the SLM
+
+When an `UPDATE` or `DEPLOY` change request is submitted, the SLM looks for the newest update to the same version,
+**on any service instance**, whose post-deployment check ended, and adds its result as evidence of type
+`POST_DEPLOYMENT_CHECK` with status `PASSED` or `FAILED`. The run only counts if
+
+- the content of the version is still the same (content hash), and
+- the options the change request sets had the same values in that run (secret values are not compared).
+
+So a policy can require that a change ran on a test instance before: update the test instance first, wait until its
+observation window has ended, then propose the same change for the production instance. The offering version needs a
+post-deployment check; only updates are checked, not the first deployment of an instance. All other options and the
+device may differ between the two instances, and it does not matter whose instance it was: if this is not enough for a
+target, keep a human in the loop. Without such a run there is no evidence, and a policy that requires it escalates.
+
 ## Review and kill switches
 
 - Reviewers listed in `review.notifyUserIds` get a notification (information, not an approval request) for every
   automatic approval, escalation, level change and overdue review.
 - If a review is overdue, the SLM lowers the autonomy level to `PROPOSE_ONLY` (`onOverdue: LOWER_TO_PROPOSE_ONLY`,
-  default) or only notifies (`NOTIFY_ONLY`).
+  default) or only notifies (`NOTIFY_ONLY`). This happens once per change request. As long as the review stays open, the
+  reviewers are reminded every 24 hours (`service-management.autonomy-policies.review-reminder-interval`, ISO-8601
+  duration, `PT0S` switches reminders off). A reminder does not lower the level again: whoever raised it in the
+  meantime decided so knowing about the open review.
 - Every user may lower the autonomy level of a policy at any time (kill switch); a device may not (see
   [Access for devices](#access-for-devices)). Revoking a policy (which also switches
   autonomy off), raising the level and approving policy versions require a person who may approve: an `slm-admin`,
   or an approver of the highest risk class the policy approves automatically. Never via API key and never an agent
   (role `slm-agent` or `slm-device`, a service account or a configured agent client, the same rules as for change
   requests). Agents may not create or change policies.
-  The right to approve is derived from the risk class only, not from the scope: an approver of risk class 1 may approve
-  a policy for any target. Restrict who may approve the classes a policy can reach accordingly.
+  Like for a single change request, an approver of the risk class also needs access to the targets: read access to every
+  resource and service instance in the scope and to the resources these instances run on. Otherwise (also if a target no
+  longer exists) the decision needs an `slm-admin`. A policy whose scope contains service offerings acts on any resource
+  the offering is deployed to, so only an `slm-admin` decides on it.
 - **Global kill switch**: every user (not a device) may set the global autonomy level to `PROPOSE_ONLY` (UI: "Switch off all
   autonomy"). Then no policy approves a change automatically, whatever its own level; the levels of the policies stay
-  as they are. Only a signed-in `slm-admin` switches it on again. Rollbacks of agents to the directly previous version
+  as they are. Only a signed-in `slm-admin` switches it on again. Every
+  change of the global level is reported to the `slm-admin` users and to the reviewers of all policies; the button
+  "History" next to the switch shows who changed it, when and why. Rollbacks of agents to the directly previous version
   are not policy approvals: they follow the rollback rule of the change requests (daily limit per service instance)
   and keep running, so an agent can still undo its last change.
 - Kill switches also act on changes that were approved by a policy but have not started yet (e.g. with
@@ -147,7 +203,7 @@ to the normal approval and the reasons are shown on the change request ("why a h
     "allowedActions": ["UPDATE"],
     "allowedChanges": [ { "key": "option.<service-option-id>", "min": 2, "max": 10 } ],
     "rateLimit": { "maxChanges": 2, "window": "PT8H" },
-    "requiredEvidence": [ { "type": "STAGING_TEST", "status": "PASSED" } ]
+    "requiredEvidence": [ { "type": "POST_DEPLOYMENT_CHECK", "status": "PASSED" } ]
   },
   "review": { "window": "PT4H", "onOverdue": "LOWER_TO_PROPOSE_ONLY", "notifyUserIds": ["<keycloak-user-id>"] }
 }

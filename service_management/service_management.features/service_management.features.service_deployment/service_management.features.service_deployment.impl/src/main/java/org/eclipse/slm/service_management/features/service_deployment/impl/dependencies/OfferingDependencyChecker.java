@@ -221,7 +221,7 @@ public class OfferingDependencyChecker {
         var violations = new ArrayList<>(this.check(targetVersion, serviceInstance.getResourceId(), userContext,
                 visibleInstanceIds));
         violations.addAll(this.checkDependentsAfter(serviceInstance.getServiceOfferingId(),
-                        Map.of(serviceInstance.getId(), targetVersion), userContext, visibleInstanceIds)
+                        wrap(Map.of(serviceInstance.getId(), targetVersion)), userContext, visibleInstanceIds)
                 .getOrDefault(serviceInstance.getId(), List.of()));
         return violations;
     }
@@ -273,6 +273,45 @@ public class OfferingDependencyChecker {
     }
 
     /**
+     * The dependents ({@link OfferingDependencyViolationReason#BREAKS_DEPENDENT}) that are fulfilled now by
+     * {@code serviceInstance} and would no longer be fulfilled once it is undeployed (e.g. a model server that an
+     * agent needs). A dependent that another instance in scope still fulfils, or that is not fulfilled now, is not
+     * reported. Dependents of other users are not named, see {@link #checkDependentsAfter}.
+     */
+    public List<OfferingDependencyViolation> checkRemoval(ServiceInstance serviceInstance, UserContext userContext) {
+        return this.checkRemoval(serviceInstance, userContext, null);
+    }
+
+    private List<OfferingDependencyViolation> checkRemoval(ServiceInstance serviceInstance, UserContext userContext,
+                                                           @Nullable Set<UUID> visibleInstanceIds) {
+        var removal = new LinkedHashMap<UUID, Optional<ServiceOfferingVersion>>();
+        removal.put(serviceInstance.getId(), Optional.empty());
+        return this.checkDependentsAfter(serviceInstance.getServiceOfferingId(), removal, userContext, visibleInstanceIds)
+                .getOrDefault(serviceInstance.getId(), List.of());
+    }
+
+    /**
+     * {@link #checkRemoval} with the configured {@link OfferingDependencyEnforcement}: logs violations (WARN) or
+     * rejects with HTTP 409 (ENFORCE).
+     */
+    public List<OfferingDependencyViolation> checkRemovalAndEnforce(ServiceInstance serviceInstance,
+                                                                    UserContext userContext) {
+        return this.enforceRemoval(serviceInstance, this.checkRemoval(serviceInstance, userContext, null));
+    }
+
+    /** {@link #checkRemovalAndEnforce} run by the SLM itself, see {@link #checkVersionChangeAndEnforceOnBehalf}. */
+    public List<OfferingDependencyViolation> checkRemovalAndEnforceOnBehalf(ServiceInstance serviceInstance,
+                                                                            UserContext systemContext) {
+        return this.enforceRemoval(serviceInstance, this.checkRemoval(serviceInstance, systemContext, Set.of()));
+    }
+
+    private List<OfferingDependencyViolation> enforceRemoval(ServiceInstance serviceInstance,
+                                                             List<OfferingDependencyViolation> violations) {
+        return this.enforce("Undeploying service instance '" + serviceInstance.getId()
+                + "' violates dependencies between service offerings: ", violations);
+    }
+
+    /**
      * Reverse direction for a change of several instances of one service offering at once (e.g. a rollout): the
      * dependents ({@link OfferingDependencyViolationReason#BREAKS_DEPENDENT}) that are fulfilled now and would no longer
      * be fulfilled once all {@code changes} are done. A dependency counts as fulfilled if an instance of the offering in
@@ -292,11 +331,21 @@ public class OfferingDependencyChecker {
     public Map<UUID, List<OfferingDependencyViolation>> checkDependentsAfter(UUID serviceOfferingId,
                                                                             Map<UUID, ServiceOfferingVersion> changes,
                                                                             UserContext userContext) {
-        return this.checkDependentsAfter(serviceOfferingId, changes, userContext, null);
+        return this.checkDependentsAfter(serviceOfferingId, wrap(changes), userContext, null);
     }
 
+    private static Map<UUID, Optional<ServiceOfferingVersion>> wrap(Map<UUID, ServiceOfferingVersion> changes) {
+        var wrapped = new LinkedHashMap<UUID, Optional<ServiceOfferingVersion>>();
+        changes.forEach((id, version) -> wrapped.put(id, Optional.of(version)));
+        return wrapped;
+    }
+
+    /**
+     * Core of {@link #checkDependentsAfter(UUID, Map, UserContext)}; an empty value in {@code changes} means the
+     * instance is removed (undeployed), not changed to another version.
+     */
     private Map<UUID, List<OfferingDependencyViolation>> checkDependentsAfter(UUID serviceOfferingId,
-                                                                             Map<UUID, ServiceOfferingVersion> changes,
+                                                                             Map<UUID, Optional<ServiceOfferingVersion>> changes,
                                                                              UserContext userContext,
                                                                              @Nullable Set<UUID> visibleInstanceIds) {
         var result = new LinkedHashMap<UUID, List<OfferingDependencyViolation>>();
@@ -331,7 +380,7 @@ public class OfferingDependencyChecker {
             }
             var fulfilledAfter = inScope.stream()
                     .map(instance -> changes.containsKey(instance.getId())
-                            ? Optional.ofNullable(changes.get(instance.getId()).getVersion())
+                            ? changes.get(instance.getId()).flatMap(change -> Optional.ofNullable(change.getVersion()))
                             : versionNames.computeIfAbsent(instance.getServiceOfferingVersionId(), this::versionName))
                     .flatMap(Optional::stream)
                     .anyMatch(range::matches);
@@ -344,16 +393,33 @@ public class OfferingDependencyChecker {
             }
             var visible = visibleIds.contains(dependent.serviceInstanceId());
             for (var instance : inScope) {
-                var target = changes.get(instance.getId());
-                if (target == null) {
+                var change = changes.get(instance.getId());
+                if (change == null) {
                     continue;
                 }
+                var target = change.orElse(null);
                 var currentFulfils = versionNames.computeIfAbsent(instance.getServiceOfferingVersionId(), this::versionName)
                         .map(range::matches).orElse(false);
-                if (!currentFulfils || (target.getVersion() != null && range.matches(target.getVersion()))) {
+                if (!currentFulfils || (target != null && target.getVersion() != null && range.matches(target.getVersion()))) {
                     continue;
                 }
                 var where = sameResource ? " on resource '" + dependent.resourceId() + "'" : "";
+                if (target == null) {
+                    var removal = visible
+                            ? new OfferingDependencyViolation(dependent.serviceOfferingVersionId(), dependency,
+                                OfferingDependencyViolationReason.BREAKS_DEPENDENT, List.of(),
+                                "Service instance '" + dependent.serviceInstanceId() + "' of '"
+                                        + this.offeringName(dependent.serviceOfferingId()) + "' requires '"
+                                        + offeringName + "' in version " + range + where
+                                        + ", which would no longer be running after the undeployment and no other"
+                                        + " instance does")
+                            : new OfferingDependencyViolation(null, null,
+                                OfferingDependencyViolationReason.BREAKS_DEPENDENT, List.of(),
+                                "A service instance you can not access depends on '" + offeringName + "'" + where
+                                        + " which would no longer be running after the undeployment");
+                    result.computeIfAbsent(instance.getId(), id -> new ArrayList<>()).add(removal);
+                    continue;
+                }
                 // a version without name matches no range; it is not told
                 var targetVersions = target.getVersion() == null ? List.<String>of() : List.of(target.getVersion());
                 var targetLabel = target.getVersion() == null ? "'" + target.getId() + "'" : target.getVersion();

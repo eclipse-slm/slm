@@ -39,7 +39,7 @@ docker run ... \
 |-----|---------|-------------|
 | `PULL_DOCKER_IMAGES` | `always` | Pull policy for all images. |
 | `LOGGING_MAX_FILE` / `LOGGING_MAX_SIZE` | `5` / `10m` | Docker log rotation for all containers. |
-| `USERS` | user `fabos` | Users created during installation (`USERNAME`, `PASSWORD`, `IS_PASSWORD_TEMPORARY`, `FIRSTNAME`, `LASTNAME`, `EMAIL`, `IS_ADMIN`). |
+| `USERS` | user `fabos` | Users created during installation (`USERNAME`, `PASSWORD`, `IS_PASSWORD_TEMPORARY`, `FIRSTNAME`, `LASTNAME`, `EMAIL`, `IS_ADMIN`, `ROLES`: list of [assignable roles](/docs/usage/common/user-management#roles), default `slm-operator`). |
 | `TRAEFIK.HTTP_PORT` / `TRAEFIK.HTTPS_PORT` | `80` / `443` | Ports of the reverse proxy. |
 | `TRAEFIK.API_PORT` | `7071` | Port of the Traefik dashboard. |
 | `ADDITIONAL_SERVICES` | `{}` | Additional Compose services that are deployed together with SLM. |

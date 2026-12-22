@@ -15,6 +15,9 @@ import type {
     Review,
 } from "@/api/service-management/client";
 
+/** Id of the row of the global level (its audit entries are read like those of a policy). */
+export const GLOBAL_AUTONOMY_LEVEL_ID = '00000000-0000-0000-0000-000000000000';
+
 /** Order of the autonomy levels, lowest first (raising needs slm-admin, lowering is allowed for everybody). */
 export const AUTONOMY_LEVELS: AutonomyLevel[] = ['PROPOSE_ONLY', 'ENVELOPE'];
 
@@ -222,6 +225,7 @@ function normalizeEnvelope(envelope: Envelope | undefined): Envelope | undefined
         maxRiskClass: optionalNumber(envelope.maxRiskClass),
         allowedActions: (envelope.allowedActions ?? []).length > 0 ? [...envelope.allowedActions!] : undefined,
         allowStacking: !!envelope.allowStacking,
+        maxTargets: optionalNumber(envelope.maxTargets),
         rateLimit: rateLimit.maxChanges === undefined && rateLimit.window === undefined ? undefined : rateLimit,
         allowedChanges: (envelope.allowedChanges ?? []).map(change => {
             const allowedValues = (change.allowedValues ?? []).map(value => String(value).trim()).filter(value => value !== '');

@@ -18,8 +18,24 @@ with SLM. Always use the
 
 | Realm role | Grants |
 |---|---|
-| `slm-user` | Use SLM (devices, catalog, orders, own credentials). |
-| `slm-admin` | Additionally the **Admin** section: components, service categories and vendors, capabilities, profilers, user management. |
+| `slm-user` | Use SLM (devices, catalog, own credentials). Every user created via SLM has it, as well as `basyx-write` (write access to the AAS APIs). |
+| `slm-operator` | Start jobs on devices: deploy, update and undeploy services, install capabilities, see [Who may start jobs](/docs/usage/resource-management/job-permissions). |
+| `slm-approver` | Approve [change requests](/docs/usage/service-management/change-requests) (default approver role of the risk classes). |
+| `slm-admin` | The **Admin** section: components, service categories and vendors, capabilities, profilers, user management; access to all objects. Administrators also need `slm-operator` to start jobs. |
+| `slm-agent` | Marks an AI agent or automation: may propose change requests, but never start jobs or approve. |
+| `slm-device` | Marks a device or edge guard: may report audit events, but never start jobs or approve. |
+
+Roles are never assigned automatically. An administrator assigns them when the user is created or later. Users created
+directly in Keycloak have no SLM role.
+
+- `slm-agent` and `slm-device` cannot be combined with `slm-admin` or `slm-approver`. For users with one of them,
+  `slm-operator` has no effect.
+- Administrators cannot revoke their own `slm-admin` role, and the last administrator keeps it.
+- Revoking a role ends the sessions of the user. Access tokens that were already issued keep the role until they expire
+  (15 minutes by default).
+- Other realm roles, e.g. an approver role `shift-lead` of a risk class, become assignable with the setting
+  `user-management.additional-assignable-roles` of the Platform Management (environment variable
+  `USERMANAGEMENT_ADDITIONALASSIGNABLEROLES`, comma separated). The role has to exist in Keycloak.
 
 Users who are assigned as **developer** of a service vendor additionally see the **Service Vendor** section and can manage
 that vendor's offerings.
@@ -30,18 +46,23 @@ that vendor's offerings.
 Admin > User Management
 :::
 
-Administrators can list users with their role, create users (optionally as admin) and delete users.
+Administrators can list users with their roles, create users, change their roles (key icon in the row of the user)
+and delete users.
 
 ## Manage users via API
 
 The Platform Management API offers the following endpoints. All of them require the `slm-admin` role or an
-[API key](/docs/usage/common/api#api-key).
+[API key](/docs/usage/common/api#api-key), except for the endpoints for roles: only administrators can use them, not an
+API key; agents, devices and service accounts cannot change roles.
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/users` | List users |
 | `POST` | `/users` | Create a user |
 | `POST` | `/users/{username}/admin` | Grant admin rights |
+| `GET` | `/users/assignable-roles` | List the roles that can be assigned (no API key) |
+| `GET` | `/users/{username}/roles` | Get the assignable roles of a user (no API key) |
+| `PUT` | `/users/{username}/roles` | Set the roles of a user (no API key) |
 | `DELETE` | `/users/{username}` | Delete a user (the last admin cannot be deleted) |
 
 Base URL: `https://<host>/platform-management`
@@ -60,11 +81,24 @@ curl --request POST \
     "password": "ChangeMe123!",
     "isPasswordTemporary": true,
     "email": "max.mustermann@example.org",
-    "isAdmin": false
+    "isAdmin": false,
+    "roles": ["slm-operator"]
   }'
 ```
 
 If `isPasswordTemporary` is `true`, the user has to change the password on the next login.
+
+### Set the roles of a user
+
+The request contains all roles the user has afterwards; assignable roles that are not listed are revoked.
+
+```sh
+curl --request PUT \
+  --url https://<host>/platform-management/users/max.mustermann/roles \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{"roles": ["slm-operator", "slm-approver"]}'
+```
 
 ### Delete a user
 

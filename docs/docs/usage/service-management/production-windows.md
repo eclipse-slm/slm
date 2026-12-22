@@ -134,6 +134,16 @@ condition, and if `nonProductionTime` is set but the calendar has no events at a
 shows whether the window of a resource is open now and when the next one starts (administrators, and users who can
 access the resource). Profiles and assignments can only be read by administrators.
 
+### Audit log
+
+Every change of a profile or an assignment is recorded: who changed it, when, and the old and new values. Removing the
+window of a resource is recorded as well (`PROFILE_UNASSIGNED`), since its jobs no longer wait afterwards. Requests that
+change nothing leave no entry, and a change that cannot be recorded is not made. Entries cannot be changed or deleted
+through the API.
+
+Administrators read the log, newest first, with `GET /services/production-windows/audit`; `resourceId` limits it to the
+assignment of one resource, `limit` (default 100, at most 1000) sets the number of entries.
+
 ## Providing the data (contract for adapters)
 
 An adapter (MES, planning system, machine driver) **serves the submodels itself, read-only**, and registers them at the

@@ -37,6 +37,11 @@ public interface ServiceOrderJpaRepository extends JpaRepository<ServiceOrder, U
         }
     }
 
+    /** Orders that installed exactly this content of the version and whose verification ended with one of the states. */
+    List<ServiceOrder> findByServiceOfferingVersionIdAndContentHashAndVerificationStateIn(
+            UUID serviceOfferingVersionId, String contentHash,
+            java.util.Collection<org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState> states);
+
     List<ServiceOrder> findByVerificationState(org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState verificationState);
 
 }

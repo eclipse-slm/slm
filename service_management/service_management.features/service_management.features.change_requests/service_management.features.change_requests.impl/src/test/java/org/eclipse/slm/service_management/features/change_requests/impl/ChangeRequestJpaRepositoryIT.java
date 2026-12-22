@@ -109,8 +109,12 @@ class ChangeRequestJpaRepositoryIT {
         }
         var recent = decided(resource, now.minusSeconds(120), NOT_REQUIRED);
         var pending = decided(resource, now.minus(10, ChronoUnit.DAYS), PENDING);
+        var rollout = decided(null, now.minus(10, ChronoUnit.DAYS), PENDING);
+        decided(null, now.minus(10, ChronoUnit.DAYS), NOT_REQUIRED);
         repository.flush();
 
+        assertThat(repository.findWithoutSingleTargetByReviewStatus(PENDING)).extracting(c -> c.id)
+                .containsExactly(rollout.id);
         assertThat(repository.findDecidedSince(now.minus(1, ChronoUnit.HOURS))).extracting(c -> c.id)
                 .containsExactly(recent.id);
         assertThat(repository.findByTargetAndReviewStatus(resource, PENDING)).extracting(c -> c.id)

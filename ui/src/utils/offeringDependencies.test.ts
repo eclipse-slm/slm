@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {versionChangeDependencyWarnings} from './offeringDependencies';
+import {removalDependencyWarnings, versionChangeDependencyWarnings} from './offeringDependencies';
 
 describe('versionChangeDependencyWarnings', () => {
     it('returns the messages of the violations', async () => {
@@ -18,5 +18,25 @@ describe('versionChangeDependencyWarnings', () => {
             },
         };
         await expect(versionChangeDependencyWarnings(api, 'i', 'v')).resolves.toEqual([]);
+    });
+});
+
+describe('removalDependencyWarnings', () => {
+    it('returns the messages of the violations', async () => {
+        const api = {
+            checkServiceInstanceRemovalDependencies: async () => ({
+                data: [{message: 'agent needs this model server'}, {message: ''}],
+            }),
+        };
+        await expect(removalDependencyWarnings(api, 'i')).resolves.toEqual(['agent needs this model server']);
+    });
+
+    it('returns no warnings if the check fails', async () => {
+        const api = {
+            checkServiceInstanceRemovalDependencies: async () => {
+                throw new Error('404');
+            },
+        };
+        await expect(removalDependencyWarnings(api, 'i')).resolves.toEqual([]);
     });
 });

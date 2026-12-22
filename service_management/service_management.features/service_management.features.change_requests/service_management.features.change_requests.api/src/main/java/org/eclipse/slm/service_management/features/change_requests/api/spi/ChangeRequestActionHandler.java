@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.api.spi;
 
+import org.eclipse.slm.service_management.features.change_requests.api.Evidence;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
@@ -38,10 +39,29 @@ public interface ChangeRequestActionHandler {
 
     /**
      * Ids of the service options in the request whose values are secret (e.g. passwords): they are kept for the
-     * execution but never shown (masked in responses and in the list of changes).
+     * execution but never shown (masked in responses and in the list of changes, old and new value).
+     *
+     * @param target the target of the request as resolved by {@link #resolve}
      */
-    default java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request) {
+    default java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request, ResolvedTarget target) {
         return java.util.Set.of();
+    }
+
+    /**
+     * Values the service options have on the target now, by option id: the old values of the option changes. Empty if
+     * there are none (e.g. a new instance).
+     */
+    default java.util.Map<String, String> currentOptionValues(ResolvedTarget target) {
+        return java.util.Map.of();
+    }
+
+    /**
+     * What the service management itself knows about the change from earlier runs, e.g. the result of the checks after
+     * the same change on another target. Asked on submission, right before the approval rules and policies decide;
+     * recorded as evidence of the SLM.
+     */
+    default java.util.List<Evidence> evidence(ChangeRequest changeRequest) {
+        return java.util.List.of();
     }
 
     /**
@@ -81,6 +101,35 @@ public interface ChangeRequestActionHandler {
      * such change requests are left alone.
      */
     default java.util.Optional<ExecutionStatus> executionStatus(ChangeRequest changeRequest, Authentication executor) {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * What a change request without a single target (e.g. a rollout) does to one of its targets: the service instance,
+     * its resource and offering, and the version it changes from and to.
+     */
+    record TargetChange(java.util.UUID serviceInstanceId, java.util.UUID resourceId, java.util.UUID serviceOfferingId,
+                        java.util.UUID fromVersionId, java.util.UUID toVersionId) {
+    }
+
+    /**
+     * What a change request without a single target does to each of its targets.
+     *
+     * @param action  the action as for a single target ({@code UPDATE} or {@code ROLLBACK} for a rollout)
+     * @param targets every affected service instance
+     */
+    record PerTargetChanges(ChangeRequestAction action, java.util.List<TargetChange> targets) {
+        public PerTargetChanges {
+            targets = targets == null ? java.util.List.of() : java.util.List.copyOf(targets);
+        }
+    }
+
+    /**
+     * For a change request without a single target (e.g. a rollout): what it does to each target, so that it can be
+     * checked like a set of single changes (e.g. by an autonomy policy). Empty if unknown or not such a change request
+     * (the default).
+     */
+    default java.util.Optional<PerTargetChanges> perTargetChanges(ChangeRequest changeRequest) {
         return java.util.Optional.empty();
     }
 }

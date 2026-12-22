@@ -9,8 +9,12 @@ import org.junit.jupiter.api.Test;
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.ClientsResource;
 import org.keycloak.admin.client.resource.RealmResource;
+import org.keycloak.admin.client.resource.RoleScopeResource;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.CredentialRepresentation;
+import org.keycloak.representations.idm.RoleRepresentation;
+import org.keycloak.representations.idm.UserRepresentation;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
@@ -27,7 +31,10 @@ import static org.mockito.Mockito.when;
 class ResourceClientCredentialsIssuerTest {
 
     private static final String INTERNAL_ID = "internal-id";
+    private static final RoleRepresentation BASYX_WRITE = new RoleRepresentation("basyx-write", null, false);
 
+    private RealmResource realm;
+    private RoleScopeResource serviceAccountRoles;
     private ClientsResource clients;
     private ClientResource client;
     private ResourceClientCredentialsIssuer issuer;
@@ -36,11 +43,17 @@ class ResourceClientCredentialsIssuerTest {
 
     @BeforeEach
     void setUp() {
-        var realm = mock(RealmResource.class);
+        realm = mock(RealmResource.class, Answers.RETURNS_DEEP_STUBS);
         clients = mock(ClientsResource.class);
         client = mock(ClientResource.class);
         when(realm.clients()).thenReturn(clients);
         when(clients.get(INTERNAL_ID)).thenReturn(client);
+        var serviceAccount = new UserRepresentation();
+        serviceAccount.setId("service-account-id");
+        when(client.getServiceAccountUser()).thenReturn(serviceAccount);
+        serviceAccountRoles = mock(RoleScopeResource.class);
+        when(realm.users().get("service-account-id").roles().realmLevel()).thenReturn(serviceAccountRoles);
+        when(realm.roles().get("basyx-write").toRepresentation()).thenReturn(BASYX_WRITE);
         issuer = new ResourceClientCredentialsIssuer(() -> realm);
         resourceId = UUID.randomUUID();
         clientId = "slm-resource-" + resourceId;
@@ -88,6 +101,7 @@ class ResourceClientCredentialsIssuerTest {
                     .containsEntry("id.token.claim", "false");
         });
         verify(client, never()).generateNewSecret();
+        verify(serviceAccountRoles).add(List.of(BASYX_WRITE));
     }
 
     @Test
@@ -100,6 +114,7 @@ class ResourceClientCredentialsIssuerTest {
         assertThat(vars).containsEntry("resource_client_id", clientId)
                 .containsEntry("resource_client_secret", "regenerated");
         verify(clients, never()).create(any());
+        verify(serviceAccountRoles).add(List.of(BASYX_WRITE));
     }
 
     @Test

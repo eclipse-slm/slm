@@ -265,12 +265,14 @@ public class GatedJobRunner {
         var type = job.getType() == GatedJobType.ROLLBACK
                 ? ServiceOrderType.ROLLBACK : ServiceOrderType.UPDATE;
         return this.serviceUpdateHandler.updateServiceInstance(system, instance, version, type, job.getReason(),
-                job.getRequestedBy(), job.getChangeRequestId()).getServiceOrder().getId();
+                job.getRequestedBy(), job.getChangeRequestId(), job.getServiceOptionValues()).getServiceOrder().getId();
     }
 
     private void startUndeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
         var instance = this.serviceInstancePersistence.getByIdUnfiltered(job.getServiceInstanceId())
                 .orElseThrow(() -> new IllegalStateException("Service instance no longer exists"));
+        // Checked when the job was requested; again now, the dependents may have changed while the job waited
+        this.offeringDependencyChecker.checkRemovalAndEnforceOnBehalf(instance, UserContext.fromJwt(system));
         this.serviceUndeploymentHandler.deleteService(system, instance, job.getRequestedBy(), job.getChangeRequestId());
     }
 }

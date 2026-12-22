@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests;
 
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceTargets;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyLevel;
@@ -16,6 +17,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.RecordedB
 import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestQueries;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -227,7 +229,8 @@ class ChangeRequestAdapterTest {
         var queries = mock(ChangeRequestQueries.class);
         ObjectProvider<ChangeRequestQueries> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(queries);
-        var adapter = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class));
+        var adapter = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class),
+                mock(ObjectProvider.class));
 
         var mine = changeRequest(UUID.randomUUID(), ReviewStatus.PENDING, NOW.minusSeconds(1),
                 policyApproval("policy:" + POLICY + "@1"));
@@ -247,7 +250,8 @@ class ChangeRequestAdapterTest {
         var queries = mock(ChangeRequestQueries.class);
         ObjectProvider<ChangeRequestQueries> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(queries);
-        var adapter = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class));
+        var adapter = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class),
+                mock(ObjectProvider.class));
         var revokedPolicy = UUID.randomUUID();
         var instance = UUID.randomUUID();
         var otherResource = UUID.randomUUID();
@@ -268,6 +272,38 @@ class ChangeRequestAdapterTest {
         assertThat(adapter.countAutoApprovedSince(List.of(UUID.randomUUID()), since)).isZero();
         // loaded by the window, never the whole history of a target
         verify(queries, never()).findByTarget(any(), any(), any());
+    }
+
+    /** A rollout counts for a resource with every instance it changed there, for an instance once. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void rolloutCountsForAResourceWithEveryInstanceOnIt() {
+        var queries = mock(ChangeRequestQueries.class);
+        ObjectProvider<ChangeRequestQueries> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(queries);
+        var targets = mock(ServiceInstanceTargets.class);
+        ObjectProvider<ServiceInstanceTargets> targetsProvider = mock(ObjectProvider.class);
+        when(targetsProvider.getIfAvailable()).thenReturn(targets);
+        var adapter = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class),
+                targetsProvider);
+        var resource = UUID.randomUUID();
+        var other = UUID.randomUUID();
+        var instances = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        for (int i = 0; i < 3; i++) {
+            when(targets.resolve(instances.get(i))).thenReturn(java.util.Optional.of(new ServiceInstanceTargets
+                    .ServiceInstanceTarget(instances.get(i), i < 2 ? resource : other, null, null)));
+        }
+        var gone = UUID.randomUUID();
+        var rollout = rollout(UUID.randomUUID(), List.of(resource, other, gone), instances,
+                policyApproval("policy:" + POLICY + "@1"));
+        when(queries.findDecidedSince(any())).thenReturn(List.of(rollout));
+        var since = NOW.minusSeconds(3600);
+
+        assertThat(adapter.countAutoApprovedSince(List.of(resource), since)).isEqualTo(2);
+        assertThat(adapter.countAutoApprovedSince(List.of(other), since)).isEqualTo(1);
+        assertThat(adapter.countAutoApprovedSince(List.of(instances.get(0)), since)).isEqualTo(1);
+        assertThat(adapter.countAutoApprovedSince(List.of(gone), since)).isEqualTo(1);
+        assertThat(adapter.countAutoApprovedSince(List.of(UUID.randomUUID()), since)).isZero();
     }
 
     private static org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy offeringPolicy(
@@ -305,7 +341,8 @@ class ChangeRequestAdapterTest {
         var queries = mock(ChangeRequestQueries.class);
         ObjectProvider<ChangeRequestQueries> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(queries);
-        var history = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class));
+        var history = new ChangeRequestHistoryAdapter(provider, mock(AutonomyPolicyVersionJpaRepository.class),
+                mock(ObjectProvider.class));
         var offering = UUID.randomUUID();
         var instanceB = UUID.randomUUID();
         var otherResource = UUID.randomUUID();
@@ -335,29 +372,75 @@ class ChangeRequestAdapterTest {
         assertThat(elsewhere.decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
     }
 
-    /** A rollout has no single target: no policy approves it automatically for now, also not one of its offering. */
+    /**
+     * A rollout is evaluated by its offering with one proposal per target, as a single change of that target: the
+     * per-target action, the version change recorded by the SLM, the other changes, risk class and evidence.
+     */
     @Test
-    void rolloutIsNotApprovedAutomaticallyEvenWithAnOfferingPolicy() {
+    @SuppressWarnings("unchecked")
+    void rolloutIsEvaluatedByItsOfferingTargetByTarget() {
         var service = mock(AutonomyPolicyService.class);
-        var evaluator = new AutonomyApprovalPolicyEvaluator(service);
+        var handler = mock(ChangeRequestActionHandler.class);
+        ObjectProvider<ChangeRequestActionHandler> handlers = mock(ObjectProvider.class);
+        when(handlers.orderedStream()).thenAnswer(inv -> java.util.stream.Stream.of(handler));
+        when(handler.supports(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLOUT))
+                .thenReturn(true);
+        var evaluator = new AutonomyApprovalPolicyEvaluator(service, handlers);
         var offering = UUID.randomUUID();
-        when(service.getCoveringPolicies(any(), any(), any())).thenReturn(List.of(approved(POLICY)));
-        when(service.evaluateForChangeRequest(any())).thenReturn(new AutonomyEvaluation(AutonomyDecision.AUTO_APPROVE,
-                POLICY, 2, AutonomyLevel.ENVELOPE, "policy:" + POLICY + "@2", null, List.of()));
+        var resource = UUID.randomUUID();
+        var instances = List.of(UUID.randomUUID(), UUID.randomUUID());
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
+        var rollout = rollout(offering, List.of(resource), instances);
+        when(handler.perTargetChanges(rollout)).thenReturn(java.util.Optional.of(
+                new ChangeRequestActionHandler.PerTargetChanges(
+                        org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE,
+                        instances.stream().map(i -> new ChangeRequestActionHandler.TargetChange(i, resource, offering,
+                                from, to)).toList())));
+        when(service.evaluateForChangeRequest(any(), any())).thenReturn(new AutonomyEvaluation(
+                AutonomyDecision.AUTO_APPROVE, POLICY, 2, AutonomyLevel.ENVELOPE, "policy:" + POLICY + "@2", null,
+                List.of()));
+        when(service.getCoveringPolicies(any(), any(), eq(offering))).thenReturn(List.of(approved(POLICY)));
 
-        var rollout = rollout(offering, List.of(UUID.randomUUID()), List.of(UUID.randomUUID(), UUID.randomUUID()));
-        assertThat(evaluator.evaluate(rollout, CLASS_1)).isInstanceOf(ApprovalEvaluation.Abstain.class);
-        verify(service, never()).evaluateForChangeRequest(any());
+        assertThat(evaluator.evaluate(rollout, CLASS_1)).isInstanceOf(ApprovalEvaluation.AutoApprove.class);
+        var perTarget = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(service).evaluateForChangeRequest(org.mockito.ArgumentMatchers.argThat(p ->
+                p.targetResourceId() == null && p.targetServiceInstanceId() == null
+                        && offering.equals(p.targetServiceOfferingId()) && "ROLLOUT".equals(p.action())),
+                perTarget.capture());
+        List<org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal> proposals =
+                perTarget.getValue();
+        assertThat(proposals).hasSize(2).allSatisfy(p -> {
+            assertThat(p.action()).isEqualTo("UPDATE");
+            assertThat(p.targetResourceId()).isEqualTo(resource);
+            assertThat(p.targetServiceOfferingId()).isEqualTo(offering);
+            assertThat(p.riskClass()).isEqualTo(1);
+            assertThat(p.changes()).contains(new org.eclipse.slm.service_management.features.autonomy_policies.api
+                    .ChangeProposal.Change("version", from.toString(), to.toString(), "SLM"));
+            assertThat(p.evidence()).singleElement().satisfies(e -> assertThat(e.type()).isEqualTo("TWIN_TEST"));
+        });
+        assertThat(proposals).extracting(p -> p.targetServiceInstanceId()).containsExactlyElementsOf(instances);
+        verify(service).getCoveringPolicies(resource, null, offering);
+        instances.forEach(i -> verify(service).getCoveringPolicies(null, i, offering));
+
+        // what the rollout does per target unknown: evaluated with no targets (the envelope check then refuses)
+        when(handler.perTargetChanges(any())).thenReturn(java.util.Optional.empty());
+        evaluator.evaluate(rollout(offering, List.of(resource), instances), CLASS_1);
+        verify(service).evaluateForChangeRequest(any(), org.mockito.ArgumentMatchers.argThat(List::isEmpty));
+
+        // without an offering there is nothing a policy could cover
+        var withoutOffering = rollout(null, List.of(resource), instances);
+        assertThat(evaluator.evaluate(withoutOffering, CLASS_1)).isInstanceOf(ApprovalEvaluation.Abstain.class);
     }
 
-    static ChangeRequest rollout(UUID offering, List<UUID> resources, List<UUID> instances) {
+    static ChangeRequest rollout(UUID offering, List<UUID> resources, List<UUID> instances, Approval... approvals) {
         return new ChangeRequest(UUID.randomUUID(), "rollout", null, null,
                 org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLOUT, null,
                 null, null, UUID.randomUUID().toString(), resources, instances, null, offering, null, null, List.of(),
                 1, 1, null, null, null, null, null, null,
                 List.of(new Change("timeout_s", "5", "7", RecordedBy.SLM)),
                 List.of(new Evidence("TWIN_TEST", EvidenceStatus.PASSED, "job", null, RecordedBy.SLM)),
-                List.of(), List.of(), List.of(), null, null, null, null, ReviewStatus.NOT_REQUIRED, null, false,
+                List.of(approvals), List.of(), List.of(), null, null, null, null, ReviewStatus.NOT_REQUIRED, null, false,
                 NOW, NOW, NOW, null, List.of());
     }
 }

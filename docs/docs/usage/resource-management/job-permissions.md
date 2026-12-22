@@ -6,7 +6,8 @@ rules as the jobs of the Service Management (deploy, update, undeploy).
 
 ## Role `slm-operator`
 
-Starting such a job needs the realm role `slm-operator`. It is a default role of the realm, so every person has it.
+Starting such a job needs the realm role `slm-operator`. It is not assigned automatically: administrators
+assign it to users in the [user management](/docs/usage/common/user-management#roles).
 Requests with an API key are accepted as well.
 
 Agents and devices never start jobs themselves, whatever other roles they have:

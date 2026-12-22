@@ -3,9 +3,11 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +36,20 @@ public interface DeviceAuditEventJpaRepository
                                                @Param("maxAttempts") int maxAttempts,
                                                @Param("now") Instant now,
                                                Pageable pageable);
+
+    /** The service instances with stored events. */
+    @Query("select distinct e.serviceInstanceId from DeviceAuditEventEntity e")
+    List<UUID> findServiceInstanceIds();
+
+    @Modifying
+    @Transactional
+    @Query("delete from DeviceAuditEventEntity e where e.receivedAt < :cutoff")
+    int deleteReceivedBefore(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Transactional
+    @Query("delete from DeviceAuditEventEntity e where e.serviceInstanceId = :serviceInstanceId")
+    int deleteOfServiceInstance(@Param("serviceInstanceId") UUID serviceInstanceId);
 
     /** Events of the service instance, optionally filtered by action and by occurredAt in [from, to). */
     static Specification<DeviceAuditEventEntity> filter(UUID serviceInstanceId, String action, Instant from, Instant to) {
