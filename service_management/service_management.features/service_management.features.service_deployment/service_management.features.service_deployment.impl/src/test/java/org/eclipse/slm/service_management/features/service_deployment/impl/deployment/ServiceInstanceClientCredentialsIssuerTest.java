@@ -185,8 +185,8 @@ class ServiceInstanceClientCredentialsIssuerTest {
             assertThat(mapper.getConfig()).containsEntry("included.client.audience", SM_CLIENT_ID)
                     .containsEntry("access.token.claim", "true");
         });
-        // no BaSyx access without AAS_CLIENT_SECRET
-        verify(mappers).delete("basyx-mapper-id");
+        // access of the running version is kept until the update succeeded
+        verify(mappers, never()).delete(anyString());
         // the default role is still removed
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<RoleRepresentation>> removed = ArgumentCaptor.forClass(List.class);
@@ -225,13 +225,27 @@ class ServiceInstanceClientCredentialsIssuerTest {
     }
 
     @Test
-    void deviceRoleAndServiceManagementAudienceAreRemovedWhenSlmIsNoLongerUsed() {
+    void issuingKeepsAccessTheRunningVersionMayStillNeed() {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
         when(client.getSecret()).thenReturn(secret("current"));
         when(realmRoles.listAll()).thenReturn(List.of(role(DEVICE_ROLE), role("offline_access")));
         existingMappers.add(mapper("sm-mapper-id", "service-management-audience", SM_CLIENT_ID));
 
         issuer.issueSecret(serviceInstanceId, ServiceInstanceClientCredentialsIssuer.ClientAccess.BASYX_ONLY);
+
+        verify(realmRoles, never()).remove(anyList());
+        verify(mappers, never()).delete(anyString());
+    }
+
+    @Test
+    void deviceRoleAndServiceManagementAudienceAreRemovedAfterAnUpdateThatNoLongerUsesThem() {
+        when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
+        when(realmRoles.listAll()).thenReturn(List.of(role(DEVICE_ROLE), role("offline_access")));
+        existingMappers.add(mapper("sm-mapper-id", "service-management-audience", SM_CLIENT_ID));
+
+        issuer.removeUnusedAccess(
+                versionWithOptions(option("AAS_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, "AAS_CLIENT_SECRET")),
+                List.of(new ServiceOptionValue("app|AAS_SECRET", "AAS_CLIENT_SECRET")), serviceInstanceId);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<RoleRepresentation>> removed = ArgumentCaptor.forClass(List.class);
@@ -410,6 +424,44 @@ class ServiceInstanceClientCredentialsIssuerTest {
         issuer.deleteClient(serviceInstanceId);
 
         verify(client).remove();
+    }
+
+    @Test
+    void clientIsDeletedAfterAnUpdateToAVersionWithoutClientSecret() {
+        when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
+
+        issuer.removeUnusedAccess(versionWithOptions(option("PORT", ServiceOptionValueType.INTEGER, "80")),
+                List.of(new ServiceOptionValue("app|PORT", "80")), serviceInstanceId);
+
+        verify(client).remove();
+    }
+
+    @Test
+    void removingUnusedAccessIsBestEffort() {
+        when(clients.findByClientId(clientId)).thenThrow(new IllegalStateException("Keycloak down"));
+
+        issuer.removeUnusedAccess(
+                versionWithOptions(option("SLM_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, "SLM_CLIENT_SECRET")),
+                List.of(new ServiceOptionValue("app|SLM_SECRET", "SLM_CLIENT_SECRET")), serviceInstanceId);
+    }
+
+    @Test
+    void findsOnlyClientsOfServiceInstancesOnAllPages() {
+        var ids = java.util.stream.Stream.generate(UUID::randomUUID).limit(101).toList();
+        var all = new ArrayList<ClientRepresentation>();
+        ids.forEach(id -> all.add(clientWithId("slm-service-" + id)));
+        all.set(0, clientWithId("slm-service-catalog"));
+        all.set(1, clientWithId("my-slm-service-" + ids.get(1)));
+        when(clients.findAll("slm-service-", false, true, 0, 100)).thenReturn(all.subList(0, 100));
+        when(clients.findAll("slm-service-", false, true, 100, 100)).thenReturn(all.subList(100, 101));
+
+        assertThat(issuer.findServiceInstanceIdsWithClient()).containsExactlyInAnyOrderElementsOf(ids.subList(2, 101));
+    }
+
+    private static ClientRepresentation clientWithId(String clientId) {
+        var representation = new ClientRepresentation();
+        representation.setClientId(clientId);
+        return representation;
     }
 
     private static ServiceOfferingVersion versionWithOptions(ServiceOption... options) {

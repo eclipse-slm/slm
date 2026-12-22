@@ -244,6 +244,12 @@ public class ServiceJobRegistry {
         return this.ansibleJobSubmitter.getJob(bearerToken, jobId).map(job -> job.status());
     }
 
+    /** Whether any operation (deploy, update, undeploy, check) of the service instance is running. */
+    public boolean isOperationRunning(UUID serviceInstanceId) {
+        return this.serviceJobRuns.values().stream()
+                .anyMatch(jobRun -> serviceInstanceId.equals(jobRun.getServiceInstanceId()));
+    }
+
     /** The running operation with the key {@code <correlationType>:<serviceInstanceId>}. */
     public Optional<ServiceJobRun> find(String key) {
         return Optional.ofNullable(this.serviceJobRuns.get(key));

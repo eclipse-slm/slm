@@ -81,7 +81,42 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
         return getResourceIdOfServiceHoster(this.getServiceHoster(jwtAuthenticationToken, capabilityServiceId));
     }
 
+    /**
+     * Starts the deployment job of a new service instance. If the job cannot be started, the client issued for the
+     * instance is deleted again.
+     */
     public DeploymentJobRun deployServiceOfferingToResource(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            ServiceOfferingVersion serviceOfferingVersion,
+            ServiceOrder serviceOrder)
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        try {
+            return this.startDeployment(jwtAuthenticationToken, serviceOfferingVersion, serviceOrder);
+        } catch (Exception e) {
+            this.deleteClientOfRejectedDeployment(serviceOfferingVersion, serviceOrder);
+            throw e;
+        }
+    }
+
+    /** Not if the instance exists or another operation of it is running (e.g. the same order was started twice). */
+    private void deleteClientOfRejectedDeployment(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder) {
+        var serviceInstanceId = serviceOrder.getServiceInstanceId();
+        try {
+            if (serviceInstanceId != null
+                    && ServiceInstanceClientCredentialsIssuer.usesClientSecret(serviceOfferingVersion,
+                            serviceOrder.getServiceOptionValues())
+                    && !this.serviceJobRegistry.isOperationRunning(serviceInstanceId)
+                    && this.serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId).isEmpty()) {
+                this.serviceInstanceClientCredentialsIssuer.deleteClient(serviceInstanceId);
+            }
+        } catch (RuntimeException e) {
+            // keeps the original error; OrphanedInstanceClientCleanup removes the client later
+            LOG.warn("Client of service instance [id='{}'] could not be cleaned up ({})", serviceInstanceId,
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private DeploymentJobRun startDeployment(
             JwtAuthenticationToken jwtAuthenticationToken,
             ServiceOfferingVersion serviceOfferingVersion,
             ServiceOrder serviceOrder)

@@ -31,6 +31,11 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.codesys.CodesysDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.kubernetes.KubernetesDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOption;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionCategory;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionType;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.ServiceVendor;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +61,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -471,6 +478,50 @@ public class ServiceDeploymentHandlerTest {
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
         assertThat(serviceJobRegistry.find("SERVICE_DEPLOY:" + order.getServiceInstanceId())).isEmpty();
         verify(serviceOrderJpaRepository, never()).save(any());
+    }
+
+    private ServiceOfferingVersion versionWithClientSecret() {
+        var version = dockerContainerVersion();
+        version.setServiceOptionCategories(List.of(new ServiceOptionCategory(0L, "Access", List.of(
+                new ServiceOption("app", "SLM_SECRET", "SLM_SECRET", "", ServiceOptionType.ENVIRONMENT_VARIABLE,
+                        "SLM_CLIENT_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, false, false)))));
+        doReturn("issued-secret").when(clientCredentialsIssuer).issueSecret(any(), any());
+        doNothing().when(clientCredentialsIssuer).deleteClient(any());
+        return version;
+    }
+
+    private ServiceOrder orderWithClientSecret() {
+        var order = order();
+        order.setServiceInstanceId(UUID.randomUUID());
+        order.setServiceOptionValues(new java.util.ArrayList<>(List.of(
+                new ServiceOptionValue("app|SLM_SECRET", "SLM_CLIENT_SECRET"))));
+        return order;
+    }
+
+    @Test
+    public void clientIssuedForARejectedJobIsDeleted() {
+        when(ansibleJobSubmitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any()))
+                .thenThrow(new AnsibleJobRejectedException(404, AnsibleJobErrorCode.RESOURCE_NOT_FOUND));
+        var version = versionWithClientSecret();
+        var order = orderWithClientSecret();
+
+        assertThatThrownBy(() -> serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version, order))
+                .isInstanceOf(ResponseStatusException.class);
+
+        verify(clientCredentialsIssuer).deleteClient(order.getServiceInstanceId());
+    }
+
+    @Test
+    public void clientOfARunningDeploymentIsKeptIfASecondOneIsRejected() throws Exception {
+        var version = versionWithClientSecret();
+        var order = orderWithClientSecret();
+        serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version, order);
+
+        assertThatThrownBy(() -> serviceDeploymentHandler.deployServiceOfferingToResource(jwt(), version, order))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        verify(clientCredentialsIssuer, never()).deleteClient(any());
     }
 
     @Test
