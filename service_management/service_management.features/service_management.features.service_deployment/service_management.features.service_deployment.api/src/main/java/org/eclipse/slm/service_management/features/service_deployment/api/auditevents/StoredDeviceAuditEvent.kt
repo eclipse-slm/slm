@@ -34,7 +34,19 @@ data class StoredDeviceAuditEvent(
     @field:Schema(description = "Whether the event is in the change log (provenance) of the service instance")
     val changeLogStatus: DeviceAuditEventChangeLogStatus,
     @field:Schema(description = "Number of attempts to append the event to the change log so far")
-    val changeLogAttempts: Int = 0
+    val changeLogAttempts: Int = 0,
+    @field:Schema(description = "Change request the SLM recorded for this event (action LOCAL_CHANGE_APPLIED); null for other events and until it is recorded")
+    val changeRequest: DeviceChangeRequestStatus? = null
+)
+
+@Schema(description = "State of the change request the SLM recorded for a change of the device")
+data class DeviceChangeRequestStatus(
+    val id: UUID,
+    @field:Schema(description = "State of the change request, e.g. SUCCEEDED for a change already applied")
+    val state: String,
+    @field:Schema(description = "Review by a person: PENDING until it is confirmed (CONFIRMED) or the change is reverted (REVERTED)")
+    val reviewStatus: String?,
+    val reviewDueAt: Instant?
 )
 
 @Schema(description = "One page of device audit events, newest (occurredAt) first")

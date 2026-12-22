@@ -64,6 +64,24 @@ afterwards, within one day. If the review is overdue, the change request gets th
 and the administrators, the owners of the resource and the requester are notified once. Reviews of automatically
 approved changes are handled by their autonomy policy.
 
+## Reviews of local changes of a device
+
+A device may change what a service instance runs with on its own, within its local autonomy (for example a guard on an
+edge device that applies a parameter while offline). When it reports such a change as audit event
+`LOCAL_CHANGE_APPLIED`, the service management records a change request with the action `LOCAL_CHANGE`: already
+succeeded, with a pending review. A person who may approve the default risk class confirms it like any other review.
+
+- The changed keys come from the `changes` object in the `details` of the event, the due time from `reviewDueAt`. Both
+  and the named agent are statements of the device; verified is only which device reported them.
+- The device reads the result with its own events (`GET /services/instances/{id}/audit-events`, field
+  `changeRequest`). It has
+  no access to the change requests API, and `LOCAL_CHANGE` cannot be requested there.
+- While the review is pending, no autonomy policy approves another change of the same service instance automatically
+  (unless the policy allows stacking).
+- An overdue review does not lower the autonomy level of a policy in the SLM: the report of one device must not
+  restrict all targets of the policy. The device restricts itself. The change request gets the entry *review overdue*,
+  and the approvers and owners are notified once.
+
 ## Risk classes
 
 Administrators maintain the risk classes in the change management settings. A risk class cannot be deleted while it is

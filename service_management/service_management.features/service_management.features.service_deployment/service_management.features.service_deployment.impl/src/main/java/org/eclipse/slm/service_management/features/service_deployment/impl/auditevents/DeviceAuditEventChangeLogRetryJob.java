@@ -5,7 +5,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Appends device audit events that are still PENDING (change log unavailable or append failed) to the change log. */
+/**
+ * Appends device audit events that are still PENDING (change log unavailable or append failed) to the change log,
+ * and records the change requests that are still missing.
+ */
 @Component
 public class DeviceAuditEventChangeLogRetryJob {
 
@@ -24,6 +27,11 @@ public class DeviceAuditEventChangeLogRetryJob {
             this.handler.appendPendingToChangeLog();
         } catch (RuntimeException e) {
             LOG.warn("Appending pending device audit events to the change log failed: {}", e.toString());
+        }
+        try {
+            this.handler.recordPendingChangeRequests();
+        } catch (RuntimeException e) {
+            LOG.warn("Recording pending change requests of device changes failed: {}", e.toString());
         }
     }
 }

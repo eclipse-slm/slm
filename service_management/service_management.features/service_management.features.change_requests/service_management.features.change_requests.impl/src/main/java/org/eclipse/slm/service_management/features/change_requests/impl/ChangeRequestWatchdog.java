@@ -10,8 +10,8 @@ import java.time.Duration;
 
 /**
  * Periodic checks of the change requests: executions whose result never arrives (see
- * {@link ChangeRequestService#checkExecutions}) and overdue reviews of emergency changes (see
- * {@link ChangeRequestService#markOverdueEmergencyReviews}). Single replica of the service management, like the job
+ * {@link ChangeRequestService#checkExecutions}) and overdue reviews of emergency and local changes (see
+ * {@link ChangeRequestService#markOverdueReviews}). Single replica of the service management, like the job
  * events.
  */
 @Component
@@ -46,9 +46,9 @@ class ChangeRequestWatchdog {
             LOG.error("Execution watchdog of change requests failed ({})", e.getClass().getSimpleName(), e);
         }
         try {
-            this.changeRequestService.markOverdueEmergencyReviews();
+            this.changeRequestService.markOverdueReviews();
         } catch (RuntimeException e) {
-            LOG.error("Check of overdue emergency reviews failed ({})", e.getClass().getSimpleName(), e);
+            LOG.error("Check of overdue reviews failed ({})", e.getClass().getSimpleName(), e);
         }
     }
 }

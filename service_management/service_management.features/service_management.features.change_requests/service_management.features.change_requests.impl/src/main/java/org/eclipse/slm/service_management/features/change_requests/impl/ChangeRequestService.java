@@ -832,17 +832,17 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     }
 
     /**
-     * Marks emergency changes whose review by another administrator is overdue ({@code reviewDueAt} passed, review
-     * still pending): once per change request, logged as REVIEW_OVERDUE and announced, so that the administrators are
+     * Marks emergency changes and local changes of devices whose review is overdue ({@code reviewDueAt} passed, review
+     * still pending): once per change request, logged as REVIEW_OVERDUE and announced, so that the reviewers are
      * reminded. Reviews of automatic approvals are enforced by the approving policy (e.g. it lowers its autonomy).
      *
      * @return number of change requests marked
      */
-    public synchronized int markOverdueEmergencyReviews() {
+    public synchronized int markOverdueReviews() {
         var now = this.clock.instant();
         var marked = 0;
         for (var candidate : this.repository.findByReviewStatusAndReviewDueAtBefore(ReviewStatus.PENDING, now)) {
-            if (candidate.type != ChangeRequestType.EMERGENCY || hasLogEntry(candidate, ChangeRequestEventType.REVIEW_OVERDUE)) {
+            if (!isReviewedWithoutPolicy(candidate) || hasLogEntry(candidate, ChangeRequestEventType.REVIEW_OVERDUE)) {
                 continue;
             }
             var id = candidate.id;
@@ -853,16 +853,21 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
                     return null;
                 }
                 this.log(entity, ChangeRequestEventType.REVIEW_OVERDUE, "system",
-                        "The review of the emergency change was due at " + entity.reviewDueAt);
+                        "The review was due at " + entity.reviewDueAt);
                 return this.repository.save(entity);
             });
             if (updated != null) {
-                LOG.warn("Review of emergency change request [id='{}'] is overdue (due {})", id, updated.reviewDueAt);
+                LOG.warn("Review of change request [id='{}'] is overdue (due {})", id, updated.reviewDueAt);
                 this.publish(updated, ChangeRequestEventType.REVIEW_OVERDUE);
                 marked++;
             }
         }
         return marked;
+    }
+
+    /** Changes whose overdue review no autonomy policy takes care of. */
+    private static boolean isReviewedWithoutPolicy(ChangeRequestEntity entity) {
+        return entity.type == ChangeRequestType.EMERGENCY || entity.action == ChangeRequestAction.LOCAL_CHANGE;
     }
 
     private static boolean hasLogEntry(ChangeRequestEntity entity, ChangeRequestEventType type) {

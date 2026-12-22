@@ -11,7 +11,9 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageLimitException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventsRestApiConfig;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.StoredDeviceAuditEvent;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceChangeRequestStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.DeviceIdentity;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.DeviceChangeRequests;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.InstanceProvenanceAccess;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstanceNotFoundException;
@@ -83,6 +85,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     with a backoff between attempts; after {@code change-log-max-attempts} it is {@code FAILED} (dead letter).
  *     A change log conflict or refusal is logged as error and marked {@code CONFLICT} / {@code REJECTED}, not
  *     retried; the request does not fail.</li>
+ *     <li>Review: a change the device applied on its own ({@value DeviceEventChangeRequests#ACTION_APPLIED}) becomes a change
+ *     request with a pending review ({@link DeviceEventChangeRequests}); its state is returned with the event.</li>
  * </ul>
  */
 @Component
@@ -99,6 +103,7 @@ public class DeviceAuditEventHandler {
     private final DeviceAuditEventValidator validator;
     private final DeviceAuditEventProperties properties;
     private final ObjectProvider<ChangeLogService> changeLogServiceProvider;
+    private final DeviceEventChangeRequests changeRequests;
     private final Clock clock;
     private final DeviceAuditEventRateLimiter rateLimiter;
 
@@ -115,9 +120,10 @@ public class DeviceAuditEventHandler {
                                    ServiceOrderJpaRepository serviceOrderRepository,
                                    DeviceAuditEventValidator validator,
                                    DeviceAuditEventProperties properties,
-                                   ObjectProvider<ChangeLogService> changeLogServiceProvider) {
+                                   ObjectProvider<ChangeLogService> changeLogServiceProvider,
+                                   DeviceEventChangeRequests changeRequests) {
         this(repository, serviceInstancePersistence, instanceProvenanceAccess, serviceOrderRepository, validator, properties,
-                changeLogServiceProvider, Clock.systemUTC());
+                changeLogServiceProvider, changeRequests, Clock.systemUTC());
     }
 
     DeviceAuditEventHandler(DeviceAuditEventJpaRepository repository,
@@ -127,7 +133,7 @@ public class DeviceAuditEventHandler {
                             DeviceAuditEventValidator validator,
                             DeviceAuditEventProperties properties,
                             ObjectProvider<ChangeLogService> changeLogServiceProvider,
-                            Clock clock) {
+                            DeviceEventChangeRequests changeRequests, Clock clock) {
         this.repository = repository;
         this.serviceInstancePersistence = serviceInstancePersistence;
         this.instanceProvenanceAccess = instanceProvenanceAccess;
@@ -135,6 +141,7 @@ public class DeviceAuditEventHandler {
         this.validator = validator;
         this.properties = properties;
         this.changeLogServiceProvider = changeLogServiceProvider;
+        this.changeRequests = changeRequests;
         this.clock = clock;
         this.rateLimiter = new DeviceAuditEventRateLimiter(clock);
     }
@@ -206,6 +213,7 @@ public class DeviceAuditEventHandler {
             }
             accepted.add(entity.getEventId());
             this.appendToChangeLog(entity);
+            this.recordChangeRequest(entity);
         }
 
         LOG.info("Device audit events for service instance [id='{}'] submitted by '{}': {} accepted, {} duplicates, "
@@ -228,7 +236,11 @@ public class DeviceAuditEventHandler {
         var result = this.repository.findAll(
                 DeviceAuditEventJpaRepository.filter(serviceInstanceId, action, from, to),
                 PageRequest.of(pageNumber, pageSize, sort));
-        var items = result.getContent().stream().map(this::toStoredEvent).toList();
+        var statusById = this.changeRequests.find(result.getContent().stream()
+                .filter(e -> DeviceEventChangeRequests.needsReview(e.getAction()))
+                .map(DeviceAuditEventEntity::getChangeLogEntryId).toList());
+        var items = result.getContent().stream()
+                .map(e -> this.toStoredEvent(e, statusById.get(e.getChangeLogEntryId()))).toList();
         return new DeviceAuditEventPage(items, pageNumber, pageSize, result.getTotalElements(), result.getTotalPages());
     }
 
@@ -248,6 +260,27 @@ public class DeviceAuditEventHandler {
             LOG.info("Retried the change log append of {} pending device audit events", pending.size());
         }
         return pending.size();
+    }
+
+    /** Records the change requests still missing for the review of applied changes (bounded number per run). */
+    public int recordPendingChangeRequests() {
+        var pending = this.repository.findByChangeRequestToRecordTrueOrderByReceivedAtDesc(
+                PageRequest.of(0, Math.max(1, this.properties.getChangeLogRetryBatchSize())));
+        pending.forEach(this::recordChangeRequest);
+        return pending.size();
+    }
+
+    private void recordChangeRequest(DeviceAuditEventEntity entity) {
+        if (entity.getChangeRequestToRecord() && this.changeRequests.record(entity, this.fromJson(entity.getDetails()))) {
+            entity.setChangeRequestToRecord(false);
+            try {
+                this.repository.save(entity);
+            } catch (RuntimeException e) {
+                // Recorded again by the next run, which does nothing: the change request has the id of the event
+                LOG.warn("Storing the review state of device audit event [eventId='{}'] failed: {}",
+                        entity.getEventId(), e.toString());
+            }
+        }
     }
 
     /**
@@ -467,10 +500,11 @@ public class DeviceAuditEventHandler {
         entity.setAdditionalFields(this.toJson(event.additionalFields()));
         entity.setContentHash(contentHash);
         entity.setChangeLogStatus(DeviceAuditEventChangeLogStatus.PENDING);
+        entity.setChangeRequestToRecord(DeviceEventChangeRequests.needsReview(event.action()));
         return entity;
     }
 
-    StoredDeviceAuditEvent toStoredEvent(DeviceAuditEventEntity entity) {
+    StoredDeviceAuditEvent toStoredEvent(DeviceAuditEventEntity entity, DeviceChangeRequests.Status status) {
         return new StoredDeviceAuditEvent(
                 entity.getEventId(), entity.getChangeLogEntryId(), entity.getServiceInstanceId(),
                 entity.getOccurredAt(), entity.getReceivedAt(),
@@ -479,7 +513,10 @@ public class DeviceAuditEventHandler {
                 entity.getFromVersion(), entity.getToVersion(), entity.getSummary(),
                 entity.getOrderId(), entity.getChangeRequestId(), entity.getJobId(),
                 this.fromJson(entity.getDetails()), this.fromJson(entity.getAdditionalFields()),
-                entity.getChangeLogStatus(), entity.getChangeLogAttempts());
+                entity.getChangeLogStatus(), entity.getChangeLogAttempts(),
+                status == null ? null : new DeviceChangeRequestStatus(entity.getChangeLogEntryId(),
+                        status.state().name(), status.reviewStatus() == null ? null : status.reviewStatus().name(),
+                        status.reviewDueAt()));
     }
 
     /** SHA-256 over the canonical JSON (sorted keys) of the submitted event. */

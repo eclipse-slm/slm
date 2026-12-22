@@ -1,6 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.auditevents;
 
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.service_management.features.change_requests.api.Change;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
+import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.DeviceChangeRequests;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventRateLimitException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageException;
@@ -81,6 +85,7 @@ class DeviceAuditEventHandlerTest {
     private ChangeLogService changeLogService;
     private ObjectProvider<ChangeLogService> changeLogServiceProvider;
     private DeviceAuditEventProperties properties;
+    private DeviceChangeRequests deviceChangeRequests;
     private DeviceAuditEventHandler handler;
 
     private static boolean isOwner(Object principal) {
@@ -100,9 +105,13 @@ class DeviceAuditEventHandlerTest {
         changeLogServiceProvider = mock(ObjectProvider.class);
         when(changeLogServiceProvider.getIfAvailable()).thenReturn(changeLogService);
         properties = new DeviceAuditEventProperties();
+        deviceChangeRequests = mock(DeviceChangeRequests.class);
+        ObjectProvider<DeviceChangeRequests> deviceChangeRequestsProvider = mock(ObjectProvider.class);
+        when(deviceChangeRequestsProvider.getIfAvailable()).thenReturn(deviceChangeRequests);
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
         handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
-                serviceOrderRepository, new DeviceAuditEventValidator(properties, clock), properties, changeLogServiceProvider, clock);
+                serviceOrderRepository, new DeviceAuditEventValidator(properties, clock), properties, changeLogServiceProvider,
+                new DeviceEventChangeRequests(deviceChangeRequestsProvider, serviceInstancePersistence), clock);
 
         // Owner group snapshot in the provenance; the live instance check grants the same
         when(provenanceAccess.exists(serviceInstanceId)).thenReturn(true);
@@ -299,8 +308,8 @@ class DeviceAuditEventHandlerTest {
         assertThat(failing.getChangeLogAttempts()).isEqualTo(3);
         assertThat(failing.getChangeLogNextAttemptAt()).isNull();
         assertThat(failing.getChangeLogLastError()).contains("entry cannot be mapped");
-        assertThat(handler.toStoredEvent(failing).getChangeLogStatus()).isEqualTo(FAILED);
-        assertThat(handler.toStoredEvent(failing).getChangeLogAttempts()).isEqualTo(3);
+        assertThat(handler.toStoredEvent(failing, null).getChangeLogStatus()).isEqualTo(FAILED);
+        assertThat(handler.toStoredEvent(failing, null).getChangeLogAttempts()).isEqualTo(3);
     }
 
     @Test
@@ -474,7 +483,7 @@ class DeviceAuditEventHandlerTest {
         // issued before stays valid until it expires)
         var eventId = UUID.randomUUID();
 
-        var result = handler.ingest(serviceInstanceId, List.of(event(eventId)), token);
+        var result = handler.ingest(serviceInstanceId, List.of(eventWithoutReview(eventId)), token);
 
         assertThat(result.getAccepted()).containsExactly(eventId);
         verify(provenanceAccess).exists(serviceInstanceId);
@@ -486,7 +495,7 @@ class DeviceAuditEventHandlerTest {
         when(provenanceAccess.exists(serviceInstanceId)).thenReturn(false);
         when(serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId)).thenReturn(Optional.of(mock(ServiceInstance.class)));
 
-        assertThat(handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), token).getAccepted()).hasSize(1);
+        assertThat(handler.ingest(serviceInstanceId, List.of(eventWithoutReview(UUID.randomUUID())), token).getAccepted()).hasSize(1);
         verify(serviceInstancePersistence).getByIdUnfiltered(serviceInstanceId);
     }
 
@@ -538,7 +547,7 @@ class DeviceAuditEventHandlerTest {
         assertThat(entry.getValue().getChangeRequestId()).isEqualTo(changeRequestId);
         assertThat(entry.getValue().getJobId()).isEqualTo(jobId.toString());
         assertThat(entry.getValue().getDetails()).doesNotContainKeys("orderId", "changeRequestId", "jobId");
-        assertThat(handler.toStoredEvent(entity).getOrderId()).isEqualTo(orderId);
+        assertThat(handler.toStoredEvent(entity, null).getOrderId()).isEqualTo(orderId);
     }
 
     @Test
@@ -588,6 +597,109 @@ class DeviceAuditEventHandlerTest {
         handler.ingest(serviceInstanceId, List.of(event(UUID.randomUUID())), token);
     }
 
+    private static org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEvent eventWithoutReview(UUID eventId) {
+        var event = event(eventId);
+        event.setAction("LOCAL_ROLLBACK");
+        return event;
+    }
+
+    private ServiceInstance liveInstance(UUID resourceId) {
+        var instance = mock(ServiceInstance.class);
+        when(instance.getResourceId()).thenReturn(resourceId);
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId)).thenReturn(Optional.of(instance));
+        when(serviceInstancePersistence.getOwnerGroups(serviceInstanceId)).thenReturn(java.util.Set.of(OWNER_GROUP));
+        return instance;
+    }
+
+    private org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEvent appliedChange(UUID eventId) {
+        var event = event(eventId);
+        event.setAction("LOCAL_CHANGE_APPLIED");
+        event.setActor("agent:tuner");
+        event.setDetails(Map.of("changes", Map.of("speed", 60), "reason", "too slow",
+                "reviewDueAt", "2026-12-20T00:00:00Z"));
+        return event;
+    }
+
+    @Test
+    void appliedLocalChangeIsRecordedForReviewWithTheIdOfTheEvent() throws Exception {
+        var resourceId = UUID.randomUUID();
+        liveInstance(resourceId);
+        var eventId = UUID.randomUUID();
+
+        handler.ingest(serviceInstanceId, List.of(appliedChange(eventId)), token);
+
+        var recorded = ArgumentCaptor.forClass(DeviceChangeRequests.AppliedDeviceChange.class);
+        verify(deviceChangeRequests).recordApplied(recorded.capture());
+        var change = recorded.getValue();
+        assertThat(change.changeRequestId()).isEqualTo(DeviceAuditEventIds.changeLogEntryId(serviceInstanceId, eventId));
+        assertThat(change.resourceId()).isEqualTo(resourceId);
+        assertThat(change.serviceInstanceId()).isEqualTo(serviceInstanceId);
+        assertThat(change.deviceSubject()).isEqualTo(SUBJECT);
+        assertThat(change.reportedAgent()).isEqualTo("agent:tuner");
+        assertThat(change.changes()).containsExactly(new Change("speed", null, "60"));
+        assertThat(change.description()).isEqualTo("too slow");
+        assertThat(change.reviewDueAt()).isEqualTo(Instant.parse("2026-12-20T00:00:00Z"));
+        assertThat(change.ownerGroups()).containsExactly(OWNER_GROUP);
+        assertThat(captureSaved().getChangeRequestToRecord()).isFalse();
+    }
+
+    @Test
+    void otherEventsAreNotRecordedForReview() throws Exception {
+        liveInstance(UUID.randomUUID());
+        var event = event(UUID.randomUUID());
+        event.setAction("CHANGE_BLOCKED");
+
+        handler.ingest(serviceInstanceId, List.of(event), token);
+
+        verifyNoInteractions(deviceChangeRequests);
+        assertThat(captureSaved().getChangeRequestToRecord()).isFalse();
+    }
+
+    @Test
+    void failedRecordingDoesNotFailTheRequestAndIsRetried() throws Exception {
+        liveInstance(UUID.randomUUID());
+        doThrow(new IllegalStateException("database not reachable")).when(deviceChangeRequests).recordApplied(any());
+
+        var result = handler.ingest(serviceInstanceId, List.of(appliedChange(UUID.randomUUID())), token);
+
+        assertThat(result.getAccepted()).hasSize(1);
+        var stored = captureSaved();
+        assertThat(stored.getChangeRequestToRecord()).isTrue();
+
+        reset(deviceChangeRequests);
+        when(repository.findByChangeRequestToRecordTrueOrderByReceivedAtDesc(any())).thenReturn(List.of(stored));
+        assertThat(handler.recordPendingChangeRequests()).isEqualTo(1);
+        verify(deviceChangeRequests).recordApplied(any());
+        assertThat(stored.getChangeRequestToRecord()).isFalse();
+    }
+
+    @Test
+    void nothingIsLeftToReviewAfterTheUndeployment() throws Exception {
+        when(serviceInstancePersistence.getByIdUnfiltered(serviceInstanceId)).thenReturn(Optional.empty());
+
+        handler.ingest(serviceInstanceId, List.of(appliedChange(UUID.randomUUID())), token);
+
+        verify(deviceChangeRequests, never()).recordApplied(any());
+        assertThat(captureSaved().getChangeRequestToRecord()).isFalse();
+    }
+
+    @Test
+    void deviceReadsTheReviewWithItsEvent() throws Exception {
+        var event = stored(UUID.randomUUID(), RECORDED);
+        var dueAt = Instant.parse("2026-12-20T00:00:00Z");
+        when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(Pageable.class)))
+                .thenAnswer(i -> new org.springframework.data.domain.PageImpl<>(List.of(event), i.getArgument(1), 1));
+        when(deviceChangeRequests.findStatus(List.of(event.getChangeLogEntryId()))).thenReturn(Map.of(
+                event.getChangeLogEntryId(), new DeviceChangeRequests.Status(ChangeRequestState.SUCCEEDED, ReviewStatus.CONFIRMED, dueAt)));
+
+        var review = handler.getEvents(serviceInstanceId, null, null, null, 0, 10, token).getItems().get(0).getChangeRequest();
+
+        assertThat(review.getId()).isEqualTo(event.getChangeLogEntryId());
+        assertThat(review.getReviewStatus()).isEqualTo("CONFIRMED");
+        assertThat(review.getState()).isEqualTo("SUCCEEDED");
+        assertThat(review.getReviewDueAt()).isEqualTo(dueAt);
+    }
+
     @Test
     void invalidBatchesCountAgainstTheRateLimit() {
         properties.setRateLimitPerMinute(1);
@@ -616,7 +728,7 @@ class DeviceAuditEventHandlerTest {
         var eventId = UUID.randomUUID();
         doThrow(new IllegalStateException("database not reachable")).when(changeLogService).append(any(), any());
 
-        var result = handler.ingest(serviceInstanceId, List.of(event(eventId)), token);
+        var result = handler.ingest(serviceInstanceId, List.of(eventWithoutReview(eventId)), token);
 
         assertThat(result.getAccepted()).containsExactly(eventId);
         var stored = captureSaved();

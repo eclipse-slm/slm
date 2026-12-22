@@ -1073,10 +1073,10 @@ class ChangeRequestServiceTest {
                 UUID.randomUUID(), null, null, null, UUID.randomUUID(), null, 2, null, null, null, null, null, null, null, null);
         var cr = service.executeEmergency(request, ADMIN);
 
-        assertThat(service.markOverdueEmergencyReviews()).isZero();
+        assertThat(service.markOverdueReviews()).isZero();
         clock.now = clock.now.plus(ChangeRequestService.EMERGENCY_REVIEW_PERIOD).plusSeconds(1);
-        assertThat(service.markOverdueEmergencyReviews()).isEqualTo(1);
-        assertThat(service.markOverdueEmergencyReviews()).isZero();
+        assertThat(service.markOverdueReviews()).isEqualTo(1);
+        assertThat(service.markOverdueReviews()).isZero();
         assertThat(service.get(cr.id(), ADMIN2).log()).filteredOn(l -> l.type() == ChangeRequestEventType.REVIEW_OVERDUE)
                 .hasSize(1);
     }
@@ -1089,7 +1089,21 @@ class ChangeRequestServiceTest {
         var entity = store.get(cr.id());
         entity.reviewStatus = ReviewStatus.PENDING;
         entity.reviewDueAt = clock.now.minusSeconds(1);
-        assertThat(service.markOverdueEmergencyReviews()).isZero();
+        assertThat(service.markOverdueReviews()).isZero();
+    }
+
+    @Test
+    void overdueReviewOfALocalChangeIsMarkedOnce() {
+        when(repository.findByReviewStatusAndReviewDueAtBefore(any(), any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> e.reviewStatus == inv.getArgument(0)).toList());
+        var entity = store.get(executing().id());
+        entity.action = ChangeRequestAction.LOCAL_CHANGE;
+        entity.reviewStatus = ReviewStatus.PENDING;
+        entity.reviewDueAt = clock.now.minusSeconds(1);
+
+        assertThat(service.markOverdueReviews()).isEqualTo(1);
+        assertThat(service.markOverdueReviews()).isZero();
+        assertThat(entity.log).filteredOn(l -> l.type() == ChangeRequestEventType.REVIEW_OVERDUE).hasSize(1);
     }
 
     // ------------------------------------------------------------------------------------------------- archiving

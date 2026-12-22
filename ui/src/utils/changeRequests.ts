@@ -58,6 +58,7 @@ export function changeRequestActionIcon(action?: string | null): string {
         case 'UPDATE': return 'mdi-update';
         case 'ROLLBACK': return 'mdi-history';
         case 'UNDEPLOY': return 'mdi-delete-outline';
+        case 'LOCAL_CHANGE': return 'mdi-chip';
         default: return 'mdi-help-circle-outline';
     }
 }

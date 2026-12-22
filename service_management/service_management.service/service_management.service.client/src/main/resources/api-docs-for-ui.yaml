@@ -549,6 +549,7 @@ components:
       - "ROLLBACK"
       - "UNDEPLOY"
       - "ROLLOUT"
+      - "LOCAL_CHANGE"
       type: "string"
     ChangeRequestCreateRequest:
       properties:
@@ -873,6 +874,29 @@ components:
         totalPages:
           format: "int32"
           type: "integer"
+      type: "object"
+    DeviceChangeRequestStatus:
+      description: "State of the change request the SLM recorded for a change of the\
+        \ device"
+      properties:
+        id:
+          format: "uuid"
+          type: "string"
+        reviewDueAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        reviewStatus:
+          description: "Review by a person: PENDING until it is confirmed (CONFIRMED)\
+            \ or the change is reverted (REVERTED)"
+          type:
+          - "string"
+          - "null"
+        state:
+          description: "State of the change request, e.g. SUCCEEDED for a change already\
+            \ applied"
+          type: "string"
       type: "object"
     DockerComposeDeploymentDefinition:
       allOf:
@@ -2640,6 +2664,12 @@ components:
           $ref: "#/components/schemas/DeviceAuditEventChangeLogStatus"
           description: "Whether the event is in the change log (provenance) of the\
             \ service instance"
+        changeRequest:
+          description: "Change request the SLM recorded for this event (action LOCAL_CHANGE_APPLIED);\
+            \ null for other events and until it is recorded"
+          oneOf:
+          - $ref: "#/components/schemas/DeviceChangeRequestStatus"
+          - type: "null"
         changeRequestId:
           format: "uuid"
           type:
