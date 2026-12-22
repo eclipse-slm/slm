@@ -1,0 +1,207 @@
+package org.eclipse.slm.resource_management.features.production_windows.jobs;
+
+import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
+import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
+import org.eclipse.slm.resource_management.features.production_windows.ProductionWindows;
+import org.eclipse.slm.resource_management.features.production_windows.ProductionWindowsTestApplication;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** Gate and runner against the real database. */
+@DataJpaTest
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@ActiveProfiles("test")
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ContextConfiguration(classes = ProductionWindowsTestApplication.class)
+class GatedResourceJobJpaTest {
+
+    @Autowired
+    private GatedResourceJobJpaRepository repository;
+
+    private final ProductionWindows windows = mock(ProductionWindows.class);
+    private final ChangeControlClient changeControl = mock(ChangeControlClient.class);
+    private final List<String> started = new ArrayList<>();
+    private RuntimeException startFailure;
+    private final UUID cluster = UUID.randomUUID();
+    private final UUID member = UUID.randomUUID();
+    private final UUID profile = UUID.randomUUID();
+    private final JwtAuthenticationToken user = new JwtAuthenticationToken(Jwt.withTokenValue("t")
+            .header("alg", "none").subject("user-1").claim("groups", List.of()).build(), List.of(), "user");
+    private ResourceJobGate gate;
+    private GatedResourceJobRunner runner;
+
+    @BeforeEach
+    void setUp() {
+        gate = new ResourceJobGate(windows, repository, JsonMapper.builder().build());
+        var handler = new GatedResourceJobHandler() {
+            @Override
+            public Set<ResourceJobKind> kinds() {
+                return Set.of(ResourceJobKind.CLUSTER_SCALE);
+            }
+
+            @Override
+            public void start(GatedResourceJob job) {
+                if (startFailure != null) {
+                    throw startFailure;
+                }
+                started.add(job.getPayload());
+            }
+        };
+        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, List.of(handler));
+        window(cluster, true);
+        window(member, false);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        repository.deleteAll();
+    }
+
+    /** Poll interval 0: every tick evaluates. */
+    private void window(UUID resourceId, boolean open) {
+        var state = new ProductionWindowState(resourceId, profile, open, open ? "open" : "closed", null, null, 60, 0);
+        when(windows.stateOf(resourceId)).thenReturn(state);
+        when(windows.stateOf(resourceId, profile)).thenReturn(state);
+    }
+
+    private GatedResourceJob waiting() {
+        return gate.gate(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, cluster, member),
+                Map.of("resourceId", "r"), user).orElseThrow();
+    }
+
+    private GatedResourceJob stored(GatedResourceJob job) {
+        return repository.findById(job.getId()).orElseThrow();
+    }
+
+    @Test
+    void startsNowWithoutWindowOrWithOpenWindows() {
+        window(member, true);
+        assertThat(gate.gate(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, cluster, member), Map.of(), user)).isEmpty();
+        when(windows.stateOf(member)).thenReturn(ProductionWindowState.none(member));
+        assertThat(gate.gate(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, member), Map.of(), user)).isEmpty();
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
+    void waitsUntilTheWindowsOfAllResourcesAreOpenAtTheSameTime() {
+        var job = waiting();
+        assertThat(stored(job).getRequestedBy()).isEqualTo("user-1");
+        assertThat(Duration.between(Instant.now(), stored(job).getDeadline().toInstant())).isBetween(
+                Duration.ofMinutes(59), Duration.ofMinutes(60));
+
+        runner.tick();
+        window(cluster, false);
+        window(member, true);
+        runner.tick();
+        assertThat(started).isEmpty();
+        assertThat(stored(job).getLastEvaluation()).contains(cluster.toString()).doesNotContain(member.toString());
+
+        window(cluster, true);
+        runner.tick();
+        runner.tick();
+        assertThat(started).containsExactly("{\"resourceId\":\"r\"}");
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+        assertThat(stored(job).getPayload()).isNull();
+    }
+
+    @Test
+    void oneWaitingJobPerResource() {
+        waiting();
+        assertThatThrownBy(() -> gate.gate(ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL, member), Map.of(), user))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test
+    void timesOutAndIsNotStartedAfterwards() {
+        var job = waiting();
+        job.setDeadline(Date.from(Instant.now().minusSeconds(1)));
+        repository.saveAndFlush(job);
+        window(member, true);
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.TIMED_OUT);
+        assertThat(started).isEmpty();
+    }
+
+    @Test
+    void failsWhenTheResourceCameUnderChangeControl() {
+        var job = waiting();
+        window(member, true);
+        when(changeControl.isUnderChangeControl(any())).thenThrow(new IllegalStateException("down"));
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.WAITING);
+
+        org.mockito.Mockito.doReturn(false).when(changeControl).isUnderChangeControl(cluster);
+        org.mockito.Mockito.doReturn(true).when(changeControl).isUnderChangeControl(eq(member));
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.FAILED);
+        assertThat(started).isEmpty();
+    }
+
+    @Test
+    void failsWhenTheProfileWasDeletedOrTheStartFails() {
+        var job = waiting();
+        when(windows.stateOf(member, profile)).thenThrow(new ResponseStatusException(HttpStatus.GONE, "deleted"));
+        runner.tick();
+        assertThat(stored(job).getFailure()).isEqualTo("deleted");
+
+        org.mockito.Mockito.reset(windows);
+        window(cluster, true);
+        window(member, false);
+        var second = waiting();
+        window(member, true);
+        startFailure = new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "no credentials");
+        runner.tick();
+        assertThat(stored(second).getState()).isEqualTo(GatedResourceJobState.FAILED);
+        assertThat(stored(second).getFailure()).contains("no credentials");
+    }
+
+    @Test
+    void interruptedStartFailsAndCancelledJobDoesNotStart() {
+        var job = waiting();
+        job.setState(GatedResourceJobState.STARTING);
+        repository.saveAndFlush(job);
+        runner.failInterruptedStarts();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.FAILED);
+
+        var second = waiting();
+        var staleCopy = stored(second);
+        gate.cancel(stored(second), "user-1");
+        window(member, true);
+        runner.process(staleCopy);
+        assertThat(stored(second).getState()).isEqualTo(GatedResourceJobState.CANCELLED);
+        assertThat(started).isEmpty();
+        assertThatThrownBy(() -> gate.cancel(stored(second), "user-1")).isInstanceOf(ResponseStatusException.class);
+    }
+}
