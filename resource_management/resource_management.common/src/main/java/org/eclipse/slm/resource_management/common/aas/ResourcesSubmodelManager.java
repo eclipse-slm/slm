@@ -53,7 +53,8 @@ public class ResourcesSubmodelManager {
             ResourcesAasHandler.SUBMODEL_PLATFORM_RESOURCES_ID_SHORT,
             DeviceInfoSubmodel.SUBMODEL_ID_SHORT,
             org.eclipse.slm.resource_management.common.aas.submodels.aid.AidSubmodelProvider.ID_SHORT,
-            org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeSubmodel.ID_SHORT);
+            org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeSubmodel.ID_SHORT,
+            org.eclipse.slm.resource_management.common.aas.submodels.location.LocationSubmodel.ID_SHORT);
 
     private final AasRegistryClient aasRegistryClient;
 
