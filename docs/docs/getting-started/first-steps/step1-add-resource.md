@@ -13,43 +13,45 @@ warning and proceed to the UI:
 
 If not changed, default user is `fabos` and password `password`.
 
-First, you need to add a resource which will be managed by the Service Lifecycle Management. 
+First, you need to add a device which will be managed by the Service Lifecycle Management. In a new installation the
+dashboard shows a guide with the first four steps. You can use it, or go to the devices yourself:
 
 ::: info GO TO
-Devices > Instances
+Devices > All devices
 :::
 
-...and click on the `+` button in the lower right corner:
+...and click **Add device**:
 
-![first-steps-step1-add-resource-button](/img/figures/first-steps/first-steps-step1-add-resource-button.png)
+![Button to add a device](/img/figures/first-steps/first-steps-step1-add-resource-button.png)
 
-Enter hostname (if not available choose as you like), a valid IP address and click on `Create Device`:
+Enter a hostname (choose one if the device has none) and a valid IP address. The other fields are optional. Click
+**Create device**:
 
-![first-steps-step1-add-device-dialog](/img/figures/first-steps/first-steps-step1-add-device-dialog.png)
+![Dialog to add a device](/img/figures/first-steps/first-steps-step1-add-device-dialog.png)
 
-If you do have remote access to the device select `Connection Type`, `Connection Port` and `Credential Type` in the next 
-step. Otherwise click `Skip` to add the device without connection information. You can add this information later on if needed.
+In the next step you add the remote access. Select **Connection Type**, **Connection Port** and **Credential Type**. If
+SLM has no remote access to the device, click **Skip**. You can add it later on the page of the device.
 
 ::: warning ATTENTION
-User must be in group `sudo` in case you have selected `ssh` as `Connection Type`.
+The user must be in group `sudo` if you select `ssh` as connection type.
 :::
 
-Depending on which `Credential Type` you have selected, you will be asked to enter the corresponding credentials.
-For example, if you have selected `Username / Password` you need to enter a valid username and password for the device
-and a credential name:
+The next fields depend on the credential type. For `Username / Password`, for example, enter a valid username and
+password for the device and a name for the credential:
 
 ::::tabs
 == Username / Password
-![first-steps-step1-add-resource-credentials-dialog-username-password](/img/figures/first-steps/first-steps-step1-set-cred-username-password.png)
+![Remote access with username and password](/img/figures/first-steps/first-steps-step1-set-cred-username-password.png)
 ==
 
 == SSH Key
-![first-steps-step1-add-resource-credentials-dialog-ssh-key](/img/figures/first-steps/first-steps-step1-set-cred-ssh-key.png)
+Select `Key Pair` as credential type.
+
+![Remote access with an SSH key](/img/figures/first-steps/first-steps-step1-set-cred-ssh-key.png)
 ==
 ::::
 
-Finally, finish adding the device by click `Add Remote Access`.
+Finally, click **Add remote access**.
 
-
-As a result you should see your added device as resource in the overview:
-![first-steps-step1-add-resource-result](/img/figures/first-steps/first-steps-step1-add-resource-result.png)
+As a result you see your device in the list:
+![List of devices with the new device](/img/figures/first-steps/first-steps-step1-add-resource-result.png)

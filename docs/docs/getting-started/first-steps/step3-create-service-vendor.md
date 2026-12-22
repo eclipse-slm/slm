@@ -1,8 +1,8 @@
 # Step 3: Create service category and service vendor
 
 Since your device is now ready for service deployment, we need to create a service offering that can be deployed on your 
-device. Therefore, we need to create a service category and a service vendor in the `Admin` section. In case you do not 
-see the `Admin` section at the bottom of the left menu:
+device. Therefore, we need to create a service category and a service vendor under **Admin**. In case you do not 
+see **Admin** in the menu on the left:
 
 ![first-steps-step3-activated-admin-section](/img/figures/first-steps/first-steps-step3-activated-admin-section.png)
 
@@ -16,7 +16,7 @@ With the default installer configuration the user `fabos` is already created as 
 if you use another user or an older installation.
 :::
 
-In case you do not see the `Admin` section at the bottom of the left menu, you need to make the default user `fabos` an 
+If you do not see **Admin** in the menu on the left, you need to make the default user `fabos` an 
 admin first. To do so, you have to log into SLM's keycloak instance (e.g. https://myhost.local/auth) with the default 
 credentials (`admin` / `password`):
 
@@ -56,24 +56,22 @@ Log out from Keycloak:
 Admin > Service Vendors
 :::
 
-... and click on `Add Service Vendor` button in the lower left corner:
+... and click **Add vendor**:
 
-![first-steps-step3-service-vendor-overview](/img/figures/first-steps/first-steps-step3-service-vendor-overview.png)
+![List of service vendors](/img/figures/first-steps/first-steps-step3-service-vendor-overview.png)
 
-Enter a name, description and a logo (optional) for your service vendor and click `Create`:
+Enter a name, a description and a logo (optional) for your service vendor and click **Create**:
 
-![first-steps-step3-new-service-vendor-form](/img/figures/first-steps/first-steps-step3-new-service-vendor-form.png)
+![Form for a new service vendor](/img/figures/first-steps/first-steps-step3-new-service-vendor-form.png)
 
-Make sure to add the user `fabos` as developer to your service vendor to be able to create and manage service offerings 
-for this service vendor. To do so, select your created service vendor:
+Add the user `fabos` as developer to your service vendor to be able to create and manage service offerings for it. To do
+so, open the actions menu (three dots) of the vendor and select **Developers**:
 
-![first-steps-step3-select-new-service-vendor](/img/figures/first-steps/first-steps-step3-select-new-service-vendor.png)
+![Actions menu of a service vendor](/img/figures/first-steps/first-steps-step3-select-new-service-vendor.png)
 
-click on `Add developer` field, select the user `fabos` from the dropdown 
+Select the user `fabos` in the field **Add developers** and click **Add**:
 
-![first-steps-step3-select-fabos-user-as-developer.png](/img/figures/first-steps/first-steps-step3-select-fabos-user-as-developer.png)
-
-...and click `SAVE`.
+![Developers of a service vendor](/img/figures/first-steps/first-steps-step3-select-fabos-user-as-developer.png)
 
 ## Create Service Offering Category
 
@@ -81,11 +79,10 @@ click on `Add developer` field, select the user `fabos` from the dropdown
 Admin > Service Categories
 :::
 
-... and add a new service category by clicking on the `Add Service Category` button in the lower left corner in case you 
-do not have any service category yet or want to add another one:
+... and click **Add category** if you do not have a service category yet or want to add another one:
 
-![first-steps-step3-service-category-overview](/img/figures/first-steps/first-steps-step3-service-category-overview.png)
+![List of service categories](/img/figures/first-steps/first-steps-step3-service-category-overview.png)
 
-Enter a name for your service category and click `Create`:
+Enter a name for your service category and click **Create**:
 
-![first-steps-step3-service-category-form](/img/figures/first-steps/first-steps-step3-service-category-form.png)
+![Form for a new service category](/img/figures/first-steps/first-steps-step3-service-category-form.png)

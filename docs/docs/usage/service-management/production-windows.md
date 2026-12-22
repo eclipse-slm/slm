@@ -123,7 +123,8 @@ applies if an autonomy policy that approved the change request is switched off m
 
 ## Profiles
 
-Administrators manage profiles under **Admin → Production windows** or via
+Administrators manage profiles under **Admin → Production Windows** (tab **Profiles**; the tab **Resources**
+assigns them) or via
 `/resources/production-windows/profiles` of the resource management. One profile is usually assigned to many resources.
 
 | Field | Meaning |
