@@ -2,6 +2,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.change_requests.api.Change;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
 import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.DeviceChangeRequests;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventChangeLogStatus;
@@ -688,14 +689,15 @@ class DeviceAuditEventHandlerTest {
         var dueAt = Instant.parse("2026-12-20T00:00:00Z");
         when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(Pageable.class)))
                 .thenAnswer(i -> new org.springframework.data.domain.PageImpl<>(List.of(event), i.getArgument(1), 1));
-        when(deviceChangeRequests.findReviews(List.of(event.getChangeLogEntryId()))).thenReturn(Map.of(
-                event.getChangeLogEntryId(), new DeviceChangeRequests.Review(ReviewStatus.CONFIRMED, dueAt)));
+        when(deviceChangeRequests.findStatus(List.of(event.getChangeLogEntryId()))).thenReturn(Map.of(
+                event.getChangeLogEntryId(), new DeviceChangeRequests.Status(ChangeRequestState.SUCCEEDED, ReviewStatus.CONFIRMED, dueAt)));
 
-        var review = handler.getEvents(serviceInstanceId, null, null, null, 0, 10, token).getItems().get(0).getReview();
+        var review = handler.getEvents(serviceInstanceId, null, null, null, 0, 10, token).getItems().get(0).getChangeRequest();
 
-        assertThat(review.getChangeRequestId()).isEqualTo(event.getChangeLogEntryId());
-        assertThat(review.getStatus()).isEqualTo("CONFIRMED");
-        assertThat(review.getDueAt()).isEqualTo(dueAt);
+        assertThat(review.getId()).isEqualTo(event.getChangeLogEntryId());
+        assertThat(review.getReviewStatus()).isEqualTo("CONFIRMED");
+        assertThat(review.getState()).isEqualTo("SUCCEEDED");
+        assertThat(review.getReviewDueAt()).isEqualTo(dueAt);
     }
 
     @Test

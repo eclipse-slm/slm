@@ -85,9 +85,9 @@ public class DeviceChangeReviews {
         }
     }
 
-    Map<UUID, DeviceChangeRequests.Review> find(Collection<UUID> changeRequestIds) {
+    Map<UUID, DeviceChangeRequests.Status> find(Collection<UUID> changeRequestIds) {
         var provider = this.deviceChangeRequests.getIfAvailable();
-        return provider == null || changeRequestIds.isEmpty() ? Map.of() : provider.findReviews(changeRequestIds);
+        return provider == null || changeRequestIds.isEmpty() ? Map.of() : provider.findStatus(changeRequestIds);
     }
 
     private List<Change> changes(Object reported) {

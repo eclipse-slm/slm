@@ -87,18 +87,18 @@ class DeviceChangeRequestRecorderIT {
         recorder.recordApplied(change(id, "second"));
 
         assertThat(repository.findById(id).orElseThrow().title).isEqualTo("first");
-        assertThat(recorder.findReviews(List.of(id, UUID.randomUUID()))).hasSize(1)
-                .hasEntrySatisfying(id, review -> assertThat(review.status()).isEqualTo(ReviewStatus.CONFIRMED));
+        assertThat(recorder.findStatus(List.of(id, UUID.randomUUID()))).hasSize(1)
+                .hasEntrySatisfying(id, status -> assertThat(status.reviewStatus()).isEqualTo(ReviewStatus.CONFIRMED));
     }
 
     @Test
-    void reviewsOfOtherChangeRequestsAreNotGivenToDevices() {
+    void otherChangeRequestsAreNotGivenToDevices() {
         var id = UUID.randomUUID();
         recorder.recordApplied(change(id, "t"));
         var stored = repository.findById(id).orElseThrow();
         stored.action = ChangeRequestAction.UPDATE;
         repository.saveAndFlush(stored);
 
-        assertThat(recorder.findReviews(List.of(id))).isEmpty();
+        assertThat(recorder.findStatus(List.of(id))).isEmpty();
     }
 }

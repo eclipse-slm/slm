@@ -1,6 +1,7 @@
 package org.eclipse.slm.service_management.features.change_requests.api.spi;
 
 import org.eclipse.slm.service_management.features.change_requests.api.Change;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
 import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
 
 import java.time.Instant;
@@ -31,13 +32,13 @@ public interface DeviceChangeRequests {
                                Instant reviewDueAt, List<String> ownerGroups) {
     }
 
-    /** Review of a recorded change. */
-    record Review(ReviewStatus status, Instant dueAt) {
+    /** State of a recorded change request and of its review. */
+    record Status(ChangeRequestState state, ReviewStatus reviewStatus, Instant reviewDueAt) {
     }
 
     /** Records the applied change as succeeded change request whose review by a person is pending. Idempotent. */
     void recordApplied(AppliedDeviceChange change);
 
-    /** Reviews of the given change requests; ids without a change request of a device are missing. */
-    Map<UUID, Review> findReviews(Collection<UUID> changeRequestIds);
+    /** States of the given change requests; ids without a change request of a device are missing. */
+    Map<UUID, Status> findStatus(Collection<UUID> changeRequestIds);
 }

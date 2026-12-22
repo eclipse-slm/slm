@@ -108,16 +108,16 @@ class DeviceChangeRequestRecorder implements DeviceChangeRequests {
     }
 
     @Override
-    public Map<UUID, Review> findReviews(Collection<UUID> changeRequestIds) {
-        var reviews = new HashMap<UUID, Review>();
+    public Map<UUID, Status> findStatus(Collection<UUID> changeRequestIds) {
+        var result = new HashMap<UUID, Status>();
         if (!changeRequestIds.isEmpty()) {
             for (var entity : this.repository.findAllById(changeRequestIds)) {
                 if (entity.action == ChangeRequestAction.LOCAL_CHANGE) {
-                    reviews.put(entity.id, new Review(entity.reviewStatus, entity.reviewDueAt));
+                    result.put(entity.id, new Status(entity.state, entity.reviewStatus, entity.reviewDueAt));
                 }
             }
         }
-        return reviews;
+        return result;
     }
 
     /** Tells the approvers and owners. */

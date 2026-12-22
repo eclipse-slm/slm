@@ -861,22 +861,27 @@ components:
           format: "int32"
           type: "integer"
       type: "object"
-    DeviceChangeReview:
-      description: "Review of a change a device applied on its own, by a person in\
-        \ the SLM"
+    DeviceChangeRequestStatus:
+      description: "State of the change request the SLM recorded for a change of the\
+        \ device"
       properties:
-        changeRequestId:
-          description: "Change request the review belongs to"
+        id:
           format: "uuid"
           type: "string"
-        dueAt:
+        reviewDueAt:
           format: "date-time"
           type:
           - "string"
           - "null"
-        status:
-          description: "PENDING until a person confirms the change (CONFIRMED) or\
-            \ it is reverted (REVERTED)"
+        reviewStatus:
+          description: "Review by a person: PENDING until it is confirmed (CONFIRMED)\
+            \ or the change is reverted (REVERTED)"
+          type:
+          - "string"
+          - "null"
+        state:
+          description: "State of the change request, e.g. SUCCEEDED for a change already\
+            \ applied"
           type: "string"
       type: "object"
     DockerComposeDeploymentDefinition:
@@ -2642,6 +2647,12 @@ components:
           $ref: "#/components/schemas/DeviceAuditEventChangeLogStatus"
           description: "Whether the event is in the change log (provenance) of the\
             \ service instance"
+        changeRequest:
+          description: "Change request the SLM recorded for this event (action LOCAL_CHANGE_APPLIED);\
+            \ null for other events and until it is recorded"
+          oneOf:
+          - $ref: "#/components/schemas/DeviceChangeRequestStatus"
+          - type: "null"
         changeRequestId:
           format: "uuid"
           type:
@@ -2687,12 +2698,6 @@ components:
           description: "When Service Management received the event"
           format: "date-time"
           type: "string"
-        review:
-          description: "Review of a change the device applied on its own (action LOCAL_CHANGE_APPLIED);\
-            \ null for other events and until it is recorded"
-          oneOf:
-          - $ref: "#/components/schemas/DeviceChangeReview"
-          - type: "null"
         serviceInstanceId:
           format: "uuid"
           type: "string"

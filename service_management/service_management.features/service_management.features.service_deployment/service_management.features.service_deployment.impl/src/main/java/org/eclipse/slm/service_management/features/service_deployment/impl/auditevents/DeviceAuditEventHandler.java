@@ -11,7 +11,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventStorageLimitException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventsRestApiConfig;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.StoredDeviceAuditEvent;
-import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceChangeReview;
+import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceChangeRequestStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.DeviceIdentity;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.DeviceChangeRequests;
 import org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogService;
@@ -236,11 +236,11 @@ public class DeviceAuditEventHandler {
         var result = this.repository.findAll(
                 DeviceAuditEventJpaRepository.filter(serviceInstanceId, action, from, to),
                 PageRequest.of(pageNumber, pageSize, sort));
-        var reviewsById = this.reviews.find(result.getContent().stream()
+        var statusById = this.reviews.find(result.getContent().stream()
                 .filter(e -> DeviceChangeReviews.needsReview(e.getAction()))
                 .map(DeviceAuditEventEntity::getChangeLogEntryId).toList());
         var items = result.getContent().stream()
-                .map(e -> this.toStoredEvent(e, reviewsById.get(e.getChangeLogEntryId()))).toList();
+                .map(e -> this.toStoredEvent(e, statusById.get(e.getChangeLogEntryId()))).toList();
         return new DeviceAuditEventPage(items, pageNumber, pageSize, result.getTotalElements(), result.getTotalPages());
     }
 
@@ -504,7 +504,7 @@ public class DeviceAuditEventHandler {
         return entity;
     }
 
-    StoredDeviceAuditEvent toStoredEvent(DeviceAuditEventEntity entity, DeviceChangeRequests.Review review) {
+    StoredDeviceAuditEvent toStoredEvent(DeviceAuditEventEntity entity, DeviceChangeRequests.Status status) {
         return new StoredDeviceAuditEvent(
                 entity.getEventId(), entity.getChangeLogEntryId(), entity.getServiceInstanceId(),
                 entity.getOccurredAt(), entity.getReceivedAt(),
@@ -514,8 +514,9 @@ public class DeviceAuditEventHandler {
                 entity.getOrderId(), entity.getChangeRequestId(), entity.getJobId(),
                 this.fromJson(entity.getDetails()), this.fromJson(entity.getAdditionalFields()),
                 entity.getChangeLogStatus(), entity.getChangeLogAttempts(),
-                review == null ? null : new DeviceChangeReview(entity.getChangeLogEntryId(), review.status().name(),
-                        review.dueAt()));
+                status == null ? null : new DeviceChangeRequestStatus(entity.getChangeLogEntryId(),
+                        status.state().name(), status.reviewStatus() == null ? null : status.reviewStatus().name(),
+                        status.reviewDueAt()));
     }
 
     /** SHA-256 over the canonical JSON (sorted keys) of the submitted event. */

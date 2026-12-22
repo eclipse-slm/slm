@@ -67,12 +67,14 @@ succeeded, with a pending review. A person who may approve the default risk clas
 
 - The changed keys come from the `changes` object in the `details` of the event, the due time from `reviewDueAt`. Both
   and the named agent are statements of the device; verified is only which device reported them.
-- The device reads the result with its own events (`GET /services/instances/{id}/audit-events`, field `review`). It has
+- The device reads the result with its own events (`GET /services/instances/{id}/audit-events`, field
+  `changeRequest`). It has
   no access to the change requests API, and `LOCAL_CHANGE` cannot be requested there.
 - While the review is pending, no autonomy policy approves another change of the same service instance automatically
   (unless the policy allows stacking).
 - An overdue review does not lower the autonomy level of a policy in the SLM: the report of one device must not
-  restrict all targets of the policy. The device restricts itself.
+  restrict all targets of the policy. The device restricts itself. The change request gets the entry *review overdue*,
+  and the approvers and owners are notified once.
 
 ## Risk classes
 
