@@ -26,6 +26,23 @@ When an agent asks for a new instance by a change request, the instance belongs 
 resource has when the change request is executed, and the agent gets `OPERATE`: it may follow up with further change
 requests for its instance, but not take it over or change who has access.
 
+## Owner group when ordering
+
+When a user orders a service offering, the new instance belongs to the user. A user who is a member of a shared
+group (`/userGroups/<name>`, see [User Management](/docs/usage/common/user-management)) can choose that group as
+owner on the order page (field **Owner**, shown only if the user has a shared group). All members of the group then
+have `OWNER` access to the instance. The order API takes the same choice as the optional field `ownerGroup`
+(`/userGroups/<name>`) of the order body:
+
+| Case | Result |
+|---|---|
+| no `ownerGroup` | the user owns the instance |
+| group the caller is a member of | the group owns the instance |
+| other group | `403` (administrators and the internal SLM services may use any shared group) |
+| anything but `/userGroups/<name>` | `400` |
+
+`owners` and `operators` in the order body are ignored; only change requests and jobs of the SLM itself set them.
+
 ## Subjects
 
 | Type | Give | Stored as |
