@@ -172,6 +172,7 @@ public final class KubernetesManifestFileParser {
         return manifestFile;
     }
 
+    // Never logs the values: they may contain secrets
     private static KubernetesManifestFile replaceServiceOptionValuesForStringReplace(List<ServiceOptionValue> stringReplaceServiceOptionValues, KubernetesManifestFile manifestFile) {
 
         manifestFile.setDefinitions(manifestFile.getDefinitions().stream().map(obj -> {
@@ -188,7 +189,7 @@ public final class KubernetesManifestFileParser {
                         int occ = (obj.getRaw().length() - obj.getRaw().replace(sovId, "").length()) / sovId.length();
 
                         if(occ > 0){
-                            LOG.info("replacing string '" + sovId + "' with '" + sov.getValue() + "' (" + occ + " x times)");
+                            LOG.info("replacing string '" + sovId + "' (" + occ + " x times)");
                             obj.setRaw(obj.getRaw().replace(sovId, sov.getValue().toString()));
                         }
 
@@ -199,7 +200,7 @@ public final class KubernetesManifestFileParser {
                         int occ = (rawFromParsed.length() - rawFromParsed.replace(sovId, "").length()) / sovId.length();
 
                         if(occ > 0){
-                            LOG.info("replacing string '" + sovId + "' with '" + sov.getValue() + "' (" + occ + " x times)");
+                            LOG.info("replacing string '" + sovId + "' (" + occ + " x times)");
                             obj.setRaw(rawFromParsed.replace(sovId, sov.getValue().toString()));
 
                             // try to parse again, from raw string
@@ -247,7 +248,7 @@ public final class KubernetesManifestFileParser {
 
                                 if (optionalServiceOptionValue.isPresent()) {
                                     var serviceOptionValue = optionalServiceOptionValue.get();
-                                    LOG.info(String.format("replacing envVar '%s'(deployment='%s', container='%s', var='%s') to '%s'", serviceOptionValue.getServiceOptionId(), parsedDeployment.getMetadata().getName(), container.getName(), envVarEntry.getName(), serviceOptionValue.getValue()));
+                                    LOG.info(String.format("replacing envVar '%s'(deployment='%s', container='%s', var='%s')", serviceOptionValue.getServiceOptionId(), parsedDeployment.getMetadata().getName(), container.getName(), envVarEntry.getName()));
 
                                     // replace value in env var, by indexing the list of containers and env vars by the objects itself
                                     int containerIndex = parsedDeployment.getSpec().getTemplate().getSpec().getContainers().indexOf(container);

@@ -55,6 +55,8 @@ class ServiceInstanceClientCredentialsIssuerTest {
     private static final String DEVICE_ROLE = "slm-device";
     private static final String SM_CLIENT_ID = "service_management";
 
+    private static final String PLACEHOLDER = "__slm_secret__service_client_secret__";
+
     private RealmResource realm;
     private ClientsResource clients;
     private ClientResource client;
@@ -288,7 +290,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
         var secretVars = new java.util.HashMap<String, String>();
 
         try (var scope = issuer.applyClientSecret(version, values, serviceInstanceId)) {
-            assertThat(values).extracting(ServiceOptionValue::getValue).containsExactly("first", "first");
+            assertThat(values).extracting(ServiceOptionValue::getValue).containsExactly(PLACEHOLDER, PLACEHOLDER);
             assertThat(scope.secret()).contains("first");
             assertThat(scope.optionIds()).containsExactlyInAnyOrder("app|AAS_SECRET", "app|SLM_SECRET");
             scope.addSecretVarTo(secretVars);
@@ -302,6 +304,26 @@ class ServiceInstanceClientCredentialsIssuerTest {
         assertThat(createdMappers()).extracting(ProtocolMapperRepresentation::getName)
                 .containsExactlyInAnyOrder("basyx-audience", "service-management-audience");
         verify(realmRoles).add(anyList());
+    }
+
+    @Test
+    void otherSecretVariablesGetTheSecretInsteadOfThePlaceholder() throws Exception {
+        when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
+        when(client.getSecret()).thenReturn(secret("s3cr3t"));
+        var version = versionWithOptions(
+                option("SLM_SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, "SLM_CLIENT_SECRET"));
+        var values = List.of(new ServiceOptionValue("app|SLM_SECRET", "SLM_CLIENT_SECRET"));
+        var secretVars = new java.util.HashMap<String, String>();
+
+        try (var scope = issuer.applyClientSecret(version, values, serviceInstanceId)) {
+            secretVars.put("connection", "client:" + values.get(0).getValue());
+            secretVars.put("artifact_url", "https://minio/a");
+            scope.addSecretVarTo(secretVars);
+        }
+
+        assertThat(secretVars).containsOnly(java.util.Map.entry("connection", "client:s3cr3t"),
+                java.util.Map.entry("artifact_url", "https://minio/a"),
+                java.util.Map.entry("service_client_secret", "s3cr3t"));
     }
 
     @Test
@@ -476,7 +498,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
     }
 
     @Test
-    void appliesTheSecretOnlyInsideTheScopeAndOnlyForTheDeploymentVariable() throws Exception {
+    void appliesThePlaceholderOnlyInsideTheScopeAndOnlyForTheDeploymentVariable() throws Exception {
         when(clients.findByClientId(clientId)).thenReturn(List.of(existing()));
         when(client.getSecret()).thenReturn(secret("s3cr3t"));
         var version = versionWithOptions(
@@ -488,7 +510,7 @@ class ServiceInstanceClientCredentialsIssuerTest {
                 new ServiceOptionValue("app|OTHER", "AAS_CLIENT_SECRET")));
 
         try (var ignored = issuer.applyClientSecret(version, values, serviceInstanceId)) {
-            assertThat(values).extracting(ServiceOptionValue::getValue).containsExactly("s3cr3t", "AAS_CLIENT_SECRET");
+            assertThat(values).extracting(ServiceOptionValue::getValue).containsExactly(PLACEHOLDER, "AAS_CLIENT_SECRET");
         }
 
         assertThat(values).extracting(ServiceOptionValue::getValue).containsExactly("AAS_CLIENT_SECRET", "AAS_CLIENT_SECRET");

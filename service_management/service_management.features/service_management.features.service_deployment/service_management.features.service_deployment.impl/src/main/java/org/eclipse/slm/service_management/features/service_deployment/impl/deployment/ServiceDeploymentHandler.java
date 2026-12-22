@@ -155,8 +155,8 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
-                // in the job request of the ansible_service). An issued client secret is also a secret var, so the
-                // ansible_service masks it in the job log.
+                // in the job request of the ansible_service). An issued client secret is only a secret var, the
+                // compose file contains its placeholder.
                 vars.put("docker_compose_file", deployableComposeFile);
 
                 if (serviceHoster.getCapabilityService().getCapability().getName().toLowerCase().contains("transferapp")) {

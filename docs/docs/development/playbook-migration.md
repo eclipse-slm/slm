@@ -82,6 +82,8 @@ slm_secrets:
 
 Further variables sent by the caller (e.g. `service_id`, `docker_compose_file`) are top-level extra vars. The names `slm`, `slm_secrets`, names starting with `ansible_`, `inventory_` or `playbook_` and Ansible magic variables (`hostvars`, `groups`, ...) are reserved and rejected.
 
+Caller variables are stored with the job request. A caller that passes a document containing a secret puts the placeholder `__slm_secret__<name>__` in its place, where `<name>` is one of its secret variables. The Ansible Service replaces it before the playbook starts, so a playbook always gets the complete document. This is how the client secret of a service instance gets into `docker_compose_file` and `manifest_file`. Use `no_log: true` for tasks that would print these documents.
+
 Migration of the former helper variables:
 
 | Before | Now |
