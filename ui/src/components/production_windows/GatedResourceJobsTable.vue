@@ -1,7 +1,7 @@
 <template>
   <base-material-card v-if="jobs.length > 0">
     <template #heading>
-      <overview-heading :text="t(`${prefix}.Jobs.Title`)" />
+      <overview-heading :text="t(`${prefix}.Jobs.ResourceTitle`)" />
     </template>
 
     <v-card-text>
@@ -16,7 +16,7 @@
           <v-chip
             size="small"
             :color="gatedJobStateColor(item.state)"
-            prepend-icon="mdi-calendar-clock"
+            :prepend-icon="isAwaitingApproval(item) ? 'mdi-account-clock-outline' : 'mdi-calendar-clock'"
           >
             {{ t(`${prefix}.JobTypes.${item.kind}`) }}
           </v-chip>
@@ -34,6 +34,15 @@
           {{ formatDateTime(item.deadline) }}
         </template>
         <template #item.actions="{ item }">
+          <v-btn
+            v-if="isAwaitingApproval(item) && item.requestedBy === userStore.userId"
+            icon="mdi-file-sign"
+            variant="text"
+            size="small"
+            color="primary"
+            :title="t(`${prefix}.Approval.ChangeRequest`)"
+            @click="gatedJobsStore.propose(item)"
+          />
           <v-btn
             icon="mdi-cancel"
             variant="text"
@@ -70,6 +79,8 @@ import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import OverviewHeading from '@/components/base/OverviewHeading.vue';
 import { formatDateTime } from '@/utils/dateUtils';
 import { gatedJobStateColor } from '@/utils/gatedJob';
+import { isAwaitingApproval } from '@/utils/resourceJobProposal';
+import { useUserStore } from '@/stores/userStore';
 import { useGatedResourceJobsStore } from '@/stores/gatedResourceJobsStore';
 import { useResourceDevicesStore } from '@/stores/resourceDevicesStore';
 import { useResourceClustersStore } from '@/stores/resourceClustersStore';
@@ -77,6 +88,7 @@ import { useResourceClustersStore } from '@/stores/resourceClustersStore';
 const { t } = useI18n();
 const $toast = useToast();
 const gatedJobsStore = useGatedResourceJobsStore();
+const userStore = useUserStore();
 const resourceDevicesStore = useResourceDevicesStore();
 const resourceClustersStore = useResourceClustersStore();
 const prefix = 'ProductionWindows';

@@ -63,7 +63,7 @@ enforcement `ENFORCE` a violation fails the job.
 - **Resource management not reachable** while jobs wait: they keep waiting and are checked again at the next poll
   interval.
 
-States of a waiting job: `WAITING`, `STARTING` (being submitted, can no longer be cancelled), `STARTED`, `TIMED_OUT`,
+States of a waiting job: `AWAITING_APPROVAL` (only jobs on resources, see below), `WAITING`, `STARTING` (being submitted, can no longer be cancelled), `STARTED`, `TIMED_OUT`,
 `CANCELLED`, `FAILED`. A job that was `STARTING` when the service management stopped is not started again (it may
 already have been submitted) but ends as `FAILED`; check the instance before requesting it again.
 
@@ -80,9 +80,11 @@ with these differences:
   The job starts when **all** of them are open at the same time; the shortest timeout applies. If members were added to
   the cluster while the job waited, it ends as `FAILED`.
 - **One waiting job per resource:** another capability, cluster or firmware job on one of its resources is refused
-  (HTTP 409) until the waiting job has started or is cancelled.
+  (HTTP 409) until the waiting job has started or is cancelled. Jobs that still await approval do not count.
 - **Rights and change control** are checked when the job is requested and, as for service jobs, again when the windows
-  open. Only a requester who is still an administrator then may start a job on a resource under change control.
+  open. On a resource under change control the job first waits in the state `AWAITING_APPROVAL` for a
+  [change request](./change-requests.md#changes-of-resources). If a resource comes under change control while a job without
+  a change request waits, the job ends as `FAILED`.
 - The job starts with the service account of the resource management *on behalf of* the requester, who gets the
   notifications and may read its log. The playbook must therefore come from a source that is
   allowed for system jobs (`ANSIBLE_SERVICE.SYSTEM_JOB_PLAYBOOK_SOURCES`), otherwise the job ends as `FAILED`.
