@@ -1,172 +1,126 @@
 <template>
-  <v-dialog
-    v-model="active"
-    width="400"
-    @click:outside="$emit('canceled')"
+  <confirm-dialog
+    :show="show && serviceVendorUpdate != null"
+    :title="$t(editMode ? 'catalog.vendors.editVendor' : 'catalog.vendors.newVendor')"
+    width="480"
+    :confirm-button-label="$t(editMode ? 'catalog.save' : 'catalog.create')"
+    :cancel-button-label="$t('buttons.Cancel')"
+    :confirm-loading="saving"
+    @canceled="$emit('canceled')"
+    @confirmed="onConfirmedClicked"
   >
-    <template
-      v-if="serviceVendorUpdate != null"
-      #default="{}"
-    >
-      <v-card>
-        <v-toolbar
-          color="primary"
-          theme="dark"
-        >
-          Create new service vendor
-        </v-toolbar>
-        <v-card-text>
-          <v-container class="pa-8">
-            <v-text-field
-              v-model="serviceVendorUpdate.name"
-              label="Name"
-              required
-              prepend-icon="mdi-account"
-            />
-            <v-text-field
-              v-model="serviceVendorUpdate.description"
-              label="Description"
-              required
-              prepend-icon="mdi-card-text-outline"
-            />
-
-            <v-file-input
-              v-model="uploadedServiceVendorLogo"
-              prepend-icon="mdi-file-image"
-              label="Logo"
-              auto-grow
-              density="compact"
-              variant="outlined"
-              @update:model-value="loadServiceVendorLogo"
-            />
-
-            <v-row>
-              <v-avatar
-                ref="serviceVendorAvatar"
-                size="64"
-                class="mx-auto elevation-5"
-              >
-                <v-img
-                  ref="serviceVendorLogo"
-                  accept="image/*"
-                  :src="getImageUrl(serviceVendorUpdate.logo)"
-                />
-              </v-avatar>
-            </v-row>
-          </v-container>
-        </v-card-text>
-        <v-card-actions class="justify-center">
-          <v-btn
-            variant="elevated"
-            color="error"
-            @click="$emit('canceled')"
-          >
-            Cancel
-          </v-btn>
-          <v-spacer />
-          <v-btn
-            variant="elevated"
-            color="info"
-            @click="onConfirmedClicked"
-          >
-            <div v-if="editMode">
-              Update
-            </div>
-            <div v-else>
-              Create
-            </div>
-          </v-btn>
-        </v-card-actions>
-      </v-card>
+    <template #content>
+      <v-text-field
+        v-model="serviceVendorUpdate.name"
+        :label="$t('catalog.wizard.name')"
+        :error-messages="nameMissing && !serviceVendorUpdate.name?.trim() ? $t('catalog.validation.required') : []"
+      />
+      <v-textarea
+        v-model="serviceVendorUpdate.description"
+        :label="$t('catalog.wizard.description')"
+        rows="3"
+        auto-grow
+      />
+      <div class="d-flex align-center ga-4">
+        <v-avatar
+          size="56"
+          :image="getImageUrl(serviceVendorUpdate.logo)"
+          :icon="serviceVendorUpdate.logo ? undefined : 'mdi-briefcase-outline'"
+        />
+        <v-file-input
+          accept="image/*"
+          prepend-icon=""
+          prepend-inner-icon="mdi-image-outline"
+          :label="$t('catalog.vendors.logo')"
+          hide-details
+          @update:model-value="loadServiceVendorLogo"
+        />
+      </div>
     </template>
-  </v-dialog>
+  </confirm-dialog>
 </template>
 
 <script>
-
-import {toRef} from 'vue'
+import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import getImageUrl from '@/utils/imageUtil'
+import {errorMessage} from "@/utils/changeRequests";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
+import logRequestError from "@/api/restApiHelper";
 
 export default {
-    name: 'ServiceVendorCreateOrEditDialog',
-    props: {
-      show: {
-        type: Boolean,
-        default: false
-      },
-      editMode: {
-        type: Boolean,
-        default: false
-      },
-      serviceVendor: {
-        type: Object,
-        default: null
-      },
+  name: 'ServiceVendorCreateOrEditDialog',
+  components: {ConfirmDialog},
+  props: {
+    show: {
+      type: Boolean,
+      default: false
     },
-    emits: ['canceled', 'confirmed'],
-    setup(props){
-      const active = toRef(props, 'show')
-      return{
-        active
-      }
+    editMode: {
+      type: Boolean,
+      default: false
     },
-    data () {
-      return {
-        uploadedServiceVendorLogo: null,
-      }
+    serviceVendor: {
+      type: Object,
+      default: null
     },
-    computed: {
-      serviceVendorUpdate () {
-        return JSON.parse(JSON.stringify(this.serviceVendor))
-      },
-    },
-    methods: {
-      getImageUrl (imageData) { return getImageUrl(imageData) },
-      loadServiceVendorLogo (_files) {
-        if (!this.uploadedServiceVendorLogo) {
-          console.log('No File Chosen')
-        } else {
-          const reader = new FileReader()
-          reader.readAsDataURL(this.uploadedServiceVendorLogo)
-          reader.onload = () => {
-            this.serviceVendorUpdate.logo = reader.result
-            this.$refs.serviceVendorLogo.$forceUpdate()
-            this.$refs.serviceVendorAvatar.$forceUpdate()
-          }
-        }
-      },
-
-      onConfirmedClicked () {
-        if (this.serviceVendorUpdate.logo != null && this.serviceVendorUpdate.logo.includes('image/')) {
-          this.serviceVendorUpdate.logo =
-            this.serviceVendorUpdate.logo.slice(this.serviceVendorUpdate.logo.indexOf(',') + 1, this.serviceVendorUpdate.logo.length)
-        }
-
-        let apiCall
-        if (this.editMode) {
-          apiCall = ServiceManagementClient.serviceVendorsApi.createOrUpdateServiceVendorWithId(this.serviceVendorUpdate.id, this.serviceVendorUpdate)
-        } else {
-          apiCall = ServiceManagementClient.serviceVendorsApi.createServiceVendor(this.serviceVendorUpdate)
-        }
-
-        apiCall.then(() => {
-          if (this.editMode) {
-            this.$toast.info('Service vendor successfully updated')
-          } else {
-            this.$toast.info('Service vendor successfully created')
-          }
-
-          const serviceOfferingsStore = useServiceOfferingsStore();
-          serviceOfferingsStore.getServiceVendors();
-          this.$emit('confirmed', this.serviceVendorUpdate)
-        }).catch(exception => {
-          this.$toast.error('Failed to create service vendor')
-          console.log('Service vendor creation failed: ' + exception.response.data.message)
-          console.log(exception)
-        })
-      },
+  },
+  emits: ['canceled', 'confirmed'],
+  data () {
+    return {
+      serviceVendorUpdate: null,
+      nameMissing: false,
+      saving: false,
     }
+  },
+  watch: {
+    show: {
+      immediate: true,
+      handler (show) {
+        if (show) {
+          this.serviceVendorUpdate = JSON.parse(JSON.stringify(this.serviceVendor))
+          this.nameMissing = false
+        }
+      },
+    },
+  },
+  methods: {
+    getImageUrl (imageData) { return getImageUrl(imageData) },
+    loadServiceVendorLogo (file) {
+      if (!file) {
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = () => {
+        this.serviceVendorUpdate.logo = reader.result
+      }
+      reader.readAsDataURL(file)
+    },
+
+    async onConfirmedClicked () {
+      if (!this.serviceVendorUpdate.name?.trim()) {
+        this.nameMissing = true
+        return
+      }
+      const vendor = {...this.serviceVendorUpdate}
+      if (vendor.logo?.includes('image/')) {
+        vendor.logo = vendor.logo.slice(vendor.logo.indexOf(',') + 1)
+      }
+
+      this.saving = true
+      try {
+        const api = ServiceManagementClient.serviceVendorsApi
+        await (this.editMode ? api.createOrUpdateServiceVendorWithId(vendor.id, vendor) : api.createServiceVendor(vendor))
+        this.$toast.info(this.$t(this.editMode ? 'catalog.vendors.vendorUpdated' : 'catalog.vendors.vendorCreated'))
+        useServiceOfferingsStore().getServiceVendors();
+        this.$emit('confirmed', vendor)
+      } catch (error) {
+        this.$toast.error([this.$t('catalog.vendors.vendorFailed'), errorMessage(error)].filter(Boolean).join(': '))
+        logRequestError(error)
+      } finally {
+        this.saving = false
+      }
+    },
   }
+}
 </script>

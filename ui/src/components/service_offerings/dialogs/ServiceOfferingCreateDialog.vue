@@ -1,39 +1,24 @@
 <template>
   <custom-dialog
-    title="Create new service offering"
+    :title="$t('catalog.vendors.addOffering')"
     :show="show"
-    width="850"
+    width="640"
+    hide-actions
     @canceled="$emit('canceled')"
   >
-    <template
-      #content
-    >
-      <v-container>
-        <v-row>
-          <v-col>
-            <v-btn
-              color="secondary"
-              size="x-large"
-              tile
-              prepend-icon="mdi-account"
-              @click="onAddServiceOfferingClicked('manual')"
-            >
-              Service Offering Wizard
-            </v-btn>
-          </v-col>
-          <v-col>
-            <v-btn
-              color="secondary"
-              size="x-large"
-              tile
-              prepend-icon="mdi-git"
-              @click="onAddServiceOfferingClicked('git')"
-            >
-              Git-based Service Offering
-            </v-btn>
-          </v-col>
-        </v-row>
-      </v-container>
+    <template #content>
+      <div class="slm-choices">
+        <button
+          v-for="[type, icon] in [['manual', 'mdi-playlist-edit'], ['git', 'mdi-git']]"
+          :key="type"
+          type="button"
+          @click="onAddServiceOfferingClicked(type)"
+        >
+          <span class="slm-card__icon"><v-icon :icon="icon" /></span>
+          <strong>{{ $t(`catalog.vendors.create.${type}`) }}</strong>
+          <span class="text-muted">{{ $t(`catalog.vendors.create.${type}Text`) }}</span>
+        </button>
+      </div>
     </template>
   </custom-dialog>
 </template>
@@ -66,6 +51,25 @@ export default {
 }
 </script>
 
-<style scoped>
+<style lang="scss">
+.slm-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 14px;
 
+  > button {
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+    align-content: start;
+    padding: 18px;
+    border: 1px solid rgb(var(--v-theme-line));
+    border-radius: 12px;
+    text-align: left;
+
+    &:hover { border-color: rgb(var(--v-theme-accent)); }
+  }
+
+  strong { font-weight: 600; color: rgb(var(--v-theme-heading)); }
+}
 </style>

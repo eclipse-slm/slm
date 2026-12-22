@@ -1,42 +1,30 @@
 <template>
-  <v-container
-    fluid
-    tag="section"
-  >
-    <base-material-card color="secondary">
-      <template #heading>
-        <overview-heading text="Service Categories" />
-      </template>
-
-      <no-item-available-note
-        v-if="serviceOfferingCategories == null || serviceOfferingCategories.length == 0"
-        item="service vendors "
-      />
-
-      <v-data-table
-        v-else
-        :footer-props="{
-          'items-per-page-options': [5, 10, 20, -1],
-          pageText: $t('vuetify.dataIterator.pageText'),
-          'items-per-page-text': $t('vuetify.dataIterator.itemsPerPageText'),
-          'items-per-page-all-text': $t('vuetify.dataIterator.itemsPerPageAllText')
-        }"
-        :headers="ServiceCategoriesTableHeaders"
-        item-key="id"
-        :items="serviceOfferingCategories"
-      >
-        <template #item.actions="{ item }">
-          <RowActionsMenu :items="rowActions(item)" />
-        </template>
-      </v-data-table>
-      <v-divider />
+  <base-material-card :title="$t('catalog.categories.title')">
+    <template #after-heading>
       <v-btn
-        color="secondary"
+        prepend-icon="mdi-plus"
         @click="onAddServiceCategoryClicked"
       >
-        Add Service Category
+        {{ $t('catalog.categories.add') }}
       </v-btn>
-    </base-material-card>
+    </template>
+
+    <p
+      v-if="!serviceOfferingCategories?.length"
+      class="text-muted mb-0"
+    >
+      {{ $t('catalog.categories.none') }}
+    </p>
+    <v-data-table
+      v-else
+      :headers="ServiceCategoriesTableHeaders"
+      :items="serviceOfferingCategories"
+      :hide-default-footer="serviceOfferingCategories.length <= 10"
+    >
+      <template #item.actions="{ item }">
+        <RowActionsMenu :items="rowActions(item)" />
+      </template>
+    </v-data-table>
 
     <service-category-create-or-edit-dialog
       :show="showCreateOrEditServiceCategoryDialog"
@@ -45,21 +33,21 @@
       @canceled="onCreateOrEditDialogCanceled"
       @confirmed="onCreateOrEditDialogConfirmed"
     />
-  </v-container>
+  </base-material-card>
 </template>
 
 <script>
 
 import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import ServiceCategoryCreateOrEditDialog from '@/components/service_offerings/ServiceCategoryCreateOrEditDialog'
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
+import logRequestError from "@/api/restApiHelper";
+import {errorMessage} from "@/utils/changeRequests";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 
 export default {
     name: 'ServiceCategoriesTable',
-    components: {RowActionsMenu, OverviewHeading, ServiceCategoryCreateOrEditDialog, NoItemAvailableNote },
+    components: {RowActionsMenu, ServiceCategoryCreateOrEditDialog },
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       return {serviceOfferingsStore};
@@ -78,9 +66,9 @@ export default {
 
       ServiceCategoriesTableHeaders () {
         return [
-          { title: 'Name', value: 'name', sortable: true },
+          { title: this.$t('catalog.wizard.name'), value: 'name', sortable: true },
           { title: 'Id', value: 'id', sortable: true },
-          { title: 'Actions', key: 'actions', sortable: false, align: 'center' },
+          { title: '', key: 'actions', sortable: false, align: 'end' },
         ]
       },
     },
@@ -90,8 +78,8 @@ export default {
     methods: {
       rowActions (item) {
         return [
-          { key: 'edit', title: 'Edit', icon: 'mdi-pencil', onClick: () => this.onEditServiceCategoryClicked(item) },
-          { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', onClick: () => this.onDeleteServiceCategoryClicked(item) },
+          { key: 'edit', title: this.$t('buttons.Edit'), icon: 'mdi-pencil', onClick: () => this.onEditServiceCategoryClicked(item) },
+          { key: 'delete', title: this.$t('catalog.delete'), icon: 'mdi-delete', color: 'error', onClick: () => this.onDeleteServiceCategoryClicked(item) },
         ]
       },
       onEditServiceCategoryClicked (serviceCategory) {
@@ -99,24 +87,18 @@ export default {
         this.editServiceCategory = true
         this.showCreateOrEditServiceCategoryDialog = true
       },
-      onDeleteServiceCategoryClicked (serviceVendor) {
-        this.selectedServiceCategory = null
-        this.editServiceCategory = false
-        ServiceManagementClient.serviceCategoriesApi.deleteServiceCategories(serviceVendor.id).then(
-          () => {
-            this.$toast.info('Service category successfully deleted')
-
-            this.serviceOfferingsStore.getServiceOfferingCategories();
-          })
-          .catch(exception => {
-            this.$toast.error('Failed to create service category')
-            console.log('Service category deletion failed: ' + exception.response.data.message)
-            console.log(exception)
-          })
+      onDeleteServiceCategoryClicked (serviceCategory) {
+        ServiceManagementClient.serviceCategoriesApi.deleteServiceCategories(serviceCategory.id).then(() => {
+          this.$toast.info(this.$t('catalog.categories.deleted'))
+          this.serviceOfferingsStore.getServiceOfferingCategories();
+        }).catch(error => {
+          this.$toast.error([this.$t('catalog.categories.deleteFailed'), errorMessage(error)].filter(Boolean).join(': '))
+          logRequestError(error)
+        })
       },
       onAddServiceCategoryClicked () {
         this.selectedServiceCategory = {
-          name: 'New Service Category',
+          name: '',
         }
         this.editServiceCategory = false
         this.showCreateOrEditServiceCategoryDialog = true
@@ -136,6 +118,3 @@ export default {
     },
   }
 </script>
-
-<style scoped>
-</style>
