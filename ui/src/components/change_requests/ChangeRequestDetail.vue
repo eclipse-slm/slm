@@ -248,6 +248,7 @@
                   {{ change.key }}
                   <base-status-chip
                     v-if="change.recordedBy === 'REQUESTER'"
+                    icon="mdi-account-voice"
                     :text="t('changes.reported')"
                   />
                 </td>

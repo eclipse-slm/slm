@@ -11,13 +11,7 @@
   >
     {{ t('drawer.section.services.autonomyPolicies.loadFailed') }}
   </v-alert>
-  <div
-    v-else
-    id="autonomy-policies"
-    class="slm-page"
-  >
-    <autonomy-policies-overview />
-  </div>
+  <autonomy-policies-overview v-else />
 </template>
 
 <script setup lang="ts">
