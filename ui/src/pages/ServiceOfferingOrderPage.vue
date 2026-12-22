@@ -71,7 +71,6 @@
             <service-option-value
               v-for="option in category.serviceOptions"
               :key="`${option.relation}|${option.key}`"
-              class="mb-3"
               :service-option="option"
               :label="option.name || option.key"
               :hint="option.description || undefined"
@@ -341,6 +340,9 @@ if (offerings.serviceManagementSystemVariables.length === 0) {
 <style lang="scss">
 .slm-order {
   h3 { margin: 4px 0 12px; font-size: 15px; font-weight: 600; color: rgb(var(--v-theme-heading)); }
+
+  // Space between a hint and the label of the next field
+  section .v-input { margin-bottom: 10px; }
 
   &__steps { min-width: 0; }
   &__check { position: sticky; top: 20px; }

@@ -9,6 +9,12 @@
       :title="$t('catalog.wizard.noOptions')"
       :text="$t('catalog.wizard.noOptionsText')"
     />
+    <p
+      v-else
+      class="text-muted"
+    >
+      {{ $t('catalog.wizard.optionsHint') }}
+    </p>
     <base-material-card
       v-for="(serviceOptionCategory, index) in localVersion.serviceOptionCategories"
       :key="serviceOptionCategory.id"

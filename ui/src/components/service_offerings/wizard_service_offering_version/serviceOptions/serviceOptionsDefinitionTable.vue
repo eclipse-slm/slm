@@ -133,9 +133,6 @@
       </tr>
     </draggable>
   </v-table>
-  <p class="text-muted mt-3 mb-0">
-    {{ $t('catalog.wizard.optionsHint') }}
-  </p>
 </template>
 
 <script>

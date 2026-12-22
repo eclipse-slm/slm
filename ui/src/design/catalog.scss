@@ -19,3 +19,6 @@
 .slm-narrow { max-width: 760px; }
 
 .slm-code textarea { font-family: var(--slm-mono); font-size: 13px; line-height: 1.5; }
+
+// In line with the label in front of it, if the row of a table is shown as block
+.slm-stack td .v-selection-control { vertical-align: middle; }
