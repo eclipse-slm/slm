@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.device_integration.firmware_update;
 
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
 import io.swagger.v3.oas.annotations.Operation;
 import org.eclipse.slm.common.minio.model.exceptions.MinioBucketCreateException;
 import org.eclipse.slm.common.minio.model.exceptions.MinioBucketNameException;
@@ -75,7 +76,7 @@ public interface FirmwareUpdatesRestApi {
 
     @RequestMapping(value = "/{resourceId}/updates/jobs", method = RequestMethod.POST)
     @Operation(summary = "Start firmware update job for a resource")
-    void startFirmwareUpdateOnResource(
+    ResponseEntity<GatedResourceJob> startFirmwareUpdateOnResource(
             @PathVariable(name = "resourceId") UUID resourceId,
             @RequestParam(name = "softwareNameplateId") String softwareNameplateIdBase64Encoded
     ) throws Exception;
@@ -83,7 +84,7 @@ public interface FirmwareUpdatesRestApi {
     @RequestMapping(value = "/{resourceId}/updates/jobs/{firmwareUpdateJobId}/activate",
             method = RequestMethod.POST)
     @Operation(summary = "Activate firmware update on resource")
-    void activateFirmwareUpdateOnResource(
+    ResponseEntity<GatedResourceJob> activateFirmwareUpdateOnResource(
             @PathVariable(name = "resourceId") UUID resourceId,
             @PathVariable(name = "firmwareUpdateJobId") UUID firmwareUpdateJobId
     ) throws Exception;

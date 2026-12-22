@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.common.remote_access;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.common.credentials.model.CredentialDataType;
 import org.eclipse.slm.common.credentials.model.CredentialDataUsernamePasswordReadDTO;
 import org.eclipse.slm.common.credentials.model.CredentialEntityLinkCreateDTO;
@@ -62,7 +63,7 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
 
     @Override
     public List<RemoteAccessDTOReadMinimal> getRemoteAccessesOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken, AccessMode mode) {
-        var userContext = UserContext.fromJwt(jwtAuthenticationToken);
+        var userContext = DelayedJobToken.accessOf(jwtAuthenticationToken);
         var accessibleIds = mode == AccessMode.WRITE
                 ? accessControlService.getAccessibleObjectIds(userContext, AccessControlObjectType.REMOTE_ACCESS)
                 : accessControlService.getAccessibleObjectIds(userContext, AccessControlObjectType.REMOTE_ACCESS, mode);

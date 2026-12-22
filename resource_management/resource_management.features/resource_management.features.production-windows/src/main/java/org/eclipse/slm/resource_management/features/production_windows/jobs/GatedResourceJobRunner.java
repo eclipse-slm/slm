@@ -1,5 +1,9 @@
 package org.eclipse.slm.resource_management.features.production_windows.jobs;
 
+import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import java.util.concurrent.Callable;
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
@@ -35,23 +39,27 @@ public class GatedResourceJobRunner {
     private final ResourceJobGate gate;
     private final ProductionWindows productionWindows;
     private final ChangeControlClient changeControlClient;
+    private final Callable<JwtAuthenticationToken> serviceAccount;
     private final Map<ResourceJobKind, GatedResourceJobHandler> handlers = new EnumMap<>(ResourceJobKind.class);
     private final Clock clock;
 
     @Autowired
     public GatedResourceJobRunner(GatedResourceJobJpaRepository repository, ResourceJobGate gate,
                                   ProductionWindows productionWindows, ChangeControlClient changeControlClient,
+                                  KeycloakServiceClient keycloakServiceClient,
                                   List<GatedResourceJobHandler> handlers) {
-        this(repository, gate, productionWindows, changeControlClient, handlers, Clock.systemUTC());
+        this(repository, gate, productionWindows, changeControlClient, keycloakServiceClient::getJwtAuthentication,
+                handlers, Clock.systemUTC());
     }
 
     GatedResourceJobRunner(GatedResourceJobJpaRepository repository, ResourceJobGate gate,
                            ProductionWindows productionWindows, ChangeControlClient changeControlClient,
-                           List<GatedResourceJobHandler> handlers, Clock clock) {
+                           Callable<JwtAuthenticationToken> serviceAccount, List<GatedResourceJobHandler> handlers, Clock clock) {
         this.repository = repository;
         this.gate = gate;
         this.productionWindows = productionWindows;
         this.changeControlClient = changeControlClient;
+        this.serviceAccount = serviceAccount;
         handlers.forEach(handler -> handler.kinds().forEach(kind -> this.handlers.put(kind, handler)));
         this.clock = clock;
     }
@@ -138,6 +146,16 @@ public class GatedResourceJobRunner {
     }
 
     private void start(GatedResourceJob waitingJob) {
+        final DelayedJobToken token;
+        try {
+            token = DelayedJobToken.of(this.serviceAccount.call(), waitingJob.getRequestedBy());
+        } catch (Exception e) {
+            LOG.warn("Gated job [id='{}'] keeps waiting, no service account token ({})", waitingJob.getId(),
+                    e.getClass().getSimpleName());
+            waitingJob.setLastEvaluation("Window open, but the resource management could not log in to Keycloak");
+            this.repository.save(waitingJob);
+            return;
+        }
         // Claim the job: fails if it was cancelled meanwhile (version of the entity)
         final GatedResourceJob job;
         try {
@@ -152,7 +170,7 @@ public class GatedResourceJobRunner {
             if (handler == null) {
                 throw new IllegalStateException("No handler for " + job.getKind());
             }
-            handler.start(job);
+            handler.start(job, token);
         } catch (ResponseStatusException e) {
             this.gate.finish(job, GatedResourceJobState.FAILED, "Starting the job failed: " + e.getReason());
             return;

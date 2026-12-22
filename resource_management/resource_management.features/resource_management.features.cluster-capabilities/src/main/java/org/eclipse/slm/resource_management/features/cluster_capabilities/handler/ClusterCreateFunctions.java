@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.springframework.http.HttpStatus;
 import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
@@ -86,7 +87,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             ClusterCreateRequest clusterCreateRequest
     ) {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_CREATE, clusterCapabilityService,
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+                DelayedJobToken.userIdOf(jwtAuthenticationToken));
         clusterJob.setClusterCreateRequest(clusterCreateRequest);
 
         if(clusterCreateRequest.getSkipInstall()) {

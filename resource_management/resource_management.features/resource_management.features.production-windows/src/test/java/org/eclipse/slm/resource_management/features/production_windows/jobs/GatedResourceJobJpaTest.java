@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.production_windows.jobs;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
@@ -53,6 +54,12 @@ class GatedResourceJobJpaTest {
     private final ChangeControlClient changeControl = mock(ChangeControlClient.class);
     private final List<String> started = new ArrayList<>();
     private RuntimeException startFailure;
+    private DelayedJobToken startedWith;
+    private boolean keycloakDown;
+    private final org.eclipse.slm.notification_service.messaging.NotificationMessageSender notifications =
+            mock(org.eclipse.slm.notification_service.messaging.NotificationMessageSender.class);
+    private final JwtAuthenticationToken serviceAccount = new JwtAuthenticationToken(Jwt.withTokenValue("sa")
+            .header("alg", "none").subject("resource-management").claim("groups", List.of()).build(), List.of(), "sa");
     private final UUID cluster = UUID.randomUUID();
     private final UUID member = UUID.randomUUID();
     private final UUID profile = UUID.randomUUID();
@@ -63,7 +70,8 @@ class GatedResourceJobJpaTest {
 
     @BeforeEach
     void setUp() {
-        gate = new ResourceJobGate(windows, repository, JsonMapper.builder().build());
+        gate = new ResourceJobGate(windows, repository, JsonMapper.builder().build(),
+                new GatedResourceJobNotifications(notifications));
         var handler = new GatedResourceJobHandler() {
             @Override
             public Set<ResourceJobKind> kinds() {
@@ -71,14 +79,20 @@ class GatedResourceJobJpaTest {
             }
 
             @Override
-            public void start(GatedResourceJob job) {
+            public void start(GatedResourceJob job, DelayedJobToken token) {
                 if (startFailure != null) {
                     throw startFailure;
                 }
                 started.add(job.getPayload());
+                startedWith = token;
             }
         };
-        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, List.of(handler));
+        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, () -> {
+            if (keycloakDown) {
+                throw new IllegalStateException("no token");
+            }
+            return serviceAccount;
+        }, List.of(handler), java.time.Clock.systemUTC());
         window(cluster, true);
         window(member, false);
     }
@@ -203,5 +217,48 @@ class GatedResourceJobJpaTest {
         assertThat(stored(second).getState()).isEqualTo(GatedResourceJobState.CANCELLED);
         assertThat(started).isEmpty();
         assertThatThrownBy(() -> gate.cancel(stored(second), "user-1")).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void startsWithTheServiceAccountForTheRequesterAndNotifiesThem() {
+        waiting();
+        window(member, true);
+        runner.tick();
+
+        assertThat(DelayedJobToken.userIdOf(startedWith)).isEqualTo("user-1");
+        assertThat(DelayedJobToken.onBehalfOf(startedWith)).isEqualTo("user-1");
+        assertThat(startedWith.getToken().getTokenValue()).isEqualTo("sa");
+        org.mockito.Mockito.verify(notifications).sendMessage(any());
+    }
+
+    @Test
+    void keepsWaitingWhileKeycloakIsDown() {
+        var job = waiting();
+        window(member, true);
+        keycloakDown = true;
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.WAITING);
+        assertThat(stored(job).getLastEvaluation()).contains("Keycloak");
+
+        keycloakDown = false;
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+    }
+
+    @Test
+    void onlyACancelBySomeoneElseIsNotified() {
+        gate.cancel(waiting(), "user-1");
+        org.mockito.Mockito.verifyNoInteractions(notifications);
+        gate.cancel(waiting(), "admin-1");
+        org.mockito.Mockito.verify(notifications).sendMessage(any());
+    }
+
+    @Test
+    void failedNotificationDoesNotChangeTheJob() {
+        var job = waiting();
+        window(member, true);
+        org.mockito.Mockito.doThrow(new IllegalStateException("broker down")).when(notifications).sendMessage(any());
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
     }
 }

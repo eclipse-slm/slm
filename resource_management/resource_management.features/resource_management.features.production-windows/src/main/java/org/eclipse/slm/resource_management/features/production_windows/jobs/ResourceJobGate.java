@@ -40,19 +40,21 @@ public class ResourceJobGate {
     private final ProductionWindows productionWindows;
     private final GatedResourceJobJpaRepository repository;
     private final ObjectMapper objectMapper;
+    private final GatedResourceJobNotifications notifications;
     private final Clock clock;
 
     @Autowired
     public ResourceJobGate(ProductionWindows productionWindows, GatedResourceJobJpaRepository repository,
-                           ObjectMapper objectMapper) {
-        this(productionWindows, repository, objectMapper, Clock.systemUTC());
+                           ObjectMapper objectMapper, GatedResourceJobNotifications notifications) {
+        this(productionWindows, repository, objectMapper, notifications, Clock.systemUTC());
     }
 
     ResourceJobGate(ProductionWindows productionWindows, GatedResourceJobJpaRepository repository,
-                    ObjectMapper objectMapper, Clock clock) {
+                    ObjectMapper objectMapper, GatedResourceJobNotifications notifications, Clock clock) {
         this.productionWindows = productionWindows;
         this.repository = repository;
         this.objectMapper = objectMapper;
+        this.notifications = notifications;
         this.clock = clock;
     }
 
@@ -114,6 +116,11 @@ public class ResourceJobGate {
                 : Date.from(Collections.max(starts)));
     }
 
+    /** Reads the payload given to {@link #gate}, for the {@link GatedResourceJobHandler}. */
+    public <T> T payloadOf(GatedResourceJob job, Class<T> type) {
+        return this.objectMapper.readValue(job.getPayload(), type);
+    }
+
     /** Cancels a waiting job; 409 if it does not wait (anymore). */
     public GatedResourceJob cancel(GatedResourceJob job, String cancelledBy) {
         if (job.getState() != GatedResourceJobState.WAITING) {
@@ -136,7 +143,9 @@ public class ResourceJobGate {
         // the parameters may contain passwords and are not needed any more
         job.setPayload(null);
         LOG.info("Gated job [id='{}'] {} {}", job.getId(), state, failure == null ? "" : failure);
-        return this.repository.saveAndFlush(job);
+        var saved = this.repository.saveAndFlush(job);
+        this.notifications.finished(saved);
+        return saved;
     }
 
     private static String shorten(String text) {

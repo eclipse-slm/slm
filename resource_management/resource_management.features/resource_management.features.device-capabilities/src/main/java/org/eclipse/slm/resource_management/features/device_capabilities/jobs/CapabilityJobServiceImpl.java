@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import jakarta.annotation.PostConstruct;
 
 import org.eclipse.slm.common.model.exceptions.EventNotAcceptedException;
@@ -260,7 +261,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                                          UUID capabilityId,
                                                          boolean force) throws Exception {
         // Check if resource exists
-        var userContext = UserContext.fromJwt(jwtAuthenticationToken);
+        var userContext = DelayedJobToken.accessOf(jwtAuthenticationToken);
         var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, userContext);
         // Check if capability exists
         var capability = this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId);
@@ -339,7 +340,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                                             UUID capabilityId,
                                                             List<CapabilityJob> capabilityJobs) throws Exception {
         // the user must have access to the resource, as for install
-        this.resourcesManager.getResourceByIdOrThrow(resourceId, UserContext.fromJwt(jwtAuthenticationToken));
+        this.resourcesManager.getResourceByIdOrThrow(resourceId, DelayedJobToken.accessOf(jwtAuthenticationToken));
         var lastJobState = capabilityJobs.stream()
                 .max(Comparator.comparing(CapabilityJob::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .map(job -> "last capability job [id='" + job.getId() + "'] is in state " + job.getState())

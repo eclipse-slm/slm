@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeMismatchException;
@@ -141,9 +142,13 @@ public class ClusterJobRegistry {
         jobVars.put("supported_connection_types", actionDto.connectionTypes().stream().sorted().toList());
         var correlation = new JobCorrelation(clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
         try {
-            var ansibleJob = this.ansibleJobSubmitter.submitToTargets(
-                    KeycloakTokenUtil.getToken(jwtAuthenticationToken), actionDto, targets, null, jobVars, Map.of(),
-                    correlation, secretOutputPath);
+            var token = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
+            var onBehalfOf = DelayedJobToken.onBehalfOf(jwtAuthenticationToken);
+            var ansibleJob = onBehalfOf == null
+                    ? this.ansibleJobSubmitter.submitToTargets(token, actionDto, targets, null, jobVars, Map.of(),
+                            correlation, secretOutputPath)
+                    : this.ansibleJobSubmitter.submitToTargets(token, actionDto, targets, null, jobVars, Map.of(),
+                            correlation, secretOutputPath, onBehalfOf);
             clusterJob.setAnsibleJobId(ansibleJob.id());
             LOG.info("Started ansible job [id='{}'] for {} of cluster [id='{}']", ansibleJob.id(),
                     clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
