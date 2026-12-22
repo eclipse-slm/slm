@@ -898,6 +898,19 @@ components:
             \ applied"
           type: "string"
       type: "object"
+    DeviceProductionWindow:
+      properties:
+        hasWindow:
+          type: "boolean"
+        nextWindowStart:
+          format: "date-time"
+          type: "string"
+        open:
+          type: "boolean"
+        openUntil:
+          format: "date-time"
+          type: "string"
+      type: "object"
     DockerComposeDeploymentDefinition:
       allOf:
       - $ref: "#/components/schemas/DeploymentDefinition"
@@ -4122,6 +4135,39 @@ paths:
       summary: "Get orders of service instance"
       tags:
       - "Service Instances"
+  /services/instances/{serviceInstanceId}/production-window:
+    get:
+      description: "Tells a device whether it may change something now. Bound to the\
+        \ service instance: requires a token of the instance's own Keycloak client\
+        \ slm-service-<serviceInstanceId> (claim azp) with the realm role slm-device.\
+        \ A device must treat every other answer than 200 like a closed window."
+      operationId: "getProductionWindow"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DeviceProductionWindow"
+          description: "State of the window now; hasWindow is false and open is true\
+            \ if the resource has no production window"
+        "403":
+          description: "The token lacks the realm role slm-device or was not issued\
+            \ to the instance's own client"
+        "404":
+          description: "Service instance not found"
+        "503":
+          description: "The state of the window is not known at the moment"
+      summary: "Get the production window of the resource a service instance runs\
+        \ on, for the device itself"
+      tags:
+      - "Service Instance Production Window"
   /services/instances/{serviceInstanceId}/removal-dependency-check:
     get:
       description: "The dependent service instances the undeployment would break (reason\
