@@ -26,8 +26,10 @@ import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFa
 import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodel;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3Submodel;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceAasChangedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
@@ -63,15 +65,19 @@ public class ResourcesSubmodelManager {
 
     private final ConceptDescriptionRepositoryClient conceptDescriptionRepositoryClient;
 
+    private final ApplicationEventPublisher events;
+
     ResourcesSubmodelManager(AasRegistryClientFactory aasRegistryClientFactory,
                              AasRepositoryClientFactory aasRepositoryClientFactory,
                              SubmodelRegistryClientFactory submodelRegistryClientFactory,
                              SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
-                             ConceptDescriptionRepositoryClientFactory conceptDescriptionRepositoryClientFactory) {
+                             ConceptDescriptionRepositoryClientFactory conceptDescriptionRepositoryClientFactory,
+                             ApplicationEventPublisher events) {
         this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
         this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
         this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
         this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
+        this.events = events;
         this.conceptDescriptionRepositoryClient = AasClientSupport.conceptDescriptionRepositoryClient(conceptDescriptionRepositoryClientFactory);
     }
 
@@ -222,6 +228,8 @@ public class ResourcesSubmodelManager {
             }
         }
 
+        ResourceAccess.resourceId(aasId).ifPresent(id -> this.events.publishEvent(new ResourceAasChangedEvent(id)));
+
         for (var conceptDescription : nullToEmpty(environment.getConceptDescriptions())) {
             try {
                 this.conceptDescriptionRepositoryClient.upsertConceptDescription(conceptDescription);
@@ -244,6 +252,7 @@ public class ResourcesSubmodelManager {
         }
         this.submodelRepositoryClient.upsertSubmodel(submodel);
         AasClientSupport.addSubmodelReference(this.aasRepositoryClient, aasId, submodel.getId());
+        this.events.publishEvent(new ResourceAasChangedEvent(resourceId));
     }
 
     private static <T> List<T> nullToEmpty(List<T> list) {
@@ -255,5 +264,6 @@ public class ResourcesSubmodelManager {
 
         this.submodelRepositoryClient.deleteSubmodel(submodelId);
         this.aasRepositoryClient.shell(aasId).deleteSubmodelReference(submodelId);
+        this.events.publishEvent(new ResourceAasChangedEvent(resourceId));
     }
 }

@@ -143,6 +143,10 @@ platform-management:
 #   on one shared RabbitMQ queue, so a second replica would consume events of operations it does not know.
 # - RabbitMQ is required at startup: the job event listener connects when the application starts.
 resource-management:
+  search-data:
+    # Product, manufacturer and available firmware version of the devices are copied from their AAS for the search.
+    # Changes made by others than SLM are noticed at this interval; 0: never.
+    refresh-interval: 6h
   capabilities:
     # Default timeout of ansible jobs (capability and cluster actions) if the action defines none.
     job-timeout-in-minutes: 15

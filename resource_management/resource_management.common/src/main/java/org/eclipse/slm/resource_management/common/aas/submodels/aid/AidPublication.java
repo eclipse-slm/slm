@@ -19,6 +19,7 @@ import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
 import org.eclipse.slm.aas.server.core.provider.RequestContext;
 import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
+import org.eclipse.slm.resource_management.common.aas.ResourceShellsCreatedEvent;
 import org.eclipse.slm.resource_management.common.resources.ResourceEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -103,6 +104,12 @@ public class AidPublication {
         var resources = provider.resourcesWithInterfaces();
         resources.forEach(id -> provider.setHasInterfaces(id, true));
         LOG.info("{} resources have service interfaces (AID)", resources.size());
+        worker.execute(this::reconcile);
+    }
+
+    /** Resources that had no shell at start: the references to their AIDs could not be added then. */
+    @EventListener(ResourceShellsCreatedEvent.class)
+    public void onShellsCreated() {
         worker.execute(this::reconcile);
     }
 

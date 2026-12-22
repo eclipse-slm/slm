@@ -18,6 +18,9 @@ import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundExc
 import org.eclipse.slm.resource_management.common.ports.ICapabilitiesManager;
 import org.eclipse.slm.resource_management.common.location.LocationJpaRepository;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceAasChangedEvent;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceSearchDataRepository;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceSearchDataUpdater;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +52,8 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
 
     private final RemoteAccessManager remoteAccessManager;
 
+    private final ResourceSearchDataRepository resourceSearchDataRepository;
+
     @Autowired
     public ResourcesManagerImpl(
             ResourceJpaRepository resourceJpaRepository,
@@ -58,8 +63,10 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             LocationJpaRepository locationJpaRepository,
             ApplicationEventPublisher applicationEventPublisher, ResourcesAasHandler resourcesAasHandler,
             ResourceEventMessageSender resourceEventMessageSender,
-            RemoteAccessManager remoteAccessManager
+            RemoteAccessManager remoteAccessManager,
+            ResourceSearchDataRepository resourceSearchDataRepository
     ) {
+        this.resourceSearchDataRepository = resourceSearchDataRepository;
         this.resourceJpaRepository = resourceJpaRepository;
         this.accessControlService = accessControlService;
         this.resourcesVaultClient = resourcesVaultClient;
@@ -80,12 +87,9 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
                     .map(resourceJpaRepository::findByIdIn)
                     .orElseGet(resourceJpaRepository::findAll);
 
-            for (var resource : resources) {
-                this.addDetailsToResource(resource, userContext);
-            }
-
             // remove resource if cluster // ToDo: clusters - include a more specific property to differentiate between cluster/non-clusters
             resources.removeIf(r -> r.getIp() != null && r.getIp().contains("-cluster"));
+            this.addDetailsToResources(resources, userContext);
 
             return resources;
         } catch (Exception e) {
@@ -148,6 +152,27 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
         return resource;
     }
 
+    /** As {@link #addDetailsToResource}, with a fixed number of queries for all resources. */
+    private void addDetailsToResources(List<BasicResource> resources, UserContext userContext) {
+        if (resources.isEmpty()) {
+            return;
+        }
+        var ids = resources.stream().map(BasicResource::getId).toList();
+        var capabilityServiceIds = this.capabilitiesService.map(c -> c.getCapabilityServiceIdsOfResources(ids)).orElse(Map.of());
+        var clusterMembers = this.capabilitiesService.map(c -> c.getClusterMembers(ids)).orElse(Set.of());
+        var remoteAccessIds = this.remoteAccessManager.getRemoteAccessIdsOfResources(ids);
+        // empty: an admin, who may see every remote access
+        var accessibleRemoteAccessIds = this.accessControlService.getAccessibleObjectIds(
+                userContext, AccessControlObjectType.REMOTE_ACCESS);
+        for (var resource : resources) {
+            resource.setCapabilityServiceIds(capabilityServiceIds.getOrDefault(resource.getId(), List.of()));
+            resource.setClusterMember(clusterMembers.contains(resource.getId()));
+            resource.setRemoteAccessIds(remoteAccessIds.getOrDefault(resource.getId(), List.of()).stream()
+                    .filter(id -> accessibleRemoteAccessIds.isEmpty() || accessibleRemoteAccessIds.get().contains(id))
+                    .toList());
+        }
+    }
+
     public BasicResource createResource(
             UUID resourceId,
             String assetId,
@@ -201,6 +226,8 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             this.resourcesVaultClient.createIntermediateCertificateAuthority(resource.getId(), resource.getIp(), resource.getHostname());
 
             this.resourcesAasHandler.createResourceAasAndSubmodels(resource, digitalNameplateV3);
+            this.resourceSearchDataRepository.save(ResourceSearchDataUpdater.initial(resource.getId(), digitalNameplateV3));
+            this.applicationEventPublisher.publishEvent(new ResourceAasChangedEvent(resource.getId(), true));
 
             this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.CREATED, Set.of(fullPathOwnerGroupId));
 
@@ -245,10 +272,14 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
     @Override
     public void setLocationOfResource(UUID resourceId, UUID locationId, UserContext userContext)  {
         this.getResourceByIdOrThrow(resourceId, userContext); // check if resource exists and use has access - exception will be thrown if not
-        var location = locationJpaRepository.findById(locationId).orElseThrow();
+        // null: remove the location
+        if (locationId != null && !locationJpaRepository.existsById(locationId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Location '" + locationId + "' not found");
+        }
         var resource = resourceJpaRepository.findById(resourceId).orElseThrow();
-        resource.setLocationId(location.getId());
+        resource.setLocationId(locationId);
         resourceJpaRepository.save(resource);
+        this.applicationEventPublisher.publishEvent(new ResourceLocationsChangedEvent(List.of(resourceId)));
     }
 
     @Override
@@ -270,6 +301,7 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             (resource) -> {
                 resource.setFirmwareVersion(firmwareVersion);
                 resourceJpaRepository.save(resource);
+                this.applicationEventPublisher.publishEvent(new ResourceAasChangedEvent(resourceId));
             },
             () -> LOG.error("Resource with id: " + resourceId
                     + " not found. Cannot set firmware version."));
