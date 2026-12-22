@@ -6,10 +6,7 @@
   >
     <template #default="{}">
       <v-card v-if="active">
-        <v-toolbar
-          color="primary"
-          theme="dark"
-        >
+        <v-toolbar>
           Delete Cluster
         </v-toolbar>
         <v-card-text

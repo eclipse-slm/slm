@@ -11,6 +11,7 @@ import DeviceCreateDeviceDetailsForm from "@/components/resources/dialogs/Device
 import { DeviceDetailsForm } from "@/components/resources/dialogs/DeviceDialogCreateTypes";
 import {useToast} from "@/utils/toast";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
+import resourceQueryApi from "@/api/resource-management/resourceQueryApi";
 
 const props = defineProps({
   show: {
@@ -115,6 +116,13 @@ async function createResource() {
     });
     if (response.status === 201) {
       createdResourceId.value = response.data
+      const locationId = deviceDetailsForm.value.formData.locationId;
+      if (locationId) {
+        await resourceQueryApi.setLocation({ids: [response.data]}, locationId).catch(e => {
+          logRequestError(e);
+          $toast.warning("The device was created, but its location could not be set");
+        });
+      }
       $toast.info("Device created successfully");
       moveToNextStep();
     }
@@ -226,9 +234,6 @@ function onNextButtonClicked() {
 </template>
 
 <style scoped>
-.v-divider {
-  border-color: #000000;
-}
 .v-stepper-header {
   box-shadow: 0 1px 0 0 rgba(var(--v-theme-primary), 0.3) !important;
 }

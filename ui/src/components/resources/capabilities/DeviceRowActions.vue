@@ -13,6 +13,7 @@ import {useUserStore} from "@/stores/userStore";
 import {fallbackLogo} from "@/components/capabilities/capabilityForm";
 import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import type {RowAction} from "@/components/tables/rowActions";
+import type {ResourceDTO} from "@/api/resource-management/client";
 
 /**
  * Actions menu of a device row: the capabilities of the device (install, install without running the playbook,
@@ -21,8 +22,10 @@ import type {RowAction} from "@/components/tables/rowActions";
  */
 const props = withDefaults(defineProps<{
   resourceId: string;
+  /** The device if the caller has it, otherwise it is taken from the store of opened devices */
+  resource?: ResourceDTO;
   extraItems?: RowAction[];
-}>(), {extraItems: () => []});
+}>(), {resource: undefined, extraItems: () => []});
 
 const $toast = useToast();
 
@@ -32,7 +35,8 @@ const showCapabilityParamsDialog = ref(false);
 
 const userStore = useUserStore();
 const resourceDevicesStore = useResourceDevicesStore();
-const {resourceById} = storeToRefs(resourceDevicesStore);
+const resource = computed(() => props.resource ?? resourceDevicesStore.resourceById(props.resourceId));
+const deviceName = () => resource.value?.hostname || resource.value?.ip || props.resourceId;
 const capabilitiesStore = useCapabilitiesStore();
 const {availableDeviceCapabilities, isCapabilityInstalledOnResource} = storeToRefs(capabilitiesStore);
 const capabilityUtils = useCapabilityUtils();
@@ -61,9 +65,9 @@ const anyNotProfiled = () => Object.values(compatibility.value).some(entry => en
 
 const probeDevice = () => {
   ResourceManagementClient.targetRuntimeApi.probeTargetRuntimeOfResource(props.resourceId)
-      .then(() => $toast.info(`Profiling device '${resourceById.value(props.resourceId)?.hostname}' started`))
+      .then(() => $toast.info(`Profiling device '${deviceName()}' started`))
       .catch(error => {
-        $toast.error(`Failed to profile device '${resourceById.value(props.resourceId)?.hostname}'`);
+        $toast.error(`Failed to profile device '${deviceName()}'`);
         logRequestError(error);
       });
 };
@@ -75,7 +79,7 @@ const addCapability = (capabilityId: string, skipInstall: boolean, configParamet
       .then(response => useGatedResourceJobsStore().noticeIfWaiting(response))
       .catch((e: unknown) => {
         logRequestError(e);
-        $toast.error(`Failed to install capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${resourceById.value(props.resourceId).hostname}'`);
+        $toast.error(`Failed to install capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${deviceName()}'`);
       });
 };
 
@@ -84,7 +88,7 @@ const removeCapability = (capabilityId: string) => {
       .then(response => useGatedResourceJobsStore().noticeIfWaiting(response))
       .catch((e: unknown) => {
         logRequestError(e);
-        $toast.error(`Failed to uninstall capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${resourceById.value(props.resourceId).hostname}'`);
+        $toast.error(`Failed to uninstall capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${deviceName()}'`);
       });
 };
 
@@ -104,12 +108,11 @@ const onCapabilityParamsDialogConfirmed = (capabilityParametersMap: Record<strin
 };
 
 const capabilityEntries = (): RowAction[] => {
-  const resource = resourceById.value(props.resourceId);
-  const remoteAccess = resource?.remoteAccessAvailable;
+  const remoteAccess = resource.value?.remoteAccessAvailable;
   return capabilityUtils.getUniqueCapabilityClasses().flatMap((capabilityClass: string): RowAction[] => [
     {key: `class-${capabilityClass}`, header: true, title: insertWhiteSpaceInCamelCase(capabilityClass)},
     ...capabilityUtils.getCapabilitiesByCapabilityClass(capabilityClass).flatMap((capability: {id: string; name: string; logo?: string}): RowAction[] =>
-        isCapabilityInstalledOnResource.value(resource, capability.id)
+        resource.value && isCapabilityInstalledOnResource.value(resource.value, capability.id)
             ? [{
               key: `uninstall-${capability.id}`,
               title: `Uninstall ${capability.name}`,
@@ -149,13 +152,12 @@ const capabilityEntries = (): RowAction[] => {
 };
 
 const items = computed<RowAction[]>(() => {
-  const resource = resourceById.value(props.resourceId);
   return [
     {
       key: 'capabilities',
       title: 'Capabilities',
       icon: 'mdi-mushroom-outline',
-      disabled: !!resource?.clusterMember || availableDeviceCapabilities.value.length === 0,
+      disabled: !!resource.value?.clusterMember || availableDeviceCapabilities.value.length === 0,
       children: capabilityEntries(),
     },
     ...props.extraItems,

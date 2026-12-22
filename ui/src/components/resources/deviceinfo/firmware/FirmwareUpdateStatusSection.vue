@@ -4,8 +4,7 @@ import { computed, nextTick, watch } from "vue";
 import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
-import FirmwareUpdateStatusIcon from "@/components/updates/FirmwareUpdateStatusIcon.vue";
-import { FirmwareUpdateJobState, type FirmwareUpdateJob, type UpdateInformationResource } from "@/api/resource-management/client";
+import { FirmwareUpdateJobState, FirmwareUpdateStatus, type FirmwareUpdateJob, type UpdateInformationResource } from "@/api/resource-management/client";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import { getVersionTextOfSoftwareNameplate } from "@/utils/firmwareUtils";
 import type { PropType } from "vue";
@@ -111,9 +110,21 @@ function activateFirmwareUpdate(firmwareUpdateJobId: string) {
         v-else
         class="ma-1"
       >
-        <FirmwareUpdateStatusIcon
-          :firmware-update-status="firmwareUpdateInformation.firmwareUpdateStatus"
-          :clickable="false"
+        <base-status-chip
+          v-if="firmwareUpdateInformation.firmwareUpdateStatus === FirmwareUpdateStatus.UpToDate"
+          tone="success"
+          :text="$t('devices.upToDate')"
+        />
+        <base-status-chip
+          v-else-if="firmwareUpdateInformation.firmwareUpdateStatus === FirmwareUpdateStatus.UpdateAvailable"
+          tone="warning"
+          icon="mdi-arrow-up"
+          :text="$t('devices.state.UPDATE_AVAILABLE')"
+        />
+        <base-status-chip
+          v-else
+          icon="mdi-help"
+          :text="$t('devices.unknown')"
         />
       </v-row>
     </template>

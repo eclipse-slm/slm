@@ -1,102 +1,82 @@
 <template>
-  <v-container
-    id="resource types"
-    fluid
-    tag="section"
+  <base-page-header
+    :title="$t('devices.types.title')"
+    :text="$t('devices.types.text')"
+  />
+
+  <v-alert
+    v-if="failed"
+    type="error"
   >
-    <div
-      v-if="apiState === ApiState.LOADING"
-      class="text-center"
-    >
-      <v-progress-circular
-        :size="70"
-        :width="7"
-        color="primary"
-        indeterminate
-      />
-    </div>
-    <div v-if="apiState === ApiState.ERROR">
-      Error
-    </div>
+    {{ $t('devices.loadFailed') }}
+    <template #append>
+      <v-btn @click="load">
+        {{ $t('devices.retry') }}
+      </v-btn>
+    </template>
+  </v-alert>
 
-    <div v-if="apiState === ApiState.LOADED">
-      <div>
-        <base-material-card>
-          <template #heading>
-            <overview-heading text="Device Types" />
-          </template>
+  <v-skeleton-loader
+    v-else-if="!resourceTypes"
+    type="table-row-divider@6"
+  />
 
-          <no-item-available-note
-            v-if="resourceTypes.length === 0"
-            item="Device Types"
-          />
+  <base-empty-state
+    v-else-if="resourceTypes.length === 0"
+    icon="mdi-shape-outline"
+    :title="$t('devices.types.empty')"
+    :text="$t('devices.types.emptyText')"
+  />
 
-          <v-card-text v-else>
-            <ResourcesTableTypes
-              :resource-types="resourceTypes"
-              @resource-type-selected="onResourceTypeSelected"
-              @resource-instance-selected="onResourceInstanceSelected"
-            />
-          </v-card-text>
-        </base-material-card>
+  <template v-else>
+    <v-text-field
+      v-model="search"
+      class="slm-search"
+      :placeholder="$t('devices.types.search')"
+      :aria-label="$t('devices.types.search')"
+      prepend-inner-icon="mdi-magnify"
+      density="compact"
+      hide-details
+      clearable
+    />
+    <ResourcesTableTypes
+      :resource-types="resourceTypes"
+      :search="search ?? ''"
+      @resource-type-selected="type => { selected = type }"
+    />
+  </template>
 
-        <DeviceInfoView
-          :resource="selectedResource"
-          :section="selectedSection"
-          @closed="selectedResource = null"
-        />
-
-        <DeviceTypeInfoView
-          :resource-type="selectedResourceType"
-          @closed="selectedResourceType = null"
-        />
-      </div>
-    </div>
-  </v-container>
+  <DeviceTypeInfoView
+    :resource-type="selected"
+    @closed="selected = null"
+  />
 </template>
 
-<script setup>
-import {onMounted, ref} from 'vue';
-import ApiState from '@/api/apiState';
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import ResourceManagementClient from "@/api/resource-management/resource-management-client";
-import ResourcesTableTypes from "@/components/resources/ResourcesTableTypes.vue";
-import DeviceInfoView from "@/components/resources/deviceinfo/DeviceInfoView.vue";
-import DeviceTypeInfoView from "@/components/resources/devicetypeinfo/DeviceTypeInfoView.vue";
+<script setup lang="ts">
+import {ref} from 'vue';
+import ResourceManagementClient from '@/api/resource-management/resource-management-client';
+import type {ResourceType} from '@/api/resource-management/client';
+import logRequestError from '@/api/restApiHelper';
+import ResourcesTableTypes from '@/components/resources/ResourcesTableTypes.vue';
+import DeviceTypeInfoView from '@/components/resources/devicetypeinfo/DeviceTypeInfoView.vue';
 
-const resourceTypes = ref([]);
-const selectedResourceType = ref(null);
-const selectedResource = ref(null);
-const selectedSection = ref("common");
-const apiState = ref(ApiState.INIT);
+const resourceTypes = ref<ResourceType[]>();
+const selected = ref<ResourceType | null>(null);
+const search = ref<string | null>('');
+const failed = ref(false);
 
-onMounted(() => {
-  apiState.value = ApiState.LOADING;
-  ResourceManagementClient.resourceTypesApi.getResourceTypes()
-      .then(
-          response => {
-            if (response.data){
-              resourceTypes.value = response.data;
-              apiState.value = ApiState.LOADED;
-            }
-          }
-      )
-      .catch(e => {
-        console.debug(e)
-        apiState.value = ApiState.ERROR;
-        resourceTypes.value = [];
-      })
-});
-
-const onResourceTypeSelected = (resourceType) => {
-  selectedResourceType.value = resourceType;
-};
-
-const onResourceInstanceSelected = (resource, section) => {
-  selectedResource.value = resource;
-  selectedSection.value = section;
-};
+async function load() {
+  failed.value = false;
+  try {
+    resourceTypes.value = (await ResourceManagementClient.resourceTypesApi.getResourceTypes()).data ?? [];
+  } catch (e) {
+    logRequestError(e);
+    failed.value = true;
+  }
+}
+void load();
 </script>
 
-<style scoped />
+<style lang="scss">
+.slm-search { width: min(420px, 100%); }
+</style>

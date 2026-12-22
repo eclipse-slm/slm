@@ -45,26 +45,14 @@
               class="resource-create-row-cluster-type-option"
             >
               <v-col>
-                <v-select
-                  :key="clusterMemberType.id"
+                <DeviceSelect
                   v-model="clusterMembersByMemberType[clusterMemberType.name]"
                   :label="clusterMemberType.prettyName"
-                  :items="availableClusterResourcesByMemberType[clusterMemberType.name]"
-                  item-title="hostname"
-                  item-value="id"
-                  return-object
-                  hide-selected
-                  closable-chips
-                  chips
                   multiple
-                  variant="outlined"
+                  :item-disabled="device => device.clusterMember || isUsedInOtherRole(device.id, clusterMemberType.name)"
                   :error-messages="errorMessageByMemberType[clusterMemberType.name]"
-                  @update:model-value="limiter();onSelectedClusterMembersChanged($event)"
-                >
-                  <template #no-data>
-                    No resources available
-                  </template>
-                </v-select>
+                  @update:model-value="limiter"
+                />
               </v-col>
             </v-row>
           </div>
@@ -103,29 +91,28 @@
 import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import ClustersCreateDialogPage from "@/components/clusters/dialogs/ClustersCreateDialogPage";
 import {useProviderStore} from "@/stores/providerStore";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import DeviceSelect from "@/components/resources/DeviceSelect.vue";
 import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 
 export default {
     name: 'ClustersCreateDialogPageCreateNewCluster',
+    components: {DeviceSelect},
     emits: ['title-changed', 'page-changed', 'canceled', 'confirmed'],
     enums: {
       ClustersCreateDialogPage,
     },
     setup(){
       const providerStore = useProviderStore();
-      const resourceDevicesStore = useResourceDevicesStore();
       const resourceClustersStore = useResourceClustersStore();
 
-      return {providerStore, resourceDevicesStore, resourceClustersStore};
+      return {providerStore, resourceClustersStore};
     },
     data () {
       return {
         selectedClusterCreateOption: 'useExistingResources',
         selectedClusterType: '',
-        availableClusterResourcesByMemberType: {},
         clusterMembersByMemberType: {},
         errorMessageByMemberType: {},
         minNumberByMemberType: {},
@@ -139,10 +126,6 @@ export default {
       availableClusterTypes() {
         return this.resourceClustersStore.availableClusterTypes;
       },
-      resources() {
-        return this.resourceDevicesStore.resources;
-      },
-
       clusterCreateOptions () {
         const options = [
           {
@@ -166,40 +149,23 @@ export default {
     },
     methods: {
       onClusterTypeSelected () {
-        this.availableClusterResourcesByMember = {}
-
         this.selectedClusterType.clusterMemberTypes.forEach((memberType) => {
-          this.availableClusterResourcesByMemberType[memberType.name] = this.resources
           this.minNumberByMemberType[memberType.name] = memberType.minNumber
           this.clusterMembersByMemberType[memberType.name] = []
-          this.errorMessageByMemberType[memberType.name] = `At least ${memberType.minNumber} members are required`
+          this.errorMessageByMemberType[memberType.name] = this.$t('devices.clusters.minimum', {count: memberType.minNumber})
         })
       },
-      onSelectedClusterMembersChanged (_selectedValues) {
-        for (const availableClusterMemberType in this.availableClusterResourcesByMemberType) {
-          this.availableClusterResourcesByMemberType[availableClusterMemberType] = this.resources
-        }
-
-        for (const clusterMemberType in this.clusterMembersByMemberType) {
-          this.clusterMembersByMemberType[clusterMemberType].forEach(clusterMemberResource => {
-            for (const availableClusterMemberType in this.availableClusterResourcesByMemberType) {
-              if (availableClusterMemberType !== clusterMemberType) {
-                this.availableClusterResourcesByMemberType[availableClusterMemberType] =
-                  this.availableClusterResourcesByMemberType[availableClusterMemberType].filter(function (resource) {
-                    return resource.id !== clusterMemberResource.id
-                  })
-              }
-            }
-          })
-        }
-
+      /** A device can have only one role in the cluster. */
+      isUsedInOtherRole (resourceId, memberTypeName) {
+        return Object.entries(this.clusterMembersByMemberType)
+          .some(([name, members]) => name !== memberTypeName && members.includes(resourceId))
       },
-      limiter (_e) {
+      limiter () {
         this.validInput = true
         for (const clusterMemberType in this.clusterMembersByMemberType) {
           const clusterMemberResourcesOfType = this.clusterMembersByMemberType[clusterMemberType]
           if (clusterMemberResourcesOfType.length < this.minNumberByMemberType[clusterMemberType]) {
-            this.errorMessageByMemberType[clusterMemberType] = `At least ${this.minNumberByMemberType[clusterMemberType]} members are required`
+            this.errorMessageByMemberType[clusterMemberType] = this.$t('devices.clusters.minimum', {count: this.minNumberByMemberType[clusterMemberType]})
             this.validInput = false
           } else {
             this.errorMessageByMemberType[clusterMemberType] = ''
@@ -210,7 +176,6 @@ export default {
       clearForm () {
         this.selectedClusterCreateOption = 'useExistingResources'
         this.selectedClusterType = ''
-        this.availableClusterResourcesByMemberType = {}
         this.clusterMembersByMemberType = {}
         this.errorMessageByMemberType = {}
         this.minNumberByMemberType = {}
@@ -228,7 +193,7 @@ export default {
         const clusterMembers = {}
         for (const clusterMemberType in this.clusterMembersByMemberType) {
           this.clusterMembersByMemberType[clusterMemberType].forEach(clusterMember => {
-            clusterMembers[clusterMember.id] = clusterMemberType
+            clusterMembers[clusterMember] = clusterMemberType
           })
         }
 

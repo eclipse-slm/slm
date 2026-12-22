@@ -42,10 +42,19 @@ export const useDeviceNamesStore = defineStore('deviceNamesStore', {
             }
         },
 
+        /** Loads the names that are not known yet; use nameOf afterwards. */
+        async ensure(ids: string[]) {
+            await this.fetch([...new Set(ids)].filter(id => id && this.devices[id] === undefined));
+        },
+
         async load() {
             const ids = [...pending];
             pending = new Set();
             timer = undefined;
+            await this.fetch(ids);
+        },
+
+        async fetch(ids: string[]) {
             for (let i = 0; i < ids.length; i += MAX_LOOKUP_IDS) {
                 const part = ids.slice(i, i + MAX_LOOKUP_IDS);
                 try {

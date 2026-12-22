@@ -121,7 +121,7 @@ loadData();
             color="primary"
             @click="createDialog.open = true"
           >
-            <v-icon color="white">
+            <v-icon>
               mdi-plus
             </v-icon>
           </v-btn>
@@ -160,7 +160,6 @@ loadData();
                     >
                       <v-icon
                         icon="mdi-trash-can"
-                        color="white"
                       />
                     </v-btn>
                     <confirm-dialog

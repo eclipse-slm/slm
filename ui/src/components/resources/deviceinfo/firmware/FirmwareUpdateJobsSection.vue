@@ -73,7 +73,6 @@ const firmwareUpdateJobLogMessages = computed(() => (firmwareUpdateJobId: string
         item-key="id"
         :sort-by="[{ key: 'createdAt', order: 'desc' }]"
         show-expand
-        class="elevation-0"
       >
         <template #item.state="{ item }">
           <span>{{ item.firmwareUpdateState }}</span>

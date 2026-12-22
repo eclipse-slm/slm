@@ -5,10 +5,7 @@
     @click:outside="closeDialog"
   >
     <template #default>
-      <v-toolbar
-        color="primary"
-        theme="dark"
-      >
+      <v-toolbar>
         <v-row class="align-center justify-center">
           <v-col cols="11">
             <div class="font-weight-light">

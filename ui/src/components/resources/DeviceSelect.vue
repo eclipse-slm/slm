@@ -27,14 +27,16 @@
 <script setup lang="ts">
 /** Choice of one or several devices. The server searches while typing, so it also works with thousands of devices. */
 import {computed, ref, toRef} from 'vue';
-import type {DeviceFilter} from '@/api/resource-management/resourceQueryApi';
+import type {DeviceFilter, DeviceItem} from '@/api/resource-management/resourceQueryApi';
 import {useDeviceNamesStore} from '@/stores/deviceNamesStore';
 import {useDeviceSearch} from '@/utils/deviceSearch';
 
 const props = withDefaults(defineProps<{
   multiple?: boolean;
   filter?: DeviceFilter;
-}>(), {multiple: false, filter: () => ({})});
+  /** Devices that cannot be chosen, e.g. members of a cluster */
+  itemDisabled?: (device: DeviceItem) => boolean;
+}>(), {multiple: false, filter: () => ({}), itemDisabled: () => false});
 
 const model = defineModel<string | string[] | null>({default: null});
 const search = ref('');
@@ -47,7 +49,7 @@ const items = computed(() => {
   const found = devices.value.map(device => ({
     value: device.id,
     title: device.hostname || device.ip || device.id,
-    props: {subtitle: [device.ip, device.product].filter(Boolean).join(' · ')},
+    props: {subtitle: [device.ip, device.product].filter(Boolean).join(' · '), disabled: props.itemDisabled(device)},
   }));
   return [...found, ...chosen.filter(item => !found.some(entry => entry.value === item.value))];
 });

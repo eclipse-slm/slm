@@ -72,6 +72,11 @@ export const defaultRoutes: RouteRecordRaw[] = [
         component: () => import('@/pages/ResourceInstancesPage.vue'),
       },
       {
+        name: 'Resource Instance',
+        path: '/resources/instances/:id',
+        component: () => import('@/pages/DeviceDetailPage.vue'),
+      },
+      {
         name: 'Resource Types',
         path: '/resources/types',
         component: () => import('@/pages/ResourceTypesPage.vue'),
