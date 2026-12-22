@@ -17,6 +17,8 @@ import type {
 
 /** Upper bound of concurrent per-resource requests (submodel values, update information). */
 const MAX_PARALLEL_RESOURCE_REQUESTS = 4;
+// retries of the submodel values of a device after 503 (overload of the Resource Management)
+const MAX_SUBMODEL_VALUES_RETRIES = 1;
 
 /** Resource as held in the store; markedForDelete is a UI-only flag. */
 type StoredResource = ResourceDTO & { markedForDelete?: boolean };
@@ -171,13 +173,25 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
         // other servers, can be large and are not needed here
         async getResourceAasValues () {
             return await mapWithConcurrency(this.resources, MAX_PARALLEL_RESOURCE_REQUESTS, async (resource) => {
-                await ResourceManagementClient.submodelsApi.getResourceSubmodelValues(resource.id,
-                    DEVICE_VIEW_SUBMODEL_ID_SHORTS)
-                    .then(
-                        response => {
-                            this.resourceAASValues[resource.id] = response.data;
+                // 503 + Retry-After: the Resource Management refused submodels because of overload and does not
+                // answer with an incomplete result; try again once after the given time, keep the old values meanwhile
+                for (let attempt = 0; attempt <= MAX_SUBMODEL_VALUES_RETRIES; attempt++) {
+                    try {
+                        const response = await ResourceManagementClient.submodelsApi.getResourceSubmodelValues(
+                            resource.id, DEVICE_VIEW_SUBMODEL_ID_SHORTS)
+                        this.resourceAASValues[resource.id] = response.data;
+                        return;
+                    } catch (e: any) {
+                        if (e?.response?.status === 503 && attempt < MAX_SUBMODEL_VALUES_RETRIES) {
+                            const retryAfter = Number(e.response.headers?.['retry-after'])
+                            const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 10) : 2
+                            await new Promise(resolve => setTimeout(resolve, seconds * 1000))
+                            continue
                         }
-                    ).catch(logRequestError)
+                        logRequestError(e)
+                        return
+                    }
+                }
             });
         },
 
