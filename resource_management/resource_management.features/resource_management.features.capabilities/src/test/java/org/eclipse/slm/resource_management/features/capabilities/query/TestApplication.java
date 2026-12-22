@@ -2,6 +2,8 @@ package org.eclipse.slm.resource_management.features.capabilities.query;
 
 import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.common.location.LocationHandler;
+import org.eclipse.slm.resource_management.common.resources.query.ResourceQueryExtension;
+import org.eclipse.slm.resource_management.common.resources.query.ResourceQueryExtensions;
 import org.eclipse.slm.resource_management.common.resources.query.ResourceQueryService;
 import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesManager;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityServicePersistenceMapper;
@@ -20,6 +22,8 @@ import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** The tables of the resources, their policies and capabilities, and the services that query them. */
@@ -29,13 +33,22 @@ import java.util.concurrent.atomic.AtomicInteger;
         "org.eclipse.slm.resource_management.features.capabilities"})
 @EnableJpaRepositories(basePackages = {"org.eclipse.slm.common.access", "org.eclipse.slm.resource_management.common",
         "org.eclipse.slm.resource_management.features.capabilities"})
-@Import({AccessControlService.class, LocationHandler.class, ResourceQueryService.class, CapabilitiesManager.class,
+@Import({AccessControlService.class, LocationHandler.class, ResourceQueryService.class, ResourceQueryExtensions.class, CapabilitiesManager.class,
         CapabilityServiceQueryService.class, CapabilityServicePersistenceMapper.class,
         ClusterCapabilityServicePersistence.class, DeviceCapabilityServicePersistence.class})
 public class TestApplication {
 
     /** Number of SQL statements since the last reset. */
     static final AtomicInteger STATEMENTS = new AtomicInteger();
+
+    /** Devices without a row or without stars are not rated. */
+    @Bean
+    static ResourceQueryExtension ratingExtension() {
+        return new ResourceQueryExtension("rating", "test_device_rating", Map.of("stars", "rating.stars"),
+                List.of(new ResourceQueryExtension.Filter("grade",
+                        "CASE WHEN rating.stars IS NULL THEN 'UNRATED' WHEN rating.stars >= 3 THEN 'GOOD' ELSE 'BAD' END",
+                        List.of("GOOD", "BAD", "UNRATED"))));
+    }
 
     @Bean
     static BeanPostProcessor countStatements() {

@@ -7,6 +7,21 @@ export interface DeviceColumn {
     key: string;
     titleKey: string;
     component: Component;
+    /** Sort key of the device query of the server; without it the column cannot be sorted. */
+    sort?: string;
+    /** Direction of the first click on the title, default: asc. */
+    firstDirection?: 'asc' | 'desc';
+}
+
+/** Further filter of the device list. The server has to know it, its numbers come with the facets of the device query. */
+export interface DeviceListFilter {
+    /** Key of the filter on the server, also its parameter in the URL of the list. */
+    key: string;
+    titleKey: string;
+    /** All values the server knows. */
+    values: string[];
+    /** i18n key of a value */
+    valueKey: (value: string) => string;
 }
 
 /** Tab of the device page; the component gets `resourceId` and `resource`. */
@@ -27,6 +42,7 @@ export interface DeviceBulkAction {
 
 export interface DeviceExtensions {
     columns: DeviceColumn[];
+    filters?: DeviceListFilter[];
     tabs: DeviceTab[];
     bulkActions: DeviceBulkAction[];
     /** Further entries of the actions menu of a device; `openTab` opens the device page with that tab. */
@@ -35,7 +51,7 @@ export interface DeviceExtensions {
     onPageLoaded?: (ids: string[]) => void;
 }
 
-/** Extension point: overlay this file to add columns, tabs and actions to the device pages. */
+/** Extension point: overlay this file to add columns, filters, tabs and actions to the device pages. */
 export const deviceExtensions: DeviceExtensions = {
     columns: [],
     tabs: [],

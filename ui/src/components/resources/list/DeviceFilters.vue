@@ -16,14 +16,14 @@
       v-for="field in fields"
       :id="`device-filter-${field.key}`"
       :key="field.key"
-      :model-value="filter[field.key] ?? null"
+      :model-value="field.value ?? null"
       :items="field.items"
       :placeholder="field.label"
       :aria-label="field.label"
       density="compact"
       hide-details
       clearable
-      @update:model-value="value => set(field.key, value)"
+      @update:model-value="field.set"
     />
     <v-btn
       v-if="isFiltered(filter)"
@@ -41,8 +41,9 @@ import {computed, ref, watch} from 'vue';
 import {useI18n} from 'vue-i18n';
 import {useDebounceFn} from '@vueuse/core';
 import type {DeviceFacets, DeviceFilter} from '@/api/resource-management/resourceQueryApi';
-import {isFiltered} from '@/components/resources/list/deviceListQuery';
+import {isFiltered, withExtensions, type CoreFilterKey} from '@/components/resources/list/deviceListQuery';
 import {useLocations} from '@/components/resources/useLocations';
+import {deviceExtensions} from '@/customization/devices';
 import {useCapabilitiesStore} from '@/stores/capabilitiesStore';
 
 interface Item {
@@ -68,17 +69,22 @@ function onSearch(value: string | null) {
   submitSearch();
 }
 
-function set(key: keyof DeviceFilter, value: string | null) {
+function set(key: CoreFilterKey, value: string | null) {
   if ((props.filter[key] ?? '') !== (value ?? '')) {
     emit('update:filter', {...props.filter, [key]: value || undefined});
+  }
+}
+
+function setExtension(key: string, value: string | null) {
+  if ((props.filter.extensions?.[key] ?? '') !== (value ?? '')) {
+    emit('update:filter', withExtensions(props.filter, {...props.filter.extensions, [key]: value}));
   }
 }
 
 const withCount = (title: string, count: number) => `${title} (${n(count)})`;
 
 /** The chosen value stays in the list with 0 devices, so the filter never disappears. */
-function withChosen(items: Item[], key: keyof DeviceFilter, title: (value: string) => string | undefined): Item[] {
-  const chosen = props.filter[key];
+function withChosen(items: Item[], chosen: string | undefined, title: (value: string) => string | undefined): Item[] {
   return chosen && !items.some(({value}) => value === chosen)
     ? [...items, {value: chosen, title: withCount(title(chosen) ?? t('devices.unknown'), 0)}]
     : items;
@@ -95,21 +101,21 @@ const fields = computed(() => {
   const values = (list: {value: string, count: number}[] = []) =>
     list.map(({value, count}) => ({value, title: withCount(value, count)}));
 
-  return [
+  const core = [
     {
       key: 'locationId' as const,
       label: t('devices.anyLocation'),
-      items: withChosen(locations.map(({node, count}) => ({value: node.id, title: withCount(locationPath(node.id)!, count)})), 'locationId', locationPath),
+      items: withChosen(locations.map(({node, count}) => ({value: node.id, title: withCount(locationPath(node.id)!, count)})), props.filter.locationId, locationPath),
     },
     {
       key: 'product' as const,
       label: t('devices.anyProduct'),
-      items: withChosen(values(props.facets?.products), 'product', value => value),
+      items: withChosen(values(props.facets?.products), props.filter.product, value => value),
     },
     {
       key: 'manufacturer' as const,
       label: t('devices.anyManufacturer'),
-      items: withChosen(values(props.facets?.manufacturers), 'manufacturer', value => value),
+      items: withChosen(values(props.facets?.manufacturers), props.filter.manufacturer, value => value),
     },
     {
       key: 'capabilityId' as const,
@@ -117,7 +123,7 @@ const fields = computed(() => {
       items: withChosen((props.facets?.capabilities ?? []).map(({id, count}) => ({
         value: id,
         title: withCount(capabilityName(id) ?? t('devices.unknown'), count),
-      })), 'capabilityId', capabilityName),
+      })), props.filter.capabilityId, capabilityName),
     },
     {
       key: 'state' as const,
@@ -125,8 +131,21 @@ const fields = computed(() => {
       items: withChosen((props.facets?.states ?? []).filter(({count}) => count > 0).map(({value, count}) => ({
         value,
         title: withCount(t(`devices.state.${value}`), count),
-      })), 'state', value => t(`devices.state.${value}`)),
+      })), props.filter.state, value => t(`devices.state.${value}`)),
     },
+  ];
+  return [
+    ...core.map(field => ({...field, value: props.filter[field.key], set: (value: string | null) => set(field.key, value)})),
+    ...(deviceExtensions.filters ?? []).map(({key, titleKey, valueKey}) => ({
+      key,
+      label: t(titleKey),
+      items: withChosen((props.facets?.extensions?.[key] ?? []).filter(({count}) => count > 0).map(({value, count}) => ({
+        value,
+        title: withCount(t(valueKey(value)), count),
+      })), props.filter.extensions?.[key], value => t(valueKey(value))),
+      value: props.filter.extensions?.[key],
+      set: (value: string | null) => setExtension(key, value),
+    })),
   ];
 });
 </script>

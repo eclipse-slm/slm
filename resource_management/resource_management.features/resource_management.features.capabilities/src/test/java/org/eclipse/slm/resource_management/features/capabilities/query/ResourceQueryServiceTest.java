@@ -20,7 +20,6 @@ import org.eclipse.slm.resource_management.common.resources.query.ResourceFilter
 import org.eclipse.slm.resource_management.common.resources.query.ResourceLookupItem;
 import org.eclipse.slm.resource_management.common.resources.query.ResourceQueryItem;
 import org.eclipse.slm.resource_management.common.resources.query.ResourceQueryService;
-import org.eclipse.slm.resource_management.common.resources.query.ResourceSort;
 import org.eclipse.slm.resource_management.common.resources.query.ResourceState;
 import org.eclipse.slm.resource_management.common.resources.query.ResourceSummary;
 import org.eclipse.slm.resource_management.common.resources.query.SortDirection;
@@ -147,10 +146,10 @@ class ResourceQueryServiceTest {
     }
 
     private List<UUID> find(ResourceFilter filter, UserContext user) {
-        return find(filter, ResourceSort.hostname, SortDirection.asc, user);
+        return find(filter, "hostname", SortDirection.asc, user);
     }
 
-    private List<UUID> find(ResourceFilter filter, ResourceSort sort, SortDirection direction, UserContext user) {
+    private List<UUID> find(ResourceFilter filter, String sort, SortDirection direction, UserContext user) {
         return service.query(filter, sort, direction, 0, 50, user).items().stream().map(ResourceQueryItem::getId).toList();
     }
 
@@ -163,7 +162,7 @@ class ResourceQueryServiceTest {
         assertThat(find(ResourceFilter.ALL, BOB)).containsExactly(bobs);
         assertThat(find(ResourceFilter.ALL, NOBODY)).isEmpty();
 
-        assertThat(service.query(ResourceFilter.ALL, ResourceSort.hostname, SortDirection.asc, 0, 1, ALICE).total()).isEqualTo(3);
+        assertThat(service.query(ResourceFilter.ALL, "hostname", SortDirection.asc, 0, 1, ALICE).total()).isEqualTo(3);
         assertThat(service.ids(ResourceFilter.ALL, ALICE).ids()).containsExactlyInAnyOrder(ipc, plc2, plc10);
         assertThat(service.summary(BOB).total()).isEqualTo(1);
         assertThat(service.summary(NOBODY)).isEqualTo(new ResourceSummary(0, 0, 0, 0, List.of(), List.of()));
@@ -213,7 +212,7 @@ class ResourceQueryServiceTest {
         var visible = remoteAccess(plc2, "/a");
         remoteAccess(plc2, "/b");
 
-        var item = service.query(text("plc-2"), ResourceSort.hostname, SortDirection.asc, 0, 50, ALICE).items().get(0);
+        var item = service.query(text("plc-2"), "hostname", SortDirection.asc, 0, 50, ALICE).items().get(0);
 
         assertThat(item.getRemoteAccessIds()).containsExactly(visible);
     }
@@ -266,12 +265,12 @@ class ResourceQueryServiceTest {
 
     @Test
     void sortsNaturallyAndEmptyValuesLast() {
-        assertThat(find(ResourceFilter.ALL, ResourceSort.hostname, SortDirection.desc, ALICE)).containsExactly(plc10, plc2, ipc);
-        assertThat(find(ResourceFilter.ALL, ResourceSort.ip, SortDirection.asc, ADMIN)).containsExactly(plc2, plc10, ipc, bobs);
-        assertThat(find(ResourceFilter.ALL, ResourceSort.ip, SortDirection.desc, ADMIN)).containsExactly(ipc, plc10, plc2, bobs);
-        assertThat(find(ResourceFilter.ALL, ResourceSort.product, SortDirection.asc, ADMIN)).containsExactly(ipc, plc2, plc10, bobs);
-        assertThat(find(ResourceFilter.ALL, ResourceSort.firmwareVersion, SortDirection.desc, ALICE)).containsExactly(plc10, plc2, ipc);
-        assertThat(find(ResourceFilter.ALL, ResourceSort.location, SortDirection.asc, ADMIN)).containsExactly(plc10, plc2, bobs, ipc);
+        assertThat(find(ResourceFilter.ALL, "hostname", SortDirection.desc, ALICE)).containsExactly(plc10, plc2, ipc);
+        assertThat(find(ResourceFilter.ALL, "ip", SortDirection.asc, ADMIN)).containsExactly(plc2, plc10, ipc, bobs);
+        assertThat(find(ResourceFilter.ALL, "ip", SortDirection.desc, ADMIN)).containsExactly(ipc, plc10, plc2, bobs);
+        assertThat(find(ResourceFilter.ALL, "product", SortDirection.asc, ADMIN)).containsExactly(ipc, plc2, plc10, bobs);
+        assertThat(find(ResourceFilter.ALL, "firmwareVersion", SortDirection.desc, ALICE)).containsExactly(plc10, plc2, ipc);
+        assertThat(find(ResourceFilter.ALL, "location", SortDirection.asc, ADMIN)).containsExactly(plc10, plc2, bobs, ipc);
     }
 
     @Test
@@ -279,29 +278,29 @@ class ResourceQueryServiceTest {
         var otherLine = device("cnc", null, null, null, null, null, location("Line 1", otherSite, LocationLevel.LINE), "/a");
         entityManager.flush();
 
-        assertThat(find(ResourceFilter.ALL, ResourceSort.location, SortDirection.asc, ADMIN))
+        assertThat(find(ResourceFilter.ALL, "location", SortDirection.asc, ADMIN))
                 .containsExactly(plc10, plc2, bobs, otherLine, ipc);
     }
 
     @Test
     void pagesDoNotOverlap() {
-        var first = service.query(ResourceFilter.ALL, ResourceSort.product, SortDirection.asc, 0, 2, ALICE);
-        var second = service.query(ResourceFilter.ALL, ResourceSort.product, SortDirection.asc, 1, 2, ALICE);
-        var third = service.query(ResourceFilter.ALL, ResourceSort.product, SortDirection.asc, 2, 2, ALICE);
+        var first = service.query(ResourceFilter.ALL, "product", SortDirection.asc, 0, 2, ALICE);
+        var second = service.query(ResourceFilter.ALL, "product", SortDirection.asc, 1, 2, ALICE);
+        var third = service.query(ResourceFilter.ALL, "product", SortDirection.asc, 2, 2, ALICE);
 
         assertThat(first.items()).hasSize(2);
         assertThat(second.items()).hasSize(1).doesNotContainAnyElementsOf(first.items());
         assertThat(third.items()).isEmpty();
         assertThat(third.total()).isEqualTo(3);
-        assertThatThrownBy(() -> service.query(ResourceFilter.ALL, ResourceSort.product, SortDirection.asc, 0, 201, ALICE))
+        assertThatThrownBy(() -> service.query(ResourceFilter.ALL, "product", SortDirection.asc, 0, 201, ALICE))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.query(ResourceFilter.ALL, ResourceSort.product, SortDirection.asc, -1, 50, ALICE))
+        assertThatThrownBy(() -> service.query(ResourceFilter.ALL, "product", SortDirection.asc, -1, 50, ALICE))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void itemsHaveAllDetails() {
-        var items = service.query(ResourceFilter.ALL, ResourceSort.hostname, SortDirection.asc, 0, 50, ALICE).items();
+        var items = service.query(ResourceFilter.ALL, "hostname", SortDirection.asc, 0, 50, ALICE).items();
 
         var item = items.get(1);
         assertThat(item.getId()).isEqualTo(plc2);
@@ -349,6 +348,81 @@ class ResourceQueryServiceTest {
                     new ResourceSummary.LocationCount(line.getId(), 1, 1));
             assertThat(summary.updates()).containsExactly(new ResourceSummary.UpdateCount("PLC X", "2.0", 1));
         });
+    }
+
+    // endregion
+
+    // region Extension
+
+    private static ResourceFilter grade(String grade) {
+        return new ResourceFilter(null, null, null, null, null, null, Map.of("grade", grade));
+    }
+
+    private void rate() {
+        entityManager.persist(new DeviceRating(plc2, 1));
+        entityManager.persist(new DeviceRating(plc10, 5));
+        entityManager.persist(new DeviceRating(ipc, null));
+        entityManager.flush();
+    }
+
+    @Test
+    void extensionSortsAndPutsUnknownLast() {
+        rate();
+
+        // ipc has no stars, bobs has no row
+        assertThat(find(ResourceFilter.ALL, "stars", SortDirection.desc, ADMIN)).containsExactly(plc10, plc2, bobs, ipc);
+        assertThat(find(ResourceFilter.ALL, "stars", SortDirection.asc, ADMIN)).containsExactly(plc2, plc10, bobs, ipc);
+        assertThat(service.query(ResourceFilter.ALL, "stars", SortDirection.desc, 1, 2, ADMIN).items())
+                .extracting(ResourceQueryItem::getId).containsExactly(bobs, ipc);
+    }
+
+    @Test
+    void extensionFiltersPagesIdsAndBulk() {
+        rate();
+
+        assertThat(find(grade("GOOD"), ALICE)).containsExactly(plc10);
+        assertThat(service.query(grade("UNRATED"), "ip", SortDirection.asc, 0, 1, ADMIN).total()).isEqualTo(2);
+        assertThat(service.ids(grade("UNRATED"), ADMIN).ids()).containsExactlyInAnyOrder(ipc, bobs);
+        assertThat(find(new ResourceFilter("plc", site.getId(), null, null, null, null, Map.of("grade", "BAD")), ALICE))
+                .containsExactly(plc2);
+        assertThat(service.setLocation(new BulkLocationRequest(null, grade("GOOD"), null), ALICE).changed()).isEqualTo(1);
+    }
+
+    @Test
+    void extensionDoesNotWidenTheAccess() {
+        rate();
+
+        assertThat(find(grade("UNRATED"), ALICE)).containsExactly(ipc);
+        assertThat(service.ids(grade("UNRATED"), BOB).ids()).containsExactly(bobs);
+        assertThat(find(grade("GOOD"), BOB)).isEmpty();
+        assertThat(find(grade("GOOD"), NOBODY)).isEmpty();
+        assertThat(find(ResourceFilter.ALL, "stars", SortDirection.desc, BOB)).containsExactly(bobs);
+        assertThat(service.facets(ResourceFilter.ALL, BOB).extensions().get("grade")).containsExactly(
+                new ResourceFacets.ValueCount("GOOD", 0), new ResourceFacets.ValueCount("BAD", 0),
+                new ResourceFacets.ValueCount("UNRATED", 1));
+    }
+
+    @Test
+    void extensionFacetIgnoresOnlyItsOwnFilter() {
+        rate();
+
+        var facets = service.facets(new ResourceFilter(null, null, "PLC X", null, null, null, Map.of("grade", "GOOD")), ALICE);
+
+        assertThat(facets.extensions().get("grade")).containsExactly(new ResourceFacets.ValueCount("GOOD", 1),
+                new ResourceFacets.ValueCount("BAD", 1), new ResourceFacets.ValueCount("UNRATED", 0));
+        assertThat(facets.manufacturers()).containsExactly(new ResourceFacets.ValueCount("Acme", 1));
+        assertThat(facets.products()).containsExactly(new ResourceFacets.ValueCount("PLC X", 1));
+        assertThat(facets.capabilities()).containsExactly(new ResourceFacets.IdCount(DOCKER, 1));
+    }
+
+    @Test
+    void unknownExtensionValuesAreRejected() {
+        for (var extensions : List.of(Map.of("grade", "' OR 1=1 --"), Map.of("other", "GOOD"))) {
+            var filter = new ResourceFilter(null, null, null, null, null, null, extensions);
+            assertThatThrownBy(() -> service.ids(filter, ALICE)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        }
+        assertThatThrownBy(() -> find(ResourceFilter.ALL, "r.uuid; --", SortDirection.asc, ALICE))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     // endregion

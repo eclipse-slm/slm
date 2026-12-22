@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,8 @@ import java.util.stream.Collectors;
  * without the entries that stand for clusters.
  *
  * <p>SQL instead of JPQL, because it joins tables of other modules: the access policies ({@code common.access}) and
- * {@code capability_service_entity} (module resource_management.features.capabilities).
+ * {@code capability_service_entity} (module resource_management.features.capabilities). Other modules add sort orders and
+ * filters with a {@link ResourceQueryExtension}.
  */
 @Service
 public class ResourceQueryService {
@@ -61,12 +63,6 @@ public class ResourceQueryService {
     private static final String FROM = " FROM basic_resource r"
             + " LEFT JOIN resource_search_data d ON d.resource_id = r.uuid";
 
-    /** Sort key of each location: the names from the top level location down to it. */
-    private static final String LOCATION_PATHS = " LEFT JOIN (WITH RECURSIVE paths AS ("
-            + "SELECT uuid, CAST(NATURAL_SORT_KEY(name) AS CHAR(2000)) AS path FROM location WHERE parent_id IS NULL"
-            + " UNION ALL SELECT c.uuid, LEFT(CONCAT(p.path, ' / ', NATURAL_SORT_KEY(c.name)), 2000)"
-            + " FROM location c JOIN paths p ON c.parent_id = p.uuid) SELECT uuid, path FROM paths) l ON l.uuid = r.location_id";
-
     private static final String UPDATE_AVAILABLE = "d.available_firmware_version IS NOT NULL";
 
     private static final String NO_CAPABILITY =
@@ -78,23 +74,36 @@ public class ResourceQueryService {
     private final LocationHandler locationHandler;
     private final Optional<ICapabilitiesManager> capabilitiesManager;
     private final ApplicationEventPublisher events;
+    private final ResourceQueryExtensions extensions;
 
     public ResourceQueryService(NamedParameterJdbcTemplate jdbc, LocationHandler locationHandler,
-                                Optional<ICapabilitiesManager> capabilitiesManager, ApplicationEventPublisher events) {
+                                Optional<ICapabilitiesManager> capabilitiesManager, ApplicationEventPublisher events,
+                                ResourceQueryExtensions extensions) {
         this.jdbc = jdbc;
         this.locationHandler = locationHandler;
         this.capabilitiesManager = capabilitiesManager;
         this.events = events;
+        this.extensions = extensions;
     }
 
     // region Conditions
 
-    /** WHERE clause of a filter with its parameters. */
-    private record Where(String sql, MapSqlParameterSource parameters) {
+    /** WHERE clause of a filter with its parameters and the extensions whose tables it needs. */
+    private record Where(String sql, MapSqlParameterSource parameters, Set<ResourceQueryExtension> extensions) {
+
+        String from() {
+            return this.from(Set.of());
+        }
+
+        String from(Collection<ResourceQueryExtension> more) {
+            var all = new LinkedHashSet<>(this.extensions);
+            all.addAll(more);
+            return FROM + all.stream().map(ResourceQueryExtension::join).collect(Collectors.joining());
+        }
     }
 
     /** The accessible resources that match the filter, without the condition {@code except} of it (for facets). */
-    private static Where where(ResourceFilter filter, Set<UUID> locations, Dimension except, UserContext userContext) {
+    private Where where(ResourceFilter filter, Set<UUID> locations, Dimension except, UserContext userContext) {
         var parameters = new MapSqlParameterSource();
         var conditions = new ArrayList<String>();
         conditions.add(NO_CLUSTER);
@@ -132,7 +141,13 @@ public class ResourceQueryService {
                 case NO_LOCATION -> NO_LOCATION;
             });
         }
-        return new Where(" WHERE " + String.join(" AND ", conditions), parameters);
+        var needed = new LinkedHashSet<ResourceQueryExtension>();
+        for (var chosen : this.extensions.filtersOf(filter)) {
+            conditions.add(chosen.expression() + " = :ext_" + chosen.key());
+            parameters.addValue("ext_" + chosen.key(), filter.extensions().get(chosen.key()));
+            needed.add(chosen.extension());
+        }
+        return new Where(" WHERE " + String.join(" AND ", conditions), parameters, needed);
     }
 
     private static String access(UserContext userContext, MapSqlParameterSource parameters) {
@@ -149,7 +164,7 @@ public class ResourceQueryService {
 
     private long count(Where where) {
         return Objects.requireNonNull(
-                this.jdbc.queryForObject("SELECT COUNT(*)" + FROM + where.sql(), where.parameters(), Long.class));
+                this.jdbc.queryForObject("SELECT COUNT(*)" + where.from() + where.sql(), where.parameters(), Long.class));
     }
 
     private static List<String> strings(Collection<UUID> ids) {
@@ -165,23 +180,25 @@ public class ResourceQueryService {
 
     // region Queries
 
+    /** @param sort a {@link ResourceSort} or the sort key of a {@link ResourceQueryExtension} */
     @Transactional(readOnly = true)
-    public ResourcePage query(ResourceFilter filter, ResourceSort sort, SortDirection direction, int page, int size,
+    public ResourcePage query(ResourceFilter filter, String sort, SortDirection direction, int page, int size,
                               UserContext userContext) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "page must be at least 0 and size between 1 and " + MAX_PAGE_SIZE);
         }
-        var where = where(filter, this.locationsOf(filter), null, userContext);
+        var order = this.extensions.order(sort);
+        var where = this.where(filter, this.locationsOf(filter), null, userContext);
         var total = this.count(where);
         if ((long) page * size >= total) {
             return new ResourcePage(List.of(), total, page, size);
         }
         where.parameters().addValue("limit", size).addValue("offset", (long) page * size);
         var items = this.jdbc.query("SELECT r.uuid, r.asset_id, r.location_id, r.ip, r.hostname, r.firmware_version,"
-                + " r.driver_id, d.product, d.manufacturer, d.available_firmware_version" + FROM
-                + (sort == ResourceSort.location ? LOCATION_PATHS : "")
-                + where.sql() + sort.orderBy(direction) + " LIMIT :limit OFFSET :offset",
+                + " r.driver_id, d.product, d.manufacturer, d.available_firmware_version"
+                + where.from(order.extension() == null ? Set.of() : Set.of(order.extension())) + order.join()
+                + where.sql() + orderBy(order.expression(), direction) + " LIMIT :limit OFFSET :offset",
                 where.parameters(), (row, i) -> {
                     var item = new ResourceQueryItem(uuid(row, "uuid"));
                     item.setAssetId(row.getString("asset_id"));
@@ -197,6 +214,12 @@ public class ResourceQueryService {
                 });
         this.addDetails(items, userContext);
         return new ResourcePage(items, total, page, size);
+    }
+
+    /** Resources without the value come last in both directions; the id makes the order unique for paging. */
+    private static String orderBy(String expression, SortDirection direction) {
+        return " ORDER BY " + expression + " IS NULL, " + expression + " " + direction
+                + ", NATURAL_SORT_KEY(r.hostname), r.uuid";
     }
 
     private void addDetails(List<ResourceQueryItem> items, UserContext userContext) {
@@ -222,18 +245,28 @@ public class ResourceQueryService {
     /**
      * Resources with the same values, counted by the database. Checking the access is the expensive part of the
      * statements, so one statement gives the numbers of several facets instead of one for each.
+     *
+     * @param extensions values of the filters of the extensions, by their keys
      */
     private record Group(String product, String manufacturer, UUID locationId, String update, boolean noCapability,
-                         long count) {
+                         Map<String, String> extensions, long count) {
     }
 
-    private List<Group> groups(Where where) {
+    private List<Group> groups(Where where, Collection<ResourceQueryExtensions.ExtensionFilter> filters) {
+        var columns = filters.stream().map(filter -> ", " + filter.expression() + " AS ext_" + filter.key()).collect(Collectors.joining());
+        var names = filters.stream().map(filter -> ", ext_" + filter.key()).collect(Collectors.joining());
         return this.jdbc.query("SELECT d.product AS product, d.manufacturer AS manufacturer, r.location_id AS location_id,"
                         + " d.available_firmware_version AS version, " + NO_CAPABILITY + " AS no_capability, COUNT(*) AS number"
-                        + FROM + where.sql() + " GROUP BY product, manufacturer, location_id, version, no_capability",
-                where.parameters(), (row, i) -> new Group(row.getString("product"), row.getString("manufacturer"),
-                        uuid(row, "location_id"), row.getString("version"), row.getBoolean("no_capability"),
-                        row.getLong("number")));
+                        + columns + where.from(filters.stream().map(ResourceQueryExtensions.ExtensionFilter::extension).toList())
+                        + where.sql() + " GROUP BY product, manufacturer, location_id, version, no_capability" + names,
+                where.parameters(), (row, i) -> {
+                    var values = new HashMap<String, String>();
+                    for (var filter : filters) {
+                        values.put(filter.key(), row.getString("ext_" + filter.key()));
+                    }
+                    return new Group(row.getString("product"), row.getString("manufacturer"), uuid(row, "location_id"),
+                            row.getString("version"), row.getBoolean("no_capability"), values, row.getLong("number"));
+                });
     }
 
     private static long count(List<Group> groups, Predicate<Group> condition) {
@@ -245,16 +278,32 @@ public class ResourceQueryService {
         var locations = this.locationsOf(filter);
         // Without a filter of its own a facet counts the same resources as all others of that kind
         var all = new ArrayList<Group>();
-        if (!has(filter.product()) || !has(filter.manufacturer()) || filter.locationId() == null || filter.state() == null) {
-            all.addAll(this.groups(where(filter, locations, null, userContext)));
+        var free = this.extensions.filters().stream().filter(ext -> !filter.extensions().containsKey(ext.key())).toList();
+        if (!has(filter.product()) || !has(filter.manufacturer()) || filter.locationId() == null || filter.state() == null
+                || !free.isEmpty()) {
+            all.addAll(this.groups(this.where(filter, locations, null, userContext), free));
         }
-        Function<Dimension, List<Group>> without = dimension -> this.groups(where(filter, locations, dimension, userContext));
+        Function<Dimension, List<Group>> without = dimension ->
+                this.groups(this.where(filter, locations, dimension, userContext), List.of());
+        var extensionFacets = new LinkedHashMap<String, List<ResourceFacets.ValueCount>>();
+        for (var ext : this.extensions.filters()) {
+            extensionFacets.put(ext.key(), countExtension(ext, free.contains(ext) ? all
+                    : this.groups(this.where(filter.withoutExtension(ext.key()), locations, null, userContext), List.of(ext))));
+        }
         return new ResourceFacets(
                 countValues(has(filter.product()) ? without.apply(Dimension.PRODUCT) : all, Group::product),
                 countValues(has(filter.manufacturer()) ? without.apply(Dimension.MANUFACTURER) : all, Group::manufacturer),
-                this.countCapabilities(where(filter, locations, Dimension.CAPABILITY, userContext)),
+                this.countCapabilities(this.where(filter, locations, Dimension.CAPABILITY, userContext)),
                 countLocations(filter.locationId() != null ? without.apply(Dimension.LOCATION) : all),
-                countStates(filter.state() != null ? without.apply(Dimension.STATE) : all));
+                countStates(filter.state() != null ? without.apply(Dimension.STATE) : all),
+                extensionFacets);
+    }
+
+    private static List<ResourceFacets.ValueCount> countExtension(ResourceQueryExtensions.ExtensionFilter ext, List<Group> groups) {
+        return ext.filter().values().stream()
+                .map(value -> new ResourceFacets.ValueCount(value,
+                        count(groups, group -> value.equals(group.extensions().get(ext.key())))))
+                .toList();
     }
 
     private static List<ResourceFacets.ValueCount> countValues(List<Group> groups, Function<Group, String> value) {
@@ -269,7 +318,7 @@ public class ResourceQueryService {
     }
 
     private List<ResourceFacets.IdCount> countCapabilities(Where where) {
-        return this.jdbc.query("SELECT cs.capability_id AS id, COUNT(DISTINCT r.uuid) AS number" + FROM
+        return this.jdbc.query("SELECT cs.capability_id AS id, COUNT(DISTINCT r.uuid) AS number" + where.from()
                         + " JOIN capability_service_entity cs ON cs.resource_id = r.uuid" + where.sql()
                         + " AND cs.capability_id IS NOT NULL GROUP BY cs.capability_id ORDER BY number DESC, id",
                 where.parameters(), (row, i) -> new ResourceFacets.IdCount(uuid(row, "id"), row.getLong("number")));
@@ -294,7 +343,7 @@ public class ResourceQueryService {
 
     @Transactional(readOnly = true)
     public ResourceIds ids(ResourceFilter filter, UserContext userContext) {
-        var where = where(filter, this.locationsOf(filter), null, userContext);
+        var where = this.where(filter, this.locationsOf(filter), null, userContext);
         var ids = this.findIds(where, MAX_IDS + 1);
         if (ids.size() <= MAX_IDS) {
             return new ResourceIds(ids, ids.size(), false);
@@ -304,7 +353,7 @@ public class ResourceQueryService {
 
     private List<UUID> findIds(Where where, int limit) {
         where.parameters().addValue("limit", limit);
-        return this.jdbc.query("SELECT r.uuid" + FROM + where.sql() + " ORDER BY r.uuid LIMIT :limit",
+        return this.jdbc.query("SELECT r.uuid" + where.from() + where.sql() + " ORDER BY r.uuid LIMIT :limit",
                 where.parameters(), (row, i) -> uuid(row, "uuid"));
     }
 
@@ -326,7 +375,7 @@ public class ResourceQueryService {
 
     @Transactional(readOnly = true)
     public ResourceSummary summary(UserContext userContext) {
-        var groups = this.groups(where(ResourceFilter.ALL, Set.of(), null, userContext));
+        var groups = this.groups(this.where(ResourceFilter.ALL, Set.of(), null, userContext), List.of());
         var updatesPerLocation = groups.stream().filter(group -> group.locationId() != null && group.update() != null)
                 .collect(Collectors.groupingBy(Group::locationId, Collectors.summingLong(Group::count)));
         var locations = countLocations(groups).stream()
@@ -367,7 +416,7 @@ public class ResourceQueryService {
         }
 
         var targets = request.ids() != null ? List.copyOf(new LinkedHashSet<>(request.ids()))
-                : this.findIds(where(request.filter(), this.locationsOf(request.filter()), null, userContext), Integer.MAX_VALUE);
+                : this.findIds(this.where(request.filter(), this.locationsOf(request.filter()), null, userContext), Integer.MAX_VALUE);
         var changed = new ArrayList<UUID>();
         var skipped = new ArrayList<BulkResult.Skipped>();
         for (var start = 0; start < targets.size(); start += BATCH_SIZE) {
