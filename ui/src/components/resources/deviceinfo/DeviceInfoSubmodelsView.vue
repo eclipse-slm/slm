@@ -65,7 +65,7 @@
       :confirm-button-label="$t('devices.delete')"
       :cancel-button-label="$t('devices.cancel')"
       @confirmed="deleteSubmodel(submodelToDelete)"
-      @canceled="submodelToDelete = null"
+      @canceled="submodelToDelete = undefined"
     />
   </div>
 </template>

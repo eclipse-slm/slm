@@ -298,7 +298,7 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
     <div v-if="credentialDataTypeVal === USE_EXISTING_VALUE && selectedExistingCredential">
       <div class="mb-2">
         <span class="text-body-small">{{ $t('profile.credentials.form.credentialName') }}:</span>
-        <span class="font-weight-bold ml-1">{{ (selectedExistingCredential.data as any)?.name ?? '-' }}</span>
+        <span class="font-weight-bold ml-1">{{ selectedExistingCredential.name ?? '-' }}</span>
       </div>
     </div>
 

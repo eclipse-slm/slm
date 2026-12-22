@@ -119,32 +119,27 @@ function onCancel() {
     </template>
 
     <template #actions>
-      <v-row class="justify-end">
-        <v-col cols="2">
-          <v-btn
-            variant="text"
-            @click="onCancel"
-          >
-            {{ $t('profile.credentials.cancel') }}
-          </v-btn>
-        </v-col>
-        <v-col cols="8" />
-        <v-col cols="2">
-          <v-btn
-            :disabled="!canSubmit"
-            color="primary"
-            @click="onSubmit"
-          >
-            <v-progress-circular
-              v-if="submitting"
-              indeterminate
-              size="16"
-              width="2"
-            />
-            <span v-else>{{ $t('profile.credentials.form.create') }}</span>
-          </v-btn>
-        </v-col>
-      </v-row>
+      <div class="d-flex justify-space-between w-100">
+        <v-btn
+          variant="text"
+          @click="onCancel"
+        >
+          {{ $t('profile.credentials.cancel') }}
+        </v-btn>
+        <v-btn
+          :disabled="!canSubmit"
+          color="primary"
+          @click="onSubmit"
+        >
+          <v-progress-circular
+            v-if="submitting"
+            indeterminate
+            size="16"
+            width="2"
+          />
+          <span v-else>{{ $t('profile.credentials.form.create') }}</span>
+        </v-btn>
+      </div>
     </template>
   </CustomDialog>
 </template>
