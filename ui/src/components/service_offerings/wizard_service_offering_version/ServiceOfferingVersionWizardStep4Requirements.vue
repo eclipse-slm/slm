@@ -1,188 +1,157 @@
 <template>
-  <div>
-    <ValidationForm
-      ref="observer"
-      v-slot="{ meta, handleSubmit, validate }"
+  <ValidationForm
+    v-slot="{ handleSubmit }"
+    @submit="() => {}"
+  >
+    <base-material-card
+      :title="$t('catalog.requirements.title')"
+      :text="$t('catalog.requirements.text')"
     >
-      <div
+      <p
+        v-if="localVersion.serviceRequirements.length === 0"
+        class="text-muted"
+      >
+        {{ $t('catalog.requirements.none') }}
+      </p>
+      <section
         v-for="requirement in localVersion.serviceRequirements"
         :key="requirement.id"
+        class="slm-requirement mb-4"
       >
-        <base-material-card color="secondary">
-          <template #heading>
-            <v-row class="my-1">
-              <v-text-field
-                v-model="requirement.name"
-                class="mx-6"
-                density="compact"
-              />
-              <v-btn
-                icon="mdi-delete"
-                size="small"
-                class="mx-4"
-                @click="onRequirementDeleteClicked(requirement)"
-              />
-            </v-row>
-          </template>
-          <v-tabs
-            v-model="requirement.activeLogic"
-          >
-            <v-tab
-              v-for="logic in requirement.logics"
-              :key="logic.id"
-              :value="logic.id"
-            >
-              <v-row>
-                <v-col cols="10">
-                  <v-select
-                    v-model="logic.type"
-                    :items="logicList"
-                    density="compact"
-                  />
-                </v-col>
-                <v-col cols="2">
-                  <v-btn
-                    icon="mdi-delete"
-                    size="small"
-                    class="mx-4"
-                    @click="onLogicDeleteClicked(requirement, logic)"
-                  />
-                </v-col>
-              </v-row>
-            </v-tab>
-            <v-btn
-              prepend-icon="mdi-plus"
-              color="secondary"
-              @click="onNewLogicClicked(requirement)"
-            >
-              {{ $t('buttons.AddLogic') }}
-            </v-btn>
-          </v-tabs>
-          <v-card-text>
-            <v-window v-model="requirement.activeLogic">
-              <v-window-item
-                v-for="logic in requirement.logics"
-                :key="logic.id"
-                :value="logic.id"
-              >
-                <v-card
-                  v-for="property in logic.properties"
-                  :key="property.id"
-                  class="mt-0"
-                >
-                  <v-card-title>
-                    <v-row>
-                      <v-col cols="11">
-                        <v-text-field
-                          v-model="property.name"
-                          density="compact"
-                        />
-                      </v-col>
-                      <v-col cols="1">
-                        <v-btn
-                          icon="mdi-delete"
-                          size="small"
-                          class="mx-4"
-                          @click="onPropertyDeleteClicked(logic, property)"
-                        />
-                      </v-col>
-                    </v-row>
-                  </v-card-title>
-                  <v-card-text>
-                    <v-row>
-                      <v-col>
-                        <v-text-field
-                          v-model="property.semanticId"
-                          :label="$t('RequirementLabels.PropertySemanticId')"
-                        />
-                      </v-col>
-                      <v-col>
-                        <v-text-field
-                          v-model="property.value"
-                          :label="$t('RequirementLabels.PropertyValue')"
-                        />
-                      </v-col>
-                    </v-row>
-                    <v-combobox
-                      v-model="property.parentSubmodelsSemanticIds"
-                      :label="$t('RequirementLabels.ParentSubmodelsSemanticIds')"
-                      multiple
-                    />
-                  </v-card-text>
-                </v-card>
-                <v-row>
-                  <v-col>
-                    <v-btn
-                      color="secondary"
-                      @click="onNewPropertyClicked(logic)"
-                    >
-                      <v-icon>mdi-plus</v-icon>
-                      {{ $t('buttons.AddProperty') }}
-                    </v-btn>
-                  </v-col>
-                </v-row>
-              </v-window-item>
-            </v-window>
-          </v-card-text>
-        </base-material-card>
-      </div>
-
-      <v-row>
-        <v-col>
+        <div class="d-flex align-center ga-2 mb-3">
+          <v-text-field
+            v-model="requirement.name"
+            :label="$t('catalog.wizard.name')"
+            density="compact"
+            hide-details
+          />
           <v-btn
-            color="secondary"
-            @click="onNewRequirementClicked"
+            icon="mdi-delete-outline"
+            variant="text"
+            size="small"
+            :aria-label="$t('catalog.delete')"
+            @click="onRequirementDeleteClicked(requirement)"
+          />
+        </div>
+
+        <div
+          v-for="logic in requirement.logics"
+          :key="logic.id"
+          class="slm-logic"
+        >
+          <div class="d-flex align-center ga-2 mb-3">
+            <v-select
+              v-model="logic.type"
+              :items="logicList.map(value => ({value, title: $t(`catalog.requirements.${value}`)}))"
+              :aria-label="$t('catalog.requirements.logic')"
+              density="compact"
+              hide-details
+            />
+            <v-btn
+              icon="mdi-delete-outline"
+              variant="text"
+              size="small"
+              :aria-label="$t('catalog.delete')"
+              @click="onLogicDeleteClicked(requirement, logic)"
+            />
+          </div>
+          <div
+            v-for="property in logic.properties"
+            :key="property.id"
+            class="d-flex align-start ga-2 mb-4"
           >
-            <v-icon>mdi-plus</v-icon>
-            {{ $t('buttons.AddRequirement') }}
+            <div class="slm-field-row flex-grow-1">
+              <v-text-field
+                v-model="property.name"
+                :label="$t('catalog.wizard.name')"
+                density="compact"
+                hide-details
+              />
+              <v-text-field
+                v-model="property.value"
+                :label="$t('RequirementLabels.PropertyValue')"
+                density="compact"
+                hide-details
+              />
+              <v-text-field
+                v-model="property.semanticId"
+                :label="$t('RequirementLabels.PropertySemanticId')"
+                density="compact"
+                hide-details
+              />
+              <v-combobox
+                v-model="property.parentSubmodelsSemanticIds"
+                :label="$t('RequirementLabels.ParentSubmodelsSemanticIds')"
+                multiple
+                chips
+                closable-chips
+                density="compact"
+                hide-details
+              />
+            </div>
+            <v-btn
+              icon="mdi-delete-outline"
+              variant="text"
+              size="small"
+              :aria-label="$t('catalog.delete')"
+              @click="onPropertyDeleteClicked(logic, property)"
+            />
+          </div>
+          <v-btn
+            size="small"
+            prepend-icon="mdi-plus"
+            @click="onNewPropertyClicked(logic)"
+          >
+            {{ $t('buttons.AddProperty') }}
           </v-btn>
-        </v-col>
-      </v-row>
+        </div>
 
-      <service-offering-version-dependencies-editor
-        v-model="localVersion.dependencies"
-        :service-offering-id="localVersion.serviceOfferingId"
-        class="mt-6"
-      />
+        <v-btn
+          size="small"
+          prepend-icon="mdi-plus"
+          @click="onNewLogicClicked(requirement)"
+        >
+          {{ $t('buttons.AddLogic') }}
+        </v-btn>
+      </section>
 
-      <!-- Navigation Buttons-->
-      <v-card-actions>
-        <v-btn
-          variant="elevated"
-          color="secondary"
-          @click="$emit('step-canceled', stepNumber)"
-        >
-          {{ $t('buttons.Back') }}
-        </v-btn>
-        <v-spacer />
-        <v-btn
-          variant="elevated"
-          :color="!meta.valid ? 'disable' : 'secondary'"
-          @click="!meta.valid ? validate() : handleSubmit(emitStepCompleted)"
-        >
-          <div v-if="editMode">
-            {{ $t('buttons.Update') }}
-          </div>
-          <div v-else>
-            {{ $t('buttons.Create') }}
-          </div>
-        </v-btn>
-      </v-card-actions>
-    </ValidationForm>
-  </div>
+      <v-btn
+        prepend-icon="mdi-plus"
+        @click="onNewRequirementClicked"
+      >
+        {{ $t('buttons.AddRequirement') }}
+      </v-btn>
+    </base-material-card>
+
+    <service-offering-version-dependencies-editor
+      v-model="localVersion.dependencies"
+      :service-offering-id="localVersion.serviceOfferingId"
+    />
+
+    <wizard-actions
+      :back="$t('buttons.Back')"
+      :next="$t(editMode ? 'catalog.save' : 'catalog.create')"
+      :loading="saving"
+      @back="$emit('step-canceled', stepNumber)"
+      @next="handleSubmit(emitStepCompleted)"
+    />
+  </ValidationForm>
 </template>
 
 <script>
 import serviceOfferingVersionStepMixin
   from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
-import 'vue-json-pretty/lib/styles.css'
 import {Form as ValidationForm} from "vee-validate";
+import WizardActions from "@/components/service_offerings/wizard/WizardActions.vue";
 import ServiceOfferingVersionDependenciesEditor
   from "@/components/service_offerings/bill_of_materials/ServiceOfferingVersionDependenciesEditor.vue";
 
+/** Also unique after an entry in the middle was deleted */
+const nextId = list => Math.max(-1, ...list.map(({id}) => id)) + 1
+
 export default {
   name: 'ServiceOfferingVersionWizardStep4Requirements',
-  components: {ValidationForm, ServiceOfferingVersionDependenciesEditor},
+  components: {ValidationForm, WizardActions, ServiceOfferingVersionDependenciesEditor},
   mixins: [serviceOfferingVersionStepMixin],
   props: {
     editMode: {
@@ -192,6 +161,10 @@ export default {
     serviceOfferingVersion: {
       type: Object,
       default: null
+    },
+    saving: {
+      type: Boolean,
+      default: false
     },
   },
   emits: ['step-canceled', 'step-completed', 'update:serviceOfferingVersion'],
@@ -207,24 +180,21 @@ export default {
   methods: {
     onNewRequirementClicked() {
       this.localVersion.serviceRequirements.push({
-        id: this.localVersion.serviceRequirements.length,
+        id: nextId(this.localVersion.serviceRequirements),
         name: 'NewRequirement' + (this.localVersion.serviceRequirements.length + 1),
         logics: [],
-        activeLogic: null
       })
     },
     onNewLogicClicked(requirement) {
-      const newId = requirement.logics.length
       requirement.logics.push({
-        id: newId,
+        id: nextId(requirement.logics),
         type: 'ANY',
         properties: [],
       })
-      requirement.activeLogic = newId
     },
     onNewPropertyClicked(logic) {
       logic.properties.push({
-        id: logic.properties.length,
+        id: nextId(logic.properties),
         name: "NewProperty" + (logic.properties.length + 1),
         semanticId: "",
         parentSubmodelsSemanticIds: [],
@@ -241,7 +211,6 @@ export default {
       logic.properties = logic.properties.filter((p) => p !== property)
     },
     emitStepCompleted () {
-      console.log(this.localVersion.serviceRequirements)
       this.emitVersionUpdate()
       this.$emit('step-completed', this.stepNumber)
     },
@@ -249,3 +218,11 @@ export default {
   }
 }
 </script>
+
+<style lang="scss">
+.slm-logic {
+  margin-bottom: 12px;
+  padding: 0 0 12px 14px;
+  border-left: 3px solid rgb(var(--v-theme-line));
+}
+</style>

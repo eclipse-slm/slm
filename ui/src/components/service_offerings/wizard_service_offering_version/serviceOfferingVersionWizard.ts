@@ -473,3 +473,25 @@ export function reconcileComposeServiceOptions (
 
   return categories
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Saving
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The version as the API expects it. Returns a new version. */
+export function toApiVersion (wizardVersion: Item): Item {
+  const version: Item = JSON.parse(JSON.stringify(wizardVersion))
+  // Rows of the dependency editor without service offering are incomplete
+  version.dependencies = (version.dependencies ?? []).filter((dependency: Item) => dependency.serviceOfferingId)
+  if (version.deploymentDefinition.deploymentType === 'DOCKER_CONTAINER') {
+    // Entries that are a service option are no fixed configuration
+    for (const { listName } of DOCKER_CONTAINER_ENTRY_TYPES) {
+      version.deploymentDefinition[listName] = (version.deploymentDefinition[listName] ?? [])
+        .filter((entry: Item) => !entry.isServiceOption)
+    }
+  } else if (version.deploymentDefinition.deploymentType === 'DOCKER_COMPOSE') {
+    // The wizard keeps the .env file and the env files parsed, the API expects their content strings
+    version.deploymentDefinition = toApiComposeDeploymentDefinition(version.deploymentDefinition)
+  }
+  return version
+}

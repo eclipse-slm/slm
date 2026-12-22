@@ -1,138 +1,148 @@
 <template>
-  <v-data-table
-    :headers="tableHeaders"
-    :items="serviceOptionCategory.serviceOptions"
-    item-key="id"
-    :show-select="false"
-    :disable-pagination="true"
-    :hide-default-footer="true"
-    class="page__table"
-    hide-default-body
-  >
-    <template #tbody="tbodyProps">
-      <draggable
-        :list="serviceOptionCategory.serviceOptions"
-        tag="tbody"
-        group="a"
-      >
-        <tr
-          v-for="(serviceOption, index) in tbodyProps.items"
-          :key="index"
+  <v-table class="slm-stack slm-options-table">
+    <thead>
+      <tr>
+        <th />
+        <th
+          v-for="column in ['key', 'displayName', 'optionDescription', 'defaultValue', 'valueType', 'required', 'editable']"
+          :key="column"
         >
-          <td>
-            <v-icon
-              size="small"
-              class="page__grab-icon"
-            >
-              mdi-arrow-all
-            </v-icon>
-          </td>
-          <td>{{ serviceOption.key }}</td>
-          <td :id="serviceOption.key + '_DisplayName_'">
-            <Field
-              v-slot="{ field, errors }"
-              v-model="serviceOption.name"
-              :name="serviceOptionFieldName(serviceOption, '_DisplayName_')"
-              :rules="required"
-            >
-              <v-text-field
-                v-bind="field"
-                :error-messages="errors"
-                :model-value="serviceOption.name"
-              />
-            </Field>
-          </td>
-          <td :id="serviceOption.key + '_Desc'">
-            <Field
-              v-slot="{ field, errors }"
-              v-model="serviceOption.description"
-              :name="serviceOptionFieldName(serviceOption, '_Desc')"
-              :rules="required"
-            >
-              <v-text-field
-                v-bind="field"
-                :error-messages="errors"
-                :model-value="serviceOption.description"
-              />
-            </Field>
-          </td>
-          <td :id="serviceOption.key + '_Value'">
-            <v-tooltip
-              location="bottom"
-              :disabled="!serviceOption.required"
-            >
-              <template #activator="{ props }">
-                <div v-bind="props">
-                  <service-option-value
-                    :service-option="serviceOption"
-                    :disabled="serviceOption.required &&
-                      serviceOption.valueType !== 'AAS_SM_TEMPLATE'"
-                    :definition-mode="true"
-                    @update:service-option="Object.assign(serviceOption, $event)"
-                  />
-                </div>
-              </template>
-              <span>If service option is required to be set by user no value is needed.</span>
-            </v-tooltip>
-          </td>
-          <td :id="serviceOption.key + '_ValueType'">
-            <v-select
-              v-model="serviceOption.valueType"
-              :items="validatorList"
-              :disabled="
-                serviceOption.optionType === 'VOLUME' ||
-                  serviceOption.optionType === 'PORT_MAPPING'
-              "
-              @update:model-value="
-                onValueTypeChanged(serviceOption, serviceOption.valueType)
-              "
+          {{ $t(`catalog.wizard.${column}`) }}
+        </th>
+      </tr>
+    </thead>
+    <draggable
+      :list="serviceOptionCategory.serviceOptions"
+      tag="tbody"
+      group="a"
+      handle=".slm-drag"
+    >
+      <tr
+        v-for="serviceOption in serviceOptionCategory.serviceOptions"
+        :key="serviceOptionFieldName(serviceOption, '')"
+      >
+        <td>
+          <v-icon
+            icon="mdi-drag"
+            class="slm-drag text-muted"
+            :title="$t('catalog.wizard.drag')"
+          />
+        </td>
+        <td
+          class="mono"
+          :data-label="$t('catalog.wizard.key')"
+        >
+          {{ serviceOption.key }}
+        </td>
+        <td
+          :id="serviceOption.key + '_DisplayName_'"
+          :data-label="$t('catalog.wizard.displayName')"
+        >
+          <Field
+            v-slot="{ field, errors }"
+            v-model="serviceOption.name"
+            :name="serviceOptionFieldName(serviceOption, '_DisplayName_')"
+            :rules="required"
+          >
+            <v-text-field
+              v-bind="field"
+              density="compact"
+              hide-details="auto"
+              :aria-label="$t('catalog.wizard.displayName')"
+              :error-messages="errors"
+              :model-value="serviceOption.name"
             />
-          </td>
-          <td :id="serviceOption.key + '_RequiredCheckbox'">
-            <v-tooltip location="bottom">
-              <template #activator="{ props }">
-                <v-checkbox-btn
-                  id="requiredCheckbox"
-                  v-model="serviceOption.required"
-                  v-bind="props"
-                  color="primary"
-                  :ripple="false"
-                  :disabled="
-                    serviceOption.valueType === 'SYSTEM_VARIABLE' ||
-                      serviceOption.valueType === 'DEPLOYMENT_VARIABLE' ||
-                      serviceOption.valueType === 'AAS_SM_TEMPLATE'
-                  "
-                  @click="onServiceOptionRequiredChanged(serviceOption)"
-                />
-              </template>
-              <span>If service option is required to be set by user it needs to be editable.</span>
-            </v-tooltip>
-          </td>
-          <td :id="serviceOption.key + '_EditableCheckbox'">
-            <v-checkbox-btn
-              id="editableCheckbox"
-              v-model="serviceOption.editable"
-              color="primary"
-              :ripple="false"
-              :disabled="
-                serviceOption.valueType === 'SYSTEM_VARIABLE' ||
-                  serviceOption.valueType === 'DEPLOYMENT_VARIABLE' ||
-                  serviceOption.valueType === 'AAS_SM_TEMPLATE'
-              "
-              @click="onServiceOptionEditableChanged(serviceOption)"
+          </Field>
+        </td>
+        <td
+          :id="serviceOption.key + '_Desc'"
+          :data-label="$t('catalog.wizard.optionDescription')"
+        >
+          <Field
+            v-slot="{ field, errors }"
+            v-model="serviceOption.description"
+            :name="serviceOptionFieldName(serviceOption, '_Desc')"
+            :rules="required"
+          >
+            <v-text-field
+              v-bind="field"
+              density="compact"
+              hide-details="auto"
+              :aria-label="$t('catalog.wizard.optionDescription')"
+              :error-messages="errors"
+              :model-value="serviceOption.description"
             />
-          </td>
-        </tr>
-      </draggable>
-    </template>
-  </v-data-table>
+          </Field>
+        </td>
+        <td
+          :id="serviceOption.key + '_Value'"
+          :data-label="$t('catalog.wizard.defaultValue')"
+        >
+          <span
+            v-if="serviceOption.required && serviceOption.valueType !== 'AAS_SM_TEMPLATE'"
+            class="text-muted"
+          >{{ $t('catalog.wizard.setInOrder') }}</span>
+          <service-option-value
+            v-else
+            :key="serviceOption.valueType"
+            :service-option="serviceOption"
+            definition-mode
+            @update:service-option="Object.assign(serviceOption, $event)"
+          />
+        </td>
+        <td
+          :id="serviceOption.key + '_ValueType'"
+          :data-label="$t('catalog.wizard.valueType')"
+        >
+          <v-select
+            v-model="serviceOption.valueType"
+            density="compact"
+            hide-details
+            :aria-label="$t('catalog.wizard.valueType')"
+            :items="validatorList.map(value => ({value, title: $t(`catalog.wizard.types.${value}`)}))"
+            :disabled="serviceOption.optionType === 'VOLUME' || serviceOption.optionType === 'PORT_MAPPING'"
+            @update:model-value="onValueTypeChanged(serviceOption, $event)"
+          />
+        </td>
+        <td
+          :id="serviceOption.key + '_RequiredCheckbox'"
+          :data-label="$t('catalog.wizard.required')"
+        >
+          <v-checkbox-btn
+            v-model="serviceOption.required"
+            class="d-inline-flex flex-grow-0"
+            color="secondary"
+            :aria-label="$t('catalog.wizard.required')"
+            :disabled="FIXED_TYPES.includes(serviceOption.valueType)"
+            @update:model-value="onServiceOptionRequiredChanged(serviceOption)"
+          />
+        </td>
+        <td
+          :id="serviceOption.key + '_EditableCheckbox'"
+          :data-label="$t('catalog.wizard.editable')"
+        >
+          <v-checkbox-btn
+            v-model="serviceOption.editable"
+            class="d-inline-flex flex-grow-0"
+            color="secondary"
+            :aria-label="$t('catalog.wizard.editable')"
+            :disabled="FIXED_TYPES.includes(serviceOption.valueType)"
+            @update:model-value="onServiceOptionEditableChanged(serviceOption)"
+          />
+        </td>
+      </tr>
+    </draggable>
+  </v-table>
+  <p class="text-muted mt-3 mb-0">
+    {{ $t('catalog.wizard.optionsHint') }}
+  </p>
 </template>
 
 <script>
 import {VueDraggableNext} from 'vue-draggable-next'
 import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
 import {Field} from "vee-validate";
-import * as yup from 'yup';
+import {required} from "@/components/service_offerings/validation";
 import {serviceOptionFieldName} from "@/components/service_offerings/wizard_service_offering_version/listEditors";
 
 export default {
@@ -149,9 +159,9 @@ export default {
     },
   },
   setup(){
-    const required = yup.string().required()
     return {
-      required
+      required,
+      FIXED_TYPES: ['SYSTEM_VARIABLE', 'DEPLOYMENT_VARIABLE', 'AAS_SM_TEMPLATE'],
     }
   },
   data() {
@@ -172,16 +182,6 @@ export default {
         "AAS_SM_TEMPLATE",
         "SYSTEM_VARIABLE",
         "DEPLOYMENT_VARIABLE",
-      ],
-      tableHeaders: [
-        { title: "", value: "", width: "50px", sortable: false },
-        { title: "Key", value: "key", sortable: false },
-        { title: "Display Name", value: "name", sortable: false },
-        { title: "Description", value: "description", sortable: false },
-        { title: "Value", value: "value", sortable: false },
-        { title: "Value Type", value: "valueType", sortable: false },
-        { title: "Required", value: "required", sortable: false },
-        { title: "Editable", value: "editable", sortable: false },
       ],
     };
   },
@@ -210,4 +210,9 @@ export default {
 };
 </script>
 
-<style scoped></style>
+<style lang="scss">
+.slm-options-table {
+  .v-input { min-width: 140px; padding: 6px 0; }
+  .slm-drag { cursor: grab; }
+}
+</style>
