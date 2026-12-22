@@ -166,6 +166,7 @@ button:not([class*='v-']) {
 .v-stepper { border: 1px solid c(line); box-shadow: none !important; }
 
 .v-alert { font-size: 14px; }
+.v-alert-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
 
 // ---- Tables ----
 
@@ -184,6 +185,7 @@ button:not([class*='v-']) {
 
     > tbody > tr > td {
       height: 48px;
+      padding-block: 6px;
       border-bottom: 1px solid c(line) !important;
     }
 
