@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useField } from 'vee-validate';
 import type { ActionFormData, FormActionType } from './capabilityForm';
 
@@ -9,20 +10,22 @@ const emit = defineEmits<{
   (e: 'source-changed'): void;
 }>();
 
+const { t } = useI18n();
+
 const repoRule = (v: string) => {
-  if (!v) return 'Repository is required';
-  return /^(https?:\/\/|git@)/.test(v) || 'Must start with http://, https:// or git@';
+  if (!v) return t('admin.capabilities.form.required', { field: t('admin.capabilities.repository') });
+  return /^(https?:\/\/|git@)/.test(v) || t('admin.capabilities.form.repoRule');
 };
-const requiredRule = (label: string) => (v: string) => !!v || `${label} is required`;
+const requiredRule = (label: string) => (v: string) => !!v || t('admin.capabilities.form.required', { field: t(`admin.capabilities.${label}`) });
 
 const prefix = props.actionType;
 const { value: repo, errorMessage: repoError } = useField<string>(`${prefix}.repo`, repoRule, {
   initialValue: props.modelValue.repo,
 });
 const { value: gitRef, errorMessage: branchError } = useField<string>(
-  `${prefix}.ref`, requiredRule('Branch'), { initialValue: props.modelValue.ref });
+  `${prefix}.ref`, requiredRule('branch'), { initialValue: props.modelValue.ref });
 const { value: playbook, errorMessage: playbookError } = useField<string>(
-  `${prefix}.playbook`, requiredRule('Playbook'), { initialValue: props.modelValue.playbook });
+  `${prefix}.playbook`, requiredRule('playbook'), { initialValue: props.modelValue.playbook });
 
 watch(() => props.modelValue, (val) => {
   repo.value = val.repo;
@@ -52,7 +55,7 @@ watch([repo, gitRef, playbook], () => {
     <v-card-text>
       <v-text-field
         v-model="repo"
-        label="Repository"
+        :label="$t('admin.capabilities.repository')"
         required
         class="mb-2"
         hide-details="auto"
@@ -61,7 +64,7 @@ watch([repo, gitRef, playbook], () => {
       />
       <v-text-field
         v-model="gitRef"
-        label="Branch"
+        :label="$t('admin.capabilities.branch')"
         required
         class="mb-2"
         hide-details="auto"
@@ -70,7 +73,7 @@ watch([repo, gitRef, playbook], () => {
       />
       <v-text-field
         v-model="playbook"
-        label="Playbook"
+        :label="$t('admin.capabilities.playbook')"
         required
         hide-details="auto"
         :error-messages="playbookError"

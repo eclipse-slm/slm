@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { apiErrorMessage } from '@/utils/apiError';
 import { useToast } from '@/utils/toast';
 import ResourceManagementClient from '@/api/resource-management/resource-management-client';
 import logRequestError from '@/api/restApiHelper';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
-import { capabilityToFormData, DEFAULT_BRANCH, importErrorMessage } from './capabilityForm';
+import { capabilityToFormData, DEFAULT_BRANCH } from './capabilityForm';
 import type { CapabilityFormData, ImportedCapability } from './capabilityForm';
 
 const DEFAULT_FILE_PATH = 'capability.json';
@@ -15,6 +17,7 @@ const emit = defineEmits<{
   (e: 'canceled'): void;
 }>();
 
+const { t } = useI18n();
 const $toast = useToast();
 
 const repositoryUrl = ref('');
@@ -24,7 +27,7 @@ const loading = ref(false);
 // Bumped whenever the dialog closes, so a response that arrives after cancel is ignored
 let requestId = 0;
 
-const urlRule = (v: string) => /^https?:\/\/\S+$/i.test((v ?? '').trim()) || 'Must start with http:// or https://';
+const urlRule = (v: string) => /^https?:\/\/\S+$/i.test((v ?? '').trim()) || t('admin.capabilities.urlInvalid');
 const isUrlValid = computed(() => urlRule(repositoryUrl.value) === true);
 
 // Start from the defaults each time the dialog opens
@@ -51,14 +54,14 @@ async function importCapability() {
     });
     if (id !== requestId) return;
     if (!response.data || typeof response.data !== 'object') {
-      $toast.error('Failed to import capability');
+      $toast.error(t('admin.capabilities.importFailed'));
       return;
     }
     emit('imported', capabilityToFormData(response.data as ImportedCapability));
   } catch (e) {
     if (id !== requestId) return;
     logRequestError(e);
-    $toast.error(importErrorMessage(e));
+    $toast.error(apiErrorMessage(e, t('admin.capabilities.importFailed')));
   } finally {
     if (id === requestId) loading.value = false;
   }
@@ -68,10 +71,10 @@ async function importCapability() {
 <template>
   <ConfirmDialog
     :show="show"
-    title="Import capability"
+    :title="$t('admin.capabilities.importTitle')"
     width="600px"
-    cancel-button-label="Cancel"
-    confirm-button-label="Import"
+    :cancel-button-label="$t('admin.cancel')"
+    :confirm-button-label="$t('admin.capabilities.import')"
     :confirm-button-disabled="!isUrlValid"
     :confirm-loading="loading"
     @canceled="emit('canceled')"
@@ -80,27 +83,27 @@ async function importCapability() {
     <template #content>
       <v-text-field
         v-model="repositoryUrl"
-        label="Repository URL"
+        :label="$t('admin.capabilities.repositoryUrl')"
         required
         :rules="[urlRule]"
       />
       <v-text-field
         v-model="branch"
-        label="Tag or branch"
-        hint="Version of the capability, e.g. 1.1.0"
+        :label="$t('admin.capabilities.tag')"
+        :hint="$t('admin.capabilities.tagHint')"
         persistent-hint
       />
       <v-expansion-panels
         variant="accordion"
         class="mt-4"
       >
-        <v-expansion-panel title="Advanced">
+        <v-expansion-panel :title="$t('admin.capabilities.advanced')">
           <v-expansion-panel-text>
             <v-text-field
               v-model="filePath"
-              label="File path"
+              :label="$t('admin.capabilities.filePath')"
               :placeholder="DEFAULT_FILE_PATH"
-              hint="Path of the capability definition inside the repository"
+              :hint="$t('admin.capabilities.filePathHint')"
               persistent-hint
             />
           </v-expansion-panel-text>

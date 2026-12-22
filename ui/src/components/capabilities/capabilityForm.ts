@@ -203,11 +203,6 @@ export function capabilityToFormData(c: ImportedCapability): CapabilityFormData 
   }
 }
 
-export function importErrorMessage(e: unknown): string {
-  const message = (e as { response?: { data?: { message?: unknown } } })?.response?.data?.message
-  return typeof message === 'string' && message ? message : 'Failed to import capability'
-}
-
 // id: used when the form has no id of its own (i.e. the capability was not imported)
 export function buildCapabilityRequest(form: CapabilityFormData, id?: string): GetCapabilities200ResponseInner {
   const name = form.name.trim()

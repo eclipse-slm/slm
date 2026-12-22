@@ -1,138 +1,117 @@
 <template>
-  <div>
-    <v-row
-      class="align-center ma-2"
-    >
-      <v-col
-        cols="12"
-        md="6"
+  <base-material-card :title="$t('admin.windows.assignTitle')">
+    <div class="window-form">
+      <DeviceSelect
+        v-model="selectedDeviceIds"
+        multiple
+        :label="$t('admin.windows.devices')"
+        hide-details
+      />
+      <v-select
+        v-if="clusterItems.length > 0"
+        v-model="selectedClusterIds"
+        :items="clusterItems"
+        :label="$t('admin.windows.clusters')"
+        multiple
+        chips
+        closable-chips
+        hide-details
+      />
+      <v-select
+        v-model="selectedProfileId"
+        :items="profileItems"
+        :label="t(`${prefix}.Assignments.Profile`)"
+        hide-details
+      />
+      <v-btn
+        color="primary"
+        :disabled="selectedResourceIds.length === 0 || !selectedProfileId"
+        :loading="assigning"
+        @click="onAssign"
       >
-        <v-autocomplete
-          v-model="selectedResourceIds"
-          :items="targetItems"
-          :label="t(`${prefix}.Assignments.Resources`)"
-          multiple
-          chips
-          closable-chips
-          hide-details
-        />
-      </v-col>
-      <v-col
-        cols="12"
-        md="4"
-      >
-        <v-select
-          v-model="selectedProfileId"
-          :items="profileItems"
-          :label="t(`${prefix}.Assignments.Profile`)"
-          hide-details
-        />
-      </v-col>
-      <v-col
-        cols="12"
-        md="2"
-      >
-        <v-btn
-          color="primary"
-          :disabled="selectedResourceIds.length === 0 || !selectedProfileId"
-          :loading="assigning"
-          block
-          @click="onAssign"
-        >
-          {{ t(`${prefix}.Assignments.Assign`) }}
-        </v-btn>
-      </v-col>
-    </v-row>
+        {{ t(`${prefix}.Assignments.Assign`) }}
+      </v-btn>
+    </div>
+  </base-material-card>
 
-    <v-alert
-      v-if="rows.length === 0"
-      variant="outlined"
-      type="info"
-      class="ma-4"
-    >
-      {{ t(`${prefix}.Assignments.None`) }}
-    </v-alert>
-
+  <base-empty-state
+    v-if="rows.length === 0"
+    icon="mdi-calendar-clock"
+    :title="t(`${prefix}.Assignments.None`)"
+  />
+  <base-material-card v-else>
     <v-data-table
-      v-else
+      class="slm-stack"
       :headers="headers"
       :items="rows"
+      :items-per-page="25"
+      :hide-default-footer="rows.length <= 25"
+      :cell-props="stackedCells"
       item-value="resourceId"
     >
       <template #item.state="{ item }">
-        <v-chip
-          size="small"
-          :color="stateColor(item.state)"
-        >
-          {{ stateText(item.state) }}
-        </v-chip>
+        <base-status-chip
+          :tone="stateTone(item.state)"
+          :text="stateText(item.state)"
+          :icon="item.state ? undefined : 'mdi-minus'"
+        />
       </template>
       <template #item.openUntil="{ item }">
-        {{ formatDateTime(item.state?.openUntil) }}
+        {{ formatDateTime(item.state?.openUntil) || '–' }}
       </template>
       <template #item.nextWindowStart="{ item }">
-        {{ formatDateTime(item.state?.nextWindowStart) }}
+        {{ formatDateTime(item.state?.nextWindowStart) || '–' }}
       </template>
       <template #item.detail="{ item }">
-        <span class="text-body-small">{{ item.state?.detail ?? '' }}</span>
+        {{ item.state?.detail || '–' }}
       </template>
       <template #item.actions="{ item }">
-        <v-btn
-          icon="mdi-refresh"
-          variant="text"
-          size="small"
-          :title="t(`${prefix}.Assignments.Refresh`)"
-          @click="store.getState(item.resourceId)"
-        />
-        <v-btn
-          icon="mdi-link-off"
-          variant="text"
-          size="small"
-          color="error"
-          :title="t(`${prefix}.Assignments.Remove`)"
-          @click="onRemove(item.resourceId)"
+        <RowActionsMenu
+          :items="[
+            { key: 'refresh', title: t(`${prefix}.Assignments.Refresh`), icon: 'mdi-refresh', onClick: () => store.getState(item.resourceId) },
+            { key: 'remove', title: t(`${prefix}.Assignments.Remove`), icon: 'mdi-link-off', color: 'error', onClick: () => onRemove(item.resourceId) },
+          ]"
         />
       </template>
     </v-data-table>
-  </div>
+  </base-material-card>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { stackedCells } from '@/utils/stackedCells';
 import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import { formatDateTime } from '@/utils/dateUtils';
 import { useProductionWindowsStore } from '@/stores/productionWindowsStore';
 import type { WindowState } from '@/stores/productionWindowsStore';
-import { useResourceDevicesStore } from '@/stores/resourceDevicesStore';
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
+import DeviceSelect from '@/components/resources/DeviceSelect.vue';
+import { useDeviceNamesStore } from '@/stores/deviceNamesStore';
 import { useResourceClustersStore } from '@/stores/resourceClustersStore';
 
 const { t } = useI18n();
 const $toast = useToast();
 const store = useProductionWindowsStore();
-const resourceDevicesStore = useResourceDevicesStore();
+const deviceNamesStore = useDeviceNamesStore();
 const resourceClustersStore = useResourceClustersStore();
 const prefix = 'ProductionWindows';
 
-const selectedResourceIds = ref<string[]>([]);
+const selectedDeviceIds = ref<string[]>([]);
+const selectedClusterIds = ref<string[]>([]);
+const selectedResourceIds = computed(() => [...selectedDeviceIds.value, ...selectedClusterIds.value]);
 const selectedProfileId = ref<string | null>(null);
 const assigning = ref(false);
 
-/** Devices and clusters: both can be the target of a service job. */
-const targetItems = computed(() => [
-  ...(resourceDevicesStore.resources ?? [])
-    .filter(resource => !!resource.id)
-    .map(resource => ({ value: resource.id as string, title: resource.hostname || resource.id as string })),
-  ...(resourceClustersStore.clusters ?? [])
-    .filter(cluster => !!cluster.id)
-    .map(cluster => ({ value: cluster.id as string, title: cluster.name || cluster.id as string })),
-]);
+const clusterItems = computed(() => (resourceClustersStore.clusters ?? [])
+  .filter(cluster => !!cluster.id)
+  .map(cluster => ({ value: cluster.id as string, title: cluster.name || cluster.id as string })));
 
 const profileItems = computed(() => store.profiles.map(profile => ({ value: profile.id, title: profile.name })));
 
 function resourceName(resourceId: string) {
-  return targetItems.value.find(item => item.value === resourceId)?.title ?? resourceId;
+  return clusterItems.value.find(item => item.value === resourceId)?.title ?? deviceNamesStore.nameOf(resourceId) ?? resourceId;
 }
 
 const rows = computed(() => store.assignments
@@ -151,17 +130,17 @@ const headers = computed(() => [
   { title: t(`${prefix}.Assignments.Columns.OpenUntil`), key: 'openUntil', sortable: false },
   { title: t(`${prefix}.Assignments.Columns.NextWindowStart`), key: 'nextWindowStart', sortable: false },
   { title: t(`${prefix}.Assignments.Columns.Detail`), key: 'detail', sortable: false },
-  { title: t(`${prefix}.Assignments.Columns.Actions`), key: 'actions', sortable: false, align: 'center' as const },
+  { title: '', key: 'actions', sortable: false, align: 'end' as const },
 ]);
 
 function stateText(state: WindowState | undefined) {
-  if (state === undefined) return t(`${prefix}.Assignments.Unknown`);
-  if (state === null) return t(`${prefix}.Assignments.NoWindow`);
-  return t(state.open ? `${prefix}.Assignments.Open` : `${prefix}.Assignments.Closed`);
+  if (state === undefined) return t('admin.windows.unknown');
+  if (state === null) return t('admin.windows.none');
+  return t(state.open ? 'admin.windows.open' : 'admin.windows.closed');
 }
 
-function stateColor(state: WindowState | undefined) {
-  if (!state) return 'grey';
+function stateTone(state: WindowState | undefined) {
+  if (!state) return 'neutral';
   return state.open ? 'success' : 'warning';
 }
 
@@ -173,7 +152,8 @@ async function onAssign() {
   try {
     await store.assign(selectedResourceIds.value, selectedProfileId.value);
     $toast.success(t(`${prefix}.Assignments.Assigned`));
-    selectedResourceIds.value = [];
+    selectedDeviceIds.value = [];
+    selectedClusterIds.value = [];
   } catch (e) {
     logRequestError(e);
     $toast.error(t(`${prefix}.Assignments.AssignFailed`));
@@ -193,8 +173,15 @@ async function onRemove(resourceId: string) {
 }
 
 onMounted(() => {
-  // The admin page does not load the resources otherwise
-  resourceDevicesStore.getResourcesFromBackend();
   resourceClustersStore.getCluster();
 });
 </script>
+
+<style scoped>
+.window-form {
+  display: grid;
+  gap: 14px;
+  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+</style>

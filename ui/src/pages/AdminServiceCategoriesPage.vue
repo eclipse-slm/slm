@@ -1,34 +1,22 @@
 <template>
-  <div>
-    <!-- Service Categories !-->
-    <service-categories-table />
-  </div>
+  <admin-section name="service-categories">
+    <template #actions>
+      <v-btn
+        color="primary"
+        prepend-icon="mdi-plus"
+        @click="table?.add()"
+      >
+        {{ $t('admin.categories.add') }}
+      </v-btn>
+    </template>
+    <service-categories-table ref="table" />
+  </admin-section>
 </template>
-<script>
 
-import ServiceCategoriesTable from '@/components/service_offerings/ServiceCategoriesTable'
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
+<script setup lang="ts">
+import {ref} from 'vue';
+import AdminSection from '@/components/admin/AdminSection.vue';
+import ServiceCategoriesTable from '@/components/service_offerings/ServiceCategoriesTable.vue';
 
-export default {
-  name: 'AdminServiceCategoriesPage',
-  components: { ServiceCategoriesTable, },
-  setup(){
-    const serviceOfferingsStore = useServiceOfferingsStore();
-    return {serviceOfferingsStore};
-  },
-  computed: {
-    serviceVendors() {
-      return this.serviceOfferingsStore.serviceVendors
-    },
-  },
-  created () {
-    this.serviceOfferingsStore.getServiceVendors();
-  },
-  methods: {
-  },
-}
+const table = ref<InstanceType<typeof ServiceCategoriesTable>>();
 </script>
-
-<style scoped>
-
-</style>

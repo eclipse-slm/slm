@@ -1,200 +1,168 @@
 <template>
-  <v-container fluid>
-    <div>
-      <base-material-card color="secondary">
-        <template #heading>
-          <overview-heading :text="'Developers of \''+serviceVendor.name+'\''" />
-        </template>
-
-        <v-progress-circular
-          v-if="developersOfServiceVendor == null"
-          :size="70"
-          :width="7"
-          color="primary"
-          indeterminate
-          justify="center"
-        />
-
+  <CustomDialog
+    :show="serviceVendor !== null"
+    width="800"
+    :title="$t('admin.developers.title', {name: serviceVendor?.name})"
+    @canceled="emit('closed')"
+  >
+    <template #content>
+      <p class="text-muted mt-0">
+        {{ $t('admin.developers.intro') }}
+      </p>
+      <div class="d-flex flex-wrap align-center ga-3 mb-4">
         <v-autocomplete
-          v-model="addedDevelopers"
-          :items="developersAvailableForSharing"
-          label="Add developer"
+          v-model="chosen"
+          class="developer-select"
+          :items="available"
+          :label="$t('admin.developers.add')"
           item-title="username"
           return-object
           multiple
           chips
           closable-chips
+          hide-details
         />
-
-        <v-divider />
-
-        <v-data-table
-          v-if="developersOfServiceVendor != null && developersOfServiceVendor.length > 0"
-          :headers="tableHeaders"
-          item-key="id"
-          :items="developersOfServiceVendor"
-        >
-          <template
-            #body="{ items }"
-          >
-            <tbody
-              v-for="developer in items"
-              :key="developer.id"
-            >
-              <tr>
-                <td>{{ developer.username }}</td>
-                <td>{{ developer.firstName }}</td>
-                <td>{{ developer.lastName }}</td>
-                <td>{{ developer.email }}</td>
-                <td>
-                  <v-btn
-                    class="ma-1"
-                    color="error"
-                    size="small"
-                    @click="onDeleteDeveloperClicked(developer)"
-                  >
-                    <v-icon>
-                      mdi-delete
-                    </v-icon>
-                  </v-btn>
-                </td>
-              </tr>
-            </tbody>
-          </template>
-        </v-data-table>
-
-        <v-divider />
-
         <v-btn
-          class="ma-1"
-          color="secondary"
-          align="right"
-          @click="onSaveDevelopersClicked()"
+          color="primary"
+          :disabled="chosen.length === 0"
+          :loading="adding"
+          @click="addChosen"
         >
-          <v-icon
-            density="compact"
-            size="small"
-            class="mr-2"
-          >
-            mdi-check
-          </v-icon>
-          Save
+          {{ $t('admin.add') }}
         </v-btn>
-      </base-material-card>
-    </div>
-  </v-container>
+      </div>
+      <v-alert
+        v-if="failed"
+        type="error"
+      >
+        {{ $t('admin.developers.loadFailed') }}
+      </v-alert>
+      <v-data-table
+        v-else
+        class="slm-stack"
+        :headers="headers"
+        :items="developers"
+        :loading="loading"
+        :hide-default-footer="developers.length <= 10"
+        :cell-props="stackedCells"
+        :no-data-text="$t('admin.developers.empty')"
+        item-value="id"
+      >
+        <template #item.actions="{ item }">
+          <v-btn
+            icon="mdi-account-remove-outline"
+            variant="text"
+            size="small"
+            color="error"
+            :title="$t(developers.length === 1 ? 'admin.developers.last' : 'admin.developers.remove')"
+            @click="remove(item)"
+          />
+        </template>
+      </v-data-table>
+    </template>
+    <template #actions>
+      <v-spacer />
+      <v-btn @click="emit('closed')">
+        {{ $t('admin.close') }}
+      </v-btn>
+    </template>
+  </CustomDialog>
 </template>
 
-<script>
+<script setup lang="ts">
+import {computed, ref, watch} from 'vue';
+import {useI18n} from 'vue-i18n';
+import logRequestError from '@/api/restApiHelper';
+import type {ServiceVendor, ServiceVendorDeveloper, User} from '@/api/service-management/client';
+import ServiceManagementClient from '@/api/service-management/service-management-client';
+import CustomDialog from '@/components/base/CustomDialog.vue';
+import {apiErrorMessage} from '@/utils/apiError';
+import {stackedCells} from '@/utils/stackedCells';
+import {useToast} from '@/utils/toast';
+import updateToken from '@/utils/updateToken';
 
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import {useUserStore} from "@/stores/userStore";
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import {storeToRefs} from "pinia";
-import ServiceManagementClient from "@/api/service-management/service-management-client";
-import logRequestError from "@/api/restApiHelper";
-import updateToken from "@/utils/updateToken";
+const props = defineProps<{
+  /** The dialog is open while it is set */
+  serviceVendor: ServiceVendor | null;
+}>();
+const emit = defineEmits<{closed: []}>();
 
-export default {
-    name: 'ServiceVendorDevelopersTable',
-    components: {OverviewHeading},
-    props: {
-      serviceVendor: {
-        type: Object,
-        default: null
-      }
-    },
-    setup(){
-      const userStore = useUserStore();
-      const serviceOfferingsStore = useServiceOfferingsStore();
-      const {serviceOfferingCategoryNameById, serviceVendorById} = storeToRefs(serviceOfferingsStore)
-      return {userStore, serviceOfferingsStore, serviceOfferingCategoryNameById, serviceVendorById}
-    },
-    data () {
-      return {
-        availableDevelopers: null,
-        users: [],
-        addedDevelopers: [],
-        developersOfServiceVendor: [],
-      }
-    },
-    computed: {
-      userId() {
-        return this.userStore.userId
-      },
+const {t} = useI18n();
+const $toast = useToast();
+const vendorsApi = ServiceManagementClient.serviceVendorsApi;
 
-      tableHeaders () {
-        return [
-          { title: 'Username', value: 'username', sortable: true },
-          { title: 'Firstname', value: 'firstName', sortable: true },
-          { title: 'Lastname', value: 'lastName', sortable: true },
-          { title: 'Mail', value: 'email', sortable: true },
-          { title: 'Actions', value: 'developerActions', sortable: false },
-        ]
-      },
-      developersAvailableForSharing () {
-        const usersToRemove = []
-        for (const developer of this.developersOfServiceVendor) {
-          usersToRemove.push(developer.id)
-        }
-        return this.users.filter(function (developer) {
-          return usersToRemove.indexOf(developer.id) === -1
-        })
-      },
-    },
-    watch: {
-      serviceVendor: {
-        immediate: true,
-        handler () {
-          if (this.serviceVendor != null) {
-            this.loadDevelopersOfServiceVendor()
-            this.loadUsers()
-          }
-        },
-      },
-    },
-    methods: {
-      onDeleteDeveloperClicked (deletedDeveloper) {
-        if (this.developersOfServiceVendor.length === 1) {
-          this.$toast.warning('Last developer of service vendor cannot be deleted')
-        } else {
-          ServiceManagementClient.serviceVendorsApi.removeDeveloperFromServiceVendor(this.serviceVendor.id, deletedDeveloper.id).then(() => {
-            this.$toast.info(`Successfully removed developer '${deletedDeveloper.username}'`)
-            this.loadDevelopersOfServiceVendor()
-          })
-            .catch(() => {
-              this.$toast.error(`Failed to remove developer '${deletedDeveloper.username}'`)
-            })
-        }
-      },
-      onSaveDevelopersClicked () {
-        this.addedDevelopers.forEach(developer => {
-          ServiceManagementClient.serviceVendorsApi.addDeveloperToServiceVendor(this.serviceVendor.id, developer.id).then(() => {
-            this.developersOfServiceVendor.push(developer)
-            updateToken() // Update the token, as membership in a service vendor is determined via the groups claim in the token
-            this.$toast.info(`Successfully added developer '${developer.username}'`)
-          }).catch(logRequestError)
-        })
-        this.addedDevelopers = []
-      },
+const users = ref<User[]>([]);
+const developers = ref<ServiceVendorDeveloper[]>([]);
+const chosen = ref<User[]>([]);
+const loading = ref(false);
+const failed = ref(false);
+const adding = ref(false);
 
-      loadDevelopersOfServiceVendor () {
-        ServiceManagementClient.serviceVendorsApi.getDevelopersOfServiceVendor(this.serviceVendor.id).then(
-          response => {
-            this.developersOfServiceVendor = response.data
-          },
-        ).catch(logRequestError)
-      },
-      loadUsers () {
-        ServiceManagementClient.usersApi.getUsers().then(
-          response => {
-            this.users = response.data
-          },
-        ).catch(logRequestError);
-      },
-    },
+const available = computed(() => users.value.filter(user => !developers.value.some(({id}) => id === user.id)));
+const headers = computed(() => [
+  {title: t('admin.developers.username'), key: 'username'},
+  {title: t('admin.developers.fullName'), key: 'fullName', value: (user: ServiceVendorDeveloper) => [user.firstName, user.lastName].filter(Boolean).join(' ')},
+  {title: t('admin.developers.email'), key: 'email'},
+  {title: '', key: 'actions', sortable: false, align: 'end' as const},
+]);
+
+watch(() => props.serviceVendor, vendor => {
+  developers.value = [];
+  chosen.value = [];
+  if (vendor) {
+    loadDevelopers();
+    ServiceManagementClient.usersApi.getUsers().then(({data}) => { users.value = data; }).catch(logRequestError);
   }
+}, {immediate: true});
+
+async function loadDevelopers() {
+  loading.value = true;
+  failed.value = false;
+  try {
+    developers.value = (await vendorsApi.getDevelopersOfServiceVendor(props.serviceVendor!.id!)).data;
+  } catch (e) {
+    logRequestError(e);
+    failed.value = true;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function addChosen() {
+  adding.value = true;
+  const failedUsers: User[] = [];
+  for (const user of chosen.value) {
+    try {
+      await vendorsApi.addDeveloperToServiceVendor(props.serviceVendor!.id!, user.id!);
+      $toast.info(t('admin.developers.added', {name: user.username}));
+    } catch (e) {
+      logRequestError(e);
+      failedUsers.push(user);
+      $toast.error(apiErrorMessage(e, t('admin.developers.addFailed', {name: user.username})));
+    }
+  }
+  chosen.value = failedUsers;
+  adding.value = false;
+  updateToken(); // Update the token, as membership in a service vendor is determined via the groups claim in the token
+  await loadDevelopers();
+}
+
+async function remove(developer: ServiceVendorDeveloper) {
+  if (developers.value.length === 1) {
+    $toast.warning(t('admin.developers.last'));
+    return;
+  }
+  try {
+    await vendorsApi.removeDeveloperFromServiceVendor(props.serviceVendor!.id!, developer.id!);
+    $toast.info(t('admin.developers.removed', {name: developer.username}));
+    await loadDevelopers();
+  } catch (e) {
+    logRequestError(e);
+    $toast.error(apiErrorMessage(e, t('admin.developers.removeFailed', {name: developer.username})));
+  }
+}
 </script>
 
-<style>
+<style scoped>
+.developer-select { flex: 1 1 260px; }
 </style>

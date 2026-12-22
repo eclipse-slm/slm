@@ -22,12 +22,11 @@ const credentialToDelete = ref<CredentialReadDTO | null>(null)
 const searchQuery = ref<string | null>('')
 const showCreateDialog = ref(false)
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const tableHeaders = computed(() => [
   { title: t('profile.credentials.name'), key: 'name' },
   { title: t('profile.credentials.type'), key: 'data.credentialDataType' },
   { title: t('profile.credentials.scopes'), key: 'scopes', sortable: false },
-  { title: t('profile.credentials.id'), key: 'id' },
   { title: '', key: 'data-table-expand', sortable: false, align: 'end' as const },
 ])
 
@@ -88,6 +87,11 @@ function getEntityLinks(credential: CredentialReadDTO): CredentialEntityLinkRead
 function isDeleteDisabled(credential: CredentialReadDTO) {
   const links = getEntityLinks(credential)
   return links.length === 0 || links.some((link) => link.entityType !== 'USER_GROUP')
+}
+
+function typeText(type?: string): string {
+  const key = `profile.credentials.types.${type}`
+  return te(key) ? t(key) : type ?? '–'
 }
 
 function requestDeleteCredential(credential: CredentialReadDTO) {
@@ -187,8 +191,8 @@ const confirmDeleteLoading = computed(() => deletingId.value !== null)
             {{ scope }}
           </v-chip>
         </template>
-        <template #item.id="{ item }">
-          <span class="mono">{{ item.id }}</span>
+        <template #item.data.credentialDataType="{ item }">
+          {{ typeText(item.data?.credentialDataType) }}
         </template>
 
         <template #expanded-row="{ columns, item }">
@@ -198,6 +202,11 @@ const confirmDeleteLoading = computed(() => deletingId.value !== null)
                 <credential-display
                   :credential="item"
                   hide-name
+                />
+                <RowWithLabel
+                  :label="$t('profile.credentials.id')"
+                  :text="item.id"
+                  :divider="false"
                 />
                 <RowWithLabel
                   :label="$t('profile.credentials.links')"

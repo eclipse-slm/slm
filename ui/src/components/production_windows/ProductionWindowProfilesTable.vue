@@ -1,64 +1,50 @@
 <template>
   <div>
-    <v-alert
+    <base-empty-state
       v-if="profiles.length === 0"
-      variant="outlined"
-      type="info"
-      class="ma-4"
-    >
-      {{ t(`${prefix}.Profiles.None`) }}
-    </v-alert>
-
-    <v-data-table
-      v-else
-      :headers="headers"
-      :items="profiles"
-      item-value="id"
-    >
-      <template #item.name="{ item }">
-        <div class="font-weight-medium">
-          {{ item.name }}
-        </div>
-        <div
-          v-if="item.description"
-          class="text-body-small text-medium-emphasis"
-        >
-          {{ item.description }}
-        </div>
-      </template>
-      <template #item.window="{ item }">
-        <v-chip
-          v-for="variable in item.windowVariables ?? []"
-          :key="variable"
-          size="small"
-          class="mr-1"
-        >
-          {{ variable }}
-        </v-chip>
-        <v-chip
-          v-if="item.nonProductionTime"
-          size="small"
-          variant="outlined"
-        >
-          {{ t(`${prefix}.Profiles.NonProductionTime`) }}
-        </v-chip>
-      </template>
-      <template #item.conditions="{ item }">
-        <div
-          v-for="(condition, index) in item.conditions ?? []"
-          :key="index"
-          class="text-body-small"
-        >
-          {{ condition.idShortPath }} {{ t(`${prefix}.Operators.${condition.operator}`) }} {{ (condition.values ?? []).join(', ') }}
-        </div>
-      </template>
-      <template #item.resources="{ item }">
-        {{ assignedCount(item.id) }}
-      </template>
-      <template #item.actions="{ item }">
-        <RowActionsMenu :items="rowActions(item)" />
-      </template>
-    </v-data-table>
+      icon="mdi-calendar-clock"
+      :title="t(`${prefix}.Profiles.None`)"
+      :text="$t('admin.windows.emptyText')"
+    />
+    <base-material-card v-else>
+      <v-data-table
+        class="slm-stack"
+        :headers="headers"
+        :items="profiles"
+        :items-per-page="25"
+        :hide-default-footer="profiles.length <= 25"
+        :cell-props="stackedCells"
+        item-value="id"
+      >
+        <template #item.name="{ item }">
+          <b>{{ item.name }}</b>
+          <div
+            v-if="item.description"
+            class="text-muted"
+          >
+            {{ item.description }}
+          </div>
+        </template>
+        <template #item.window="{ item }">
+          {{ windowText(item) }}
+        </template>
+        <template #item.conditions="{ item }">
+          <div
+            v-for="(condition, index) in item.conditions ?? []"
+            :key="index"
+          >
+            {{ condition.idShortPath }} {{ t(`${prefix}.Operators.${condition.operator}`) }} {{ (condition.values ?? []).join(', ') }}
+          </div>
+          <span v-if="!item.conditions?.length">–</span>
+        </template>
+        <template #item.resources="{ item }">
+          {{ assignedCount(item.id) }}
+        </template>
+        <template #item.actions="{ item }">
+          <RowActionsMenu :items="rowActions(item)" />
+        </template>
+      </v-data-table>
+    </base-material-card>
 
     <ConfirmDialog
       :show="profileToDelete !== null"
@@ -77,6 +63,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { stackedCells } from '@/utils/stackedCells';
 import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import type { ProductionWindowProfile } from '@/api/resource-management/client';
@@ -102,8 +89,12 @@ const headers = computed(() => [
   { title: t(`${prefix}.Profiles.Columns.Conditions`), key: 'conditions', sortable: false },
   { title: t(`${prefix}.Profiles.Columns.Timeout`), key: 'timeoutMinutes' },
   { title: t(`${prefix}.Profiles.Columns.Resources`), key: 'resources', sortable: false },
-  { title: t(`${prefix}.Profiles.Columns.Actions`), key: 'actions', sortable: false, align: 'center' as const },
+  { title: '', key: 'actions', sortable: false, align: 'end' as const },
 ]);
+
+function windowText(profile: ProductionWindowProfile) {
+  return [...profile.windowVariables ?? [], ...(profile.nonProductionTime ? [t(`${prefix}.Profiles.NonProductionTime`)] : [])].join(', ') || '–';
+}
 
 function assignedCount(profileId?: string) {
   return store.assignments.filter(assignment => assignment.profileId === profileId).length;

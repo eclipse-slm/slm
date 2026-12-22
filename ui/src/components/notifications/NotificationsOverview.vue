@@ -116,7 +116,7 @@ const entries = computed(() => {
   const text = (search.value ?? '').trim().toLowerCase();
   return [...notificationStore.notifications]
     .filter(note => filter.value === 'all' || Boolean(note.read) === (filter.value === 'read'))
-    .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))
+    .sort((a, b) => new Date(b.timestamp ?? 0).getTime() - new Date(a.timestamp ?? 0).getTime())
     .map(note => ({
       id: note.id,
       read: note.read,
