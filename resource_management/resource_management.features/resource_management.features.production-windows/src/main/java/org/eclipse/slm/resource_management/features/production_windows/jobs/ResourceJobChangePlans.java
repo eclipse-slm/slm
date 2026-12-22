@@ -36,7 +36,7 @@ public class ResourceJobChangePlans implements ResourceChangePlanProvider {
         return this.find(id).map(job -> new ResourceChangePlan(this.type(), id,
                 job.getKind() + (job.getSubject() == null ? "" : ": " + job.getSubject()), job.getRequestedBy(),
                 job.getKind(), job.getResourceIds().stream().map(resourceId -> new ResourceChangePlan.Item(resourceId,
-                        job.getSubject(), job.getFromVersion(), job.getToVersion())).toList(),
+                        job.getSubject(), job.getSubjectId(), job.getFromVersion(), job.getToVersion())).toList(),
                 null, job.getContentHash()));
     }
 

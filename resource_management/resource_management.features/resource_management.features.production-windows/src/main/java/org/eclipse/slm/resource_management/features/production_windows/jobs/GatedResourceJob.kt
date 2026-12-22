@@ -37,6 +37,8 @@ class GatedResourceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     /** What the job changes, for the approvers. */
     var subject: String? = null
 
+    var subjectId: String? = null
+
     var fromVersion: String? = null
 
     var toVersion: String? = null

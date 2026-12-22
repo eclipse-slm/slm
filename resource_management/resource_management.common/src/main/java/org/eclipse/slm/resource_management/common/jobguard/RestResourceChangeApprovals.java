@@ -17,7 +17,7 @@ import java.util.UUID;
 public class RestResourceChangeApprovals implements ResourceChangeApprovals {
 
     /** Answer of the service management. */
-    record ResourceChangeApproval(UUID changeRequestId, String targetRef, boolean executing, boolean emergency) {
+    record ResourceChangeApproval(UUID changeRequestId, String targetRef, String contentHash, boolean executing, boolean emergency) {
     }
 
     private final RestClient restClient;
@@ -32,7 +32,7 @@ public class RestResourceChangeApprovals implements ResourceChangeApprovals {
     }
 
     @Override
-    public Approval approvalOf(UUID changeRequestId, String targetRef) {
+    public Approval approvalOf(UUID changeRequestId, String targetRef, String contentHash) {
         String token;
         try {
             token = this.keycloakServiceClient.getJwtAuthentication().getToken().getTokenValue();
@@ -48,12 +48,14 @@ public class RestResourceChangeApprovals implements ResourceChangeApprovals {
             throw new IllegalStateException("Empty answer of the service management for change request ["
                     + changeRequestId + "]");
         }
-        return toApproval(answer, changeRequestId, targetRef);
+        return toApproval(answer, changeRequestId, targetRef, contentHash);
     }
 
-    static Approval toApproval(ResourceChangeApproval answer, UUID changeRequestId, String targetRef) {
+    static Approval toApproval(ResourceChangeApproval answer, UUID changeRequestId, String targetRef,
+                               String contentHash) {
         if (!answer.executing() || !changeRequestId.equals(answer.changeRequestId())
-                || !targetRef.equals(answer.targetRef())) {
+                || !targetRef.equals(answer.targetRef()) || contentHash == null
+                || !contentHash.equals(answer.contentHash())) {
             return Approval.NONE;
         }
         return answer.emergency() ? Approval.EXECUTING_EMERGENCY : Approval.EXECUTING;

@@ -1401,6 +1401,10 @@ components:
           type:
           - "string"
           - "null"
+        subjectId:
+          type:
+          - "string"
+          - "null"
         toVersion:
           type:
           - "string"
@@ -1836,6 +1840,8 @@ components:
           format: "uuid"
           type: "string"
         subject:
+          type: "string"
+        subjectId:
           type: "string"
         toVersion:
           type: "string"

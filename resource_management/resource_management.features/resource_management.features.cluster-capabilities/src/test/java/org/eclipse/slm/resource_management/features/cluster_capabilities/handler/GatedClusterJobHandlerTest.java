@@ -47,7 +47,7 @@ class GatedClusterJobHandlerTest {
 
     private final JsonMapper json = JsonMapper.builder().findAndAddModules().build();
     /** Only the payload is read: neither windows nor the database are needed. */
-    private final ResourceJobGate gate = new ResourceJobGate(null, null, json, null, null, null);
+    private final ResourceJobGate gate = new ResourceJobGate(null, null, json, null, null, null, null);
     private final DelayedJobToken token = DelayedJobToken.of(new JwtAuthenticationToken(Jwt.withTokenValue("sa")
             .header("alg", "none").subject("resource-management").build(), List.of(), "sa"), "user-1");
 

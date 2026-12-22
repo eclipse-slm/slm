@@ -22,12 +22,13 @@ public record ResourceChangePlan(String type, String id, String title, String re
                                  List<Item> items, Instant scheduledAt, String contentHash) {
 
     /**
-     * @param subject     what changes on the resource, e.g. the capability or the firmware
+     * @param subject     what changes on the resource, for people, e.g. the name of the capability or the firmware
+     * @param subjectId   the same for the check before a start, e.g. the id of the software nameplate; may be null
      * @param fromVersion null if unknown or without versions
      * @param toVersion   null if unknown or without versions
      */
     @Schema(name = "ResourceChangePlanItem")
-    public record Item(UUID resourceId, String subject, String fromVersion, String toVersion) {
+    public record Item(UUID resourceId, String subject, String subjectId, String fromVersion, String toVersion) {
     }
 
     /** Target of the change request for a plan. */

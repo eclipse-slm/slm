@@ -16,8 +16,9 @@ public interface ResourceChangeApprovals {
     }
 
     /**
-     * @param targetRef target the change request has to be for, {@code <type of the plan>:<id>}
+     * @param targetRef   target the change request has to be for, {@code <type of the plan>:<id>}
+     * @param contentHash of the plan now: another one than the approved gives {@link Approval#NONE}
      * @throws RuntimeException if the service management cannot answer (not the same as {@link Approval#NONE})
      */
-    Approval approvalOf(UUID changeRequestId, String targetRef);
+    Approval approvalOf(UUID changeRequestId, String targetRef, String contentHash);
 }

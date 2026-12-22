@@ -68,6 +68,13 @@ class GatedResourceJobJpaTest {
     private boolean keycloakDown;
     private ResourceChangeApprovals.Approval approval = ResourceChangeApprovals.Approval.EXECUTING;
     private String askedFor;
+    private final ResourceChangeApprovals approvals = (id, targetRef, hash) -> {
+        askedFor = targetRef;
+        if (approval == null) {
+            throw new IllegalStateException("service management not reachable");
+        }
+        return approval;
+    };
     private final org.eclipse.slm.notification_service.messaging.NotificationMessageSender notifications =
             mock(org.eclipse.slm.notification_service.messaging.NotificationMessageSender.class);
     private final JwtAuthenticationToken serviceAccount = new JwtAuthenticationToken(Jwt.withTokenValue("sa")
@@ -87,7 +94,7 @@ class GatedResourceJobJpaTest {
     @BeforeEach
     void setUp() {
         gate = new ResourceJobGate(windows, repository, JsonMapper.builder().build(),
-                new GatedResourceJobNotifications(notifications), rights, changeControl);
+                new GatedResourceJobNotifications(notifications), rights, changeControl, approvals);
         var handler = new GatedResourceJobHandler() {
             @Override
             public Set<ResourceJobKind> kinds() {
@@ -110,13 +117,7 @@ class GatedResourceJobJpaTest {
                 return "reference";
             }
         };
-        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, (id, targetRef) -> {
-            askedFor = targetRef;
-            if (approval == null) {
-                throw new IllegalStateException("service management not reachable");
-            }
-            return approval;
-        }, rights, () -> {
+        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, approvals, rights, () -> {
             if (keycloakDown) {
                 throw new IllegalStateException("no token");
             }
@@ -192,7 +193,7 @@ class GatedResourceJobJpaTest {
 
     private GatedResourceJob unapproved() {
         return gate.awaitApproval(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, cluster, member),
-                new JobSubject("worker", null, "2"), Map.of("resourceId", "r"), user);
+                new JobSubject("worker", "w-1", null, "2"), Map.of("resourceId", "r"), user);
     }
 
     @Test
@@ -242,6 +243,42 @@ class GatedResourceJobJpaTest {
         runner.tick();
         assertThat(started).isEmpty();
         assertThat(plans.status(approved).progress()).isEqualTo(ResourceChangePlanStatus.Progress.CANCELED);
+    }
+
+    private JobStartDecision decideForPlan(String subjectId) {
+        var plan = new ResourceChangePlan("rollout", "7", "Rollout", "user-1", ResourceJobKind.CLUSTER_SCALE,
+                List.of(new ResourceChangePlan.Item(cluster, "Worker", "w-1", null, null),
+                        new ResourceChangePlan.Item(member, "Worker", "w-1", null, null)), null, "hash");
+        return gate.decide(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, member), subjectId, plan,
+                UUID.randomUUID());
+    }
+
+    @Test
+    void approvedPlanPassesChangeControlButNotTheWindow() {
+        when(changeControl.isUnderChangeControl(any())).thenReturn(true);
+        assertThat(decideForPlan("w-1")).isInstanceOf(JobStartDecision.WindowClosed.class);
+        window(member, true);
+        // the approval is not used up
+        assertThat(decideForPlan("w-1")).isEqualTo(new JobStartDecision.StartNow());
+        assertThat(decideForPlan("w-1")).isEqualTo(new JobStartDecision.StartNow());
+        assertThat(askedFor).isEqualTo("rollout:7");
+        window(member, false);
+        approval = ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        assertThat(decideForPlan("w-1")).isEqualTo(new JobStartDecision.StartNow());
+    }
+
+    @Test
+    void planPermitsNothingWithoutApprovalOrForAnotherJob() {
+        window(member, true);
+        assertThatThrownBy(() -> decideForPlan("w-2")).isInstanceOf(ChangeNotApprovedException.class);
+        assertThatThrownBy(() -> decideForPlan(null)).isInstanceOf(ChangeNotApprovedException.class);
+        approval = ResourceChangeApprovals.Approval.NONE;
+        assertThatThrownBy(() -> decideForPlan("w-1")).isInstanceOf(ChangeNotApprovedException.class);
+        approval = null;
+        assertThatThrownBy(() -> decideForPlan("w-1")).isInstanceOf(JobCheckUnavailableException.class);
+        approval = ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        requesterHas("slm-user");
+        assertThatThrownBy(() -> decideForPlan("w-1")).isInstanceOf(RequesterRights.RequesterRightsLostException.class);
     }
 
     @Test

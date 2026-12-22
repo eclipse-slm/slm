@@ -180,7 +180,8 @@ public class GatedResourceJobRunner {
     private Optional<ResourceChangeApprovals.Approval> approvalOf(GatedResourceJob job) {
         final ResourceChangeApprovals.Approval approval;
         try {
-            approval = this.approvals.approvalOf(job.getChangeRequestId(), ResourceJobGate.targetRefOf(job));
+            approval = this.approvals.approvalOf(job.getChangeRequestId(), ResourceJobGate.targetRefOf(job),
+                    job.getContentHash());
         } catch (RuntimeException e) {
             LOG.warn("Gated job [id='{}'] keeps waiting, approval of change request [id='{}'] unknown ({})",
                     job.getId(), job.getChangeRequestId(), e.getClass().getSimpleName());
