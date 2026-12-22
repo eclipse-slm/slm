@@ -1,163 +1,99 @@
 <template>
-  <div>
+  <v-text-field
+    v-if="disabled"
+    :label="label"
+    disabled
+    :hide-details="definitionMode"
+  />
+
+  <Field
+    v-else
+    v-slot="{ field, errors }"
+    :model-value="serviceOption.defaultValue"
+    :name="serviceOptionFieldName(serviceOption, '_DEFAULT_VALUE')"
+    :rules="validationRules"
+    @update:model-value="onDefaultValueChanged"
+  >
     <v-text-field
-      v-if="disabled"
-      :disabled="disabled"
+      v-if="TEXT_TYPES.includes(serviceOption.valueType)"
+      v-bind="{...field, ...common(errors)}"
+      :type="inputType"
+      :clearable="changeable"
+      :readonly="!changeable"
+      :disabled="!changeable"
+      :model-value="serviceOption.defaultValue"
     />
 
-    <Field
-      v-else
-      v-slot="{ field, errors }"
+    <v-select
+      v-else-if="serviceOption.valueType.startsWith('ENUM') && !definitionMode"
+      v-bind="common(errors)"
       :model-value="serviceOption.defaultValue"
-      :name="serviceOptionFieldName(serviceOption, '_DEFAULT_VALUE')"
-      :rules="validationRules"
+      :items="serviceOption.valueOptions"
       @update:model-value="onDefaultValueChanged"
-    >
-      <v-text-field
-        v-if="serviceOption.valueType === 'STRING' ||
-          serviceOption.valueType === 'PASSWORD' ||
-          serviceOption.valueType === 'EMAIL' ||
-          serviceOption.valueType === 'NUMBER' ||
-          serviceOption.valueType === 'INTEGER' ||
-          serviceOption.valueType === 'DECIMAL' ||
-          serviceOption.valueType === 'PORT' ||
-          serviceOption.valueType === 'VOLUME'"
-        v-bind="field"
-        :type="(serviceOption.valueType === 'INTEGER' || serviceOption.valueType === 'DECIMAL') ? 'number' : serviceOption.valueType === 'PASSWORD' ? 'password' : 'text'"
-        required
-        :clearable="serviceOption.editable || definitionMode"
-        :readonly="!(serviceOption.editable || definitionMode)"
-        :disabled="!(serviceOption.editable || definitionMode)"
-        :error-messages="errors"
-        :model-value="serviceOption.defaultValue"
-      />
+    />
 
-      <v-select
-        v-if="serviceOption.valueType.startsWith('ENUM') && !definitionMode"
-        :model-value="serviceOption.defaultValue"
-        :items="serviceOption.valueOptions"
-        :error-messages="errors"
-        @update:model-value="onDefaultValueChanged"
-      />
+    <v-checkbox
+      v-else-if="serviceOption.valueType === 'BOOLEAN'"
+      v-bind="common(errors)"
+      :model-value="String(serviceOption.defaultValue) === 'true'"
+      :readonly="!changeable"
+      @update:model-value="onDefaultValueChanged"
+    />
 
-      <v-text-field
-        v-if="serviceOption.valueType === 'IP'"
-        v-bind="field"
-        type="text"
-        :clearable="serviceOption.editable || definitionMode"
-        :readonly="!(serviceOption.editable || definitionMode)"
-        :disabled="!(serviceOption.editable || definitionMode)"
-        :error-messages="errors"
-        :model-value="serviceOption.defaultValue"
-      />
+    <!-- In the definition the submodel template, in an order one of its instances -->
+    <v-select
+      v-else-if="serviceOption.valueType === 'AAS_SM_TEMPLATE'"
+      v-bind="common(errors)"
+      :model-value="definitionMode ? serviceOption.defaultValue : selectedAasSubmodelTemplateInstance"
+      :placeholder="$t(definitionMode ? 'catalog.options.selectTemplate' : 'catalog.options.selectAas')"
+      :item-value="definitionMode ? 'semanticId' : 'id'"
+      item-title="name"
+      :items="definitionMode ? aasSubmodelTemplates : aasSubmodelTemplateInstances"
+      @update:model-value="onDefaultValueChanged"
+    />
 
+    <v-select
+      v-else-if="variables && definitionMode"
+      v-bind="common(errors)"
+      :model-value="serviceOption.defaultValue"
+      :placeholder="$t('catalog.options.selectVariable')"
+      item-value="key"
+      :item-title="serviceOption.valueType === 'SYSTEM_VARIABLE' ? 'name' : 'prettyName'"
+      :items="variables"
+      @update:model-value="onDefaultValueChanged"
+    />
 
-      <v-checkbox
-        v-if="serviceOption.valueType === 'BOOLEAN'"
-        :model-value="serviceOption.defaultValue"
-        :readonly="!serviceOption.editable && !definitionMode"
-        :error-messages="errors"
-        @update:model-value="onDefaultValueChanged"
-      />
+    <v-text-field
+      v-else-if="variables"
+      :label="label"
+      :hint="[hint, $t('catalog.options.variableFixed')].filter(Boolean).join(' · ')"
+      persistent-hint
+      :model-value="serviceOption.valueType === 'SYSTEM_VARIABLE' ? systemVariableValue : serviceOption.defaultValue"
+      disabled
+    />
 
-      <!-- AAS !-->
-      <v-select
-        v-if="serviceOption.valueType === 'AAS_SM_TEMPLATE' && definitionMode"
-        :model-value="serviceOption.defaultValue"
-        placeholder="Select required submodel template"
-        item-value="semanticId"
-        item-title="name"
-        :items="aasSubmodelTemplates"
-        :error-messages="errors"
-        @update:model-value="onDefaultValueChanged"
-      />
-
-      <v-select
-        v-if="serviceOption.valueType === 'AAS_SM_TEMPLATE' && !definitionMode"
-        :model-value="selectedAasSubmodelTemplateInstance"
-        placeholder="Select AAS"
-        item-value="id"
-        item-title="name"
-        :items="aasSubmodelTemplateInstances"
-        :error-messages="errors"
-        @update:model-value="onDefaultValueChanged"
-      />
-
-      <!-- System Variables !-->
-      <v-select
-        v-if="serviceOption.valueType === 'SYSTEM_VARIABLE' && definitionMode"
-        :model-value="serviceOption.defaultValue"
-        placeholder="Select system variable"
-        item-value="key"
-        item-title="name"
-        :items="serviceManagementSystemVariables"
-        :error-messages="errors"
-        @update:model-value="onDefaultValueChanged"
-      />
-
-      <v-tooltip
-        v-if="serviceOption.valueType === 'SYSTEM_VARIABLE' && !definitionMode"
-        location="bottom"
-      >
-        <template #activator="{ props }">
-          <div
-            v-bind="props"
-          >
-            <v-text-field
-              :model-value="valueOfTemplateVariable(serviceOption.defaultValue)"
-              :readonly="true"
-              :disabled="true"
-            />
-          </div>
-        </template>
-        <span>Template variables cannot be edited</span>
-      </v-tooltip>
-
-      <!-- Deployment Variables !-->
-      <v-select
-        v-if="serviceOption.valueType === 'DEPLOYMENT_VARIABLE' && definitionMode"
-        :model-value="serviceOption.defaultValue"
-        placeholder="Select deployment variable"
-        item-value="key"
-        item-title="prettyName"
-        :items="serviceManagementDeploymentVariables"
-        :error-messages="errors"
-        @update:model-value="onDefaultValueChanged"
-      />
-
-      <v-tooltip
-        v-if="serviceOption.valueType === 'DEPLOYMENT_VARIABLE' && !definitionMode"
-        location="bottom"
-      >
-        <template #activator="{ props }">
-          <div
-            v-bind="props"
-          >
-            <v-text-field
-              :model-value="serviceOption.defaultValue"
-              :readonly="true"
-              :disabled="true"
-            />
-          </div>
-        </template>
-        <span>Deployment variables cannot be edited</span>
-      </v-tooltip>
-    </Field>
-  </div>
+    <v-text-field
+      v-else-if="serviceOption.valueType === 'AUTO_GENERATED_UUID' && !definitionMode"
+      :label="label"
+      :hint="hint"
+      persistent-hint
+      :model-value="$t('catalog.options.generated')"
+      disabled
+    />
+  </Field>
 </template>
 
 <script>
 import {serviceOptionMixin} from '@/utils/serviceOptionUtil'
-import * as yup from 'yup'
-
 import {Field} from "vee-validate";
+import {rule} from "@/components/service_offerings/validation";
 import {serviceOptionFieldName} from "@/components/service_offerings/wizard_service_offering_version/listEditors";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 import {encodeAasId} from "@/utils/aasId";
 
+/** Field for the value of a service option: its default in the definition of a version, its value in an order. */
 export default {
     name: 'ServiceOptionValue',
     components: {
@@ -168,6 +104,14 @@ export default {
       serviceOption: {
         type: Object,
         default: null
+      },
+      label: {
+        type: String,
+        default: undefined
+      },
+      hint: {
+        type: String,
+        default: undefined
       },
       disabled: {
         type: Boolean,
@@ -180,9 +124,10 @@ export default {
     },
     emits: ['update:serviceOption'],
     setup(){
-      const serviceOfferingsStore = useServiceOfferingsStore();
-      const resourceDevicesStore = useResourceDevicesStore();
-      return {serviceOfferingsStore, resourceDevicesStore};
+      return {
+        serviceOfferingsStore: useServiceOfferingsStore(),
+        TEXT_TYPES: ['STRING', 'PASSWORD', 'EMAIL', 'NUMBER', 'INTEGER', 'DECIMAL', 'PORT', 'VOLUME', 'IP'],
+      };
     },
     data () {
       return {
@@ -191,6 +136,12 @@ export default {
       }
     },
     computed: {
+      changeable() {
+        return Boolean(this.serviceOption.editable || this.definitionMode)
+      },
+      inputType() {
+        return {INTEGER: 'number', DECIMAL: 'number', PASSWORD: 'password'}[this.serviceOption.valueType] ?? 'text'
+      },
       isAasSubmodelTemplateOrder() {
         return this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode
       },
@@ -201,16 +152,20 @@ export default {
       },
       validationRules() {
         if (this.isAasSubmodelTemplateOrder) {
-          return yup.string().nullable().test('aas-instance', 'Select an AAS',
-              value => this.aasSubmodelTemplateInstances.some(instance => instance.id === value))
+          return value => this.aasSubmodelTemplateInstances.some(instance => instance.id === value)
+            || this.$t('catalog.options.selectAas')
         }
-        return this.getValidationRulesForServiceOption(this.serviceOption, this.definitionMode)
+        return rule(this.getValidationRulesForServiceOption(this.serviceOption, this.definitionMode))
       },
-      serviceManagementSystemVariables() {
-        return this.serviceOfferingsStore.serviceManagementSystemVariables
+      /** Variables to choose from, undefined for all other types */
+      variables() {
+        return {
+          SYSTEM_VARIABLE: this.serviceOfferingsStore.serviceManagementSystemVariables,
+          DEPLOYMENT_VARIABLE: this.serviceOfferingsStore.serviceManagementDeploymentVariables,
+        }[this.serviceOption.valueType]
       },
-      serviceManagementDeploymentVariables () {
-        return this.serviceOfferingsStore.serviceManagementDeploymentVariables
+      systemVariableValue() {
+        return this.variables?.find(variable => variable.key === this.serviceOption.defaultValue)?.value
       },
     },
     created() {
@@ -224,7 +179,7 @@ export default {
       // When ordering, the default value of an AAS_SM_TEMPLATE option is the semantic id of the submodel template that
       // was selected in the definition, the user selects one of its instances. The endpoint expects the semantic id
       // Base64URL-encoded.
-      if (this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode && this.serviceOption.defaultValue) {
+      if (this.isAasSubmodelTemplateOrder && this.serviceOption.defaultValue) {
         ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(encodeAasId(this.serviceOption.defaultValue))
             .then(response => {
               if(response.data){
@@ -235,14 +190,19 @@ export default {
     },
     methods: {
       serviceOptionFieldName,
+      common(errors) {
+        return {
+          label: this.label,
+          hint: this.hint,
+          persistentHint: Boolean(this.hint),
+          errorMessages: errors,
+          hideDetails: this.definitionMode ? 'auto' : false,
+        }
+      },
       onDefaultValueChanged (defaultValue) {
-        this.$emit('update:serviceOption', { ...this.serviceOption, defaultValue })
-      },
-      ipValueChanged (value) {
-        console.log(value)
-      },
-      valueOfTemplateVariable(templateVariableKey) {
-        return this.serviceOfferingsStore.valueOfTemplateVariable(templateVariableKey)
+        // The clear button sends null, which is no valid text: same value as deleting the text
+        const value = defaultValue === null && this.TEXT_TYPES.includes(this.serviceOption.valueType) ? '' : defaultValue
+        this.$emit('update:serviceOption', { ...this.serviceOption, defaultValue: value })
       },
     },
   }

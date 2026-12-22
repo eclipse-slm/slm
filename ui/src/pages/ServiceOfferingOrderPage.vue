@@ -1,355 +1,348 @@
-<script setup>
-import { ref, computed, onMounted } from 'vue';
-import {useRoute, useRouter} from 'vue-router';
-import ApiState from '@/api/apiState';
-import logRequestError from '@/api/restApiHelper';
-import ProgressCircular from "@/components/base/ProgressCircular.vue";
-import { Field, Form as ValidationForm } from "vee-validate";
-import { useResourceDevicesStore } from "@/stores/resourceDevicesStore";
-import { useResourceClustersStore } from "@/stores/resourceClustersStore";
-import { storeToRefs } from "pinia";
-import ServiceManagementClient from "@/api/service-management/service-management-client";
-import * as yup from "yup";
-import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
-import {useToast} from "@/utils/toast";
-import {useI18n} from "vue-i18n";
-import {isWaitingForProductionWindow} from "@/utils/gatedJob";
-import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
-import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
-import OwnerGroupSelect from "@/components/user/OwnerGroupSelect.vue";
-import {useUserStore} from "@/stores/userStore";
-
-const route = useRoute();
-const required = yup.string().required();
-const $toast = useToast();
-const {t} = useI18n();
-const resourceDevicesStore = useResourceDevicesStore();
-const resourceClustersStore = useResourceClustersStore();
-const { resourceById } = storeToRefs(resourceDevicesStore);
-const { clusterById } = storeToRefs(resourceClustersStore);
-
-const userStore = useUserStore();
-const selectedResourceId = ref('');
-// undefined: the personal group (the instance belongs to the user)
-const ownerGroup = ref(undefined);
-const orderButtonPressed = ref(false);
-const serviceOfferingVersion = ref(null);
-const matchingResources = ref([]);
-const showProgressCircular = ref(false);
-// Computed properties
-const resources = computed(() => resourceDevicesStore.resources);
-const clusters = computed(() => resourceClustersStore.clusters);
-const totalResourcesCount = computed(() => resources.value?.length + clusters.value?.length);
-const serviceOfferingId = computed(() => route.params.serviceOfferingId);
-const serviceOfferingVersionId = computed(() => route.params.serviceOfferingVersionId);
-// Api State
-const apiState = ref({
-  serviceOfferingVersion: ApiState.INIT,
-  matchingResources: ApiState.INIT,
-});
-const apiStateLoaded = computed(() => apiState.value.serviceOfferingVersion === ApiState.LOADED && apiState.value.matchingResources === ApiState.LOADED);
-const apiStateLoading = computed(() => apiState.value.serviceOfferingVersion === ApiState.LOADING || apiState.value.matchingResources === ApiState.LOADING);
-const apiStateError = computed(() => apiState.value.serviceOfferingVersion === ApiState.ERROR || apiState.value.matchingResources === ApiState.ERROR);
-
-
-const router = useRouter();
-
-// set when change control rejects the deployment: offers to submit it as a change request
-const changeRequestProposal = ref(null);
-
-const order = () => {
-  if (orderButtonPressed.value) {
-    return;
-  } else {
-    orderButtonPressed.value = true;
-  }
-
-  const serviceOptionValues = [];
-  serviceOfferingVersion.value.serviceOptionCategories.forEach(function (serviceOptionCategory) {
-    serviceOptionCategory.serviceOptions.forEach(function (serviceOption) {
-      serviceOptionValues.push({
-        serviceOptionId: (serviceOption.relation === '' ? serviceOption.key : serviceOption.relation + '|' + serviceOption.key),
-        value: serviceOption.defaultValue,
-      });
-    });
-  });
-
-  const serviceOfferingVersionOrder = {
-    serviceOptionValues: serviceOptionValues,
-    deploymentCapabilityServiceId: matchingResources.value.find(obj => obj.resourceId === selectedResourceId.value).capabilityServiceId,
-    // only a shared group is sent; without it the instance belongs to the user
-    ownerGroup: ownerGroup.value && ownerGroup.value !== userStore.fullPathUserGroupId ? ownerGroup.value : undefined,
-  };
-
-  showProgressCircular.value = true;
-  ServiceManagementClient.serviceOfferingVersionsApi.orderServiceOfferingVersionById(
-      serviceOfferingId.value,
-      serviceOfferingVersionId.value,
-      serviceOfferingVersionOrder
-  ).then(response => {
-    if (isWaitingForProductionWindow(response)) {
-      $toast.info(t('ProductionWindows.Notice.Waiting'));
-    } else {
-      $toast.info('Service deployment started');
-    }
-    router.push({ path: '/services/instances' });
-    orderButtonPressed.value = false;
-    showProgressCircular.value = false;
-  }).catch(error => {
-    orderButtonPressed.value = false;
-    showProgressCircular.value = false;
-    if (isChangeRequestRequired(error)) {
-      changeRequestProposal.value = {
-        reason: errorMessage(error),
-        draft: {
-          action: 'DEPLOY',
-          title: `Deploy ${serviceOfferingVersion.value.version ?? 'version'} on resource ${selectedResourceId.value}`,
-          serviceOfferingId: serviceOfferingId.value,
-          toVersionId: serviceOfferingVersionId.value,
-          targetResourceId: selectedResourceId.value,
-          deploymentCapabilityServiceId: serviceOfferingVersionOrder.deploymentCapabilityServiceId,
-          serviceOptionValues: serviceOptionValues,
-        },
-      };
-      return;
-    }
-    $toast.error('Service deployment request failed. See log for more information.');
-    logRequestError(error);
-    showProgressCircular.value = false;
-  });
-};
-
-const onCancelButtonClicked = () => {
-  router.push({ path: '/services/offerings' });
-};
-
-onMounted(() => {
-  ServiceManagementClient.serviceOfferingVersionsApi.getServiceOfferingVersionById(serviceOfferingId.value, serviceOfferingVersionId.value).then(response => {
-    serviceOfferingVersion.value = response.data;
-    apiState.value.serviceOfferingVersion = ApiState.LOADED;
-  }).catch(logRequestError);
-
-  ServiceManagementClient.serviceOfferingVersionsApi.getResourcesMatchingServiceRequirements(serviceOfferingId.value, serviceOfferingVersionId.value)
-      .then((response) => {
-        matchingResources.value = [];
-        apiState.value.matchingResources = ApiState.LOADED;
-
-        if (response.data.length > 0) {
-          const matchingNodeResources = response.data.filter(matchingResource => !matchingResource.isCluster);
-          matchingResources.value.push(...matchingNodeResources);
-
-          const matchingClusterResources = response.data.filter(matchingResource => matchingResource.isCluster);
-          matchingResources.value.push(...matchingClusterResources);
-
-          selectedResourceId.value = matchingResources.value.filter(obj => obj.hasOwnProperty('resourceId'))[0].resourceId;
-        }
-      }).catch(logRequestError);
-});
-</script>
-
 <template>
-  <v-container fluid>
-    <div v-if="apiStateLoading">
-      <progress-circular />
-    </div>
+  <base-page-header
+    :title="$t('catalog.order.title', {name: offering?.name ?? ''})"
+    :text="offering?.shortDescription"
+    :back="{title: offering?.name ?? $t('catalog.title'), to: `/services/offerings/${serviceOfferingId}`}"
+  />
 
-    <div v-if="apiStateError">
-      Error
-    </div>
-
-    <v-container
-      v-if="apiStateLoaded"
-      class="mx-auto"
+  <base-empty-state
+    v-if="failed"
+    icon="mdi-alert-circle-outline"
+    :title="$t('catalog.loadFailed')"
+    :text="$t('catalog.loadFailedText')"
+  >
+    <v-btn
+      prepend-icon="mdi-refresh"
+      @click="load"
     >
-      <ValidationForm
-        ref="observer"
-        v-slot="{ meta, handleSubmit, validate }"
-      >
-        <base-material-card color="secondary">
-          <template #heading>
-            Deployment Resource
-          </template>
+      {{ $t('catalog.retry') }}
+    </v-btn>
+  </base-empty-state>
+  <progress-circular v-else-if="!version || !targets" />
+  <base-empty-state
+    v-else-if="targets.length === 0"
+    icon="mdi-monitor-off"
+    :title="$t('catalog.order.noTargets')"
+    :text="$t('catalog.order.noTargetsText')"
+  >
+    <v-btn :to="`/services/offerings/${serviceOfferingId}`">
+      {{ $t('catalog.order.showRequirements') }}
+    </v-btn>
+  </base-empty-state>
 
-          <v-card-text v-if="apiState['matchingResources'] === 2">
-            <progress-circular />
-          </v-card-text>
-          <v-card-text v-else-if="matchingResources?.length > 0">
-            <v-container>
-              <v-row>
-                <v-col>
-                  <span>Found '<strong>{{ matchingResources.length }}</strong>' suitable target resources, from '<strong>{{ totalResourcesCount }}</strong>' available resources</span>
+  <template v-else>
+    <order-results
+      v-if="showResults"
+      :entries="bulk.entries.value"
+      :running="bulk.running.value"
+      :done="bulk.done.value"
+      :stopped-by="bulk.stoppedBy.value"
+      :retry-count="retryIds.length"
+      :name-of="nameOf"
+      @cancel="bulk.cancel"
+      @retry="onRetry"
+    />
 
-                  <v-tooltip
-                    location="bottom"
-                  >
-                    <template #activator="{ props }">
-                      <v-icon
-                        class="mx-3"
-                        color="primary"
-                        theme="dark"
-                        v-bind="props"
-                      >
-                        mdi-information
-                      </v-icon>
-                    </template>
-                    <span>{{ resources?.length }} host(s), {{ clusters?.length }} cluster(s)</span>
-                  </v-tooltip>
-                </v-col>
-              </v-row>
-              <v-row>
-                <v-col>
-                  <Field
-                    v-slot="{ field, errors }"
-                    v-model="selectedResourceId"
-                    name="resource id"
-                    :rules="required"
-                  >
-                    <v-select
-                      v-bind="field"
-                      v-model="selectedResourceId"
-                      :items="matchingResources"
-                      item-value="resourceId"
-                      hint="Select resource for service deployment"
-                      persistent-hint
-                      required
-                    >
-                      <template #selection="{ item, props }">
-                        <v-list-item-title v-bind="props">
-                          <div v-if="item.isCluster">
-                            Cluster <strong>{{ clusterById(item.resourceId).metaData.cluster_user }} @ {{ clusterById(item.resourceId).metaData.cluster_name }}</strong>
-                            {{ ` | ${clusterById(item.resourceId).clusterType} ${clusterById(item.resourceId).isManaged? 'managed': 'with '+clusterById(item.resourceId).nodes.length+' nodes' } | ${item.resourceId}` }}
-                          </div>
-                          <div>
-                            <strong>{{ resourceById(item.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.resourceId).ip}` }}
-                          </div>
-                        </v-list-item-title>
-                      </template>
-                      <template #item="{ item, props: { onClick } }">
-                        <v-list-item @click="onClick">
-                          <v-list-item-title>
-                            <div v-if="item.isCluster">
-                              Cluster <strong>{{ clusterById(item.resourceId).metaData.cluster_user }} @ {{ clusterById(item.resourceId).metaData.cluster_name }}</strong>
-                              {{ ` | ${clusterById(item.resourceId).clusterType} ${clusterById(item.resourceId).isManaged? 'managed': 'with '+clusterById(item.resourceId).nodes.length+' nodes' } | ${item.resourceId}` }}
-                            </div>
-                            <div v-else>
-                              <strong>{{ resourceById(item.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.resourceId).ip}` }}
-                            </div>
-                          </v-list-item-title>
-                        </v-list-item>
-                      </template>
-                    </v-select>
-                    <span>{{ errors[0] }}</span>
-                  </Field>
-                </v-col>
-              </v-row>
-            </v-container>
-          </v-card-text>
-          <v-card-text v-else>
-            No suitable resources available for this service offering
-          </v-card-text>
+    <!-- Stays mounted during an order for several devices: the values are needed for the next one -->
+    <ValidationForm
+      v-show="!showResults"
+      v-slot="{ meta, handleSubmit, submitCount }"
+      class="slm-two slm-order"
+      @submit="() => {}"
+    >
+      <div class="slm-order__steps">
+        <base-material-card :title="`1. ${$t('catalog.order.where')}`">
+          <order-target-select
+            v-model="selected"
+            :targets="targets"
+            :total="total"
+          />
         </base-material-card>
 
-        <div
-          v-if="selectedResourceId"
-        >
-          <base-material-card
-            v-if="userStore.sharedUserGroups.length > 0"
-            color="secondary"
+        <base-material-card :title="`2. ${$t('catalog.order.settings')}`">
+          <owner-group-select v-model="ownerGroup" />
+          <section
+            v-for="category in categories"
+            :key="category.id"
           >
-            <template #heading>
-              <div>Owner</div>
-            </template>
-            <v-card-text>
-              <v-container fluid>
-                <OwnerGroupSelect v-model="ownerGroup" />
-              </v-container>
-            </v-card-text>
-          </base-material-card>
-          <base-material-card
-            v-for="serviceOptionCategory in serviceOfferingVersion.serviceOptionCategories"
-            :key="serviceOptionCategory.id"
-            color="secondary"
+            <h3 v-if="categories.length > 1 || userStore.sharedUserGroups.length > 0">
+              {{ category.name }}
+            </h3>
+            <service-option-value
+              v-for="option in category.serviceOptions"
+              :key="`${option.relation}|${option.key}`"
+              class="mb-3"
+              :service-option="option"
+              :label="option.name || option.key"
+              :hint="option.description || undefined"
+              @update:service-option="Object.assign(option, $event)"
+            />
+          </section>
+          <p
+            v-if="categories.length === 0"
+            class="text-muted mb-0"
           >
-            <template #heading>
-              <div>
-                {{ serviceOptionCategory.name }}
-              </div>
-            </template>
-            <v-card-text>
-              <v-container fluid>
-                <v-row
-                  v-for="serviceOption in serviceOptionCategory.serviceOptions"
-                  :key="serviceOption.key"
-                  class="align-center justify-center"
-                >
-                  <v-col cols="3">
-                    {{ serviceOption.name }}
-                    <v-tooltip
-                      v-if="serviceOption.description != null"
-                      location="bottom"
-                    >
-                      <template #activator="{ props }">
-                        <v-icon
-                          class="mx-3"
-                          color="primary"
-                          theme="dark"
-                          v-bind="props"
-                        >
-                          mdi-information
-                        </v-icon>
-                      </template>
-                      <span>{{ serviceOption.description }}</span>
-                    </v-tooltip>
-                  </v-col>
-                  <v-col cols="9">
-                    <ServiceOptionValue
-                      :service-option="serviceOption"
-                      @update:service-option="Object.assign(serviceOption, $event)"
-                    />
-                  </v-col>
-                </v-row>
-              </v-container>
-            </v-card-text>
-          </base-material-card>
-        </div>
+            {{ $t('catalog.order.noSettings') }}
+          </p>
+          <v-textarea
+            v-if="selected.length > 1"
+            v-model="justification"
+            class="mt-2"
+            :label="$t('catalog.order.justification')"
+            :hint="$t('catalog.order.justificationHint')"
+            persistent-hint
+            rows="2"
+            auto-grow
+          />
+        </base-material-card>
+      </div>
 
-        <!-- Cancel & Checkout Buttons-->
-        <v-row class="mt-12 pt-12 ">
-          <v-spacer />
+      <base-material-card
+        :title="`3. ${$t('catalog.order.check')}`"
+        class="slm-order__check"
+      >
+        <dl class="slm-facts mt-0">
+          <dt>{{ $t('catalog.order.service') }}</dt>
+          <dd>{{ offering?.name }} <span class="mono">{{ version.version }}</span></dd>
+          <dt>{{ $t('catalog.order.devices') }}</dt>
+          <dd>{{ selected.length === 1 ? nameOf(selected[0]) : $t('catalog.order.selected', {count: selected.length.toLocaleString(locale)}, selected.length) }}</dd>
+        </dl>
+        <v-alert
+          v-if="tooMany"
+          type="error"
+          class="mt-4"
+          :text="$t('catalog.order.tooMany', {max: MAX_BULK_DEVICES})"
+        />
+        <v-alert
+          v-else-if="submitCount > 0 && !meta.valid"
+          type="error"
+          class="mt-4"
+          :text="$t('catalog.validation.check')"
+        />
+        <p
+          v-if="selected.length > 1 && !tooMany"
+          class="text-muted mt-4 mb-0"
+        >
+          {{ $t('catalog.order.severalHint') }}
+        </p>
+        <div class="d-flex flex-column ga-2 mt-4">
           <v-btn
-            variant="elevated"
-            class="mr-3"
-            @click="onCancelButtonClicked"
+            color="primary"
+            size="large"
+            prepend-icon="mdi-rocket-launch-outline"
+            :loading="ordering"
+            :disabled="selected.length === 0 || tooMany"
+            @click="handleSubmit(order)"
+          >
+            {{ selected.length > 1 ? $t('catalog.order.deployTo', {count: selected.length.toLocaleString(locale)}) : $t('catalog.deploy') }}
+          </v-btn>
+          <v-btn
+            size="large"
+            @click="router.push('/services/offerings')"
           >
             {{ $t('buttons.Cancel') }}
           </v-btn>
-          <v-spacer />
-          <v-btn
-            variant="elevated"
-            :color="!meta.valid ? 'disable' : 'secondary'"
-            @click="!meta.valid ? validate() : handleSubmit(order)"
-          >
-            {{ $t('buttons.Checkout') }}
-          </v-btn>
-          <v-spacer />
-        </v-row>
-      </ValidationForm>
-    </v-container>
+        </div>
+      </base-material-card>
+    </ValidationForm>
+  </template>
 
-    <progress-circular
-      :show-as-overlay="true"
-      :overlay="showProgressCircular"
-    />
-
-    <ChangeRequestProposalDialog
-      :show="changeRequestProposal !== null"
-      :draft="changeRequestProposal?.draft"
-      :reason="changeRequestProposal?.reason"
-      @canceled="changeRequestProposal = null"
-      @submitted="changeRequestProposal = null"
-    />
-  </v-container>
+  <change-request-proposal-dialog
+    :show="changeRequestProposal !== null"
+    :draft="changeRequestProposal?.draft"
+    :reason="changeRequestProposal?.reason"
+    @canceled="changeRequestProposal = null"
+    @submitted="changeRequestProposal = null"
+  />
 </template>
 
-<style scoped>
+<script setup lang="ts">
+import '@/design/catalog.scss';
+import {computed, ref} from 'vue';
+import {useI18n} from 'vue-i18n';
+import {onBeforeRouteLeave, useRouter} from 'vue-router';
+import {Form as ValidationForm} from 'vee-validate';
+import resourceQueryApi from '@/api/resource-management/resourceQueryApi';
+import logRequestError from '@/api/restApiHelper';
+import type {ChangeRequestCreateRequest, ServiceOfferingVersionDTOApi} from '@/api/service-management/client';
+import ServiceManagementClient from '@/api/service-management/service-management-client';
+import ProgressCircular from '@/components/base/ProgressCircular.vue';
+import ChangeRequestProposalDialog from '@/components/change_requests/ChangeRequestProposalDialog.vue';
+import ServiceOptionValue from '@/components/service_offerings/ServiceOptionValue.vue';
+import OrderResults from '@/components/service_offerings/order/OrderResults.vue';
+import OrderTargetSelect from '@/components/service_offerings/order/OrderTargetSelect.vue';
+import {optionValues, toTargets, type OrderTarget} from '@/components/service_offerings/order/orderTargets';
+import OwnerGroupSelect from '@/components/user/OwnerGroupSelect.vue';
+import {useDeviceNamesStore} from '@/stores/deviceNamesStore';
+import {useResourceClustersStore} from '@/stores/resourceClustersStore';
+import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
+import {useUserStore} from '@/stores/userStore';
+import {MAX_BULK_DEVICES, useBulkRun, type BulkResult} from '@/utils/bulkRun';
+import {errorMessage, isChangeRequestRequired} from '@/utils/changeRequests';
+import {isWaitingForProductionWindow} from '@/utils/gatedJob';
+import {useToast} from '@/utils/toast';
+
+const props = defineProps<{serviceOfferingId: string, serviceOfferingVersionId: string}>();
+
+const {t, locale} = useI18n();
+const router = useRouter();
+const $toast = useToast();
+const names = useDeviceNamesStore();
+const clusters = useResourceClustersStore();
+const offerings = useServiceOfferingsStore();
+const userStore = useUserStore();
+
+const version = ref<ServiceOfferingVersionDTOApi>();
+const targets = ref<OrderTarget[]>();
+const total = ref<number>();
+const failed = ref(false);
+const selected = ref<string[]>([]);
+// undefined: the personal group (the instance belongs to the user)
+const ownerGroup = ref<string>();
+const justification = ref('');
+const ordering = ref(false);
+const showResults = ref(false);
+/** Without an answer the order may have arrived: such devices are not offered for another try. */
+const unanswered = new Set<string>();
+// set when change control rejects the deployment: offers to submit it as a change request
+const changeRequestProposal = ref<{reason: string | null, draft: ChangeRequestCreateRequest} | null>(null);
+
+const offering = computed(() => offerings.serviceOfferingById(props.serviceOfferingId));
+const categories = computed(() => (version.value?.serviceOptionCategories ?? []).filter(category => category.serviceOptions?.length));
+const tooMany = computed(() => selected.value.length > MAX_BULK_DEVICES);
+const bulk = useBulkRun(startOne);
+const retryIds = computed(() => bulk.running.value ? [] : bulk.entries.value
+  .filter(({id, state}) => state === 'not-started' || (state === 'failed' && !unanswered.has(id)))
+  .map(entry => entry.id));
+
+const nameOf = (id: string) => clusters.clusterById(id)?.name ?? names.nameOf(id) ?? id;
+
+function sendOrder(resourceId: string) {
+  return ServiceManagementClient.serviceOfferingVersionsApi.orderServiceOfferingVersionById(
+    props.serviceOfferingId,
+    props.serviceOfferingVersionId,
+    {
+      serviceOptionValues: optionValues(version.value!),
+      deploymentCapabilityServiceId: capabilityOf(resourceId),
+      // only a shared group is sent; without it the instance belongs to the user
+      ownerGroup: ownerGroup.value && ownerGroup.value !== userStore.fullPathUserGroupId ? ownerGroup.value : undefined,
+    },
+  );
+}
+
+const capabilityOf = (resourceId: string) => targets.value!.find(target => target.id === resourceId)!.capabilityServiceId;
+
+function changeRequestDraft(resourceId: string): ChangeRequestCreateRequest {
+  return {
+    action: 'DEPLOY',
+    title: `Deploy ${version.value!.version ?? 'version'} on resource ${resourceId}`,
+    serviceOfferingId: props.serviceOfferingId,
+    toVersionId: props.serviceOfferingVersionId,
+    targetResourceId: resourceId,
+    deploymentCapabilityServiceId: capabilityOf(resourceId),
+    serviceOptionValues: optionValues(version.value!),
+  };
+}
+
+function order() {
+  if (ordering.value || bulk.running.value) {
+    return;
+  }
+  if (selected.value.length === 1) {
+    orderSingle(selected.value[0]);
+  } else {
+    unanswered.clear();
+    showResults.value = true;
+    bulk.run([...selected.value]);
+  }
+}
+
+async function orderSingle(resourceId: string) {
+  ordering.value = true;
+  try {
+    const response = await sendOrder(resourceId);
+    $toast.info(t(isWaitingForProductionWindow(response) ? 'ProductionWindows.Notice.Waiting' : 'catalog.order.started'));
+    router.push('/services/instances');
+  } catch (error) {
+    if (isChangeRequestRequired(error)) {
+      changeRequestProposal.value = {reason: errorMessage(error), draft: changeRequestDraft(resourceId)};
+      return;
+    }
+    $toast.error(errorMessage(error) ?? t('catalog.order.failed'));
+    logRequestError(error);
+  } finally {
+    ordering.value = false;
+  }
+}
+
+/** One order of several. Under change control it is submitted as change request if the user gave a justification. */
+async function startOne(resourceId: string): Promise<BulkResult> {
+  try {
+    return isWaitingForProductionWindow(await sendOrder(resourceId)) ? 'waiting-window' : 'started';
+  } catch (error) {
+    if (!isChangeRequestRequired(error)) {
+      const status = (error as {response?: {status?: number}}).response?.status;
+      if (!status || status === 502 || status === 504) {
+        unanswered.add(resourceId);
+        throw new Error(t('catalog.order.noAnswer'), {cause: error});
+      }
+      throw error;
+    }
+    if (!justification.value.trim()) {
+      throw new Error(t('catalog.order.needsJustification'), {cause: error});
+    }
+    await ServiceManagementClient.changeRequestsApi.createChangeRequest({
+      ...changeRequestDraft(resourceId),
+      description: justification.value.trim(),
+      submit: true,
+    });
+    return 'waiting-approval';
+  }
+}
+
+function onRetry() {
+  selected.value = retryIds.value;
+  showResults.value = false;
+}
+
+onBeforeRouteLeave(() => !bulk.running.value || window.confirm(t('catalog.order.leave')));
+
+async function load() {
+  failed.value = false;
+  try {
+    const api = ServiceManagementClient.serviceOfferingVersionsApi;
+    const [versionResponse, matching] = await Promise.all([
+      api.getServiceOfferingVersionById(props.serviceOfferingId, props.serviceOfferingVersionId),
+      api.getResourcesMatchingServiceRequirements(props.serviceOfferingId, props.serviceOfferingVersionId),
+    ]);
+    version.value = versionResponse.data;
+    targets.value = toTargets(matching.data);
+    if (targets.value.length === 1) {
+      selected.value = [targets.value[0].id];
+    }
+  } catch (e) {
+    failed.value = true;
+    logRequestError(e);
+  }
+}
+
+load();
+resourceQueryApi.query({size: 1}).then(page => {
+  total.value = page.total + clusters.clusters.length;
+}).catch(logRequestError);
+if (offerings.serviceOfferings.length === 0) {
+  offerings.getServiceOfferings();
+}
+if (offerings.serviceManagementSystemVariables.length === 0) {
+  offerings.getVariables();
+}
+</script>
+
+<style lang="scss">
+.slm-order {
+  h3 { margin: 4px 0 12px; font-size: 15px; font-weight: 600; color: rgb(var(--v-theme-heading)); }
+
+  &__steps { min-width: 0; }
+  &__check { position: sticky; top: 20px; }
+}
 </style>
