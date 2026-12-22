@@ -58,6 +58,9 @@ public class ClusterJobRegistry {
 
     private final Map<String, ClusterJob> clusterJobs = new ConcurrentHashMap<>();
 
+    /** Claimed jobs whose result is being taken over ({@link #completed}). */
+    private final Map<String, ClusterJob> completing = new ConcurrentHashMap<>();
+
     private final int cancelWaitAttempts;
 
     private final Duration cancelPollInterval;
@@ -193,10 +196,24 @@ public class ClusterJobRegistry {
                     event.getJobId(), correlation.type(), correlation.id(), expectedJobId);
             return Optional.empty();
         }
+        this.completing.put(key, clusterJob);
         if (!this.clusterJobs.remove(key, clusterJob)) {
+            this.completing.remove(key, clusterJob);
             return Optional.empty();
         }
         return Optional.of(clusterJob);
+    }
+
+    /** The result of a job returned by {@link #claim} was taken over, or that failed. */
+    public void completed(ClusterJob clusterJob) {
+        this.completing.remove(clusterJob.getKey(), clusterJob);
+    }
+
+    /** Whether the operation runs or its result is not yet visible at the cluster. */
+    public boolean isUnfinished(String clusterServiceId, String correlationType) {
+        var key = ClusterJob.key(correlationType, clusterServiceId);
+        // in this order: a claimed job is in the second map before it leaves the first
+        return this.clusterJobs.containsKey(key) || this.completing.containsKey(key);
     }
 
     /** Whether one of the operations of the given correlation types is running on the cluster. */

@@ -2,6 +2,7 @@ package org.eclipse.slm.resource_management.features.production_windows.jobs;
 
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlan;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
 import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
@@ -18,6 +19,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +30,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -130,10 +135,15 @@ public class ResourceJobGate {
      *
      * @param payload see {@link #gate}
      */
-    public GatedResourceJob awaitApproval(ResourceOperation operation, Object payload, JwtAuthenticationToken jwt) {
+    public GatedResourceJob awaitApproval(ResourceOperation operation, JobSubject subject, Object payload,
+                                          JwtAuthenticationToken jwt) {
         var now = this.clock.instant();
         var job = this.newJob(operation, payload, jwt, now);
         job.setState(GatedResourceJobState.AWAITING_APPROVAL);
+        job.setSubject(subject.name());
+        job.setFromVersion(subject.fromVersion());
+        job.setToVersion(subject.toVersion());
+        job.setContentHash(hashOf(job));
         job.setDeadline(Date.from(now.plus(APPROVAL_TIMEOUT)));
         job.setLastEvaluation("Waits for the approval of a change request");
         var saved = this.repository.save(job);
@@ -144,7 +154,45 @@ public class ResourceJobGate {
 
     /** What a change request for the job has as target. */
     public static String targetRefOf(GatedResourceJob job) {
-        return PLAN_TYPE + ":" + job.getId();
+        return ResourceChangePlan.targetRefOf(PLAN_TYPE, String.valueOf(job.getId()));
+    }
+
+    /**
+     * Fixed once, because a stored job never changes. Salted: the payload can contain passwords, which must not be
+     * guessable from the hash.
+     */
+    private static String hashOf(GatedResourceJob job) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            for (var part : new String[] {UUID.randomUUID().toString(), job.getKind().name(),
+                    job.getResourceIds().toString(), job.getPayload(), job.getRequestedBy()}) {
+                var bytes = part.getBytes(StandardCharsets.UTF_8);
+                digest.update((bytes.length + ":").getBytes(StandardCharsets.UTF_8));
+                digest.update(bytes);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The change request of the job was rejected, withdrawn or failed: a job that has not started is cancelled. Nothing
+     * happens if it ended, is starting, or belongs to another change request.
+     */
+    public void disapproved(GatedResourceJob job, UUID changeRequestId, String reason) {
+        var waits = job.getState() == GatedResourceJobState.AWAITING_APPROVAL
+                || (job.getState() == GatedResourceJobState.WAITING
+                        && Objects.equals(job.getChangeRequestId(), changeRequestId));
+        if (!waits) {
+            return;
+        }
+        job.setChangeRequestId(changeRequestId);
+        try {
+            this.finish(job, GatedResourceJobState.CANCELLED, reason);
+        } catch (OptimisticLockingFailureException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + job.getId() + "' changed meanwhile");
+        }
     }
 
     /**

@@ -243,7 +243,7 @@ public class GatedResourceJobRunner {
             if (handler == null) {
                 throw new IllegalStateException("No handler for " + job.getKind());
             }
-            handler.start(job, token);
+            job.setReference(handler.start(job, token));
         } catch (ResponseStatusException e) {
             this.gate.finish(job, GatedResourceJobState.FAILED, "Starting the job failed: " + e.getReason());
             return;

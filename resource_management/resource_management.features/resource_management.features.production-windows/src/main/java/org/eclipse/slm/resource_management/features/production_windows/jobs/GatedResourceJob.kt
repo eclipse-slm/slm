@@ -34,6 +34,24 @@ class GatedResourceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 36)
     var changeRequestId: UUID? = null
 
+    /** What the job changes, for the approvers. */
+    var subject: String? = null
+
+    var fromVersion: String? = null
+
+    var toVersion: String? = null
+
+    /** Salted hash over the job with its payload, only for jobs that need an approval. */
+    @get:JsonIgnore
+    @set:JsonIgnore
+    @Column(length = 64)
+    var contentHash: String? = null
+
+    /** Of the started job, for its handler. */
+    @get:JsonIgnore
+    @set:JsonIgnore
+    var reference: String? = null
+
     /** The windows (resource id to profile id) that all have to be open at the same time. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "LONGTEXT", nullable = false)
