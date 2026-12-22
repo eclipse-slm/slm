@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests;
 
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceTargets;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicyStatus;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeRequestHistory;
@@ -34,11 +35,14 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
 
     private final ObjectProvider<ChangeRequestQueries> queries;
     private final AutonomyPolicyVersionJpaRepository versions;
+    private final ObjectProvider<ServiceInstanceTargets> instanceTargets;
 
     public ChangeRequestHistoryAdapter(ObjectProvider<ChangeRequestQueries> queries,
-                                       AutonomyPolicyVersionJpaRepository versions) {
+                                       AutonomyPolicyVersionJpaRepository versions,
+                                       ObjectProvider<ServiceInstanceTargets> instanceTargets) {
         this.queries = queries;
         this.versions = versions;
+        this.instanceTargets = instanceTargets;
     }
 
     @Override
@@ -58,9 +62,27 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
                 .toList();
         long max = 0;
         for (var targetId : targetIds) {
-            max = Math.max(max, approved.stream().filter(cr -> touches(cr, targetId)).count());
+            max = Math.max(max, approved.stream().mapToLong(cr -> changesOf(cr, targetId)).sum());
         }
         return max;
+    }
+
+    /**
+     * How often the change request changed the resource or instance: once, but a change without a single target (a
+     * rollout) counts for a resource with every instance it changed there.
+     */
+    private long changesOf(ChangeRequest cr, UUID id) {
+        if (!touches(cr, id)) {
+            return 0;
+        }
+        var targets = instanceTargets.getIfAvailable();
+        if (cr.targetResourceId() != null || cr.targetServiceInstanceId() != null || targets == null
+                || cr.affectedServiceInstanceIds() == null || cr.affectedServiceInstanceIds().contains(id)) {
+            return 1;
+        }
+        // an instance that is gone meanwhile is unknown here; the resource still counts at least once
+        return Math.max(1, cr.affectedServiceInstanceIds().stream()
+                .filter(i -> targets.resolve(i).filter(t -> id.equals(t.resourceId())).isPresent()).count());
     }
 
     private static boolean touches(ChangeRequest cr, UUID id) {

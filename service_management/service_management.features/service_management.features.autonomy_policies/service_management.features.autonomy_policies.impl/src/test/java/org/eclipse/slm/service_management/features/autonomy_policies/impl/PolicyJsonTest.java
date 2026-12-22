@@ -28,6 +28,19 @@ class PolicyJsonTest {
         assertThat(PolicyJson.sha256(json)).isEqualTo(PYTHON_HASH);
     }
 
+    /** Second test vector (hash computed with Python as above): scope by offering, rollouts with maxTargets. */
+    @Test
+    void maxTargetsAndOfferingScopeInTheCanonicalJson() {
+        var json = PolicyJson.toCanonicalJson(new AutonomyPolicySpec("Fleet update", null,
+                new AutonomyPolicySpec.Scope(null, null, List.of(RESOURCE)),
+                new AutonomyPolicySpec.Envelope(1, List.of("UPDATE", "ROLLOUT"),
+                        List.of(new AutonomyPolicySpec.AllowedChange("version", null, null, null,
+                                List.of("22222222-2222-2222-2222-222222222222"))), null, null, null, 3),
+                null));
+        assertThat(json).contains("\"maxTargets\":3").contains("\"serviceOfferingIds\":[");
+        assertThat(PolicyJson.sha256(json)).as(json).isEqualTo("b9564e494ab167e0422114bdfd83082e10fa7f938a3ed34c306e58aa911e2afd");
+    }
+
     @Test
     void roundTripKeepsHash() {
         var json = PolicyJson.toCanonicalJson(spec(RESOURCE));

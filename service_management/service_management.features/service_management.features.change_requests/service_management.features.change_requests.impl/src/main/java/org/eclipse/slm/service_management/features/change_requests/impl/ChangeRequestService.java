@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import java.util.stream.Stream;
 import org.eclipse.slm.service_management.features.change_requests.api.Approval;
 import org.eclipse.slm.service_management.features.change_requests.api.ApprovalDecision;
 import org.eclipse.slm.service_management.features.change_requests.api.ApproverType;
@@ -1126,7 +1127,11 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     @Override
     public List<ChangeRequest> findPendingReviewsByTarget(UUID targetId) {
-        return this.repository.findByTargetAndReviewStatus(targetId, ReviewStatus.PENDING).stream()
+        var id = targetId.toString();
+        return Stream.concat(this.repository.findByTargetAndReviewStatus(targetId, ReviewStatus.PENDING).stream(),
+                        // rollouts name their targets only as affected; just the open reviews are loaded
+                        this.repository.findWithoutSingleTargetByReviewStatus(ReviewStatus.PENDING).stream()
+                                .filter(c -> c.affectedResourceIds.contains(id) || c.affectedServiceInstanceIds.contains(id)))
                 .map(ChangeRequestMapper::toDto).toList();
     }
 

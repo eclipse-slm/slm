@@ -71,7 +71,15 @@ class AutonomyPolicyServiceIT {
         FakeServiceInstanceTargets serviceInstanceTargets() {
             return new FakeServiceInstanceTargets();
         }
+
+        @Bean
+        FakeRolloutActionHandler rolloutActionHandler() {
+            return new FakeRolloutActionHandler();
+        }
     }
+
+    @Autowired
+    private FakeRolloutActionHandler rolloutHandler;
 
     @Autowired
     private AutonomyPolicyService service;
@@ -112,6 +120,7 @@ class AutonomyPolicyServiceIT {
         history.requiredApprovals.clear();
         history.askedTargetIds.clear();
         instanceTargets.instances.clear();
+        rolloutHandler.perTargetChanges = null;
         levels.deleteById(AutonomyPolicyService.GLOBAL_LEVEL_ID);
         service.ensureGlobalLevel();
         actAs("author", false);
@@ -633,54 +642,213 @@ class AutonomyPolicyServiceIT {
         }
     }
 
+    // ---------------------------------------------------------------- rollouts
+
+    private static final UUID V1 = UUID.fromString("66666666-6666-6666-6666-666666666666");
+    private static final UUID V2 = UUID.fromString("77777777-7777-7777-7777-777777777777");
+    private static final UUID V3 = UUID.fromString("88888888-8888-8888-8888-888888888888");
+
     /** As a rollout change request is resolved: no single target, its offering, all targets affected. */
     private static org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest rolloutChangeRequest(
-            UUID offering, java.util.List<UUID> resources, java.util.List<UUID> instances) {
+            UUID offering, java.util.List<UUID> resources, java.util.List<UUID> instances, int riskClass,
+            boolean withEvidence) {
         var now = Instant.now();
         return new org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest(UUID.randomUUID(),
                 "rollout", null, null,
                 org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLOUT, null,
-                null, null, UUID.randomUUID().toString(), resources, instances, null, offering, null, null,
-                java.util.List.of(), 1, 1, null, null, null, null, null, null,
+                null, null, UUID.randomUUID().toString(), resources, instances, null, offering, null, V2,
+                java.util.List.of(), riskClass, 1, null, null, null, null, null, null,
+                // as derived by the change requests for a rollout: the target version, without a from version
                 java.util.List.of(new org.eclipse.slm.service_management.features.change_requests.api.Change(
-                        "timeout_s", "5", "7",
+                        "version", null, V2.toString(),
                         org.eclipse.slm.service_management.features.change_requests.api.RecordedBy.SLM)),
-                java.util.List.of(new org.eclipse.slm.service_management.features.change_requests.api.Evidence(
+                withEvidence ? java.util.List.of(new org.eclipse.slm.service_management.features.change_requests.api.Evidence(
                         "TWIN_TEST",
                         org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus.PASSED, "job",
-                        null, org.eclipse.slm.service_management.features.change_requests.api.RecordedBy.SLM)),
+                        null, org.eclipse.slm.service_management.features.change_requests.api.RecordedBy.SLM))
+                        : java.util.List.of(),
                 java.util.List.of(), java.util.List.of(), java.util.List.of(), null, null, null, null,
                 org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus.NOT_REQUIRED, null, false,
                 now, now, now, null, java.util.List.of());
     }
 
-    private static org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec allowingRollouts(
-            org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec spec) {
+    private static org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest rolloutChangeRequest(
+            UUID offering, java.util.List<UUID> resources, java.util.List<UUID> instances) {
+        return rolloutChangeRequest(offering, resources, instances, 1, true);
+    }
+
+    /** Offering policy allowing UPDATE and ROLLOUT to version V2, with the given maxTargets (null: absent). */
+    private static org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec rolloutPolicy(
+            Integer maxTargets) {
+        var spec = scoped(null, null, java.util.List.of(OFFERING));
         var e = spec.envelope();
+        var allowed = new java.util.ArrayList<>(e.allowedChanges());
+        allowed.add(new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.AllowedChange(
+                "version", null, null, null, java.util.List.of(V2.toString())));
         return new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec(spec.name(),
                 spec.description(), spec.scope(),
                 new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.Envelope(
-                        e.maxRiskClass(), java.util.List.of("UPDATE", "ROLLOUT"), e.allowedChanges(), e.rateLimit(),
-                        e.requiredEvidence(), e.allowStacking()),
+                        e.maxRiskClass(), java.util.List.of("UPDATE", "ROLLOUT"), allowed, e.rateLimit(),
+                        e.requiredEvidence(), e.allowStacking(), maxTargets),
                 spec.review());
+    }
+
+    private void rolloutDoes(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction action,
+                             UUID toVersion, UUID[]... instanceAndResource) {
+        rolloutHandler.perTargetChanges = new org.eclipse.slm.service_management.features.change_requests.api.spi
+                .ChangeRequestActionHandler.PerTargetChanges(action, java.util.Arrays.stream(instanceAndResource)
+                .map(t -> new org.eclipse.slm.service_management.features.change_requests.api.spi
+                        .ChangeRequestActionHandler.TargetChange(t[0], t[1], OFFERING, V1, toVersion))
+                .toList());
     }
 
     private static final org.eclipse.slm.service_management.features.change_requests.api.RiskClass ONE_APPROVAL =
             new org.eclipse.slm.service_management.features.change_requests.api.RiskClass(1, "param", null, 1,
                     java.util.Set.of(), java.util.Set.of(), true, false);
 
+    private java.util.List<String> reasons(
+            org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation result) {
+        assertThat(result).isInstanceOf(
+                org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.RequireHuman.class);
+        return ((org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.RequireHuman)
+                result).reasons();
+    }
+
+    private org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation evaluateRollout(
+            UUID i1, UUID i2) {
+        return approvalEvaluator.evaluate(rolloutChangeRequest(OFFERING,
+                java.util.List.of(RESOURCE, OTHER_RESOURCE), java.util.List.of(i1, i2)), ONE_APPROVAL);
+    }
+
     @Test
-    void rolloutIsNotApprovedAutomaticallyEvenByAPolicyOfItsOffering() {
+    void rolloutWithinTheEnvelopeOfItsOfferingPolicyIsApprovedTargetByTarget() {
         var i1 = UUID.randomUUID();
         var i2 = UUID.randomUUID();
         instanceTargets.add(i1, RESOURCE, OFFERING);
         instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
-        approve(allowingRollouts(scoped(null, null, java.util.List.of(OFFERING))), true);
+        var policy = approve(rolloutPolicy(2), true);
+        rolloutDoes(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE, V2,
+                new UUID[]{i1, RESOURCE}, new UUID[]{i2, OTHER_RESOURCE});
 
-        var result = approvalEvaluator.evaluate(rolloutChangeRequest(OFFERING,
-                java.util.List.of(RESOURCE, OTHER_RESOURCE), java.util.List.of(i1, i2)), ONE_APPROVAL);
+        var result = evaluateRollout(i1, i2);
 
-        assertThat(result).isInstanceOf(
-                org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.Abstain.class);
+        assertThat(result).isInstanceOfSatisfying(
+                org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation.AutoApprove.class,
+                approve -> assertThat(approve.approverRef()).isEqualTo(policy.approverRef()));
+        // rate limit and stacking per target, as for single changes
+        assertThat(history.askedTargetIds).contains(java.util.List.of(RESOURCE, i1), java.util.List.of(OTHER_RESOURCE, i2));
+    }
+
+    /** maxChanges is the number of changes of a resource, also when one rollout makes them. */
+    @Test
+    void rateLimitCountsTheTargetsOfTheRolloutOnTheSameResource() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, RESOURCE, OFFERING);
+        approve(rolloutPolicy(5), true);
+        rolloutDoes(ChangeRequestAction.UPDATE, V2, new UUID[]{i1, RESOURCE}, new UUID[]{i2, RESOURCE});
+
+        // the policy allows two changes per window and resource
+        assertThat(evaluateRollout(i1, i2)).isInstanceOf(ApprovalEvaluation.AutoApprove.class);
+        history.autoApproved = 1;
+        assertThat(reasons(evaluateRollout(i1, i2))).singleElement().asString()
+                .contains(i2.toString()).contains("Rate limit reached: 2").contains("same resource");
+    }
+
+    @Test
+    void rolloutsAreOptInByMaxTargets() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        rolloutDoes(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE, V2,
+                new UUID[]{i1, RESOURCE}, new UUID[]{i2, OTHER_RESOURCE});
+        approve(rolloutPolicy(null), true);
+
+        assertThat(reasons(evaluateRollout(i1, i2))).singleElement().asString().contains("sets no maxTargets");
+    }
+
+    @Test
+    void rolloutWithMoreTargetsThanMaxTargetsNeedsAHuman() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        rolloutDoes(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE, V2,
+                new UUID[]{i1, RESOURCE}, new UUID[]{i2, OTHER_RESOURCE});
+        approve(rolloutPolicy(1), true);
+
+        assertThat(reasons(evaluateRollout(i1, i2))).singleElement().asString()
+                .contains("2 targets, more than maxTargets 1");
+    }
+
+    @Test
+    void maxTargetsKeepsTheHashOfPoliciesWithoutItAndMustBePositive() {
+        var withoutField = rolloutPolicy(null);
+        assertThat(PolicyJson.toCanonicalJson(withoutField)).doesNotContain("maxTargets");
+        assertThat(PolicyJson.toCanonicalJson(rolloutPolicy(3))).contains("\"maxTargets\":3");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.create(rolloutPolicy(0)))
+                .hasMessageContaining("maxTargets must be >= 1");
+    }
+
+    @Test
+    void rolloutBackToAVersionIsARollbackPerTargetAndNeverApprovedByAPolicy() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        approve(rolloutPolicy(5), true);
+        rolloutDoes(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLBACK, V2,
+                new UUID[]{i1, RESOURCE}, new UUID[]{i2, OTHER_RESOURCE});
+
+        assertThat(reasons(evaluateRollout(i1, i2))).hasSize(2)
+                .allSatisfy(r -> assertThat(r).contains("Action ROLLBACK is not allowed"));
+    }
+
+    @Test
+    void everyTargetsVersionMustBeAllowed() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        approve(rolloutPolicy(5), true);
+        rolloutDoes(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE, V3,
+                new UUID[]{i1, RESOURCE}, new UUID[]{i2, OTHER_RESOURCE});
+
+        assertThat(reasons(evaluateRollout(i1, i2))).hasSize(2)
+                .allSatisfy(r -> assertThat(r).contains("version").contains(V3.toString()));
+    }
+
+    @Test
+    void riskClassAndEvidenceOfTheRolloutApplyToEveryTarget() {
+        var i1 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        approve(rolloutPolicy(5), true);
+        rolloutDoes(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE, V2,
+                new UUID[]{i1, RESOURCE});
+
+        var tooRisky = approvalEvaluator.evaluate(rolloutChangeRequest(OFFERING, java.util.List.of(RESOURCE),
+                java.util.List.of(i1), 2, true), ONE_APPROVAL);
+        assertThat(reasons(tooRisky)).singleElement().asString().contains("Risk class 2 exceeds the maximum 1");
+
+        var withoutEvidence = approvalEvaluator.evaluate(rolloutChangeRequest(OFFERING, java.util.List.of(RESOURCE),
+                java.util.List.of(i1), 1, false), ONE_APPROVAL);
+        assertThat(reasons(withoutEvidence)).singleElement().asString().contains("Required evidence missing: TWIN_TEST");
+    }
+
+    @Test
+    void rolloutWithATargetCoveredByAnotherPolicyNeedsAHuman() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        approve(rolloutPolicy(2), true);
+        approve(spec(OTHER_RESOURCE), true);
+        rolloutDoes(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.UPDATE, V2,
+                new UUID[]{i1, RESOURCE}, new UUID[]{i2, OTHER_RESOURCE});
+
+        assertThat(reasons(evaluateRollout(i1, i2))).singleElement().asString()
+                .contains("not covered by the policy alone").contains(OTHER_RESOURCE.toString()).contains(i2.toString());
     }
 }

@@ -103,4 +103,33 @@ public interface ChangeRequestActionHandler {
     default java.util.Optional<ExecutionStatus> executionStatus(ChangeRequest changeRequest, Authentication executor) {
         return java.util.Optional.empty();
     }
+
+    /**
+     * What a change request without a single target (e.g. a rollout) does to one of its targets: the service instance,
+     * its resource and offering, and the version it changes from and to.
+     */
+    record TargetChange(java.util.UUID serviceInstanceId, java.util.UUID resourceId, java.util.UUID serviceOfferingId,
+                        java.util.UUID fromVersionId, java.util.UUID toVersionId) {
+    }
+
+    /**
+     * What a change request without a single target does to each of its targets.
+     *
+     * @param action  the action as for a single target ({@code UPDATE} or {@code ROLLBACK} for a rollout)
+     * @param targets every affected service instance
+     */
+    record PerTargetChanges(ChangeRequestAction action, java.util.List<TargetChange> targets) {
+        public PerTargetChanges {
+            targets = targets == null ? java.util.List.of() : java.util.List.copyOf(targets);
+        }
+    }
+
+    /**
+     * For a change request without a single target (e.g. a rollout): what it does to each target, so that it can be
+     * checked like a set of single changes (e.g. by an autonomy policy). Empty if unknown or not such a change request
+     * (the default).
+     */
+    default java.util.Optional<PerTargetChanges> perTargetChanges(ChangeRequest changeRequest) {
+        return java.util.Optional.empty();
+    }
 }
