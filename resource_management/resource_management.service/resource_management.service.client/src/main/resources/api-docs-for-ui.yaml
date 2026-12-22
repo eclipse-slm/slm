@@ -1829,6 +1829,8 @@ components:
         changeRequestId:
           format: "uuid"
           type: "string"
+        outcome:
+          $ref: "#/components/schemas/ResourceChangePlanOutcome"
         reason:
           type: "string"
       type: "object"
@@ -1846,6 +1848,12 @@ components:
         toVersion:
           type: "string"
       type: "object"
+    ResourceChangePlanOutcome:
+      enum:
+      - "REJECTED"
+      - "WITHDRAWN"
+      - "FAILED"
+      type: "string"
     ResourceChangePlanStart:
       properties:
         changeRequestId:

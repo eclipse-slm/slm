@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanOutcome;
 import com.sun.net.httpserver.HttpServer;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanStatus;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
@@ -102,9 +103,9 @@ class ResourceChangePlansTest {
         assertThat(plans.start(REF, changeRequestId)).isTrue();
         assertThat(request).isEqualTo("POST /resources/change-plans/resource-job/7/start");
         assertThat(requestBody).contains(changeRequestId.toString());
-        assertThat(plans.end(REF, changeRequestId, "rejected")).isTrue();
+        assertThat(plans.end(REF, changeRequestId, ResourceChangePlanOutcome.REJECTED, "rejected")).isTrue();
         assertThat(request).endsWith("/end");
-        assertThat(requestBody).contains(changeRequestId.toString(), "rejected");
+        assertThat(requestBody).contains(changeRequestId.toString(), "REJECTED", "rejected");
     }
 
     @Test
@@ -118,7 +119,7 @@ class ResourceChangePlansTest {
         for (var other : new int[] {401, 403, 500, 503}) {
             status = other;
             assertRefused(() -> plans.plan(REF), HttpStatus.SERVICE_UNAVAILABLE);
-            assertRefused(() -> plans.end(REF, changeRequestId, "x"), HttpStatus.SERVICE_UNAVAILABLE);
+            assertRefused(() -> plans.end(REF, changeRequestId, ResourceChangePlanOutcome.REJECTED, "x"), HttpStatus.SERVICE_UNAVAILABLE);
             assertRefused(() -> plans.executableBy("alice", List.of(UUID.randomUUID())), HttpStatus.SERVICE_UNAVAILABLE);
         }
     }

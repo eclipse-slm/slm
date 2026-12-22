@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.production_windows.jobs;
 
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanOutcome;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlan;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanProvider;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanStatus;
@@ -46,7 +47,7 @@ public class ResourceJobChangePlans implements ResourceChangePlanProvider {
     }
 
     @Override
-    public void end(String id, UUID changeRequestId, String reason) {
+    public void end(String id, UUID changeRequestId, ResourceChangePlanOutcome outcome, String reason) {
         this.find(id).ifPresent(job -> this.gate.disapproved(job, changeRequestId, reason));
     }
 

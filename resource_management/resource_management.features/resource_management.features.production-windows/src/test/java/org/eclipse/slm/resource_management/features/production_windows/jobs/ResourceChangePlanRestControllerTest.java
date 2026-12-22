@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.production_windows.jobs;
 
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanOutcome;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanProvider;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanRestApi.End;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanRestApi.Start;
@@ -65,10 +66,10 @@ class ResourceChangePlanRestControllerTest {
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> controller.startResourceChangePlan("resource-job", "1", new Start(changeRequest)))
                 .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> controller.endResourceChangePlan("resource-job", "1", new End(changeRequest, "")))
+        assertThatThrownBy(() -> controller.endResourceChangePlan("resource-job", "1", new End(changeRequest, ResourceChangePlanOutcome.FAILED, "")))
                 .isInstanceOf(AccessDeniedException.class);
         verify(provider, never()).start(any(), any());
-        verify(provider, never()).end(any(), any(), any());
+        verify(provider, never()).end(any(), any(), any(), any());
     }
 
     @Test
@@ -76,10 +77,10 @@ class ResourceChangePlanRestControllerTest {
         caller("slm-system");
 
         controller.startResourceChangePlan("resource-job", "1", new Start(changeRequest));
-        controller.endResourceChangePlan("resource-job", "1", new End(changeRequest, "revoked"));
+        controller.endResourceChangePlan("resource-job", "1", new End(changeRequest, ResourceChangePlanOutcome.FAILED, "revoked"));
 
         verify(provider).start("1", changeRequest);
-        verify(provider).end("1", changeRequest, "revoked");
+        verify(provider).end("1", changeRequest, ResourceChangePlanOutcome.FAILED, "revoked");
         assertThat(controller.getResourceChangePlanStatus("resource-job", "1").getBody())
                 .isEqualTo(ResourceChangePlanStatus.succeeded());
         assertThat(statusOf(() -> controller.getResourceChangePlan("resource-job", "2"))).isEqualTo(HttpStatus.NOT_FOUND);

@@ -20,7 +20,7 @@ public interface ResourceChangePlanRestApi {
     }
 
     @Schema(name = "ResourceChangePlanEnd")
-    record End(UUID changeRequestId, String reason) {
+    record End(UUID changeRequestId, ResourceChangePlanOutcome outcome, String reason) {
     }
 
     @RequestMapping(value = "/change-plans/{type}/{id}", method = RequestMethod.GET)

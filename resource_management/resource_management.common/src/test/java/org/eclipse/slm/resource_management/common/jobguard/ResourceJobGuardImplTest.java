@@ -73,6 +73,51 @@ class ResourceJobGuardImplTest {
                 .hasMessageContaining(this.controlled.toString());
     }
 
+    private boolean needsApproval(ResourceJobKind kind, UUID... resourceIds) {
+        return this.guard.needsApproval(ResourceOperation.of(kind, resourceIds));
+    }
+
+    @Test
+    void jobsUnderChangeControlNeedApprovalAlsoForAdmins() {
+        as("ROLE_slm-user", "ROLE_slm-operator");
+        assertThat(needsApproval(ResourceJobKind.CLUSTER_CREATE, this.free, this.controlled)).isTrue();
+        assertThat(needsApproval(ResourceJobKind.CAPABILITY_INSTALL, this.free)).isFalse();
+        as("ROLE_slm-user", "ROLE_slm-operator", "ROLE_slm-admin");
+        assertThat(needsApproval(ResourceJobKind.FIRMWARE_UPDATE, this.controlled)).isTrue();
+    }
+
+    @Test
+    void agentsMayRequestOnlyJobsThatNeedApproval() {
+        as("ROLE_slm-user", "ROLE_slm-agent");
+        assertThat(needsApproval(ResourceJobKind.CAPABILITY_INSTALL, this.controlled)).isTrue();
+        assertThatThrownBy(() -> needsApproval(ResourceJobKind.CAPABILITY_INSTALL, this.free))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> this.guard.check(ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL,
+                this.controlled))).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void devicesAndPersonsWithoutOperatorRoleRequestNothing() {
+        as("ROLE_slm-user", "ROLE_slm-operator", "ROLE_slm-device");
+        assertThatThrownBy(() -> needsApproval(ResourceJobKind.CAPABILITY_INSTALL, this.controlled))
+                .isInstanceOf(AccessDeniedException.class);
+        as("ROLE_slm-user", "ROLE_slm-agent", "ROLE_slm-device");
+        assertThatThrownBy(() -> needsApproval(ResourceJobKind.CAPABILITY_INSTALL, this.controlled))
+                .isInstanceOf(AccessDeniedException.class);
+        as("ROLE_slm-user");
+        assertThatThrownBy(() -> needsApproval(ResourceJobKind.CAPABILITY_INSTALL, this.controlled))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(this.asked).isEmpty();
+    }
+
+    @Test
+    void nothingStartsWhileTheChangeControlSettingIsUnknown() {
+        as("ROLE_slm-user", "ROLE_slm-operator", "ROLE_slm-admin");
+        assertThatThrownBy(() -> needsApproval(ResourceJobKind.CAPABILITY_INSTALL, this.broken))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(503));
+    }
+
     @Test
     void adminPassesChangeControl() {
         as("ROLE_slm-user", "ROLE_slm-operator", "ROLE_slm-admin");

@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanOutcome;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.KeycloakUserAccess;
 import org.eclipse.slm.common.restserver.access.SlmOperatorAccess;
@@ -179,7 +180,11 @@ class ResourceChangeActionHandler implements PlannedChangeActionHandler {
 
     @Override
     public void ended(ChangeRequest changeRequest, String reason) {
-        this.plans.end(refOf(changeRequest), changeRequest.id(), reason);
+        this.plans.end(refOf(changeRequest), changeRequest.id(), switch (changeRequest.state()) {
+            case REJECTED -> ResourceChangePlanOutcome.REJECTED;
+            case WITHDRAWN -> ResourceChangePlanOutcome.WITHDRAWN;
+            default -> ResourceChangePlanOutcome.FAILED;
+        }, reason);
     }
 
     static ChangeRequestAction actionOf(ResourceJobKind kind) {
