@@ -28,6 +28,11 @@ interface ChangeRequestJpaRepository extends JpaRepository<ChangeRequestEntity, 
     List<ChangeRequestEntity> findByTargetAndReviewStatus(@Param("targetId") UUID targetId,
                                                          @Param("status") ReviewStatus status);
 
+    /** Change requests without a single target (rollouts); their affected targets are filtered by the caller. */
+    @Query("select c from ChangeRequestEntity c where c.targetResourceId is null and c.targetServiceInstanceId is null"
+            + " and c.reviewStatus = :status")
+    List<ChangeRequestEntity> findWithoutSingleTargetByReviewStatus(@Param("status") ReviewStatus status);
+
     @Query("select c from ChangeRequestEntity c join c.jobIds j where j = :jobId")
     Optional<ChangeRequestEntity> findByJobId(@Param("jobId") String jobId);
 

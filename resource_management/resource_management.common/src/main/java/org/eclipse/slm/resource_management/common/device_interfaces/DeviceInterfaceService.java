@@ -1,6 +1,8 @@
 package org.eclipse.slm.resource_management.common.device_interfaces;
 
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.aas.submodels.aid.ProvidedServicesChangedEvent;
 import org.eclipse.slm.resource_management.common.resources.ResourceEvent;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
@@ -39,7 +41,9 @@ public class DeviceInterfaceService {
 
     @Transactional(readOnly = true)
     public List<DeviceInterface> list(UUID resourceId, UserContext user) {
-        resourcesManager.getResourceByIdOrThrow(resourceId, user);
+        // reading needs only read access; changing interfaces needs the right to change the resource (updateResource)
+        resourcesManager.getResourceById(resourceId, user, AccessMode.READ)
+                .orElseThrow(() -> new ResourceNotFoundException(resourceId));
         return repository.findByResourceIdOrderByName(resourceId).stream().map(DeviceInterfaceMapping::toDto).toList();
     }
 

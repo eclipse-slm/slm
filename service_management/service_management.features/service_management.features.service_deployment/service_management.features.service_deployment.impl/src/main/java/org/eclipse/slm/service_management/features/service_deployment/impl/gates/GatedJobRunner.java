@@ -265,7 +265,7 @@ public class GatedJobRunner {
         var type = job.getType() == GatedJobType.ROLLBACK
                 ? ServiceOrderType.ROLLBACK : ServiceOrderType.UPDATE;
         return this.serviceUpdateHandler.updateServiceInstance(system, instance, version, type, job.getReason(),
-                job.getRequestedBy(), job.getChangeRequestId()).getServiceOrder().getId();
+                job.getRequestedBy(), job.getChangeRequestId(), job.getServiceOptionValues()).getServiceOrder().getId();
     }
 
     private void startUndeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {

@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.common.device_interfaces;
 
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.submodels.aid.ProvidedServicesChangedEvent;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
@@ -42,6 +43,7 @@ class DeviceInterfaceServiceTest {
         when(resources.findById(resourceId)).thenReturn(Optional.of(resource));
         when(repository.findByResourceIdOrderByName(resourceId)).thenReturn(List.of());
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(resourcesManager.getResourceById(resourceId, user, AccessMode.READ)).thenReturn(Optional.of(resource));
         service = new DeviceInterfaceService(repository, resources, resourcesManager, events);
     }
 
@@ -59,6 +61,22 @@ class DeviceInterfaceServiceTest {
         verify(repository, never()).save(any());
         verify(repository, never()).delete(any());
         verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void readingNeedsOnlyReadAccessButChangingNeedsWriteAccess() {
+        when(resourcesManager.getResourceByIdOrThrow(resourceId, user)).thenThrow(new ResourceNotFoundException(resourceId));
+
+        assertThat(service.list(resourceId, user)).isEmpty();
+        assertThatThrownBy(() -> service.put(resourceId, tcp("a"), user)).isInstanceOf(ResourceNotFoundException.class);
+        verify(resourcesManager).getResourceById(resourceId, user, AccessMode.READ);
+    }
+
+    @Test
+    void listingWithoutReadAccessIsNotFound() {
+        when(resourcesManager.getResourceById(resourceId, user, AccessMode.READ)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.list(resourceId, user)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test

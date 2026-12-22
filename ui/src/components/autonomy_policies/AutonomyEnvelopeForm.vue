@@ -56,6 +56,20 @@
         cols="12"
         md="3"
       >
+        <v-text-field
+          v-model.number="envelope.maxTargets"
+          :label="t(`${prefix}.envelope.maxTargets`)"
+          :hint="t(`${prefix}.envelope.maxTargetsHint`)"
+          type="number"
+          min="1"
+          clearable
+          density="compact"
+        />
+      </v-col>
+      <v-col
+        cols="12"
+        md="3"
+      >
         <v-switch
           v-model="envelope.allowStacking"
           :label="t(`${prefix}.envelope.allowStacking`)"

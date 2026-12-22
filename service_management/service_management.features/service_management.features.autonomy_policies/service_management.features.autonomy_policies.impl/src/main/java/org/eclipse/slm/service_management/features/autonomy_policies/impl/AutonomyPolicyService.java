@@ -32,8 +32,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -63,6 +65,7 @@ public class AutonomyPolicyService {
     private final ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets;
     private final Clock clock;
     private final boolean requireDistinctApprover;
+    private final Duration reviewReminderInterval;
 
     public AutonomyPolicyService(AutonomyPolicyVersionJpaRepository versions,
                                  AutonomyLevelJpaRepository levels,
@@ -74,7 +77,9 @@ public class AutonomyPolicyService {
                                  ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets,
                                  Optional<Clock> clock,
                                  @Value("${service-management.autonomy-policies.require-distinct-approver:true}")
-                                 boolean requireDistinctApprover) {
+                                 boolean requireDistinctApprover,
+                                 @Value("${service-management.autonomy-policies.review-reminder-interval:PT24H}")
+                                 Duration reviewReminderInterval) {
         this.versions = versions;
         this.levels = levels;
         this.audit = audit;
@@ -85,6 +90,7 @@ public class AutonomyPolicyService {
         this.serviceInstanceTargets = serviceInstanceTargets;
         this.clock = clock.orElse(Clock.systemUTC());
         this.requireDistinctApprover = requireDistinctApprover;
+        this.reviewReminderInterval = reviewReminderInterval;
     }
 
     // ---------------------------------------------------------------- policies
@@ -154,9 +160,7 @@ public class AutonomyPolicyService {
     @Transactional
     public synchronized AutonomyPolicy approve(UUID policyId, int version, String expectedContentHash) {
         var draft = findVersion(policyId, version);
-        if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(draft.getSpecJson())))) {
-            throw new AutonomyPolicyForbiddenException("Not allowed to approve autonomy policies of this risk class");
-        }
+        requireMayDecideOn(PolicyJson.fromJson(draft.getSpecJson()), "approve this autonomy policy");
         if (draft.getStatus() != AutonomyPolicyStatus.DRAFT) {
             throw new AutonomyPolicyConflictException("Version " + version + " of policy " + policyId + " is "
                     + draft.getStatus() + ", only a draft can be approved");
@@ -195,9 +199,7 @@ public class AutonomyPolicyService {
         // Revoking is final for the version; switching autonomy off (lowering the level) stays open to everybody
         var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
                 .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId + " has no approved version"));
-        if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(approved.getSpecJson())))) {
-            throw new AutonomyPolicyForbiddenException("Not allowed to revoke autonomy policies");
-        }
+        requireMayDecideOn(PolicyJson.fromJson(approved.getSpecJson()), "revoke this autonomy policy");
         approved.setStatus(AutonomyPolicyStatus.REVOKED);
         versions.save(approved);
         audit(policyId, approved.getVersion(), AutonomyAuditAction.POLICY_REVOKED, null, reason);
@@ -409,9 +411,7 @@ public class AutonomyPolicyService {
             var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
                     .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId
                             + " has no approved version, autonomy cannot be raised"));
-            if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(approved.getSpecJson())))) {
-                throw new AutonomyPolicyForbiddenException("Not allowed to raise the autonomy level");
-            }
+            requireMayDecideOn(PolicyJson.fromJson(approved.getSpecJson()), "raise the autonomy level");
         }
         return changeLevel(entity, level, actor.id(), reason);
     }
@@ -443,7 +443,16 @@ public class AutonomyPolicyService {
      */
     @Transactional
     public AutonomyEvaluation evaluate(ChangeProposal proposal, boolean dryRun) {
-        if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null) {
+        return evaluate(proposal, null, dryRun);
+    }
+
+    /**
+     * As {@link #evaluate(ChangeProposal, boolean)}; with {@code perTarget} (a change without a single target, e.g. a
+     * rollout) the policy covering the whole change decides by
+     * {@link AutonomyPolicyEvaluator#evaluateTargets what it does to each target}.
+     */
+    private AutonomyEvaluation evaluate(ChangeProposal proposal, List<ChangeProposal> perTarget, boolean dryRun) {
+        if (proposal.targetResourceId() == null && proposal.targetServiceInstanceId() == null && perTarget == null) {
             throw new AutonomyPolicyInvalidException("targetResourceId or targetServiceInstanceId is required");
         }
         proposal = withResolvedTarget(proposal);
@@ -469,7 +478,10 @@ public class AutonomyPolicyService {
             return result;
         }
         var level = findLevel(policy.get().policyId()).getLevel();
-        var result = AutonomyPolicyEvaluator.evaluate(proposal, policy.get(), level, changeRequestHistory, now());
+        var result = perTarget == null
+                ? AutonomyPolicyEvaluator.evaluate(proposal, policy.get(), level, changeRequestHistory, now())
+                : AutonomyPolicyEvaluator.evaluateTargets(proposal, perTarget, policy.get(), level,
+                        changeRequestHistory, now());
         if (!dryRun) {
             record(proposal, policy.get(), result);
         }
@@ -483,13 +495,23 @@ public class AutonomyPolicyService {
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, noRollbackFor = RuntimeException.class)
     public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal) {
+        return evaluateForChangeRequest(proposal, null);
+    }
+
+    /**
+     * As {@link #evaluateForChangeRequest(ChangeProposal)} for a change request without a single target (e.g. a
+     * rollout): {@code proposal} names its offering, {@code perTarget} what it does to each target (null: a change
+     * request with a single target).
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, noRollbackFor = RuntimeException.class)
+    public AutonomyEvaluation evaluateForChangeRequest(ChangeProposal proposal, List<ChangeProposal> perTarget) {
         // the global switch first (same lock order everywhere): switching it off waits for running evaluations
         levels.findForUpdate(GLOBAL_LEVEL_ID);
         for (var policy : getCoveringPolicies(proposal.targetResourceId(), proposal.targetServiceInstanceId(),
                 proposal.targetServiceOfferingId())) {
             levels.findForUpdate(policy.policyId());
         }
-        return evaluate(proposal, true);
+        return evaluate(proposal, perTarget, true);
     }
 
     /**
@@ -542,15 +564,18 @@ public class AutonomyPolicyService {
 
     /**
      * Handles automatic approvals whose review deadline has passed: depending on the policy, the autonomy level is
-     * lowered to {@link AutonomyLevel#PROPOSE_ONLY} and/or the reviewers are informed. Each change request is handled
-     * once.
+     * lowered to {@link AutonomyLevel#PROPOSE_ONLY} and/or the reviewers are informed. This happens once per change
+     * request; as long as the review stays open, the reviewers are only reminded at the configured interval (zero: no
+     * reminders). A reminder never changes the level: somebody who may approve the policy may have raised it on
+     * purpose in the meantime.
      */
     @Transactional
     public int processOverdueReviews() {
         int handled = 0;
         for (var overdue : changeRequestHistory.findOverdueReviews(now())) {
-            if (overdue.changeRequestId() != null
-                    && audit.existsByChangeRequestIdAndAction(overdue.changeRequestId(), AutonomyAuditAction.REVIEW_OVERDUE)) {
+            var lastHandled = audit.findFirstByChangeRequestIdAndActionOrderByTimestampDesc(overdue.changeRequestId(),
+                    AutonomyAuditAction.REVIEW_OVERDUE);
+            if (lastHandled.isPresent() && !reminderDue(lastHandled.get().getTimestamp())) {
                 continue;
             }
             var policyId = AutonomyPolicy.policyIdOfApproverRef(overdue.approverRef());
@@ -558,6 +583,11 @@ public class AutonomyPolicyService {
                 continue;
             }
             var spec = latestSpec(policyId).orElse(null);
+            if (lastHandled.isPresent()) {
+                remindOfOverdueReview(policyId, spec, overdue);
+                handled++;
+                continue;
+            }
             var action = spec != null && spec.review() != null ? spec.review().onOverdue()
                     : OverdueReviewAction.LOWER_TO_PROPOSE_ONLY;
             audit(policyId, null, AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
@@ -577,6 +607,23 @@ public class AutonomyPolicyService {
             handled++;
         }
         return handled;
+    }
+
+    private boolean reminderDue(Instant lastHandled) {
+        return reviewReminderInterval.isPositive() && !now().isBefore(lastHandled.plus(reviewReminderInterval));
+    }
+
+    private void remindOfOverdueReview(UUID policyId, AutonomyPolicySpec spec, ChangeRequestHistory.OverdueReview overdue) {
+        audit(policyId, null, AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
+                "reminder, review was due " + overdue.reviewDueAt(), CurrentActor.SYSTEM);
+        if (spec != null) {
+            notifier.notify(reviewers(spec), new AutonomyNotification(policyId, null, spec.name(),
+                    AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
+                    "Reminder: the review of an automatically approved change within '" + spec.name()
+                            + "' is still open, it was due " + overdue.reviewDueAt()));
+        }
+        LOG.info("Review of change request {} still overdue (policy {}), reviewers reminded", overdue.changeRequestId(),
+                policyId);
     }
 
     // ---------------------------------------------------------------- audit
@@ -626,6 +673,42 @@ public class AutonomyPolicyService {
                 .filter(v -> v.getStatus() != AutonomyPolicyStatus.DRAFT)
                 .reduce((a, b) -> b)
                 .map(v -> PolicyJson.fromJson(v.getSpecJson()));
+    }
+
+    /**
+     * Deciding on a policy needs the right to approve its highest risk class and, like the approval of a single change
+     * request, access to the targets: the actor may read every resource and service instance of the scope (and the
+     * resources these instances run on). A service offering covers instances and deployments on any resource, so a
+     * scope with offerings is decided by an SLM admin only. Fails closed if a target cannot be resolved or checked.
+     */
+    private void requireMayDecideOn(AutonomyPolicySpec spec, String what) {
+        if (!actor.mayApprovePolicies(maxRiskClass(spec))) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to " + what + ": risk class "
+                    + maxRiskClass(spec) + " needs one of its approvers or an SLM admin");
+        }
+        if (actor.isAdminPerson()) {
+            return;
+        }
+        var scope = spec.scope();
+        if (!scope.serviceOfferingIds().isEmpty()) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to " + what
+                    + ": its scope contains service offerings, which needs an SLM admin");
+        }
+        var resourceIds = new HashSet<>(scope.resourceIds());
+        var allReadable = true;
+        for (var instanceId : scope.serviceInstanceIds()) {
+            var resourceId = resolveTarget(null, instanceId, null).resourceId();
+            if (resourceId == null) {
+                allReadable = false;
+            } else {
+                resourceIds.add(resourceId);
+            }
+        }
+        if (!allReadable || !actor.mayReadTargets(resourceIds, scope.serviceInstanceIds())) {
+            // does not name the targets: they may be unknown to the actor
+            throw new AutonomyPolicyForbiddenException("Not allowed to " + what
+                    + ": it needs read access to every resource and service instance of the scope");
+        }
     }
 
     private void requireNoAgent() {

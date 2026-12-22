@@ -45,6 +45,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -200,13 +201,20 @@ class ChangeRequestsRestSecurityTest {
         person("slm-user", "slm-operator", "slm-approver");
         this.mvc.perform(json(post(CR + "/emergency"), "{\"action\":\"UPDATE\"}")).andExpect(status().isForbidden());
         this.mvc.perform(json(post(CR + "/archive"), "[]")).andExpect(status().isForbidden());
+        this.mvc.perform(json(post(CR + "/archive/by-filter"), "{\"before\":\"2026-12-01T00:00:00Z\"}"))
+                .andExpect(status().isForbidden());
         verify(this.service, never()).executeEmergency(any(), any());
         verify(this.service, never()).archive(any(), any());
+        verify(this.service, never()).archiveByFilter(any(), anyBoolean(), any());
 
         person("slm-user", "slm-admin");
         when(this.service.executeEmergency(any(), any())).thenReturn(mock(ChangeRequest.class));
         this.mvc.perform(json(post(CR + "/emergency"), "{\"action\":\"UPDATE\"}")).andExpect(status().isCreated());
         this.mvc.perform(json(post(CR + "/archive"), "[]")).andExpect(status().isOk());
+        when(this.service.archiveByFilter(any(), anyBoolean(), any()))
+                .thenReturn(new ChangeRequestService.ArchiveResult(3, 3));
+        this.mvc.perform(json(post(CR + "/archive/by-filter"), "{\"before\":\"2026-12-01T00:00:00Z\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(3));
     }
 
     @Test

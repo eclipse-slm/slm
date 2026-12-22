@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import tools.jackson.core.JacksonException;
 
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
@@ -204,6 +205,20 @@ public class ServiceInstancesHandler {
                                                JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
             JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        return this.updateServiceInstanceToVersion(serviceInstanceId, targetServiceOfferingVersionId, null, reason,
+                onBehalfOf, changeRequestId, jwtAuthenticationToken);
+    }
+
+    /**
+     * As above, with new values of service options (null or empty: all options keep their value). The target version may
+     * be the current one, then only the options change.
+     */
+    public Optional<GatedServiceJob> updateServiceInstanceToVersion(UUID serviceInstanceId, UUID targetServiceOfferingVersionId,
+                                               List<ServiceOptionValue> optionValues, String reason,
+                                               String onBehalfOf, UUID changeRequestId,
+                                               JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceInstanceUpdateException, SSLException,
+            JacksonException, ServiceOptionNotFoundException,  InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
         var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.EXECUTE);
         var serviceOffering = serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
 
@@ -211,18 +226,20 @@ public class ServiceInstancesHandler {
         if ((currentServiceOfferingVersionOptional
                 = serviceOffering.hasVersionWithId(targetServiceOfferingVersionId)).isPresent()) {
             var targetVersion = currentServiceOfferingVersionOptional.get();
+            ServiceUpdateHandler.requireChangeableOptions(targetVersion, optionValues);
             this.checkDependencies(serviceInstance, targetVersion, jwtAuthenticationToken);
             var gated = this.jobGateService.gate(GatedJobType.UPDATE, serviceInstance.getResourceId(), serviceInstanceId,
                     onBehalfOf, changeRequestId, jwtAuthenticationToken, job -> {
                         job.setServiceOfferingId(serviceInstance.getServiceOfferingId());
                         job.setServiceOfferingVersionId(targetVersion.getId());
+                        job.setServiceOptionValues(optionValues == null ? null : new ArrayList<>(optionValues));
                         job.setReason(reason);
                     });
             if (gated.isPresent()) {
                 return gated;
             }
             serviceUpdateHandler.updateServiceInstance(jwtAuthenticationToken, serviceInstance, targetVersion,
-                    ServiceOrderType.UPDATE, reason, onBehalfOf, changeRequestId);
+                    ServiceOrderType.UPDATE, reason, onBehalfOf, changeRequestId, optionValues);
             return Optional.empty();
         }
         else {
@@ -360,7 +377,22 @@ public class ServiceInstancesHandler {
      */
     private void checkDependencies(ServiceInstance serviceInstance, ServiceOfferingVersion targetVersion,
                                    JwtAuthenticationToken jwtAuthenticationToken) {
+        this.enforceVersionChangeDependencies(serviceInstance, targetVersion, jwtAuthenticationToken);
+    }
+
+    /**
+     * The dependency check of an update or rollback with the configured enforcement (409 with ENFORCE, log with WARN),
+     * e.g. when a change request for it is proposed, so that it is not rejected only when it is executed.
+     */
+    public void enforceVersionChangeDependencies(ServiceInstance serviceInstance, ServiceOfferingVersion targetVersion,
+                                                 JwtAuthenticationToken jwtAuthenticationToken) {
         this.offeringDependencyChecker.checkVersionChangeAndEnforce(serviceInstance, targetVersion,
+                UserContext.fromJwt(jwtAuthenticationToken));
+    }
+
+    /** The dependency check of an undeployment with the configured enforcement, see above. */
+    public void enforceRemovalDependencies(ServiceInstance serviceInstance, JwtAuthenticationToken jwtAuthenticationToken) {
+        this.offeringDependencyChecker.checkRemovalAndEnforce(serviceInstance,
                 UserContext.fromJwt(jwtAuthenticationToken));
     }
 
@@ -423,6 +455,34 @@ public class ServiceInstancesHandler {
     public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId) {
         var orders = this.serviceOrderJpaRepository.findByServiceInstanceId(serviceInstanceId);
         return orders;
+    }
+
+    /**
+     * The newest update to this version, on any instance, whose post-deployment check ended PASSED or FAILED. Only
+     * runs that tell something about the change count: the version had the same content as now, and the given options
+     * had the given values (as text).
+     */
+    public Optional<ServiceOrder> getLatestVerifiedOrder(ServiceOfferingVersion version, Map<String, String> optionValues) {
+        if (version.getContentHash() == null) {
+            return Optional.empty();
+        }
+        return this.serviceOrderJpaRepository.findByServiceOfferingVersionIdAndContentHashAndVerificationStateIn(
+                        version.getId(), version.getContentHash(), List.of(VerificationState.PASSED, VerificationState.FAILED))
+                .stream()
+                .filter(o -> optionValues.entrySet().stream().allMatch(expected -> o.getServiceOptionValues().stream()
+                        .anyMatch(v -> v.getServiceOptionId().equals(expected.getKey())
+                                && String.valueOf(v.getValue()).equals(expected.getValue()))))
+                .max(Comparator.comparing(ServiceOrder::getCreated));
+    }
+
+    /** Option values installed on the instance: those of its last successful order, by option id. */
+    public Map<String, Object> getInstalledOptionValues(UUID serviceInstanceId) {
+        var result = new LinkedHashMap<String, Object>();
+        this.getOrdersOfServiceInstance(serviceInstanceId).stream()
+                .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL)
+                .max(Comparator.comparing(ServiceOrder::getCreated))
+                .ifPresent(o -> o.getServiceOptionValues().forEach(v -> result.put(v.getServiceOptionId(), v.getValue())));
+        return result;
     }
 
     public ServiceInstanceDetails getServiceInstanceDetails(JwtAuthenticationToken jwtAuthenticationToken, UUID serviceInstanceId)
