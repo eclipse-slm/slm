@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import type {ChangeRequest, MyPermissions, RiskClass} from '@/api/service-management/client'
 import {
+    changeSummary,
     isChangeRequestRequired,
     approvalProgressText,
     availableActions,
@@ -8,7 +9,7 @@ import {
     diffLines,
     humanApprovalCount,
     isApprover,
-    riskClassColor,
+    riskClassTone,
     riskClassLabel,
 } from '@/utils/changeRequests'
 
@@ -137,8 +138,8 @@ describe('presentation', () => {
         expect(riskClassLabel(2, riskClasses)).toBe('2 · Medium')
         expect(riskClassLabel(7, riskClasses)).toBe('Class 7')
         expect(riskClassLabel(undefined, riskClasses)).toBe('–')
-        expect(riskClassColor(3, riskClasses)).toBe('error')
-        expect(riskClassColor(0, riskClasses)).toBe('success')
+        expect(riskClassTone(3, riskClasses)).toBe('error')
+        expect(riskClassTone(0, riskClasses)).toBe('success')
     })
 
     it('describes the target', () => {
@@ -173,5 +174,18 @@ describe('isChangeRequestRequired', () => {
         expect(isChangeRequestRequired(error(403, {'slm-change-request-required': 'true'}))).toBe(false)
         expect(isChangeRequestRequired(new Error('network'))).toBe(false)
         expect(isChangeRequestRequired(null)).toBe(false)
+    })
+})
+
+describe('changeSummary', () => {
+    it('names service, target and versions', () => {
+        expect(changeSummary(request({action: 'UPDATE'}), {service: 'Grafana', target: 'edge-1', from: '1.0', to: '2.0'}))
+            .toBe('Updates Grafana on edge-1 from version 1.0 to version 2.0.')
+        expect(changeSummary(request({action: 'UNDEPLOY'}), {service: 'Grafana', target: 'edge-1', from: '1.0'}))
+            .toBe('Removes Grafana on edge-1.')
+    })
+
+    it('leaves out what is not known', () => {
+        expect(changeSummary(request({action: 'DEPLOY'}), {})).toBe('Deploys a service.')
     })
 })

@@ -20,7 +20,7 @@
       >
         <v-select
           v-model="envelope.allowedActions"
-          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT']"
+          :items="actionItems"
           :label="t(`${prefix}.envelope.allowedActions`)"
           :hint="t(`${prefix}.envelope.allowedActionsHint`)"
           multiple
@@ -167,7 +167,6 @@
     <v-btn
       class="mt-2"
       size="small"
-      variant="tonal"
       prepend-icon="mdi-plus"
       @click="allowedChanges.push({key: '', allowedValues: []})"
     >
@@ -229,7 +228,6 @@
     <v-btn
       class="mt-2"
       size="small"
-      variant="tonal"
       prepend-icon="mdi-plus"
       @click="requiredEvidence.push({type: '', status: ''})"
     >
@@ -248,6 +246,8 @@ const envelope = defineModel<Envelope>({required: true});
 
 const {t} = useI18n();
 const prefix = 'drawer.section.services.autonomyPolicies';
+const actionItems = computed(() => ['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT']
+    .map(value => ({value, title: t(`changes.action.${value}`)})));
 
 // The parent completes the nested parts before editing (see completeEnvelope)
 const rateLimit = computed<RateLimit>(() => envelope.value.rateLimit!);

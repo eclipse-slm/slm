@@ -4,7 +4,7 @@ import {
   isRolloutInProgress,
   modeNeedsTargetVersion,
   rolloutProgress,
-  rolloutStateColor
+  rolloutStateTone
 } from './serviceRollouts';
 
 const rollout = (state: string, targetStates: string[]) => ({
@@ -35,11 +35,11 @@ describe('serviceRollouts', () => {
   });
 
   it('maps states and modes', () => {
-    expect(rolloutStateColor('FAILED')).toBe('error');
-    expect(rolloutStateColor('SUCCEEDED')).toBe('success');
-    expect(rolloutStateColor('PENDING')).toBe('grey');
-    expect(rolloutStateColor('PENDING_APPROVAL')).toBe('secondary');
-    expect(rolloutStateColor('WAITING')).toBe('secondary');
+    expect(rolloutStateTone('FAILED')).toBe('error');
+    expect(rolloutStateTone('SUCCEEDED')).toBe('success');
+    expect(rolloutStateTone('PENDING')).toBe('neutral');
+    expect(rolloutStateTone('PENDING_APPROVAL')).toBe('warning');
+    expect(rolloutStateTone('WAITING')).toBe('info');
     expect(modeNeedsTargetVersion('ROLLBACK_TO_PREVIOUS')).toBe(false);
     expect(modeNeedsTargetVersion('UPDATE_TO_VERSION')).toBe(true);
   });

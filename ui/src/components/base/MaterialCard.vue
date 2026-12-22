@@ -95,6 +95,10 @@ export default {
 .slm-card {
   & + & { margin-top: var(--slm-gap); }
 
+  // These grids have their own gap
+  .slm-page > & + &,
+  .slm-two > & + & { margin-top: 0; }
+
   &__heading {
     display: flex;
     flex-wrap: wrap;

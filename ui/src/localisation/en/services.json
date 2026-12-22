@@ -1,0 +1,137 @@
+{
+  "title": "Services",
+  "text": "Running on your devices.",
+  "openCatalog": "Open catalog",
+  "empty": "No services yet",
+  "emptyText": "Pick a service from the catalog and deploy it to a device.",
+  "loadFailed": "The services could not be loaded",
+  "notFound": "This service does not exist or you have no access to it.",
+  "noMatch": "No service matches the filter",
+  "search": "Search service, device or tag",
+  "version": "Version",
+  "updateCount": "Updates ({n})",
+  "groupBy": "By group",
+  "noGroup": "No group",
+  "update": "Update available",
+  "deleting": "Being removed",
+  "actions": "Actions",
+  "details": "Details",
+  "nameOnTarget": "{name} on {target}",
+  "cancel": "Cancel",
+  "close": "Close",
+  "id": "ID",
+  "offering": "Catalog entry",
+  "groups": "Groups",
+  "created": "Created",
+  "changed": "Last change",
+  "current": "current",
+  "optionName": "Option",
+  "optionValue": "Value",
+  "noOptions": "This service has no options.",
+  "noEntries": "No entries",
+  "detailsFailed": "The details of the service could not be loaded",
+  "dependencies": "Dependencies between services",
+  "column": {
+    "name": "Service",
+    "target": "Device",
+    "ports": "Ports",
+    "tags": "Tags"
+  },
+  "tab": {
+    "overview": "Overview",
+    "options": "Options",
+    "access": "Access",
+    "versions": "Versions",
+    "changeLog": "Change log",
+    "orders": "Orders"
+  },
+  "delete": {
+    "title": "Delete service?",
+    "text": "{name} will be removed.",
+    "confirm": "Delete",
+    "started": "Removal started",
+    "failed": "The service could not be deleted",
+    "proposal": "Undeploy {name}"
+  },
+  "changeVersion": {
+    "action": "Change version",
+    "available": "Available versions",
+    "title": "Change version?",
+    "text": "{name} changes from version {from} to {to}.",
+    "confirm": "Change version",
+    "started": "Version change started",
+    "failed": "The version could not be changed",
+    "proposal": "Update {name} to version {version}"
+  },
+  "rollback": {
+    "action": "Roll back to previous version",
+    "title": "Roll back service?",
+    "text": "The service goes back to version {version}.",
+    "confirm": "Roll back",
+    "started": "Rollback started",
+    "failed": "The rollback could not be started"
+  },
+  "history": {
+    "time": "Time",
+    "action": "Action",
+    "version": "Version",
+    "result": "Result",
+    "check": "Check",
+    "reason": "Reason",
+    "order": "Order",
+    "by": "By",
+    "summary": "Summary"
+  },
+  "orderType": {
+    "DEPLOY": "Deployment",
+    "UPDATE": "Update",
+    "ROLLBACK": "Rollback"
+  },
+  "orderResult": {
+    "SUCCESSFULL": "Successful",
+    "FAILED": "Failed"
+  },
+  "check": {
+    "PENDING": "Pending",
+    "PASSED": "Passed",
+    "FAILED": "Failed",
+    "INCONCLUSIVE": "No clear result",
+    "ABORTED": "Aborted"
+  },
+  "log": {
+    "count": "{n} entries",
+    "verify": "Verify chain",
+    "intact": "Chain intact",
+    "broken": "Chain broken",
+    "older": "Load older entries",
+    "loadFailed": "Loading the change log failed: {reason}",
+    "verifyFailed": "Verifying the change log failed: {reason}"
+  },
+  "access": {
+    "text": "Who may use this service. Read: see it. Operate: also update, roll back, remove and propose changes. Owner: also change its groups and this list.",
+    "subject": "Name",
+    "type": "Type",
+    "level": "Access",
+    "add": "Add",
+    "remove": "Remove access of {name}",
+    "notAllowed": "owner access needed, or the service was not found",
+    "loadFailed": "The access list could not be loaded: {reason}",
+    "changeFailed": "The access could not be changed: {reason}",
+    "removeFailed": "The access could not be removed: {reason}",
+    "levels": {
+      "READ": "Read",
+      "OPERATE": "Operate",
+      "OWNER": "Owner"
+    },
+    "types": {
+      "CLIENT": "Client",
+      "USER": "User",
+      "GROUP": "Group"
+    },
+    "hint": {
+      "CLIENT": "Client ID, e.g. of an agent",
+      "USER": "User name or ID",
+      "GROUP": "Group path, e.g. /userGroups/team-a"
+    }
+  }
+}

@@ -4,6 +4,7 @@ import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
 import {useToast} from "@/utils/toast";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
+import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import logRequestError from "@/api/restApiHelper";
 import type {ServiceRollout, ServiceRolloutRequest} from "@/api/service-management/client";
 import ServiceRolloutTargetsTable from "@/components/service_rollouts/ServiceRolloutTargetsTable.vue";
@@ -15,10 +16,11 @@ import {modeNeedsTargetVersion, rolloutProgress} from "@/components/service_roll
  */
 const props = withDefaults(defineProps<{
   show: boolean;
-  serviceOfferingId: string;
+  /** Without an offering the user chooses one. */
+  serviceOfferingId?: string;
   serviceInstanceIds?: string[];
   initialVersionId?: string | null;
-}>(), {serviceInstanceIds: () => [], initialVersionId: null});
+}>(), {serviceOfferingId: undefined, serviceInstanceIds: () => [], initialVersionId: null});
 
 const emit = defineEmits<{
   (e: 'closed'): void;
@@ -31,6 +33,11 @@ const $toast = useToast();
 
 interface VersionItem { id: string; version: string }
 
+const offeringsStore = useServiceOfferingsStore();
+const offeringId = ref<string | undefined>();
+const offeringItems = computed(() => offeringsStore.serviceOfferings
+  .map(offering => ({value: offering.id, title: offering.name}))
+  .sort((a, b) => a.title.localeCompare(b.title)));
 const offeringName = ref('');
 const versions = ref<VersionItem[]>([]);
 const mode = ref<string>('UPDATE_TO_VERSION');
@@ -50,22 +57,29 @@ const selectionText = computed(() => props.serviceInstanceIds.length > 0
   ? t('ServiceRollouts.selectedInstances', {n: props.serviceInstanceIds.length})
   : t('ServiceRollouts.allInstances'));
 const progress = computed(() => rolloutProgress(preview.value));
-const canSubmit = computed(() => !busy.value && (!needsVersion.value || targetVersionId.value != null)
+const canSubmit = computed(() => !busy.value && offeringId.value != null && (!needsVersion.value || targetVersionId.value != null)
   && maxParallel.value >= 1 && maxFailures.value >= 1);
 
 watch(() => props.show, show => {
   if (show) {
     reset();
-    loadOffering();
+    if (props.serviceOfferingId) {
+      loadOffering();
+    } else {
+      offeringsStore.getServiceOfferings();
+    }
   }
 }, {immediate: true});
 
 // Any change of the form invalidates the preview
-watch([mode, targetVersionId, currentVersionId, maxParallel, maxFailures], () => {
+watch([offeringId, mode, targetVersionId, currentVersionId, maxParallel, maxFailures], () => {
   preview.value = null;
 });
 
 function reset() {
+  offeringId.value = props.serviceOfferingId;
+  offeringName.value = '';
+  versions.value = [];
   mode.value = 'UPDATE_TO_VERSION';
   targetVersionId.value = props.initialVersionId;
   currentVersionId.value = null;
@@ -76,8 +90,14 @@ function reset() {
   error.value = null;
 }
 
+function onOfferingChosen() {
+  targetVersionId.value = null;
+  currentVersionId.value = null;
+  loadOffering();
+}
+
 function loadOffering() {
-  ServiceManagementClient.serviceOfferingsApi.getServiceOfferingById(props.serviceOfferingId, false).then(response => {
+  ServiceManagementClient.serviceOfferingsApi.getServiceOfferingById(offeringId.value!, false).then(response => {
     const offering = response.data as { name?: string; versions?: VersionItem[] };
     offeringName.value = offering.name ?? '';
     versions.value = [...(offering.versions ?? [])];
@@ -86,7 +106,7 @@ function loadOffering() {
 
 function request(): ServiceRolloutRequest {
   return {
-    serviceOfferingId: props.serviceOfferingId,
+    serviceOfferingId: offeringId.value!,
     mode: mode.value as ServiceRolloutRequest['mode'],
     targetServiceOfferingVersionId: needsVersion.value ? targetVersionId.value ?? undefined : undefined,
     serviceInstanceIds: props.serviceInstanceIds.length > 0 ? props.serviceInstanceIds : undefined,
@@ -136,18 +156,37 @@ function onStart() {
   <v-dialog
     :model-value="props.show"
     max-width="1000"
+    scrollable
     @update:model-value="value => { if (!value) emit('closed') }"
   >
     <v-card>
-      <v-toolbar color="primary">
-        <v-toolbar-title>{{ t('ServiceRollouts.dialogTitle', {name: offeringName}) }}</v-toolbar-title>
+      <v-toolbar>
+        <v-toolbar-title>
+          {{ offeringName ? t('ServiceRollouts.dialogTitle', {name: offeringName}) : t('rollouts.new') }}
+        </v-toolbar-title>
       </v-toolbar>
       <v-card-text>
         <p class="mb-4">
           {{ selectionText }}
         </p>
         <v-row>
-          <v-col cols="6">
+          <v-col
+            v-if="!props.serviceOfferingId"
+            cols="12"
+          >
+            <v-autocomplete
+              v-model="offeringId"
+              :items="offeringItems"
+              :label="t('ServiceRollouts.headers.offering')"
+              density="compact"
+              hide-details
+              @update:model-value="onOfferingChosen"
+            />
+          </v-col>
+          <v-col
+            cols="12"
+            sm="6"
+          >
             <v-select
               v-model="mode"
               :items="modes"
@@ -155,9 +194,12 @@ function onStart() {
               density="compact"
             />
           </v-col>
-          <v-col cols="6">
+          <v-col
+            v-if="needsVersion"
+            cols="12"
+            sm="6"
+          >
             <v-select
-              v-if="needsVersion"
               v-model="targetVersionId"
               :items="versions"
               item-title="version"
@@ -168,7 +210,8 @@ function onStart() {
           </v-col>
           <v-col
             v-if="props.serviceInstanceIds.length === 0"
-            cols="6"
+            cols="12"
+            sm="6"
           >
             <v-select
               v-model="currentVersionId"
@@ -180,7 +223,10 @@ function onStart() {
               density="compact"
             />
           </v-col>
-          <v-col cols="3">
+          <v-col
+            cols="6"
+            sm="3"
+          >
             <v-text-field
               v-model.number="maxParallel"
               type="number"
@@ -189,7 +235,10 @@ function onStart() {
               density="compact"
             />
           </v-col>
-          <v-col cols="3">
+          <v-col
+            cols="6"
+            sm="3"
+          >
             <v-text-field
               v-model.number="maxFailures"
               type="number"
@@ -242,7 +291,7 @@ function onStart() {
           {{ t('ServiceRollouts.preview') }}
         </v-btn>
         <v-btn
-          color="secondary"
+          color="primary"
           variant="flat"
           :disabled="!canSubmit || !preview || progress.pending === 0"
           :loading="busy && !!preview"

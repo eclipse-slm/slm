@@ -4,6 +4,7 @@ import type {
     MyPermissions,
     RiskClass,
 } from "@/api/service-management/client";
+import {i18n} from "@/utils/i18n";
 
 /*
  * Presentation and permission helpers for change requests. The server enforces every rule (agents never approve,
@@ -24,17 +25,17 @@ export function isFinalState(state?: string | null): boolean {
     return !!state && FINAL_STATES.includes(state);
 }
 
-export function changeRequestStateColor(state?: string | null): string {
+export type Tone = 'success' | 'warning' | 'error' | 'info' | 'neutral';
+
+export function changeRequestStateTone(state?: string | null): Tone {
     switch (state) {
-        case 'DRAFT': return 'grey';
-        case 'SUBMITTED': return 'info';
-        case 'APPROVED': return 'teal';
-        case 'REJECTED': return 'error';
-        case 'WITHDRAWN': return 'grey-darken-1';
-        case 'EXECUTING': return 'primary';
+        case 'SUBMITTED': return 'warning';
+        case 'APPROVED':
+        case 'EXECUTING': return 'info';
         case 'SUCCEEDED': return 'success';
+        case 'REJECTED':
         case 'FAILED': return 'error';
-        default: return 'grey';
+        default: return 'neutral';
     }
 }
 
@@ -58,6 +59,7 @@ export function changeRequestActionIcon(action?: string | null): string {
         case 'UPDATE': return 'mdi-update';
         case 'ROLLBACK': return 'mdi-history';
         case 'UNDEPLOY': return 'mdi-delete-outline';
+        case 'ROLLOUT': return 'mdi-arrow-up-circle-outline';
         case 'LOCAL_CHANGE': return 'mdi-chip';
         default: return 'mdi-help-circle-outline';
     }
@@ -71,45 +73,28 @@ export function requesterIcon(type?: string | null): string {
     }
 }
 
-export function evidenceStatusIcon(status?: string | null): string {
-    switch (status) {
-        case 'PASSED': return 'mdi-check-circle';
-        case 'FAILED': return 'mdi-close-circle';
-        case 'PENDING': return 'mdi-progress-clock';
-        default: return 'mdi-help-circle-outline';
-    }
-}
-
-export function evidenceStatusColor(status?: string | null): string {
+export function evidenceStatusTone(status?: string | null): Tone {
     switch (status) {
         case 'PASSED': return 'success';
         case 'FAILED': return 'error';
-        case 'PENDING': return 'info';
-        default: return 'grey';
+        case 'PENDING': return 'warning';
+        default: return 'neutral';
     }
 }
 
-/** Colour of a risk class chip: the higher the level, the hotter, relative to the highest known level. */
-export function riskClassColor(level: number | undefined | null, riskClasses: RiskClass[] = []): string {
-    if (level === undefined || level === null) return 'grey';
-    const levels = riskClasses.map(rc => rc.level ?? 0);
-    const max = Math.max(level, ...levels, 1);
-    const ratio = level / max;
+/** Tone of a risk class chip: the higher the level relative to the highest known level, the stronger. */
+export function riskClassTone(level: number | undefined | null, riskClasses: RiskClass[] = []): Tone {
+    if (level === undefined || level === null) return 'neutral';
+    const ratio = level / Math.max(level, ...riskClasses.map(rc => rc.level ?? 0), 1);
     if (ratio >= 0.75) return 'error';
-    if (ratio >= 0.5) return 'deep-orange';
-    if (ratio > 0) return 'amber-darken-2';
-    return 'success';
+    if (ratio >= 0.5) return 'warning';
+    return ratio > 0 ? 'neutral' : 'success';
 }
 
 export function riskClassLabel(level: number | undefined | null, riskClasses: RiskClass[] = []): string {
     if (level === undefined || level === null) return '–';
     const riskClass = riskClasses.find(rc => rc.level === level);
-    return riskClass?.name ? `${level} · ${riskClass.name}` : `Class ${level}`;
-}
-
-export function formatChangeRequestDate(time?: string | Date | null): string {
-    if (!time) return '';
-    return new Date(time).toLocaleString('de-DE');
+    return riskClass?.name ? `${level} · ${riskClass.name}` : i18n.t('changes.riskLevel', {level});
 }
 
 export function shortId(id?: string | null): string {
@@ -127,13 +112,13 @@ export function humanApprovalCount(cr: ChangeRequest): number {
 /** "1 of 2 approvals", or the policy that approved it. */
 export function approvalProgressText(cr: ChangeRequest): string {
     const policy = (cr.approvals ?? []).find(a => a.approverType === 'POLICY' && a.decision === 'APPROVED');
-    if (policy && humanApprovalCount(cr) === 0) {
-        return `Approved by policy${policy.approverName || policy.approverRef ? ` (${policy.approverName || policy.approverRef})` : ''}`;
+    const given = humanApprovalCount(cr);
+    if (policy && given === 0) {
+        const name = policy.approverName || policy.approverRef;
+        return name ? i18n.t('changes.approvedByPolicyName', {name}) : i18n.t('changes.approvedByPolicy');
     }
     const required = cr.requiredApprovals ?? 0;
-    if (required <= 0) return 'No approval required';
-    const given = humanApprovalCount(cr);
-    return `${given} of ${required} approval${required === 1 ? '' : 's'}`;
+    return required <= 0 ? i18n.t('changes.noApproval') : i18n.t('changes.approvalCount', {given, required}, required);
 }
 
 export interface ChangeRequestActions {
@@ -255,4 +240,16 @@ export function isChangeRequestRequired(error: unknown): boolean {
 export function errorMessage(error: unknown): string | null {
     const data = (error as { response?: { data?: { message?: string, detail?: string } } } | null)?.response?.data;
     return data?.message || data?.detail || null;
+}
+
+/** What a change request does, in one sentence. Parts that are not known are left out. */
+export function changeSummary(
+    cr: ChangeRequest, names: { service?: string, target?: string, from?: string, to?: string },
+): string {
+    const part = (key: string, value?: string) => value ? ' ' + i18n.t(`changes.summary.${key}`, {value}) : '';
+    const service = names.service ?? i18n.t('changes.summary.service');
+    return i18n.t(`changes.summary.${cr.action ?? 'UPDATE'}`, {service})
+        + part('target', names.target)
+        + (cr.action === 'UNDEPLOY' || cr.action === 'LOCAL_CHANGE' ? '' : part('from', names.from) + part('to', names.to))
+        + '.';
 }

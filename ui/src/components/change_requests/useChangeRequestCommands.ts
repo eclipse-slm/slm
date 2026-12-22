@@ -1,4 +1,5 @@
 import {ref} from "vue";
+import {i18n} from "@/utils/i18n";
 import {useToast} from "@/utils/toast";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
@@ -6,21 +7,14 @@ import type {ChangeRequest, DecisionRequest} from "@/api/service-management/clie
 
 export type ChangeRequestCommand = 'submit' | 'approve' | 'reject' | 'withdraw' | 'execute' | 'review';
 
-const SUCCESS: Record<ChangeRequestCommand, string> = {
-  submit: 'Change request submitted',
-  approve: 'Approval recorded',
-  reject: 'Change request rejected',
-  withdraw: 'Change request withdrawn',
-  execute: 'Execution started',
-  review: 'Review confirmed',
-};
-
 /** Message of a refused request: the server explains why (four eyes, already decided, ...). */
 function errorMessage(e: unknown): string {
   const response = (e as { response?: { data?: { message?: string } | string, status?: number } })?.response;
   const data = response?.data;
   const message = typeof data === 'string' ? data : data?.message;
-  return message || (response?.status ? `Request failed (${response.status})` : 'Request failed');
+  return message || (response?.status
+    ? i18n.t('changes.requestFailedStatus', {status: response.status})
+    : i18n.t('changes.requestFailed'));
 }
 
 /** Runs the state changes of a change request with toasts; returns the updated request or null on failure. */
@@ -41,7 +35,7 @@ export function useChangeRequestCommands() {
         case 'execute': response = await api.execute(id); break;
         case 'review': response = await api.confirmReview(id, decision); break;
       }
-      $toast.success(SUCCESS[command]);
+      $toast.success(i18n.t(`changes.done.${command}`));
       return response.data;
     } catch (e) {
       logRequestError(e);
@@ -55,7 +49,7 @@ export function useChangeRequestCommands() {
   async function archive(ids: string[]): Promise<boolean> {
     try {
       await ServiceManagementClient.changeRequestsApi.archive(ids);
-      $toast.success(ids.length === 1 ? 'Change request archived' : `${ids.length} change requests archived`);
+      $toast.success(i18n.t('changes.done.archive', {n: ids.length}, ids.length));
       return true;
     } catch (e) {
       logRequestError(e);

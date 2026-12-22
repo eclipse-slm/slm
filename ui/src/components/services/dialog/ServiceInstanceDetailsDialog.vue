@@ -1,569 +1,450 @@
 <template>
   <v-dialog
-    v-model="showDialog"
-    @click:outside="onCloseButtonClicked"
+    :model-value="serviceInstance !== null"
+    max-width="1080"
+    :fullscreen="mobile"
+    scrollable
+    @update:model-value="value => { if (!value) emit('closed') }"
   >
-    <template #default="{}">
-      <v-card v-if="showDialog">
-        <v-toolbar
-          color="primary"
-          theme="dark"
+    <v-card
+      v-if="serviceInstance"
+      class="service-details"
+    >
+      <header class="service-details__head">
+        <div>
+          <h2>{{ offering?.name ?? serviceInstance.metaData?.service_name ?? serviceInstance.id }}</h2>
+          <span class="text-muted">{{ version }}</span>
+        </div>
+        <v-btn
+          icon="mdi-close"
+          variant="text"
+          :aria-label="t('services.close')"
+          @click="emit('closed')"
+        />
+      </header>
+
+      <v-tabs
+        v-model="tab"
+        class="flex-shrink-0"
+        show-arrows
+      >
+        <v-tab
+          v-for="name in tabs"
+          :key="name"
+          :value="name"
         >
-          {{ getServiceOfferingText(serviceInstance) }} | Service Instance {{ serviceInstance.id }}
-        </v-toolbar>
-        <v-card-text>
-          <div
-            v-if="apiStateLoading"
-            class="fill-height ma-0"
-            align="center"
-            justify="center"
-          >
-            <progress-circular />
-          </div>
+          {{ t(`services.tab.${name}`) }}
+        </v-tab>
+      </v-tabs>
 
-          <div
-            v-else-if="apiStateError"
-            class="mt-8"
-          >
-            Error loading service details
-            <!-- the log is independent of the details, e.g. of a device that is gone: it matters most then -->
-            <v-list class="mt-4">
-              <v-list-group value="ChangeLog">
-                <template #activator="{ props }">
-                  <v-list-item
-                    v-bind="props"
-                    prepend-icon="mdi-link-variant"
-                    title="Change Log"
-                  />
+      <v-card-text>
+        <v-alert
+          v-if="failed"
+          type="error"
+          class="mb-4"
+        >
+          {{ t('services.detailsFailed') }}
+        </v-alert>
+        <v-progress-linear
+          v-if="loading"
+          indeterminate
+        />
+
+        <v-window
+          v-model="tab"
+          :touch="false"
+        >
+          <v-window-item value="overview">
+            <dl class="service-facts">
+              <dt>{{ t('services.id') }}</dt>
+              <dd class="mono">
+                {{ serviceInstance.id }}
+              </dd>
+              <dt>{{ t('services.offering') }}</dt>
+              <dd>
+                <router-link
+                  v-if="offering"
+                  :to="`/services/offerings/${offering.id}`"
+                >
+                  {{ offering.name }}
+                </router-link>
+                <template v-else>
+                  –
                 </template>
-                <ServiceInstanceChangeLog :service-instance-id="serviceInstance.id" />
-              </v-list-group>
-            </v-list>
-          </div>
-
-          <v-list
-            v-if="apiStateLoaded"
-            :opened="['Common']"
-          >
-            <v-list-group
-              :model-value="true"
-              value="Common"
-            >
-              <template #activator="{props}">
-                <v-list-item
-                  v-bind="props"
-                  prepend-icon="mdi-information"
-                  title="Common"
-                />
+              </dd>
+              <dt>{{ t('services.version') }}</dt>
+              <dd>{{ version || '–' }}</dd>
+              <dt>{{ t('services.column.target') }}</dt>
+              <dd><TargetLabel :resource-id="serviceInstance.resourceId" /></dd>
+              <dt>{{ t('services.column.ports') }}</dt>
+              <dd><ServicePortLinks :instance="serviceInstance" /></dd>
+              <template v-if="(serviceInstance.tags ?? []).length > 0">
+                <dt>{{ t('services.column.tags') }}</dt>
+                <dd>
+                  <v-chip
+                    v-for="tag in serviceInstance.tags"
+                    :key="tag"
+                    class="mr-1"
+                  >
+                    {{ tag }}
+                  </v-chip>
+                </dd>
               </template>
-              <v-table>
-                <tbody>
-                  <tr>
-                    <th>{{ 'Id' }}</th>
-                    <td colspan="3">
-                      {{ serviceInstance.id }}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Service Offering' }}</th>
-                    <td colspan="3">
-                      <a @click="$router.push({ path: `/services/offerings/${serviceInstance.serviceOfferingId}` })">
-                        {{ serviceOfferingById(serviceInstance.serviceOfferingId).name }}
-                      </a>
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Version' }}</th>
-                    <td colspan="3">
-                      {{ serviceOfferingById(serviceInstance.serviceOfferingId).versions.find(version => version.id === serviceInstance.serviceOfferingVersionId)?.version }}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Tags' }}</th>
-                    <td colspan="3">
-                      <v-chip
-                        v-for="tag in serviceInstance.tags"
-                        :key="tag"
-                      >
-                        {{ tag }}
-                      </v-chip>
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Groups' }}</th>
-                    <td colspan="3">
-                      <v-chip
-                        v-for="groupId in serviceInstance.groupIds"
-                        :key="groupId"
-                      >
-                        {{ serviceInstanceGroupById(groupId).name }}
-                      </v-chip>
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Created' }}</th>
-                    <td colspan="3">
-                      {{ moment(String(serviceInstanceDetails.initialCreation)).format('DD.MM.YYYY - HH:mm') }}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Last Update' }}</th>
-                    <td colspan="3">
-                      {{ moment(String(serviceInstanceDetails.lastUpdate)).format('DD.MM.YYYY - HH:mm') }}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Resource' }}</th>
-                    <td colspan="3">
+              <template v-if="(serviceInstance.groupIds ?? []).length > 0">
+                <dt>{{ t('services.groups') }}</dt>
+                <dd>
+                  <v-chip
+                    v-for="groupId in serviceInstance.groupIds"
+                    :key="groupId"
+                    class="mr-1"
+                  >
+                    {{ instancesStore.serviceInstanceGroupById(groupId)?.name ?? groupId }}
+                  </v-chip>
+                </dd>
+              </template>
+              <template v-if="details">
+                <dt>{{ t('services.created') }}</dt>
+                <dd>{{ formatDateTime(details.initialCreation) }}</dd>
+                <dt>{{ t('services.changed') }}</dt>
+                <dd>{{ formatDateTime(details.lastUpdate) }}</dd>
+              </template>
+            </dl>
+          </v-window-item>
+
+          <v-window-item value="options">
+            <v-table
+              v-if="options.length > 0"
+              class="slm-stack"
+            >
+              <thead>
+                <tr>
+                  <th>{{ t('services.optionName') }}</th>
+                  <th>{{ t('services.optionValue') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="option in options"
+                  :key="optionKey(option)"
+                >
+                  <td>
+                    {{ option.name }}
+                    <div
+                      v-if="option.description"
+                      class="text-muted"
+                    >
+                      {{ option.description }}
+                    </div>
+                  </td>
+                  <td class="service-details__value">
+                    <span v-if="option.valueType === 'PASSWORD'">•••••••••••••</span>
+                    <template v-else-if="option.valueType === 'AAS_SM_TEMPLATE'">
                       <a
-                        v-if="resourceById(serviceInstance.resourceId) !== undefined"
-                        @click="selectedResource = resourceById(serviceInstance.resourceId)"
+                        v-if="aasLinks[optionKey(option)]"
+                        :href="aasLinks[optionKey(option)].url"
+                        target="_blank"
+                        rel="noreferrer noopener"
                       >
-                        {{ resourceById(serviceInstance.resourceId).hostname }}
-                      </a>
-                      <span v-else-if="clusterById(serviceInstance.resourceId) !== undefined">
+                        {{ aasLinks[optionKey(option)].name }}
                         <v-icon
-                          icon="mdi-server-network"
+                          icon="mdi-open-in-new"
                           size="small"
                         />
-                        {{ clusterById(serviceInstance.resourceId).name }}
-                      </span>
-                      <div v-else>
-                        -
-                      </div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Ports' }}</th>
-                    <td colspan="3">
-                      <span>
-                        <a
-                          v-for="portLink in getPortLinks(serviceInstance)"
-                          :key="portLink.text"
-                          :href="portLink.link"
-                          target="_blank"
-                          rel="noreferrer noopener"
-                        >
-                          {{ portLink.text }}
-                        </a>
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </v-table>
-            </v-list-group>
-            <v-list-group value="Access">
-              <template #activator="{props}">
-                <v-list-item
-                  v-bind="props"
-                  prepend-icon="mdi-account-key"
-                  title="Access"
-                />
-              </template>
-              <service-instance-access :service-instance-id="serviceInstance.id" />
-            </v-list-group>
-            <v-list-group value="Service Options">
-              <template #activator="{props}">
-                <v-list-item
-                  v-bind="props"
-                  prepend-icon="mdi-adjust"
-                  title="Service Options"
-                />
-              </template>
-              <v-table
-                v-if="serviceInstanceDetails.serviceOptions.length>0"
-                fixed-header
-              >
-                <template #default>
-                  <thead>
-                    <tr>
-                      <th class="text-left">
-                        Name
-                      </th>
-                      <th class="text-left">
-                        Value
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="serviceOption in serviceInstanceDetails.serviceOptions"
-                      :key="serviceOption.relation + '|' + serviceOption.key"
-                    >
-                      <td>
-                        <v-tooltip
-                          v-if="serviceOption.description != null"
-                          location="bottom"
-                        >
-                          <template #activator="{ props }">
-                            <div
-                              v-bind="props"
-                            >
-                              {{ serviceOption.name }}
-                            </div>
-                          </template>
-                          <span>{{ serviceOption.description }}</span>
-                        </v-tooltip>
-                      </td>
-                      <td>
-                        <div v-if="serviceOption.valueType === 'PASSWORD'">
-                          •••••••••••••
-                        </div>
-                        <div v-else-if="serviceOption.valueType === 'AAS_SM_TEMPLATE'">
-                          <a
-                            :href="aasGuiUrls[serviceOption.relation + '|' + serviceOption.key].url"
-                            target="_blank"
-                          >
-                            {{ aasGuiUrls[serviceOption.relation + '|' + serviceOption.key].name }}
-                            <v-icon>mdi-open-in-new</v-icon>
-                          </a>
-                        </div>
-                        <a
-                          v-else-if="serviceOption.currentValue instanceof String ? serviceOption.currentValue.startsWith('http') : false"
-                          :href="serviceOption.currentValue"
-                          target="_blank"
-                        >
-                          {{ serviceOption.currentValue }}
-                        </a>
-                        <div v-else>
-                          {{ serviceOption.currentValue }}
-                        </div>
-                      </td>
-                    </tr>
-                  </tbody>
-                </template>
-              </v-table>
-              <no-item-available-note
-                v-else
-                item="Service Options"
-              />
-            </v-list-group>
-            <v-list-group>
-              <template #activator="{ props }">
-                <v-list-item
-                  v-bind="props"
-                  prepend-icon="mdi-source-branch"
-                  title="Version History"
-                />
-              </template>
-              <v-table fixed-header>
-                <thead>
-                  <tr>
-                    <th class="text-left">
-                      Time
-                    </th>
-                    <th class="text-left">
-                      Action
-                    </th>
-                    <th class="text-left">
-                      Version
-                    </th>
-                    <th class="text-left">
-                      Result
-                    </th>
-                    <th class="text-left">
-                      Check
-                    </th>
-                    <th class="text-left">
-                      Reason
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="entry in history"
-                    :key="entry.orderId"
-                  >
-                    <td>{{ moment(String(entry.timestamp)).format('DD.MM.YYYY - HH:mm') }}</td>
-                    <td>{{ entry.type ?? '-' }}</td>
-                    <td>
-                      {{ entry.version ?? 'unknown' }}
-                      <v-chip
-                        v-if="entry.current"
-                        size="x-small"
-                        color="success"
-                      >
-                        current
-                      </v-chip>
-                    </td>
-                    <td>{{ entry.result }}</td>
-                    <td>{{ entry.verificationState ?? '-' }}</td>
-                    <td>{{ entry.reason }}</td>
-                  </tr>
-                </tbody>
-              </v-table>
+                      </a>
+                      <span v-else>{{ option.currentValue }}</span>
+                    </template>
+                    <a
+                      v-else-if="isLink(String(option.currentValue ?? ''))"
+                      :href="String(option.currentValue)"
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    >{{ option.currentValue }}</a>
+                    <span v-else>{{ option.currentValue }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </v-table>
+            <p
+              v-else-if="!loading"
+              class="text-muted"
+            >
+              {{ t('services.noOptions') }}
+            </p>
+          </v-window-item>
+
+          <v-window-item value="access">
+            <ServiceInstanceAccess :service-instance-id="serviceInstance.id!" />
+          </v-window-item>
+
+          <v-window-item value="versions">
+            <div class="d-flex justify-end mb-2">
               <v-btn
-                class="ma-2"
                 prepend-icon="mdi-undo"
-                :disabled="!rollbackAvailable"
+                :disabled="!previous"
                 @click="onRollbackClicked"
               >
-                Roll back to previous version
+                {{ t('services.rollback.action') }}
               </v-btn>
-            </v-list-group>
-            <v-list-group value="ChangeLog">
-              <template #activator="{ props }">
-                <v-list-item
-                  v-bind="props"
-                  prepend-icon="mdi-link-variant"
-                  title="Change Log"
-                />
-              </template>
-              <ServiceInstanceChangeLog :service-instance-id="serviceInstance.id" />
-            </v-list-group>
-            <v-list-group>
-              <template #activator="{ props }">
-                <v-list-item
-                  v-bind="props"
-                  prepend-icon="mdi-history"
-                  title="Order History"
-                />
-              </template>
-              <v-table fixed-header>
-                <template #default>
-                  <thead>
-                    <tr>
-                      <th class="text-left">
-                        Created
-                      </th>
-                      <th class="text-left">
-                        Order Id
-                      </th>
-                      <th class="text-left">
-                        Result
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="order in serviceInstanceDetails.orderHistory"
-                      :key="order.id"
-                    >
-                      <td>{{ moment(String(order.created)).format('DD.MM.YYYY - HH:mm') }}</td>
-                      <td>{{ order.id }}</td>
-                      <td>{{ order.serviceOrderResult }}</td>
-                    </tr>
-                  </tbody>
-                </template>
-              </v-table>
-            </v-list-group>
-          </v-list>
-
-          <v-dialog
-            v-model="rollbackDialog"
-            max-width="500"
-          >
-            <v-card>
-              <v-card-title>Roll back service?</v-card-title>
-              <v-card-text>
-                The service is rolled back to version {{ previousVersionText }}.
-                <v-alert
-                  v-if="rollbackDependencyWarnings.length > 0"
-                  class="mt-4"
-                  type="warning"
-                  variant="tonal"
-                  density="compact"
-                  title="Dependencies between service offerings"
-                >
-                  <div
-                    v-for="warning in rollbackDependencyWarnings"
-                    :key="warning"
-                  >
-                    {{ warning }}
-                  </div>
-                </v-alert>
-              </v-card-text>
-              <v-card-actions class="justify-end">
-                <v-btn
-                  variant="text"
-                  @click="rollbackDialog = false"
-                >
-                  Cancel
-                </v-btn>
-                <v-btn
-                  color="primary"
-                  variant="text"
-                  @click="onRollbackConfirmed"
-                >
-                  Roll back
-                </v-btn>
-              </v-card-actions>
-            </v-card>
-          </v-dialog>
-
-          <v-card-actions class="justify-end">
-            <v-btn
-              variant="text"
-              @click="onCloseButtonClicked"
+            </div>
+            <v-data-table
+              class="slm-stack"
+              :headers="historyHeaders"
+              :items="history"
+              item-value="orderId"
+              :hide-default-footer="history.length <= 10"
+              :no-data-text="t('services.noEntries')"
             >
-              Close
-            </v-btn>
-          </v-card-actions>
-        </v-card-text>
-      </v-card>
+              <template #item.timestamp="{ item }">
+                {{ formatDateTime(item.timestamp) }}
+              </template>
+              <template #item.type="{ item }">
+                {{ item.type ? t(`services.orderType.${item.type}`) : '–' }}
+              </template>
+              <template #item.version="{ item }">
+                {{ item.version ?? '–' }}
+                <base-status-chip
+                  v-if="item.current"
+                  tone="success"
+                  :text="t('services.current')"
+                />
+              </template>
+              <template #item.result="{ item }">
+                <OrderResult :result="item.result" />
+              </template>
+              <template #item.verificationState="{ item }">
+                {{ item.verificationState ? t(`services.check.${item.verificationState}`) : '–' }}
+              </template>
+            </v-data-table>
+          </v-window-item>
 
-      <DeviceInfoView
-        :resource="selectedResource"
-        @closed="selectedResource = null"
-      />
-    </template>
+          <!-- Independent of the details, e.g. of a device that is gone: the log matters most then -->
+          <v-window-item value="changeLog">
+            <ServiceInstanceChangeLog :service-instance-id="serviceInstance.id!" />
+          </v-window-item>
+
+          <v-window-item value="orders">
+            <v-data-table
+              class="slm-stack"
+              :headers="orderHeaders"
+              :items="details?.orderHistory ?? []"
+              item-value="id"
+              :hide-default-footer="(details?.orderHistory ?? []).length <= 10"
+              :no-data-text="t('services.noEntries')"
+            >
+              <template #item.created="{ item }">
+                {{ formatDateTime(item.created) }}
+              </template>
+              <template #item.id="{ item }">
+                <span class="mono">{{ item.id }}</span>
+              </template>
+              <template #item.serviceOrderResult="{ item }">
+                <OrderResult :result="item.serviceOrderResult" />
+              </template>
+            </v-data-table>
+          </v-window-item>
+        </v-window>
+      </v-card-text>
+
+      <ConfirmDialog
+        :show="rollbackDialog"
+        :title="t('services.rollback.title')"
+        :confirm-button-label="t('services.rollback.confirm')"
+        :cancel-button-label="t('services.cancel')"
+        width="480"
+        @canceled="rollbackDialog = false"
+        @confirmed="onRollbackConfirmed"
+      >
+        <template #content>
+          {{ t('services.rollback.text', {version: previous?.version ?? ''}) }}
+          <DependencyWarnings :warnings="rollbackWarnings" />
+        </template>
+      </ConfirmDialog>
+    </v-card>
   </v-dialog>
 </template>
 
-<script>
-
-import {serviceInstanceMixin} from "@/components/services/serviceInstanceMixin";
-import DeviceInfoView from '@/components/resources/deviceinfo/DeviceInfoView.vue'
-import ApiState from "@/api/apiState";
-import ProgressCircular from "@/components/base/ProgressCircular.vue";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
-import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
-import {useResourceClustersStore} from "@/stores/resourceClustersStore";
-import {storeToRefs} from "pinia";
-import ResourceManagementClient from "@/api/resource-management/resource-management-client";
+<script setup lang="ts">
+import {computed, ref, watch} from "vue";
+import {useI18n} from "vue-i18n";
+import {useBreakpoints} from "@/app/useBreakpoints";
+import {useToast} from "@/utils/toast";
 import logRequestError from "@/api/restApiHelper";
+import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
-import {useEnvStore} from "@/stores/environmentStore";
-import {encodeAasId} from "@/utils/aasId";
-import {isWaitingForProductionWindow} from "@/utils/gatedJob";
-import {versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
-import {useGatedJobsStore} from "@/stores/gatedJobsStore";
+import type {
+  ServiceInstance,
+  ServiceInstanceDetails,
+  ServiceInstanceHistoryEntry,
+  ServiceOptionWithCurrentValue,
+} from "@/api/service-management/client";
+import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
+import DependencyWarnings from "@/components/services/DependencyWarnings.vue";
+import ServicePortLinks from "@/components/services/ServicePortLinks.vue";
+import TargetLabel from "@/components/services/TargetLabel.vue";
+import OrderResult from "@/components/services/dialog/OrderResult.vue";
 import ServiceInstanceAccess from "@/components/services/dialog/ServiceInstanceAccess.vue";
 import ServiceInstanceChangeLog from "@/components/services/dialog/ServiceInstanceChangeLog.vue";
+import {offeringVersion} from "@/components/services/serviceInstances";
+import {useEnvStore} from "@/stores/environmentStore";
+import {useGatedJobsStore} from "@/stores/gatedJobsStore";
+import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
+import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
+import {encodeAasId} from "@/utils/aasId";
+import {errorMessage, isLink} from "@/utils/changeRequests";
+import {formatDateTime} from "@/utils/dateUtils";
+import {isWaitingForProductionWindow} from "@/utils/gatedJob";
+import {versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
 
-export default {
-    name: 'ServiceInstanceDetailsDialog',
-    components: {NoItemAvailableNote, ProgressCircular, DeviceInfoView, ServiceInstanceAccess, ServiceInstanceChangeLog },
-    mixins: [ serviceInstanceMixin ],
-    props: {
-      serviceInstance: {
-        type: Object,
-        default: null
-      }
-    },
-    emits: ['closed'],
-    setup(){
-      const envStore = useEnvStore();
-      const serviceInstancesStore = useServiceInstancesStore();
-      const serviceOfferingsStore = useServiceOfferingsStore();
-      const resourceDevicesStore = useResourceDevicesStore();
-      const {serviceInstanceGroupById} = storeToRefs(serviceInstancesStore)
-      const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
-      const {resourceById} = storeToRefs(resourceDevicesStore)
-      const {clusterById} = storeToRefs(useResourceClustersStore())
-      return {envStore, serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById};
-    },
-    data () {
-      return {
-        selectedResource: null,
-        apiState: ApiState.INIT,
-        serviceInstanceDetails: null,
-        aasGuiUrls: {},
-        history: [],
-        rollbackDialog: false,
-        rollbackDependencyWarnings: []
-      }
-    },
-    computed: {
-      app() {
-        return app
-      },
-      showDialog () {
-        return this.serviceInstance !== null
-      },
-      previousEntry () {
-        return this.history.find(e => e.rollbackTarget)
-      },
-      rollbackAvailable () {
-        return this.previousEntry !== undefined
-      },
-      previousVersionText () {
-        return this.previousEntry?.version ?? ''
-      },
-      apiStateLoaded () {
-        return (this.apiState === ApiState.LOADED || this.apiState === ApiState.UPDATING)
-      },
-      apiStateLoading () {
-        return this.apiState === ApiState.LOADING || this.apiState === ApiState.INIT
-      },
-      apiStateError () {
-        return this.apiState === ApiState.ERROR
-      },
-    },
-    watch: {
-      serviceInstance: {
-        immediate: true,
-        handler (val) {
-          if (val != null) {
-            this.loadHistory()
-            ServiceManagementClient.serviceInstancesApi.getServiceInstanceDetails(this.serviceInstance.id).then(response => {
-              this.serviceInstanceDetails = response.data
-              this.apiState = ApiState.LOADED
+const props = withDefaults(defineProps<{ serviceInstance?: ServiceInstance | null }>(), {serviceInstance: null});
+const emit = defineEmits<{ (e: 'closed'): void }>();
 
-              response.data.serviceOptions.forEach(serviceOption => {
-                if (serviceOption.valueType === "AAS_SM_TEMPLATE") {
-                  ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(encodeAasId(serviceOption.defaultValue), serviceOption.currentValue)
-                      .then(res => {
-                        const response = res.data;
-                    const aasGuiBaseUrl = this.envStore.basyxAasGuiUrl
-                    const smEndpoint = response[0].smEndpoint
-                    const aasGuiUrl = `${aasGuiBaseUrl}/?aas=${smEndpoint.replace('aas/submodels', 'aas&path=submodels')}`
-                    console.log(response)
-                    this.aasGuiUrls[serviceOption.relation + '|' + serviceOption.key] = {
-                      name: response[0].name,
-                      url: aasGuiUrl,
-                    }
-                  }).catch(e => {
-                    console.log("test")
-                    logRequestError(e)
-                    this.apiState = ApiState.ERROR
-                  })
-                }
-              })
-            } ).catch(e => {
-              logRequestError(e)
-              this.apiState = ApiState.ERROR
-            })
-          }
-        }
-      }
-    },
-    methods: {
-      loadHistory () {
-        ServiceManagementClient.serviceInstancesApi.getHistoryOfServiceInstance(this.serviceInstance.id)
-            .then(response => { this.history = response.data })
-            .catch(logRequestError)
-      },
-      onRollbackClicked () {
-        this.rollbackDependencyWarnings = []
-        this.rollbackDialog = true
-        const target = this.previousEntry?.serviceOfferingVersionId
-        if (target) {
-          versionChangeDependencyWarnings(ServiceManagementClient.serviceInstancesApi, this.serviceInstance.id, target)
-              .then(warnings => {
-                this.rollbackDependencyWarnings = warnings
-              })
-        }
-      },
-      onRollbackConfirmed () {
-        this.rollbackDialog = false
-        ServiceManagementClient.serviceInstancesApi.rollbackServiceInstance(
-            this.serviceInstance.id, this.previousEntry.serviceOfferingVersionId, 'Manual rollback from UI')
-            .then(response => {
-              if (isWaitingForProductionWindow(response)) {
-                this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
-                useGatedJobsStore().getWaitingJobs()
-              } else {
-                this.$toast.info('Rollback started')
-              }
-              this.loadHistory()
-            }).catch(logRequestError)
-      },
-      onCloseButtonClicked () {
-        this.$emit('closed')
-      },
-    },
+const {t} = useI18n();
+const $toast = useToast();
+const {mobile} = useBreakpoints();
+const envStore = useEnvStore();
+const instancesStore = useServiceInstancesStore();
+const offeringsStore = useServiceOfferingsStore();
+const api = ServiceManagementClient.serviceInstancesApi;
+
+const tabs = ['overview', 'options', 'access', 'versions', 'changeLog', 'orders'];
+const tab = ref('overview');
+const details = ref<ServiceInstanceDetails | null>(null);
+const history = ref<ServiceInstanceHistoryEntry[]>([]);
+const aasLinks = ref<Record<string, { name: string, url: string }>>({});
+const loading = ref(false);
+const failed = ref(false);
+const rollbackDialog = ref(false);
+const rollbackWarnings = ref<string[]>([]);
+
+const offering = computed(() => offeringsStore.serviceOfferingById(props.serviceInstance?.serviceOfferingId));
+const version = computed(() => offeringVersion(offering.value, props.serviceInstance?.serviceOfferingVersionId)?.version ?? '');
+const options = computed(() => details.value?.serviceOptions ?? []);
+/** Version a rollback goes to; undefined if there is none. */
+const previous = computed(() => history.value.find(entry => entry.rollbackTarget));
+
+const historyHeaders = computed(() => [
+  column('timestamp', 'time'), column('type', 'action'), column('version', 'version'), column('result', 'result'),
+  column('verificationState', 'check'), column('reason', 'reason'),
+]);
+const orderHeaders = computed(() => [
+  column('created', 'time'), column('id', 'order'), column('serviceOrderResult', 'result'),
+]);
+
+function column(key: string, text: string) {
+  const title = t(`services.history.${text}`);
+  return {title, key, sortable: false, cellProps: {'data-label': title}};
+}
+
+const optionKey = (option: ServiceOptionWithCurrentValue) => `${option.relation}|${option.key}`;
+
+watch(() => props.serviceInstance?.id, id => {
+  details.value = null;
+  history.value = [];
+  aasLinks.value = {};
+  failed.value = false;
+  tab.value = 'overview';
+  rollbackDialog.value = false;
+  if (id) {
+    load(id);
+    loadHistory(id);
   }
+}, {immediate: true});
+
+/** False if another service was opened in the meantime. */
+const isCurrent = (id: string) => props.serviceInstance?.id === id;
+
+async function load(id: string) {
+  loading.value = true;
+  try {
+    const response = await api.getServiceInstanceDetails(id);
+    if (isCurrent(id)) {
+      details.value = response.data;
+      options.value.filter(option => option.valueType === 'AAS_SM_TEMPLATE').forEach(option => loadAasLink(option));
+    }
+  } catch (e) {
+    logRequestError(e);
+    failed.value = isCurrent(id);
+  } finally {
+    if (isCurrent(id)) {
+      loading.value = false;
+    }
+  }
+}
+
+async function loadAasLink(option: ServiceOptionWithCurrentValue) {
+  try {
+    const [submodel] = (await ResourceManagementClient.submodelTemplatesRestControllerApi
+      .getSubmodelTemplateInstancesBySemanticId(encodeAasId(option.defaultValue), String(option.currentValue))).data;
+    if (submodel?.smEndpoint) {
+      aasLinks.value[optionKey(option)] = {
+        name: submodel.name ?? String(option.currentValue),
+        url: `${envStore.basyxAasGuiUrl}/?aas=${submodel.smEndpoint.replace('aas/submodels', 'aas&path=submodels')}`,
+      };
+    }
+  } catch (e) {
+    logRequestError(e);
+  }
+}
+
+function loadHistory(id: string) {
+  api.getHistoryOfServiceInstance(id).then(response => {
+    if (isCurrent(id)) {
+      history.value = response.data ?? [];
+    }
+  }).catch(logRequestError);
+}
+
+function onRollbackClicked() {
+  rollbackWarnings.value = [];
+  rollbackDialog.value = true;
+  const target = previous.value?.serviceOfferingVersionId;
+  if (target) {
+    versionChangeDependencyWarnings(api, props.serviceInstance!.id!, target).then(warnings => {
+      rollbackWarnings.value = warnings;
+    });
+  }
+}
+
+function onRollbackConfirmed() {
+  const id = props.serviceInstance!.id!;
+  rollbackDialog.value = false;
+  api.rollbackServiceInstance(id, previous.value?.serviceOfferingVersionId ?? undefined, 'Manual rollback from UI').then(response => {
+    if (isWaitingForProductionWindow(response)) {
+      $toast.info(t('ProductionWindows.Notice.Waiting'));
+      useGatedJobsStore().getWaitingJobs();
+    } else {
+      $toast.info(t('services.rollback.started'));
+    }
+    loadHistory(id);
+  }).catch(e => {
+    logRequestError(e);
+    $toast.error(errorMessage(e) ?? t('services.rollback.failed'));
+  });
+}
 </script>
+
+<style lang="scss">
+.service-details {
+  &__head {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 18px 12px 8px 24px;
+
+    h2 { margin: 0; font-size: 20px; font-weight: 600; color: rgb(var(--v-theme-heading)); overflow-wrap: anywhere; }
+  }
+
+  &__value { overflow-wrap: anywhere; }
+}
+
+.service-facts {
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  gap: 10px 24px;
+  margin: 0;
+
+  dt { color: rgb(var(--v-theme-muted)); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+}
+</style>

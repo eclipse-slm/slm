@@ -1,95 +1,323 @@
 <template>
-  <v-container
-    fluid
-    class="cr-detail"
-    :class="{ 'cr-detail--mobile': smAndDown }"
+  <base-page-header
+    :title="cr?.title || shortId(changeRequestId)"
+    :text="cr ? summary : undefined"
+    :back="{title: t('changes.title'), to: '/change-requests'}"
   >
-    <div class="mb-2">
-      <v-btn
-        variant="text"
-        prepend-icon="mdi-arrow-left"
-        to="/change-requests"
-        class="px-1"
-      >
-        Change requests
-      </v-btn>
-    </div>
-
-    <div
-      v-if="loading && !cr"
-      class="text-center"
-    >
-      <v-progress-circular
-        :size="70"
-        :width="7"
-        color="primary"
-        indeterminate
+    <template #status>
+      <ChangeRequestStateChip
+        v-if="cr"
+        :state="cr.state"
       />
-    </div>
+      <base-status-chip
+        v-if="cr?.type && cr.type !== 'STANDARD'"
+        :tone="cr.type === 'EMERGENCY' ? 'error' : 'neutral'"
+        :text="t(cr.type === 'EMERGENCY' ? 'changes.emergency' : 'changes.system')"
+      />
+      <base-status-chip
+        v-if="cr?.archived"
+        icon="mdi-archive-outline"
+        :text="t('changes.archived')"
+      />
+    </template>
+  </base-page-header>
 
+  <v-progress-linear
+    v-if="loading && !cr"
+    indeterminate
+  />
+  <v-alert
+    v-if="error"
+    type="error"
+  >
+    {{ error }}
+  </v-alert>
+
+  <template v-if="cr">
+    <!-- The agent (or requester) wants more than the risk class allows without a person -->
     <v-alert
-      v-if="error"
-      type="error"
-      variant="tonal"
+      v-if="(cr.escalationReasons ?? []).length > 0"
+      type="warning"
+      icon="mdi-alert-octagon"
+      :title="t('changes.escalation')"
     >
-      {{ error }}
+      <ul class="cr-reasons">
+        <li
+          v-for="(reason, index) in cr.escalationReasons"
+          :key="index"
+        >
+          {{ reason }}
+        </li>
+      </ul>
     </v-alert>
 
-    <template v-if="cr">
-      <!-- Header -->
-      <v-card class="mb-4">
-        <v-card-text>
-          <div class="d-flex flex-wrap align-center ga-2 mb-2">
-            <change-request-state-chip :state="cr.state" />
-            <risk-class-chip
-              :level="cr.riskClass"
-              :risk-classes="store.riskClasses"
-            />
-            <v-chip
-              size="small"
-              variant="outlined"
-              :prepend-icon="changeRequestActionIcon(cr.action)"
-            >
-              {{ cr.action }}
-            </v-chip>
-            <v-chip
-              v-if="cr.type && cr.type !== 'STANDARD'"
-              size="small"
-              variant="flat"
-              :color="cr.type === 'EMERGENCY' ? 'error' : 'grey'"
-            >
-              {{ cr.type }}
-            </v-chip>
-            <v-chip
-              v-if="cr.archived"
-              size="small"
-              variant="outlined"
-              prepend-icon="mdi-archive-outline"
-            >
-              Archived
-            </v-chip>
-          </div>
-          <h2 class="text-headline-small cr-title mb-3">
-            {{ cr.title || shortId(cr.id) }}
-          </h2>
+    <v-alert
+      v-if="cr.reviewStatus === 'PENDING'"
+      type="info"
+      icon="mdi-eye-check-outline"
+      :title="t('changes.reviewTitle')"
+    >
+      {{ cr.reviewDueAt ? t('changes.reviewDue', {date: formatDateTime(cr.reviewDueAt)}) : t('changes.reviewText') }}
+    </v-alert>
 
+    <v-alert
+      v-if="cr.executionDetail"
+      :type="cr.state === 'FAILED' ? 'error' : 'info'"
+      :title="t('changes.execution')"
+    >
+      <div class="cr-prewrap">
+        {{ cr.executionDetail }}
+      </div>
+    </v-alert>
+
+    <div class="cr-layout">
+      <base-material-card
+        class="cr-layout__decision"
+        :title="t('changes.decision')"
+      >
+        <div class="cr-section">
+          <h3>{{ t('changes.risk') }}</h3>
+          <RiskClassChip
+            :level="cr.riskClass"
+            :risk-classes="store.riskClasses"
+          />
+          <p class="text-muted">
+            {{ store.riskClasses.find(riskClass => riskClass.level === cr!.riskClass)?.description }}
+          </p>
+        </div>
+
+        <div
+          v-if="(cr.evidence ?? []).length > 0"
+          class="cr-section"
+        >
+          <h3>{{ t('changes.evidence') }}</h3>
+          <div
+            v-for="(evidence, index) in cr.evidence"
+            :key="index"
+            class="cr-entry"
+          >
+            <base-status-chip
+              :tone="evidenceStatusTone(evidence.status)"
+              :text="t(`changes.evidenceState.${evidence.status ?? 'UNKNOWN'}`)"
+            />
+            <div>
+              {{ evidence.type }}
+              <div class="text-muted">
+                {{ evidence.summary }}
+              </div>
+              <span
+                v-if="evidence.ref && !isLink(evidence.ref)"
+                class="mono text-muted"
+              >{{ evidence.ref }}</span>
+            </div>
+            <v-btn
+              v-if="isLink(evidence.ref)"
+              :href="evidence.ref"
+              target="_blank"
+              rel="noreferrer noopener"
+              icon="mdi-open-in-new"
+              variant="text"
+              size="small"
+              :title="evidence.ref"
+              :aria-label="t('changes.openEvidence', {type: evidence.type})"
+            />
+          </div>
+        </div>
+
+        <div class="cr-section">
+          <h3>{{ t('changes.approvals') }}</h3>
+          <p>{{ approvalProgressText(cr) }}</p>
+          <v-progress-linear
+            v-if="(cr.requiredApprovals ?? 0) > 0"
+            :model-value="Math.min(100, 100 * humanApprovalCount(cr) / (cr.requiredApprovals ?? 1))"
+            color="success"
+            height="6"
+            rounded
+          />
+          <div
+            v-for="(approval, index) in cr.approvals"
+            :key="index"
+            class="cr-entry"
+          >
+            <base-status-chip
+              :tone="approval.decision === 'APPROVED' ? 'success' : 'error'"
+              :text="t(approval.decision === 'APPROVED' ? 'changes.state.APPROVED' : 'changes.state.REJECTED')"
+            />
+            <div>
+              {{ approval.approverType === 'POLICY' ? `${t('changes.policy')}: ` : '' }}{{ approval.approverName || approval.approverRef }}
+              <div class="text-muted">
+                {{ formatDateTime(approval.decidedAt) }}{{ approval.comment ? ` · ${approval.comment}` : '' }}
+              </div>
+            </div>
+          </div>
+          <p
+            v-if="(cr.approvals ?? []).length === 0 && (cr.requiredApprovals ?? 0) > 0"
+            class="text-muted"
+          >
+            {{ t('changes.noDecisions') }}
+          </p>
+        </div>
+
+        <!-- On phones fixed above the bottom bar, so the decision is always in reach -->
+        <div
+          v-if="hasActions"
+          class="cr-actions"
+          :class="{'cr-actions--mobile': mobile}"
+        >
+          <v-btn
+            v-if="actions.approve"
+            color="success"
+            prepend-icon="mdi-check"
+            @click="decisionMode = 'approve'"
+          >
+            {{ t('changes.command.approve') }}
+          </v-btn>
+          <v-btn
+            v-if="actions.reject"
+            color="error"
+            prepend-icon="mdi-close"
+            @click="decisionMode = 'reject'"
+          >
+            {{ t('changes.command.reject') }}
+          </v-btn>
+          <v-btn
+            v-if="actions.submit"
+            color="primary"
+            prepend-icon="mdi-send"
+            :loading="running === 'submit'"
+            @click="command('submit')"
+          >
+            {{ t('changes.command.submit') }}
+          </v-btn>
+          <v-btn
+            v-if="actions.execute"
+            color="primary"
+            prepend-icon="mdi-play"
+            :loading="running === 'execute'"
+            @click="command('execute')"
+          >
+            {{ t('changes.command.execute') }}
+          </v-btn>
+          <v-btn
+            v-if="actions.confirmReview"
+            color="primary"
+            prepend-icon="mdi-eye-check-outline"
+            @click="decisionMode = 'review'"
+          >
+            {{ t('changes.command.review') }}
+          </v-btn>
+          <v-btn
+            v-if="actions.withdraw"
+            prepend-icon="mdi-undo-variant"
+            :loading="running === 'withdraw'"
+            @click="command('withdraw')"
+          >
+            {{ t('changes.command.withdraw') }}
+          </v-btn>
+        </div>
+      </base-material-card>
+
+      <div class="cr-layout__main">
+        <base-material-card :title="t('changes.whatChanges')">
+          <div class="cr-section">
+            <p>{{ summary }}</p>
+            <p
+              v-if="hasReportedChanges"
+              class="text-muted"
+            >
+              {{ t('changes.reportedHint') }}
+            </p>
+          </div>
+          <v-table
+            v-if="(cr.changes ?? []).length > 0"
+            class="slm-stack cr-changes"
+          >
+            <thead>
+              <tr>
+                <th>{{ t('changes.setting') }}</th>
+                <th>{{ t('changes.before') }}</th>
+                <th>{{ t('changes.after') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(change, index) in cr.changes"
+                :key="index"
+              >
+                <td class="mono">
+                  {{ change.key }}
+                  <base-status-chip
+                    v-if="change.recordedBy === 'REQUESTER'"
+                    :text="t('changes.reported')"
+                  />
+                </td>
+                <td
+                  class="mono text-muted"
+                  :data-label="t('changes.before')"
+                >
+                  {{ change.oldValue ?? '–' }}
+                </td>
+                <td
+                  class="mono"
+                  :data-label="t('changes.after')"
+                >
+                  <strong>{{ change.newValue ?? '–' }}</strong>
+                </td>
+              </tr>
+            </tbody>
+          </v-table>
+          <div class="cr-section">
+            <h3>{{ t('changes.why') }}</h3>
+            <p class="cr-prewrap">
+              {{ cr.description || t('changes.noReason') }}
+            </p>
+          </div>
+          <div
+            v-if="cr.diffText || cr.diffRef"
+            class="cr-section"
+          >
+            <h3>{{ t('changes.diff') }}</h3>
+            <a
+              v-if="isLink(cr.diffRef)"
+              class="cr-break"
+              :href="cr.diffRef"
+              target="_blank"
+              rel="noreferrer noopener"
+            >{{ cr.diffRef }}</a>
+            <span
+              v-else-if="cr.diffRef"
+              class="mono cr-break"
+            >{{ cr.diffRef }}</span>
+            <pre
+              v-if="cr.diffText"
+              class="cr-diff"
+            ><span
+              v-for="(line, index) in diffLines(cr.diffText)"
+              :key="index"
+              :class="`cr-diff-${line.kind}`"
+            >{{ line.text }}
+</span></pre>
+          </div>
+        </base-material-card>
+
+        <base-material-card :title="t('changes.details')">
           <dl class="cr-facts">
-            <dt>Requester</dt>
+            <dt>{{ t('changes.requester') }}</dt>
             <dd>
-              <requester-label :requester="cr.requester" />
+              <RequesterLabel :requester="cr.requester" />
               <span
                 v-if="cr.requester?.type === 'AGENT'"
-                class="text-medium-emphasis"
-              > (agent)</span>
+                class="text-muted"
+              > ({{ t('changes.agent') }})</span>
             </dd>
 
             <template v-if="viaText">
-              <dt>Via</dt>
+              <dt>{{ t('changes.via') }}</dt>
               <dd>{{ viaText }}</dd>
             </template>
 
             <template v-if="cr.trigger?.type || cr.trigger?.ref">
-              <dt>Trigger</dt>
+              <dt>{{ t('changes.trigger') }}</dt>
               <dd>
                 {{ cr.trigger?.type }}
                 <a
@@ -103,439 +331,106 @@
             </template>
 
             <template v-if="cr.model?.name">
-              <dt>Model</dt>
+              <dt>{{ t('changes.model') }}</dt>
               <dd>
                 {{ [cr.model?.name, cr.model?.version].filter(Boolean).join(' ') }}
                 <span
                   v-if="cr.model?.hash"
-                  class="text-medium-emphasis cr-mono"
+                  class="mono text-muted"
                 > ({{ cr.model?.hash }})</span>
               </dd>
             </template>
 
-            <dt>Target</dt>
-            <dd>
-              <span v-if="cr.targetServiceInstanceId">
-                Service <span class="cr-mono">{{ cr.targetServiceInstanceId }}</span>
-              </span>
-              <span v-if="cr.targetServiceInstanceId && cr.targetResourceId"> on </span>
-              <span v-if="cr.targetResourceId">
-                {{ resourceName ? resourceName : 'Resource' }}
-                <span
-                  v-if="!resourceName"
-                  class="cr-mono"
-                >{{ cr.targetResourceId }}</span>
-              </span>
-            </dd>
+            <template v-if="names.targetId(cr)">
+              <dt>{{ t('changes.column.target') }}</dt>
+              <dd><TargetLabel :resource-id="names.targetId(cr)" /></dd>
+            </template>
 
-            <template v-if="cr.fromVersionId || cr.toVersionId">
-              <dt>Version</dt>
-              <dd class="cr-mono">
-                {{ shortId(cr.fromVersionId) || '–' }} → {{ shortId(cr.toVersionId) || '–' }}
+            <template v-if="cr.targetServiceInstanceId || offering">
+              <dt>{{ t('changes.service') }}</dt>
+              <dd>
+                {{ offering?.name }}
+                <router-link
+                  v-if="cr.targetServiceInstanceId"
+                  class="mono"
+                  :to="`/services/instances?service=${cr.targetServiceInstanceId}`"
+                >
+                  {{ cr.targetServiceInstanceId }}
+                </router-link>
               </dd>
             </template>
 
-            <dt>Created</dt>
-            <dd>{{ formatChangeRequestDate(cr.createdAt) }}</dd>
-            <template v-if="cr.submittedAt">
-              <dt>Submitted</dt>
-              <dd>{{ formatChangeRequestDate(cr.submittedAt) }}</dd>
+            <template
+              v-for="[key, date] in dates"
+              :key="key"
+            >
+              <dt>{{ t(`changes.${key}`) }}</dt>
+              <dd>{{ formatDateTime(date) }}</dd>
             </template>
-            <template v-if="cr.decidedAt">
-              <dt>Decided</dt>
-              <dd>{{ formatChangeRequestDate(cr.decidedAt) }}</dd>
-            </template>
-            <template v-if="cr.finishedAt">
-              <dt>Finished</dt>
-              <dd>{{ formatChangeRequestDate(cr.finishedAt) }}</dd>
+
+            <template v-if="(cr.jobIds ?? []).length > 0">
+              <dt>{{ t('changes.jobs') }}</dt>
+              <dd>
+                <router-link
+                  v-for="jobId in cr.jobIds"
+                  :key="jobId"
+                  class="d-block"
+                  :title="jobId"
+                  :to="`/jobs/${jobId}`"
+                >
+                  {{ t('changes.job', {id: shortId(jobId)}) }}
+                </router-link>
+              </dd>
             </template>
           </dl>
-        </v-card-text>
-      </v-card>
+        </base-material-card>
 
-      <!-- Escalation: the agent (or requester) wants more than the risk class allows without a person -->
-      <v-alert
-        v-if="(cr.escalationReasons ?? []).length > 0"
-        type="warning"
-        variant="elevated"
-        prominent
-        icon="mdi-alert-octagon"
-        class="mb-4"
-        title="Escalated: needs a human decision"
-      >
-        <ul class="cr-reasons">
-          <li
-            v-for="(reason, index) in cr.escalationReasons"
-            :key="index"
-          >
-            {{ reason }}
-          </li>
-        </ul>
-      </v-alert>
-
-      <v-alert
-        v-if="cr.reviewStatus === 'PENDING'"
-        type="info"
-        variant="tonal"
-        class="mb-4"
-        icon="mdi-eye-check-outline"
-        title="Review pending"
-      >
-        Auto-approved change; a person has to confirm it<span v-if="cr.reviewDueAt">
-          by {{ formatChangeRequestDate(cr.reviewDueAt) }}</span>.
-      </v-alert>
-
-      <v-alert
-        v-if="cr.executionDetail"
-        :type="cr.state === 'FAILED' ? 'error' : 'info'"
-        variant="tonal"
-        class="mb-4"
-        title="Execution"
-      >
-        <div class="cr-prewrap">
-          {{ cr.executionDetail }}
-        </div>
-      </v-alert>
-
-      <v-row>
-        <v-col
-          cols="12"
-          lg="7"
+        <base-material-card
+          v-if="(cr.log ?? []).length > 0"
+          :title="t('changes.history')"
         >
-          <!-- Justification -->
-          <v-card
-            class="mb-4"
-            title="Justification"
+          <v-timeline
+            side="end"
+            density="compact"
+            truncate-line="both"
           >
-            <v-card-text class="cr-prewrap">
-              {{ cr.description || 'No justification given.' }}
-            </v-card-text>
-          </v-card>
-
-          <!-- Structured changes -->
-          <v-card
-            v-if="(cr.changes ?? []).length > 0"
-            class="mb-4"
-            title="Changes"
-          >
-            <v-table
-              density="compact"
-              class="cr-changes"
+            <v-timeline-item
+              v-for="(entry, index) in cr.log"
+              :key="index"
+              size="x-small"
+              :dot-color="logColor(entry.type)"
             >
-              <thead>
-                <tr>
-                  <th>Key</th>
-                  <th>Old</th>
-                  <th>New</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(change, index) in cr.changes"
-                  :key="index"
-                >
-                  <td class="cr-mono">
-                    {{ change.key }}
-                  </td>
-                  <td class="cr-mono cr-old">
-                    {{ change.oldValue ?? '–' }}
-                  </td>
-                  <td class="cr-mono cr-new">
-                    {{ change.newValue ?? '–' }}
-                  </td>
-                </tr>
-              </tbody>
-            </v-table>
-          </v-card>
-
-          <!-- Diff -->
-          <v-card
-            v-if="cr.diffText || cr.diffRef"
-            class="mb-4"
-            title="Diff"
-          >
-            <v-card-text>
+              <strong>{{ entry.type ? t(`changes.event.${entry.type}`) : '' }}</strong>
+              <span class="text-muted"> · {{ entry.actor }} · {{ formatDateTime(entry.occurredAt) }}</span>
               <div
-                v-if="cr.diffRef"
-                class="mb-2 cr-break"
+                v-if="entry.message"
+                class="cr-prewrap"
               >
-                <a
-                  v-if="isLink(cr.diffRef)"
-                  :href="cr.diffRef"
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  <v-icon
-                    icon="mdi-open-in-new"
-                    size="small"
-                  /> {{ cr.diffRef }}
-                </a>
-                <span
-                  v-else
-                  class="cr-mono"
-                >{{ cr.diffRef }}</span>
+                {{ entry.message }}
               </div>
-              <pre
-                v-if="cr.diffText"
-                class="cr-diff"
-              ><span
-                v-for="(line, index) in diffLines(cr.diffText)"
-                :key="index"
-                :class="`cr-diff-${line.kind}`"
-              >{{ line.text }}
-</span></pre>
-            </v-card-text>
-          </v-card>
-
-          <!-- Evidence -->
-          <v-card
-            v-if="(cr.evidence ?? []).length > 0"
-            class="mb-4"
-            title="Evidence"
-          >
-            <v-list density="compact">
-              <v-list-item
-                v-for="(evidence, index) in cr.evidence"
-                :key="index"
-                :title="evidence.type"
-                :subtitle="evidence.summary"
-                lines="two"
-              >
-                <template #prepend>
-                  <v-icon
-                    :icon="evidenceStatusIcon(evidence.status)"
-                    :color="evidenceStatusColor(evidence.status)"
-                    style="opacity: 1"
-                    :title="evidence.status"
-                  />
-                </template>
-                <template
-                  v-if="evidence.ref"
-                  #append
-                >
-                  <v-btn
-                    v-if="isLink(evidence.ref)"
-                    :href="evidence.ref"
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    icon="mdi-open-in-new"
-                    variant="text"
-                    size="small"
-                    :title="evidence.ref"
-                    :aria-label="`Open evidence ${evidence.type}`"
-                  />
-                  <span
-                    v-else
-                    class="cr-mono text-medium-emphasis cr-break"
-                  >{{ evidence.ref }}</span>
-                </template>
-              </v-list-item>
-            </v-list>
-          </v-card>
-        </v-col>
-
-        <v-col
-          cols="12"
-          lg="5"
-        >
-          <!-- Approvals -->
-          <v-card class="mb-4">
-            <v-card-item>
-              <v-card-title>Approvals</v-card-title>
-              <v-card-subtitle>{{ approvalProgressText(cr) }}</v-card-subtitle>
-            </v-card-item>
-            <v-progress-linear
-              v-if="(cr.requiredApprovals ?? 0) > 0"
-              :model-value="Math.min(100, 100 * humanApprovalCount(cr) / (cr.requiredApprovals ?? 1))"
-              color="success"
-              height="6"
-            />
-            <v-list
-              v-if="(cr.approvals ?? []).length > 0"
-              density="compact"
-            >
-              <v-list-item
-                v-for="(approval, index) in cr.approvals"
-                :key="index"
-                :subtitle="`${formatChangeRequestDate(approval.decidedAt)}${approval.comment ? ' · ' + approval.comment : ''}`"
-                lines="two"
-              >
-                <template #prepend>
-                  <v-icon
-                    :icon="approval.decision === 'APPROVED' ? 'mdi-check-circle' : 'mdi-close-circle'"
-                    :color="approval.decision === 'APPROVED' ? 'success' : 'error'"
-                    style="opacity: 1"
-                  />
-                </template>
-                <template #title>
-                  <v-icon
-                    v-if="approval.approverType === 'POLICY'"
-                    icon="mdi-file-document-check-outline"
-                    size="small"
-                    title="Policy"
-                  />
-                  {{ approval.approverName || approval.approverRef }}
-                </template>
-              </v-list-item>
-            </v-list>
-            <v-card-text
-              v-else
-              class="text-medium-emphasis"
-            >
-              No decisions yet.
-            </v-card-text>
-          </v-card>
-
-          <!-- Jobs -->
-          <v-card
-            v-if="(cr.jobIds ?? []).length > 0"
-            class="mb-4"
-            title="Jobs"
-          >
-            <v-list density="compact">
-              <v-list-item
-                v-for="jobId in cr.jobIds"
-                :key="jobId"
-                :to="`/jobs/${jobId}`"
-                prepend-icon="mdi-account-hard-hat"
-                append-icon="mdi-chevron-right"
-              >
-                <v-list-item-title class="cr-mono">
-                  {{ jobId }}
-                </v-list-item-title>
-              </v-list-item>
-            </v-list>
-          </v-card>
-
-          <!-- Log -->
-          <v-card
-            v-if="(cr.log ?? []).length > 0"
-            class="mb-4"
-            title="History"
-          >
-            <v-card-text>
-              <v-timeline
-                side="end"
-                density="compact"
-                truncate-line="both"
-              >
-                <v-timeline-item
-                  v-for="(entry, index) in cr.log"
-                  :key="index"
-                  size="x-small"
-                  :dot-color="logColor(entry.type)"
-                >
-                  <div class="text-body-medium font-weight-medium">
-                    {{ entry.type }}
-                    <span class="text-medium-emphasis font-weight-regular">· {{ entry.actor }}</span>
-                  </div>
-                  <div class="text-body-small text-medium-emphasis">
-                    {{ formatChangeRequestDate(entry.occurredAt) }}
-                  </div>
-                  <div
-                    v-if="entry.message"
-                    class="text-body-small cr-prewrap"
-                  >
-                    {{ entry.message }}
-                  </div>
-                </v-timeline-item>
-              </v-timeline>
-            </v-card-text>
-          </v-card>
-        </v-col>
-      </v-row>
-
-      <!-- Actions: inline on wide screens, a bar fixed to the bottom on phones/tablets -->
-      <div
-        v-if="hasActions"
-        class="cr-actions"
-        :class="{ 'cr-actions--mobile': smAndDown }"
-      >
-        <div class="cr-actions-secondary">
-          <v-btn
-            v-if="actions.submit"
-            variant="tonal"
-            prepend-icon="mdi-send"
-            :loading="running === 'submit'"
-            @click="command('submit')"
-          >
-            Submit
-          </v-btn>
-          <v-btn
-            v-if="actions.execute"
-            color="primary"
-            variant="flat"
-            prepend-icon="mdi-play"
-            :loading="running === 'execute'"
-            @click="command('execute')"
-          >
-            Execute
-          </v-btn>
-          <v-btn
-            v-if="actions.confirmReview"
-            color="primary"
-            variant="tonal"
-            prepend-icon="mdi-eye-check-outline"
-            @click="decisionMode = 'review'"
-          >
-            Confirm review
-          </v-btn>
-          <v-btn
-            v-if="actions.withdraw"
-            variant="text"
-            prepend-icon="mdi-undo-variant"
-            :loading="running === 'withdraw'"
-            @click="command('withdraw')"
-          >
-            Withdraw
-          </v-btn>
-        </div>
-        <div
-          v-if="actions.approve || actions.reject"
-          class="cr-actions-decide"
-        >
-          <v-btn
-            v-if="actions.reject"
-            color="error"
-            variant="flat"
-            :size="smAndDown ? 'x-large' : 'large'"
-            prepend-icon="mdi-close"
-            class="cr-decide-btn"
-            @click="decisionMode = 'reject'"
-          >
-            Reject
-          </v-btn>
-          <v-btn
-            v-if="actions.approve"
-            color="success"
-            variant="flat"
-            :size="smAndDown ? 'x-large' : 'large'"
-            prepend-icon="mdi-check"
-            class="cr-decide-btn"
-            @click="decisionMode = 'approve'"
-          >
-            Approve
-          </v-btn>
-        </div>
+            </v-timeline-item>
+          </v-timeline>
+        </base-material-card>
       </div>
-    </template>
+    </div>
+  </template>
 
-    <ChangeRequestDecisionDialog
-      :show="decisionMode !== null"
-      :mode="decisionMode ?? 'approve'"
-      :change-request="cr"
-      :raise-to="actions.raiseTo"
-      :risk-classes="store.riskClasses"
-      :loading="running !== null"
-      @canceled="decisionMode = null"
-      @confirmed="onDecisionConfirmed"
-    />
-  </v-container>
+  <ChangeRequestDecisionDialog
+    :show="decisionMode !== null"
+    :mode="decisionMode ?? 'approve'"
+    :change-request="cr"
+    :raise-to="actions.raiseTo"
+    :risk-classes="store.riskClasses"
+    :loading="running !== null"
+    @canceled="decisionMode = null"
+    @confirmed="onDecisionConfirmed"
+  />
 </template>
 
 <script setup lang="ts">
 import {computed, onBeforeUnmount, ref, watch} from "vue";
-import {useDisplay} from "vuetify";
+import {useI18n} from "vue-i18n";
+import {useBreakpoints} from "@/app/useBreakpoints";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import type {ChangeRequest, DecisionRequest} from "@/api/service-management/client";
 import ChangeRequestStateChip from "@/components/change_requests/ChangeRequestStateChip.vue";
@@ -543,30 +438,30 @@ import RiskClassChip from "@/components/change_requests/RiskClassChip.vue";
 import RequesterLabel from "@/components/change_requests/RequesterLabel.vue";
 import ChangeRequestDecisionDialog, {type DecisionMode} from "@/components/change_requests/ChangeRequestDecisionDialog.vue";
 import {useChangeRequestCommands} from "@/components/change_requests/useChangeRequestCommands";
+import {useChangeRequestNames} from "@/components/change_requests/useChangeRequestNames";
+import TargetLabel from "@/components/services/TargetLabel.vue";
 import {useChangeManagementStore} from "@/stores/changeManagementStore";
 import {useUserStore} from "@/stores/userStore";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {
   approvalProgressText,
   availableActions,
-  changeRequestActionIcon,
   diffLines,
-  evidenceStatusColor,
-  evidenceStatusIcon,
-  formatChangeRequestDate,
+  evidenceStatusTone,
   humanApprovalCount,
   isLink,
   shortId,
 } from "@/utils/changeRequests";
+import {formatDateTime} from "@/utils/dateUtils";
 
 const props = defineProps<{ changeRequestId: string }>();
 
 const POLL_INTERVAL_MS = 5000;
 
-const {smAndDown} = useDisplay();
+const {t} = useI18n();
+const {mobile} = useBreakpoints();
 const store = useChangeManagementStore();
 const userStore = useUserStore();
-const resourceDevicesStore = useResourceDevicesStore();
+const names = useChangeRequestNames();
 const {run, running, errorMessage} = useChangeRequestCommands();
 
 const cr = ref<ChangeRequest | null>(null);
@@ -582,13 +477,19 @@ const hasActions = computed(() => {
   return a.submit || a.approve || a.reject || a.withdraw || a.execute || a.confirmReview;
 });
 
-const resourceName = computed(() =>
-  cr.value?.targetResourceId ? resourceDevicesStore.resourceById(cr.value.targetResourceId)?.hostname : undefined);
+const summary = computed(() => cr.value ? names.summary(cr.value) : '');
+/** Values stated by the requester or the device, which the SLM has not verified. */
+const hasReportedChanges = computed(() => (cr.value?.changes ?? []).some(change => change.recordedBy === 'REQUESTER'));
+const offering = computed(() => cr.value ? names.offering(cr.value) : undefined);
+const dates = computed(() => ([
+  ['created', cr.value?.createdAt], ['submitted', cr.value?.submittedAt],
+  ['decided', cr.value?.decidedAt], ['finished', cr.value?.finishedAt],
+] as const).filter(([, date]) => date));
 
 const viaText = computed(() => {
   const via = cr.value?.requestedVia;
   if (!via) return '';
-  return [via.channel, via.agentName, via.clientId ? `client ${via.clientId}` : undefined].filter(Boolean).join(' · ');
+  return [via.channel, via.agentName, via.clientId ? t('changes.client', {id: via.clientId}) : undefined].filter(Boolean).join(' · ');
 });
 
 function logColor(type?: string): string {
@@ -600,9 +501,9 @@ function logColor(type?: string): string {
     case 'ESCALATED': case 'EMERGENCY_EXECUTED': case 'REVIEW_OVERDUE':
       return 'warning';
     case 'EXECUTING': case 'JOB_STARTED':
-      return 'primary';
+      return 'info';
     default:
-      return 'grey';
+      return 'muted';
   }
 }
 
@@ -620,7 +521,7 @@ async function load() {
     cr.value = (await ServiceManagementClient.changeRequestsApi.getChangeRequest(props.changeRequestId)).data;
     error.value = null;
   } catch (e) {
-    error.value = `Failed to load change request: ${errorMessage(e)}`;
+    error.value = t('changes.loadOneFailed', {reason: errorMessage(e)});
   } finally {
     loading.value = false;
   }
@@ -652,10 +553,11 @@ async function onDecisionConfirmed(decision: DecisionRequest) {
 
 watch(() => props.changeRequestId, async () => {
   cr.value = null;
+  names.load();
   try {
     await store.load();
   } catch (e) {
-    error.value = `Failed to load change management settings: ${errorMessage(e)}`;
+    error.value = t('changes.settingsFailed', {reason: errorMessage(e)});
   }
   await load();
 }, {immediate: true});
@@ -663,49 +565,59 @@ watch(() => props.changeRequestId, async () => {
 onBeforeUnmount(() => clearTimeout(pollTimer));
 </script>
 
-<style scoped>
-.cr-detail {
-  max-width: 1400px;
+<style scoped lang="scss">
+.cr-layout {
+  display: grid;
+  gap: var(--slm-gap);
+  align-items: start;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+
+  &__main { min-width: 0; grid-column: 1; grid-row: 1; }
+  &__decision { grid-column: 2; }
+
+  // One column: the decision comes first
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+
+    &__main { grid-row: auto; }
+    &__decision { grid-column: 1; }
+  }
 }
 
-.cr-detail--mobile {
-  padding-left: 8px;
-  padding-right: 8px;
-  /* room for the action bar at the bottom */
-  padding-bottom: 120px;
+.cr-section {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 14px 0;
+
+  &:first-child { padding-top: 0; }
+  &:last-child { padding-bottom: 0; }
+  & + & { border-top: 1px solid rgb(var(--v-theme-line)); }
+
+  h3 { margin: 0; font-size: 14px; font-weight: 600; color: rgb(var(--v-theme-heading)); }
+  p { margin: 0; }
 }
 
-.cr-title {
+.cr-entry {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  width: 100%;
   overflow-wrap: anywhere;
 }
 
 .cr-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 16px;
+  gap: 8px 20px;
   margin: 0;
+
+  dt { color: rgb(var(--v-theme-muted)); }
+  dd { margin: 0; overflow-wrap: anywhere; }
 }
 
-.cr-facts dt {
-  font-weight: 500;
-  opacity: 0.7;
-}
-
-.cr-facts dd {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.cr-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.85em;
-}
-
-.cr-break {
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
+.cr-break { overflow-wrap: anywhere; }
 
 .cr-prewrap {
   white-space: pre-wrap;
@@ -717,28 +629,31 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
   padding-left: 1.2em;
 }
 
-.cr-changes :deep(table) {
-  table-layout: fixed;
-  width: 100%;
-}
+.cr-changes.v-table { margin-block: 0; }
+.cr-changes td { overflow-wrap: anywhere; }
 
-.cr-changes td {
-  overflow-wrap: anywhere;
-  vertical-align: top;
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
-}
+.cr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(var(--v-theme-line));
 
-.cr-old {
-  color: rgb(var(--v-theme-error));
-}
+  &--mobile {
+    position: fixed;
+    right: 0;
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    left: 0;
+    z-index: 1003;
+    padding: 10px 16px;
+    background: rgb(var(--v-theme-surface));
 
-.cr-new {
-  color: rgb(var(--v-theme-success));
+    .v-btn { flex: 1 1 auto; }
+  }
 }
 
 .cr-diff {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  width: 100%;
   font-size: 0.8rem;
   line-height: 1.4;
   white-space: pre-wrap;
@@ -769,47 +684,5 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
 
 .cr-diff-meta {
   opacity: 0.6;
-}
-
-.cr-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 0;
-}
-
-.cr-actions-secondary,
-.cr-actions-decide {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.cr-actions--mobile {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1005;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  background: rgb(var(--v-theme-surface));
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.15);
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.cr-actions--mobile .cr-actions-secondary {
-  justify-content: center;
-}
-
-.cr-actions--mobile .cr-actions-decide {
-  flex-wrap: nowrap;
-}
-
-.cr-actions--mobile .cr-decide-btn {
-  flex: 1 1 0;
-  min-width: 0;
 }
 </style>

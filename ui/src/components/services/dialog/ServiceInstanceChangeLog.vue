@@ -1,25 +1,21 @@
 <template>
-  <div class="pa-2">
-    <div class="d-flex align-center mb-2">
-      <span class="text-body-2 mr-4">{{ total }} entries</span>
+  <div>
+    <div class="d-flex flex-wrap align-center ga-3 mb-2">
+      <span class="text-muted">{{ t('services.log.count', {n: total}) }}</span>
       <v-btn
         size="small"
-        variant="tonal"
         :loading="verifying"
         data-testid="change-log-verify"
         @click="onVerify"
       >
-        Verify chain
+        {{ t('services.log.verify') }}
       </v-btn>
-      <v-chip
+      <base-status-chip
         v-if="chainValid !== null"
-        class="ml-3"
-        size="small"
-        :color="chainValid ? 'success' : 'error'"
+        :tone="chainValid ? 'success' : 'error'"
+        :text="t(chainValid ? 'services.log.intact' : 'services.log.broken')"
         data-testid="change-log-chain"
-      >
-        {{ chainValid ? 'Chain intact' : 'Chain broken' }}
-      </v-chip>
+      />
     </div>
 
     <v-alert
@@ -38,24 +34,12 @@
     >
       <thead>
         <tr>
-          <th class="text-left">
-            #
-          </th>
-          <th class="text-left">
-            Time
-          </th>
-          <th class="text-left">
-            Action
-          </th>
-          <th class="text-left">
-            By
-          </th>
-          <th class="text-left">
-            Version
-          </th>
-          <th class="text-left">
-            Summary
-          </th>
+          <th>#</th>
+          <th>{{ t('services.history.time') }}</th>
+          <th>{{ t('services.history.action') }}</th>
+          <th>{{ t('services.history.by') }}</th>
+          <th>{{ t('services.history.version') }}</th>
+          <th>{{ t('services.history.summary') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -64,7 +48,7 @@
           :key="stored.sequence"
         >
           <td>{{ stored.sequence }}</td>
-          <td>{{ moment(String(stored.receivedAt)).format('DD.MM.YYYY HH:mm:ss') }}</td>
+          <td>{{ formatDateTime(stored.receivedAt) }}</td>
           <td>
             <v-chip
               size="x-small"
@@ -81,9 +65,9 @@
     </v-table>
     <div
       v-else-if="!loading"
-      class="text-body-2"
+      class="text-muted"
     >
-      No entries.
+      {{ t('services.noEntries') }}
     </div>
 
     <div class="mt-2">
@@ -99,7 +83,7 @@
         data-testid="change-log-more"
         @click="loadMore"
       >
-        Load older entries
+        {{ t('services.log.older') }}
       </v-btn>
     </div>
   </div>
@@ -107,12 +91,15 @@
 
 <script setup lang="ts">
 import {onMounted, ref, watch} from "vue";
-import moment from "moment";
+import {useI18n} from "vue-i18n";
 import type {StoredChangeLogEntry} from "@/api/service-management/client";
+import {formatDateTime} from "@/utils/dateUtils";
 import {actionColor, actorLabel, loadChangeLogPage, versionChange, verifyChangeLog} from "@/utils/changeLog";
 import {requestErrorMessage} from "@/stores/autonomyPoliciesStore";
 
 const props = defineProps<{ serviceInstanceId: string }>();
+
+const {t} = useI18n();
 
 const entries = ref<StoredChangeLogEntry[]>([]);
 const total = ref(0);
@@ -131,7 +118,7 @@ async function load(cursor: number | null) {
         total.value = page.total;
         nextCursor.value = page.nextCursor;
     } catch (e) {
-        error.value = `Loading the change log failed: ${requestErrorMessage(e)}`;
+        error.value = t('services.log.loadFailed', {reason: requestErrorMessage(e)});
     } finally {
         loading.value = false;
     }
@@ -146,7 +133,7 @@ async function onVerify() {
     try {
         chainValid.value = await verifyChangeLog(props.serviceInstanceId);
     } catch (e) {
-        error.value = `Verifying the change log failed: ${requestErrorMessage(e)}`;
+        error.value = t('services.log.verifyFailed', {reason: requestErrorMessage(e)});
     } finally {
         verifying.value = false;
     }

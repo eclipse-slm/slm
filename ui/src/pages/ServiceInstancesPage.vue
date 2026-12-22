@@ -1,33 +1,26 @@
 <template>
-  <v-container fluid>
-    <div
-      v-if="apiState === ApiState.LOADING || apiState === ApiState.INIT || apiState === ApiState.UPDATING"
-      class="text-center"
-    >
-      <ProgressCircular />
-    </div>
-    <div v-if="apiState === ApiState.ERROR">
-      Error
-    </div>
-
-    <div v-if="apiState === ApiState.LOADED">
-      <service-instances-overview />
-    </div>
-  </v-container>
+  <v-alert
+    v-if="instancesStore.apiState === ApiState.ERROR"
+    type="error"
+  >
+    {{ $t('services.loadFailed') }}
+  </v-alert>
+  <ServiceInstancesOverview />
 </template>
 
-<script setup>
-import { onMounted } from 'vue';
-import ApiState from '@/api/apiState.js';
-import ServiceInstancesOverview from '@/components/services/ServiceInstancesOverview';
-import { useServiceInstancesStore } from "@/stores/serviceInstancesStore";
-import ProgressCircular from "@/components/base/ProgressCircular.vue";
-import {storeToRefs} from "pinia";
+<script setup lang="ts">
+import {onMounted} from "vue";
+import ApiState from "@/api/apiState";
+import ServiceInstancesOverview from "@/components/services/ServiceInstancesOverview.vue";
+import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
+import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 
-const serviceInstancesStore = useServiceInstancesStore();
-const {apiState} = storeToRefs(serviceInstancesStore);
+const instancesStore = useServiceInstancesStore();
+const offeringsStore = useServiceOfferingsStore();
 
 onMounted(() => {
-  serviceInstancesStore.updateStore();
+  instancesStore.updateStore();
+  // Names and newer versions come from the offerings
+  offeringsStore.getServiceOfferings();
 });
 </script>
