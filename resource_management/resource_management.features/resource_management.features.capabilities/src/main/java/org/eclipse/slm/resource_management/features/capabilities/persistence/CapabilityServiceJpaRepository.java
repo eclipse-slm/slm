@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -14,6 +15,14 @@ import java.util.UUID;
 public interface CapabilityServiceJpaRepository extends JpaRepository<CapabilityServiceEntity, UUID> {
 
     List<CapabilityServiceEntity> findByResourceId(UUID resourceId);
+
+    interface ServiceOfResource {
+        UUID getId();
+        UUID getResourceId();
+    }
+
+    @Query("SELECT cs.id AS id, cs.resourceId AS resourceId FROM CapabilityServiceEntity cs WHERE cs.resourceId IN :resourceIds")
+    List<ServiceOfResource> findIdsByResourceIdIn(@Param("resourceIds") Collection<UUID> resourceIds);
 
     List<CapabilityServiceEntity> findByServiceClass(CapabilityServiceClass serviceClass);
 
