@@ -181,9 +181,10 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
                             resource.id, DEVICE_VIEW_SUBMODEL_ID_SHORTS)
                         this.resourceAASValues[resource.id] = response.data;
                         return;
-                    } catch (e: any) {
-                        if (e?.response?.status === 503 && attempt < MAX_SUBMODEL_VALUES_RETRIES) {
-                            const retryAfter = Number(e.response.headers?.['retry-after'])
+                    } catch (e: unknown) {
+                        const response = (e as { response?: { status?: number, headers?: Record<string, unknown> } })?.response
+                        if (response?.status === 503 && attempt < MAX_SUBMODEL_VALUES_RETRIES) {
+                            const retryAfter = Number(response.headers?.["retry-after"])
                             const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 10) : 2
                             await new Promise(resolve => setTimeout(resolve, seconds * 1000))
                             continue
