@@ -1188,6 +1188,34 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void openReviewsOfATargetIncludeRolloutsAffectingIt() {
+        var instance = UUID.randomUUID();
+        var single = new ChangeRequestEntity(UUID.randomUUID());
+        single.targetServiceInstanceId = instance;
+        var rollout = new ChangeRequestEntity(UUID.randomUUID());
+        rollout.affectedServiceInstanceIds = new ArrayList<>(List.of(instance.toString()));
+        var otherRollout = new ChangeRequestEntity(UUID.randomUUID());
+        otherRollout.affectedServiceInstanceIds = new ArrayList<>(List.of(UUID.randomUUID().toString()));
+        when(repository.findByTargetAndReviewStatus(instance, ReviewStatus.PENDING)).thenReturn(List.of(single));
+        when(repository.findWithoutSingleTargetByReviewStatus(ReviewStatus.PENDING))
+                .thenReturn(List.of(rollout, otherRollout));
+
+        assertThat(service.findPendingReviewsByTarget(instance)).extracting(ChangeRequest::id)
+                .containsExactly(single.id, rollout.id);
+    }
+
+    /** The limit of an agent's rollbacks per target counts its single changes; a rollout has its own approval. */
+    @Test
+    void rolloutsDoNotCountAsSingleChangesOfTheirTargets() {
+        var instance = UUID.randomUUID();
+        var rollout = new ChangeRequestEntity(UUID.randomUUID());
+        rollout.affectedServiceInstanceIds = new ArrayList<>(List.of(instance.toString()));
+        rollout.createdAt = clock.now;
+        store.put(rollout.id, rollout);
+        assertThat(service.findByTarget(instance, Set.of(), null)).isEmpty();
+    }
+
+    @Test
     void executionScopeIsBoundToActionVersionAndChannel() {
         var captured = new java.util.concurrent.atomic.AtomicReference<
                 org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope.Execution>();

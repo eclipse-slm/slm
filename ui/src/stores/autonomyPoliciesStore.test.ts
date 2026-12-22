@@ -134,6 +134,16 @@ describe('autonomy policy helpers', () => {
         expect(JSON.stringify(normalizeSpec(withoutOfferings).scope)).not.toContain('serviceOfferingIds')
     })
 
+    it('maxTargets of rollouts: kept as number, left out when empty', () => {
+        const spec = completeSpec({name: 'p', envelope: {maxTargets: 5}})
+        expect(spec.envelope?.maxTargets).toBe(5)
+        expect(normalizeSpec(spec).envelope?.maxTargets).toBe(5)
+
+        spec.envelope!.maxTargets = '' as unknown as number
+        expect(normalizeSpec(spec).envelope?.maxTargets).toBeUndefined()
+        expect(JSON.stringify(normalizeSpec(spec).envelope)).not.toContain('maxTargets')
+    })
+
     it('completeSpec copies the spec deeply', () => {
         const original = {name: 'p', scope: {resourceIds: ['r1']}, envelope: {maxRiskClass: 2, allowedChanges: [{key: 'k', allowedValues: ['a']}]}}
         const copy = completeSpec(original)
