@@ -45,6 +45,20 @@ components:
       - "HUMAN"
       - "POLICY"
       type: "string"
+    ArchiveByFilterRequest:
+      properties:
+        before:
+          format: "date-time"
+          type: "string"
+        states:
+          items:
+            $ref: "#/components/schemas/ChangeRequestState"
+          type: "array"
+          uniqueItems: true
+        targetId:
+          format: "uuid"
+          type: "string"
+      type: "object"
     AutonomyAuditAction:
       enum:
       - "POLICY_CREATED"
@@ -699,7 +713,8 @@ components:
           - "null"
         actor:
           description: "Identity of the agent that made the change (optional; absent\
-            \ means the device itself)"
+            \ means the device itself). Not verified: the actor of the change log\
+            \ entry is the reporting device, this value goes to its details as reportedActor"
           type:
           - "string"
           - "null"
@@ -1159,6 +1174,45 @@ components:
       type: "object"
     JobGateAssignment:
       properties:
+        profileId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        resourceId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    JobGateAuditAction:
+      enum:
+      - "PROFILE_CREATED"
+      - "PROFILE_UPDATED"
+      - "PROFILE_DELETED"
+      - "PROFILE_ASSIGNED"
+      - "PROFILE_UNASSIGNED"
+      type: "string"
+    JobGateAuditEntry:
+      properties:
+        action:
+          $ref: "#/components/schemas/JobGateAuditAction"
+        actor:
+          type: "string"
+        actorName:
+          type:
+          - "string"
+          - "null"
+        details:
+          type:
+          - "string"
+          - "null"
+        id:
+          format: "uuid"
+          type: "string"
+        occurredAt:
+          format: "date-time"
+          type: "string"
         profileId:
           format: "uuid"
           type:
@@ -3357,6 +3411,38 @@ paths:
       summary: "Archive change requests (hidden from the default list, never deleted)"
       tags:
       - "Change Requests"
+  /change-requests/archive/by-filter:
+    post:
+      description: "Optionally only in the given final states and/or for one resource\
+        \ or service instance. Never deletes; every change request gets the same change-log\
+        \ entry as with /archive. With dryRun=true only the number of matches is returned."
+      operationId: "archiveByFilter"
+      parameters:
+      - in: "query"
+        name: "dryRun"
+        required: false
+        schema:
+          default: false
+          type: "boolean"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArchiveByFilterRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                additionalProperties:
+                  format: "int32"
+                  type: "integer"
+                type: "object"
+          description: "OK"
+      summary: "Archive the final change requests that ended before a point in time"
+      tags:
+      - "Change Requests"
   /change-requests/emergency:
     post:
       operationId: "emergency"
@@ -3966,8 +4052,9 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
-          description: "Rate limit of the service instance exceeded; retry after the\
-            \ seconds in the Retry-After header"
+          description: "Rate limit of the service instance exceeded (counts all submitted\
+            \ events, also of rejected batches); retry after the seconds in the Retry-After\
+            \ header"
         "500":
           content:
             '*/*':
@@ -4135,6 +4222,32 @@ paths:
                 type: "array"
           description: "OK"
       summary: "Get orders of service instance"
+      tags:
+      - "Service Instances"
+  /services/instances/{serviceInstanceId}/removal-dependency-check:
+    get:
+      description: "The dependent service instances the undeployment would break (reason\
+        \ BREAKS_DEPENDENT). Empty if none is. The same check runs when the undeployment\
+        \ is requested."
+      operationId: "checkServiceInstanceRemovalDependencies"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/OfferingDependencyViolation"
+                type: "array"
+          description: "OK"
+      summary: "Check the dependencies between service offerings for the undeployment\
+        \ of the service instance"
       tags:
       - "Service Instances"
   /services/instances/{serviceInstanceId}/rollback:
@@ -5029,6 +5142,38 @@ paths:
                 $ref: "#/components/schemas/JobGateAssignment"
           description: "OK"
       summary: "Assign a production window profile to a resource"
+      tags:
+      - "Production Windows"
+  /services/production-windows/audit:
+    get:
+      description: "With resourceId only the changes of the assignment of this resource.\
+        \ limit: 1 to 1000."
+      operationId: "getProductionWindowAudit"
+      parameters:
+      - in: "query"
+        name: "resourceId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "limit"
+        required: false
+        schema:
+          default: 100
+          format: "int32"
+          type: "integer"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/JobGateAuditEntry"
+                type: "array"
+          description: "OK"
+      summary: "Get the changes of production window profiles and assignments, newest\
+        \ first"
       tags:
       - "Production Windows"
   /services/production-windows/profiles:

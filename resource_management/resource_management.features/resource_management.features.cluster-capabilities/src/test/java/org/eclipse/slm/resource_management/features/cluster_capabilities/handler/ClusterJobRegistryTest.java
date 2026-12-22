@@ -90,7 +90,7 @@ class ClusterJobRegistryTest {
 
     private ClusterJob submitCreateJob() {
         var job = createJob();
-        registry.submit(job, ClusterTestData.USER_TOKEN, installAction, null, new HashMap<>(Map.of("resource_id", service.getServiceId().toString())), null);
+        registry.submit(job, ClusterTestData.jwt(), installAction, null, new HashMap<>(Map.of("resource_id", service.getServiceId().toString())), null);
         return job;
     }
 
@@ -206,7 +206,7 @@ class ClusterJobRegistryTest {
 
         installAction.setTimeoutMinutes(240);
         var deleteJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, service, ClusterTestData.USER_UUID);
-        registry.submit(deleteJob, ClusterTestData.USER_TOKEN, installAction, null, Map.of(), null);
+        registry.submit(deleteJob, ClusterTestData.jwt(), installAction, null, Map.of(), null);
         assertThat(deleteJob.getTimeoutMinutes()).isEqualTo(240);
     }
 

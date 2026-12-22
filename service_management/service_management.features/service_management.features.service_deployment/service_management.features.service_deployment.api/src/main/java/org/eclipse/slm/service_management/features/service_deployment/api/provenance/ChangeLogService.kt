@@ -25,8 +25,8 @@ data class ChangeLogEntryResult(val entryId: UUID, val duplicate: Boolean, val s
 interface ChangeLogService {
     /**
      * Appends an entry submitted by another module or a device; idempotent over [ChangeLogEntry.entryId] (per
-     * instance). The actions of the SLM itself (DEPLOY, UPDATE, UNDEPLOY, ROLLBACK, LOG_PRUNED) are reserved and
-     * rejected (case-insensitive) with a ChangeLogReservedActionException, an instance the SLM does not know with a ChangeLogUnknownInstanceException (both runtime exceptions of the implementation).
+     * instance). The actions of the SLM itself (DEPLOY, UPDATE, UNDEPLOY, ROLLBACK, VERIFICATION, LOG_PRUNED,
+     * ACCESS_CHANGED) are reserved and rejected (whatever their letter case or separators) with a ChangeLogReservedActionException, an instance the SLM does not know with a ChangeLogUnknownInstanceException (both runtime exceptions of the implementation).
      */
     fun append(serviceInstanceId: UUID, entry: ChangeLogEntry): ChangeLogEntryResult
 

@@ -152,6 +152,7 @@
     <service-instance-delete-dialog
       :service="serviceToDelete"
       :show="serviceToDelete != null"
+      :dependency-warnings="deleteDependencyWarnings"
       @canceled="onServiceDeleteCanceled"
       @confirmed="onServiceDeleteConfirmed"
     />
@@ -223,7 +224,7 @@ import ServiceManagementClient from "@/api/service-management/service-management
 import logRequestError from "@/api/restApiHelper";
 import {useGatedJobsStore} from "@/stores/gatedJobsStore";
 import {isWaitingForProductionWindow} from "@/utils/gatedJob";
-import {versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
+import {removalDependencyWarnings, versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
 import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
 import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
 
@@ -270,6 +271,7 @@ export default {
         },
         // set when change control rejects an update or undeploy: offers to submit it as a change request
         changeRequestProposal: null,
+        deleteDependencyWarnings: [],
         groupedServices: [],
         groupByServiceInstanceGroups: 0,
         searchServices: undefined,
@@ -362,9 +364,16 @@ export default {
       },
       onDeleteClicked (clickedService) {
         this.serviceToDelete = clickedService
+        this.deleteDependencyWarnings = []
+        removalDependencyWarnings(ServiceManagementClient.serviceInstancesApi, clickedService.id).then(warnings => {
+          if (this.serviceToDelete === clickedService) {
+            this.deleteDependencyWarnings = warnings
+          }
+        })
       },
       onServiceDeleteCanceled () {
         this.serviceToDelete = null
+        this.deleteDependencyWarnings = []
       },
       onServiceDeleteConfirmed () {
         const serviceInstance = this.serviceToDelete

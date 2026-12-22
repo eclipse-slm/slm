@@ -1,5 +1,9 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAuditEntry;
+import org.springframework.data.domain.Limit;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
@@ -42,18 +46,21 @@ public class JobGatesRestController {
 
     private final JobGateProfileJpaRepository profileRepository;
     private final JobGateAssignmentJpaRepository assignmentRepository;
-    private final GatedServiceJobJpaRepository gatedJobRepository;
+    private final JobGateAuditJpaRepository auditRepository;
+    private final JobGateAdministration administration;
     private final JobGateEvaluator evaluator;
     private final ResourceManagementClientFactory resourceManagementClientFactory;
 
     public JobGatesRestController(JobGateProfileJpaRepository profileRepository,
                                   JobGateAssignmentJpaRepository assignmentRepository,
-                                  GatedServiceJobJpaRepository gatedJobRepository, JobGateEvaluator evaluator,
+                                  JobGateAuditJpaRepository auditRepository,
+                                  JobGateAdministration administration, JobGateEvaluator evaluator,
                                   ResourceManagementClientFactory resourceManagementClientFactory) {
         this.resourceManagementClientFactory = resourceManagementClientFactory;
         this.profileRepository = profileRepository;
         this.assignmentRepository = assignmentRepository;
-        this.gatedJobRepository = gatedJobRepository;
+        this.auditRepository = auditRepository;
+        this.administration = administration;
         this.evaluator = evaluator;
     }
 
@@ -68,17 +75,14 @@ public class JobGatesRestController {
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Get a production window profile")
     public ResponseEntity<JobGateProfile> getProfile(@PathVariable("profileId") UUID profileId) {
-        return ResponseEntity.ok(this.profile(profileId));
+        return ResponseEntity.ok(this.administration.profile(profileId));
     }
 
     @PostMapping("/profiles")
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Create a production window profile")
     public ResponseEntity<JobGateProfile> createProfile(@RequestBody JobGateProfile profile) {
-        var created = new JobGateProfile();
-        copy(profile, created);
-        validate(created);
-        return ResponseEntity.status(HttpStatus.CREATED).body(this.profileRepository.save(created));
+        return ResponseEntity.status(HttpStatus.CREATED).body(this.administration.createProfile(profile, caller()));
     }
 
     @PutMapping("/profiles/{profileId}")
@@ -86,26 +90,14 @@ public class JobGatesRestController {
     @Operation(summary = "Update a production window profile (applies to waiting jobs at their next evaluation)")
     public ResponseEntity<JobGateProfile> updateProfile(@PathVariable("profileId") UUID profileId,
                                                         @RequestBody JobGateProfile profile) {
-        var existing = this.profile(profileId);
-        copy(profile, existing);
-        validate(existing);
-        return ResponseEntity.ok(this.profileRepository.save(existing));
+        return ResponseEntity.ok(this.administration.updateProfile(profileId, profile, caller()));
     }
 
     @DeleteMapping("/profiles/{profileId}")
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Delete a production window profile (409 while resources or waiting jobs use it)")
     public ResponseEntity<Void> deleteProfile(@PathVariable("profileId") UUID profileId) {
-        this.profile(profileId);
-        if (!this.assignmentRepository.findByProfileId(profileId).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Profile is assigned to resources");
-        }
-        var waiting = this.gatedJobRepository.findByState(
-                org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState.WAITING);
-        if (waiting.stream().anyMatch(j -> profileId.equals(j.getProfileId()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Jobs wait for this profile");
-        }
-        this.profileRepository.deleteById(profileId);
+        this.administration.deleteProfile(profileId, caller());
         return ResponseEntity.noContent().build();
     }
 
@@ -120,13 +112,7 @@ public class JobGatesRestController {
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Assign production window profiles to several resources at once")
     public ResponseEntity<List<JobGateAssignment>> setAssignments(@RequestBody List<JobGateAssignment> assignments) {
-        for (var assignment : assignments) {
-            if (assignment.getResourceId() == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "resourceId is required");
-            }
-            this.profile(assignment.getProfileId());
-        }
-        return ResponseEntity.ok(this.assignmentRepository.saveAll(assignments));
+        return ResponseEntity.ok(this.administration.assign(assignments, caller()));
     }
 
     @PutMapping("/assignments/{resourceId}")
@@ -134,18 +120,31 @@ public class JobGatesRestController {
     @Operation(summary = "Assign a production window profile to a resource")
     public ResponseEntity<JobGateAssignment> setAssignment(@PathVariable("resourceId") UUID resourceId,
                                                            @RequestBody JobGateAssignment assignment) {
-        this.profile(assignment.getProfileId());
-        return ResponseEntity.ok(this.assignmentRepository.save(new JobGateAssignment(resourceId, assignment.getProfileId())));
+        return ResponseEntity.ok(this.administration.assign(
+                List.of(new JobGateAssignment(resourceId, assignment.getProfileId())), caller()).get(0));
     }
 
     @DeleteMapping("/assignments/{resourceId}")
     @AuthorizedAsSlmAdmin
     @Operation(summary = "Remove the production window of a resource (waiting jobs keep their profile)")
     public ResponseEntity<Void> deleteAssignment(@PathVariable("resourceId") UUID resourceId) {
-        if (this.assignmentRepository.existsById(resourceId)) {
-            this.assignmentRepository.deleteById(resourceId);
-        }
+        this.administration.unassign(resourceId, caller());
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/audit")
+    @AuthorizedAsSlmAdmin
+    @Operation(summary = "Get the changes of production window profiles and assignments, newest first",
+            description = "With resourceId only the changes of the assignment of this resource. limit: 1 to 1000.")
+    public ResponseEntity<List<JobGateAuditEntry>> getProductionWindowAudit(
+            @RequestParam(name = "resourceId", required = false) UUID resourceId,
+            @RequestParam(name = "limit", required = false, defaultValue = "100") int limit) {
+        if (limit < 1 || limit > MAX_AUDIT_ENTRIES) {
+            throw bad("limit must be between 1 and " + MAX_AUDIT_ENTRIES);
+        }
+        return ResponseEntity.ok(resourceId == null
+                ? this.auditRepository.findAllByOrderByOccurredAtDesc(Limit.of(limit))
+                : this.auditRepository.findByResourceIdOrderByOccurredAtDesc(resourceId, Limit.of(limit)));
     }
 
     @GetMapping("/resources/{resourceId}/state")
@@ -160,28 +159,13 @@ public class JobGatesRestController {
         var assignment = this.assignmentRepository.findById(resourceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Resource '" + resourceId + "' has no production window"));
-        return ResponseEntity.ok(this.evaluator.evaluate(resourceId, this.profile(assignment.getProfileId())));
+        return ResponseEntity.ok(this.evaluator.evaluate(resourceId, this.administration.profile(assignment.getProfileId())));
     }
 
-    private JobGateProfile profile(UUID profileId) {
-        if (profileId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "profileId is required");
-        }
-        return this.profileRepository.findById(profileId).orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Production window profile '" + profileId + "' not found"));
-    }
+    static final int MAX_AUDIT_ENTRIES = 1000;
 
-    private static void copy(JobGateProfile from, JobGateProfile to) {
-        to.setName(from.getName());
-        to.setDescription(from.getDescription());
-        to.setCalendarSemanticId(from.getCalendarSemanticId());
-        to.setWindowVariables(from.getWindowVariables());
-        to.setNonProductionTime(from.getNonProductionTime());
-        to.setMinRemainingWindowMinutes(from.getMinRemainingWindowMinutes());
-        to.setMaxCalendarAgeMinutes(from.getMaxCalendarAgeMinutes());
-        to.setConditions(from.getConditions());
-        to.setTimeoutMinutes(from.getTimeoutMinutes());
-        to.setPollIntervalSeconds(from.getPollIntervalSeconds());
+    private static Authentication caller() {
+        return SecurityContextHolder.getContext().getAuthentication();
     }
 
     /** A job waits at most 30 days: longer, the request it was authorised by is no longer current. */

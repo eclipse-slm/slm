@@ -70,5 +70,14 @@ Eclipse BaSyx infrastructure. It has the ID `Resource_<device-id>` and contains 
 [Profilers](./profiler) and the information service add further submodels. Additional submodels can be uploaded via the API
 (`POST /resource-management/resources/{id}/submodels`). The shells can be browsed with the BaSyx AAS web UI at `https://<host>/aas/ui/`.
 
+Submodels of a resource can be exported as an AASX file, for example as a backup, with
+`GET /resource-management/resources/{id}/submodels/aasx`. The caller needs the same access as for reading the
+submodels. Without parameters all submodels are exported except the platform submodels listed above, which Resource
+Management maintains itself. With `idShort` and/or `submodelId` (both can be repeated) only the submodels with one of
+these idShorts or IDs are exported; the platform submodels can be selected this way as well. The answer is `404` if no
+submodel matches. The concept descriptions the submodels refer to are included; supplementary files of submodels are
+not. The file can be imported again with `POST /resource-management/resources/{id}/submodels` (also into another
+resource) and yields the same submodel IDs.
+
 Submodels are the basis for **service requirements**: a service offering can require certain submodel properties, and
 only devices whose AAS fulfills them are offered as deployment targets.

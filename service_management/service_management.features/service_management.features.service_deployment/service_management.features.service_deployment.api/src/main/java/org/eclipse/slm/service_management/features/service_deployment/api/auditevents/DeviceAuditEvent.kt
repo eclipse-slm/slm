@@ -28,7 +28,7 @@ class DeviceAuditEvent {
     @field:Schema(description = "Component that recorded the event, e.g. edge-guard@<host>", requiredMode = Schema.RequiredMode.REQUIRED)
     var source: String? = null
 
-    @field:Schema(description = "Identity of the agent that made the change (optional; absent means the device itself)")
+    @field:Schema(description = "Identity of the agent that made the change (optional; absent means the device itself). Not verified: the actor of the change log entry is the reporting device, this value goes to its details as reportedActor")
     var actor: String? = null
 
     @field:Schema(description = "Free-form action name, e.g. LOCAL_CHANGE_APPLIED, LOCAL_ROLLBACK, CHANGE_BLOCKED, ESCALATED, POLICY_ACTIVATED, AUTONOMY_LEVEL_CHANGED",
