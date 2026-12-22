@@ -53,6 +53,8 @@ watch(
   { immediate: true }
 );
 
+const availableVersions = computed(() => firmwareUpdateInformationOfResource.value(props.resourceId).availableFirmwareVersions ?? []);
+
 const installedVersionText = computed(() => {
   const version = firmwareUpdateInformationOfResource.value(props.resourceId).currentFirmwareVersion?.version;
   if (!version) {
@@ -102,7 +104,7 @@ function onSectionStateChanged(section: keyof typeof sectionStates.value, status
 
       <FirmwareUpdateJobsSection
         :firmware-update-jobs="firmwareUpdateJobsOfResource(props.resourceId)"
-        :available-firmware-versions="firmwareUpdateInformationOfResource(props.resourceId).availableFirmwareVersions ?? []"
+        :available-firmware-versions="availableVersions"
         @state-changed="onSectionStateChanged('jobs', $event)"
       />
     </div>

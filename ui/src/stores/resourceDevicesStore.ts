@@ -44,6 +44,10 @@ interface ResourceDevicesStoreState{
     firmwareUpdateJobsOfResources: Record<string, FirmwareUpdateJob[]>
 }
 
+// Always the same objects: components watch them, a new one per call would let them update endlessly
+const NO_FIRMWARE_INFORMATION: UpdateInformationResource = Object.freeze({});
+const NO_FIRMWARE_JOBS = Object.freeze([]) as unknown as FirmwareUpdateJob[];
+
 export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
     state:():ResourceDevicesStoreState => ({
         apiState: ApiState.INIT,
@@ -69,20 +73,12 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
             return state.locations.find(location => location.id === locationId)
         },
 
-        firmwareUpdateInformationOfResource: (state) => (resourceId) => {
-            if (state.firmwareUpdateInformationOfResources[resourceId]) {
-                return state.firmwareUpdateInformationOfResources[resourceId]
-            } else {
-                return {}
-            }
+        firmwareUpdateInformationOfResource: (state) => (resourceId: string): UpdateInformationResource => {
+            return state.firmwareUpdateInformationOfResources[resourceId] ?? NO_FIRMWARE_INFORMATION;
         },
 
-        firmwareUpdateJobsOfResource: (state) => (resourceId) => {
-            if (state.firmwareUpdateJobsOfResources[resourceId]) {
-                return state.firmwareUpdateJobsOfResources[resourceId]
-            } else {
-                return []
-            }
+        firmwareUpdateJobsOfResource: (state) => (resourceId: string): FirmwareUpdateJob[] => {
+            return state.firmwareUpdateJobsOfResources[resourceId] ?? NO_FIRMWARE_JOBS;
         },
     },
 
