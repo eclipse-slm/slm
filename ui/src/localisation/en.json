@@ -98,7 +98,10 @@
             "onTitle": "Switch autonomy on again",
             "offDialogText": "No change request is approved automatically by any policy any more, whatever the level of the policy. Rollbacks of agents to the directly previous version keep their own rule (daily limit). Every user may do this.",
             "onDialogText": "The policies approve automatically again according to their own level. Requires the slm-admin role.",
-            "done": "Global autonomy level set to {level}"
+            "done": "Global autonomy level set to {level}",
+            "history": "History",
+            "close": "Close",
+            "historyTitle": "History of the global autonomy level"
           },
           "levelChange": {
             "title": "Set autonomy level of '{name}' to {level}",
