@@ -1,6 +1,5 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.jobs;
 
-import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
@@ -35,8 +34,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * operations in memory until their result arrives as job event (see {@link ServiceJobEventHandler}). Key is
  * {@code <correlationType>:<serviceInstanceId>}, so at most one operation per type runs for a service instance.
  *
- * <p>Running updates and rollbacks are persisted ({@link RunningOperationStore}) and restored after a restart
- * ({@link RunningOperationRecovery}), the other operations are not: after a restart events for them are ignored. Only
+ * <p>Running deployments, updates, rollbacks and undeployments are persisted ({@link RunningOperationStore}) and
+ * restored after a restart ({@link RunningOperationRecovery}), checks are not: after a restart events for them are
+ * ignored. Only
  * a single replica of the service management may consume the job events. Entries without result after the timeout sent with the job
  * (action timeout or configured default) plus the stale grace period
  * ({@code service-management.deployment.stale-grace-minutes}, covering queue wait, repository fetch and image pull)
@@ -57,7 +57,7 @@ public class ServiceJobRegistry {
 
     private final Map<String, ServiceJobRun> serviceJobRuns = new ConcurrentHashMap<>();
 
-    /** Keeps running updates and rollbacks over a restart, see {@link RunningOperationRecovery}; null in unit tests. */
+    /** Keeps running operations over a restart, see {@link RunningOperationRecovery}; null in unit tests. */
     private volatile RunningOperationStore runningOperationStore;
 
     @Autowired(required = false)
@@ -159,8 +159,9 @@ public class ServiceJobRegistry {
                     : this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, serviceName, jobVars,
                             jobSecretVars, correlation);
             jobRun.setAnsibleJobId(ansibleJob.id());
-            if (this.runningOperationStore != null && jobRun instanceof UpdateJobRun updateJobRun) {
-                this.runningOperationStore.save(updateJobRun);
+            // not if the final event was faster than this line: the row would never be removed
+            if (this.runningOperationStore != null && this.serviceJobRuns.get(key) == jobRun) {
+                this.runningOperationStore.save(jobRun);
             }
             LOG.info("Started ansible job [id='{}'] for {} of service instance [id='{}']", ansibleJob.id(),
                     jobRun.getCorrelationType(), jobRun.getServiceInstanceId());

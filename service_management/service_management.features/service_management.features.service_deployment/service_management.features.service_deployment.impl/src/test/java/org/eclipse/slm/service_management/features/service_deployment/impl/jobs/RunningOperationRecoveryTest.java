@@ -4,7 +4,10 @@ import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobSubmitter;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
+import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.api.undeployment.UndeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
@@ -139,6 +142,99 @@ class RunningOperationRecoveryTest {
 
         assertThat(fresh.find(run.getKey())).isPresent();
         assertThat(rows).containsOnlyKeys(run.getKey());
+    }
+
+    private AnsibleJobEventMessage finalEvent(ServiceJobRun r) {
+        return new AnsibleJobEventMessage(r.getAnsibleJobId(), AnsibleJobStatus.SUCCESSFUL,
+                new JobCorrelation(r.getCorrelationType(), r.getServiceInstanceId().toString()), null, null, null);
+    }
+
+    @Test
+    void aRunningDeploymentSurvivesARestart() {
+        var newInstance = new ServiceInstance(UUID.randomUUID(), new ArrayList<>(java.util.List.of("custom")),
+                new HashMap<>(java.util.Map.of("k", "v")), UUID.randomUUID(), UUID.randomUUID(), offering.getId(),
+                version.getId(), new ArrayList<>(java.util.List.of(8080)), new ArrayList<>());
+        var order = new ServiceOrder();
+        order.setServiceInstanceId(newInstance.getId());
+        order.setDeploymentCapabilityServiceId(newInstance.getCapabilityServiceId());
+        order.setOwners(java.util.List.of("/users/owner"));
+        order.setOperators(java.util.List.of("/users/agent"));
+        order.setOnBehalfOf("approver-sub");
+        var deployment = new DeploymentJobRun("user-1", newInstance, order);
+        deployment.setAnsibleJobId(UUID.randomUUID());
+        deployment.setSubmittedAt(java.time.Instant.parse("2026-12-21T10:00:00Z"));
+        when(persistence.getByIdUnfiltered(newInstance.getId())).thenReturn(Optional.empty());
+        store.save(deployment);
+
+        var claimed = restart().claim(finalEvent(deployment));
+
+        assertThat(claimed).isPresent();
+        var restored = (DeploymentJobRun) claimed.get();
+        assertThat(restored.getServiceInstance().getId()).isEqualTo(newInstance.getId());
+        assertThat(restored.getServiceInstance().getTags()).containsExactlyElementsOf(newInstance.getTags());
+        assertThat(restored.getServiceInstance().getMetaData()).isEqualTo(newInstance.getMetaData());
+        assertThat(restored.getServiceInstance().getPorts()).containsExactly(8080);
+        assertThat(restored.getServiceOrder().getOwners()).containsExactly("/users/owner");
+        assertThat(restored.getServiceOrder().getOperators()).containsExactly("/users/agent");
+        assertThat(restored.getServiceOrder().getOnBehalfOf()).isEqualTo("approver-sub");
+        assertThat(restored.getServiceOrder().isNew()).isTrue();
+        assertThat(restored.getUserUuid()).isEqualTo("user-1");
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void aDeploymentWhoseInstanceAlreadyExistsIsDropped() {
+        var order = new ServiceOrder();
+        order.setServiceInstanceId(instance.getId());
+        var deployment = new DeploymentJobRun("user-1", instance, order);
+        deployment.setAnsibleJobId(UUID.randomUUID());
+        store.save(deployment);
+
+        var fresh = restart();
+
+        assertThat(fresh.find(deployment.getKey())).isEmpty();
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void aRunningUndeploymentSurvivesARestart() {
+        var undeployment = new UndeploymentJobRun("user-1", instance.getId(), instance.getResourceId());
+        undeployment.setOnBehalfOf("approver-sub");
+        undeployment.setChangeRequestId(UUID.randomUUID());
+        undeployment.setRequestedVia("slm-ui");
+        undeployment.setAnsibleJobId(UUID.randomUUID());
+        store.save(undeployment);
+
+        var claimed = restart().claim(finalEvent(undeployment));
+
+        assertThat(claimed).isPresent();
+        var restored = (UndeploymentJobRun) claimed.get();
+        assertThat(restored.getResourceId()).isEqualTo(instance.getResourceId());
+        assertThat(restored.getOnBehalfOf()).isEqualTo("approver-sub");
+        assertThat(restored.getChangeRequestId()).isEqualTo(undeployment.getChangeRequestId());
+        assertThat(restored.getRequestedVia()).isEqualTo("slm-ui");
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void anUndeploymentOfAnInstanceThatIsGoneIsDropped() {
+        var undeployment = new UndeploymentJobRun("user-1", instance.getId(), instance.getResourceId());
+        undeployment.setAnsibleJobId(UUID.randomUUID());
+        store.save(undeployment);
+        when(persistence.getByIdUnfiltered(instance.getId())).thenReturn(Optional.empty());
+
+        assertThat(restart().find(undeployment.getKey())).isEmpty();
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void aCheckIsNotStored() {
+        var check = new CheckJobRun("user-1", instance.getId(), new java.util.concurrent.CompletableFuture<>());
+        check.setAnsibleJobId(UUID.randomUUID());
+
+        store.save(check);
+
+        assertThat(rows).isEmpty();
     }
 
     @Test
