@@ -10,7 +10,8 @@ export type DeviceItem = ResourceDTO & {
 };
 
 export type DeviceState = 'UPDATE_AVAILABLE' | 'NO_CAPABILITY' | 'NO_LOCATION';
-export type DeviceSort = 'hostname' | 'ip' | 'product' | 'firmwareVersion' | 'location';
+/** Built-in sort orders; extensions of the server add more. */
+export type DeviceSort = 'hostname' | 'ip' | 'product' | 'firmwareVersion' | 'location' | (string & {});
 
 export interface DeviceFilter {
     q?: string;
@@ -19,6 +20,8 @@ export interface DeviceFilter {
     manufacturer?: string;
     capabilityId?: string;
     state?: DeviceState;
+    /** Values of the filters of extensions by their keys. */
+    extensions?: Record<string, string>;
 }
 
 export interface DevicePageRequest extends DeviceFilter {
@@ -51,6 +54,8 @@ export interface DeviceFacets {
     capabilities: FacetId[];
     locations: FacetId[];
     states: {value: DeviceState, count: number}[];
+    /** Filters of extensions by their keys, values in the order of the server. */
+    extensions?: Record<string, FacetValue[]>;
 }
 
 export interface DeviceName {
@@ -78,9 +83,10 @@ export const MAX_LOOKUP_IDS = 1000;
 
 const BASE = '/resource-management/resources';
 
-/** Empty values are no filter. */
-function params(request: DevicePageRequest) {
-    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null && value !== ''));
+/** Empty values are no filter; filters of extensions are sent as `filter=key:value,key:value`. */
+export function params({extensions, ...request}: DevicePageRequest) {
+    const filter = Object.entries(extensions ?? {}).map(entry => entry.join(':')).join(',');
+    return Object.fromEntries(Object.entries({...request, filter}).filter(([, value]) => value !== undefined && value !== null && value !== ''));
 }
 
 /** Queries over all devices of the user; the server filters, sorts and pages. */

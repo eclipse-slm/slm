@@ -1,6 +1,6 @@
 import {computed, ref, watch, type Ref} from 'vue';
 import type {DeviceFilter, DeviceSort} from '@/api/resource-management/resourceQueryApi';
-import {FILTER_KEYS, sameFilter} from '@/components/resources/list/deviceListQuery';
+import {FILTER_KEYS, sameFilter, withExtensions} from '@/components/resources/list/deviceListQuery';
 
 export interface SavedView {
     name: string;
@@ -21,7 +21,7 @@ export function readViews(stored: string | null): SavedView[] {
         }
         return views.filter(view => typeof view?.name === 'string' && view.filter).map(({name, filter, sort, direction}) => ({
             name,
-            filter: Object.fromEntries(FILTER_KEYS.filter(key => typeof filter[key] === 'string').map(key => [key, filter[key]])),
+            filter: withExtensions(Object.fromEntries(FILTER_KEYS.filter(key => typeof filter[key] === 'string').map(key => [key, filter[key]])), filter.extensions),
             sort,
             direction,
         }));

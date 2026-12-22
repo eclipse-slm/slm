@@ -163,8 +163,8 @@ The former shape `{ colors, variables }` still works and applies to both modes.
 **`product.ts`** (`src/customization/product.ts`) names the variant on the page "About SLM" and can add components with a
 version to its list.
 
-**`devices.ts`** (`src/customization/devices.ts`) extends the device pages without replacing them: columns of the list,
-tabs of the device page, actions for one device and for the selected devices. The types in the file describe what each
+**`devices.ts`** (`src/customization/devices.ts`) extends the device pages without replacing them: columns and filters of
+the list, tabs of the device page, actions for one device and for the selected devices. The types in the file describe what each
 component gets:
 
 ```ts
@@ -176,6 +176,17 @@ export const deviceExtensions: DeviceExtensions = {
   bulkActions: [],
   rowActions: (device, openTab) => [],
 }
+```
+
+The server sorts and filters the list. A column with `sort` and the entries of `filters` therefore need a counterpart in
+the Resource Management, a bean of type `ResourceQueryExtension` with the same keys. The chosen values become part of the
+URL and of saved views, so a key must not be one of the parameters of the list (`q`, `location`, `product`,
+`manufacturer`, `capability`, `state`, `sort`, `dir`, `page`, `view`, `add`):
+
+```ts
+columns: [{ key: 'warranty', titleKey: 'mine.warranty', component: WarrantyCell, sort: 'warrantyEnd' }],
+filters: [{ key: 'warranty', titleKey: 'mine.warranty', values: ['ACTIVE', 'EXPIRED'],
+            valueKey: value => `mine.warrantyState.${value}` }],
 ```
 
 ### 4. API clients

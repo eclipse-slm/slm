@@ -31,7 +31,7 @@
               v-if="column.sort"
               type="button"
               class="slm-devices__sort"
-              @click="emit('sort', column.sort, column.sort === sort && direction === 'asc' ? 'desc' : 'asc')"
+              @click="emit('sort', column.sort, nextDirection(column))"
             >
               {{ column.title }}
               <v-icon
@@ -98,7 +98,7 @@
               :available="device.availableFirmwareVersion"
             />
             <component
-              :is="extensionColumn(column.key)"
+              :is="extensionColumn(column.key)?.component"
               v-else
               :device="device"
             />
@@ -175,13 +175,31 @@ const router = useRouter();
 const {locationPath} = useLocations();
 const {columns: chosen} = useDeviceColumns();
 const shown = computed(() => chosen.value.filter(column => !column.hidden));
-const extensionColumn = (key: string) => deviceExtensions.columns.find(column => column.key === key)?.component;
+const extensionColumn = (key: string) => deviceExtensions.columns.find(column => column.key === key);
 
 const SORT: Record<string, DeviceSort> = {product: 'product', location: 'location', firmware: 'firmwareVersion'};
-const columns = computed<{key: string, title: string, sort?: DeviceSort}[]>(() => [
+interface Column {
+  key: string;
+  title: string;
+  sort?: DeviceSort;
+  firstDirection?: 'asc' | 'desc';
+}
+const columns = computed<Column[]>(() => [
   {key: 'device', title: t('devices.device'), sort: 'hostname'},
-  ...shown.value.map(({key, titleKey}) => ({key, title: t(titleKey), sort: SORT[key]})),
+  ...shown.value.map(({key, titleKey}) => ({
+    key,
+    title: t(titleKey),
+    sort: SORT[key] ?? extensionColumn(key)?.sort,
+    firstDirection: extensionColumn(key)?.firstDirection,
+  })),
 ]);
+
+function nextDirection(column: Column) {
+  if (column.sort !== props.sort) {
+    return column.firstDirection ?? 'asc';
+  }
+  return props.direction === 'asc' ? 'desc' : 'asc';
+}
 
 const name = (device: DeviceItem) => device.hostname || device.ip || device.id!;
 const pageSelected = computed(() => props.items.length > 0 && props.items.every(({id}) => selected.value.has(id!)));
