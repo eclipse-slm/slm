@@ -237,6 +237,9 @@ With the same token, the device may read the autonomy policies that cover its ow
 such a policy), but nothing else of the autonomy policies API; it cannot change the autonomy level. See
 [Autonomy Policies](/docs/usage/service-management/autonomy-policies#access-for-devices).
 
+A device that changes something on its own may also read the [production window](/docs/usage/service-management/production-windows#devices)
+of the resource its service instance runs on: `GET <SLM_API_URL>/services/instances/<service instance id>/production-window`.
+
 ```yaml
         - relation: guard
           key: SLM_CLIENT_SECRET
