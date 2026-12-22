@@ -1,129 +1,115 @@
-<script setup>
-import { ref } from 'vue';
-import { useDiscoveryStore } from "@/stores/discoveryStore";
+<script setup lang="ts">
+import {computed, ref} from "vue";
 import {storeToRefs} from "pinia";
+import {useI18n} from "vue-i18n";
 import ApiState from "@/api/apiState";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import DiscoveryJobsDeleteDialog from "@/components/discovery/DiscoveryJobsDeleteDialog.vue";
-import {formatDateTime} from "@/utils/dateUtils";
+import type {DiscoveryJobDTO} from "@/api/resource-management/client";
 import DiscoveryJobDetailsDialog from "@/components/discovery/DiscoveryJobDetailsDialog.vue";
+import DiscoveryJobsDeleteDialog from "@/components/discovery/DiscoveryJobsDeleteDialog.vue";
+import ScanButton from "@/components/discovery/ScanButton.vue";
+import {useDiscoveryStore} from "@/stores/discoveryStore";
+import {formatDateTime} from "@/utils/dateUtils";
+import {stackedCells} from "@/utils/stackedCells";
 
-const discoveryStore = useDiscoveryStore();
-const { discoveryJobs, apiState } = storeToRefs(discoveryStore);
+const TONES = {CREATED: 'neutral', IN_PROGRESS: 'info', COMPLETED: 'success', FAILED: 'error'} as const;
 
-const selectedDiscoveryJobIds = ref([]);
-const sortBy = ref([{ key: 'startDate', order: 'desc' }])
-const tableHeaders = [
-  { title: 'Start', key: 'startDate' },
-  { title: 'End', key: 'finishDate' },
-  { title: 'Id', key: 'id' },
-  { title: 'Driver', key: 'driverId' },
-  { title: 'State', key: 'state' },
-  { title: 'Discovered Resources', key: 'discoveredResources' },
-];
+const {t} = useI18n();
+const {discoveryJobs, drivers, apiState} = storeToRefs(useDiscoveryStore());
 
-const showDiscoveryJobsDeleteDialog = ref(false);
-const showDiscoveryJobDetailsDialog = ref(false);
-const clickedDiscoveryJobId = ref(undefined);
+const selectedIds = ref<string[]>([]);
+const showDeleteDialog = ref(false);
+const openedJobId = ref<string>();
+const sortBy = ref([{key: 'startDate', order: 'desc' as const}]);
 
-const onRowClicked = (event, { item }) => {
-  clickedDiscoveryJobId.value = item.id;
-  showDiscoveryJobDetailsDialog.value = true;
-};
+const headers = computed(() => [
+  {title: t('discovery.scanColumn.start'), key: 'startDate'},
+  {title: t('discovery.scanColumn.end'), key: 'finishDate'},
+  {title: t('discovery.driver'), key: 'driver', value: driverName},
+  {title: t('discovery.scanColumn.state'), key: 'state'},
+  {title: t('discovery.scanColumn.devices'), key: 'devices', value: (job: DiscoveryJobDTO) => job.discoveryResult?.length ?? 0},
+]);
 
-const colorRowItem = (row) => {
-  if (selectedDiscoveryJobIds.value.includes(row.item.id)) {
-    return { class: 'v-data-table__selected' };
-  }
-};
+const isRunning = (job: DiscoveryJobDTO) => job.state === 'CREATED' || job.state === 'IN_PROGRESS';
+
+function driverName(job: DiscoveryJobDTO) {
+  return drivers.value.find(driver => driver.instanceId === job.driverId)?.name || job.driverId || '';
+}
 </script>
 
 <template>
-  <div>
-    <v-container fluid>
-      <base-material-card>
-        <template #heading>
-          <overview-heading text="Discovery Jobs" />
-        </template>
+  <base-page-header
+    id="discovery"
+    :title="t('discovery.scans')"
+    :text="t('discovery.scansText')"
+  >
+    <v-btn
+      v-if="selectedIds.length > 0"
+      class="text-error"
+      prepend-icon="mdi-delete-outline"
+      @click="showDeleteDialog = true"
+    >
+      {{ t('discovery.deleteSelected', {n: selectedIds.length}) }}
+    </v-btn>
+    <scan-button />
+  </base-page-header>
 
-        <no-item-available-note
-          v-if="!discoveryJobs.length"
-          item="discovery jobs"
+  <base-empty-state
+    v-if="discoveryJobs.length === 0 && apiState !== ApiState.LOADING"
+    icon="mdi-magnify-scan"
+    :title="t('discovery.noScans')"
+    :text="t('discovery.emptyText')"
+  />
+  <v-card v-else>
+    <v-data-table
+      id="table-discovery-jobs"
+      v-model="selectedIds"
+      class="slm-stack"
+      :headers="headers"
+      :items="discoveryJobs"
+      :items-per-page="25"
+      :cell-props="stackedCells"
+      :row-props="{class: 'scan-row'}"
+      :loading="apiState === ApiState.INIT || apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
+      :sort-by="sortBy"
+      show-select
+      @click:row="(_event: unknown, row: { item: DiscoveryJobDTO }) => openedJobId = row.item.id"
+    >
+      <template #item.startDate="{ item }">
+        {{ formatDateTime(item.startDate) }}
+      </template>
+      <template #item.finishDate="{ item }">
+        {{ formatDateTime(item.finishDate) }}
+      </template>
+      <template #item.driver="{ item }">
+        <span :title="item.driverId">{{ driverName(item) }}</span>
+      </template>
+      <template #item.state="{ item }">
+        <base-status-chip
+          v-if="item.state"
+          :tone="TONES[item.state]"
+          :live="item.state === 'IN_PROGRESS'"
+          :text="t(`discovery.state.${item.state}`)"
         />
+      </template>
+      <template #item.devices="{ item }">
+        {{ isRunning(item) ? '…' : item.discoveryResult?.length ?? 0 }}
+      </template>
+    </v-data-table>
+  </v-card>
 
-        <v-card-text v-else>
-          <v-row
-            density="compact"
-            class="ml-8 mb-8 align-center"
-          >
-            <v-col cols="11" />
-            <v-col cols="1">
-              <v-btn
-                :disabled="selectedDiscoveryJobIds.length === 0"
-                class="mx-4"
-                color="secondary"
-                @click="showDiscoveryJobsDeleteDialog = true"
-              >
-                <v-icon
-                  icon="mdi-delete"
-                  color="white"
-                />
-                <DiscoveryJobsDeleteDialog
-                  :show="showDiscoveryJobsDeleteDialog"
-                  :discovery-job-ids="selectedDiscoveryJobIds"
-                  @completed="showDiscoveryJobsDeleteDialog = false; selectedDiscoveryJobIds = [];"
-                  @canceled="showDiscoveryJobsDeleteDialog = false"
-                />
-              </v-btn>
-            </v-col>
-          </v-row>
-          <v-row>
-            <v-data-table
-              id="table-discovery-jobs"
-              v-model="selectedDiscoveryJobIds"
-              :model-value="selectedDiscoveryJobIds"
-              :headers="tableHeaders"
-              :items="discoveryJobs"
-              show-select
-              :row-props="colorRowItem"
-              :loading="apiState === ApiState.INIT || apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
-              :sort-by="sortBy"
-              @click:row="onRowClicked"
-            >
-              <template #item.startDate="{ item }">
-                <div>
-                  {{ formatDateTime(item.startDate) }}
-                </div>
-              </template>
-              <template #item.finishDate="{ item }">
-                <div>
-                  {{ formatDateTime(item.finishDate) }}
-                </div>
-              </template>
-              <template #item.discoveredResources="{ item }">
-                <v-icon v-if="item.state === 'CREATED' || item.state === 'IN_PROGRESS'">
-                  mdi-progress-clock
-                </v-icon>
-                <div v-else>
-                  {{ item.discoveryResult.length }}
-                </div>
-              </template>
-            </v-data-table>
-            <DiscoveryJobDetailsDialog
-              :show="showDiscoveryJobDetailsDialog"
-              :discovery-job-id="clickedDiscoveryJobId"
-              @canceled="showDiscoveryJobDetailsDialog = false; clickedDiscoveryJobId = undefined"
-            />
-          </v-row>
-        </v-card-text>
-      </base-material-card>
-    </v-container>
-  </div>
+  <DiscoveryJobsDeleteDialog
+    :show="showDeleteDialog"
+    :discovery-job-ids="selectedIds"
+    @completed="showDeleteDialog = false; selectedIds = []"
+    @canceled="showDeleteDialog = false"
+  />
+  <DiscoveryJobDetailsDialog
+    :show="openedJobId !== undefined"
+    :discovery-job-id="openedJobId"
+    @canceled="openedJobId = undefined"
+  />
 </template>
 
-<style>
-tr.v-data-table__selected {
-  background: rgb(var(--v-theme-secondary), 0.05) !important;
-}
+<style scoped>
+:deep(.scan-row) { cursor: pointer; }
 </style>
