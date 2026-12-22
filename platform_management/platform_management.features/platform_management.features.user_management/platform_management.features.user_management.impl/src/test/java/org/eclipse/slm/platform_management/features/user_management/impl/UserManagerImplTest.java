@@ -14,12 +14,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,7 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,7 +68,8 @@ class UserManagerImplTest {
         userManager = new UserManagerImpl(
                 multiTenantKeycloakRegistration,
                 vaultClientFactory,
-                keycloakAdminClient);
+                keycloakAdminClient,
+                new UserRolePolicy(List.of("shift-lead")));
     }
 
     @Nested
@@ -141,7 +146,7 @@ class UserManagerImplTest {
             existingUser.setUsername("alice");
             when(keycloakAdminClient.getUsersOfRealm(DEFAULT_REALM)).thenReturn(List.of(existingUser));
 
-            var request = new UserCreateRequest("Alice", "Alice", "Doe", "secret", false, "alice@example.org", false);
+            var request = new UserCreateRequest("Alice", "Alice", "Doe", "secret", false, "alice@example.org", false, Set.of());
 
             assertThrows(UserAlreadyExistsException.class, () -> userManager.createUser(request));
             verify(keycloakAdminClient, never()).createUser(any(), any());
@@ -158,7 +163,7 @@ class UserManagerImplTest {
                     .thenThrow(new IllegalStateException("stop after the existence check"));
             when(keycloakAdminClient.getUserId("alice")).thenThrow(new KeycloakUserNotFoundException("alice"));
 
-            var request = new UserCreateRequest("alice", "Alice", "Doe", "secret", false, "alice@example.org", false);
+            var request = new UserCreateRequest("alice", "Alice", "Doe", "secret", false, "alice@example.org", false, Set.of());
 
             assertThrows(RuntimeException.class, () -> userManager.createUser(request));
             verify(keycloakAdminClient).createUser(eq(DEFAULT_REALM), any());
@@ -227,6 +232,168 @@ class UserManagerImplTest {
             assertFalse(exception.getMessage().isBlank());
         }
     }
+
+    @Nested
+    class UserRolesTests {
+
+        private static final String ALICE = "id-alice";
+
+        @BeforeEach
+        void setUpRoles() throws Exception {
+            lenient().when(multiTenantKeycloakRegistration.getDefaultRealm()).thenReturn(DEFAULT_REALM);
+            lenient().when(keycloakAdminClient.getUserId("alice")).thenReturn(ALICE);
+            lenient().when(keycloakAdminClient.getAllRolesOfRealm()).thenReturn(
+                    List.of("slm-user", "slm-admin", "slm-approver", "slm-operator", "slm-agent", "slm-device",
+                                    "slm-system", "shift-lead").stream()
+                            .map(name -> new RoleRepresentation(name, null, false)).toList());
+        }
+
+        private void aliceHas(String... roles) {
+            lenient().when(keycloakAdminClient.getRealmRolesOfUser(ALICE)).thenReturn(Set.of(roles));
+        }
+
+        private void verifyNothingChanged() {
+            verify(keycloakAdminClient, never()).assignRealmRolesToUser(any(), anyCollection());
+            verify(keycloakAdminClient, never()).removeRealmRolesFromUser(any(), anyCollection());
+            verify(keycloakAdminClient, never()).logoutUser(any());
+        }
+
+        private UserRepresentation user(String id, String username, boolean enabled) {
+            var user = new UserRepresentation();
+            user.setId(id);
+            user.setUsername(username);
+            user.setEnabled(enabled);
+            return user;
+        }
+
+        @Test
+        void returnsOnlyAssignableRoles() {
+            aliceHas("slm-user", "default-roles-fabos", "slm-operator", "shift-lead");
+
+            assertEquals(Set.of("slm-operator", "shift-lead"), userManager.getUserRoles("alice"));
+            assertEquals(Set.of("slm-admin", "slm-approver", "slm-operator", "slm-agent", "slm-device", "shift-lead"),
+                    userManager.getAssignableRoles());
+        }
+
+        @Test
+        void assignsAndRevokesTheDifferenceAndEndsTheSessions() {
+            aliceHas("slm-user", "slm-operator");
+
+            userManager.setUserRoles("alice", Set.of("slm-approver"), "admin");
+
+            verify(keycloakAdminClient).removeRealmRolesFromUser(ALICE, Set.of("slm-operator"));
+            verify(keycloakAdminClient).assignRealmRolesToUser(ALICE, Set.of("slm-approver"));
+            verify(keycloakAdminClient).logoutUser(ALICE);
+        }
+
+        @Test
+        void onlyAssigningRolesKeepsTheSessions() {
+            aliceHas("slm-operator");
+
+            userManager.setUserRoles("alice", Set.of("slm-operator", "slm-approver"), "admin");
+
+            verify(keycloakAdminClient).assignRealmRolesToUser(ALICE, Set.of("slm-approver"));
+            verify(keycloakAdminClient, never()).logoutUser(any());
+        }
+
+        @Test
+        void becomingAnAgentEndsTheSessions() {
+            aliceHas("slm-operator");
+
+            userManager.setUserRoles("alice", Set.of("slm-operator", "slm-agent"), "admin");
+
+            verify(keycloakAdminClient).logoutUser(ALICE);
+        }
+
+        @Test
+        void unchangedRolesDoNothing() {
+            aliceHas("slm-operator");
+
+            userManager.setUserRoles("alice", Set.of("slm-operator"), "admin");
+
+            verifyNothingChanged();
+        }
+
+        @Test
+        void rejectsInternalAndUnknownRoles() {
+            for (var role : List.of("slm-system", "slm-user", "slm-resource-reader", "unknown")) {
+                assertThrows(InvalidUserRolesException.class,
+                        () -> userManager.setUserRoles("alice", Set.of(role), "admin"));
+            }
+            verifyNothingChanged();
+        }
+
+        @Test
+        void rejectsAgentsAndDevicesAsAdminOrApprover() {
+            for (var restricted : List.of("slm-agent", "slm-device")) {
+                for (var privileged : List.of("slm-admin", "slm-approver")) {
+                    assertThrows(InvalidUserRolesException.class,
+                            () -> userManager.setUserRoles("alice", Set.of(restricted, privileged), "admin"));
+                }
+            }
+            verifyNothingChanged();
+        }
+
+        @Test
+        void adminsCannotRevokeTheirOwnAdminRole() throws Exception {
+            when(keycloakAdminClient.getUserId("Alice")).thenReturn(ALICE);
+            aliceHas("slm-admin");
+
+            assertThrows(AdminRoleRevocationNotAllowedException.class,
+                    () -> userManager.setUserRoles("Alice", Set.of(), "alice"));
+            verifyNothingChanged();
+        }
+
+        @Test
+        void theLastEnabledAdminKeepsTheRole() {
+            aliceHas("slm-admin");
+            when(keycloakAdminClient.getUserIdsAssignedToRole("slm-admin")).thenReturn(List.of(ALICE, "id-bob", "id-sa"));
+            when(keycloakAdminClient.getUsersOfRealm(DEFAULT_REALM)).thenReturn(List.of(user(ALICE, "alice", true),
+                    user("id-bob", "bob", false), user("id-sa", "service-account-x", true)));
+
+            assertThrows(AdminRoleRevocationNotAllowedException.class,
+                    () -> userManager.setUserRoles("alice", Set.of(), "admin"));
+            verifyNothingChanged();
+        }
+
+        @Test
+        void revokesAdminIfAnotherAdminRemains() {
+            aliceHas("slm-admin");
+            when(keycloakAdminClient.getUserIdsAssignedToRole("slm-admin")).thenReturn(List.of(ALICE, "id-bob"));
+            when(keycloakAdminClient.getUsersOfRealm(DEFAULT_REALM))
+                    .thenReturn(List.of(user(ALICE, "alice", true), user("id-bob", "bob", true)));
+
+            userManager.setUserRoles("alice", Set.of(), "bob");
+
+            verify(keycloakAdminClient).removeRealmRolesFromUser(ALICE, Set.of("slm-admin"));
+        }
+
+        @Test
+        void anAgentCannotBecomeAdminThroughTheAdminEndpoint() {
+            aliceHas("slm-agent");
+
+            assertThrows(InvalidUserRolesException.class, () -> userManager.makeUserAdmin("alice"));
+            verify(keycloakAdminClient, never()).assignUserToRealmRole(any(), any());
+        }
+
+        @Test
+        void serviceAccountsAreNotUsers() {
+            assertThrows(UserNotFoundException.class,
+                    () -> userManager.setUserRoles("service-account-x", Set.of("slm-admin"), "admin"));
+        }
+
+        @Test
+        void aUserWithInvalidRolesIsNotCreated() throws Exception {
+            var request = new UserCreateRequest("eve", "Eve", "Doe", "secret", false, "eve@example.org", true,
+                    Set.of("slm-agent"));
+
+            assertThrows(InvalidUserRolesException.class, () -> userManager.createUser(request));
+            verify(keycloakAdminClient, never()).createUser(any(), any());
+        }
+    }
+
+    @Test
+    void reservedRolesCannotBeConfiguredAsAssignable() {
+        assertThrows(IllegalArgumentException.class, () -> new UserRolePolicy(List.of("slm-system")));
+    }
 }
-
-

@@ -44,5 +44,9 @@ data class UserCreateRequest(
 
     @param:JsonProperty("isAdmin")
     val isAdmin: Boolean = false,
+
+    /** Assignable realm roles of the new user, in addition to `slm-admin` if `isAdmin` is set. */
+    @param:JsonProperty("roles")
+    val roles: Set<String> = emptySet(),
 )
 
