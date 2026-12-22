@@ -324,7 +324,13 @@
       "DEPLOY": "Bereitstellen",
       "UPDATE": "Aktualisieren",
       "ROLLBACK": "Zurücksetzen",
-      "UNDEPLOY": "Entfernen"
+      "UNDEPLOY": "Entfernen",
+      "CAPABILITY_INSTALL": "Capability installieren",
+      "CAPABILITY_UNINSTALL": "Capability deinstallieren",
+      "CLUSTER_CREATE": "Cluster anlegen",
+      "CLUSTER_SCALE": "Cluster skalieren",
+      "CLUSTER_DELETE": "Cluster löschen",
+      "FIRMWARE_UPDATE": "Firmware aktualisieren"
     },
     "Notice": {
       "Waiting": "Job wartet auf das Produktionsfenster der Ressource"

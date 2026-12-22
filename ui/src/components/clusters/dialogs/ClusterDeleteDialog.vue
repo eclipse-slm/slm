@@ -93,6 +93,7 @@
 </template>
 
 <script>
+import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import {toRef} from "vue";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
@@ -146,7 +147,7 @@ export default {
       deleteCluster () {
         ResourceManagementClient.clusterApi
             .deleteClusterResource(this.cluster.id, this.force && this.cluster.status === 'FAILED')
-            .then().catch(logRequestError);
+            .then(response => useGatedResourceJobsStore().noticeIfWaiting(response)).catch(logRequestError);
         this.$emit('confirmed')
       },
     }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import { computed, nextTick, ref, watch } from "vue";
 import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
@@ -67,7 +68,10 @@ function installFirmwareUpdate() {
       props.resourceId,
       softwareNameplateSubmodelIdBase64Encoded
     )
-    .then(() => {
+    .then((response) => {
+      if (useGatedResourceJobsStore().noticeIfWaiting(response)) {
+        return;
+      }
       emit("update-started");
       $toast.info("Firmware update preparation started");
     })

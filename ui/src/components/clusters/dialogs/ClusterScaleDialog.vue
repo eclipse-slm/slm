@@ -165,6 +165,7 @@
 
 <script>
 
+import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
@@ -249,13 +250,15 @@ export default {
         const resourceId = this.selectedBareMetalResource
 
         if (this.action === 'up') {
-          ResourceManagementClient.clusterApi.addClusterMember(clusterUuid, resourceId).then(() => {
+          ResourceManagementClient.clusterApi.addClusterMember(clusterUuid, resourceId).then(response => {
+            useGatedResourceJobsStore().noticeIfWaiting(response)
             this.closeDialog()
           }).catch(logRequestError)
         }
 
         if (this.action === 'down') {
-          ResourceManagementClient.clusterApi.removeClusterMember(clusterUuid, resourceId).then(() => {
+          ResourceManagementClient.clusterApi.removeClusterMember(clusterUuid, resourceId).then(response => {
+            useGatedResourceJobsStore().noticeIfWaiting(response)
             this.closeDialog()
           }).catch(logRequestError)
         }

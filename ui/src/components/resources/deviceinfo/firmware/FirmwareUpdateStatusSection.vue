@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import { computed, nextTick, watch } from "vue";
 import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
@@ -51,7 +52,10 @@ watch(
 function activateFirmwareUpdate(firmwareUpdateJobId: string) {
   ResourceManagementClient.resourcesUpdatesApi
     .activateFirmwareUpdateOnResource(props.resourceId, firmwareUpdateJobId)
-    .then(() => {
+    .then((response) => {
+      if (useGatedResourceJobsStore().noticeIfWaiting(response)) {
+        return;
+      }
       $toast.info("Firmware update activation started");
       emit("activate-started");
     })
