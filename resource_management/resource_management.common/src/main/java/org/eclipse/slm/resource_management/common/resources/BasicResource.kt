@@ -4,10 +4,13 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
+import jakarta.persistence.Index
+import jakarta.persistence.Table
 import jakarta.persistence.Transient
 import java.util.*
 
 @Entity
+@Table(indexes = [Index(name = "idx_basic_resource_location", columnList = "location_id")])
 class BasicResource
 (
     @field:JsonProperty("id")
