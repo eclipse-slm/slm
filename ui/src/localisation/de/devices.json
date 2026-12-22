@@ -217,5 +217,6 @@
     "removeTitle": "Capability entfernen",
     "removeText": "Capability {name} von diesem Gerät entfernen?",
     "removeConfirm": "Entfernen"
-  }
+  },
+  "columns": "Spalten"
 }

@@ -217,5 +217,6 @@
     "removeTitle": "Remove capability",
     "removeText": "Remove the capability {name} from this device?",
     "removeConfirm": "Remove"
-  }
+  },
+  "columns": "Columns"
 }

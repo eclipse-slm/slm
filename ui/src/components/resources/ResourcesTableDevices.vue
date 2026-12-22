@@ -74,27 +74,39 @@
             </router-link>
             <small class="mono text-muted">{{ device.ip }}</small>
           </td>
-          <td :data-label="$t('devices.product')">
+          <td
+            v-if="!hidden.includes('product')"
+            :data-label="$t('devices.product')"
+          >
             <span>{{ device.product ?? $t('devices.unknown') }}</span>
             <small class="text-muted">{{ device.manufacturer }}</small>
           </td>
-          <td :data-label="$t('devices.location')">
+          <td
+            v-if="!hidden.includes('location')"
+            :data-label="$t('devices.location')"
+          >
             <span :class="{'text-muted': !device.locationId}">{{ locationPath(device.locationId) ?? $t('devices.notSet') }}</span>
           </td>
-          <td :data-label="$t('devices.capabilities')">
+          <td
+            v-if="!hidden.includes('capabilities')"
+            :data-label="$t('devices.capabilities')"
+          >
             <DeviceCapabilities
               :ids="device.capabilityServiceIds"
               :max="2"
             />
           </td>
-          <td :data-label="$t('devices.firmware')">
+          <td
+            v-if="!hidden.includes('firmware')"
+            :data-label="$t('devices.firmware')"
+          >
             <DeviceFirmware
               :version="device.firmwareVersion"
               :available="device.availableFirmwareVersion"
             />
           </td>
           <td
-            v-for="column in deviceExtensions.columns"
+            v-for="column in extensionColumns"
             :key="column.key"
             :data-label="$t(column.titleKey)"
           >
@@ -148,6 +160,7 @@ import type {DeviceItem, DeviceSort} from '@/api/resource-management/resourceQue
 import DeviceCapabilities from '@/components/resources/DeviceCapabilities.vue';
 import DeviceFirmware from '@/components/resources/DeviceFirmware.vue';
 import DeviceRowActions from '@/components/resources/capabilities/DeviceRowActions.vue';
+import {useDeviceColumns} from '@/components/resources/list/useDeviceColumns';
 import {useLocations} from '@/components/resources/useLocations';
 import {deviceExtensions} from '@/customization/devices';
 
@@ -172,15 +185,17 @@ const selected = defineModel<Set<string>>('selected', {required: true});
 const {t} = useI18n();
 const router = useRouter();
 const {locationPath} = useLocations();
+const {hidden} = useDeviceColumns();
+const extensionColumns = computed(() => deviceExtensions.columns.filter(({key}) => !hidden.value.includes(key)));
 
-const columns = computed<{key: string, title: string, sort?: DeviceSort}[]>(() => [
+const columns = computed(() => ([
   {key: 'device', title: t('devices.device'), sort: 'hostname'},
   {key: 'product', title: t('devices.product'), sort: 'product'},
   {key: 'location', title: t('devices.location'), sort: 'location'},
   {key: 'capabilities', title: t('devices.capabilities')},
   {key: 'firmware', title: t('devices.firmware'), sort: 'firmwareVersion'},
   ...deviceExtensions.columns.map(({key, titleKey}) => ({key, title: t(titleKey)})),
-]);
+] as {key: string, title: string, sort?: DeviceSort}[]).filter(({key}) => !hidden.value.includes(key)));
 
 const name = (device: DeviceItem) => device.hostname || device.ip || device.id!;
 const pageSelected = computed(() => props.items.length > 0 && props.items.every(({id}) => selected.value.has(id!)));

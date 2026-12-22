@@ -80,7 +80,7 @@
         :is="current.component"
         :key="`${id}-${tab}`"
         :resource-id="id"
-        :resource="device"
+        v-bind="deviceExtensions.tabs.includes(current) ? {resource: device} : {}"
       />
     </v-card>
 

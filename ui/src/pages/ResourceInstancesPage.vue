@@ -151,6 +151,7 @@ import DevicePreview from '@/components/resources/list/DevicePreview.vue';
 import SavedViews from '@/components/resources/list/SavedViews.vue';
 import {queryFromFilter, sameFilter} from '@/components/resources/list/deviceListQuery';
 import type {SavedView} from '@/components/resources/list/savedViews';
+import {useDeviceColumns} from '@/components/resources/list/useDeviceColumns';
 import {useDeviceList} from '@/components/resources/list/useDeviceList';
 import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
 import {useCapabilitiesStore} from '@/stores/capabilitiesStore';
@@ -164,6 +165,8 @@ const router = useRouter();
 const {narrow} = useBreakpoints();
 const resourceDevicesStore = useResourceDevicesStore();
 const {page, facets, loading, failed, request, filter, filtered, load, setFilter, setSort, setPage} = useDeviceList();
+
+const {columns, hidden, toggle} = useDeviceColumns();
 
 // The dashboard opens the dialog with ?add=1
 const showCreateDialog = ref(route.query.add === '1');
@@ -195,6 +198,18 @@ const pageActions = computed(() => [
   {key: 'refresh', title: t('devices.refresh'), icon: 'mdi-refresh', onClick: () => {
     void resourceDevicesStore.updateStore();
   }},
+  {
+    key: 'columns',
+    title: t('devices.columns'),
+    icon: 'mdi-table-eye',
+    hidden: view.value !== 'list',
+    children: columns.map(({key, titleKey}) => ({
+      key,
+      title: t(titleKey),
+      icon: hidden.value.includes(key) ? 'mdi-checkbox-blank-outline' : 'mdi-checkbox-marked-outline',
+      onClick: () => toggle(key),
+    })),
+  },
   {
     key: 'profiler',
     title: t('devices.runProfilers'),
