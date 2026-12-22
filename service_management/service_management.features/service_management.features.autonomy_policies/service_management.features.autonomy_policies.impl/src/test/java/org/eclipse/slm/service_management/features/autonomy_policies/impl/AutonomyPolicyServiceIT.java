@@ -68,6 +68,11 @@ class AutonomyPolicyServiceIT {
         }
 
         @Bean
+        MovableClock clock() {
+            return new MovableClock();
+        }
+
+        @Bean
         FakeServiceInstanceTargets serviceInstanceTargets() {
             return new FakeServiceInstanceTargets();
         }
@@ -86,6 +91,9 @@ class AutonomyPolicyServiceIT {
 
     @Autowired
     private FakeChangeRequestHistory history;
+
+    @Autowired
+    private MovableClock clock;
 
     @Autowired
     private FakeServiceInstanceTargets instanceTargets;
@@ -121,6 +129,7 @@ class AutonomyPolicyServiceIT {
         history.askedTargetIds.clear();
         instanceTargets.instances.clear();
         rolloutHandler.perTargetChanges = null;
+        clock.offset = java.time.Duration.ZERO;
         levels.deleteById(AutonomyPolicyService.GLOBAL_LEVEL_ID);
         service.ensureGlobalLevel();
         actAs("author", false);
@@ -239,6 +248,37 @@ class AutonomyPolicyServiceIT {
         assertThat(service.processOverdueReviews()).isEqualTo(1);
         assertThat(service.getLevel(policy.policyId()).level()).isEqualTo(AutonomyLevel.PROPOSE_ONLY);
         assertThat(service.processOverdueReviews()).isZero();
+    }
+
+    @Test
+    void openOverdueReviewIsRemindedOfDailyWithoutLoweringAgain() {
+        var policy = createApprovedPolicy(RESOURCE);
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
+        history.overdue.add(new ChangeRequestHistory.OverdueReview(UUID.randomUUID(), policy.approverRef(),
+                Instant.now().minusSeconds(60)));
+        assertThat(service.processOverdueReviews()).isEqualTo(1);
+        // raised again on purpose while the review is still open
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, "checked on site");
+        org.mockito.Mockito.clearInvocations(notifier);
+
+        clock.offset = java.time.Duration.ofHours(23);
+        assertThat(service.processOverdueReviews()).isZero();
+
+        clock.offset = java.time.Duration.ofHours(25);
+        assertThat(service.processOverdueReviews()).isEqualTo(1);
+        assertThat(service.processOverdueReviews()).isZero();
+        verify(notifier).notify(anyCollection(), org.mockito.ArgumentMatchers.argThat(
+                n -> n.kind() == AutonomyAuditAction.REVIEW_OVERDUE && n.message().startsWith("Reminder")));
+        assertThat(service.getLevel(policy.policyId()).level()).isEqualTo(AutonomyLevel.ENVELOPE);
+
+        // the interval starts again with every reminder and ends with the review
+        clock.offset = java.time.Duration.ofHours(50);
+        assertThat(service.processOverdueReviews()).isEqualTo(1);
+        history.overdue.clear();
+        clock.offset = java.time.Duration.ofHours(80);
+        assertThat(service.processOverdueReviews()).isZero();
+        assertThat(service.getAudit(policy.policyId())).filteredOn(a -> a.action() == AutonomyAuditAction.REVIEW_OVERDUE)
+                .hasSize(3);
     }
 
     @Test

@@ -32,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -63,6 +64,7 @@ public class AutonomyPolicyService {
     private final ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets;
     private final Clock clock;
     private final boolean requireDistinctApprover;
+    private final Duration reviewReminderInterval;
 
     public AutonomyPolicyService(AutonomyPolicyVersionJpaRepository versions,
                                  AutonomyLevelJpaRepository levels,
@@ -74,7 +76,9 @@ public class AutonomyPolicyService {
                                  ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets,
                                  Optional<Clock> clock,
                                  @Value("${service-management.autonomy-policies.require-distinct-approver:true}")
-                                 boolean requireDistinctApprover) {
+                                 boolean requireDistinctApprover,
+                                 @Value("${service-management.autonomy-policies.review-reminder-interval:PT24H}")
+                                 Duration reviewReminderInterval) {
         this.versions = versions;
         this.levels = levels;
         this.audit = audit;
@@ -85,6 +89,7 @@ public class AutonomyPolicyService {
         this.serviceInstanceTargets = serviceInstanceTargets;
         this.clock = clock.orElse(Clock.systemUTC());
         this.requireDistinctApprover = requireDistinctApprover;
+        this.reviewReminderInterval = reviewReminderInterval;
     }
 
     // ---------------------------------------------------------------- policies
@@ -564,15 +569,18 @@ public class AutonomyPolicyService {
 
     /**
      * Handles automatic approvals whose review deadline has passed: depending on the policy, the autonomy level is
-     * lowered to {@link AutonomyLevel#PROPOSE_ONLY} and/or the reviewers are informed. Each change request is handled
-     * once.
+     * lowered to {@link AutonomyLevel#PROPOSE_ONLY} and/or the reviewers are informed. This happens once per change
+     * request; as long as the review stays open, the reviewers are only reminded at the configured interval (zero: no
+     * reminders). A reminder never changes the level: somebody who may approve the policy may have raised it on
+     * purpose in the meantime.
      */
     @Transactional
     public int processOverdueReviews() {
         int handled = 0;
         for (var overdue : changeRequestHistory.findOverdueReviews(now())) {
-            if (overdue.changeRequestId() != null
-                    && audit.existsByChangeRequestIdAndAction(overdue.changeRequestId(), AutonomyAuditAction.REVIEW_OVERDUE)) {
+            var lastHandled = audit.findFirstByChangeRequestIdAndActionOrderByTimestampDesc(overdue.changeRequestId(),
+                    AutonomyAuditAction.REVIEW_OVERDUE);
+            if (lastHandled.isPresent() && !reminderDue(lastHandled.get().getTimestamp())) {
                 continue;
             }
             var policyId = AutonomyPolicy.policyIdOfApproverRef(overdue.approverRef());
@@ -580,6 +588,11 @@ public class AutonomyPolicyService {
                 continue;
             }
             var spec = latestSpec(policyId).orElse(null);
+            if (lastHandled.isPresent()) {
+                remindOfOverdueReview(policyId, spec, overdue);
+                handled++;
+                continue;
+            }
             var action = spec != null && spec.review() != null ? spec.review().onOverdue()
                     : OverdueReviewAction.LOWER_TO_PROPOSE_ONLY;
             audit(policyId, null, AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
@@ -599,6 +612,23 @@ public class AutonomyPolicyService {
             handled++;
         }
         return handled;
+    }
+
+    private boolean reminderDue(Instant lastHandled) {
+        return reviewReminderInterval.isPositive() && !now().isBefore(lastHandled.plus(reviewReminderInterval));
+    }
+
+    private void remindOfOverdueReview(UUID policyId, AutonomyPolicySpec spec, ChangeRequestHistory.OverdueReview overdue) {
+        audit(policyId, null, AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
+                "reminder, review was due " + overdue.reviewDueAt(), CurrentActor.SYSTEM);
+        if (spec != null) {
+            notifier.notify(reviewers(spec), new AutonomyNotification(policyId, null, spec.name(),
+                    AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
+                    "Reminder: the review of an automatically approved change within '" + spec.name()
+                            + "' is still open, it was due " + overdue.reviewDueAt()));
+        }
+        LOG.info("Review of change request {} still overdue (policy {}), reviewers reminded", overdue.changeRequestId(),
+                policyId);
     }
 
     // ---------------------------------------------------------------- audit

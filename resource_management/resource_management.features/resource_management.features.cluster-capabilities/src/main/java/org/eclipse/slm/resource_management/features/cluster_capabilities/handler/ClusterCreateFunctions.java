@@ -102,7 +102,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
         // The cluster members are the hosts of the job; the kubeconfig the playbook returns as slm_secret_outputs
         // (key kube_conf) is written to Vault resources/<clusterId> by the ansible_service
-        this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), capabilityAction,
+        this.clusterJobRegistry.submit(clusterJob, jwtAuthenticationToken, capabilityAction,
                 ClusterTargets.ofMembers(clusterCapabilityService), vars, secretOutputPath(clusterCapabilityService));
 
         return clusterJob;
@@ -174,9 +174,10 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
                     jwtAuthenticationToken,
                     clusterCreateRequest
             );
-        } catch (ResponseStatusException e) {
-            // The ansible_service rejected the INSTALL job (e.g. SECRET_ACCESS_DENIED: the user cannot read the
-            // credentials of a member). Nothing was installed, but the cluster is stored: without FAILED it would stay
+        } catch (RuntimeException e) {
+            // The INSTALL job was not started: rejected by the ansible_service (e.g. SECRET_ACCESS_DENIED: the user
+            // cannot read the credentials of a member), or a member is not profiled yet or no image of the action fits
+            // all members (TargetRuntimeMismatchException). Nothing was installed, but the cluster is stored: without FAILED it would stay
             // in INSTALL and could neither be deleted (the UNINSTALL job is rejected the same way) nor force deleted.
             clusterCapabilityService.setStatus(CapabilityServiceStatus.FAILED);
             this.clusterCapabilityServicePersistence.update(clusterCapabilityService);

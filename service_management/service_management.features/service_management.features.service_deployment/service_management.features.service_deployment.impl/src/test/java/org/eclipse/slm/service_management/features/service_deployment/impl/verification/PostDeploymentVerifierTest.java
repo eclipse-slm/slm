@@ -118,9 +118,12 @@ class PostDeploymentVerifierTest {
 
     @Test
     void failedCheckRollsBackToPreviousVersionAndMarksOrderFailed() throws Exception {
+        updateOrder.setVerificationLastResult("PASSED");
+
         verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
 
         assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.FAILED);
+        assertThat(updateOrder.getVerificationLastResult()).isEqualTo("FAILED");
         verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK),
                 argThat(r -> r.contains("FAILED")), eq(updateOrder.getTriggeredBy()), isNull());
     }

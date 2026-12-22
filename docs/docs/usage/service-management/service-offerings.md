@@ -223,7 +223,9 @@ Reporting audit events is bound to the service instance: the access token must c
 its claim `azp` must be the instance's own client `slm-service-<service instance id>`; otherwise Service Management
 answers 403. No membership in the owner group of the instance and no `groups` claim is needed, and no other identity
 (not even an owner or admin) can report events for the instance. The instance's own client may also read its events
-(`GET .../audit-events`); owners read them as before. The role `slm-device` marks the client as a device: it cannot
+(`GET .../audit-events`); owners read them as before. Limits (configurable, `service-management.audit-events.*`): 50
+events and 512 KiB per request (413: split the batch), 60 submitted events per minute and instance, rejected ones
+included (429 with `Retry-After`), 4 KiB `details` per event (400) and 5000 stored events per instance (507). The role `slm-device` marks the client as a device: it cannot
 start deploy, update or other jobs itself (change control).
 
 With the same token, the device may read the autonomy policies that cover its own service instance
@@ -443,7 +445,17 @@ The check can be run without changing the instance:
 `GET /services/instances/{instanceId}/versions/{versionId}/dependency-check`. The UI uses it to show the violations as
 a warning in the confirmation dialogs of a version change and of a rollback.
 
-Undeploying an instance does not check its dependents.
+### Undeploying
+
+Undeploying an instance is checked like the reverse direction of a version change: the dependents that its instance
+fulfils now and that no other instance in the scope of the dependency would fulfil afterwards are reported
+(`BREAKS_DEPENDENT`). Example: removing a model server that an agent on the same resource needs. With `ENFORCE` the
+undeployment is rejected with HTTP 409 and the violations, with `WARN` it is logged and runs. The check runs wherever
+the undeployment comes from (REST API and UI, an approved change request) and again when a job that waited for a
+[production window](./production-windows.md) starts. Dependents the user can not access are not named.
+
+The check can be run without undeploying: `GET /services/instances/{instanceId}/removal-dependency-check`. The UI uses
+it to show the violations as a warning in the delete dialog.
 
 In the UI the dependencies are edited in the last step of the version wizard and shown in the **Dependencies** tab of
 the offering details.

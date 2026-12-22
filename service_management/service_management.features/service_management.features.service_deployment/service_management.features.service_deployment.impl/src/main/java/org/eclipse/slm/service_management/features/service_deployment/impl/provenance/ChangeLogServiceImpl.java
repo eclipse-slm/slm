@@ -26,7 +26,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -72,12 +71,9 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         this.knownInstances = knownInstances;
     }
 
-    private static final java.util.Set<String> RESERVED_ACTIONS =
-            java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLBACK", "VERIFICATION", "LOG_PRUNED", "ACCESS_CHANGED");
-
     @Override
     public ChangeLogEntryResult append(UUID serviceInstanceId, ChangeLogEntry entry) {
-        if (entry.getAction() != null && RESERVED_ACTIONS.contains(entry.getAction().trim().toUpperCase(Locale.ROOT))) {
+        if (ChangeLogReservedActions.isReserved(entry.getAction())) {
             throw new ChangeLogReservedActionException(entry.getAction());
         }
         // logs of arbitrary ids would never be deleted by the retention, which only knows real instances

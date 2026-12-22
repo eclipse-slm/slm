@@ -119,6 +119,10 @@ public class ServiceInstancesHandler {
 
         // EXECUTE: the undeployment runs as a job (also as system for an approved change request)
         var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.EXECUTE);
+        // Before the job is gated, so a violating undeployment never waits for the production window (the
+        // GatedJobRunner checks again when it starts the job)
+        this.offeringDependencyChecker.checkRemovalAndEnforce(serviceInstance,
+                UserContext.fromJwt(jwtAuthenticationToken));
         var gated = this.jobGateService.gate(GatedJobType.UNDEPLOY, serviceInstance.getResourceId(), serviceInstanceId,
                 onBehalfOf, changeRequestId, jwtAuthenticationToken, job -> {
                     job.setServiceOfferingId(serviceInstance.getServiceOfferingId());
@@ -242,6 +246,17 @@ public class ServiceInstancesHandler {
             throw new ServiceInstanceUpdateException("Service offering '" + serviceOffering.getId() +"' has no version " +
                     "with id '" + targetServiceOfferingVersionId + "'");
         }
+    }
+
+    /**
+     * The dependency check an undeployment of the instance runs ({@link OfferingDependencyChecker#checkRemoval}),
+     * without enforcing it, e.g. to warn in the UI first.
+     */
+    public List<OfferingDependencyViolation> checkRemovalDependencies(UUID serviceInstanceId,
+                                                                      JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException {
+        var serviceInstance = this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        return this.offeringDependencyChecker.checkRemoval(serviceInstance, UserContext.fromJwt(jwtAuthenticationToken));
     }
 
     /**

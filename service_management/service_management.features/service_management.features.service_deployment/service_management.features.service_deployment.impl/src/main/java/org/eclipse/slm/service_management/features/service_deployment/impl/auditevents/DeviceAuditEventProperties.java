@@ -24,8 +24,8 @@ public class DeviceAuditEventProperties implements InitializingBean {
      */
     private int maxBatchSize = 50;
 
-    /** Maximum size of a request: sum of the JSON sizes of its events, in bytes (more: HTTP 413). */
-    private long maxRequestBytes = 512L * 1024;
+    /** Maximum size of a request body in bytes, checked before it is parsed (more: HTTP 413). */
+    private int maxRequestBytes = 512 * 1024;
 
     /** Maximum size of the details (and of the additional fields) of one event, in bytes of their JSON. */
     private int maxDetailsBytes = 4 * 1024;
@@ -53,11 +53,12 @@ public class DeviceAuditEventProperties implements InitializingBean {
 
     /**
      * Maximum number of stored events per service instance (more: HTTP 507). Every accepted event also becomes an
-     * entry of the change log of the instance (and of its AAS), so this bounds what a device can add there.
+     * entry of the change log of the instance (and of its AAS), so this bounds what a device can add there. Events
+     * are deleted with the retention of the change log ({@link DeviceAuditEventRetentionJob}).
      */
     private long maxEventsPerInstance = 5_000;
 
-    /** Maximum number of submitted events per service instance and minute (more: HTTP 429); 0 disables the limit. */
+    /** Maximum number of submitted events per service instance and minute, valid or not (more: HTTP 429); 0 disables the limit. */
     private int rateLimitPerMinute = 60;
 
     /**
@@ -103,6 +104,9 @@ public class DeviceAuditEventProperties implements InitializingBean {
         if (maxBatchSize < 1) {
             errors.add("max-batch-size must be at least 1, is " + maxBatchSize);
         }
+        if (maxRequestBytes < 1 || maxRequestBytes == Integer.MAX_VALUE) {
+            errors.add("max-request-bytes must be between 1 and " + (Integer.MAX_VALUE - 1) + ", is " + maxRequestBytes);
+        }
         if (maxPageSize < 1) {
             errors.add("max-page-size must be at least 1, is " + maxPageSize);
         }
@@ -121,8 +125,8 @@ public class DeviceAuditEventProperties implements InitializingBean {
     public int getMaxBatchSize() { return maxBatchSize; }
     public void setMaxBatchSize(int maxBatchSize) { this.maxBatchSize = maxBatchSize; }
 
-    public long getMaxRequestBytes() { return maxRequestBytes; }
-    public void setMaxRequestBytes(long maxRequestBytes) { this.maxRequestBytes = maxRequestBytes; }
+    public int getMaxRequestBytes() { return maxRequestBytes; }
+    public void setMaxRequestBytes(int maxRequestBytes) { this.maxRequestBytes = maxRequestBytes; }
 
     public int getMaxDetailsBytes() { return maxDetailsBytes; }
     public void setMaxDetailsBytes(int maxDetailsBytes) { this.maxDetailsBytes = maxDetailsBytes; }

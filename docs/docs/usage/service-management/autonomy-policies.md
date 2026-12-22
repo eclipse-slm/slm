@@ -157,7 +157,10 @@ target, keep a human in the loop. Without such a run there is no evidence, and a
 - Reviewers listed in `review.notifyUserIds` get a notification (information, not an approval request) for every
   automatic approval, escalation, level change and overdue review.
 - If a review is overdue, the SLM lowers the autonomy level to `PROPOSE_ONLY` (`onOverdue: LOWER_TO_PROPOSE_ONLY`,
-  default) or only notifies (`NOTIFY_ONLY`).
+  default) or only notifies (`NOTIFY_ONLY`). This happens once per change request. As long as the review stays open, the
+  reviewers are reminded every 24 hours (`service-management.autonomy-policies.review-reminder-interval`, ISO-8601
+  duration, `PT0S` switches reminders off). A reminder does not lower the level again: whoever raised it in the
+  meantime decided so knowing about the open review.
 - Every user may lower the autonomy level of a policy at any time (kill switch); a device may not (see
   [Access for devices](#access-for-devices)). Revoking a policy (which also switches
   autonomy off), raising the level and approving policy versions require a person who may approve: an `slm-admin`,
