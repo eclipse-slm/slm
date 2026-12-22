@@ -100,6 +100,7 @@
 
 <script>
 
+import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import ClustersCreateDialogPage from "@/components/clusters/dialogs/ClustersCreateDialogPage";
 import {useProviderStore} from "@/stores/providerStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
@@ -236,7 +237,7 @@ export default {
           skipInstall: false,
           clusterMembers: clusterMembers,
           configParameterValues: {}
-        }).then().catch(logRequestError)
+        }).then(response => useGatedResourceJobsStore().noticeIfWaiting(response)).catch(logRequestError)
         this.clearForm()
         this.$emit('confirmed')
       },

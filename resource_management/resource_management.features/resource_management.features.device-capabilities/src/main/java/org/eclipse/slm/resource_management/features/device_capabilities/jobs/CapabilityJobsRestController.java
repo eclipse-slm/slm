@@ -1,5 +1,8 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
+import org.eclipse.slm.resource_management.features.production_windows.jobs.ResourceJobGate;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJobsRestController;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
 import io.swagger.v3.oas.annotations.Operation;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard;
@@ -36,12 +39,15 @@ public class CapabilityJobsRestController {
 
     private final AccessControlService accessControlService;
 
+    private final ResourceJobGate resourceJobGate;
+
     @Autowired
     public CapabilityJobsRestController(CapabilityJobService capabilityJobService, ResourceJobGuard resourceJobGuard,
-                                        AccessControlService accessControlService) {
+                                        AccessControlService accessControlService, ResourceJobGate resourceJobGate) {
         this.capabilityJobService = capabilityJobService;
         this.resourceJobGuard = resourceJobGuard;
         this.accessControlService = accessControlService;
+        this.resourceJobGate = resourceJobGate;
     }
 
     /**
@@ -71,7 +77,7 @@ public class CapabilityJobsRestController {
     @RequestMapping(value = "/{resourceId}/capabilities", method = RequestMethod.PUT)
     @AuthorizedAsSlmOperator
     @Operation(summary = "Install capability on resource")
-    public ResponseEntity installCapabilityOnDevice(
+    public ResponseEntity<GatedResourceJob> installCapabilityOnDevice(
             @PathVariable(name = "resourceId")                                                   UUID resourceId,
             @RequestParam(name = "capabilityId")                                                 UUID capabilityId,
             @RequestParam(name = "skipInstall", required = false, defaultValue = "false")        boolean skipInstall,
@@ -82,7 +88,15 @@ public class CapabilityJobsRestController {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, fullPathOwnerGroupId);
         this.checkResourceAccess(resourceId, jwtAuthenticationToken);
-        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL, resourceId));
+        var operation = ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL, resourceId);
+        this.resourceJobGuard.check(operation);
+        if (!skipInstall) { // without an install no job runs on the resource
+            var gated = this.resourceJobGate.gate(operation, new GatedCapabilityJobHandler.Request(capabilityId,
+                    forceInstall, fullPathOwnerGroupId, configParameters), jwtAuthenticationToken);
+            if (gated.isPresent()) {
+                return GatedResourceJobsRestController.accepted(gated.get());
+            }
+        }
 
         this.capabilityJobService.initCapabilityJob(jwtAuthenticationToken, resourceId, capabilityId, skipInstall, configParameters, forceInstall, fullPathOwnerGroupId);
 
@@ -92,13 +106,19 @@ public class CapabilityJobsRestController {
     @RequestMapping(value="/{resourceId}/capabilities", method = RequestMethod.DELETE)
     @AuthorizedAsSlmOperator
     @Operation(summary = "Uninstall capability from resource")
-    public ResponseEntity removeCapabilityFromDevice(
+    public ResponseEntity<GatedResourceJob> removeCapabilityFromDevice(
             @PathVariable(name = "resourceId")           UUID resourceId,
             @RequestParam(name = "capabilityId")      UUID capabilityId
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         this.checkResourceAccess(resourceId, jwtAuthenticationToken);
-        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.CAPABILITY_UNINSTALL, resourceId));
+        var operation = ResourceOperation.of(ResourceJobKind.CAPABILITY_UNINSTALL, resourceId);
+        this.resourceJobGuard.check(operation);
+        var gated = this.resourceJobGate.gate(operation, GatedCapabilityJobHandler.Request.uninstall(capabilityId),
+                jwtAuthenticationToken);
+        if (gated.isPresent()) {
+            return GatedResourceJobsRestController.accepted(gated.get());
+        }
 
         this.capabilityJobService.uninstallCapability(jwtAuthenticationToken, resourceId, capabilityId);
 

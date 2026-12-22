@@ -1,6 +1,9 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities;
 
-import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
+import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.GatedClusterJobHandler;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.ResourceJobGate;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJobsRestController;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
 
 import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.access.UserContext;
@@ -13,7 +16,6 @@ import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundExc
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityMapper;
-import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
 import org.eclipse.slm.resource_management.features.cluster_capabilities.model.Cluster;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
@@ -51,15 +53,19 @@ public class ClustersRestController {
 
     private final ResourceJobGuard resourceJobGuard;
 
+    private final ResourceJobGate resourceJobGate;
+
     @Autowired
     public ClustersRestController(
             ClusterHandler clusterHandler, CapabilityJpaRepository capabilityJpaRepository,
-            AccessControlService accessControlService, ResourceJobGuard resourceJobGuard
+            AccessControlService accessControlService, ResourceJobGuard resourceJobGuard,
+            ResourceJobGate resourceJobGate
     ) {
         this.clusterHandler = clusterHandler;
         this.capabilityJpaRepository = capabilityJpaRepository;
         this.accessControlService = accessControlService;
         this.resourceJobGuard = resourceJobGuard;
+        this.resourceJobGate = resourceJobGate;
     }
 
     /** The cluster itself (its resource id is its own id) and its current members. */
@@ -125,7 +131,7 @@ public class ClustersRestController {
     @RequestMapping(value = "", method = RequestMethod.POST)
     @AuthorizedAsSlmOperator
     @Operation(summary = "Create a cluster")
-    public void createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest)
+    public ResponseEntity<GatedResourceJob> createClusterResource(@RequestBody ClusterCreateRequest clusterCreateRequest)
             throws ResourceNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         // The UI sends no owner group for clusters: without this default the cluster's policy got an empty subject
@@ -138,32 +144,20 @@ public class ClustersRestController {
                 this.checkResourceAccess(memberResourceId, jwtAuthenticationToken);
             }
         }
-        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.CLUSTER_CREATE,
+        var operation = ResourceOperation.of(ResourceJobKind.CLUSTER_CREATE,
                 clusterCreateRequest.getClusterMembers() == null ? List.of()
-                        : clusterCreateRequest.getClusterMembers().keySet()));
-
-        Optional<Capability> clusterCapability = capabilityJpaRepository.findById(clusterCreateRequest.getClusterTypeId());
-
-        if(clusterCapability.isPresent()) {
-            // A cluster runs on no single resource: its resourceId is its own id, so service instances on the cluster
-            // and the deployment variable TARGET_RESOURCE_ID refer to the cluster
-            var clusterId = UUID.randomUUID();
-            ClusterCapabilityService clusterCapabilityService = new ClusterCapabilityService(
-                    clusterId,
-                    clusterId,
-                    clusterCapability.get(),
-                    clusterCreateRequest.getClusterMembers(),
-                    CapabilityServiceStatus.INSTALL,
-                    clusterCreateRequest.getSkipInstall(),
-                    new HashMap<>()
-            );
-
-            clusterHandler.create(
-                    clusterCapabilityService,
-                    jwtAuthenticationToken,
-                    clusterCreateRequest
-            );
+                        : clusterCreateRequest.getClusterMembers().keySet());
+        this.resourceJobGuard.check(operation);
+        if (!clusterCreateRequest.getSkipInstall()) { // without an install no job runs on the members
+            var gated = this.resourceJobGate.gate(operation,
+                    GatedClusterJobHandler.Request.create(clusterCreateRequest), jwtAuthenticationToken);
+            if (gated.isPresent()) {
+                return GatedResourceJobsRestController.accepted(gated.get());
+            }
         }
+
+        clusterHandler.create(clusterCreateRequest, jwtAuthenticationToken);
+        return ResponseEntity.ok().build();
     }
 
     @RequestMapping(value = "/{clusterUuid}", method = RequestMethod.DELETE)
@@ -172,22 +166,28 @@ public class ClustersRestController {
             description = "Uninstalls the cluster on its members and then removes it. With force=true a FAILED "
                     + "cluster is removed from SLM right away, without the uninstall job (e.g. if its members are "
                     + "unreachable); what the cluster installed on reachable members stays there.")
-    public void deleteClusterResource(
+    public ResponseEntity<GatedResourceJob> deleteClusterResource(
             @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "force", required = false, defaultValue = "false") boolean force
     ) {
         var jwtAuthenticationToken = currentJwt();
         this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
-        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.CLUSTER_DELETE,
-                this.clusterAndMembers(clusterServiceId)));
-        if (force) {
+        var operation = ResourceOperation.of(ResourceJobKind.CLUSTER_DELETE, this.clusterAndMembers(clusterServiceId));
+        if (force) { // no job runs on the members, so their production windows do not matter
+            this.resourceJobGuard.check(operation);
             clusterHandler.forceDelete(jwtAuthenticationToken, clusterServiceId);
-            return;
+            return ResponseEntity.ok().build();
+        }
+        this.resourceJobGuard.check(operation);
+        var gated = this.resourceJobGate.gate(operation, GatedClusterJobHandler.Request.delete(clusterServiceId), jwtAuthenticationToken);
+        if (gated.isPresent()) {
+            return GatedResourceJobsRestController.accepted(gated.get());
         }
         clusterHandler.delete(
                 jwtAuthenticationToken,
                 clusterServiceId
         );
+        return ResponseEntity.ok().build();
     }
 
     @RequestMapping(value = "/{clusterServiceId}/members", method = RequestMethod.GET)
@@ -203,38 +203,50 @@ public class ClustersRestController {
     @RequestMapping(value = "/{clusterUuid}/members", method = RequestMethod.POST)
     @AuthorizedAsSlmOperator
     @Operation(summary = "Add new Member to cluster")
-    public void addClusterMember(
+    public ResponseEntity<GatedResourceJob> addClusterMember(
             @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "resourceId") UUID resourceId
     ) throws ResourceNotFoundException {
         var jwtAuthenticationToken = currentJwt();
         this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
         this.checkResourceAccess(resourceId, jwtAuthenticationToken);
-        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE,
-                this.withResource(this.clusterAndMembers(clusterServiceId), resourceId)));
+        var operation = ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE,
+                this.withResource(this.clusterAndMembers(clusterServiceId), resourceId));
+        this.resourceJobGuard.check(operation);
+        var gated = this.resourceJobGate.gate(operation, GatedClusterJobHandler.Request.add(clusterServiceId, resourceId), jwtAuthenticationToken);
+        if (gated.isPresent()) {
+            return GatedResourceJobsRestController.accepted(gated.get());
+        }
         clusterHandler.scaleUp(
                 jwtAuthenticationToken,
                 clusterServiceId,
                 resourceId
         );
+        return ResponseEntity.ok().build();
     }
 
 
     @RequestMapping(value = "/{clusterUuid}/members", method = RequestMethod.DELETE)
     @AuthorizedAsSlmOperator
     @Operation(summary = "Remove member of cluster")
-    public void removeClusterMember(
+    public ResponseEntity<GatedResourceJob> removeClusterMember(
             @PathVariable(name = "clusterUuid") UUID clusterServiceId,
             @RequestParam(name = "resourceId") UUID resourceId
     ) throws ResourceNotFoundException {
         var jwtAuthenticationToken = currentJwt();
         this.checkClusterAccess(clusterServiceId, jwtAuthenticationToken);
-        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE,
-                this.withResource(this.clusterAndMembers(clusterServiceId), resourceId)));
+        var operation = ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE,
+                this.withResource(this.clusterAndMembers(clusterServiceId), resourceId));
+        this.resourceJobGuard.check(operation);
+        var gated = this.resourceJobGate.gate(operation, GatedClusterJobHandler.Request.remove(clusterServiceId, resourceId), jwtAuthenticationToken);
+        if (gated.isPresent()) {
+            return GatedResourceJobsRestController.accepted(gated.get());
+        }
         clusterHandler.scaleDown(
                 jwtAuthenticationToken,
                 clusterServiceId,
                 resourceId
         );
+        return ResponseEntity.ok().build();
     }
 }

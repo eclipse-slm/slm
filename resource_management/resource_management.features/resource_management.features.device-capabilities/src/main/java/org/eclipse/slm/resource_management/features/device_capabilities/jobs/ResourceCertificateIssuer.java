@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.adapters.ResourcesVaultClient;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
@@ -31,7 +32,7 @@ public class ResourceCertificateIssuer {
 
     /** Secret variables for the job: certificate (with CA chain) and private key, both PEM. */
     public Map<String, String> issueSecretVars(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, UserContext.fromJwt(jwtAuthenticationToken));
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, DelayedJobToken.accessOf(jwtAuthenticationToken));
         var ip = resource.getIp();
         var commonName = ip != null && !ip.isBlank() ? ip : resource.getHostname();
         if (commonName == null || commonName.isBlank()) {

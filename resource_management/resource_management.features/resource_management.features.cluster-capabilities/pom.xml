@@ -17,6 +17,11 @@
     </parent>
 
     <dependencies>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>resource_management.features.production-windows</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- Capability catalog, model and persistence of the capability services !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>

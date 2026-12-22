@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
 import org.eclipse.slm.ansible_service.api.model.JobCorrelation;
 import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
@@ -179,8 +181,13 @@ public class CapabilityJobExecutor {
         try {
             // Capability secrets are not sent: the ansible_service reads the service meta and the capability secrets
             // from Vault itself (written in CapabilityJobServiceImpl.initCapabilityJob).
-            var ansibleJob = this.ansibleJobSubmitter.submit(userToken, actionDto, this.capabilityJob.getResourceId(),
-                    this.capabilityService.getServiceName(), vars, secretVars, correlation);
+            var onBehalfOf = DelayedJobToken.onBehalfOf(jwtAuthenticationToken);
+            var ansibleJob = onBehalfOf == null
+                    ? this.ansibleJobSubmitter.submit(userToken, actionDto, this.capabilityJob.getResourceId(),
+                            this.capabilityService.getServiceName(), vars, secretVars, correlation)
+                    : this.ansibleJobSubmitter.submitToTargets(userToken, actionDto,
+                            List.of(new AnsibleJobTargetDTO(this.capabilityJob.getResourceId(), null)),
+                            this.capabilityService.getServiceName(), vars, secretVars, correlation, null, onBehalfOf);
             this.capabilityJob.setAnsibleJobId(ansibleJob.id());
             LOG.info("Started ansible job [id='{}'] for {} of capability job [id='{}']", ansibleJob.id(), actionType,
                     this.capabilityJob.getId());

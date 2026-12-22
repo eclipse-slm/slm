@@ -1,5 +1,8 @@
 package org.eclipse.slm.resource_management.features.device_integration.firmware_update;
 
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.ResourceJobGate;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJobsRestController;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard;
@@ -46,14 +49,17 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     public FirmwareUpdatesRestController(FirmwareUpdateManager firmwareUpdateManager,
                                          FirmwareUpdateJobService firmwareUpdateJobService,
                                          AccessControlService accessControlService,
-                                         ResourceJobGuard resourceJobGuard) {
+                                         ResourceJobGuard resourceJobGuard, ResourceJobGate resourceJobGate) {
         this.firmwareUpdateManager = firmwareUpdateManager;
         this.firmwareUpdateJobService = firmwareUpdateJobService;
         this.accessControlService = accessControlService;
         this.resourceJobGuard = resourceJobGuard;
+        this.resourceJobGate = resourceJobGate;
     }
 
     private final ResourceJobGuard resourceJobGuard;
+
+    private final ResourceJobGate resourceJobGate;
 
     /**
      * The firmware update jobs of a resource are only visible to and controllable by users with access to the
@@ -144,27 +150,41 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
 
     @Override
     @AuthorizedAsSlmOperator
-    public void startFirmwareUpdateOnResource(UUID resourceId, String softwareNameplateIdBase64Encoded
+    public ResponseEntity<GatedResourceJob> startFirmwareUpdateOnResource(UUID resourceId, String softwareNameplateIdBase64Encoded
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
         var userId = KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken);
         var softwareNameplateId = IdEncoder.decode(softwareNameplateIdBase64Encoded);
         this.checkResourceAccess(resourceId, jwtAuthenticationToken);
-        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.FIRMWARE_UPDATE, resourceId));
+        var operation = ResourceOperation.of(ResourceJobKind.FIRMWARE_UPDATE, resourceId);
+        this.resourceJobGuard.check(operation);
+        var gated = this.resourceJobGate.gate(operation, new GatedFirmwareUpdateJobHandler.Request(softwareNameplateId, null),
+                jwtAuthenticationToken);
+        if (gated.isPresent()) {
+            return GatedResourceJobsRestController.accepted(gated.get());
+        }
 
         this.firmwareUpdateJobService.initFirmwareUpdate(resourceId, softwareNameplateId, userId, accessToken);
+        return ResponseEntity.ok().build();
     }
 
     @Override
     @AuthorizedAsSlmOperator
-    public void activateFirmwareUpdateOnResource(UUID resourceId, UUID firmwareUpdateJobId
+    public ResponseEntity<GatedResourceJob> activateFirmwareUpdateOnResource(UUID resourceId, UUID firmwareUpdateJobId
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         this.checkJobOfResource(resourceId, firmwareUpdateJobId, jwtAuthenticationToken);
-        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.FIRMWARE_UPDATE, resourceId));
+        var operation = ResourceOperation.of(ResourceJobKind.FIRMWARE_UPDATE, resourceId);
+        this.resourceJobGuard.check(operation);
+        var gated = this.resourceJobGate.gate(operation, new GatedFirmwareUpdateJobHandler.Request(null, firmwareUpdateJobId),
+                jwtAuthenticationToken);
+        if (gated.isPresent()) {
+            return GatedResourceJobsRestController.accepted(gated.get());
+        }
 
         this.firmwareUpdateJobService.activateFirmwareUpdate(firmwareUpdateJobId);
+        return ResponseEntity.ok().build();
     }
 
     @Override

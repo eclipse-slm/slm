@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.resource_management.features.cluster_capabilities.ScaleUpOperation;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
@@ -75,7 +76,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
                                         ClusterCapabilityService clusterCapabilityService,
                                         List<AnsibleJobTargetDTO> targets) {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, clusterCapabilityService,
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+                DelayedJobToken.userIdOf(jwtAuthenticationToken));
 
         AnsibleAction uninstallAction =
                 (AnsibleAction) clusterCapabilityService.getCapability().getActions().get(ActionType.UNINSTALL);
@@ -153,7 +154,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         LOG.warn("Force delete of cluster [id='{}']: removed from SLM without uninstalling it on its members {}",
                 clusterServiceId, cluster.getMemberMapping() == null ? "[]" : cluster.getMemberMapping().keySet());
         this.completeDelete(new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, cluster,
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken)));
+                DelayedJobToken.userIdOf(jwtAuthenticationToken)));
     }
 
     /**

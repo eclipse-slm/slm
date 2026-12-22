@@ -1,5 +1,6 @@
 <script setup lang="ts">
 
+import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import {computed, onMounted, ref} from "vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
@@ -76,7 +77,10 @@ const capabilityServiceIdToDelete = ref<string>("");
 const onCapabilityDeletedConfirmed = () => {
   showConfirmCapabilityDeleteDialog.value = false;
   ResourceManagementClient.capabilityApi.removeCapabilityFromDevice(props.resourceId, capabilityServiceById.value(capabilityServiceIdToDelete.value)?.capabilityId ?? "")
-    .then(() => {
+    .then((response) => {
+      if (useGatedResourceJobsStore().noticeIfWaiting(response)) {
+        return;
+      }
       $toast.info(`Capability '${capabilityById.value(capabilityServiceById.value(capabilityServiceIdToDelete.value)?.capabilityId)?.name}' removal initiated`);
     })
     .catch((e) => {

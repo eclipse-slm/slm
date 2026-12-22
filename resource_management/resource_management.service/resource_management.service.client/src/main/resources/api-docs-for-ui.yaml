@@ -1314,6 +1314,75 @@ components:
         version:
           type: "string"
       type: "object"
+    GatedResourceJob:
+      properties:
+        cancelledBy:
+          type:
+          - "string"
+          - "null"
+        created:
+          format: "date-time"
+          type: "string"
+        deadline:
+          format: "date-time"
+          type: "string"
+        failure:
+          type:
+          - "string"
+          - "null"
+        finishedAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        id:
+          format: "uuid"
+          type: "string"
+        kind:
+          $ref: "#/components/schemas/ResourceJobKind"
+        lastEvaluatedAt:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        lastEvaluation:
+          type:
+          - "string"
+          - "null"
+        nextWindowStart:
+          format: "date-time"
+          type:
+          - "string"
+          - "null"
+        pollIntervalSeconds:
+          format: "int32"
+          type: "integer"
+        requestedBy:
+          type: "string"
+        requestedByAdmin:
+          type: "boolean"
+        resourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        state:
+          $ref: "#/components/schemas/GatedResourceJobState"
+        windows:
+          additionalProperties:
+            format: "uuid"
+            type: "string"
+          type: "object"
+      type: "object"
+    GatedResourceJobState:
+      enum:
+      - "WAITING"
+      - "STARTING"
+      - "STARTED"
+      - "TIMED_OUT"
+      - "CANCELLED"
+      - "FAILED"
+      type: "string"
     IgnoreDiscoveredResourcesRequest:
       properties:
         ignored:
@@ -1756,6 +1825,17 @@ components:
             type: "string"
           type: "array"
       type: "object"
+    ResourceJobKind:
+      enum:
+      - "CAPABILITY_INSTALL"
+      - "CAPABILITY_UNINSTALL"
+      - "CLUSTER_CREATE"
+      - "CLUSTER_SCALE"
+      - "CLUSTER_DELETE"
+      - "FIRMWARE_UPDATE"
+      - "PROFILER"
+      - "DISCOVERY"
+      type: "string"
     ResourceType:
       properties:
         manufacturerName:
@@ -2343,6 +2423,10 @@ paths:
         required: true
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedResourceJob"
           description: "OK"
       summary: "Create a cluster"
       tags:
@@ -2409,6 +2493,10 @@ paths:
           type: "boolean"
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedResourceJob"
           description: "OK"
       summary: "Delete cluster resource"
       tags:
@@ -2431,6 +2519,10 @@ paths:
           type: "string"
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedResourceJob"
           description: "OK"
       summary: "Remove member of cluster"
       tags:
@@ -2452,6 +2544,10 @@ paths:
           type: "string"
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedResourceJob"
           description: "OK"
       summary: "Add new Member to cluster"
       tags:
@@ -2686,6 +2782,73 @@ paths:
         \ a resource or capability service"
       tags:
       - "Resources"
+  /resources/gated-jobs:
+    get:
+      operationId: "getGatedResourceJobs"
+      parameters:
+      - in: "query"
+        name: "state"
+        required: false
+        schema:
+          $ref: "#/components/schemas/GatedResourceJobState"
+      - in: "query"
+        name: "resourceId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/GatedResourceJob"
+                type: "array"
+          description: "OK"
+      summary: "Get gated resource jobs, newest first (filters optional)"
+      tags:
+      - "Gated Resource Jobs"
+  /resources/gated-jobs/{gatedJobId}:
+    get:
+      operationId: "getGatedResourceJob"
+      parameters:
+      - in: "path"
+        name: "gatedJobId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedResourceJob"
+          description: "OK"
+      summary: "Get a gated resource job"
+      tags:
+      - "Gated Resource Jobs"
+  /resources/gated-jobs/{gatedJobId}/cancel:
+    post:
+      operationId: "cancelGatedResourceJob"
+      parameters:
+      - in: "path"
+        name: "gatedJobId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedResourceJob"
+          description: "OK"
+      summary: "Cancel a waiting gated resource job (409 if it does not wait)"
+      tags:
+      - "Gated Resource Jobs"
   /resources/locations:
     delete:
       operationId: "deleteLocation"
@@ -3395,7 +3558,7 @@ paths:
           content:
             '*/*':
               schema:
-                type: "string"
+                $ref: "#/components/schemas/GatedResourceJob"
           description: "OK"
       summary: "Uninstall capability from resource"
       tags:
@@ -3445,7 +3608,7 @@ paths:
           content:
             '*/*':
               schema:
-                type: "string"
+                $ref: "#/components/schemas/GatedResourceJob"
           description: "OK"
       summary: "Install capability on resource"
       tags:
@@ -4097,6 +4260,10 @@ paths:
           type: "string"
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedResourceJob"
           description: "OK"
       summary: "Start firmware update job for a resource"
       tags:
@@ -4119,6 +4286,10 @@ paths:
           type: "string"
       responses:
         "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GatedResourceJob"
           description: "OK"
       summary: "Activate firmware update on resource"
       tags:

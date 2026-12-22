@@ -806,7 +806,13 @@
       "DEPLOY": "Deploy",
       "UPDATE": "Update",
       "ROLLBACK": "Rollback",
-      "UNDEPLOY": "Undeploy"
+      "UNDEPLOY": "Undeploy",
+      "CAPABILITY_INSTALL": "Install capability",
+      "CAPABILITY_UNINSTALL": "Uninstall capability",
+      "CLUSTER_CREATE": "Create cluster",
+      "CLUSTER_SCALE": "Scale cluster",
+      "CLUSTER_DELETE": "Delete cluster",
+      "FIRMWARE_UPDATE": "Update firmware"
     },
     "Notice": {
       "Waiting": "Job waits for the production window of the resource"
