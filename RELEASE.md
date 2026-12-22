@@ -72,7 +72,8 @@ Replace `1.5.0` / `1.6.0` below with the release and the next version. Each step
        OpenAPI specs of the services, installation docs).
 3. [ ] slm-installer: branch `release/1.5.0` from `main`, run `build/set-slm-version.sh 1.5.0-rc.1` and pin the collection
        and all roles in `installer/ansible/requirements.yml` to their tags. The push builds the installer images
-       `1.5.0-rc.1` (`build.yml`). Tag `1.5.0-rc.1` once they are on ghcr.io.
+       `1.5.0-rc.1` (`build.yml`). Tag `1.5.0-rc.1` once they are on ghcr.io: the staging of the core takes the system
+       tests from this tag.
 4. [ ] Open `develop` again, in this order: `build/set-slm-version.sh 1.6.0-SNAPSHOT` on slm-installer `main` (wait for
        its images, the staging of `develop` needs them), then `.github/scripts/set-version.sh 1.6.0-SNAPSHOT` on slm
        `develop`. Bump the Molecule scenarios of ansible-collection-slm (`SLM_VERSION`) too. End the freeze.
