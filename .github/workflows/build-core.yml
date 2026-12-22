@@ -185,7 +185,7 @@ jobs:
       - name: Build 'backend' snapshots with Maven and push Docker Images
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
         # The Central upload of the backend modules (~6.5 min) runs in the parallel job 'central-snapshots'.
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
+        run: bash .github/scripts/mvn-retry-image-push.sh -Psnapshot $MAVEN_CLI_OPTS -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
 
       - name: Build 'backend' release artifacts with Maven and push Docker Images
         if: needs.prepare.outputs.should_release_deploy == 'true'
@@ -332,7 +332,7 @@ jobs:
           ]'
       - name: Build 'frontend' snapshots with Maven and push Docker Images
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
+        run: bash .github/scripts/mvn-retry-image-push.sh -Psnapshot $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
 
       - name: Build 'frontend' release artifacts with Maven and push Docker Images
         if: needs.prepare.outputs.should_release_deploy == 'true'
