@@ -54,7 +54,7 @@ class DeviceAuditEventsRestControllerTest {
         handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
                 mock(org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository.class),
                 new DeviceAuditEventValidator(properties), properties, changeLogServiceProvider,
-                mock(DeviceChangeReviews.class));
+                mock(DeviceEventChangeRequests.class));
         mockMvc = MockMvcBuilders.standaloneSetup(new DeviceAuditEventsRestController(handler))
                 .setControllerAdvice(new DeviceAuditEventBodyLimit(properties)).build();
 

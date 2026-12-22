@@ -24,9 +24,9 @@ import java.util.UUID;
  * change request is the id of the change log entry of the event, so an event never gets a second one.
  */
 @Component
-public class DeviceChangeReviews {
+public class DeviceEventChangeRequests {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DeviceChangeReviews.class);
+    private static final Logger LOG = LoggerFactory.getLogger(DeviceEventChangeRequests.class);
 
     /** Action of an event that reports a change the device applied on its own. */
     public static final String ACTION_APPLIED = "LOCAL_CHANGE_APPLIED";
@@ -39,7 +39,7 @@ public class DeviceChangeReviews {
     private final ServiceInstancePersistence serviceInstancePersistence;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
-    public DeviceChangeReviews(ObjectProvider<DeviceChangeRequests> deviceChangeRequests,
+    public DeviceEventChangeRequests(ObjectProvider<DeviceChangeRequests> deviceChangeRequests,
                                ServiceInstancePersistence serviceInstancePersistence) {
         this.deviceChangeRequests = deviceChangeRequests;
         this.serviceInstancePersistence = serviceInstancePersistence;

@@ -128,9 +128,9 @@ class DeviceAuditEventEntity() : Persistable<UUID> {
     @field:Column(name = "change_log_next_attempt_at")
     var changeLogNextAttemptAt: Instant? = null
 
-    /** The change request for the review of the event ([DeviceChangeReviews]) is still to be recorded. */
-    @field:Column(name = "review_to_record", nullable = false)
-    var reviewToRecord: Boolean = false
+    /** The change request for the review of the event ([DeviceEventChangeRequests]) is still to be recorded. */
+    @field:Column(name = "change_request_to_record", nullable = false)
+    var changeRequestToRecord: Boolean = false
 
     @field:Transient
     private var newEntity: Boolean = true

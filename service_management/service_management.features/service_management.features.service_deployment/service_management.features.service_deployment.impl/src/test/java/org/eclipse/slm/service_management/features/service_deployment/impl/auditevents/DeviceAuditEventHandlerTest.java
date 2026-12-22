@@ -111,7 +111,7 @@ class DeviceAuditEventHandlerTest {
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
         handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
                 serviceOrderRepository, new DeviceAuditEventValidator(properties, clock), properties, changeLogServiceProvider,
-                new DeviceChangeReviews(deviceChangeRequestsProvider, serviceInstancePersistence), clock);
+                new DeviceEventChangeRequests(deviceChangeRequestsProvider, serviceInstancePersistence), clock);
 
         // Owner group snapshot in the provenance; the live instance check grants the same
         when(provenanceAccess.exists(serviceInstanceId)).thenReturn(true);
@@ -640,7 +640,7 @@ class DeviceAuditEventHandlerTest {
         assertThat(change.description()).isEqualTo("too slow");
         assertThat(change.reviewDueAt()).isEqualTo(Instant.parse("2026-12-20T00:00:00Z"));
         assertThat(change.ownerGroups()).containsExactly(OWNER_GROUP);
-        assertThat(captureSaved().getReviewToRecord()).isFalse();
+        assertThat(captureSaved().getChangeRequestToRecord()).isFalse();
     }
 
     @Test
@@ -652,7 +652,7 @@ class DeviceAuditEventHandlerTest {
         handler.ingest(serviceInstanceId, List.of(event), token);
 
         verifyNoInteractions(deviceChangeRequests);
-        assertThat(captureSaved().getReviewToRecord()).isFalse();
+        assertThat(captureSaved().getChangeRequestToRecord()).isFalse();
     }
 
     @Test
@@ -664,13 +664,13 @@ class DeviceAuditEventHandlerTest {
 
         assertThat(result.getAccepted()).hasSize(1);
         var stored = captureSaved();
-        assertThat(stored.getReviewToRecord()).isTrue();
+        assertThat(stored.getChangeRequestToRecord()).isTrue();
 
         reset(deviceChangeRequests);
-        when(repository.findByReviewToRecordTrueOrderByReceivedAtDesc(any())).thenReturn(List.of(stored));
-        assertThat(handler.recordPendingReviews()).isEqualTo(1);
+        when(repository.findByChangeRequestToRecordTrueOrderByReceivedAtDesc(any())).thenReturn(List.of(stored));
+        assertThat(handler.recordPendingChangeRequests()).isEqualTo(1);
         verify(deviceChangeRequests).recordApplied(any());
-        assertThat(stored.getReviewToRecord()).isFalse();
+        assertThat(stored.getChangeRequestToRecord()).isFalse();
     }
 
     @Test
@@ -680,7 +680,7 @@ class DeviceAuditEventHandlerTest {
         handler.ingest(serviceInstanceId, List.of(appliedChange(UUID.randomUUID())), token);
 
         verify(deviceChangeRequests, never()).recordApplied(any());
-        assertThat(captureSaved().getReviewToRecord()).isFalse();
+        assertThat(captureSaved().getChangeRequestToRecord()).isFalse();
     }
 
     @Test

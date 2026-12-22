@@ -38,7 +38,7 @@ public interface DeviceAuditEventJpaRepository
                                                Pageable pageable);
 
     /** Events whose change request is still to be recorded, newest first: one that keeps failing blocks no newer ones. */
-    List<DeviceAuditEventEntity> findByReviewToRecordTrueOrderByReceivedAtDesc(Pageable pageable);
+    List<DeviceAuditEventEntity> findByChangeRequestToRecordTrueOrderByReceivedAtDesc(Pageable pageable);
 
     /** The service instances with stored events. */
     @Query("select distinct e.serviceInstanceId from DeviceAuditEventEntity e")
