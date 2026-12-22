@@ -12,7 +12,7 @@
         v-for="job in jobs"
         :key="job.id"
         :to="`/jobs/${job.id}`"
-        :title="job.serviceName || job.playbook"
+        :title="jobTitle(job)"
         :subtitle="formatDateTime(job.createdAt)"
       >
         <template #append>
@@ -34,9 +34,11 @@ import {computed} from 'vue';
 import JobStatusChip from '@/components/jobs/JobStatusChip.vue';
 import {useJobsStore} from '@/stores/jobsStore';
 import {formatDateTime} from '@/utils/dateUtils';
+import {useJobNames} from '@/utils/useJobNames';
 
 const props = defineProps<{resourceId: string}>();
 const jobsStore = useJobsStore();
+const {jobTitle} = useJobNames();
 const jobs = computed(() => jobsStore.jobs.filter(({resourceIds}) => resourceIds?.includes(props.resourceId)).slice(0, 5));
 void jobsStore.updateStore();
 </script>

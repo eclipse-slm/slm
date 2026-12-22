@@ -5,6 +5,7 @@
   >
     <v-btn-toggle
       :model-value="view"
+      density="compact"
       mandatory
       :aria-label="$t('devices.view')"
       @update:model-value="setView"
@@ -64,7 +65,7 @@
     >
       <v-btn
         prepend-icon="mdi-radar"
-        to="/discovery"
+        to="/discovery/inbox"
       >
         {{ $t('devices.scan') }}
       </v-btn>
@@ -164,7 +165,8 @@ const {narrow} = useBreakpoints();
 const resourceDevicesStore = useResourceDevicesStore();
 const {page, facets, loading, failed, request, filter, filtered, load, setFilter, setSort, setPage} = useDeviceList();
 
-const showCreateDialog = ref(false);
+// The dashboard opens the dialog with ?add=1
+const showCreateDialog = ref(route.query.add === '1');
 const selected = ref(new Set<string>());
 const previewId = ref<string>();
 const preview = computed(() => (narrow.value ? undefined : page.value?.items.find(({id}) => id === previewId.value)));

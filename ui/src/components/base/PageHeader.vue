@@ -45,6 +45,7 @@ defineProps<{
   align-items: flex-end;
 
   &__text { flex: 1 1 280px; min-width: 0; }
+  > .v-btn--icon { width: 36px; height: 36px; }
 
   h1 {
     display: flex;

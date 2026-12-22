@@ -1,13 +1,15 @@
 <template>
   <dl class="slm-facts">
-    <dt>{{ $t('devices.ip') }}</dt>
-    <dd class="mono">
-      {{ device.ip ?? '–' }}
-    </dd>
-    <dt>{{ $t('devices.product') }}</dt>
-    <dd>{{ device.product ?? $t('devices.unknown') }}</dd>
-    <dt>{{ $t('devices.manufacturer') }}</dt>
-    <dd>{{ device.manufacturer ?? $t('devices.unknown') }}</dd>
+    <template v-if="!withoutBasics">
+      <dt>{{ $t('devices.ip') }}</dt>
+      <dd class="mono">
+        {{ device.ip ?? '–' }}
+      </dd>
+      <dt>{{ $t('devices.product') }}</dt>
+      <dd>{{ device.product ?? $t('devices.unknown') }}</dd>
+      <dt>{{ $t('devices.manufacturer') }}</dt>
+      <dd>{{ device.manufacturer ?? $t('devices.unknown') }}</dd>
+    </template>
     <dt>{{ $t('devices.location') }}</dt>
     <dd>
       <slot name="location">
@@ -45,7 +47,8 @@ import DeviceFirmware from '@/components/resources/DeviceFirmware.vue';
 import {useLocations} from '@/components/resources/useLocations';
 import {deviceExtensions} from '@/customization/devices';
 
-defineProps<{device: DeviceItem}>();
+// withoutBasics: product, manufacturer and address are shown (and edited) elsewhere on the page
+defineProps<{device: DeviceItem, withoutBasics?: boolean}>();
 const {locationPath} = useLocations();
 </script>
 

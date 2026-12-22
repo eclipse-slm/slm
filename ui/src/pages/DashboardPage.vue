@@ -25,10 +25,10 @@
     >
       <v-btn
         color="primary"
-        prepend-icon="mdi-monitor"
-        to="/resources/instances"
+        prepend-icon="mdi-plus"
+        to="/resources/instances?add=1"
       >
-        {{ $t('shell.searchDevices') }}
+        {{ $t('dashboard.addDevice') }}
       </v-btn>
     </base-page-header>
 
