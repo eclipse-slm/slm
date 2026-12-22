@@ -48,8 +48,9 @@ public class AutonomyPolicyService {
 
     private static final Logger LOG = LoggerFactory.getLogger(AutonomyPolicyService.class);
 
-    /** Row of the global autonomy level in the level table; no policy has this id. */
     private static final String ADMIN_ROLE = "slm-admin";
+
+    /** Row of the global autonomy level in the level table; no policy has this id. */
     public static final UUID GLOBAL_LEVEL_ID = new UUID(0L, 0L);
 
     private final AutonomyPolicyVersionJpaRepository versions;
@@ -423,7 +424,7 @@ public class AutonomyPolicyService {
                 previous + " -> " + level + (reason == null ? "" : ": " + reason), by);
         var change = "changed from " + previous + " to " + level + (reason == null ? "" : ": " + reason);
         if (GLOBAL_LEVEL_ID.equals(entity.getPolicyId())) {
-            // The global level has no spec of its own: inform the reviewers of all policies that were ever approved.
+            // The global level has no spec of its own: inform the SLM admins and the reviewers of all policies.
             notifier.notify(allReviewers(), new AutonomyNotification(entity.getPolicyId(), null, "Global autonomy level",
                     AutonomyAuditAction.LEVEL_CHANGED, null, "Global autonomy level " + change + " (by " + by + ")"));
         } else {
