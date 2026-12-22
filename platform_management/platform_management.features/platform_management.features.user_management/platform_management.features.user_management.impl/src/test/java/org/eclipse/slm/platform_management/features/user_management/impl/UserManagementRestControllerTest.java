@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
@@ -57,7 +58,7 @@ class UserManagementRestControllerTest {
                     "secret",
                     false,
                     "alice@example.org",
-                    false
+                    false, Set.of()
             );
 
             var response = controller.createUser(request);

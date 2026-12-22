@@ -8,6 +8,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UserCreateRequestValidationTest {
@@ -36,7 +38,7 @@ class UserCreateRequestValidationTest {
                 "secret",
                 false,
                 "alice@example.org",
-                false);
+                false, Set.of());
     }
 
     @Nested
@@ -44,7 +46,7 @@ class UserCreateRequestValidationTest {
 
         @Test
         void acceptsUsername_whenItStartsWithLetterAndContainsAllowedCharacters() {
-            var request = new UserCreateRequest("A1_user-name", "Alice", "Doe", "secret", false, "alice@example.org", false);
+            var request = new UserCreateRequest("A1_user-name", "Alice", "Doe", "secret", false, "alice@example.org", false, Set.of());
 
             var violations = validator.validate(request);
 
@@ -53,7 +55,7 @@ class UserCreateRequestValidationTest {
 
         @Test
         void rejectsUsername_whenItDoesNotStartWithLetter() {
-            var request = new UserCreateRequest("1alice", "Alice", "Doe", "secret", false, "alice@example.org", false);
+            var request = new UserCreateRequest("1alice", "Alice", "Doe", "secret", false, "alice@example.org", false, Set.of());
 
             var violations = validator.validate(request);
 
@@ -66,7 +68,7 @@ class UserCreateRequestValidationTest {
 
         @Test
         void rejectsFirstName_whenItDoesNotStartWithLetter() {
-            var request = new UserCreateRequest("Alice", "-Alice", "Doe", "secret", false, "alice@example.org", false);
+            var request = new UserCreateRequest("Alice", "-Alice", "Doe", "secret", false, "alice@example.org", false, Set.of());
 
             var violations = validator.validate(request);
 
@@ -75,7 +77,7 @@ class UserCreateRequestValidationTest {
 
         @Test
         void acceptsFirstName_whenItStartsWithLetterAndUsesAllowedCharacters() {
-            var request = new UserCreateRequest("Alice", "A li-ce.", "Doe", "secret", false, "alice@example.org", false);
+            var request = new UserCreateRequest("Alice", "A li-ce.", "Doe", "secret", false, "alice@example.org", false, Set.of());
 
             var violations = validator.validate(request);
 
@@ -88,7 +90,7 @@ class UserCreateRequestValidationTest {
 
         @Test
         void rejectsLastName_whenItDoesNotStartWithLetter() {
-            var request = new UserCreateRequest("Alice", "Alice", ".Doe", "secret", false, "alice@example.org", false);
+            var request = new UserCreateRequest("Alice", "Alice", ".Doe", "secret", false, "alice@example.org", false, Set.of());
 
             var violations = validator.validate(request);
 
@@ -97,7 +99,7 @@ class UserCreateRequestValidationTest {
 
         @Test
         void acceptsLastName_whenItStartsWithLetterAndUsesAllowedCharacters() {
-            var request = new UserCreateRequest("Alice", "Alice", "D-oe.", "secret", false, "alice@example.org", false);
+            var request = new UserCreateRequest("Alice", "Alice", "D-oe.", "secret", false, "alice@example.org", false, Set.of());
 
             var violations = validator.validate(request);
 
@@ -110,7 +112,7 @@ class UserCreateRequestValidationTest {
 
         @Test
         void rejectsEmail_whenInvalid() {
-            var request = new UserCreateRequest("Alice", "Alice", "Doe", "secret", false, "not-an-email", false);
+            var request = new UserCreateRequest("Alice", "Alice", "Doe", "secret", false, "not-an-email", false, Set.of());
 
             var violations = validator.validate(request);
 

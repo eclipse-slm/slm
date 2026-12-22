@@ -10,6 +10,8 @@ export interface UserOverviewResponse {
     lastName: string;
     email: string;
     admin: boolean;
+    /** Assignable realm roles of the user */
+    roles: string[];
 }
 
 export interface UserGroup {
@@ -47,6 +49,19 @@ class PlatformManagementClient{
         return axios
             .post(`${this.apiUrl}/users/${encodeURIComponent(username)}/admin`)
             .then(() => undefined);
+    }
+
+    async getAssignableRoles(): Promise<string[]> {
+        return axios
+            .get<string[]>(`${this.apiUrl}/users/assignable-roles`)
+            .then(response => response.data);
+    }
+
+    /** Assigns the roles and revokes all other assignable roles of the user. */
+    async setUserRoles(username: string, roles: string[]): Promise<string[]> {
+        return axios
+            .put<string[]>(`${this.apiUrl}/users/${encodeURIComponent(username)}/roles`, { roles })
+            .then(response => response.data);
     }
 
     async getUserGroups(): Promise<UserGroup[]> {

@@ -57,8 +57,8 @@ public class ChangeControlGuardImpl implements ChangeControlGuard {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         // No authentication: an internal call of the service management itself (e.g. an automatic rollback)
         if (authentication != null) {
-            // the rule shared with the resource management: deny wins for agents, devices (which get slm-operator
-            // through the default role) and agent clients; API keys pass; everybody else needs slm-operator
+            // the rule shared with the resource management: deny wins for agents, devices
+            // and agent clients, even with slm-operator; API keys pass; everybody else needs slm-operator
             switch (SlmOperatorAccess.decide(authentication)) {
                 case AGENT_OR_DEVICE -> throw new AccessDeniedException("Agents and devices cannot start "
                         + operation.action() + " themselves, they propose a change request");

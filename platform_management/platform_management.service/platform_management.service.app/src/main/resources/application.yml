@@ -119,6 +119,11 @@ security:
     enabled: false
     value: "your-secret-api-key"
 
+### User management
+user-management:
+  # Realm roles administrators may assign in addition to the roles of the SLM, comma separated (e.g. approver roles)
+  additional-assignable-roles: ""
+
 ### Keycloak
 keycloak:
   tenants:
