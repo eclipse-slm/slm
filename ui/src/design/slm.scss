@@ -65,7 +65,8 @@ kbd,
   outline-offset: 2px;
 }
 
-:where(a) { color: c(secondary); }
+// Vuetify styles are in layers, so its own links and link buttons have to be left out
+:where(a:not([class*='v-'])) { color: c(secondary); }
 
 :where(.slm-page-header, .slm-card__heading, .slm-about, .slm-empty) :where(h1, h2, p, dl, dd) { margin: 0; }
 
@@ -145,6 +146,9 @@ button:not([class*='v-']) {
   border: 1px solid c(line);
 
   &:hover { border-color: c(accent); }
+
+  &.v-btn--disabled { opacity: 0.5; }
+  &.v-btn--disabled > .v-btn__overlay { opacity: 0; }
 }
 
 .v-chip { font-weight: 500; }
@@ -152,6 +156,9 @@ button:not([class*='v-']) {
 .v-field--variant-outlined { --v-field-border-opacity: 0.24; background: c(surface); }
 
 .v-label { color: c(muted); opacity: 1; }
+
+.v-messages { font-size: 13px; letter-spacing: normal; }
+.v-messages__message { line-height: 1.4; }
 
 .v-tab { text-transform: none; letter-spacing: normal; font-weight: 500; }
 
@@ -180,6 +187,7 @@ button:not([class*='v-']) {
 
     > tbody > tr > td {
       height: 48px;
+      padding-block: 6px;
       border-bottom: 1px solid c(line) !important;
     }
 
@@ -206,6 +214,10 @@ button:not([class*='v-']) {
 
 // Pages that still bring their own fluid container
 .slm-page .v-container--fluid { padding: 0; }
+
+// The grid sets the distance between cards
+.slm-page > .slm-card + .slm-card,
+.slm-two > .slm-card + .slm-card { margin-top: 0; }
 
 .slm-kpis {
   display: grid;
