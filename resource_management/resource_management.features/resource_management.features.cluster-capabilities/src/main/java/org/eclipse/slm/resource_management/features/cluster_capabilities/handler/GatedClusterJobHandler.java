@@ -1,6 +1,10 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanStatus;
 import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
+import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
+import org.eclipse.slm.resource_management.features.capabilities.persistence.ClusterCapabilityServicePersistence;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.features.cluster_capabilities.model.ClusterCreateRequest;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
@@ -38,10 +42,19 @@ public class GatedClusterJobHandler implements GatedResourceJobHandler {
         }
     }
 
+    private static final int UUID_LENGTH = 36;
+    private static final String ADDED = "+";
+    private static final String REMOVED = "-";
+
     private final ClusterHandler clusterHandler;
+    private final ClusterJobRegistry clusterJobRegistry;
+    private final ClusterCapabilityServicePersistence clusters;
     private final ResourceJobGate gate;
 
-    public GatedClusterJobHandler(ClusterHandler clusterHandler, ResourceJobGate gate) {
+    public GatedClusterJobHandler(ClusterHandler clusterHandler, ClusterJobRegistry clusterJobRegistry,
+                                  ClusterCapabilityServicePersistence clusters, ResourceJobGate gate) {
+        this.clusterJobRegistry = clusterJobRegistry;
+        this.clusters = clusters;
         this.clusterHandler = clusterHandler;
         this.gate = gate;
     }
@@ -52,11 +65,10 @@ public class GatedClusterJobHandler implements GatedResourceJobHandler {
     }
 
     @Override
-    public void start(GatedResourceJob job, DelayedJobToken token) throws Exception {
+    public String start(GatedResourceJob job, DelayedJobToken token) throws Exception {
         var request = this.gate.payloadOf(job, Request.class);
         if (job.getKind() == ResourceJobKind.CLUSTER_CREATE) {
-            this.clusterHandler.create(request.create(), token);
-            return;
+            return this.clusterHandler.create(request.create(), token).getClusterServiceId();
         }
         this.checkMembersUnchanged(job, request);
         if (job.getKind() == ResourceJobKind.CLUSTER_DELETE) {
@@ -66,6 +78,38 @@ public class GatedClusterJobHandler implements GatedResourceJobHandler {
         } else {
             this.clusterHandler.scaleDown(token, request.clusterId(), request.remove());
         }
+        if (job.getKind() == ResourceJobKind.CLUSTER_DELETE) {
+            return request.clusterId().toString();
+        }
+        return request.clusterId() + (request.add() != null ? ADDED + request.add() : REMOVED + request.remove());
+    }
+
+    /** Read from the cluster, because the operations are only kept in memory: it changes only if they succeed. */
+    @Override
+    public ResourceChangePlanStatus result(GatedResourceJob job) {
+        var clusterId = job.getReference().substring(0, UUID_LENGTH);
+        // before the cluster is read: the operation may end in between
+        var unfinished = this.clusterJobRegistry.isUnfinished(clusterId, switch (job.getKind()) {
+            case CLUSTER_CREATE -> ClusterJob.CORRELATION_TYPE_CREATE;
+            case CLUSTER_DELETE -> ClusterJob.CORRELATION_TYPE_DELETE;
+            default -> ClusterJob.CORRELATION_TYPE_SCALE;
+        });
+        if (unfinished) {
+            return ResourceChangePlanStatus.running(job.getKind() + " runs");
+        }
+        var cluster = this.clusters.getById(UUID.fromString(clusterId));
+        var succeeded = switch (job.getKind()) {
+            case CLUSTER_CREATE -> cluster.isPresent() && cluster.get().getStatus() == CapabilityServiceStatus.READY;
+            case CLUSTER_DELETE -> cluster.isEmpty();
+            default -> cluster.isPresent() && this.isScaled(job.getReference().substring(UUID_LENGTH), cluster.get());
+        };
+        return succeeded ? ResourceChangePlanStatus.succeeded()
+                : ResourceChangePlanStatus.failed(job.getKind() + " failed, see the log of its job");
+    }
+
+    private boolean isScaled(String change, ClusterCapabilityService cluster) {
+        var members = cluster.getMemberMapping() == null ? Set.<UUID>of() : cluster.getMemberMapping().keySet();
+        return change.startsWith(ADDED) == members.contains(UUID.fromString(change.substring(1)));
     }
 
     /** Only the windows and rights of the members at the time of the request were checked. */

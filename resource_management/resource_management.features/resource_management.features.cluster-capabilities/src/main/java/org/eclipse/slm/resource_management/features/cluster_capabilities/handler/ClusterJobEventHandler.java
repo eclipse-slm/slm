@@ -81,7 +81,15 @@ public class ClusterJobEventHandler implements AnsibleJobEventHandler {
             return;
         }
         var clusterJob = optionalClusterJob.get();
+        try {
+            this.finish(clusterJob, event);
+        } finally {
+            this.clusterJobRegistry.completed(clusterJob);
+        }
+    }
 
+    private void finish(ClusterJob clusterJob, AnsibleJobEventMessage event) {
+        var status = event.getStatus();
         if (status != AnsibleJobStatus.SUCCESSFUL) {
             // errorMessage is already masked by the ansible_service
             LOG.warn("{} of cluster [id='{}'] failed: ansible job [id='{}'] finished with status {} (errorCode: {}): {}",
