@@ -48,6 +48,9 @@ public class CapabilityProvidersRestControllerControllerTest {
     @MockitoBean
     private ServiceHosterHandler serviceHosterHandler;
 
+    @MockitoBean
+    private org.eclipse.slm.common.access.AccessControlService accessControlService;
+
     @Nested
     @Order(10)
     @DisplayName("Pretests")
