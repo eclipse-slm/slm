@@ -58,7 +58,8 @@ class ResourcesManagerImplTest {
 
         resourcesManager = new ResourcesManagerImpl(resourceJpaRepository, accessControlService, resourcesVaultClient,
                 Optional.of(capabilitiesManager), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class),
-                resourcesAasHandler, resourceEventMessageSender, remoteAccessManager);
+                resourcesAasHandler, resourceEventMessageSender, remoteAccessManager,
+                mock(org.eclipse.slm.resource_management.common.resources.search.ResourceSearchDataRepository.class));
     }
 
     private BasicResource createResource(String hostname, String ip, DigitalNameplateV3 digitalNameplateV3,
@@ -218,7 +219,8 @@ class ResourcesManagerImplTest {
             var realAccess = new AccessControlService(mock(org.eclipse.slm.common.access.AccessControlPolicyRepository.class));
             realAccessManager = new ResourcesManagerImpl(resourceJpaRepository, realAccess, resourcesVaultClient,
                     Optional.empty(), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class),
-                    resourcesAasHandler, resourceEventMessageSender, remoteAccessManager);
+                    resourcesAasHandler, resourceEventMessageSender, remoteAccessManager,
+                mock(org.eclipse.slm.resource_management.common.resources.search.ResourceSearchDataRepository.class));
             var resource = new BasicResource();
             resource.setId(resourceId);
             when(resourceJpaRepository.findById(resourceId)).thenReturn(Optional.of(resource));

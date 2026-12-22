@@ -4,7 +4,7 @@ import jakarta.persistence.*
 import java.util.UUID
 
 @Entity
-@Table(name = "remote_access")
+@Table(name = "remote_access", indexes = [Index(name = "idx_remote_access_resource", columnList = "resource_id")])
 class RemoteAccessEntity(id: UUID? = null) {
 
     constructor() : this(null)

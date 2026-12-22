@@ -5,6 +5,7 @@ import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
 import org.eclipse.slm.aas.server.remote.RegistrySynchronizer;
 import org.eclipse.slm.aas.server.remote.RemoteSubmodelProvider;
+import org.eclipse.slm.resource_management.common.aas.submodels.location.LocationSubmodelProvider;
 import org.eclipse.slm.resource_management.common.aas.submodels.deviceinfo.DeviceInfoSubmodelProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.shells.ResourceTypesShellProvider;
 import org.eclipse.slm.resource_management.common.resource_types.aas.submodels.ResourceTypeSubmodelProvider;
@@ -31,6 +32,7 @@ class ResourcesAasConfigurationTest {
             .withBean(DeviceInfoSubmodelProvider.class, () -> mock(DeviceInfoSubmodelProvider.class))
             .withBean(org.eclipse.slm.resource_management.common.aas.submodels.aid.AidSubmodelProvider.class,
                     () -> mock(org.eclipse.slm.resource_management.common.aas.submodels.aid.AidSubmodelProvider.class))
+            .withBean(LocationSubmodelProvider.class, () -> mock(LocationSubmodelProvider.class))
             .withBean(ResourceTypesShellProvider.class, () -> mock(ResourceTypesShellProvider.class))
             .withBean(ResourceTypeSubmodelProvider.class, () -> mock(ResourceTypeSubmodelProvider.class))
             .withBean(AasRegistryClientFactory.class, () -> mock(AasRegistryClientFactory.class, RETURNS_DEEP_STUBS))

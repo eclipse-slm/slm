@@ -53,8 +53,33 @@ devices of a type, see [Firmware Update](./firmware-update).
 
 ## Locations
 
-Devices can be assigned to a location. Locations are simple named entries; they can also be created by the
-[importer](/docs/getting-started/import#resource-management) from the `Locations` sheet.
+Devices can be assigned to a location. Locations form a tree, for example plant, hall and line: each can have a parent
+location and one of the levels `SITE`, `AREA` or `LINE`; both are optional. Names are unique below the same parent.
+Locations can also be created by the [importer](/docs/getting-started/import#resource-management) from the `Locations`
+sheet.
+
+A location can only be deleted when no devices are assigned to it and no other locations are below it.
+
+## Search and mass changes via the API
+
+`GET /resource-management/resources` returns all devices at once. For installations with thousands of devices there are
+endpoints that filter, sort and count in the database:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /resources/query` | One page of the devices that match a filter (`q`, `locationId`, `product`, `manufacturer`, `capabilityId`, `state`), sorted by `sort` and `direction` |
+| `GET /resources/query/facets` | Number of devices per value of each filter |
+| `GET /resources/query/ids` | IDs of all devices that match a filter |
+| `POST /resources/lookup` | Hostname and IP address of given devices |
+| `GET /resources/summary` | Numbers of all devices, per location and per available firmware update |
+| `PUT /resources/bulk/location` | Set or remove the location of many devices, given by their IDs or by a filter |
+
+A filter by location includes the locations below it. All endpoints only consider the devices you have access to.
+
+Product, manufacturer and available firmware version come from the digital twin of the device. The Resource Management
+keeps a copy of them for the search. It is updated when a device or its submodels are changed via SLM, and for all
+devices every 6 hours, to notice submodels changed by others. The interval is set with the property
+`resource-management.search-data.refresh-interval` (`0` turns the periodic update off).
 
 ## Digital twin (Asset Administration Shell)
 
@@ -65,6 +90,7 @@ Eclipse BaSyx infrastructure. It has the ID `Resource_<device-id>` and contains 
 |---|---|---|
 | Nameplate | `https://admin-shell.io/idta/nameplate/3/0/Nameplate` | Digital nameplate (IDTA 02006-3-0), only created if none exists yet |
 | DeviceInfo | `https://eclipse.dev/slm/aas/sm/DeviceInfo` | ID, IP, hostname, asset ID, firmware version |
+| LocationHierarchy | `https://admin-shell.io/idta/HierarchicalStructures/1/1/Submodel` | Location of the device and the locations above it (IDTA 02011-1-1, archetype `OneUp`), only for devices with a location |
 | PlatformResources | `https://eclipse.dev/slm/aas/sm/PlatformResources` | Platform resource metrics, served by the SLM monitoring service |
 
 [Profilers](./profiler) and the information service add further submodels. Additional submodels can be uploaded via the API
