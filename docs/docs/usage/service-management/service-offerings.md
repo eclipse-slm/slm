@@ -454,6 +454,10 @@ undeployment is rejected with HTTP 409 and the violations, with `WARN` it is log
 the undeployment comes from (REST API and UI, an approved change request) and again when a job that waited for a
 [production window](./production-windows.md) starts. Dependents the user can not access are not named.
 
+With change control, the check also runs when a change request for an update, rollback or undeployment is proposed: with
+`ENFORCE` the change request is not created (HTTP 409 with the violations) instead of failing only when it is executed;
+with `WARN` it is logged. The check runs again on execution.
+
 The check can be run without undeploying: `GET /services/instances/{instanceId}/removal-dependency-check`. The UI uses
 it to show the violations as a warning in the delete dialog.
 

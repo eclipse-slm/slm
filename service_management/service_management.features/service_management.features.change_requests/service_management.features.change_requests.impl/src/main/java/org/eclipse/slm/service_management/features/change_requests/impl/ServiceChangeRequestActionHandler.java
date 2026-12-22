@@ -131,6 +131,11 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
                 var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(
                         instance.getServiceOfferingId(), request.toVersionId());
                 ServiceUpdateHandler.requireChangeableOptions(version, optionValues(request.serviceOptionValues()));
+                // Dependencies between service offerings: with ENFORCE a change that would be rejected on execution is
+                // not proposed (409); with WARN it is only logged
+                this.serviceInstancesHandler.enforceVersionChangeDependencies(instance, version, jwt);
+            } else if (request.action() == ChangeRequestAction.UNDEPLOY) {
+                this.serviceInstancesHandler.enforceRemovalDependencies(instance, jwt);
             }
             return new ResolvedTarget(instance.getResourceId(), instance.getId(), null,
                     List.of(instance.getResourceId()), List.of(instance.getId()), instance.getServiceOfferingId(),
