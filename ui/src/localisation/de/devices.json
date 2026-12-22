@@ -218,5 +218,10 @@
     "removeText": "Capability {name} von diesem Gerät entfernen?",
     "removeConfirm": "Entfernen"
   },
-  "columns": "Spalten"
+  "columns": "Spalten",
+  "deleteStop": "Anhalten",
+  "deleteTooMany": "Höchstens {max} Geräte lassen sich auf einmal löschen, {count} sind ausgewählt. Bitte weniger Geräte auswählen.",
+  "columnUp": "{name} nach oben",
+  "columnDown": "{name} nach unten",
+  "columnsReset": "Zurücksetzen"
 }

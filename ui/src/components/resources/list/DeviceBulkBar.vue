@@ -45,7 +45,7 @@
       :show="open === 'delete'"
       :resource-ids="ids"
       @canceled="open = undefined"
-      @completed="open = undefined; selected = new Set(); emit('done')"
+      @completed="onDeleted"
     />
   </section>
 </template>
@@ -77,6 +77,14 @@ const dialogs: DeviceBulkAction[] = [
   {key: 'location', titleKey: 'devices.bulk.setLocation', icon: 'mdi-map-marker-outline', component: BulkLocationDialog},
 ];
 const actions = [...dialogs, {key: 'delete', titleKey: 'devices.delete', icon: 'mdi-delete-outline'}];
+
+/** Devices that could not be deleted stay selected. */
+function onDeleted(deleted: string[]) {
+  open.value = undefined;
+  const gone = new Set(deleted);
+  selected.value = new Set(ids.value.filter(id => !gone.has(id)));
+  emit('done');
+}
 
 /** Fixes the devices now: devices that match the filter later are not part of the selection. */
 async function selectAll() {

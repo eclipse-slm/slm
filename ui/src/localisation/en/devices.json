@@ -218,5 +218,10 @@
     "removeText": "Remove the capability {name} from this device?",
     "removeConfirm": "Remove"
   },
-  "columns": "Columns"
+  "columns": "Columns",
+  "deleteStop": "Stop",
+  "deleteTooMany": "At most {max} devices can be deleted at once, {count} are selected. Select fewer devices.",
+  "columnUp": "Move {name} up",
+  "columnDown": "Move {name} down",
+  "columnsReset": "Reset"
 }

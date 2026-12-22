@@ -2,6 +2,8 @@
   <v-card>
     <v-data-table
       id="resource-table-types"
+      class="slm-stack"
+      :cell-props="stackedCells"
       :headers="headers"
       :items="resourceTypes"
       :search="search"
@@ -32,6 +34,7 @@
 import {computed} from 'vue';
 import {useI18n} from 'vue-i18n';
 import type {ResourceType} from '@/api/resource-management/client';
+import {stackedCells} from '@/utils/stackedCells';
 
 defineProps<{resourceTypes: ResourceType[], search?: string}>();
 const emit = defineEmits<{'resource-type-selected': [ResourceType]}>();

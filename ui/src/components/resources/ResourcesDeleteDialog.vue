@@ -2,96 +2,107 @@
   <ConfirmDialog
     :show="show"
     :title="$t('devices.deleteTitle')"
-    :cancel-button-label="$t('devices.cancel')"
+    :cancel-button-label="$t(running ? 'devices.deleteStop' : 'devices.cancel')"
     :confirm-button-label="$t('devices.delete')"
+    :confirm-button-disabled="tooMany || running"
     width="520"
     attention
-    :confirm-loading="deleting"
     @canceled="onCancel"
     @confirmed="remove"
   >
     <template #content>
-      <p>
-        {{ resourceIds.length === 1
-          ? $t('devices.deleteOne', {name: nameOf(resourceIds[0])})
-          : $t('devices.deleteText', {count: $n(resourceIds.length)}) }}
-      </p>
-      <ul
-        v-if="resourceIds.length > 1"
-        class="my-3 ml-5"
+      <v-alert
+        v-if="tooMany"
+        type="warning"
       >
-        <li
-          v-for="id in resourceIds.slice(0, SHOWN)"
-          :key="id"
+        {{ $t('devices.deleteTooMany', {max: MAX_BULK_DEVICES, count: $n(resourceIds.length)}) }}
+      </v-alert>
+      <template v-else>
+        <p>
+          {{ resourceIds.length === 1
+            ? $t('devices.deleteOne', {name: nameOf(resourceIds[0])})
+            : $t('devices.deleteText', {count: $n(resourceIds.length)}) }}
+        </p>
+        <ul
+          v-if="resourceIds.length > 1"
+          class="my-3 ml-5"
         >
-          {{ nameOf(id) }}
-        </li>
-        <li
-          v-if="resourceIds.length > SHOWN"
-          class="text-muted"
-        >
-          {{ $t('devices.deleteMore', {count: $n(resourceIds.length - SHOWN)}) }}
-        </li>
-      </ul>
-      <p
-        v-if="deleting && resourceIds.length > 1"
-        aria-live="polite"
-      >
-        {{ $t('devices.deleteProgress', {done: $n(done), total: $n(resourceIds.length)}) }}
-      </p>
+          <li
+            v-for="id in resourceIds.slice(0, SHOWN)"
+            :key="id"
+          >
+            {{ nameOf(id) }}
+          </li>
+          <li
+            v-if="resourceIds.length > SHOWN"
+            class="text-muted"
+          >
+            {{ $t('devices.deleteMore', {count: $n(resourceIds.length - SHOWN)}) }}
+          </li>
+        </ul>
+        <template v-if="running">
+          <v-progress-linear
+            :model-value="done / entries.length * 100"
+            color="secondary"
+            rounded
+          />
+          <p
+            aria-live="polite"
+            class="mt-2"
+          >
+            {{ $t('devices.deleteProgress', {done: $n(done), total: $n(entries.length)}) }}
+          </p>
+        </template>
+      </template>
     </template>
   </ConfirmDialog>
 </template>
 
 <script setup lang="ts">
-import {ref} from 'vue';
+import {computed} from 'vue';
 import {useI18n} from 'vue-i18n';
 import ResourceManagementClient from '@/api/resource-management/resource-management-client';
-import logRequestError from '@/api/restApiHelper';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import {useDeviceNamesStore} from '@/stores/deviceNamesStore';
 import {useResourceDevicesStore} from '@/stores/resourceDevicesStore';
-import {mapWithConcurrency} from '@/utils/mapWithConcurrency';
+import {MAX_BULK_DEVICES, useBulkRun} from '@/utils/bulkRun';
 import {useToast} from '@/utils/toast';
 
 const SHOWN = 8;
-const MAX_PARALLEL_REQUESTS = 4;
 
 const props = defineProps<{show: boolean, resourceIds: string[]}>();
-const emit = defineEmits<{canceled: [], completed: []}>();
+/** `completed` gets the devices that were deleted; the others are still there. */
+const emit = defineEmits<{canceled: [], completed: [deleted: string[]]}>();
 
 const {t, n} = useI18n();
 const $toast = useToast();
 const store = useResourceDevicesStore();
 const names = useDeviceNamesStore();
 const nameOf = (id: string) => names.nameOf(id) ?? id;
-const deleting = ref(false);
-const done = ref(0);
+const tooMany = computed(() => props.resourceIds.length > MAX_BULK_DEVICES);
+
+const {entries, running, done, run, cancel} = useBulkRun(async id => {
+  await ResourceManagementClient.resourcesApi.deleteResource(id);
+  return 'started';
+});
 
 function onCancel() {
-  if (!deleting.value) {
+  if (running.value) {
+    cancel();
+  } else {
     emit('canceled');
   }
 }
 
 async function remove() {
-  deleting.value = true;
-  done.value = 0;
-  let failed = 0;
-  await mapWithConcurrency([...props.resourceIds], MAX_PARALLEL_REQUESTS, async id => {
-    try {
-      await ResourceManagementClient.resourcesApi.deleteResource(id);
-      store.deleteResource(id);
-      done.value++;
-    } catch (e) {
-      failed++;
-      logRequestError(e);
-    }
-  });
-  deleting.value = false;
-  if (failed > 0) {
-    $toast.error(t('devices.deleteFailed', {count: n(failed)}));
+  await run([...props.resourceIds]);
+  const deleted = entries.value.filter(({state}) => state === 'started').map(({id}) => id);
+  const failed = entries.value.filter(({state}) => state === 'failed');
+  if (failed.length > 0) {
+    $toast.error([t('devices.deleteFailed', {count: n(failed.length)}), failed[0].message].filter(Boolean).join(' '));
   }
-  emit('completed');
+  // Only now: the pages react to a removed device
+  deleted.forEach(id => store.deleteResource(id));
+  emit('completed', deleted);
 }
 </script>

@@ -36,7 +36,9 @@ export function jobStatusIcon(status?: string | null): string {
 
 export function formatJobDate(time?: string | Date | null, seconds = true): string {
     if (!time) return '';
-    return new Date(time).toLocaleString('de-DE', {dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short'});
+    return new Date(time).toLocaleString('en-UK', {
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', ...(seconds ? {second: '2-digit'} : {}),
+    });
 }
 
 /** Duration of a job in ms: started to finished, or started to now while it is still running. */

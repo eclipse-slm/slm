@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {orderColumns} from '@/components/resources/list/useDeviceColumns';
 import {beforeEach, describe, expect, it} from 'vitest';
 import {ref} from 'vue';
 import {filterFromQuery, queryFromFilter, requestFromQuery, sameFilter} from './deviceListQuery';
@@ -40,5 +41,12 @@ describe('saved views', () => {
         expect(readViews(JSON.stringify({version: 0, views: [{name: 'x', filter: {}}]}))).toEqual([]);
         expect(readViews(JSON.stringify({version: 1, views: [{name: 'x', filter: {q: 1, product: 'p', other: 'y'}}, {}]})))
             .toEqual([{name: 'x', filter: {product: 'p'}}]);
+    });
+});
+
+describe('order of the columns', () => {
+    it('keeps the stored order, drops unknown and appends new columns', () => {
+        expect(orderColumns(['a', 'b', 'c'], 'c,x,a,c')).toEqual(['c', 'a', 'b']);
+        expect(orderColumns(['a', 'b'], '')).toEqual(['a', 'b']);
     });
 });

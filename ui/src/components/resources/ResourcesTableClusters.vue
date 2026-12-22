@@ -2,6 +2,8 @@
   <v-card>
     <v-data-table
       v-model:expanded="expanded"
+      class="slm-stack"
+      :cell-props="stackedCells"
       :headers="headers"
       :items="store.clusters"
       item-value="id"
@@ -76,6 +78,7 @@ import ClusterDeleteDialog from '@/components/clusters/dialogs/ClusterDeleteDial
 import ClusterScaleDialog from '@/components/clusters/dialogs/ClusterScaleDialog.vue';
 import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
 import {useResourceClustersStore} from '@/stores/resourceClustersStore';
+import {stackedCells} from '@/utils/stackedCells';
 
 const STATES: Record<string, {tone: 'success' | 'info' | 'warning' | 'error' | 'neutral', icon?: string}> = {
   READY: {tone: 'success'},

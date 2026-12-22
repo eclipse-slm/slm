@@ -131,6 +131,11 @@
     @canceled="showCreateDialog = false"
     @confirmed="showCreateDialog = false"
   />
+
+  <ColumnsDialog
+    :show="showColumns"
+    @closed="showColumns = false"
+  />
 </template>
 
 <script setup lang="ts">
@@ -144,6 +149,7 @@ import {useBreakpoints} from '@/app/useBreakpoints';
 import GatedResourceJobsTable from '@/components/production_windows/GatedResourceJobsTable.vue';
 import ResourcesTableDevices from '@/components/resources/ResourcesTableDevices.vue';
 import DeviceCreateDialog from '@/components/resources/dialogs/DeviceCreateDialog.vue';
+import ColumnsDialog from '@/components/resources/list/ColumnsDialog.vue';
 import DeviceBulkBar from '@/components/resources/list/DeviceBulkBar.vue';
 import DeviceFilters from '@/components/resources/list/DeviceFilters.vue';
 import DeviceLocations from '@/components/resources/list/DeviceLocations.vue';
@@ -151,7 +157,6 @@ import DevicePreview from '@/components/resources/list/DevicePreview.vue';
 import SavedViews from '@/components/resources/list/SavedViews.vue';
 import {queryFromFilter, sameFilter} from '@/components/resources/list/deviceListQuery';
 import type {SavedView} from '@/components/resources/list/savedViews';
-import {useDeviceColumns} from '@/components/resources/list/useDeviceColumns';
 import {useDeviceList} from '@/components/resources/list/useDeviceList';
 import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
 import {useCapabilitiesStore} from '@/stores/capabilitiesStore';
@@ -166,7 +171,7 @@ const {narrow} = useBreakpoints();
 const resourceDevicesStore = useResourceDevicesStore();
 const {page, facets, loading, failed, request, filter, filtered, load, setFilter, setSort, setPage} = useDeviceList();
 
-const {columns, hidden, toggle} = useDeviceColumns();
+const showColumns = ref(false);
 
 // The dashboard opens the dialog with ?add=1
 const showCreateDialog = ref(route.query.add === '1');
@@ -203,12 +208,9 @@ const pageActions = computed(() => [
     title: t('devices.columns'),
     icon: 'mdi-table-eye',
     hidden: view.value !== 'list',
-    children: columns.map(({key, titleKey}) => ({
-      key,
-      title: t(titleKey),
-      icon: hidden.value.includes(key) ? 'mdi-checkbox-blank-outline' : 'mdi-checkbox-marked-outline',
-      onClick: () => toggle(key),
-    })),
+    onClick: () => {
+      showColumns.value = true;
+    },
   },
   {
     key: 'profiler',

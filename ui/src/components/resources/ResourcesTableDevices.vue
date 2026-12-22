@@ -75,43 +75,31 @@
             <small class="mono text-muted">{{ device.ip }}</small>
           </td>
           <td
-            v-if="!hidden.includes('product')"
-            :data-label="$t('devices.product')"
-          >
-            <span>{{ device.product ?? $t('devices.unknown') }}</span>
-            <small class="text-muted">{{ device.manufacturer }}</small>
-          </td>
-          <td
-            v-if="!hidden.includes('location')"
-            :data-label="$t('devices.location')"
-          >
-            <span :class="{'text-muted': !device.locationId}">{{ locationPath(device.locationId) ?? $t('devices.notSet') }}</span>
-          </td>
-          <td
-            v-if="!hidden.includes('capabilities')"
-            :data-label="$t('devices.capabilities')"
-          >
-            <DeviceCapabilities
-              :ids="device.capabilityServiceIds"
-              :max="2"
-            />
-          </td>
-          <td
-            v-if="!hidden.includes('firmware')"
-            :data-label="$t('devices.firmware')"
-          >
-            <DeviceFirmware
-              :version="device.firmwareVersion"
-              :available="device.availableFirmwareVersion"
-            />
-          </td>
-          <td
-            v-for="column in extensionColumns"
+            v-for="column in shown"
             :key="column.key"
             :data-label="$t(column.titleKey)"
           >
+            <template v-if="column.key === 'product'">
+              <span>{{ device.product ?? $t('devices.unknown') }}</span>
+              <small class="text-muted">{{ device.manufacturer }}</small>
+            </template>
+            <span
+              v-else-if="column.key === 'location'"
+              :class="{'text-muted': !device.locationId}"
+            >{{ locationPath(device.locationId) ?? $t('devices.notSet') }}</span>
+            <DeviceCapabilities
+              v-else-if="column.key === 'capabilities'"
+              :ids="device.capabilityServiceIds"
+              :max="2"
+            />
+            <DeviceFirmware
+              v-else-if="column.key === 'firmware'"
+              :version="device.firmwareVersion"
+              :available="device.availableFirmwareVersion"
+            />
             <component
-              :is="column.component"
+              :is="extensionColumn(column.key)"
+              v-else
               :device="device"
             />
           </td>
@@ -185,17 +173,15 @@ const selected = defineModel<Set<string>>('selected', {required: true});
 const {t} = useI18n();
 const router = useRouter();
 const {locationPath} = useLocations();
-const {hidden} = useDeviceColumns();
-const extensionColumns = computed(() => deviceExtensions.columns.filter(({key}) => !hidden.value.includes(key)));
+const {columns: chosen} = useDeviceColumns();
+const shown = computed(() => chosen.value.filter(column => !column.hidden));
+const extensionColumn = (key: string) => deviceExtensions.columns.find(column => column.key === key)?.component;
 
-const columns = computed(() => ([
+const SORT: Record<string, DeviceSort> = {product: 'product', location: 'location', firmware: 'firmwareVersion'};
+const columns = computed<{key: string, title: string, sort?: DeviceSort}[]>(() => [
   {key: 'device', title: t('devices.device'), sort: 'hostname'},
-  {key: 'product', title: t('devices.product'), sort: 'product'},
-  {key: 'location', title: t('devices.location'), sort: 'location'},
-  {key: 'capabilities', title: t('devices.capabilities')},
-  {key: 'firmware', title: t('devices.firmware'), sort: 'firmwareVersion'},
-  ...deviceExtensions.columns.map(({key, titleKey}) => ({key, title: t(titleKey)})),
-] as {key: string, title: string, sort?: DeviceSort}[]).filter(({key}) => !hidden.value.includes(key)));
+  ...shown.value.map(({key, titleKey}) => ({key, title: t(titleKey), sort: SORT[key]})),
+]);
 
 const name = (device: DeviceItem) => device.hostname || device.ip || device.id!;
 const pageSelected = computed(() => props.items.length > 0 && props.items.every(({id}) => selected.value.has(id!)));
