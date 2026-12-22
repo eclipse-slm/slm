@@ -217,6 +217,7 @@
             v-if="(cr.changes ?? []).length > 0"
             class="mb-4"
             title="Changes"
+            :subtitle="declaredByRequester ? 'Old and new values were reported by the requester (for device changes: the device); the SLM has not verified them.' : undefined"
           >
             <v-table
               density="compact"
@@ -581,6 +582,9 @@ const hasActions = computed(() => {
   const a = actions.value;
   return a.submit || a.approve || a.reject || a.withdraw || a.execute || a.confirmReview;
 });
+
+const declaredByRequester = computed(() =>
+  (cr.value?.changes ?? []).some((c) => (c as { recordedBy?: string }).recordedBy === 'REQUESTER'));
 
 const resourceName = computed(() =>
   cr.value?.targetResourceId ? resourceDevicesStore.resourceById(cr.value.targetResourceId)?.hostname : undefined);
