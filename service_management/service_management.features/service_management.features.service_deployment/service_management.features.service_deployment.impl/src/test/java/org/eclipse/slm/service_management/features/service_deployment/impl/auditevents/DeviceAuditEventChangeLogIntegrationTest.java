@@ -42,7 +42,7 @@ import static org.eclipse.slm.service_management.features.service_deployment.imp
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ ChangeLogServiceImpl.class, InstanceProvenanceService.class, DeviceAuditEventHandler.class,
-        DeviceAuditEventValidator.class, DeviceAuditEventProperties.class })
+        DeviceAuditEventValidator.class, DeviceAuditEventProperties.class, DeviceChangeReviews.class })
 // Every call commits on its own, as in the application (no request-wide transaction)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class DeviceAuditEventChangeLogIntegrationTest {

@@ -14,7 +14,12 @@ public enum ChangeRequestAction {
     /** Remove a service instance. */
     UNDEPLOY,
     /** Change several targets at once (e.g. a fleet rollout), executed by the action handler of its {@code targetRef}. */
-    ROLLOUT;
+    ROLLOUT,
+    /**
+     * A change a device made on its own to what a service instance runs with (e.g. a parameter), within its local
+     * autonomy. Recorded by the SLM from the audit events of the device; cannot be requested through the API.
+     */
+    LOCAL_CHANGE;
 
     /** Whether a direct operation (without change request) needs an approved change request under change control. */
     public boolean requiresApproval() {
