@@ -23,7 +23,7 @@
       <!-- Three equal columns keep the optional centre action centred regardless of button widths -->
       <div class="confirm-dialog-action justify-start">
         <v-btn
-          id="button-confirm-dialog"
+          id="button-cancel-dialog"
           variant="text"
           :disabled="confirmLoading"
           @click="$emit('canceled')"

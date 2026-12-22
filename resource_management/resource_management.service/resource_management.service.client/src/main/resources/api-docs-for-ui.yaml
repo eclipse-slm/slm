@@ -1382,8 +1382,6 @@ components:
           type: "integer"
         requestedBy:
           type: "string"
-        requestedByAdmin:
-          type: "boolean"
         resourceIds:
           items:
             format: "uuid"
@@ -2585,6 +2583,36 @@ paths:
                 $ref: "#/components/schemas/ResourceAccessCheckResponse"
           description: "OK"
       summary: "Check which of the given resources the caller may read"
+      tags:
+      - "Resources"
+  /resources/access-checks/users/{userId}:
+    post:
+      operationId: "checkResourceAccessOfUser"
+      parameters:
+      - in: "path"
+        name: "userId"
+        required: true
+        schema:
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceAccessCheckRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  format: "uuid"
+                  type: "string"
+                type: "array"
+                uniqueItems: true
+          description: "OK"
+      summary: "Check on which of the given resources a user may run jobs (services\
+        \ of the SLM and administrators only)"
       tags:
       - "Resources"
   /resources/bulk/location:

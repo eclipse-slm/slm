@@ -44,8 +44,12 @@ class GatedResourceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(nullable = false)
     var requestedBy: String = ""
 
-    /** Admins may start jobs on resources under change control; checked again at the start. */
-    var requestedByAdmin: Boolean = false
+    /** The resources (and the cluster) the requester could change when they requested the job; checked again at the start. */
+    @get:JsonIgnore
+    @set:JsonIgnore
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "LONGTEXT", nullable = false)
+    var accessChecked: List<UUID> = listOf()
 
     var created: Date = Date()
 

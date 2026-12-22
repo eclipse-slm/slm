@@ -20,7 +20,6 @@ interface DiscoveryStoreState{
 }
 
 export const useDiscoveryStore = defineStore('discoveryStore', {
-    persist: true,
 
     state:():DiscoveryStoreState => ({
         apiState: ApiState.INIT,

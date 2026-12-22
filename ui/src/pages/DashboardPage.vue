@@ -183,6 +183,7 @@ Promise.all([
   serviceInstancesStore.updateStore(),
   serviceOfferingsStore.updateStore(),
   resourceClustersStore.updateStore(),
+  discoveryStore.getDiscoveredResources(),
 ]).finally(() => {
   ready.value = true;
 });

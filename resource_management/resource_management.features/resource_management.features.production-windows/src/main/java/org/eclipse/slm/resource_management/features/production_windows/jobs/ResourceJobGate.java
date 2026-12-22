@@ -1,6 +1,8 @@
 package org.eclipse.slm.resource_management.features.production_windows.jobs;
 
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
 import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.resource_management.features.production_windows.ProductionWindows;
@@ -41,20 +43,24 @@ public class ResourceJobGate {
     private final GatedResourceJobJpaRepository repository;
     private final ObjectMapper objectMapper;
     private final GatedResourceJobNotifications notifications;
+    private final RequesterRights requesterRights;
     private final Clock clock;
 
     @Autowired
     public ResourceJobGate(ProductionWindows productionWindows, GatedResourceJobJpaRepository repository,
-                           ObjectMapper objectMapper, GatedResourceJobNotifications notifications) {
-        this(productionWindows, repository, objectMapper, notifications, Clock.systemUTC());
+                           ObjectMapper objectMapper, GatedResourceJobNotifications notifications,
+                           RequesterRights requesterRights) {
+        this(productionWindows, repository, objectMapper, notifications, requesterRights, Clock.systemUTC());
     }
 
     ResourceJobGate(ProductionWindows productionWindows, GatedResourceJobJpaRepository repository,
-                    ObjectMapper objectMapper, GatedResourceJobNotifications notifications, Clock clock) {
+                    ObjectMapper objectMapper, GatedResourceJobNotifications notifications,
+                    RequesterRights requesterRights, Clock clock) {
         this.productionWindows = productionWindows;
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.notifications = notifications;
+        this.requesterRights = requesterRights;
         this.clock = clock;
     }
 
@@ -80,7 +86,7 @@ public class ResourceJobGate {
         job.setWindows(windows);
         job.setPayload(this.objectMapper.writeValueAsString(payload));
         job.setRequestedBy(user.getUserId());
-        job.setRequestedByAdmin(user.isAdmin());
+        job.setAccessChecked(this.requesterRights.accessible(operation.resourceIds(), user, AccessMode.WRITE));
         job.setCreated(Date.from(now));
         job.setDeadline(Date.from(now.plus(Duration.ofMinutes(Collections.min(
                 states.stream().map(ProductionWindowState::timeoutMinutes).toList())))));
