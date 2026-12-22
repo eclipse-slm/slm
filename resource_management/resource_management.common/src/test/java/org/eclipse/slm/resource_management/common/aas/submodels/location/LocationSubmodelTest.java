@@ -183,7 +183,12 @@ class LocationSubmodelTest {
         publication.reconcile();
         verify(registry, never()).upsertSubmodelDescriptor(any());
 
+        // Its shell is created later, which triggers another run
         when(shells.streamAllShells()).thenAnswer(i -> Stream.empty());
+        publication.reconcile();
+        verify(registry, never()).upsertSubmodelDescriptor(any());
+
+        when(shells.streamAllShells()).thenAnswer(i -> Stream.of(new DefaultAssetAdministrationShell.Builder().id(shellId).build()));
         publication.reconcile();
         verify(registry).upsertSubmodelDescriptor(any());
     }

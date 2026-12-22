@@ -1,5 +1,8 @@
 package org.eclipse.slm.resource_management.common.resource_types;
 
+import java.util.stream.Collectors;
+import java.util.function.Function;
+import org.eclipse.slm.aas.clients.submodelrepository.SubmodelFilter;
 import org.eclipse.digitaltwin.aas4j.v3.model.MultiLanguageProperty;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
@@ -29,6 +32,11 @@ import java.util.*;
 public class ResourceTypesManager {
 
     private final static Logger LOG = LoggerFactory.getLogger(ResourceTypesManager.class);
+
+    /** With more nameplates they are read in lists instead of one by one. */
+    static final int MAX_SINGLE_READS = 50;
+
+    private static final int PAGE_SIZE = 1000;
 
     private final AasRepositoryClient aasRepositoryClient;
 
@@ -70,15 +78,20 @@ public class ResourceTypesManager {
             LOG.debug("Stacktrace: ", e);
         }
 
-        var nameplateSubmodelDescriptors = submodelRegistryClient.streamAllSubmodelDescriptors()
+        // One request per device would take minutes with thousands of devices: everything is read in lists
+        var descriptors = submodelRegistryClient.streamAllSubmodelDescriptors()
+                .filter(descriptor -> descriptor.getId() != null)
+                .collect(Collectors.toMap(SubmodelDescriptor::getId, Function.identity(), (first, second) -> first, LinkedHashMap::new));
+        var nameplateSubmodelDescriptors = descriptors.values().stream()
                 .filter(descriptor -> descriptor.getSemanticId() != null
                         && descriptor.getSemanticId().getKeys().stream().anyMatch(key -> nameplateSemanticIds.contains(key.getValue())))
                 .toList();
 
+        var ownNameplates = readOwnNameplates(nameplateSemanticIds, nameplateSubmodelDescriptors.size());
         var nameplateSubmodels = new ArrayList<Submodel>();
         for (var nameplateSubmodelDescriptor : nameplateSubmodelDescriptors) {
             try {
-                var nameplateSubmodel = getSubmodel(nameplateSubmodelDescriptor);
+                var nameplateSubmodel = getSubmodel(nameplateSubmodelDescriptor, ownNameplates);
                 if (nameplateSubmodel != null) {
                     nameplateSubmodels.add(nameplateSubmodel);
                 }
@@ -119,7 +132,7 @@ public class ResourceTypesManager {
 
                             var submodelIds = shellIdToSubmodelIds.get(shellId);
                             for (var submodelId : submodelIds) {
-                                var optionalSubmodelDescriptor = this.submodelRegistryClient.findSubmodelDescriptor(submodelId);
+                                var optionalSubmodelDescriptor = Optional.ofNullable(descriptors.get(submodelId));
                                 if (optionalSubmodelDescriptor.isPresent()) {
                                     var semanticId = optionalSubmodelDescriptor.get().getSemanticId();
                                     if (semanticId != null) {
@@ -148,16 +161,34 @@ public class ResourceTypesManager {
         return resourceTypes.values();
     }
 
+    /** The nameplates of our own repository by id. What is missing here is read one by one. */
+    private Map<String, Submodel> readOwnNameplates(List<String> semanticIds, int expected) {
+        var nameplates = new HashMap<String, Submodel>();
+        if (expected <= MAX_SINGLE_READS) {
+            return nameplates;
+        }
+        for (var semanticId : semanticIds) {
+            try (var submodels = submodelRepositoryClient.streamAllSubmodels(
+                    SubmodelFilter.none().withSemanticId(semanticId), PAGE_SIZE)) {
+                submodels.forEach(submodel -> nameplates.put(submodel.getId(), submodel));
+            } catch (AasClientException | RetryableException e) {
+                LOG.warn("The nameplates cannot be read as a list: {}", e.getMessage());
+            }
+        }
+        return nameplates;
+    }
+
     /**
      * Reads a submodel. A submodel of our own repository is read internally, any other one (e.g. served by a device)
      * through the endpoint of its descriptor.
      */
-    private Submodel getSubmodel(SubmodelDescriptor descriptor) {
+    private Submodel getSubmodel(SubmodelDescriptor descriptor, Map<String, Submodel> ownSubmodels) {
         var endpoint = descriptor.getEndpoints() == null || descriptor.getEndpoints().isEmpty()
                 ? null
                 : descriptor.getEndpoints().get(0).getProtocolInformation().getHref();
         if (AasClientSupport.isHostedInRepository(endpoint, submodelRepositoryClient.baseUrl())) {
-            return submodelRepositoryClient.findSubmodel(descriptor.getId()).orElse(null);
+            var submodel = ownSubmodels.get(descriptor.getId());
+            return submodel != null ? submodel : submodelRepositoryClient.findSubmodel(descriptor.getId()).orElse(null);
         }
         return SubmodelEndpoints.forDescriptor(descriptor, (AuthRequestInterceptor) null).getSubmodel();
     }

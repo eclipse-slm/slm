@@ -117,7 +117,9 @@ public class LocationSubmodelPublication {
                     .filter(java.util.Objects::nonNull)
                     .forEach(registered::add);
             var referenced = new HashSet<UUID>();
+            var shellIds = new HashSet<String>();
             shellRepository.streamAllShells()
+                    .peek(shell -> shellIds.add(shell.getId()))
                     .filter(shell -> shell.getSubmodels() != null)
                     .flatMap(shell -> shell.getSubmodels().stream())
                     .map(reference -> resourceIds.get(reference.getKeys().get(0).getValue()))
@@ -128,6 +130,8 @@ public class LocationSubmodelPublication {
             withLocation.stream().filter(id -> !registered.contains(id) || !referenced.contains(id)).forEach(outdated::add);
             registered.stream().filter(id -> !withLocation.contains(id)).forEach(outdated::add);
             referenced.stream().filter(id -> !withLocation.contains(id)).forEach(outdated::add);
+            // Resources without a shell follow with the ResourceShellsCreatedEvent
+            outdated.removeIf(id -> withLocation.contains(id) && !shellIds.contains(ResourceAas.createAasIdFromResourceId(id)));
             outdated.forEach(this::sync);
             LOG.info("Reconciled the location submodels in the registry: {} resources with location, {} updated",
                     withLocation.size(), outdated.size());
