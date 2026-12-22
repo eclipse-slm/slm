@@ -103,13 +103,13 @@
                   <tr>
                     <th>{{ 'Created' }}</th>
                     <td colspan="3">
-                      {{ moment(String(serviceInstanceDetails.initialCreation)).format('DD.MM.YYYY - hh:mm') }}
+                      {{ moment(String(serviceInstanceDetails.initialCreation)).format('DD.MM.YYYY - HH:mm') }}
                     </td>
                   </tr>
                   <tr>
                     <th>{{ 'Last Update' }}</th>
                     <td colspan="3">
-                      {{ moment(String(serviceInstanceDetails.lastUpdate)).format('DD.MM.YYYY - hh:mm') }}
+                      {{ moment(String(serviceInstanceDetails.lastUpdate)).format('DD.MM.YYYY - HH:mm') }}
                     </td>
                   </tr>
                   <tr>
@@ -339,7 +339,7 @@
                       v-for="order in serviceInstanceDetails.orderHistory"
                       :key="order.id"
                     >
-                      <td>{{ moment(String(order.created)).format('DD.MM.YYYY - hh:mm') }}</td>
+                      <td>{{ moment(String(order.created)).format('DD.MM.YYYY - HH:mm') }}</td>
                       <td>{{ order.id }}</td>
                       <td>{{ order.serviceOrderResult }}</td>
                     </tr>

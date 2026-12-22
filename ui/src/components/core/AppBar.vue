@@ -1,317 +1,175 @@
 <template>
   <v-app-bar
     id="app-bar"
-    absolute
-    order="1"
-    color="transparent"
+    class="slm-bar"
     flat
-    height="75"
+    height="60"
   >
     <v-btn
-      class="mr-3"
-      elevation="1"
-      size="small"
-      :icon="value ? 'mdi-view-quilt' : 'mdi-dots-vertical'"
-      @click="store.drawer = !drawer"
+      v-if="mobile"
+      variant="text"
+      icon="mdi-menu"
+      :aria-label="$t('shell.menu')"
+      @click="store.drawer = !store.drawer"
     />
 
-    <v-toolbar-title
-      class="hidden-sm-and-down font-weight-light"
-    />
+    <button
+      id="global-search-button"
+      type="button"
+      class="slm-search"
+      @click="searchOpen = true"
+    >
+      <v-icon
+        icon="mdi-magnify"
+        size="20"
+      />
+      <span>{{ $t('shell.search') }}</span>
+      <kbd v-if="!mobile">{{ shortcut }}</kbd>
+    </button>
 
     <v-spacer />
 
-    <div class="mx-3" />
-
     <v-btn
-      v-if="envStore.docsUrl"
+      v-if="envStore.docsUrl && !mobile"
       id="docs-button"
-      class="ml-2"
-      min-width="0"
       variant="text"
+      icon="mdi-book-open-variant-outline"
       :href="envStore.docsUrl"
       target="_blank"
       rel="noopener"
-      title="Documentation"
-      aria-label="Documentation"
+      :title="$t('shell.docs')"
+      :aria-label="$t('shell.docs')"
+    />
+
+    <v-btn
+      class="notification-btn"
+      variant="text"
+      icon
+      to="/notifications"
+      :title="$t('shell.notifications')"
+      :aria-label="$t('shell.notifications')"
     >
-      <v-icon icon="mdi-book-open-variant" />
+      <v-badge
+        :model-value="unread > 0"
+        color="error"
+        :content="unread > 99 ? '99+' : unread"
+      >
+        <v-icon icon="mdi-bell-outline" />
+      </v-badge>
     </v-btn>
 
     <v-menu
-      v-model="menu"
+      location="bottom end"
       :close-on-content-click="false"
-      location="bottom"
-      start
-      target="[y]"
-      origin="top right"
-      transition="scale-transition"
-      content-class="v-settings"
-      offset="8"
-    >
-      <template #activator="{ props }">
-        <v-btn
-          class="ml-2"
-          min-width="0"
-          variant="text"
-          v-bind="props"
-        >
-          <v-icon icon="mdi-cog" />
-        </v-btn>
-      </template>
-
-      <v-card
-        class="text-center mb-0"
-        width="300"
-      >
-        <v-card-text>
-          <strong class="mb-3 d-inline-block">SETTINGS</strong>
-
-          <!--          <v-item-group v-model="color">-->
-          <!--            <v-item-->
-          <!--              v-for="color in colors"-->
-          <!--              :key="color"-->
-          <!--              :value="color"-->
-          <!--            >-->
-          <!--              <template v-slot="{ active, toggle }">-->
-          <!--                <v-avatar-->
-          <!--                  :class="active && 'v-settings__item&#45;&#45;active'"-->
-          <!--                  :color="color"-->
-          <!--                  class="v-settings__item"-->
-          <!--                  size="25"-->
-          <!--                  @click="toggle"-->
-          <!--                />-->
-          <!--              </template>-->
-          <!--            </v-item>-->
-          <!--          </v-item-group>-->
-
-          <!--          <v-divider class="my-4 secondary" />-->
-
-          <v-row
-            class="align-center"
-            no-gutters
-          >
-            <v-col cols="auto">
-              Dark Mode
-            </v-col>
-
-            <v-spacer />
-
-            <v-col cols="auto">
-              <v-switch
-                :model-value="currentTheme === 'dark'"
-                class="ma-0 pa-0"
-                color="secondary"
-                hide-details
-                @click="toggleTheme"
-              />
-            </v-col>
-          </v-row>
-        </v-card-text>
-      </v-card>
-    </v-menu>
-
-    <!--    <router-link-->
-    <!--      to="/notifications"-->
-    <!--      tag="button"-->
-    <!--    >-->
-    <!--      <v-badge-->
-    <!--        color="red"-->
-    <!--        overlap-->
-    <!--        bordered-->
-    <!--      >-->
-    <!--        <template v-slot:badge>-->
-    <!--          <span>{{ notifications_unread.length }}</span>-->
-    <!--        </template>-->
-
-    <!--        <v-icon color="primary">-->
-    <!--          mdi-bell-->
-    <!--        </v-icon>-->
-    <!--      </v-badge>-->
-    <!--    </router-link>-->
-
-    <v-menu
-      :close-on-content-click="false"
-      location="bottom"
-      start
-      target="[y]"
-      origin="top right"
-    >
-      <template #activator="{ props }">
-        <v-btn
-          v-if="notificationStore.notifications.length > 0"
-          class="notification-btn ml-2"
-          min-width="0"
-          variant="text"
-          v-bind="props"
-          to="/notifications"
-        >
-          <v-badge
-            v-if="notificationStore.notifications_unread.length"
-            color="red"
-            bordered
-            :content="notificationStore.notifications_unread.length"
-          >
-            <v-icon color="primary">
-              mdi-bell
-            </v-icon>
-          </v-badge>
-          <v-icon
-            v-else
-            color="primary"
-          >
-            mdi-bell
-          </v-icon>
-        </v-btn>
-
-        <v-btn
-          v-else
-          class="ml-2"
-          min-width="0"
-          disabled
-          variant="text"
-        >
-          <v-icon icon="mdi-bell" />
-        </v-btn>
-      </template>
-
-      <!--      <v-list-->
-      <!--        v-if="notifications.length > 0"-->
-      <!--        :tile="false"-->
-      <!--        nav-->
-      <!--      >-->
-      <!--        <div>-->
-      <!--          <app-bar-item-->
-      <!--            v-for="(n, i) in notifications"-->
-      <!--            :key="`item-${i}`"-->
-      <!--          >-->
-      <!--            <v-list-item-title-->
-      <!--              @click="removeNotification(i)"-->
-      <!--              v-text="n"-->
-      <!--            />-->
-      <!--          </app-bar-item>-->
-      <!--        </div>-->
-      <!--      </v-list>-->
-    </v-menu>
-
-    <v-menu
-      location="bottom"
-      start
-
-      origin="top right"
-      transition="scale-transition"
     >
       <template #activator="{ props }">
         <v-btn
           v-bind="props"
           id="user-menu-button"
-          class="ml-2"
-          min-width="0"
           variant="text"
-        >
-          <v-icon icon="mdi-account" />
-        </v-btn>
+          icon="mdi-account-circle-outline"
+          :title="$t('shell.account')"
+          :aria-label="$t('shell.account')"
+        />
       </template>
 
-      <v-list>
+      <v-list width="260">
         <v-list-item
-          v-for="(item, index) in userIconMenuItems"
-          :id="item.id"
-          :key="index"
-          :title="item.title"
-          :append-icon="item.icon"
-          @click="userIconMenuItemClick(index)"
+          id="edit-button"
+          prepend-icon="mdi-account-outline"
+          :title="$t('shell.profile')"
+          to="/user"
+        />
+        <v-list-item
+          v-if="envStore.docsUrl && mobile"
+          prepend-icon="mdi-book-open-variant-outline"
+          :title="$t('shell.docs')"
+          :href="envStore.docsUrl"
+          target="_blank"
+          rel="noopener"
+        />
+        <v-divider class="my-2" />
+        <v-list-subheader>{{ $t('shell.appearance') }}</v-list-subheader>
+        <v-list-item
+          v-for="option in THEME_OPTIONS"
+          :id="`theme-${option.value}`"
+          :key="option.value"
+          :prepend-icon="option.icon"
+          :append-icon="themePreference === option.value ? 'mdi-check' : undefined"
+          :title="$t(`shell.${option.value}`)"
+          :aria-pressed="themePreference === option.value"
+          @click="themePreference = option.value"
+        />
+        <v-divider class="my-2" />
+        <v-list-item
+          id="logout-button"
+          prepend-icon="mdi-logout"
+          :title="$t('shell.logout')"
+          @click="globals.$keycloak.logoutFn()"
         />
       </v-list>
     </v-menu>
   </v-app-bar>
+
+  <global-search v-model="searchOpen" />
 </template>
 
-<script>
+<script setup lang="ts">
+import {computed, ref} from 'vue';
+import {useEventListener} from '@vueuse/core';
+import GlobalSearch from '@/components/core/GlobalSearch.vue';
+import {globals} from '@/app/appInstance';
+import {useBreakpoints} from '@/app/useBreakpoints';
+import {useEnvStore} from '@/stores/environmentStore';
+import {useNotificationStore} from '@/stores/notificationStore';
+import {useStore} from '@/stores/store';
+import {themePreference, type ThemePreference} from '@/utils/themePreference';
 
-import {useTheme} from "vuetify";
-import {useNotificationStore} from "@/stores/notificationStore";
-import {useStore} from "@/stores/store";
-import {useEnvStore} from "@/stores/environmentStore";
-import {globals} from "@/app/appInstance";
+const THEME_OPTIONS: {value: ThemePreference, icon: string}[] = [
+  {value: 'system', icon: 'mdi-monitor'},
+  {value: 'light', icon: 'mdi-white-balance-sunny'},
+  {value: 'dark', icon: 'mdi-weather-night'},
+];
 
-export default {
-    name: 'DashboardCoreAppBar',
+const store = useStore();
+const envStore = useEnvStore();
+const notificationStore = useNotificationStore();
+const {mobile} = useBreakpoints();
 
-    components: {
-    },
+const unread = computed(() => notificationStore.notifications_unread?.length ?? 0);
+const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘ K' : 'Ctrl K';
+const searchOpen = ref(false);
 
-    props: {
-      value: {
-        type: Boolean,
-        default: false,
-      },
-    },
-    setup(){
-      const theme = useTheme();
-      const currentTheme = theme.global.name;
-      const toggleTheme = () => {
-        theme.global.name = theme.global.current.dark ? 'light' : 'dark';
-      };
-      const notificationStore = useNotificationStore();
-      const store = useStore();
-      const envStore = useEnvStore();
-
-      return {toggleTheme, currentTheme, notificationStore, store, envStore}
-    },
-
-    data: () => ({
-      color: '#179C7D',
-      colors: [
-        '#9C27b0',
-        '#00CAE3',
-        '#179C7D',
-        '#4CAF50',
-        '#ff9800',
-        '#E91E63',
-        '#FF5252',
-      ],
-      menu: false,
-      userIconMenuItems: [
-        {
-          title: 'Profile',
-          id: 'edit-button',
-          icon: 'mdi-account',
-          click () {
-            this.$router.push({ path: '/user' })
-          },
-        },
-        {
-          title: 'Logout',
-          id: 'logout-button',
-          icon: 'mdi-logout',
-          click () {
-            globals.$keycloak.logoutFn()
-          },
-        },
-      ],
-    }),
-
-    computed: {
-      drawer() {
-        return this.store.drawer
-      },
-    },
-
-    watch: {
-      color (val) {
-        this.$vuetify.theme.themes[this.isDark ? 'dark' : 'light'].primary = val
-
-      },
-    },
-
-    methods: {
-      userIconMenuItemClick (index) {
-        this.userIconMenuItems[index].click.call(this)
-      },
-      removeNotification (_index) {
-        // this.$store.commit('REMOVE_NOTIFICATION', index)
-      },
-    },
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    searchOpen.value = true;
   }
+});
 </script>
+
+<style lang="scss">
+.slm-bar.v-app-bar {
+  background: rgb(var(--v-theme-surface));
+  border-bottom: 1px solid rgb(var(--v-theme-line));
+
+  .v-toolbar__content { padding: 0 16px; }
+}
+
+.slm-bar button.slm-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: min(340px, 100%);
+  margin-left: 8px;
+  padding: 7px 12px;
+  border: 1px solid rgb(var(--v-theme-line));
+  border-radius: 10px;
+  color: rgb(var(--v-theme-muted));
+  text-align: left;
+
+  &:hover { border-color: rgb(var(--v-theme-accent)); }
+
+  kbd { margin-left: auto; font-size: 13px; }
+}
+</style>

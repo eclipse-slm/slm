@@ -12,10 +12,10 @@
         "devices": {
           "title": "Devices",
           "instances": {
-            "title": "Instances"
+            "title": "All devices"
           },
           "types": {
-            "title": "Types"
+            "title": "Device types"
           }
         },
         "clusters": {
@@ -24,7 +24,7 @@
         "discovery": {
           "title": "Discovery",
           "inbox": {
-              "title": "Inbox"
+            "title": "Inbox"
           },
           "jobs": {
             "title": "Jobs"
@@ -37,7 +37,7 @@
       "services": {
         "title": "Services",
         "serviceOfferings": {
-          "title": "Service Offerings"
+          "title": "Catalog"
         },
         "serviceVendor": {
           "title": "Service Vendor"
@@ -226,31 +226,30 @@
           "title": "Change Requests"
         }
       },
-
       "admin": {
         "title": "Admin",
-        "components":{
+        "components": {
           "title": "Components"
         },
-        "service-categories":{
+        "service-categories": {
           "title": "Service Categories"
         },
-        "service-vendors":{
+        "service-vendors": {
           "title": "Service Vendors"
         },
-        "capabilities":{
+        "capabilities": {
           "title": "Capabilities"
         },
-        "profilers":{
+        "profilers": {
           "title": "Profilers"
         },
         "production-windows": {
           "title": "Production Windows"
         },
-        "change-management":{
+        "change-management": {
           "title": "Change Management"
         },
-        "ansible-service":{
+        "ansible-service": {
           "title": "Ansible Service",
           "tabs": {
             "jobs": "Jobs",
@@ -336,13 +335,41 @@
               "pull-error": "Pull of {image} could not be started"
             }
           }
+        },
+        "users": {
+          "title": "Users and roles"
         }
+      },
+      "about": {
+        "title": "About SLM"
       }
+    },
+    "group": {
+      "overview": "Overview",
+      "infrastructure": "Infrastructure",
+      "applications": "Applications",
+      "automation": "Automation"
     }
   },
-
   "avatar": "Edge Deployment",
-  "buttons": "Buttons",
+  "buttons": {
+    "Generate": "Generate UUID",
+    "Cancel": "Cancel",
+    "Back": "Back",
+    "Save": "Save",
+    "Edit": "Edit",
+    "RandomDevice": "Random Device",
+    "Hide_info": "Cancel",
+    "Order": "Order",
+    "Checkout": "Checkout",
+    "Next": "Next",
+    "Finish": "Finish",
+    "Update": "Update",
+    "Create": "Create",
+    "AddLogic": "Add Logic",
+    "AddProperty": "Add Property",
+    "AddRequirement": "Add Requirement"
+  },
   "calendar": "Calendar",
   "charts": "Charts",
   "components": "Components",
@@ -383,11 +410,9 @@
   "vforms": "Validation Forms",
   "widgets": "Widgets",
   "wizard": "Wizard",
-
   "title.dashboard": "Dashboard",
   "title.resources": "Resources",
   "title.services": "Services",
-
   "SelectedDevice": {
     "DeviceInfos": "Device Infos",
     "connection": {
@@ -406,7 +431,6 @@
     "Token": "Access Token",
     "Services": "Services"
   },
-
   "vuetify": {
     "dataIterator": {
       "itemsPerPageText": "Resources per page",
@@ -430,26 +454,6 @@
     "Connection": "Connection",
     "URL": "URL"
   },
-
-  "buttons": {
-    "Generate": "Generate UUID",
-    "Cancel": "Cancel",
-    "Back": "Back",
-    "Save": "Save",
-    "Edit": "Edit",
-    "RandomDevice": "Random Device",
-    "Hide_info": "Cancel",
-    "Order": "Order",
-    "Checkout": "Checkout",
-    "Next": "Next",
-    "Finish": "Finish",
-    "Update": "Update",
-    "Create": "Create",
-    "AddLogic": "Add Logic",
-    "AddProperty": "Add Property",
-    "AddRequirement": "Add Requirement"
-  },
-
   "infoText": {
     "NoDevice": "No Devices detected, please reload the page",
     "NoService": "No Service detected, please reload the page",
@@ -460,13 +464,11 @@
     "SelectedDevice": "Selected Device",
     "ReloadPage": "Reload Page"
   },
-
   "RequirementLabels": {
     "PropertySemanticId": "Property Semantic Id",
     "PropertyValue": "Property Value",
     "ParentSubmodelsSemanticIds": "Parent Submodel Semantic Ids"
   },
-
   "ServiceLabels": {
     "Images": "Images",
     "Documents": "Documents",
@@ -476,7 +478,6 @@
     "Bill_Of_Materials": "Bill of Materials",
     "Dependencies": "Dependencies"
   },
-
   "BillOfMaterials": {
     "Title": "Bill of materials",
     "None": "This version has no bill of materials.",
@@ -499,7 +500,6 @@
     "Quantization": "Quantization",
     "Datasets": "Datasets"
   },
-
   "OfferingDependencies": {
     "Title": "Dependencies",
     "Hint": "Service instances of other service offerings that must run when an instance of this version is deployed.",
@@ -513,14 +513,12 @@
     "Add": "Add dependency",
     "InvalidVersionRange": "Invalid version range"
   },
-
   "ServiceStepper": {
     "Common": "Common",
     "Deployment_Type": "DeploymentType",
     "Service_Options": "Service Options",
     "Requirements": "Requirements"
   },
-
   "AAS": {
     "SubmodelTemplates": {
       "DigitalNameplateV3": {

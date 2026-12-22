@@ -32,9 +32,3 @@
     },
   }
 </script>
-
-<style lang="scss">
-.v-toast__text {
-  font-family: "Roboto", sans-serif;
-}
-</style>

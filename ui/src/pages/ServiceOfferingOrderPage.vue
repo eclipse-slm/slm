@@ -326,7 +326,7 @@ onMounted(() => {
           <v-spacer />
           <v-btn
             variant="elevated"
-            :color="!meta.valid ? $vuetify.theme.themes.light.colors.disable : $vuetify.theme.themes.light.colors.secondary"
+            :color="!meta.valid ? 'disable' : 'secondary'"
             @click="!meta.valid ? validate() : handleSubmit(order)"
           >
             {{ $t('buttons.Checkout') }}

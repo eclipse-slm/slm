@@ -221,11 +221,17 @@ The app instance itself lives in `@/app/appInstance` (`app`, and `globals` = `ap
 `globals.$keycloak`). `@/main` still re-exports `globals` for backward compatibility, but new code and overrides should
 import from `@/app/appInstance`: any module importing `@/main` makes the dev server evaluate the entry a second time.
 
-**`theme.ts`** (`src/customization/theme.ts`) is a default export `{ colors, variables }` used for the Vuetify theme:
+**`theme.ts`** (`src/customization/theme.ts`) is a default export with the colours of the light and the dark mode. Start from
+the file of the package: the components also use its additional colours (`heading`, `line`, `soft`, ...).
 
 ```ts
-export default { colors: { primary: '#123456', secondary: '#00A0E3' }, variables: {} }
+export default { light: { colors: { primary: '#123456' }, variables: {} }, dark: { colors: { primary: '#00A0E3' }, variables: {} } }
 ```
+
+The former shape `{ colors, variables }` still works and applies to both modes.
+
+**`product.ts`** (`src/customization/product.ts`) names the variant on the page "About SLM" and can add components with a
+version to its list.
 
 ### 4. API clients
 

@@ -1,0 +1,23 @@
+{
+  "search": "Suche",
+  "searchPlaceholder": "Seiten, Geräte, Services suchen …",
+  "searchEmpty": "Nichts gefunden",
+  "searchPages": "Seiten",
+  "searchDevices": "Geräte",
+  "searchServices": "Services",
+  "searchCatalog": "Katalog",
+  "menu": "Menü",
+  "collapse": "Menü einklappen",
+  "expand": "Menü ausklappen",
+  "docs": "Dokumentation",
+  "notifications": "Benachrichtigungen",
+  "account": "Konto",
+  "profile": "Profil",
+  "logout": "Abmelden",
+  "appearance": "Darstellung",
+  "system": "System",
+  "light": "Hell",
+  "dark": "Dunkel",
+  "more": "Mehr",
+  "home": "Start"
+}

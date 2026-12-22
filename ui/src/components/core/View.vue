@@ -1,32 +1,13 @@
 <template>
-  <div class="Site">
-    <v-main class="Site-content">
+  <v-main>
+    <div class="slm-page">
       <router-view />
-    </v-main>
-    <dashboard-core-footer />
-  </div>
+    </div>
+  </v-main>
 </template>
 
 <script>
-import DashboardCoreFooter from "@/components/core/Footer.vue";
-
 export default {
-    name: 'DashboardCoreView',
-
-    components: {
-      DashboardCoreFooter
-    },
-  }
+  name: 'DashboardCoreView',
+}
 </script>
-
-<style scoped>
-.Site {
-  display: flex;
-  min-height: 100vh;
-  flex-direction: column;
-}
-
-.Site-content {
-  flex: 1;
-}
-</style>

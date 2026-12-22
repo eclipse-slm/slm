@@ -32,7 +32,7 @@
           <v-col>
             <v-btn
               class="mx-3 my-3"
-              :color="$vuetify.theme.themes.light.colors.secondary"
+              color="secondary"
               :disabled="selectedServiceOfferingVersionId == null"
               @click="showOrderView"
             >

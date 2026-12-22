@@ -1,217 +1,201 @@
 <template>
-  <!--  :dark="barColor !== 'rgba(228, 226, 226, 1), rgba(255, 255, 255, 0.7)'"-->
   <v-navigation-drawer
     id="core-navigation-drawer"
     v-model="drawer"
-    class="bg-primary"
+    class="slm-nav"
     theme="dark"
-    :expand-on-hover="expandOnHover"
-    :location="'left'"
-
-    :mobile-breakpoint="960"
-    width="260"
-    v-bind="$attrs"
+    :rail="rail"
+    rail-width="64"
+    width="244"
+    :permanent="!mobile"
+    :temporary="mobile"
   >
-    <template #image="props">
-      <v-img
-        :gradient="`to bottom, ${mainStore.barColor}`"
-        v-bind="props"
-        style="height: 100%;width: 100%;"
-      />
-    </template>
-
-    <v-divider
-      class="mb-1"
-      style="background-color: rgb(33,33,33) !important"
-    />
-
-    <v-list
-      density="compact"
-      nav
+    <router-link
+      to="/dashboard"
+      class="slm-nav__logo"
+      :aria-label="$t('drawer.section.dashboard.title')"
     >
-      <v-list-item
-        class="mb-5"
+      <img
+        src="../../assets/img/fabos_logo_fabweiss.png"
+        alt="FabOS"
       >
-        <v-img
-          src="../../assets/img/fabos_logo_fabweiss.png"
-          max-height="30"
-        />
-      </v-list-item>
-    </v-list>
+    </router-link>
 
-    <v-divider class="mb-2" />
-
-
-    <v-list
-      nav
-    >
-      <template v-for="(item, i) in computedItems">
-        <div
-          v-if="item.visible"
-          :key="i"
-        >
-          <base-item-group
-            v-if="item.children"
-            :key="`group-${i}`"
-            :item="item"
-            :sub-group="item.subGroup"
-            :text="item.text"
+    <nav :aria-label="$t('shell.menu')">
+      <template
+        v-for="(item, i) in items"
+        :key="item.id ?? i"
+      >
+        <template v-if="item.divider">
+          <h2
+            v-if="item.title && !rail"
+            class="slm-nav__group"
           >
-          <!--  -->
-          </base-item-group>
-
-          <div
-            v-else-if="item.divider && !item.title"
-            class="mt-4"
-          >
-            <v-divider />
-          </div>
-
-          <div
-            v-else-if="item.divider && item.title"
-            class="mt-4"
-          >
-            <v-divider>
-              {{ item.title }}
-            </v-divider>
-          </div>
-
-          <base-item
-            v-else
-            :id="item.id"
-            :key="`item-${i}`"
-            :item="item"
+            {{ item.title }}
+          </h2>
+          <v-divider
+            v-else-if="i > 0"
+            class="slm-nav__divider"
           />
-        </div>
+        </template>
+
+        <template v-else>
+          <drawer-item
+            :id="item.id"
+            :icon="item.icon"
+            :title="item.title"
+            :to="navItemPath(item)"
+            :active="isNavItemActive(item, route.path)"
+            :rail="rail"
+          />
+          <div
+            v-if="item.children && !rail && isNavItemActive(item, route.path)"
+            class="slm-nav__children"
+          >
+            <drawer-item
+              v-for="child in item.children.filter(entry => entry.visible)"
+              :id="child.id"
+              :key="child.id"
+              :title="child.title"
+              :to="navChildPath(item, child)"
+              :active="isChildActive(item, child)"
+            />
+          </div>
+        </template>
       </template>
-    </v-list>
+    </nav>
+
+    <template
+      v-if="!mobile"
+      #append
+    >
+      <button
+        type="button"
+        class="slm-nav__item slm-nav__toggle"
+        :title="collapseLabel"
+        :aria-label="collapseLabel"
+        :aria-expanded="!rail"
+        @click="collapsed = !rail"
+      >
+        <v-icon :icon="rail ? 'mdi-chevron-double-right' : 'mdi-chevron-double-left'" />
+        <span v-if="!rail">{{ $t('shell.collapse') }}</span>
+      </button>
+    </template>
   </v-navigation-drawer>
 </template>
 
-<script>
+<script setup lang="ts">
+import {computed, watch} from 'vue';
+import {useRoute} from 'vue-router';
+import {useI18n} from 'vue-i18n';
+import {useStorage} from '@vueuse/core';
+import DrawerItem from '@/components/core/DrawerItem.vue';
+import {isNavItemActive, navChildPath, navItemPath, type ResolvedNavItem} from '@/app/navigation';
+import {useNavigation} from '@/app/useNavigation';
+import {useBreakpoints} from '@/app/useBreakpoints';
+import {useStore} from '@/stores/store';
 
-import {defaultNavigation, resolveNavItems} from "@/app/navigation";
-import customizeNavigation from "@/customization/customizeNavigation";
-import {useStore} from "@/stores/store";
-import {useUserStore} from "@/stores/userStore";
+defineOptions({name: 'DashboardCoreDrawer'});
 
-export default {
-    name: 'DashboardCoreDrawer',
-    props: {
-      expandOnHover: {
-        type: Boolean,
-        default: false,
-      },
-    },
-    setup(){
-      const mainStore = useStore();
-      const userStore = useUserStore();
-      const store = useStore();
-      return {mainStore, userStore, store};
-    },
+const route = useRoute();
+const {t} = useI18n();
+const store = useStore();
+const {items} = useNavigation();
+const {mobile, narrow} = useBreakpoints();
 
-    data () {
-      return {
-      }
-    },
+// Choice of the user; without one the menu is collapsed on narrow screens (tablets)
+const collapsed = useStorage<boolean | null>('slm-nav-collapsed', null, undefined, {
+  serializer: {read: value => JSON.parse(value), write: value => JSON.stringify(value)},
+});
+const rail = computed(() => !mobile.value && (collapsed.value ?? narrow.value));
+const collapseLabel = computed(() => rail.value ? t('shell.expand') : t('shell.collapse'));
 
-    computed: {
-      drawer: {
-        get () {
-          return this.store.drawer;
-        },
-        set (val) {
-          return this.store.drawer = val;
-        },
-      },
-      computedItems () {
-        return resolveNavItems(
-          customizeNavigation(defaultNavigation),
-          {roles: this.userStore.userRoles, isDeveloper: this.userStore.isUserDeveloper},
-          (key) => this.$t(key),
-        )
-      },
-      profile () {
-        return {
-          avatar: true,
-          title: this.$t('avatar'),
-        }
-      },
-    },
+const drawer = computed({
+  get: () => mobile.value ? Boolean(store.drawer) : true,
+  set: value => {
+    store.drawer = value;
+  },
+});
 
-    mounted () { },
-  }
+// The menu covers the page on small screens: start closed, close after a choice
+watch([() => route.path, mobile], () => {
+  store.drawer = false;
+}, {immediate: true});
+
+function isChildActive(parent: ResolvedNavItem, child: ResolvedNavItem) {
+  const path = navChildPath(parent, child);
+  return route.path === path || route.path.startsWith(`${path}/`);
+}
 </script>
 
-<style scoped>
-#core-navigation-drawer {
-  color: white;
+<style lang="scss">
+.slm-nav.v-navigation-drawer {
+  // Resolved outside of the menu: the menu itself always uses the dark theme
+  background: var(--slm-navigation);
+  color: #e3f1f8;
+  border: 0;
 }
-</style>
 
-<style lang="sass">
-@use 'vuetify/lib/styles/tools/_rtl.sass' as *
+.slm-nav {
+  nav { padding: 0 10px 16px; }
 
-#core-navigation-drawer
-  // Vuetify adds the group's prepend width (40px) to the child indent. Set it through Vuetify's own
-  // variable: overriding --prepend-width directly only works when our CSS happens to load after Vuetify's.
-  --v-list-group-prepend: 0px
+  &__logo {
+    display: block;
+    padding: 18px 20px 12px;
+    overflow: hidden;
 
-  .v-list-group
-    --list-indent-size: 8px
+    img { display: block; height: 28px; }
+  }
 
-  .v-list-group--sub-group .v-list-group__items
-    --indent-padding: 24px
+  &.v-navigation-drawer--rail &__logo {
+    padding: 18px 12px 12px;
 
-  .v-list-group__header.v-list-item--active:before
-    opacity: .24
+    img { width: 40px; object-fit: cover; object-position: 100% 0; }
+  }
 
-  .v-list-item
-    &__icon--text,
-    &__icon:first-child
-      justify-content: center
-      text-align: center
-      width: 20px
+  &__group {
+    margin: 0;
+    padding: 14px 10px 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #a3c8da;
+  }
 
-      +ltr()
-        margin-right: 24px
-        margin-left: 12px !important
+  .slm-nav__divider { margin: 10px 8px; border-color: #ffffff2e; }
 
-      +rtl()
-        margin-left: 24px
-        margin-right: 12px !important
+  &__item {
+    display: flex;
+    gap: 11px;
+    align-items: center;
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 10px;
+    margin-bottom: 1px;
+    border-radius: 10px;
+    color: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    transition: background-color 0.15s;
 
-  .v-list--dense
-    .v-list-item
-      &__icon--text,
-      &__icon:first-child
-        margin-top: 10px
+    .v-icon { font-size: 20px; opacity: 0.9; }
 
-  .v-list-group--sub-group
-    .v-list-item
-      +ltr()
-        padding-left: 4px
+    &:hover { background: #ffffff14; }
 
-      +rtl()
-        padding-right: 4px
+    &--active { background: #ffffff24; color: #fff; }
+    &--active .v-icon { color: #5cc9f5; opacity: 1; }
+    &--rail { justify-content: center; }
+  }
 
-    .v-list-group__header
-      +ltr()
-        padding-right: 0
+  &__children {
+    margin: 2px 0 6px 20px;
+    padding-left: 10px;
+    border-left: 1px solid #ffffff2e;
 
-      +rtl()
-        padding-right: 0
+    .slm-nav__item { min-height: 32px; padding: 5px 10px; font-size: 14px; font-weight: 400; }
+  }
 
-      .v-list-item__icon--text
-        margin-top: 19px
-        order: 0
-
-      .v-list-group__header__prepend-icon
-        order: 2
-
-        +ltr()
-          margin-right: 8px
-
-        +rtl()
-          margin-left: 8px
+  &__toggle { margin: 8px 10px; width: calc(100% - 20px); color: #a3c8da; }
+}
 </style>

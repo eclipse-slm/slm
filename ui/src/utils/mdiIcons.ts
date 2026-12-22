@@ -1,4 +1,7 @@
-export const MDI_META_URL = 'https://cdn.jsdelivr.net/npm/@mdi/svg@latest/meta.json'
+import metaUrl from '@mdi/svg/meta.json?url'
+
+/** Shipped with the UI: installations run without internet access. */
+export const MDI_META_URL = metaUrl
 
 export interface MdiIconMeta {
   name: string

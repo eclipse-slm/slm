@@ -158,7 +158,7 @@
     <v-card-actions>
       <v-btn
         variant="elevated"
-        :color="$vuetify.theme.themes.light.colors.secondary"
+        color="secondary"
         @click="onCancelButtonClicked()"
       >
         {{ $t('buttons.Back') }}
@@ -166,7 +166,7 @@
       <v-spacer />
       <v-btn
         variant="elevated"
-        :color="$vuetify.theme.themes.light.colors.secondary"
+        color="secondary"
         @click="onNextButtonClicked()"
       >
         {{ $t('buttons.Next') }}

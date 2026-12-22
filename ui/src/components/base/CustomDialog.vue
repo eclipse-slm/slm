@@ -56,10 +56,7 @@ watch(dialogActive, (active) => {
         v-if="dialogActive"
         class="custom-dialog-card"
       >
-        <v-toolbar
-          color="primary"
-          theme="dark"
-        >
+        <v-toolbar>
           <slot name="header">
             <div class="dialog-toolbar">
               <div class="font-weight-light">
@@ -67,6 +64,7 @@ watch(dialogActive, (active) => {
               </div>
               <v-btn
                 v-if="closeButtonVisible"
+                variant="text"
                 icon="mdi-close"
                 class="close-btn"
                 @click="emit('canceled')"
@@ -74,7 +72,7 @@ watch(dialogActive, (active) => {
             </div>
           </slot>
         </v-toolbar>
-        <v-card-text class="custom-dialog-content mt-8 mx-4">
+        <v-card-text class="custom-dialog-content pt-6">
           <slot name="content">
             {{ text }}
           </slot>

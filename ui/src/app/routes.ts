@@ -27,6 +27,11 @@ export const defaultRoutes: RouteRecordRaw[] = [
         path: '/user',
         component: () => import('@/pages/UserProfilePage.vue'),
       },
+      {
+        name: 'About',
+        path: '/about',
+        component: () => import('@/pages/AboutPage.vue'),
+      },
       // Notifications
       {
         name: 'Notifications',

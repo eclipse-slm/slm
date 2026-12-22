@@ -66,7 +66,7 @@
       <v-card-actions>
         <v-btn
           variant="elevated"
-          :color="$vuetify.theme.themes.light.colors.secondary"
+          color="secondary"
           @click="$emit('step-canceled', stepNumber)"
         >
           {{ $t('buttons.Cancel') }}
@@ -74,7 +74,7 @@
         <v-spacer />
         <v-btn
           variant="elevated"
-          :color="!meta.valid ? $vuetify.theme.themes.light.colors.disable : $vuetify.theme.themes.light.colors.secondary"
+          :color="!meta.valid ? 'disable' : 'secondary'"
           @click="!meta.valid ? validate() : handleSubmit(onNextButtonClicked)"
         >
           {{ $t('buttons.Next') }}

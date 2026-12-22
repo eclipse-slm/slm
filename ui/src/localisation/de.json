@@ -67,13 +67,11 @@
     "SelectedDevice": "Ausgewähltes Gerät",
     "ReloadPage": "Seite neuladen"
   },
-
   "RequirementLabels": {
     "PropertySemanticId": "Semantische Id der Eigenschaft",
     "PropertyValue": "Wert der Eigenschaft",
     "ParentSubmodelsSemanticIds": "Semantische Ids der übergeordneten Teilmodelle"
   },
-
   "ServiceLabels": {
     "Images": "Bilder",
     "Documents": "Dokumente",
@@ -83,7 +81,6 @@
     "Bill_Of_Materials": "Stückliste",
     "Dependencies": "Abhängigkeiten"
   },
-
   "BillOfMaterials": {
     "Title": "Stückliste (SBOM)",
     "None": "Diese Version hat keine Stückliste.",
@@ -106,7 +103,6 @@
     "Quantization": "Quantisierung",
     "Datasets": "Datensätze"
   },
-
   "OfferingDependencies": {
     "Title": "Abhängigkeiten",
     "Hint": "Service-Instanzen anderer Service-Angebote, die laufen müssen, wenn eine Instanz dieser Version bereitgestellt wird.",
@@ -120,7 +116,6 @@
     "Add": "Abhängigkeit hinzufügen",
     "InvalidVersionRange": "Ungültiger Versionsbereich"
   },
-
   "ServiceStepper": {
     "Common": "Allgemein",
     "Deployment_Type": "Bereitstellungstyp",
@@ -500,7 +495,16 @@
             "evaluatedBy": "Richtlinienversion {version}, Autonomiestufe {level}"
           }
         }
+      },
+      "about": {
+        "title": "Über SLM"
       }
+    },
+    "group": {
+      "overview": "Überblick",
+      "infrastructure": "Infrastruktur",
+      "applications": "Anwendungen",
+      "automation": "Automatisierung"
     }
   }
 }
