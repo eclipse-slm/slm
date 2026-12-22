@@ -156,8 +156,8 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var updateServiceOrder = new ServiceOrder();
         updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
         updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
-        updateServiceOrder.setServiceOptionValues(mergeOptionValues(latestServiceOrder.getServiceOptionValues(),
-                optionValues));
+        updateServiceOrder.setServiceOptionValues(mergeOptionValues(
+                valuesOfExistingOptions(serviceOfferingVersion, latestServiceOrder.getServiceOptionValues()), optionValues));
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, latestServiceOrder.getDeploymentCapabilityServiceId());
         var deploymentCapability = (DeploymentCapability)serviceHoster.getCapabilityService().getCapability();
@@ -266,6 +266,18 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                         + "' is listed more than once");
             }
         }
+    }
+
+    /** The values of the options the version has: the target version of an update may have dropped options. */
+    static List<ServiceOptionValue> valuesOfExistingOptions(ServiceOfferingVersion version, List<ServiceOptionValue> values) {
+        if (values == null) {
+            return List.of();
+        }
+        var existing = version.getServiceOptionCategories().stream()
+                .flatMap(category -> category.getServiceOptions().stream())
+                .map(ServiceOption::getId)
+                .collect(Collectors.toSet());
+        return values.stream().filter(value -> existing.contains(value.getServiceOptionId())).toList();
     }
 
     /** Copies of the current values, with the new ones in place of or in addition to them. */
