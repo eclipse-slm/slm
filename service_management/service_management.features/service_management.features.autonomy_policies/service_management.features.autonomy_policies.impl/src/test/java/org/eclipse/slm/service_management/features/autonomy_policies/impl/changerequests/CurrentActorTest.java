@@ -3,11 +3,15 @@ package org.eclipse.slm.service_management.features.autonomy_policies.impl.chang
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.CurrentActor;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.AgentRecognizer;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApproverResolver;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ResourceReadAccess;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceReadAccess;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,7 +36,7 @@ class CurrentActorTest {
         when(provider.getIfAvailable()).thenReturn(resolver);
         ObjectProvider<AgentRecognizer> agents = mock(ObjectProvider.class);
         when(agents.getIfAvailable()).thenReturn(recognizer);
-        return new CurrentActor(provider, agents);
+        return new CurrentActor(provider, agents, mock(ObjectProvider.class), mock(ObjectProvider.class));
     }
 
     private static void login(String... authorities) {
@@ -55,6 +59,31 @@ class CurrentActorTest {
 
         login("ROLE_slm-admin");
         assertThat(actor(null).mayApprovePolicies(3)).isTrue();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void readsTargetsOnlyIfEveryOneIsReadable() {
+        var resource = java.util.UUID.randomUUID();
+        var foreignResource = java.util.UUID.randomUUID();
+        var instance = java.util.UUID.randomUUID();
+        var foreignInstance = java.util.UUID.randomUUID();
+        ObjectProvider<ResourceReadAccess> resources = mock(ObjectProvider.class);
+        ObjectProvider<ServiceInstanceReadAccess> instances = mock(ObjectProvider.class);
+        var actor = new CurrentActor(mock(ObjectProvider.class), mock(ObjectProvider.class), resources, instances);
+        login("ROLE_slm-user");
+        // no access check available: closed
+        assertThat(actor.mayReadTargets(Set.of(resource), Set.of())).isFalse();
+        assertThat(actor.mayReadTargets(Set.of(), Set.of(instance))).isFalse();
+
+        when(resources.getIfAvailable()).thenReturn((ids, caller) -> Set.of(resource));
+        when(instances.getIfAvailable()).thenReturn((id, caller) -> id.equals(instance));
+        assertThat(actor.mayReadTargets(Set.of(resource), Set.of(instance))).isTrue();
+        assertThat(actor.mayReadTargets(Set.of(resource, foreignResource), Set.of(instance))).isFalse();
+        assertThat(actor.mayReadTargets(Set.of(resource), Set.of(instance, foreignInstance))).isFalse();
+
+        SecurityContextHolder.clearContext();
+        assertThat(actor.mayReadTargets(Set.of(resource), Set.of(instance))).isFalse();
     }
 
     @Test

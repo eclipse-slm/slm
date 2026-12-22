@@ -4,6 +4,7 @@ import org.eclipse.slm.service_management.features.autonomy_policies.api.Autonom
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyLevel;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicyStatus;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeRequestHistory;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.exceptions.AutonomyPolicyConflictException;
@@ -207,6 +208,65 @@ class AutonomyPolicyServiceIT {
         var killed = service.setLevel(policy.policyId(), AutonomyLevel.PROPOSE_ONLY, "kill switch");
         assertThat(killed.level()).isEqualTo(AutonomyLevel.PROPOSE_ONLY);
         assertThat(killed.changedBy()).isEqualTo("someone");
+    }
+
+    /** Approver of the risk class without the admin role, who may read the given resources and all instances on them. */
+    private void actAsApproverOf(UUID... readableResources) {
+        actAs("class-approver", true);
+        when(actor.isAdminPerson()).thenReturn(false);
+        when(actor.mayReadTargets(anyCollection(), anyCollection())).thenAnswer(
+                call -> List.of(readableResources).containsAll(call.<java.util.Collection<UUID>>getArgument(0)));
+    }
+
+    @Test
+    void approverOfTheClassDecidesOnlyOnPoliciesOfReadableTargets() {
+        var draft = service.create(spec(RESOURCE, OTHER_RESOURCE));
+        actAsApproverOf(RESOURCE);
+        assertThatThrownBy(() -> service.approve(draft.policyId(), 1, draft.contentHash()))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class).hasMessageContaining("read access")
+                .hasMessageNotContaining(OTHER_RESOURCE.toString());
+        actAsApproverOf(RESOURCE, OTHER_RESOURCE);
+        service.approve(draft.policyId(), 1, draft.contentHash());
+
+        actAsApproverOf(RESOURCE);
+        assertThatThrownBy(() -> service.setLevel(draft.policyId(), AutonomyLevel.ENVELOPE, null))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class);
+        assertThatThrownBy(() -> service.revoke(draft.policyId(), null))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class);
+        actAsApproverOf(RESOURCE, OTHER_RESOURCE);
+        service.setLevel(draft.policyId(), AutonomyLevel.ENVELOPE, null);
+
+        // the safe direction stays open to everybody
+        actAsApproverOf();
+        assertThat(service.setLevel(draft.policyId(), AutonomyLevel.PROPOSE_ONLY, null).level())
+                .isEqualTo(AutonomyLevel.PROPOSE_ONLY);
+    }
+
+    @Test
+    void instancesCountWithTheirResourceAndOfferingsNeedAnAdmin() {
+        var envelope = spec(RESOURCE).envelope();
+        var instance = UUID.randomUUID();
+        var byInstance = service.create(new AutonomyPolicySpec("instance", null,
+                new AutonomyPolicySpec.Scope(null, List.of(instance)), envelope, null));
+        // unknown instance: closed
+        actAsApproverOf(RESOURCE);
+        assertThatThrownBy(() -> service.approve(byInstance.policyId(), 1, byInstance.contentHash()))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class);
+        instanceTargets.add(instance, OTHER_RESOURCE, UUID.randomUUID());
+        assertThatThrownBy(() -> service.approve(byInstance.policyId(), 1, byInstance.contentHash()))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class);
+        actAsApproverOf(OTHER_RESOURCE);
+        service.approve(byInstance.policyId(), 1, byInstance.contentHash());
+
+        actAs("author", false);
+        var byOffering = service.create(new AutonomyPolicySpec("offering", null,
+                new AutonomyPolicySpec.Scope(null, null, List.of(UUID.randomUUID())), envelope, null));
+        actAsApproverOf(RESOURCE, OTHER_RESOURCE);
+        assertThatThrownBy(() -> service.approve(byOffering.policyId(), 1, byOffering.contentHash()))
+                .isInstanceOf(AutonomyPolicyForbiddenException.class).hasMessageContaining("service offerings");
+        actAs("admin", true);
+        assertThat(service.approve(byOffering.policyId(), 1, byOffering.contentHash()).status())
+                .isEqualTo(AutonomyPolicyStatus.APPROVED);
     }
 
     @Test
