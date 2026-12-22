@@ -92,7 +92,7 @@ const props = defineProps({
 
 defineEmits(['canceled', 'confirmed']);
 
-const visible = toRef(props, 'showDialog');
+const visible = toRef(props, 'show');
 const parameterMap = ref({});
 
 const capabilityUtils = useCapabilityUtils();

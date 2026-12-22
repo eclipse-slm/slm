@@ -186,7 +186,6 @@ function onDeleteConfirmed() {
         item-key="name"
         hide-default-footer
         items-per-page="-1"
-        class="elevation-0"
       >
         <template #item.host="{ item }">
           <span>{{ item.host ?? "(address of the device)" }}</span>

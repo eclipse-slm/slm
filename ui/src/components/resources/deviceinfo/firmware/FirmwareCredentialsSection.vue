@@ -185,7 +185,7 @@ function openCredentialDialog() {
             class="ml-2"
             @click="openCredentialDialog"
           >
-            <v-icon color="white">
+            <v-icon>
               mdi-plus
             </v-icon>
           </v-btn>
@@ -197,7 +197,7 @@ function openCredentialDialog() {
               color="secondary"
               @click.stop="requestDeleteCredential(firstFirmwareCredential.id)"
             >
-              <v-icon color="white">
+              <v-icon>
                 mdi-delete
               </v-icon>
             </v-btn>

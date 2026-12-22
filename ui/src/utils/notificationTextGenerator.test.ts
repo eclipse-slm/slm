@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/stores/capabilitiesStore', () => ({ useCapabilitiesStore: () => ({}) }))
-vi.mock('@/stores/resourceDevicesStore', () => ({ useResourceDevicesStore: () => ({}) }))
+vi.mock('@/stores/deviceNamesStore', () => ({ useDeviceNamesStore: () => ({ nameOf: () => undefined }) }))
 
 import NotificationTextGenerator from '@/utils/notificationTextGenerator'
 

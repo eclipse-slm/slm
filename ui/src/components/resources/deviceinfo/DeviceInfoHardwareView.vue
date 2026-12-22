@@ -32,7 +32,6 @@
           >
             <v-icon
               icon="mdi-refresh"
-              color="white"
             />
           </v-btn>
         </v-col>
@@ -41,7 +40,6 @@
         v-if="metrics.length > 0"
         :headers="headers"
         :items-per-page="50"
-        class="elevation-1"
         item-key="name"
         :items="metrics"
         hide-default-footer
@@ -134,6 +132,7 @@ const getMetric = () => {
     remainingTime.value = selectedInterval.value;
   }).catch((e) => {
     console.log(e);
+    apiState.value = ApiState.LOADED;
     metrics.value = [];
   });
 };
@@ -144,13 +143,16 @@ const updateRemainingTime = () => {
   }
 };
 
+let countdown;
+
 onMounted(() => {
   getMetric();
-  setInterval(updateRemainingTime, 1000);
+  countdown = setInterval(updateRemainingTime, 1000);
 });
 
 onBeforeUnmount(() => {
   pollMetrics.value = false;
+  clearInterval(countdown);
 });
 
 watch(selectedInterval, (newInterval) => {

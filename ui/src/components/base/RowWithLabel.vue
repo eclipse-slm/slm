@@ -113,17 +113,13 @@ function copyDisplayValue() {
 
 <template>
   <div>
-    <v-row>
-      <v-col
-        cols="2"
-        class="ma-4"
-        style="font-weight:bold"
-      >
+    <div class="label-row">
+      <div class="label-row__label">
         <slot name="label">
           {{ props.label }}
         </slot>
-      </v-col>
-      <v-col class="ma-4">
+      </div>
+      <div class="label-row__content">
         <slot name="content">
           <div class="editable-container">
             <div v-if="!isEditing">
@@ -183,17 +179,37 @@ function copyDisplayValue() {
             </div>
           </div>
         </slot>
-      </v-col>
-    </v-row>
+      </div>
+    </div>
 
     <v-divider v-if="props.divider" />
   </div>
 </template>
 
 <style scoped>
-.v-divider {
-  border-color: #000000;
+.label-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);
+  gap: 4px 20px;
+  align-items: center;
+  padding: 12px 4px;
 }
+
+.label-row__label { color: rgb(var(--v-theme-muted)); }
+.label-row__content { overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .label-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The buttons appear on hover; without a mouse or with the keyboard they have to be visible as well */
+@media (hover: none) {
+  .copy-icon,
+  .edit-icon { opacity: 1 !important; }
+}
+
+.copy-icon:focus-visible,
+.edit-icon:focus-visible { opacity: 1; }
 
 .editable-container {
   display: inline-flex;

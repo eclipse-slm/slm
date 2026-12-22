@@ -3,6 +3,7 @@ import { watch, computed } from 'vue';
 import { useForm, useField } from 'vee-validate';
 import type { DeviceDetailsForm } from './DeviceDialogCreateTypes';
 import { useResourceDevicesStore } from '@/stores/resourceDevicesStore';
+import LocationSelect from '@/components/resources/LocationSelect.vue';
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: DeviceDetailsForm): void; }>();
 const props = defineProps<{ modelValue: DeviceDetailsForm }>();
@@ -70,40 +71,34 @@ watch([hostname, ip, locationId, assetId, manufacturerName, product], async () =
       v-model="hostname"
       label="Hostname"
       required
-      prepend-icon="mdi-dns"
+      prepend-inner-icon="mdi-dns"
       :error-messages="hostnameError"
     />
     <v-text-field
       v-model="ip"
       label="IP"
       required
-      prepend-icon="mdi-ip"
+      prepend-inner-icon="mdi-ip"
       :error-messages="ipError"
     />
-    <v-select
+    <LocationSelect
       v-if="locations.length > 0"
       v-model="locationId"
-      label="Resource Location"
-      prepend-icon="mdi-map-marker"
-      :items="locations"
-      item-title="name"
-      item-value="id"
-      clearable
     />
     <v-text-field
       v-model="assetId"
       label="Asset ID"
-      prepend-icon="mdi-barcode"
+      prepend-inner-icon="mdi-barcode"
     />
     <v-text-field
       v-model="manufacturerName"
       label="Manufacturer Name"
-      prepend-icon="mdi-factory"
+      prepend-inner-icon="mdi-factory"
     />
     <v-text-field
       v-model="product"
       label="Product"
-      prepend-icon="mdi-cube"
+      prepend-inner-icon="mdi-cube"
     />
   </form>
 </template>

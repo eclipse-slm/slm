@@ -1,5 +1,6 @@
 import {defineStore} from "pinia";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useDeviceNamesStore} from "@/stores/deviceNamesStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import NotificationServiceClient from "@/api/notification-service/notification-service-client";
 import logRequestError from "@/api/restApiHelper";
@@ -103,9 +104,12 @@ export const useNotificationStore = defineStore('notificationStore', {
         case EVENTCLASS.FirmwareUpdateJobEvent: {
           const resourceDevicesStore = useResourceDevicesStore();
           const firmwareUpdateJobEventNotification = eventNotification  as unknown as FirmwareUpdateJobEventNotification;
-          resourceDevicesStore.getFirmwareUpdateInformationOfResource(firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId);
-          resourceDevicesStore.getFirmwareUpdateJobsOfResource(firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId)
-          $toast.info(NotificationTextGenerator.generateLocalizedText(eventNotification, i18n.global))
+          const resourceId = firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId;
+          resourceDevicesStore.refreshDevice(resourceId);
+          resourceDevicesStore.getFirmwareUpdateJobsOfResource(resourceId);
+          useDeviceNamesStore().ensure([resourceId]).then(() => {
+            $toast.info(NotificationTextGenerator.generateLocalizedText(eventNotification, i18n.global))
+          })
           break;
         }
 
@@ -123,7 +127,7 @@ export const useNotificationStore = defineStore('notificationStore', {
               && aasEventNotification.eventType === AasEventType.Deleted;
           if (!shellDeleted) {
             const resourceDevicesStore = useResourceDevicesStore();
-            resourceDevicesStore.getResourceById(aasEventNotification.resourceId);
+            resourceDevicesStore.refreshDevice(aasEventNotification.resourceId);
           }
           // $toast.info(NotificationTextGenerator.generateLocalizedText(eventNotification, i18n.global))
           break;

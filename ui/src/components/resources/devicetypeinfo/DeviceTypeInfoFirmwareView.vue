@@ -248,7 +248,6 @@ function refreshUpdateInformation() {
                       >
                         <v-icon
                           icon="mdi-upload"
-                          color="white"
                         />
                       </v-btn>
                     </v-col>

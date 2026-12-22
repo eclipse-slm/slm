@@ -109,7 +109,7 @@ const filteredCredentials = computed(() => {
           :disabled="!selectedCredentialIds.length || deleting"
           @click="onDeleteClicked"
         >
-          <v-icon color="white">
+          <v-icon>
             mdi-delete
           </v-icon>
         </v-btn>
@@ -134,7 +134,7 @@ const filteredCredentials = computed(() => {
         density="comfortable"
         clearable
         hide-details
-        placeholder="Keinen Filter (alle)"
+        placeholder="All scopes"
       />
 
       <div
@@ -164,7 +164,6 @@ const filteredCredentials = computed(() => {
           item-key="id"
           item-value="id"
           show-expand
-          class="elevation-1"
           :model-value="selectedCredentialIds"
           show-select
           @update:model-value="val => selectedCredentialIds = val"
@@ -221,7 +220,7 @@ const filteredCredentials = computed(() => {
 
 <style scoped>
 pre {
-  background: #f5f5f5;
+  background: rgb(var(--v-theme-soft));
   padding: 8px;
   border-radius: 4px;
   font-size: 12px;

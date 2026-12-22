@@ -9,7 +9,7 @@ import {
     AasEventNotification, AasEventType, AasElementKind
 } from "@/api/notification-service/client";
 import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useDeviceNamesStore} from "@/stores/deviceNamesStore";
 
 interface StoredNotification {
     subCategory?: string,
@@ -59,10 +59,9 @@ class NotificationTextGenerator {
                 const capabilitiesStore = useCapabilitiesStore();
                 const capability = capabilitiesStore.capabilityById(capabilityJobEventNotification.capabilityJob.capabilityId);
 
-                const resourceDevicesStore = useResourceDevicesStore();
-                const resource = resourceDevicesStore.resourceById(capabilityJobEventNotification.capabilityJob.resourceId);
+                const deviceName = useDeviceNamesStore().nameOf(capabilityJobEventNotification.capabilityJob.resourceId) ?? capabilityJobEventNotification.capabilityJob.resourceId;
 
-                return `Capability '${capability.name}' ${capabilityJobEventNotification.capabilityJob.state?.toLowerCase()} on device '${resource.hostname}'`
+                return `Capability '${capability.name}' ${capabilityJobEventNotification.capabilityJob.state?.toLowerCase()} on device '${deviceName}'`
             }
 
             case EVENTCLASS.DiscoveryEvent: {
@@ -71,9 +70,8 @@ class NotificationTextGenerator {
 
             case EVENTCLASS.FirmwareUpdateJobEvent: {
                 const firmwareUpdateJobEventNotification = eventNotification  as unknown as FirmwareUpdateJobEventNotification;
-                const resourceDevicesStore = useResourceDevicesStore();
-                const resource = resourceDevicesStore.resourceById(firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId);
-                return `Firmware update job on device '${resource.hostname}' turned into state '${firmwareUpdateJobEventNotification.firmwareUpdateJob.state}'`
+                const deviceName = useDeviceNamesStore().nameOf(firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId) ?? firmwareUpdateJobEventNotification.firmwareUpdateJob.resourceId;
+                return `Firmware update job on device '${deviceName}' turned into state '${firmwareUpdateJobEventNotification.firmwareUpdateJob.state}'`
             }
 
             case EVENTCLASS.ServiceInstanceEvent: {
@@ -102,9 +100,7 @@ class NotificationTextGenerator {
 
             case EVENTCLASS.AasEvent: {
                 const aasEventNotification = eventNotification as unknown as AasEventNotification;
-                const resourceDevicesStore = useResourceDevicesStore();
-                const resource = resourceDevicesStore.resourceById(aasEventNotification.resourceId);
-                const resourceName = resource?.hostname ?? aasEventNotification.resourceId;
+                const resourceName = useDeviceNamesStore().nameOf(aasEventNotification.resourceId) ?? aasEventNotification.resourceId;
                 const submodelName = aasEventNotification.submodelIdShort ?? aasEventNotification.submodelId;
                 const action = aasEventNotification.eventType.toLowerCase();
 

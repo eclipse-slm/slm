@@ -1,332 +1,235 @@
-<script setup>
-import { ref, computed, onMounted } from 'vue';
-import { useResourceDevicesStore } from "@/stores/resourceDevicesStore";
-import ResourceManagementClient from "@/api/resource-management/resource-management-client";
-import logRequestError from "@/api/restApiHelper";
-import DeviceRowActions from "@/components/resources/capabilities/DeviceRowActions.vue";
-import CapabilityIcon from "@/components/resources/capabilities/CapabilityIcon.vue";
-import {storeToRefs} from "pinia";
-import FirmwareUpdateVersion from "@/components/updates/FirmwareUpdateVersion.vue";
-import ApiState from "@/api/apiState";
-import DeviceUtils from '@/utils/deviceUtils';
-import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
-import {useToast} from "@/utils/toast";
-import ResourcesDeleteDialog from "@/components/resources/ResourcesDeleteDialog.vue";
-import {useCapabilityUtils} from "@/utils/capabilityUtils";
-
-const emit = defineEmits(['resourceClicked']);
-
-const $toast = useToast();
-
-const capabilityUtils = useCapabilityUtils()
-
-const resourceDevicesStore = useResourceDevicesStore();
-const {resources} = storeToRefs(resourceDevicesStore);
-const capabilitiesStore = useCapabilitiesStore();
-const { capabilityServiceById } = storeToRefs(capabilitiesStore);
-
-const tableHeaders = [
-  { title: "Product", key: "product", width: "20%" },
-  { title: "Manufacturer", key: "manufacturer", width: "20%" },
-  { title: 'Capabilities', key: 'deploymentCapabilityServices', value: 'deploymentCapabilityServices', width: "10%" },
-  { title: 'Configurations', key: 'configurationCapabilityServices', value: 'configurationCapabilityServices', width: "10%" },
-  { title: 'Hostname', key: 'hostname', value: 'hostname', width: "10%" },
-  { title: 'IP', key: 'ip', value: 'ip', width: "5%" },
-  { title: 'Location', key: 'location.name', value: 'location.name', width: "10%"},
-  { title: 'Firmware', key: 'firmware', width: "10%" },
-  { title: 'Actions', value: 'actions', sortable: false, width: "5%", align: 'center' },
-];
-
-const groupBy = ref([]);
-const sortBy = ref([{ key: 'product', order: 'asc' }]);
-const filterResourcesByLocations = ref([]);
-const searchResources = ref(undefined);
-const apiState = computed(() => resourceDevicesStore.apiState);
-
-const selectedResourcesIds = ref([])
-
-const showResourcesDeleteDialog = ref(false);
-
-const filteredResources = computed(() => {
-  if (filterResourcesByLocations.value.length === 0) {
-    return resources.value
-  }
-
-  return resources.value.filter(r => {
-    if (r.location == null)
-      return false;
-
-    return filterResourcesByLocations.value.includes(r.location.id);
-  });
-});
-
-const tableItems = computed(() => {
-  return filteredResources.value.map(resource => ({
-    ...resource,
-    product: DeviceUtils.getProduct(resource.id),
-    manufacturer: DeviceUtils.getManufacturer(resource.id),
-  }));
-});
-
-const locations = computed(() => resourceDevicesStore.locations);
-const profiler = computed(() => resourceDevicesStore.profiler);
-
-onMounted(() => {
-  resourceDevicesStore.getResourceAasValues();
-});
-
-const setSelectedResource = (event, { item, section }) => {
-  emit('resourceClicked', item, section);
-};
-
-const getLocationNameForGroupHeader = (items) => {
-  if (items[0].location === null)
-    return "no location";
-
-  return items[0].location.name;
-};
-
-const resourcesHaveLocations = () => {
-  const locationNames = [...new Set(
-      resources.value.map(r => {
-        if (r.location == null)
-          return '';
-        else
-          return r.location.name;
-      })
-  )];
-  const hasLocations = locationNames.length > 0;
-
-  if (!hasLocations)
-    groupBy.value = null;
-
-  return hasLocations;
-};
-
-const runProfiler = () => {
-  ResourceManagementClient.profilerApi.runAllProfilers().then().catch(logRequestError);
-  $toast.info('Started Profiler for all devices.');
-};
-
-const colorRowItem = (row) => {
-  if (selectedResourcesIds.value.includes(row.item.id)) {
-    return { class: 'v-data-table__selected' };
-  }
-};
-
-</script>
-
 <template>
-  <v-container fluid>
-    <v-row
-      density="compact"
-      class="ml-8 mb-8 align-center"
-    >
-      <v-col cols="4">
-        <v-text-field
-          v-model="searchResources"
-          label="Search resources"
-          append-inner-icon="mdi-magnify"
-          clearable
-          variant="underlined"
-        />
-      </v-col>
-      <v-col cols="3">
-        <div v-if="resourcesHaveLocations()">
-          <v-row class="mx-8">
-            <!--            <div class="mr-10">-->
-            <!--              <v-btn-toggle-->
-            <!--                v-model="groupBy"-->
-            <!--                mandatory-->
-            <!--              >-->
-            <!--                <v-btn-->
-            <!--                  size="small"-->
-            <!--                  :model-value="null"-->
-            <!--                  :color="groupBy == null ? 'secondary' : 'disabled'"-->
-            <!--                  style="height:40px"-->
-            <!--                >-->
-            <!--                  <v-icon>mdi-ungroup</v-icon>-->
-            <!--                </v-btn>-->
-            <!--                <v-btn-->
-            <!--                  size="small"-->
-            <!--                  model-value="location.name"-->
-            <!--                  :color="groupBy === 'location.name' ? 'secondary' : 'disabled'"-->
-            <!--                  style="height:40px"-->
-            <!--                >-->
-            <!--                  <v-icon>mdi-group</v-icon>-->
-            <!--                </v-btn>-->
-            <!--              </v-btn-toggle>-->
-            <!--            </div>-->
-            <div class="mr-10">
-              <v-select
-                v-model="filterResourcesByLocations"
-                :items="locations"
-                item-title="name"
-                item-value="id"
-                label="Location"
-                density="compact"
-                variant="outlined"
-                hide-details
-                closable-chips
-                :width="200"
-                multiple
-                clearable
-              />
-            </div>
-          </v-row>
-        </div>
-      </v-col>
-      <v-col cols="2">
-        <v-spacer />
-      </v-col>
-      <v-col cols="3">
-        <v-row class="justify-end">
-          <v-btn
-            class="mx-4"
-            color="secondary"
-            @click="resourceDevicesStore.updateStore()"
-          >
-            <v-icon
-              icon="mdi-refresh"
-              color="white"
-            />
-          </v-btn>
-          <v-tooltip
-            start
-            close-delay="2000"
-          >
-            <template #activator="{ props }">
-              <v-btn
-                v-if="profiler.length > 0"
-                class="mx-4"
-                color="secondary"
-                v-bind="props"
-                @click="runProfiler"
-              >
-                <v-icon
-                  icon="mdi-tab-search"
-                  color="white"
-                />
-              </v-btn>
-            </template>
-            <span>Run all available <a href="https://eclipse-slm.github.io/slm/docs/usage/profiler/">profilers</a> on all devices</span>
-          </v-tooltip>
-          <v-btn
-            :disabled="selectedResourcesIds.length === 0"
-            class="mx-4"
-            color="secondary"
-            @click="showResourcesDeleteDialog = true"
-          >
-            <v-icon
-              icon="mdi-delete"
-              color="white"
-            />
-            <ResourcesDeleteDialog
-              :show="showResourcesDeleteDialog"
-              :resource-ids="selectedResourcesIds"
-              @completed="showResourcesDeleteDialog = false; selectedResourcesIds = [];"
-              @canceled="showResourcesDeleteDialog = false"
-            />
-          </v-btn>
-        </v-row>
-      </v-col>
-    </v-row>
-
-    <v-data-table
+  <v-card class="slm-devices">
+    <v-progress-linear
+      v-if="loading"
+      class="slm-devices__progress"
+      indeterminate
+      color="secondary"
+      height="2"
+    />
+    <v-table
       id="resource-table-devices"
-      v-model:sort-by="sortBy"
-      :model-value="selectedResourcesIds"
-      :headers="tableHeaders"
-      :items="tableItems"
-      :search="searchResources"
-      item-key="id"
-      :items-per-page="25"
-      :loading="apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
-      show-select
-      :row-props="colorRowItem"
-      @update:model-value="val => selectedResourcesIds = val"
-      @click:row="setSelectedResource"
+      class="slm-stack"
+      hover
     >
-      <template #group.header="{items, isOpen, toggle}">
-        <th
-          :colspan="tableHeaders.length"
+      <thead>
+        <tr>
+          <th class="slm-devices__check">
+            <v-checkbox-btn
+              :model-value="pageSelected"
+              :indeterminate="!pageSelected && items.some(({id}) => selected.has(id!))"
+              :aria-label="$t('devices.selectPage')"
+              @update:model-value="selectPage"
+            />
+          </th>
+          <th
+            v-for="column in columns"
+            :key="column.key"
+            :aria-sort="column.sort === sort ? (direction === 'asc' ? 'ascending' : 'descending') : undefined"
+          >
+            <button
+              v-if="column.sort"
+              type="button"
+              class="slm-devices__sort"
+              @click="emit('sort', column.sort, column.sort === sort && direction === 'asc' ? 'desc' : 'asc')"
+            >
+              {{ column.title }}
+              <v-icon
+                v-if="column.sort === sort"
+                :icon="direction === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'"
+                size="16"
+              />
+            </button>
+            <template v-else>
+              {{ column.title }}
+            </template>
+          </th>
+          <th><span class="d-sr-only">{{ $t('devices.actions') }}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="device in items"
+          :key="device.id"
+          :class="{'slm-devices__row--active': device.id === active}"
+          @click="emit('open', device)"
         >
-          <v-icon @click="toggle">
-            {{ isOpen ? 'mdi-minus' : 'mdi-plus' }}
-          </v-icon>
-          {{ getLocationNameForGroupHeader(items) }}
-        </th>
-      </template>
-
-      <template #item.product="{ item }">
-        <div>
-          {{ item.product }}
-        </div>
-      </template>
-
-      <template #item.manufacturer="{ item }">
-        <div>
-          {{ item.manufacturer }}
-        </div>
-      </template>
-
-      <template #item.deploymentCapabilityServices="{ item }">
-        <div>
-          <v-tooltip
-            v-for="capabilityServiceId in capabilityUtils.filterDeploymentCapabilityServices(item.capabilityServiceIds)"
-            :key="capabilityServiceId"
-            location="top"
+          <td
+            class="slm-devices__check"
+            @click.stop
           >
-            <template #activator="{ props }">
-              <CapabilityIcon
-                v-if="capabilityServiceById(capabilityServiceId)"
-                v-bind="props"
-                :capability-service="capabilityServiceById(capabilityServiceId)"
-              />
-            </template>
-            <span>Status: {{ capabilityServiceById(capabilityServiceId)?.status }}</span>
-          </v-tooltip>
-        </div>
-      </template>
-
-      <template #item.configurationCapabilityServices="{ item }">
-        <div>
-          <v-tooltip
-            v-for="capabilityServiceId in capabilityUtils.filterConfigurationCapabilityServices(item.capabilityServiceIds)"
-            :key="capabilityServiceId"
-            location="top"
+            <v-checkbox-btn
+              :model-value="selected.has(device.id!)"
+              :aria-label="$t('devices.select', {name: name(device)})"
+              @update:model-value="value => select(device.id!, value)"
+            />
+          </td>
+          <td>
+            <router-link
+              class="slm-devices__name"
+              :to="`/resources/instances/${device.id}`"
+              @click.stop
+            >
+              {{ name(device) }}
+            </router-link>
+            <small class="mono text-muted">{{ device.ip }}</small>
+          </td>
+          <td :data-label="$t('devices.product')">
+            <span>{{ device.product ?? $t('devices.unknown') }}</span>
+            <small class="text-muted">{{ device.manufacturer }}</small>
+          </td>
+          <td :data-label="$t('devices.location')">
+            <span :class="{'text-muted': !device.locationId}">{{ locationPath(device.locationId) ?? $t('devices.notSet') }}</span>
+          </td>
+          <td :data-label="$t('devices.capabilities')">
+            <DeviceCapabilities
+              :ids="device.capabilityServiceIds"
+              :max="2"
+            />
+          </td>
+          <td :data-label="$t('devices.firmware')">
+            <DeviceFirmware
+              :version="device.firmwareVersion"
+              :available="device.availableFirmwareVersion"
+            />
+          </td>
+          <td
+            v-for="column in deviceExtensions.columns"
+            :key="column.key"
+            :data-label="$t(column.titleKey)"
           >
-            <template #activator="{ props }">
-              <CapabilityIcon
-                v-if="capabilityServiceById(capabilityServiceId)"
-                v-bind="props"
-                :capability-service="capabilityServiceById(capabilityServiceId)"
-              />
-            </template>
-            <span>Status: {{ capabilityServiceById(capabilityServiceId)?.status }}</span>
-          </v-tooltip>
-        </div>
-      </template>
-
-      <template #item.firmware="{ item }">
-        <FirmwareUpdateVersion
-          :resource-id="item.id"
-          @click="setSelectedResource( undefined, { item, section: 'firmware' })"
-        />
-      </template>
-
-      <!-- Column: Actions -->
-      <template
-        #item.actions="{ item }"
-      >
-        <DeviceRowActions :resource-id="item.id" />
-      </template>
-    </v-data-table>
-  </v-container>
+            <component
+              :is="column.component"
+              :device="device"
+            />
+          </td>
+          <td
+            class="slm-devices__actions"
+            @click.stop
+          >
+            <DeviceRowActions
+              :resource-id="device.id!"
+              :resource="device"
+              :extra-items="deviceExtensions.rowActions(device, tab => router.push({path: `/resources/instances/${device.id}`, query: {tab}}))"
+            />
+          </td>
+        </tr>
+      </tbody>
+    </v-table>
+    <footer
+      v-if="total > size"
+      class="slm-pager"
+    >
+      <span class="text-muted">{{ $t('devices.range', {from: $n(page * size + 1), to: $n(Math.min(total, (page + 1) * size)), total: $n(total)}) }}</span>
+      <v-btn
+        icon="mdi-chevron-left"
+        variant="text"
+        :disabled="page === 0"
+        :aria-label="$t('devices.previousPage')"
+        @click="emit('page', page - 1)"
+      />
+      <v-btn
+        icon="mdi-chevron-right"
+        variant="text"
+        :disabled="(page + 1) * size >= total"
+        :aria-label="$t('devices.nextPage')"
+        @click="emit('page', page + 1)"
+      />
+    </footer>
+  </v-card>
 </template>
 
-<style>
-tr.v-data-table__selected {
-  background: rgb(var(--v-theme-secondary), 0.05) !important;
+<script setup lang="ts">
+/** One page of the devices. Sorting and paging are done by the server, the selection survives paging. */
+import {computed} from 'vue';
+import {useI18n} from 'vue-i18n';
+import {useRouter} from 'vue-router';
+import type {DeviceItem, DeviceSort} from '@/api/resource-management/resourceQueryApi';
+import DeviceCapabilities from '@/components/resources/DeviceCapabilities.vue';
+import DeviceFirmware from '@/components/resources/DeviceFirmware.vue';
+import DeviceRowActions from '@/components/resources/capabilities/DeviceRowActions.vue';
+import {useLocations} from '@/components/resources/useLocations';
+import {deviceExtensions} from '@/customization/devices';
+
+const props = defineProps<{
+  items: DeviceItem[];
+  total: number;
+  page: number;
+  size: number;
+  sort?: DeviceSort;
+  direction?: 'asc' | 'desc';
+  loading?: boolean;
+  /** Device shown in the preview */
+  active?: string;
+}>();
+const emit = defineEmits<{
+  open: [DeviceItem];
+  sort: [DeviceSort, 'asc' | 'desc'];
+  page: [number];
+}>();
+const selected = defineModel<Set<string>>('selected', {required: true});
+
+const {t} = useI18n();
+const router = useRouter();
+const {locationPath} = useLocations();
+
+const columns = computed<{key: string, title: string, sort?: DeviceSort}[]>(() => [
+  {key: 'device', title: t('devices.device'), sort: 'hostname'},
+  {key: 'product', title: t('devices.product'), sort: 'product'},
+  {key: 'location', title: t('devices.location'), sort: 'location'},
+  {key: 'capabilities', title: t('devices.capabilities')},
+  {key: 'firmware', title: t('devices.firmware'), sort: 'firmwareVersion'},
+  ...deviceExtensions.columns.map(({key, titleKey}) => ({key, title: t(titleKey)})),
+]);
+
+const name = (device: DeviceItem) => device.hostname || device.ip || device.id!;
+const pageSelected = computed(() => props.items.length > 0 && props.items.every(({id}) => selected.value.has(id!)));
+
+function select(id: string, value: boolean) {
+  const next = new Set(selected.value);
+  if (value) {
+    next.add(id);
+  } else {
+    next.delete(id);
+  }
+  selected.value = next;
+}
+
+function selectPage(value: boolean) {
+  const next = new Set(selected.value);
+  props.items.forEach(({id}) => (value ? next.add(id!) : next.delete(id!)));
+  selected.value = next;
+}
+</script>
+
+<style lang="scss">
+.slm-devices {
+  position: relative;
+
+  &__progress { position: absolute !important; top: 0; z-index: 1; }
+  &__check { width: 48px; }
+  &__sort { display: inline-flex; gap: 4px; align-items: center; font-weight: inherit; }
+  &__name { font-weight: 600; color: rgb(var(--v-theme-heading)); text-decoration: none; }
+  &__name:hover { text-decoration: underline; }
+  &__row--active { background: rgb(var(--v-theme-active)); }
+
+  tbody tr { cursor: pointer; }
+  tbody td { padding-block: 8px !important; }
+  tbody td small { display: block; font-size: 12.5px; }
+
+  @media (max-width: 760px) {
+    tbody > tr { position: relative; }
+    .slm-devices__actions { position: absolute; top: 8px; right: 8px; }
+    tbody td small { display: inline; margin-left: 8px; }
+  }
+}
+
+.slm-pager {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 8px 16px;
+  border-top: 1px solid rgb(var(--v-theme-line));
 }
 </style>

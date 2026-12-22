@@ -1,109 +1,213 @@
 <template>
-  <v-container
-    id="resources"
-    fluid
-    tag="section"
+  <base-page-header
+    :title="$t('devices.title')"
+    :text="page ? $t('devices.intro', {count: $n(page.total)}) : $t('devices.introEmpty')"
   >
-    <div
-      v-if="apiStateLoading"
-      class="text-center"
+    <v-btn-toggle
+      :model-value="view"
+      mandatory
+      :aria-label="$t('devices.view')"
+      @update:model-value="setView"
     >
-      <v-progress-circular
-        :size="70"
-        :width="7"
-        color="primary"
-        indeterminate
+      <v-btn
+        value="list"
+        prepend-icon="mdi-format-list-bulleted"
+      >
+        {{ $t('devices.list') }}
+      </v-btn>
+      <v-btn
+        id="devices-view-locations"
+        value="locations"
+        prepend-icon="mdi-map-marker-outline"
+      >
+        {{ $t('devices.locations.title') }}
+      </v-btn>
+    </v-btn-toggle>
+    <RowActionsMenu :items="pageActions" />
+    <v-btn
+      id="resources-button-add-resource"
+      color="primary"
+      prepend-icon="mdi-plus"
+      @click="showCreateDialog = true"
+    >
+      {{ $t('devices.add') }}
+    </v-btn>
+  </base-page-header>
+
+  <GatedResourceJobsTable />
+
+  <DeviceLocations v-if="view === 'locations'" />
+
+  <template v-else>
+    <v-alert
+      v-if="failed"
+      type="error"
+    >
+      {{ $t('devices.loadFailed') }}
+      <template #append>
+        <v-btn @click="load()">
+          {{ $t('devices.retry') }}
+        </v-btn>
+      </template>
+    </v-alert>
+
+    <v-skeleton-loader
+      v-if="!page && loading"
+      type="heading, table-row-divider@8"
+    />
+
+    <base-empty-state
+      v-else-if="page && page.total === 0 && !filtered"
+      icon="mdi-monitor"
+      :title="$t('devices.empty')"
+      :text="$t('devices.emptyText')"
+    >
+      <v-btn
+        prepend-icon="mdi-radar"
+        to="/discovery"
+      >
+        {{ $t('devices.scan') }}
+      </v-btn>
+    </base-empty-state>
+
+    <template v-else-if="page">
+      <SavedViews
+        :filter="filter"
+        :sort="request.sort"
+        :direction="request.direction"
+        @apply="applyView"
       />
-    </div>
-    <div v-if="apiStateError">
-      Error
-    </div>
-
-    <div v-if="apiStateLoaded">
-      <div>
-        <gated-resource-jobs-table class="mb-4" />
-
-        <base-material-card>
-          <template #heading>
-            <overview-heading text="Devices" />
-          </template>
-
-          <no-item-available-note
-            v-if="resources.length == 0"
-            item="Resource"
+      <DeviceFilters
+        :filter="filter"
+        :facets="facets"
+        @update:filter="setFilter"
+      />
+      <div :class="{'slm-devices-split': preview}">
+        <div class="slm-devices-main">
+          <DeviceBulkBar
+            v-model:selected="selected"
+            :total="page.total"
+            :filter="filter"
+            @done="load()"
           />
-
-          <v-card-text v-else>
-            <v-row>
-              <ResourcesTableDevices
-                v-if="resources.length > 0"
-                class="mt-0 flex"
-                @resource-clicked="onResourceClicked"
-              />
-            </v-row>
-          </v-card-text>
-        </base-material-card>
-
-        <DeviceInfoView
-          :resource="selectedResource"
-          :section="selectedSection"
-          @closed="selectedResource = null"
-        />
-        <DeviceCreateDialog
-          :show="showCreateDialog"
-          @canceled="showCreateDialog = false"
-          @confirmed="showCreateDialog = false"
-        />
-        <v-fab
-          :active="!showCreateButton"
-          icon="mdi-plus"
-          class="mx-4"
-          elevation="5"
-          color="primary"
-          location="right bottom"
-          :app="true"
-          @click="showCreateDialog = true"
+          <base-empty-state
+            v-if="page.total === 0"
+            icon="mdi-magnify-close"
+            :title="$t('devices.noMatch')"
+            :text="$t('devices.noMatchText')"
+          >
+            <v-btn @click="setFilter({})">
+              {{ $t('devices.showAll') }}
+            </v-btn>
+          </base-empty-state>
+          <ResourcesTableDevices
+            v-else
+            v-model:selected="selected"
+            :items="page.items"
+            :total="page.total"
+            :page="page.page"
+            :size="page.size"
+            :sort="request.sort"
+            :direction="request.direction"
+            :loading="loading"
+            :active="preview?.id"
+            @open="open"
+            @sort="setSort"
+            @page="setPage"
+          />
+        </div>
+        <DevicePreview
+          v-if="preview"
+          :device="preview"
+          @close="previewId = undefined"
         />
       </div>
-    </div>
-  </v-container>
+    </template>
+  </template>
+
+  <DeviceCreateDialog
+    :show="showCreateDialog"
+    @canceled="showCreateDialog = false"
+    @confirmed="showCreateDialog = false"
+  />
 </template>
 
-<script setup>
-import GatedResourceJobsTable from "@/components/production_windows/GatedResourceJobsTable.vue";
-import {computed, onMounted, ref} from 'vue';
-import ApiState from '@/api/apiState';
-import { useResourceDevicesStore } from "@/stores/resourceDevicesStore";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
-import DeviceCreateDialog from "@/components/resources/dialogs/DeviceCreateDialog.vue";
-import DeviceInfoView from "@/components/resources/deviceinfo/DeviceInfoView.vue";
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import ResourcesTableDevices from "@/components/resources/ResourcesTableDevices.vue";
-import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
+<script setup lang="ts">
+import {computed, ref, watch} from 'vue';
+import {useI18n} from 'vue-i18n';
+import {useRoute, useRouter} from 'vue-router';
+import type {DeviceItem} from '@/api/resource-management/resourceQueryApi';
+import ResourceManagementClient from '@/api/resource-management/resource-management-client';
+import logRequestError from '@/api/restApiHelper';
+import {useBreakpoints} from '@/app/useBreakpoints';
+import GatedResourceJobsTable from '@/components/production_windows/GatedResourceJobsTable.vue';
+import ResourcesTableDevices from '@/components/resources/ResourcesTableDevices.vue';
+import DeviceCreateDialog from '@/components/resources/dialogs/DeviceCreateDialog.vue';
+import DeviceBulkBar from '@/components/resources/list/DeviceBulkBar.vue';
+import DeviceFilters from '@/components/resources/list/DeviceFilters.vue';
+import DeviceLocations from '@/components/resources/list/DeviceLocations.vue';
+import DevicePreview from '@/components/resources/list/DevicePreview.vue';
+import SavedViews from '@/components/resources/list/SavedViews.vue';
+import {queryFromFilter, sameFilter} from '@/components/resources/list/deviceListQuery';
+import type {SavedView} from '@/components/resources/list/savedViews';
+import {useDeviceList} from '@/components/resources/list/useDeviceList';
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
+import {useCapabilitiesStore} from '@/stores/capabilitiesStore';
+import {useResourceDevicesStore} from '@/stores/resourceDevicesStore';
+import {useToast} from '@/utils/toast';
 
+const {t} = useI18n();
+const $toast = useToast();
+const route = useRoute();
+const router = useRouter();
+const {narrow} = useBreakpoints();
 const resourceDevicesStore = useResourceDevicesStore();
-const capabilitiesStore = useCapabilitiesStore();
+const {page, facets, loading, failed, request, filter, filtered, load, setFilter, setSort, setPage} = useDeviceList();
 
-const selectedResource = ref(null);
-const selectedSection = ref("common");
 const showCreateDialog = ref(false);
-const showCreateButton = ref(false);
+const selected = ref(new Set<string>());
+const previewId = ref<string>();
+const preview = computed(() => (narrow.value ? undefined : page.value?.items.find(({id}) => id === previewId.value)));
 
-const resources = computed(() => resourceDevicesStore.resources);
+const view = computed(() => (route.query.view === 'locations' ? 'locations' : 'list'));
+const setView = (value: string) => router.replace({query: value === 'locations' ? {view: value} : {}});
 
-const apiStateResources = computed(() => resourceDevicesStore.apiState);
-const apiStateLoaded = computed(() => apiStateResources.value === ApiState.LOADED || apiStateResources.value === ApiState.UPDATING);
-const apiStateLoading = computed(() => apiStateResources.value === ApiState.LOADING || apiStateResources.value === ApiState.INIT);
-const apiStateError = computed(() => apiStateResources.value === ApiState.ERROR);
-
-const onResourceClicked = (resource, section) => {
-  selectedResource.value = resource;
-  selectedSection.value = section;
-};
-
-onMounted(() => {
-  capabilitiesStore.getCapabilities();
+// What is selected has to be visible in the list: another filter starts a new selection
+watch(filter, (next, previous) => {
+  if (!sameFilter(next, previous)) {
+    selected.value = new Set();
+  }
 });
+
+const applyView = (saved: SavedView) => router.replace({query: queryFromFilter(saved.filter, saved.sort, saved.direction)});
+
+function open(device: DeviceItem) {
+  if (narrow.value) {
+    router.push(`/resources/instances/${device.id}`);
+  } else {
+    previewId.value = device.id;
+  }
+}
+
+const pageActions = computed(() => [
+  {key: 'refresh', title: t('devices.refresh'), icon: 'mdi-refresh', onClick: () => {
+    void resourceDevicesStore.updateStore();
+  }},
+  {
+    key: 'profiler',
+    title: t('devices.runProfilers'),
+    icon: 'mdi-tab-search',
+    hidden: resourceDevicesStore.profiler.length === 0,
+    onClick: () => {
+      ResourceManagementClient.profilerApi.runAllProfilers().then(() => $toast.info(t('devices.profilersStarted'))).catch(logRequestError);
+    },
+  },
+]);
+
+void useCapabilitiesStore().updateStore();
 </script>
 
-<style scoped />
+<style lang="scss">
+.slm-devices-main { display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.slm-devices-split { display: grid; gap: var(--slm-gap); align-items: start; grid-template-columns: minmax(0, 1fr) 320px; }
+</style>

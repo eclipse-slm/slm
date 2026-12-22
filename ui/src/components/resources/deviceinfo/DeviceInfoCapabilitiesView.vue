@@ -113,11 +113,9 @@ const onCapabilityDeletedConfirmed = () => {
             :items="resourceById(resourceId)?.capabilityServiceIds as string[]"
             hide-default-footer
             items-per-page="-1"
-            class="elevation-0"
           >
             <template #item.capabilityName="{ item }">
               <v-icon
-                color="black"
                 class="mr-3"
               >
                 {{ capabilityById(capabilityServiceById(item)?.capabilityId)?.logo }}
@@ -142,7 +140,6 @@ const onCapabilityDeletedConfirmed = () => {
               >
                 <v-icon
                   icon="mdi-trash-can"
-                  color="white"
                 />
               </v-btn>
               <confirm-dialog
@@ -173,7 +170,6 @@ const onCapabilityDeletedConfirmed = () => {
             item-key="id"
             :sort-by="[{ key: 'createdAt', order: 'desc' }]"
             show-expand
-            class="elevation-0"
           >
             <template #item.state="{ item }">
               <span>{{ item.state }}</span>
@@ -238,9 +234,3 @@ const onCapabilityDeletedConfirmed = () => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.v-divider {
-  border-color: #000000;
-}
-</style>

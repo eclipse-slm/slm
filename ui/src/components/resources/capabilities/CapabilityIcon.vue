@@ -1,44 +1,27 @@
-<script setup lang="ts">
-import { computed } from 'vue'
-import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
-import {CapabilityServiceDTO} from "@/api/resource-management/client";
-import {storeToRefs} from "pinia";
-
-const props = defineProps<{
-  capabilityService: CapabilityServiceDTO
-}>()
-
-const capabilitiesStore = useCapabilitiesStore();
-const { capabilityById } = storeToRefs(capabilitiesStore);
-
-const chipIcon = computed(() => {
-  switch (props.capabilityService.status) {
-    case 'READY':
-      return 'mdi-check'
-    case 'INSTALL':
-      return 'mdi-plus'
-    case 'UNINSTALL':
-      return 'mdi-minus'
-    case 'UNKNOWN':
-      return 'mdi-help'
-    case 'FAILED':
-      return 'mdi-alert-circle-outline'
-    default:
-      return ''
-  }
-})
-</script>
-
 <template>
-  <div v-if="capabilityById(props.capabilityService?.capabilityId)?.name">
-    <v-chip class="ma-1">
-      <v-icon start>
-        {{ chipIcon }}
-      </v-icon>
-      {{ capabilityById(props.capabilityService.capabilityId).name }}
-    </v-chip>
-  </div>
+  <base-status-chip
+    v-if="capability"
+    :tone="STATES[capabilityService.status ?? 'UNKNOWN'].tone"
+    :icon="STATES[capabilityService.status ?? 'UNKNOWN'].icon"
+    :text="capability.name"
+    :title="$t(`devices.capabilityState.${capabilityService.status ?? 'UNKNOWN'}`)"
+  />
 </template>
 
-<style scoped>
-</style>
+<script setup lang="ts">
+import {computed} from 'vue';
+import {useCapabilitiesStore} from '@/stores/capabilitiesStore';
+import type {CapabilityServiceDTO} from '@/api/resource-management/client';
+
+const STATES = {
+  READY: {tone: 'neutral', icon: 'mdi-check'},
+  INSTALL: {tone: 'info', icon: 'mdi-progress-download'},
+  UNINSTALL: {tone: 'warning', icon: 'mdi-minus'},
+  UNKNOWN: {tone: 'neutral', icon: 'mdi-help'},
+  FAILED: {tone: 'error', icon: 'mdi-alert-circle-outline'},
+} as const;
+
+const props = defineProps<{capabilityService: CapabilityServiceDTO}>();
+const capabilitiesStore = useCapabilitiesStore();
+const capability = computed(() => capabilitiesStore.capabilityById(props.capabilityService.capabilityId));
+</script>

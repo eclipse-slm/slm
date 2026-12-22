@@ -79,7 +79,6 @@ const copyToClipboard = (content) => {
               >
                 <v-icon
                   icon="mdi-content-copy"
-                  color="white"
                 />
               </v-btn>
             </v-col>
