@@ -4,9 +4,9 @@ import { withBase } from 'vitepress'
 
 # Step 4: Create a service offering
 
-As a developer of a service vendor you now see **Service Vendor** in the menu:
+As a developer of a service vendor you now see **Manage offerings** in the menu:
 ::: tip INFO
-If **Service Vendor** is not visible, reload the page or log out and in again.
+If **Manage offerings** is not visible, reload the page or log out and in again.
 :::
 
 ![Menu entry Service Vendor](/img/figures/first-steps/first-steps-step4-select-service-vendor.png)
