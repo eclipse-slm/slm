@@ -38,7 +38,7 @@ done
 cd "$TMP/consumer"
 npm install
 npx vite build
-for marker in SLM_CONSUMER_FOOTER SLM_CONSUMER_PAGE '#123456' SLM_CONSUMER_BASE_CARD; do
+for marker in SLM_CONSUMER_BOTTOM_BAR SLM_CONSUMER_PAGE '#123456' SLM_CONSUMER_BASE_CARD; do
   if ! grep -rq -- "$marker" dist/; then
     echo "FAIL: marker $marker not found in consumer dist" >&2
     exit 1
@@ -68,8 +68,8 @@ done
 # Fetching a module also triggers dependency optimization / import analysis; give it a moment to surface crashes.
 fetch() { curl -s -o "$TMP/body" -w '%{http_code}' "$BASE$1"; }
 [ "$(fetch /src/main.ts)" = "200" ] || dev_fail "GET /src/main.ts did not return 200"
-[ "$(fetch /src/components/core/Footer.vue)" = "200" ] || dev_fail "GET /src/components/core/Footer.vue did not return 200"
-grep -q SLM_CONSUMER_FOOTER "$TMP/body" || dev_fail "Footer override marker SLM_CONSUMER_FOOTER missing from served Footer.vue"
+[ "$(fetch /src/components/core/BottomBar.vue)" = "200" ] || dev_fail "GET /src/components/core/BottomBar.vue did not return 200"
+grep -q SLM_CONSUMER_BOTTOM_BAR "$TMP/body" || dev_fail "BottomBar override marker SLM_CONSUMER_BOTTOM_BAR missing from served BottomBar.vue"
 sleep 3
 kill -0 "$VITE_PID" 2>/dev/null || dev_fail "vite dev server died after serving requests"
 if grep -qi "error during dependency optimization" "$TMP/vite-dev.log"; then dev_fail "dependency optimization error"; fi

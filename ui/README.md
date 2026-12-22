@@ -8,101 +8,31 @@
 
 ## File Structure
 
-Within the download you'll find the following directories and files:
-
 ```
 ui
-├── README.md
-├── CHANGELOG.md
-├── jest.config.js
-├── now.json
-├── package.json
-├── public
-│   ├── favicon.ico
-│   └── index.html
 ├── src
-│   ├── App.vue
-│   ├── assets
-│   │   └── vuetify.svg
-│   ├── components
-│   │   └── base
-│   │       ├── Card.vue
-│   │       ├── Item.vue
-│   │       ├── ItemGroup.vue
-│   │       ├── ItemSubGroup.vue
-│   │       ├── MaterialAlert.vue
-│   │       ├── MaterialCard.vue
-│   │       ├── MaterialChartCard.vue
-│   │       ├── MaterialSnackbar.vue
-│   │       ├── MaterialStatsCard.vue
-│   │       ├── MaterialTabs.vue
-│   │       ├── MaterialTestimony.vue
-│   │       ├── Subheading.vue
-│   │       └── VComponent.vue
-│   ├── i18n.js
-│   ├── locales
-│   │   └── en.json
-│   ├── main.ts
-│   ├── plugins
-│   │   ├── base.js
-│   │   ├── chartist.js
-│   │   ├── vee-validate.js
-│   │   └── vuetify.js
-│   ├── router.js
-│   ├── sass
-│   │   ├── main.scss
-│   │   ├── overrides.sass
-│   │   └── vuetify-material
-│   │       └── _sidebar.sass
-│   ├── stores
-│       └── jobsStore.ts
-│       └── notificationStore.ts
-│       └── providerStore.ts
-│       └── resourceDevicesStore.ts
-│       └── resourceClustersStore.ts
-│       └── serviceOfferingsStore.ts
-│       └── serviceInstancesStore.ts
-│       └── store.ts
-│       └── userStore.ts
-│   └── views
-│       └── dashboard
-│           ├── Charts.vue
-│           ├── Dashboard.vue
-│           ├── Index.vue
-│           ├── Widgets.vue
-│           ├── component
-│           │   ├── Buttons.vue
-│           │   ├── Grid.vue
-│           │   ├── Icons.vue
-│           │   ├── Notifications.vue
-│           │   ├── Tabs.vue
-│           │   └── Typography.vue
-│           ├── components
-│           │   └── core
-│           │       ├── AppBar.vue
-│           │       ├── Drawer.vue
-│           │       ├── Footer.vue
-│           │       ├── Settings.vue
-│           │       └── View.vue
-│           ├── maps
-│           │   └── GoogleMaps.vue
-│           ├── pages
-│           │   └── UserProfile.vue
-│           └── tables
-│               └── RegularTables.vue
-├── tests
-│   ├── e2e
-│   │   ├── plugins
-│   │   │   └── index.js
-│   │   ├── specs
-│   │   │   └── test.js
-│   │   └── support
-│   │       ├── commands.js
-│   │       └── index.js
-│   └── unit
-│       └── example.spec.js
-├── vue.config.js
+│   ├── api             # clients of the services (generated) and helpers around them
+│   ├── app             # navigation and app instance
+│   ├── components      # components by area (resources, services, jobs, ...), shared ones in base, core and tables
+│   ├── customization   # hooks for custom UIs, see below
+│   ├── design          # shared styles
+│   ├── localisation    # texts: en.json, de.json and one file per area in en/ and de/
+│   ├── pages           # one component per route
+│   ├── stores          # Pinia stores
+│   └── utils
+├── scripts             # checks of the npm package
+└── test-consumer       # small custom UI used by these checks
 ```
+
+## Conventions
+
+- **Colours** come from the theme only (`rgb(var(--v-theme-<name>))`, `bg-<name>`, `text-<name>`), so that light and
+  dark mode both work.
+- **Devices** are never loaded as a whole: an installation can have tens of thousands of them. Use
+  `api/resource-management/resourceQueryApi` for lists, counts and selections, `stores/deviceNamesStore` for names and
+  `DeviceSelect` to choose devices.
+- **Tables on phones:** `class="slm-stack"` together with `:cell-props="stackedCells"` turns rows into cards.
+- **Texts** of an area belong into its file in `localisation/en` and `localisation/de`.
 
 ## Building a custom SLM UI
 
@@ -156,7 +86,7 @@ Plugin options:
 ### 2. Overrides and `@slm-original`
 
 A file in `overridesDir` replaces the package file with the same path relative to the package `src`. For example
-`src/overrides/components/core/Footer.vue` replaces `src/components/core/Footer.vue`. Inside an override, import the
+`src/overrides/components/core/BottomBar.vue` replaces `src/components/core/BottomBar.vue`. Inside an override, import the
 upstream version with the `@slm-original/` prefix:
 
 ```vue
@@ -232,6 +162,21 @@ The former shape `{ colors, variables }` still works and applies to both modes.
 
 **`product.ts`** (`src/customization/product.ts`) names the variant on the page "About SLM" and can add components with a
 version to its list.
+
+**`devices.ts`** (`src/customization/devices.ts`) extends the device pages without replacing them: columns of the list,
+tabs of the device page, actions for one device and for the selected devices. The types in the file describe what each
+component gets:
+
+```ts
+import type { DeviceExtensions } from '@slm-original/customization/devices'
+import WarrantyTab from '@/components/WarrantyTab.vue'
+export const deviceExtensions: DeviceExtensions = {
+  columns: [],
+  tabs: [{ key: 'warranty', titleKey: 'mine.warranty', component: WarrantyTab }],
+  bulkActions: [],
+  rowActions: (device, openTab) => [],
+}
+```
 
 ### 4. API clients
 
