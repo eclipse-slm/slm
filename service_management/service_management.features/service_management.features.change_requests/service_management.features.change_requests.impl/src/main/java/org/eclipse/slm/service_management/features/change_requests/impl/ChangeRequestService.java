@@ -1066,11 +1066,65 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     /** Archives (hides from the default list, never deletes) the change requests, e.g. when an environment is reset. */
     public int archive(Collection<UUID> ids, Caller caller) {
+        requireAdminForArchive(caller);
+        return this.archiveEntities(this.repository.findAllById(ids), caller);
+    }
+
+    /**
+     * Selection of {@link #archiveByFilter}: only final change requests that are not archived yet and ended before
+     * {@code before} (time of the end: finished, else decided, else created).
+     *
+     * @param states   only these final states; null or empty: all final ones
+     * @param targetId only change requests that target or affect this resource or service instance
+     */
+    public record ArchiveFilter(Instant before, Set<ChangeRequestState> states, UUID targetId) {
+    }
+
+    /** Result of {@link #archiveByFilter}: the number of change requests that match, and how many were archived. */
+    public record ArchiveResult(int matched, int archived) {
+    }
+
+    /**
+     * Archives the final change requests that match {@code filter}, each with the same entry in the change log as
+     * {@link #archive}. With {@code dryRun} nothing is changed and {@code archived} is 0.
+     */
+    public ArchiveResult archiveByFilter(ArchiveFilter filter, boolean dryRun, Caller caller) {
+        requireAdminForArchive(caller);
+        if (filter == null || filter.before() == null) {
+            throw badRequest("before is required");
+        }
+        var states = filter.states() == null || filter.states().isEmpty()
+                ? EnumSet.allOf(ChangeRequestState.class).stream().filter(ChangeRequestState::isFinal)
+                        .collect(java.util.stream.Collectors.toSet())
+                : filter.states();
+        if (!states.stream().allMatch(ChangeRequestState::isFinal)) {
+            throw badRequest("Only final change requests can be archived (REJECTED, WITHDRAWN, SUCCEEDED, FAILED)");
+        }
+        var targetId = filter.targetId();
+        var matching = this.repository.findByStateInAndArchivedFalseOrderByCreatedAtDesc(states).stream()
+                .filter(c -> endedAt(c).isBefore(filter.before()))
+                .filter(c -> targetId == null || targetId.equals(c.targetResourceId)
+                        || targetId.equals(c.targetServiceInstanceId)
+                        || c.affectedResourceIds.contains(targetId.toString())
+                        || c.affectedServiceInstanceIds.contains(targetId.toString()))
+                .toList();
+        return new ArchiveResult(matching.size(), dryRun ? 0 : this.archiveEntities(matching, caller));
+    }
+
+    private static Instant endedAt(ChangeRequestEntity entity) {
+        return entity.finishedAt != null ? entity.finishedAt
+                : entity.decidedAt != null ? entity.decidedAt : entity.createdAt;
+    }
+
+    private static void requireAdminForArchive(Caller caller) {
         if (!caller.isAdmin()) {
             throw new AccessDeniedException("Only administrators may archive change requests");
         }
+    }
+
+    private int archiveEntities(Iterable<ChangeRequestEntity> entities, Caller caller) {
         var count = 0;
-        for (var entity : this.repository.findAllById(ids)) {
+        for (var entity : entities) {
             if (!entity.archived) {
                 entity.archived = true;
                 this.log(entity, ChangeRequestEventType.RECORDED, caller.name(), "Archived");
