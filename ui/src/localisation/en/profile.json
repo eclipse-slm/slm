@@ -33,6 +33,10 @@
     "deleteLocked": "Only credentials that are linked to nothing but user groups can be deleted.",
     "deleted": "Credential deleted",
     "deleteFailed": "Credential could not be deleted",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "types": {
+      "USERNAME_PASSWORD": "Username and password",
+      "KEY_PAIR": "Key pair"
+    }
   }
 }

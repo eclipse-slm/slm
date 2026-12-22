@@ -33,6 +33,10 @@
     "deleteLocked": "Nur Zugangsdaten, die ausschließlich mit Benutzergruppen verknüpft sind, können gelöscht werden.",
     "deleted": "Zugangsdaten gelöscht",
     "deleteFailed": "Zugangsdaten konnten nicht gelöscht werden",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "types": {
+      "USERNAME_PASSWORD": "Benutzername und Passwort",
+      "KEY_PAIR": "Schlüsselpaar"
+    }
   }
 }
