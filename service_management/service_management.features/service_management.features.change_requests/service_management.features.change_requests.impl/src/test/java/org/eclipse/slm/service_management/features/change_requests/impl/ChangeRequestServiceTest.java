@@ -1066,6 +1066,9 @@ class ChangeRequestServiceTest {
         archivableStore();
         var old = service.create(update(1, List.of()), AGENT);
         service.withdraw(old.id(), ADMIN);
+        var inReview = service.create(update(1, List.of()), AGENT);
+        service.withdraw(inReview.id(), ADMIN);
+        store.get(inReview.id()).reviewStatus = ReviewStatus.PENDING;
         clock.now = clock.now.plusSeconds(60);
         var cutoff = clock.now;
         clock.now = clock.now.plusSeconds(60);
@@ -1075,6 +1078,7 @@ class ChangeRequestServiceTest {
 
         var result = service.archiveByFilter(new ChangeRequestService.ArchiveFilter(cutoff, null, null), false, ADMIN);
 
+        assertThat(store.get(inReview.id()).archived).isFalse();
         assertThat(result).isEqualTo(new ChangeRequestService.ArchiveResult(1, 1));
         assertThat(store.get(old.id()).archived).isTrue();
         assertThat(store.get(recent.id()).archived).isFalse();

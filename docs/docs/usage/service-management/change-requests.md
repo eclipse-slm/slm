@@ -112,7 +112,7 @@ change requests over all pages.
 Administrators (role `slm-admin`) can archive finished change requests, for example when an environment is reset.
 Archiving hides them from the default list (`GET /change-requests` shows them again with `includeArchived=true`); they
 are never deleted, and each one gets the entry `Archived` in its change log. Change requests that are not final
-(`DRAFT`, `SUBMITTED`, `APPROVED`, `EXECUTING`) are never archived.
+(`DRAFT`, `SUBMITTED`, `APPROVED`, `EXECUTING`) are never archived, and neither are change requests whose [review](#reviews-of-emergency-changes) is still pending.
 
 - `POST /change-requests/archive` takes a list of change request IDs.
 - `POST /change-requests/archive/by-filter` selects the change requests itself. The body has the fields `before`

@@ -1072,7 +1072,8 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     /**
      * Selection of {@link #archiveByFilter}: only final change requests that are not archived yet and ended before
-     * {@code before} (time of the end: finished, else decided, else created).
+     * {@code before} (time of the end: finished, else decided, else created). Change requests whose review is still
+     * pending (also when overdue) are left out, so that nobody misses it.
      *
      * @param states   only these final states; null or empty: all final ones
      * @param targetId only change requests that target or affect this resource or service instance
@@ -1103,6 +1104,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         var targetId = filter.targetId();
         var matching = this.repository.findByStateInAndArchivedFalseOrderByCreatedAtDesc(states).stream()
                 .filter(c -> endedAt(c).isBefore(filter.before()))
+                .filter(c -> c.reviewStatus != ReviewStatus.PENDING)
                 .filter(c -> targetId == null || targetId.equals(c.targetResourceId)
                         || targetId.equals(c.targetServiceInstanceId)
                         || c.affectedResourceIds.contains(targetId.toString())
