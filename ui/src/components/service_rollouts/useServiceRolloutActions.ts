@@ -1,3 +1,4 @@
+import {ref} from "vue";
 import {useI18n} from "vue-i18n";
 import {useToast} from "@/utils/toast";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
@@ -5,10 +6,14 @@ import logRequestError from "@/api/restApiHelper";
 import type {ServiceRollout} from "@/api/service-management/client";
 import type {RowAction} from "@/components/tables/rowActions";
 
-/** Pause / resume / cancel of a rollout as RowActions; onChanged gets the updated rollout. */
+/**
+ * Pause / resume / cancel of a rollout as RowActions; onChanged gets the updated rollout. Cancelling asks first: the page
+ * shows ServiceRolloutCancelDialog with toCancel and calls confirmCancel.
+ */
 export function useServiceRolloutActions(onChanged: (rollout: ServiceRollout) => void) {
   const {t} = useI18n();
   const $toast = useToast();
+  const toCancel = ref<ServiceRollout | null>(null);
 
   function run(call: Promise<{ data: ServiceRollout }>) {
     call.then(response => onChanged(response.data)).catch(e => {
@@ -40,10 +45,16 @@ export function useServiceRolloutActions(onChanged: (rollout: ServiceRollout) =>
         key: 'cancel', title: t('ServiceRollouts.actions.cancel'), icon: 'mdi-cancel', color: 'error',
         hidden: !canControl
           || (state !== 'PENDING_APPROVAL' && state !== 'PENDING' && state !== 'RUNNING' && state !== 'PAUSED'),
-        onClick: () => run(ServiceManagementClient.serviceRolloutsApi.cancelServiceRollout(id)),
+        onClick: () => { toCancel.value = rollout; },
       },
     ];
   }
 
-  return {actions};
+  function confirmCancel() {
+    const id = toCancel.value!.id!;
+    toCancel.value = null;
+    run(ServiceManagementClient.serviceRolloutsApi.cancelServiceRollout(id));
+  }
+
+  return {actions, toCancel, confirmCancel};
 }

@@ -1,0 +1,36 @@
+{
+  "text": "Einen Service auf vielen Geräten Schritt für Schritt ändern.",
+  "new": "Neues Rollout",
+  "empty": "Noch keine Rollouts",
+  "emptyText": "Sie können eines starten, sobald ein Service auf mehreren Geräten läuft.",
+  "loadFailed": "Die Rollouts konnten nicht geladen werden",
+  "failed": "{n} fehlgeschlagen",
+  "waiting": "{n} wartend",
+  "settings": "Einstellungen",
+  "targets": "Ziele ({n})",
+  "searchTargets": "Gerät oder Meldung suchen",
+  "noTargets": "Keine Ziele",
+  "cancelTitle": "Rollout abbrechen?",
+  "cancelText": "Laufende Änderungen werden beendet, die übrigen Services bleiben, wie sie sind.",
+  "keep": "Weiterlaufen lassen",
+  "count": {
+    "succeeded": "Erfolgreich",
+    "failed": "Fehlgeschlagen",
+    "running": "Laufend",
+    "waiting": "Warten auf Fenster",
+    "pending": "Ausstehend",
+    "skipped": "Übersprungen"
+  },
+  "state": {
+    "PENDING_APPROVAL": "Wartet auf Genehmigung",
+    "PENDING": "Ausstehend",
+    "RUNNING": "Läuft",
+    "PAUSED": "Pausiert",
+    "COMPLETED": "Abgeschlossen",
+    "FAILED": "Fehlgeschlagen",
+    "CANCELLED": "Abgebrochen",
+    "WAITING": "Wartet auf Produktionsfenster",
+    "SUCCEEDED": "Erfolgreich",
+    "SKIPPED": "Übersprungen"
+  }
+}

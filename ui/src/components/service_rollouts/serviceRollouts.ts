@@ -1,7 +1,9 @@
 import type {ServiceRollout, ServiceRolloutTarget} from "@/api/service-management/client";
 
-/** Vuetify colour of a rollout state or a target state. */
-export function rolloutStateColor(state?: string): string {
+export type StateTone = 'success' | 'warning' | 'error' | 'info' | 'neutral';
+
+/** Tone of the chip of a rollout state or a target state. Waiting for a production window is a normal state. */
+export function rolloutStateTone(state?: string): StateTone {
   switch (state) {
     case 'COMPLETED':
     case 'SUCCEEDED':
@@ -9,14 +11,25 @@ export function rolloutStateColor(state?: string): string {
     case 'FAILED':
       return 'error';
     case 'PAUSED':
-      return 'warning';
     case 'PENDING_APPROVAL':
-    case 'WAITING':
-      return 'secondary';
+      return 'warning';
     case 'RUNNING':
+    case 'WAITING':
       return 'info';
     default:
-      return 'grey';
+      return 'neutral';
+  }
+}
+
+export function rolloutStateIcon(state?: string): string | undefined {
+  switch (state) {
+    case 'PAUSED': return 'mdi-pause';
+    case 'PENDING_APPROVAL': return 'mdi-account-clock-outline';
+    case 'WAITING': return 'mdi-calendar-clock';
+    case 'PENDING': return 'mdi-clock-outline';
+    case 'CANCELLED': return 'mdi-cancel';
+    case 'SKIPPED': return 'mdi-debug-step-over';
+    default: return undefined;
   }
 }
 

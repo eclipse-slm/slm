@@ -1,0 +1,36 @@
+{
+  "text": "Change a service on many devices, step by step.",
+  "new": "New rollout",
+  "empty": "No rollouts yet",
+  "emptyText": "You can start one once a service runs on several devices.",
+  "loadFailed": "The rollouts could not be loaded",
+  "failed": "{n} failed",
+  "waiting": "{n} waiting",
+  "settings": "Settings",
+  "targets": "Targets ({n})",
+  "searchTargets": "Search device or message",
+  "noTargets": "No targets",
+  "cancelTitle": "Cancel rollout?",
+  "cancelText": "Services that are changing right now are finished, the others stay as they are.",
+  "keep": "Keep running",
+  "count": {
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "running": "Running",
+    "waiting": "Waiting for window",
+    "pending": "Pending",
+    "skipped": "Skipped"
+  },
+  "state": {
+    "PENDING_APPROVAL": "Waiting for approval",
+    "PENDING": "Pending",
+    "RUNNING": "Running",
+    "PAUSED": "Paused",
+    "COMPLETED": "Completed",
+    "FAILED": "Failed",
+    "CANCELLED": "Cancelled",
+    "WAITING": "Waits for production window",
+    "SUCCEEDED": "Succeeded",
+    "SKIPPED": "Skipped"
+  }
+}

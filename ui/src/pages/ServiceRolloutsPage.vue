@@ -2,16 +2,19 @@
 import {computed, onMounted, onUnmounted, ref} from "vue";
 import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
-import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
 import type {ServiceRollout} from "@/api/service-management/client";
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
-import {isRolloutInProgress, rolloutProgress, rolloutStateColor} from "@/components/service_rollouts/serviceRollouts";
+import RolloutProgressBar from "@/components/service_rollouts/RolloutProgressBar.vue";
+import RolloutStateChip from "@/components/service_rollouts/RolloutStateChip.vue";
+import ServiceRolloutCancelDialog from "@/components/service_rollouts/ServiceRolloutCancelDialog.vue";
+import ServiceRolloutDialog from "@/components/service_rollouts/ServiceRolloutDialog.vue";
+import {isRolloutInProgress} from "@/components/service_rollouts/serviceRollouts";
 import {useServiceRolloutActions} from "@/components/service_rollouts/useServiceRolloutActions";
+import {offeringVersion} from "@/components/services/serviceInstances";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
+import {formatDateTime} from "@/utils/dateUtils";
 
 /**
  * Rollouts (fleet update / rollback) visible to the user: their own and those with a target instance they can access,
@@ -19,8 +22,7 @@ import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
  */
 const {t} = useI18n();
 const router = useRouter();
-const serviceOfferingsStore = useServiceOfferingsStore();
-const {serviceOfferingById} = storeToRefs(serviceOfferingsStore);
+const offeringsStore = useServiceOfferingsStore();
 
 const rollouts = ref<ServiceRollout[]>([]);
 const totalItems = ref(0);
@@ -28,18 +30,24 @@ const page = ref(1);
 const itemsPerPage = ref(20);
 const loading = ref(false);
 const loaded = ref(false);
+const failed = ref(false);
+const newDialog = ref(false);
 let timer: ReturnType<typeof setInterval> | undefined;
 
-const {actions} = useServiceRolloutActions(() => load());
+const {actions, toCancel, confirmCancel} = useServiceRolloutActions(() => load());
 
 const headers = computed(() => [
-  {title: t('ServiceRollouts.headers.created'), key: 'created', sortable: false},
-  {title: t('ServiceRollouts.headers.offering'), key: 'serviceOfferingId', sortable: false},
-  {title: t('ServiceRollouts.headers.mode'), key: 'mode', sortable: false},
-  {title: t('ServiceRollouts.headers.state'), key: 'state', sortable: false},
-  {title: t('ServiceRollouts.headers.progress'), key: 'progress', sortable: false},
-  {title: t('ServiceRollouts.headers.actions'), key: 'actions', align: 'center' as const, sortable: false},
+  column('serviceOfferingId', 'offering'),
+  column('progress', 'progress'),
+  column('state', 'state'),
+  column('created', 'created'),
+  {title: '', key: 'actions', align: 'end' as const, sortable: false},
 ]);
+
+function column(key: string, text: string) {
+  const title = t(`ServiceRollouts.headers.${text}`);
+  return {title, key, sortable: false, cellProps: {'data-label': title}};
+}
 
 function load() {
   loading.value = true;
@@ -48,8 +56,12 @@ function load() {
       rollouts.value = response.data.items;
       totalItems.value = response.data.totalElements;
       loaded.value = true;
+      failed.value = false;
     })
-    .catch(logRequestError)
+    .catch(e => {
+      failed.value = true;
+      logRequestError(e);
+    })
     .finally(() => {
       loading.value = false;
     });
@@ -61,12 +73,18 @@ function onOptions(options: { page: number; itemsPerPage: number }) {
   load();
 }
 
-function offeringName(id?: string) {
-  return serviceOfferingById.value(id)?.name ?? id?.substring(0, 8);
+function offeringName(rollout: ServiceRollout) {
+  return offeringsStore.serviceOfferingById(rollout.serviceOfferingId)?.name ?? rollout.serviceOfferingId?.substring(0, 8);
+}
+
+function operation(rollout: ServiceRollout) {
+  const version = offeringVersion(
+    offeringsStore.serviceOfferingById(rollout.serviceOfferingId), rollout.targetServiceOfferingVersionId)?.version;
+  return [t(`ServiceRollouts.modes.${rollout.mode}`), version].filter(Boolean).join(' ');
 }
 
 onMounted(() => {
-  serviceOfferingsStore.updateStore();
+  offeringsStore.getServiceOfferings();
   timer = setInterval(() => {
     if (rollouts.value.some(isRolloutInProgress)) {
       load();
@@ -77,58 +95,94 @@ onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <v-container fluid>
-    <base-material-card>
-      <template #heading>
-        <overview-heading :text="t('ServiceRollouts.title')" />
+  <base-page-header
+    :title="t('ServiceRollouts.title')"
+    :text="t('rollouts.text')"
+  >
+    <v-btn
+      color="primary"
+      prepend-icon="mdi-plus"
+      @click="newDialog = true"
+    >
+      {{ t('rollouts.new') }}
+    </v-btn>
+  </base-page-header>
+
+  <v-alert
+    v-if="failed"
+    type="error"
+  >
+    {{ t('rollouts.loadFailed') }}
+  </v-alert>
+
+  <base-empty-state
+    v-if="loaded && totalItems === 0"
+    icon="mdi-arrow-up-circle-outline"
+    :title="t('rollouts.empty')"
+    :text="t('rollouts.emptyText')"
+  />
+  <v-card v-show="!loaded || totalItems > 0">
+    <v-data-table-server
+      class="slm-stack rollouts-table"
+      :headers="headers"
+      :items="rollouts"
+      :items-length="totalItems"
+      :items-per-page="itemsPerPage"
+      :items-per-page-options="[10, 20, 50, 100]"
+      :page="page"
+      :loading="loading && !loaded"
+      item-value="id"
+      @update:options="onOptions"
+      @click:row="(_event: unknown, row: { item: ServiceRollout }) => router.push(`/services/rollouts/${row.item.id}`)"
+    >
+      <template #item.serviceOfferingId="{ item }">
+        <router-link
+          class="rollouts-table__name"
+          :to="`/services/rollouts/${item.id}`"
+          @click.stop
+        >
+          {{ offeringName(item) }}
+        </router-link>
+        <div class="text-muted">
+          {{ operation(item) }}
+        </div>
       </template>
-      <no-item-available-note
-        v-if="loaded && totalItems === 0"
-        item="rollouts"
-      />
-      <v-data-table-server
-        v-show="!loaded || totalItems > 0"
-        :headers="headers"
-        :items="rollouts"
-        :items-length="totalItems"
-        :items-per-page="itemsPerPage"
-        :items-per-page-options="[10, 20, 50, 100]"
-        :page="page"
-        :loading="loading"
-        item-value="id"
-        hover
-        @update:options="onOptions"
-        @click:row="(_event: unknown, row: { item: ServiceRollout }) => router.push(`/services/rollouts/${row.item.id}`)"
-      >
-        <template #item.created="{ item }">
-          {{ new Date(item.created!).toLocaleString() }}
-        </template>
-        <template #item.serviceOfferingId="{ item }">
-          {{ offeringName(item.serviceOfferingId ?? undefined) }}
-        </template>
-        <template #item.mode="{ item }">
-          {{ t(`ServiceRollouts.modes.${item.mode}`) }}
-        </template>
-        <template #item.state="{ item }">
-          <v-chip
-            :color="rolloutStateColor(item.state)"
-            size="small"
-            label
-          >
-            {{ item.state }}
-          </v-chip>
-        </template>
-        <template #item.progress="{ item }">
-          {{ t('ServiceRollouts.progress', rolloutProgress(item)) }}
-          <span
-            v-if="item.hiddenTargets"
-            class="text-caption"
-          >({{ t('ServiceRollouts.hiddenTargetsShort', {n: item.hiddenTargets}) }})</span>
-        </template>
-        <template #item.actions="{ item }">
-          <RowActionsMenu :items="actions(item)" />
-        </template>
-      </v-data-table-server>
-    </base-material-card>
-  </v-container>
+      <template #item.created="{ item }">
+        {{ formatDateTime(item.created) }}
+      </template>
+      <template #item.state="{ item }">
+        <RolloutStateChip :state="item.state" />
+      </template>
+      <template #item.progress="{ item }">
+        <RolloutProgressBar :rollout="item" />
+      </template>
+      <template #item.actions="{ item }">
+        <RowActionsMenu
+          :items="actions(item)"
+          :tooltip="t('ServiceRollouts.headers.actions')"
+        />
+      </template>
+    </v-data-table-server>
+  </v-card>
+
+  <ServiceRolloutDialog
+    :show="newDialog"
+    @closed="newDialog = false"
+  />
+  <ServiceRolloutCancelDialog
+    :rollout="toCancel"
+    @canceled="toCancel = null"
+    @confirmed="confirmCancel"
+  />
 </template>
+
+<style scoped>
+.rollouts-table :deep(tbody tr) {
+  cursor: pointer;
+}
+
+.rollouts-table__name {
+  font-weight: 600;
+  text-decoration: none;
+}
+</style>
