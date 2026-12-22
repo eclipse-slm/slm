@@ -78,7 +78,7 @@ public class FirmwareUpdateJobServiceImpl implements FirmwareUpdateJobService, F
     }
 
     @Override
-    public void initFirmwareUpdate(UUID resourceId, String softwareNameplateId, String userId, String accessToken) throws Exception {
+    public UUID initFirmwareUpdate(UUID resourceId, String softwareNameplateId, String userId, String accessToken) throws Exception {
         // Check if firmware update is already in progress for the resource (by checking the state of the latest job)
         var firmwareUpdateJobsOfResource = this.firmwareUpdateJobJpaRepository.findByResourceIdOrderByCreatedAtDesc(resourceId);
         if (!firmwareUpdateJobsOfResource.isEmpty()
@@ -98,6 +98,8 @@ public class FirmwareUpdateJobServiceImpl implements FirmwareUpdateJobService, F
         // Create state machine for firmware update job and trigger preparation
         var firmwareUpdateJobStateMachine = this.firmwareUpdateJobStateMachineFactory.create(firmwareUpdateJob, this);
         this.changeStateOfFirmwareUpdateStateMachine(firmwareUpdateJob, firmwareUpdateJobStateMachine, FirmwareUpdateJobEvent.PREPARATION_TRIGGERED);
+
+        return firmwareUpdateJob.getId();
     }
 
     @Override
