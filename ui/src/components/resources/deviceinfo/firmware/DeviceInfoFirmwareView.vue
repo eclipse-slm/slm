@@ -78,7 +78,7 @@ function onSectionStateChanged(section: keyof typeof sectionStates.value, status
 
     <div v-show="!showOverallLoading">
       <RowWithLabel
-        label="Installed version"
+        :label="$t('devices.firmwareTab.installedVersion')"
         :text="installedVersionText"
       />
 

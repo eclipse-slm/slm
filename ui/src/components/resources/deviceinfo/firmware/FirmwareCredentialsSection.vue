@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
@@ -15,6 +16,7 @@ import {useUserStore} from "@/stores/userStore";
 import { SectionState, type SectionStateChangeEvent } from "@/components/resources/deviceinfo/firmware/sectionState";
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const props = defineProps({
   resourceId: {
@@ -65,8 +67,8 @@ function loadFirmwareCredentials() {
     })
     .catch((e) => {
       console.error("Error loading credentials:", e);
-      $toast.error("Failed to load firmware credentials");
-      emit("stateChanged", { state: SectionState.Error, message: "Failed to load firmware credentials" });
+      $toast.error(t('devices.firmwareTab.credentialsLoadFailed'));
+      emit("stateChanged", { state: SectionState.Error, message: t('devices.firmwareTab.credentialsLoadFailed') });
     })
     .finally(() => {
       credentialsLoading.value = false;
@@ -88,11 +90,11 @@ function requestDeleteCredential(credentialId: string) {
 async function unassignFirmwareUpdateCredential(credentialId: string, deleteOrphaned: boolean) {
   try {
     await ResourceManagementClient.resourcesUpdatesApi.unassignFirmwareUpdateCredentialFromResource(props.resourceId, credentialId, deleteOrphaned);
-    $toast.success("Credential unassigned successfully from firmware update.");
+    $toast.success(t('devices.firmwareTab.credentialUnassigned'));
     loadFirmwareCredentials();
   } catch (error) {
     console.error("Error unassigning credential:", error);
-    $toast.error("Failed to unassign credential from firmware update.");
+    $toast.error(t('devices.firmwareTab.credentialUnassignFailed'));
   }
 }
 
@@ -111,11 +113,11 @@ function confirmDeleteCredential() {
 async function assignFirmwareUpdateCredential(credentialId: string) {
   try {
     await ResourceManagementClient.resourcesUpdatesApi.assignFirmwareUpdateCredentialToResource(props.resourceId, credentialId);
-    $toast.success("Credential assigned successfully for firmware update.");
+    $toast.success(t('devices.firmwareTab.credentialAssigned'));
     loadFirmwareCredentials();
   } catch (error) {
     console.error("Error assigning credential:", error);
-    $toast.error("Failed to assign credential for firmware update.");
+    $toast.error(t('devices.firmwareTab.credentialAssignFailed'));
   }
 }
 
@@ -150,10 +152,10 @@ async function handleCredentialSubmission() {
       await PlatformManagementClient.credentialsApi.createOrUpdateCredential(credentialId, credentialCreateRequest);
       await assignFirmwareUpdateCredential(credentialId);
     }
-    $toast.success("Credential for firmware update successfully added.");
+    $toast.success(t('devices.firmwareTab.credentialAdded'));
   } catch (error) {
     console.error("Error adding credential for firmware update:", error);
-    $toast.error("Failed to add credential for firmware update.");
+    $toast.error(t('devices.firmwareTab.credentialAddFailed'));
   } finally {
     submittingCredential.value = false;
     showCredentialDialog.value = false;
@@ -168,7 +170,7 @@ function openCredentialDialog() {
 </script>
 
 <template>
-  <RowWithLabel label="Credentials">
+  <RowWithLabel :label="$t('profile.credentials.title')">
     <template #content>
       <div v-if="credentialsLoading">
         <progress-circular
@@ -178,7 +180,7 @@ function openCredentialDialog() {
       </div>
       <div v-else>
         <div v-if="firmwareCredentials.length === 0">
-          No credentials defined for firmware updates
+          {{ $t('devices.firmwareTab.noCredentials') }}
           <v-btn
             size="small"
             color="secondary"
@@ -212,9 +214,9 @@ function openCredentialDialog() {
 
   <ConfirmDialog
     :show="showCredentialDialog"
-    title="Add credential for firmware update"
-    confirm-button-label="Add"
-    cancel-button-label="Cancel"
+    :title="$t('devices.firmwareTab.addCredential')"
+    :confirm-button-label="$t('devices.firmwareTab.addConfirm')"
+    :cancel-button-label="$t('devices.cancel')"
     :confirm-loading="submittingCredential"
     :width="'30%'"
     @confirmed="handleCredentialSubmission"
@@ -231,9 +233,9 @@ function openCredentialDialog() {
 
   <ConfirmDialog
     :show="showDeleteCredentialDialog"
-    title="Remove credential for firmware update"
-    confirm-button-label="Remove"
-    cancel-button-label="Cancel"
+    :title="$t('devices.firmwareTab.removeCredential')"
+    :confirm-button-label="$t('devices.firmwareTab.removeConfirm')"
+    :cancel-button-label="$t('devices.cancel')"
     :attention="true"
     :confirm-loading="deleteCredentialLoading"
     @confirmed="confirmDeleteCredential"
@@ -242,11 +244,11 @@ function openCredentialDialog() {
     <template #content>
       <div>
         <div class="mb-4">
-          Do you want to remove this credential for firmware update?
+          {{ $t('devices.firmwareTab.removeCredentialText') }}
         </div>
         <v-checkbox
           v-model="deleteCredentialIfOrphaned"
-          label="Delete credential if it becomes orphaned"
+          :label="$t('devices.credentials.deleteOrphaned')"
           density="comfortable"
           hide-details
         />

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
+import {useI18n} from "vue-i18n";
 import {useField, useForm} from "vee-validate";
 import CredentialForm from '@/components/credentials/CredentialForm.vue';
 import {CredentialFormData} from '@/components/credentials/CredentialTypes';
@@ -11,6 +12,7 @@ import {debounce} from "chart.js/helpers";
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: RemoteAccessFormData): void }>();
 const props = defineProps<{ modelValue: RemoteAccessFormData }>();
+const {t} = useI18n();
 
 // Stores
 const resourceDevicesStores = useResourceDevicesStore();
@@ -49,18 +51,18 @@ const { validate } = useForm({
     credentialFormData: undefined
   }
 });
-const { value: connectionTypeField, errorMessage: connectionTypeError } = useField<string>('connectionTypeName', (v: string | undefined) => v ? true : 'Connection Type is required');
+const { value: connectionTypeField, errorMessage: connectionTypeError } = useField<string>('connectionTypeName', (v: string | undefined) => v ? true : t('devices.remoteAccess.typeRequired'));
 const { value: connectionPortField, errorMessage: connectionPortError } = useField<number | string>('connectionPort', (v: number | string | null | undefined) => {
-   if (v === undefined || v === null || v === '') return 'Connection Port is required';
+   if (v === undefined || v === null || v === '') return t('devices.remoteAccess.portRequired');
    const n = Number(v);
-   if (isNaN(n) || n < 1 || n > 65535) return 'Port must be a number between 1 and 65535';
+   if (isNaN(n) || n < 1 || n > 65535) return t('devices.remoteAccess.portInvalid');
    return true;
  });
 const { value: remoteAccessUsernameField, errorMessage: remoteAccessUsernameError } = useField<string>(
   'remoteAccessUsername',
   (v: string | undefined) => {
     if (!showRemoteAccessUsername.value) return true;
-    return v ? true : 'Username is required';
+    return v ? true : t('profile.credentials.form.usernameRequired');
   }
 );
 
@@ -108,7 +110,7 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
         id="resource-select-connection-type"
         v-model="connectionTypeField"
         required
-        label="Connection Type"
+        :label="$t('devices.remoteAccess.type')"
         prepend-icon="mdi-connection"
         :items="resourceConnectionTypes"
         item-title="prettyName"
@@ -122,7 +124,7 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
         v-model="connectionPortField"
         type="number"
         required
-        label="Connection Port"
+        :label="$t('devices.remoteAccess.port')"
         prepend-icon="mdi-counter"
         persistent-placeholder
         :error-messages="connectionPortError"
@@ -133,7 +135,7 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
   <v-text-field
     v-if="showRemoteAccessUsername"
     v-model="remoteAccessUsername"
-    label="Username"
+    :label="$t('profile.credentials.form.username')"
     prepend-icon="mdi-account"
     :error="!!remoteAccessUsernameError"
     :error-messages="remoteAccessUsernameError"

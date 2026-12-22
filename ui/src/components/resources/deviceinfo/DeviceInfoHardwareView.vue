@@ -106,11 +106,11 @@ const getMetric = () => {
       setTimeout(getMetric, selectedInterval.value * 1000);
     }
     metrics.value = [];
-    metrics.value.push({ category: 'System', name: 'OS', value: metric.OS });
-    metrics.value.push({ category: 'CPU', name: 'Architecture', value: metric.ProArc });
-    metrics.value.push({ category: 'CPU', name: 'Usage', value: metric.CPULoad, unit: '%' });
-    metrics.value.push({ category: 'RAM', name: 'Installed', value: metric.SizOfTheRam, unit: 'kilobytes' });
-    metrics.value.push({ category: 'RAM', name: 'Usage', value: metric.AllocatedMemory, unit: '%' });
+    metrics.value.push({ category: t('devices.hardware.system'), name: 'OS', value: metric.OS });
+    metrics.value.push({ category: 'CPU', name: t('devices.hardware.architecture'), value: metric.ProArc });
+    metrics.value.push({ category: 'CPU', name: t('devices.hardware.usage'), value: metric.CPULoad, unit: '%' });
+    metrics.value.push({ category: 'RAM', name: t('devices.hardware.installed'), value: metric.SizOfTheRam, unit: 'kilobytes' });
+    metrics.value.push({ category: 'RAM', name: t('devices.hardware.usage'), value: metric.AllocatedMemory, unit: '%' });
 
     remainingTime.value = selectedInterval.value;
   }).catch((e) => {

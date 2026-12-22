@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import VCodeBlock from "@wdns/vue-code-block";
 import { formatDateTime } from "@/utils/dateUtils";
@@ -20,6 +21,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits<{ stateChanged: [SectionStateChangeEvent] }>();
+const {t} = useI18n();
 
 const hasJobs = computed(() => Array.isArray(props.firmwareUpdateJobs));
 
@@ -35,12 +37,12 @@ watch(
   { immediate: true }
 );
 
-const jobTableHeaders = [
-  { title: "Created", key: "create", value: "createdAt", width: "20%" },
-  { title: "Target Version", key: "version", value: "version", width: "20%" },
-  { title: "State", key: "state", value: "firmwareUpdateState", width: "20%" },
-  { title: "Job Id", key: "id", value: "id", width: "40%" },
-];
+const jobTableHeaders = computed(() => [
+  { title: t('devices.firmwareTab.created'), key: "create", value: "createdAt", width: "20%" },
+  { title: t('devices.firmwareTab.targetVersion'), key: "version", value: "version", width: "20%" },
+  { title: t('devices.firmwareTab.state'), key: "state", value: "firmwareUpdateState", width: "20%" },
+  { title: t('devices.firmwareTab.jobId'), key: "id", value: "id", width: "40%" },
+]);
 
 const logCollapsedStates = ref<Record<string, boolean>>({});
 function toggleLogCollapse(firmwareUpdateJobId: string) {
@@ -53,18 +55,18 @@ const firmwareUpdateJobLogMessages = computed(() => (firmwareUpdateJobId: string
   if (job?.logMessages?.length) {
     return job.logMessages.join("\n");
   }
-  return "No messages available";
+  return t('devices.noMessages');
 });
 </script>
 
 <template>
   <RowWithLabel
-    label="Update jobs"
+    :label="$t('devices.firmwareTab.jobs')"
     :divider="true"
   >
     <template #content>
       <div v-if="firmwareUpdateJobs?.length === 0">
-        No jobs available
+        {{ $t('devices.firmwareTab.noJobs') }}
       </div>
       <v-data-table
         v-else
@@ -108,16 +110,16 @@ const firmwareUpdateJobLogMessages = computed(() => (firmwareUpdateJobId: string
               <v-divider />
               <RowWithLabel
                 v-if="item.failureReason"
-                label="Failure Reason"
+                :label="$t('devices.firmwareTab.failureReason')"
                 :text="item.failureReason || 'N/A'"
               />
 
               <RowWithLabel
-                label="Driver Log"
+                :label="$t('devices.firmwareTab.driverLog')"
               >
                 <template #content>
-                  <span v-if="!logCollapsedStates[item.id]">Show</span>
-                  <span v-else>Hide</span>
+                  <span v-if="!logCollapsedStates[item.id]">{{ $t('devices.firmwareTab.show') }}</span>
+                  <span v-else>{{ $t('devices.firmwareTab.hide') }}</span>
                   <v-icon
                     style="cursor: pointer;"
                     size="small"
@@ -139,7 +141,7 @@ const firmwareUpdateJobLogMessages = computed(() => (firmwareUpdateJobId: string
               </RowWithLabel>
             </div>
             <div v-else>
-              No state transitions
+              {{ $t('devices.noStateTransitions') }}
             </div>
           </td>
         </template>

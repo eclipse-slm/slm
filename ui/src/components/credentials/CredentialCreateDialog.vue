@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed, PropType } from 'vue';
+import { useI18n } from 'vue-i18n';
 import CustomDialog from '@/components/base/CustomDialog.vue';
 import PlatformManagementClient from '@/api/platform-management/platform-management-client';
 import { useToast } from '@/utils/toast';
@@ -11,6 +12,7 @@ import CredentialForm from '@/components/credentials/CredentialForm.vue';
 import { CredentialFormData } from '@/components/credentials/CredentialTypes';
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -53,7 +55,7 @@ async function onSubmit() {
   submitting.value = true;
 
   if (!credentialFormData.value?.isFormValid || !credentialFormData.value.formData.data) {
-    apiError.value = 'Form is not valid';
+    apiError.value = t('profile.credentials.form.invalid');
     submitting.value = false;
     return;
   }
@@ -76,7 +78,7 @@ async function onSubmit() {
     clearForm();
   }).catch((err) => {
     logRequestError(err);
-    $toast.error('Error creating credential: ' + (err?.message ?? 'Unknown error'));
+    $toast.error(t('profile.credentials.form.createFailed', {message: err?.message ?? t('profile.credentials.form.unknownError')}));
   }).finally(() => {
     submitting.value = false;
   });
@@ -92,7 +94,7 @@ function onCancel() {
 <template>
   <CustomDialog
     :show="dialogActive"
-    title="Create credential"
+    :title="$t('profile.credentials.form.createTitle')"
     :width="'30%'"
     @canceled="onCancel"
   >
@@ -123,7 +125,7 @@ function onCancel() {
             variant="text"
             @click="onCancel"
           >
-            Cancel
+            {{ $t('profile.credentials.cancel') }}
           </v-btn>
         </v-col>
         <v-col cols="8" />
@@ -139,7 +141,7 @@ function onCancel() {
               size="16"
               width="2"
             />
-            <span v-else>Create</span>
+            <span v-else>{{ $t('profile.credentials.form.create') }}</span>
           </v-btn>
         </v-col>
       </v-row>

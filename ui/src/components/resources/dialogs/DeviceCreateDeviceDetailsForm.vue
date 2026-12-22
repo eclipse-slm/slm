@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { watch, computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useForm, useField } from 'vee-validate';
 import type { DeviceDetailsForm } from './DeviceDialogCreateTypes';
 import { useResourceDevicesStore } from '@/stores/resourceDevicesStore';
@@ -9,11 +10,12 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: DeviceDetailsForm): v
 const props = defineProps<{ modelValue: DeviceDetailsForm }>();
 
 const resourceDevicesStore = useResourceDevicesStore();
+const {t} = useI18n();
 const locations = computed(() => resourceDevicesStore.locations);
 
 // Validation rules
-const hostnameRule = (v: string) => /^[A-Za-z0-9_-]+$/.test(v) || 'Invalid hostname';
-const ipRule = (v: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(v) || 'Invalid IP';
+const hostnameRule = (v: string) => /^[A-Za-z0-9_-]+$/.test(v) || t('devices.form.hostnameInvalid');
+const ipRule = (v: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(v) || t('devices.form.ipInvalid');
 
 // vee-validate form
 const { validate } = useForm({
@@ -27,8 +29,8 @@ const { validate } = useForm({
   },
 });
 
-const { value: hostname, errorMessage: hostnameError } = useField<string>('hostname', (v: string) => v ? hostnameRule(v) : 'Hostname is required');
-const { value: ip, errorMessage: ipError } = useField<string>('ip', (v: string) => v ? ipRule(v) : 'IP is required');
+const { value: hostname, errorMessage: hostnameError } = useField<string>('hostname', (v: string) => v ? hostnameRule(v) : t('devices.form.hostnameRequired'));
+const { value: ip, errorMessage: ipError } = useField<string>('ip', (v: string) => v ? ipRule(v) : t('devices.form.ipRequired'));
 const { value: locationId } = useField<string>('locationId');
 const { value: assetId } = useField<string>('assetId');
 const { value: manufacturerName } = useField<string>('manufacturerName');
@@ -69,14 +71,14 @@ watch([hostname, ip, locationId, assetId, manufacturerName, product], async () =
   <form @submit.prevent>
     <v-text-field
       v-model="hostname"
-      label="Hostname"
+      :label="$t('devices.form.hostname')"
       required
       prepend-inner-icon="mdi-dns"
       :error-messages="hostnameError"
     />
     <v-text-field
       v-model="ip"
-      label="IP"
+      :label="$t('devices.form.ip')"
       required
       prepend-inner-icon="mdi-ip"
       :error-messages="ipError"
@@ -87,17 +89,17 @@ watch([hostname, ip, locationId, assetId, manufacturerName, product], async () =
     />
     <v-text-field
       v-model="assetId"
-      label="Asset ID"
+      :label="$t('devices.form.assetId')"
       prepend-inner-icon="mdi-barcode"
     />
     <v-text-field
       v-model="manufacturerName"
-      label="Manufacturer Name"
+      :label="$t('devices.manufacturer')"
       prepend-inner-icon="mdi-factory"
     />
     <v-text-field
       v-model="product"
-      label="Product"
+      :label="$t('devices.product')"
       prepend-inner-icon="mdi-cube"
     />
   </form>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import { computed, nextTick, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
@@ -11,6 +12,7 @@ import type { PropType } from "vue";
 import { SectionState, type SectionStateChangeEvent } from "@/components/resources/deviceinfo/firmware/sectionState";
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const props = defineProps({
   resourceId: {
@@ -55,18 +57,18 @@ function activateFirmwareUpdate(firmwareUpdateJobId: string) {
       if (useGatedResourceJobsStore().noticeIfWaiting(response)) {
         return;
       }
-      $toast.info("Firmware update activation started");
+      $toast.info(t('devices.firmwareTab.activateStarted'));
       emit("activate-started");
     })
     .catch((e) => {
       console.error("Error starting firmware update activation:", e);
-      $toast.error("Failed to start firmware update activation");
+      $toast.error(t('devices.firmwareTab.activateFailed'));
     });
 }
 </script>
 
 <template>
-  <RowWithLabel label="Update status">
+  <RowWithLabel :label="$t('devices.firmwareTab.status')">
     <template #content>
       <v-row
         v-if="firmwareUpdateInformation.isUpdateInProgress"
@@ -88,9 +90,7 @@ function activateFirmwareUpdate(firmwareUpdateJobId: string) {
           </v-chip>
         </div>
         <div v-else>
-          Firmware update to version
-          {{ getVersionTextOfSoftwareNameplate(availableVersions, firstJob?.softwareNameplateId) }}
-          prepared
+          {{ $t('devices.firmwareTab.prepared', {version: getVersionTextOfSoftwareNameplate(availableVersions, firstJob?.softwareNameplateId)}) }}
 
           <v-icon class="mx-2">
             mdi-arrow-right
@@ -101,7 +101,7 @@ function activateFirmwareUpdate(firmwareUpdateJobId: string) {
             size="small"
             @click="activateFirmwareUpdate(firstJob.id)"
           >
-            Activate
+            {{ $t('devices.firmwareTab.activate') }}
           </v-btn>
         </div>
       </v-row>

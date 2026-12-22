@@ -32,7 +32,7 @@
           variant="outlined"
           type="info"
         >
-          {{ 'No submodels found.' }}
+          {{ $t('devices.submodels.none') }}
         </v-alert>
       </div>
     </div>
@@ -42,7 +42,7 @@
         <v-file-input
           v-model="file"
           accept=".aasx"
-          :placeholder="'Select .aasx file'"
+          :placeholder="$t('devices.submodels.selectFile')"
           variant="underlined"
         />
       </v-col>
@@ -60,8 +60,10 @@
     </v-row>
     <confirm-dialog
       :show="submodelToDelete !== undefined"
-      :title="'Delete submodel ' + (submodelToDelete == null ? '' : submodelToDelete.idShort)"
-      text="Do you want to delete this submodel?"
+      :title="$t('devices.submodels.deleteTitle', {name: submodelToDelete?.idShort ?? ''})"
+      :text="$t('devices.submodels.deleteText')"
+      :confirm-button-label="$t('devices.delete')"
+      :cancel-button-label="$t('devices.cancel')"
       @confirmed="deleteSubmodel(submodelToDelete)"
       @canceled="submodelToDelete = null"
     />
@@ -70,6 +72,7 @@
 
 <script setup lang="ts">
 import {ref, onMounted, computed} from 'vue'
+import {useI18n} from 'vue-i18n'
 import RowActionsMenu from '@/components/tables/RowActionsMenu.vue'
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue'
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
@@ -85,28 +88,29 @@ const props = defineProps({
 })
 
 const envStore = useEnvStore();
+const {t} = useI18n();
 
 const aasDescriptor = ref<AssetAdministrationShellDescriptor>({})
 const submodels = ref<SubmodelDescriptor[]>([]);
 const submodelToDelete = ref<string|undefined>(undefined)
 const file = ref<File|undefined>(undefined)
 const aasGuiUrl = envStore.basyxAasGuiUrl;
-const headers = [
-  { title: 'Id Short', value: 'idShort', sortable: true, width: '25%' },
-  { title: 'Id', value: 'id', sortable: true, width: '30%' },
-  { title: 'Semantic Id', value: 'semanticId', sortable: true, width: '30%' },
-  { title: 'Actions', value: 'actions', sortable: false, width: '15%', align: 'center' },
-]
+const headers = computed(() => [
+  { title: t('devices.submodels.idShort'), value: 'idShort', sortable: true, width: '25%' },
+  { title: t('devices.submodels.id'), value: 'id', sortable: true, width: '30%' },
+  { title: t('devices.submodels.semanticId'), value: 'semanticId', sortable: true, width: '30%' },
+  { title: t('devices.actions'), value: 'actions', sortable: false, width: '15%', align: 'center' },
+])
 
 const rowActions = (item: SubmodelDescriptor) => [
   {
     key: 'open',
-    title: 'Open in AAS GUI',
+    title: t('devices.submodels.open'),
     icon: 'mdi-open-in-new',
     hidden: !aasDescriptor.value?.endpoints,
     onClick: () => window.open(`${aasGuiUrl}/?aas=${aasDescriptor.value.endpoints[0].protocolInformation.href}&path=${item.endpoints[0].protocolInformation.href}`, '_blank'),
   },
-  { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', onClick: () => { submodelToDelete.value = item; } },
+  { key: 'delete', title: t('devices.delete'), icon: 'mdi-delete', color: 'error', onClick: () => { submodelToDelete.value = item; } },
 ]
 
 const loading_aasDescriptor = ref(true);
