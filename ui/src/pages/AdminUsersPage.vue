@@ -46,13 +46,29 @@
         item-value="username"
         show-select
       >
-        <template #item.admin="{ item }">
+        <template #item.roles="{ item }">
           <v-chip
+            v-for="role in item.roles"
+            :key="role"
             size="small"
-            :color="item.admin ? 'success' : 'default'"
+            class="mr-1"
+            :color="role === 'slm-admin' ? 'success' : 'default'"
           >
-            {{ item.admin ? 'Admin' : 'User' }}
+            {{ role }}
           </v-chip>
+          <span
+            v-if="item.roles.length === 0"
+            class="text-medium-emphasis"
+          >-</span>
+        </template>
+        <template #item.actions="{ item }">
+          <v-btn
+            icon="mdi-account-key"
+            variant="text"
+            title="Edit roles"
+            :data-testid="`edit-roles-${item.username}`"
+            @click="userToEditRoles = item"
+          />
         </template>
       </v-data-table>
     </base-material-card>
@@ -156,12 +172,17 @@
             </v-col>
             <v-col cols="12">
               <v-checkbox
-                v-model="createUserForm.isAdmin"
-                label="Create as admin"
-              />
-              <v-checkbox
                 v-model="createUserForm.isPasswordTemporary"
                 label="Temporary password"
+              />
+            </v-col>
+            <v-col cols="12">
+              <div class="text-subtitle-1">
+                Roles
+              </div>
+              <UserRolesSelect
+                v-model="createUserForm.roles"
+                :roles="assignableRoles"
               />
             </v-col>
           </v-row>
@@ -183,6 +204,13 @@
         </v-btn>
       </template>
     </CustomDialog>
+
+    <UserRolesDialog
+      :user="userToEditRoles"
+      :assignable-roles="assignableRoles"
+      @closed="userToEditRoles = null"
+      @saved="onRolesSaved"
+    />
 
     <ConfirmDialog
       :show="showDeleteUsersDialog"
@@ -210,6 +238,8 @@
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import UserGroupsPanel from "@/components/admin/UserGroupsPanel.vue";
+import UserRolesDialog from "@/components/admin/UserRolesDialog.vue";
+import UserRolesSelect from "@/components/admin/UserRolesSelect.vue";
 import CustomDialog from "@/components/base/CustomDialog.vue";
 import PlatformManagementClient from "@/api/platform-management/platform-management-client";
 import { Field, Form as ValidationForm } from "vee-validate";
@@ -222,7 +252,7 @@ const createEmptyUserForm = () => ({
   email: '',
   password: '',
   isPasswordTemporary: false,
-  isAdmin: false,
+  roles: ['slm-operator'],
 });
 
 export default {
@@ -230,6 +260,8 @@ export default {
   components: {
     OverviewHeading,
     UserGroupsPanel,
+    UserRolesDialog,
+    UserRolesSelect,
     ConfirmDialog,
     CustomDialog,
     Field,
@@ -272,6 +304,8 @@ export default {
     return {
       activeTab: 'users',
       users: [],
+      assignableRoles: [],
+      userToEditRoles: null,
       showCreateUserDialog: false,
       showDeleteUsersDialog: false,
       selectedUsernames: [],
@@ -287,7 +321,8 @@ export default {
         { title: 'First Name', key: 'firstName', sortable: true },
         { title: 'Last Name', key: 'lastName', sortable: true },
         { title: 'Email', key: 'email', sortable: true },
-        { title: 'Role', key: 'admin', sortable: true },
+        { title: 'Roles', key: 'roles', sortable: false },
+        { title: '', key: 'actions', sortable: false, align: 'end' },
       ];
     },
     hasSelectedUsers() {
@@ -301,8 +336,20 @@ export default {
   },
   created() {
     this.loadUsers();
+    this.loadAssignableRoles();
   },
   methods: {
+    async loadAssignableRoles() {
+      try {
+        this.assignableRoles = await PlatformManagementClient.getAssignableRoles();
+      } catch {
+        this.$toast.error('Failed to load the assignable roles');
+      }
+    },
+    async onRolesSaved() {
+      this.userToEditRoles = null;
+      await this.loadUsers();
+    },
     async loadUsers() {
       try {
         this.users = await PlatformManagementClient.getUsers();
@@ -382,8 +429,8 @@ export default {
         this.$toast.info(`User '${sanitizedUserForm.username}' created`);
         this.onCancelCreateUser();
         await this.loadUsers();
-      } catch {
-        this.$toast.error('Failed to create user');
+      } catch (error) {
+        this.$toast.error(error?.response?.data?.message || 'Failed to create user');
       } finally {
         this.createUserInProgress = false;
       }

@@ -8,13 +8,13 @@ public final class ChangeManagementRoles {
 
     /**
      * Marks devices and edge guards: may submit audit events for instances they can access, never start jobs or
-     * approve. Wins over {@link #OPERATOR}, which they get through the default role.
+     * approve. Wins over {@link #OPERATOR}.
      */
     public static final String DEVICE = "slm-device";
 
     /**
-     * May start jobs on targets (deploy, update, undeploy, ...). A default role of the realm, so every person has it;
-     * agents and per-service-instance clients do not.
+     * May start jobs on targets (deploy, update, undeploy, ...). Assigned to users in the user management of
+     * Platform Management; agents and per-service-instance clients do not have it.
      */
     public static final String OPERATOR = "slm-operator";
 

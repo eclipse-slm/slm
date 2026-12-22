@@ -141,6 +141,11 @@ components:
           type: "string"
         passwordTemporary:
           type: "boolean"
+        roles:
+          items:
+            type: "string"
+          type: "array"
+          uniqueItems: true
         username:
           minLength: 1
           pattern: "^[A-Za-z][A-Za-z0-9_-]*$"
@@ -180,6 +185,16 @@ components:
           type: "string"
       required:
       - "name"
+      type: "object"
+    UserRolesUpdateRequest:
+      properties:
+        roles:
+          items:
+            type: "string"
+          type: "array"
+          uniqueItems: true
+      required:
+      - "roles"
       type: "object"
   securitySchemes:
     bearer_auth:
@@ -563,6 +578,22 @@ paths:
       summary: "Add user"
       tags:
       - "User Management"
+  /users/assignable-roles:
+    get:
+      operationId: "getAssignableRoles"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: "string"
+                type: "array"
+                uniqueItems: true
+          description: "OK"
+      summary: "Get the realm roles that can be assigned to users"
+      tags:
+      - "User Management"
   /users/{username}:
     delete:
       operationId: "deleteUser"
@@ -591,6 +622,58 @@ paths:
         "200":
           description: "OK"
       summary: "Grant admin role to user by username"
+      tags:
+      - "User Management"
+  /users/{username}/roles:
+    get:
+      operationId: "getUserRoles"
+      parameters:
+      - in: "path"
+        name: "username"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: "string"
+                type: "array"
+                uniqueItems: true
+          description: "OK"
+      summary: "Get the assignable realm roles a user has"
+      tags:
+      - "User Management"
+    put:
+      description: "Assigns the listed roles and revokes all other assignable roles.\
+        \ Revoking a role ends the sessions of the user; access tokens that were already\
+        \ issued keep the role until they expire."
+      operationId: "setUserRoles"
+      parameters:
+      - in: "path"
+        name: "username"
+        required: true
+        schema:
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserRolesUpdateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: "string"
+                type: "array"
+                uniqueItems: true
+          description: "OK"
+      summary: "Set the assignable realm roles of a user"
       tags:
       - "User Management"
 security:

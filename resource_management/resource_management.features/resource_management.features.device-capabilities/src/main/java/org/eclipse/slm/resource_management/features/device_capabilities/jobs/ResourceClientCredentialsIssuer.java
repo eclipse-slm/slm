@@ -22,7 +22,8 @@ import java.util.function.Supplier;
  * Issues Keycloak client credentials of a resource for capabilities whose INSTALL action sets
  * {@code issueResourceClientCredentials} (e.g. the self description service, which writes to BaSyx with a token of
  * audience {@value #AUDIENCE}): a confidential client {@code slm-resource-<resourceId>} with only the service account
- * flow enabled is created in realm {@value #REALM}, or, if it exists, its secret is regenerated.
+ * flow enabled is created in realm {@value #REALM}, or, if it exists, its secret is regenerated. Its service account gets
+ * the realm role {@value #BASYX_WRITE_ROLE}, which the BaSyx APIs require for writing.
  *
  * <p>The Admin API is called with the service account of Resource Management (client credentials of its own client,
  * see {@link MultiTenantKeycloakRegistration}), never with the user token: the service account needs the right
@@ -42,6 +43,7 @@ public class ResourceClientCredentialsIssuer implements ResourceEventInternalLis
     public static final String REALM = "fabos";
     public static final String CLIENT_ID_PREFIX = "slm-resource-";
     public static final String AUDIENCE = "basyx";
+    public static final String BASYX_WRITE_ROLE = "basyx-write";
     public static final String AUDIENCE_MAPPER_NAME = "basyx-audience";
 
     private final Supplier<RealmResource> realmResourceSupplier;
@@ -90,7 +92,16 @@ public class ResourceClientCredentialsIssuer implements ResourceEventInternalLis
         if (secret == null || secret.isEmpty()) {
             throw new IllegalStateException("Keycloak returned no secret for client '" + clientId + "'");
         }
+        this.assignBasyxWriteRole(clientId);
         return Map.of(CLIENT_ID_VAR, clientId, CLIENT_SECRET_VAR, secret);
+    }
+
+    /** Idempotent: Keycloak ignores roles that are already assigned. */
+    private void assignBasyxWriteRole(String clientId) {
+        var realm = this.realmResourceSupplier.get();
+        var serviceAccountId = clientResource(clientId).getServiceAccountUser().getId();
+        realm.users().get(serviceAccountId).roles().realmLevel()
+                .add(List.of(realm.roles().get(BASYX_WRITE_ROLE).toRepresentation()));
     }
 
     /** Deletes the client of the resource, best effort: a missing client is fine, other errors are only logged. */
