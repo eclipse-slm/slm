@@ -197,5 +197,7 @@
     "auto": "Approve automatically (with review afterwards)",
     "saved": "Risk class saved",
     "failed": "The risk class could not be saved"
-  }
+  },
+  "reported": "reported",
+  "reportedHint": "Rows marked \"reported\" were stated by the requester (for changes on a device: by the device). The SLM has not verified their values."
 }

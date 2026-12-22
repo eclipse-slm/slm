@@ -197,5 +197,7 @@
     "auto": "Automatisch genehmigen (mit späterer Prüfung)",
     "saved": "Risikoklasse gespeichert",
     "failed": "Die Risikoklasse konnte nicht gespeichert werden"
-  }
+  },
+  "reported": "gemeldet",
+  "reportedHint": "Mit „gemeldet“ markierte Zeilen stammen vom Antragsteller (bei Änderungen am Gerät: vom Gerät). Das SLM hat ihre Werte nicht geprüft."
 }

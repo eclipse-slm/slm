@@ -221,6 +221,12 @@
         <base-material-card :title="t('changes.whatChanges')">
           <div class="cr-section">
             <p>{{ summary }}</p>
+            <p
+              v-if="hasReportedChanges"
+              class="text-muted"
+            >
+              {{ t('changes.reportedHint') }}
+            </p>
           </div>
           <v-table
             v-if="(cr.changes ?? []).length > 0"
@@ -240,6 +246,10 @@
               >
                 <td class="mono">
                   {{ change.key }}
+                  <base-status-chip
+                    v-if="change.recordedBy === 'REQUESTER'"
+                    :text="t('changes.reported')"
+                  />
                 </td>
                 <td
                   class="mono text-muted"
@@ -468,6 +478,8 @@ const hasActions = computed(() => {
 });
 
 const summary = computed(() => cr.value ? names.summary(cr.value) : '');
+/** Values stated by the requester or the device, which the SLM has not verified. */
+const hasReportedChanges = computed(() => (cr.value?.changes ?? []).some(change => change.recordedBy === 'REQUESTER'));
 const offering = computed(() => cr.value ? names.offering(cr.value) : undefined);
 const dates = computed(() => ([
   ['created', cr.value?.createdAt], ['submitted', cr.value?.submittedAt],
