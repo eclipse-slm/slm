@@ -1,9 +1,9 @@
 <template>
   <ConfirmDialog
     :show="show"
-    :title="isEdit ? `Edit risk class ${form.level}` : 'Add risk class'"
-    confirm-button-label="Save"
-    cancel-button-label="Cancel"
+    :title="isEdit ? t('changes.riskClass.edit', {level: form.level}) : t('changes.riskClass.add')"
+    :confirm-button-label="t('changes.riskClass.save')"
+    :cancel-button-label="t('changes.cancel')"
     :confirm-button-disabled="!valid"
     :confirm-loading="loading"
     width="640"
@@ -14,69 +14,63 @@
       <div class="rc-form">
         <v-text-field
           v-model.number="form.level"
-          label="Level"
+          :label="t('changes.riskClass.level')"
           type="number"
           min="0"
           :disabled="isEdit"
           :error-messages="levelError"
-          hint="Higher level = higher risk"
+          :hint="t('changes.riskClass.levelHint')"
           persistent-hint
-          variant="outlined"
         />
         <v-text-field
           v-model="form.name"
-          label="Name"
-          variant="outlined"
-          :error-messages="form.name.trim() ? [] : ['Required']"
+          :label="t('changes.riskClass.name')"
+          :error-messages="form.name.trim() ? [] : [t('changes.riskClass.required')]"
         />
         <v-textarea
           v-model="form.description"
-          label="Description"
+          :label="t('changes.riskClass.description')"
           rows="2"
           auto-grow
-          variant="outlined"
         />
         <v-text-field
           v-model.number="form.requiredApprovals"
-          label="Required approvals"
+          :label="t('changes.riskClass.approvals')"
           type="number"
           min="0"
-          variant="outlined"
-          :error-messages="form.requiredApprovals >= 0 ? [] : ['Must not be negative']"
-          hint="Distinct persons who must approve; the requester never counts"
+          :error-messages="form.requiredApprovals >= 0 ? [] : [t('changes.riskClass.negative')]"
+          :hint="t('changes.riskClass.approvalsHint')"
           persistent-hint
         />
         <v-combobox
           v-model="form.approverRoles"
-          label="Approver roles"
+          :label="t('changes.riskClass.roles')"
           multiple
           chips
           closable-chips
           clearable
-          variant="outlined"
-          hint="Realm roles allowed to approve, e.g. slm-admin; press Enter after each"
+          :hint="t('changes.riskClass.rolesHint')"
           persistent-hint
         />
         <v-combobox
           v-model="form.approverGroups"
-          label="Approver groups"
+          :label="t('changes.riskClass.groups')"
           multiple
           chips
           closable-chips
           clearable
-          variant="outlined"
-          hint="Group paths allowed to approve, e.g. /ops; press Enter after each"
+          :hint="t('changes.riskClass.groupsHint')"
           persistent-hint
         />
         <v-switch
           v-model="form.agentsMayPropose"
-          label="Agents may propose changes of this class"
+          :label="t('changes.riskClass.agents')"
           color="primary"
           hide-details
         />
         <v-switch
           v-model="form.autoApprove"
-          label="Approve automatically (with review afterwards)"
+          :label="t('changes.riskClass.auto')"
           color="primary"
           hide-details
         />
@@ -87,6 +81,7 @@
 
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
+import {useI18n} from "vue-i18n";
 import {useToast} from "@/utils/toast";
 import logRequestError from "@/api/restApiHelper";
 import type {RiskClass} from "@/api/service-management/client";
@@ -101,6 +96,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ (e: 'canceled'): void, (e: 'confirmed'): void }>();
 
+const {t} = useI18n();
 const $toast = useToast();
 const store = useChangeManagementStore();
 
@@ -138,8 +134,8 @@ watch(() => props.show, (show) => {
 
 const levelError = computed(() => {
   const level = form.value.level;
-  if (!Number.isInteger(level) || level < 0) return ['A whole number ≥ 0'];
-  if (!isEdit.value && props.existingLevels.includes(level)) return ['This level exists already'];
+  if (!Number.isInteger(level) || level < 0) return [t('changes.riskClass.levelInvalid')];
+  if (!isEdit.value && props.existingLevels.includes(level)) return [t('changes.riskClass.levelExists')];
   return [];
 });
 
@@ -160,11 +156,11 @@ async function onSave() {
       agentsMayPropose: f.agentsMayPropose,
       autoApprove: f.autoApprove,
     });
-    $toast.success('Risk class saved');
+    $toast.success(t('changes.riskClass.saved'));
     emit('confirmed');
   } catch (e) {
     logRequestError(e);
-    $toast.error('Failed to save risk class');
+    $toast.error(t('changes.riskClass.failed'));
   } finally {
     loading.value = false;
   }

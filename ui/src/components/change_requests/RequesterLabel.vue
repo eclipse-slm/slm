@@ -2,9 +2,8 @@
   <span class="requester-label">
     <v-icon
       :icon="requesterIcon(requester?.type)"
-      :color="requester?.type === 'AGENT' ? 'deep-purple' : undefined"
+      :color="requester?.type === 'AGENT' ? 'secondary' : undefined"
       size="small"
-      :title="requester?.type"
       class="mr-1"
     />
     {{ requester?.name || requester?.subject || '–' }}

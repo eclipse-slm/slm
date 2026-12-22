@@ -106,7 +106,7 @@ onUnmounted(() => clearInterval(timer));
 
     <div class="slm-two">
       <base-material-card :title="t('ServiceRollouts.headers.progress')">
-        <div class="pa-4">
+        <div>
           <RolloutProgressBar :rollout="rollout" />
           <dl class="rollout-counts">
             <div
@@ -121,7 +121,7 @@ onUnmounted(() => clearInterval(timer));
       </base-material-card>
 
       <base-material-card :title="t('rollouts.settings')">
-        <dl class="rollout-facts pa-4">
+        <dl class="rollout-facts">
           <template v-if="rollout.changeRequestId">
             <dt>{{ t('ServiceRollouts.changeRequest') }}</dt>
             <dd>
@@ -149,7 +149,7 @@ onUnmounted(() => clearInterval(timer));
     </div>
 
     <base-material-card :title="t('rollouts.targets', {n: rollout.targets?.length ?? 0})">
-      <div class="pa-4">
+      <div>
         <ServiceRolloutTargetsTable :targets="rollout.targets ?? []" />
       </div>
     </base-material-card>

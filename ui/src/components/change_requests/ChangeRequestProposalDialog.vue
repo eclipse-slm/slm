@@ -1,9 +1,9 @@
 <template>
   <ConfirmDialog
     :show="show"
-    title="Submit as change request"
-    confirm-button-label="Submit"
-    cancel-button-label="Cancel"
+    :title="t('changes.proposal.title')"
+    :confirm-button-label="t('changes.command.submit')"
+    :cancel-button-label="t('changes.cancel')"
     :confirm-button-disabled="!title.trim() || !justification.trim()"
     :confirm-loading="loading"
     width="560"
@@ -13,34 +13,30 @@
     <template #content>
       <v-alert
         type="info"
-        variant="tonal"
         density="compact"
         class="mb-4"
       >
-        {{ reason || 'This target is under change control.' }}
-        The change runs once the change request is approved.
+        {{ reason || t('changes.proposal.reason') }}
+        {{ t('changes.proposal.text') }}
       </v-alert>
       <v-text-field
         v-model="title"
-        label="Title"
-        variant="outlined"
+        :label="t('changes.proposal.name')"
       />
       <v-textarea
         v-model="justification"
-        label="Justification (required)"
+        :label="t('changes.proposal.justification')"
         rows="3"
         auto-grow
-        variant="outlined"
         autofocus
       />
       <v-select
         v-model="riskClass"
         :items="riskClassItems"
-        label="Risk class (optional)"
-        hint="The server may raise it to the default class; it never lowers it"
+        :label="t('changes.proposal.riskClass')"
+        :hint="t('changes.proposal.riskHint')"
         persistent-hint
         clearable
-        variant="outlined"
       />
     </template>
   </ConfirmDialog>
@@ -48,12 +44,14 @@
 
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
+import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
 import {useToast} from "@/utils/toast";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import type {ChangeRequestCreateRequest} from "@/api/service-management/client";
 import logRequestError from "@/api/restApiHelper";
+import {requestErrorText} from "@/utils/bulkRun";
 import {riskClassLabel} from "@/utils/changeRequests";
 import {useChangeManagementStore} from "@/stores/changeManagementStore";
 
@@ -77,6 +75,7 @@ const emit = defineEmits<{
 
 const store = useChangeManagementStore();
 const router = useRouter();
+const {t} = useI18n();
 const $toast = useToast();
 
 const title = ref('');
@@ -112,11 +111,11 @@ async function onConfirmed() {
       request.riskClass = riskClass.value;
     }
     const created = (await ServiceManagementClient.changeRequestsApi.createChangeRequest(request)).data;
-    $toast.info('Change request submitted');
+    $toast.info(t('changes.done.submit'));
     emit('submitted', created.id!);
     await router.push({path: `/change-requests/${created.id}`});
   } catch (e) {
-    $toast.error('Submitting the change request failed. See log for more information.');
+    $toast.error(t('changes.proposal.failed', {reason: requestErrorText(e)}));
     logRequestError(e);
   } finally {
     loading.value = false;

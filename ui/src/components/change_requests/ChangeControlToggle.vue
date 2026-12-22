@@ -12,28 +12,28 @@
         :color="enabled ? 'success' : undefined"
         :prepend-icon="enabled ? 'mdi-shield-check' : 'mdi-shield-off-outline'"
         append-icon="mdi-menu-down"
-        :title="enabled ? 'Changes need an approved change request' : 'Changes run without a change request'"
+        :title="t(enabled ? 'changes.control.onHint' : 'changes.control.offHint')"
         class="change-control-chip"
       >
-        Change control {{ enabled ? 'on' : 'off' }}
+        {{ t(enabled ? 'changes.control.on' : 'changes.control.off') }}
       </v-chip>
     </template>
     <v-list density="compact">
       <v-list-item
         prepend-icon="mdi-shield-check"
-        title="On for this resource"
+        :title="t('changes.control.setOn')"
         :disabled="saving"
         @click="set(true)"
       />
       <v-list-item
         prepend-icon="mdi-shield-off-outline"
-        title="Off for this resource"
+        :title="t('changes.control.setOff')"
         :disabled="saving"
         @click="set(false)"
       />
       <v-list-item
         prepend-icon="mdi-backup-restore"
-        title="Use global setting"
+        :title="t('changes.control.useGlobal')"
         :disabled="saving"
         @click="reset()"
       />
@@ -43,6 +43,7 @@
 
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
+import {useI18n} from "vue-i18n";
 import {useToast} from "@/utils/toast";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
@@ -52,6 +53,7 @@ const props = withDefaults(defineProps<{ resourceId: string, variant?: 'flat' | 
   variant: 'flat',
 });
 
+const {t} = useI18n();
 const $toast = useToast();
 const userStore = useUserStore();
 
@@ -75,10 +77,10 @@ async function set(value: boolean) {
   try {
     enabled.value = !!(await ServiceManagementClient.changeRequestsApi.putResourceSetting(props.resourceId, {enabled: value}))
       .data?.enabled;
-    $toast.success(`Change control ${value ? 'on' : 'off'} for this resource`);
+    $toast.success(t(value ? 'changes.control.on' : 'changes.control.off'));
   } catch (e) {
     logRequestError(e);
-    $toast.error('Failed to change the change control');
+    $toast.error(t('changes.control.failed'));
   } finally {
     saving.value = false;
   }
@@ -89,10 +91,10 @@ async function reset() {
   try {
     await ServiceManagementClient.changeRequestsApi.deleteResourceSetting(props.resourceId);
     await load();
-    $toast.success('Resource uses the global setting');
+    $toast.success(t('changes.control.global'));
   } catch (e) {
     logRequestError(e);
-    $toast.error('Failed to reset the change control');
+    $toast.error(t('changes.control.failed'));
   } finally {
     saving.value = false;
   }
