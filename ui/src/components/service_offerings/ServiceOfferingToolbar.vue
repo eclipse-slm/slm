@@ -1,134 +1,98 @@
 <template>
-  <v-toolbar
+  <div
     id="ServiceHeaderFilterRow"
-    flat
-    height="75px"
+    class="d-flex flex-wrap align-center ga-3"
   >
-    <!-- Search field to filter by Service Offering Name -->
     <v-text-field
-      v-model="filterServiceOfferingName"
-      class="mr-10"
+      v-model="filter.text"
+      class="slm-catalog-search"
       prepend-inner-icon="mdi-magnify"
-      :placeholder="$t('labels.SearchLabel')"
-      single-line
-      variant="outlined"
-      density="compact"
-      rounded
+      :placeholder="$t('catalog.search')"
+      :aria-label="$t('catalog.search')"
       hide-details
-      @update:model-value="filterServices()"
+      clearable
+      @click:clear="filter.text = ''"
     />
-
-    <!-- Dropdown to filter by Service Offering Category -->
     <v-select
-      v-model="filterServiceOfferingCategoryIds"
-      class="mr-10"
-      :items="serviceOfferingCategories"
-      :label="$t('labels.CategoryFilterLabel')"
-      :menu-props="{ closeOnContentClick: true } "
-      item-title="name"
-      item-value="id"
-      closable-chips
-      density="compact"
-      variant="outlined"
-      hide-details
-      multiple
-      @update:model-value="filterServices()"
-    />
-    <!-- Dropdown to filter by Service Vendor -->
-    <v-select
-      v-model="filterVendorId"
-      class="mr-10"
-      :items="serviceVendors"
-      label="Service Vendors"
-      :menu-props="{ closeOnContentClick: true } "
+      v-if="store.serviceVendors.length > 1"
+      v-model="filter.vendorId"
+      class="slm-catalog-search"
+      :items="store.serviceVendors"
+      :label="$t('catalog.vendor')"
       item-title="name"
       item-value="id"
       clearable
-      density="compact"
-      variant="outlined"
       hide-details
-      @update:model-value="filterServices()"
     />
-
-
-    <!--Button to remove all activated filters -->
-    <v-btn
-      variant="text"
-      @click="removeFilter()"
-    >
-      <v-icon>mdi-close</v-icon>
-    </v-btn>
-  </v-toolbar>
+    <div class="slm-filter-chips">
+      <button
+        v-for="chip in chips"
+        :key="chip.id ?? 'all'"
+        type="button"
+        :aria-pressed="chip.active"
+        @click="toggle(chip.id)"
+      >
+        {{ chip.name }}
+      </button>
+    </div>
+  </div>
 </template>
 
-<script>
+<script setup lang="ts">
+/** Filter of the catalog: text, any number of categories and the vendor. */
+import {computed} from 'vue';
+import {useI18n} from 'vue-i18n';
+import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
+import type {OfferingFilter} from '@/components/service_offerings/offerings';
 
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
+const filter = defineModel<OfferingFilter>({required: true});
+const store = useServiceOfferingsStore();
+const {t} = useI18n();
 
-export default {
-    name: 'ServiceOfferingOverviewToolbar',
-    props: [],
-    emits: ['service-offerings-filtered'],
-    setup(){
-      const serviceOfferingsStore = useServiceOfferingsStore();
-      return {serviceOfferingsStore};
-    },
-    data () {
-      return {
-        filterServiceOfferingName: '',
-        filterServiceOfferingCategoryIds: [],
-        filterVendorId: undefined,
-        toggleExclusive: 1,
-      }
-    },
+const chips = computed(() => [
+  {id: null, name: t('catalog.all'), active: filter.value.categoryIds.length === 0},
+  // Only categories with offerings: any other one would show an empty page
+  ...store.serviceOfferingCategories
+    .filter(category => store.serviceOfferings.some(offering => offering.serviceCategoryId === category.id))
+    .map(category => ({id: category.id as number, name: category.name, active: filter.value.categoryIds.includes(category.id as number)})),
+]);
 
-    computed: {
-      apiStateServices() {
-        return this.serviceOfferingsStore.apiStateServices
-      },
-      serviceOfferings () {
-        return this.serviceOfferingsStore.serviceOfferings
-      },
-      serviceOfferingCategories() {
-        return this.serviceOfferingsStore.serviceOfferingCategories
-      },
-      serviceVendors () {
-        return this.serviceOfferingsStore.serviceVendors
-      },
-    },
-
-    methods: {
-      removeFilter () {
-        this.filterServiceOfferingName = ''
-        this.filterServiceOfferingCategoryIds = []
-        this.filterVendorId = undefined
-        this.filterServices()
-      },
-      filterServices () {
-        let filteredServiceOfferings = this.serviceOfferings
-
-        filteredServiceOfferings = filteredServiceOfferings.filter(so => so.name.toLowerCase().includes(this.filterServiceOfferingName.toLowerCase()))
-
-        if (this.filterServiceOfferingCategoryIds.length > 0) {
-          filteredServiceOfferings = filteredServiceOfferings.filter(so => this.filterServiceOfferingCategoryIds.findIndex(soc => soc === so.serviceCategoryId) > -1)
-        }
-
-        if (this.filterVendorId != undefined) {
-          filteredServiceOfferings = filteredServiceOfferings.filter(so => so.serviceVendorId == this.filterVendorId)
-        }
-        // else {
-        //   filteredServiceOfferings = this.serviceOfferings.filter(so => so.name.toLowerCase().includes(this.filterServiceOfferingName.toLowerCase())
-        //       && this.filterServiceOfferingCategoryIds.findIndex(soc => soc === so.serviceCategoryId) > -1)
-        // }
-
-        this.$emit('service-offerings-filtered', filteredServiceOfferings)
-      },
-    },
-  }
+function toggle(id: number | null) {
+  const ids = filter.value.categoryIds;
+  filter.value = {
+    ...filter.value,
+    categoryIds: id === null ? [] : ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id],
+  };
+}
 </script>
 
-<style lang="scss" scoped>
-#ServiceHeaderFilterRow{
-  background-color: white;
+<style lang="scss">
+.slm-catalog-search { flex: 1 1 220px; max-width: 340px; }
+
+.slm-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button {
+    min-height: 38px;
+    padding: 0 14px;
+    border: 1px solid rgb(var(--v-theme-line));
+    border-radius: 20px;
+    background: rgb(var(--v-theme-surface));
+    font-weight: 500;
+
+    &:hover { border-color: rgb(var(--v-theme-accent)); }
+
+    &[aria-pressed='true'] {
+      border-color: rgb(var(--v-theme-secondary));
+      background: rgb(var(--v-theme-active));
+      color: rgb(var(--v-theme-secondary));
+    }
+  }
+}
+
+@media (max-width: 760px) {
+  .slm-catalog-search { max-width: none; }
 }
 </style>

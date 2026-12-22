@@ -1,112 +1,90 @@
 <template>
-  <v-container>
-    <base-material-card
-      flat
-      width="100%"
-      color="secondary"
-    >
-      <template #heading>
-        {{ $t('BillOfMaterials.Title') }}
+  <base-material-card :title="$t('BillOfMaterials.Title')">
+    <template #after-heading>
+      <template v-if="bom != null">
+        <v-btn
+          prepend-icon="mdi-download"
+          @click="onDownloadClicked"
+        >
+          {{ $t('BillOfMaterials.Download') }}
+        </v-btn>
+        <v-btn
+          color="error"
+          variant="text"
+          prepend-icon="mdi-delete-outline"
+          @click="onRemoveClicked"
+        >
+          {{ $t('BillOfMaterials.Remove') }}
+        </v-btn>
       </template>
-      <v-card-text>
-        <v-row
-          align="center"
-          dense
-        >
-          <v-col
-            cols="12"
-            md="6"
-          >
-            <v-file-input
-              v-model="uploadFile"
-              accept=".json,application/json,application/vnd.cyclonedx+json"
-              :label="$t('BillOfMaterials.File')"
-              density="compact"
-              variant="outlined"
-              hide-details
-              :disabled="!serviceOfferingVersionId"
-            />
-          </v-col>
-          <v-col
-            cols="12"
-            md="6"
-          >
-            <v-btn
-              class="ma-1"
-              color="secondary"
-              prepend-icon="mdi-upload"
-              :disabled="!uploadFile || !serviceOfferingVersionId"
-              @click="onUploadClicked"
-            >
-              {{ $t('BillOfMaterials.Upload') }}
-            </v-btn>
-            <v-btn
-              class="ma-1"
-              color="info"
-              prepend-icon="mdi-download"
-              :disabled="bom == null"
-              @click="onDownloadClicked"
-            >
-              {{ $t('BillOfMaterials.Download') }}
-            </v-btn>
-            <v-btn
-              class="ma-1"
-              color="error"
-              prepend-icon="mdi-delete"
-              :disabled="bom == null"
-              @click="onRemoveClicked"
-            >
-              {{ $t('BillOfMaterials.Remove') }}
-            </v-btn>
-          </v-col>
-        </v-row>
+    </template>
 
-        <div
-          v-if="summary == null"
-          class="mt-4"
-        >
-          {{ $t('BillOfMaterials.None') }}
-        </div>
-        <div v-else>
-          <div class="mt-4 mb-2">
-            {{ $t('BillOfMaterials.Format') }}: CycloneDX {{ summary.specVersion }}
-            <span v-if="summary.subjectName">
-              | {{ $t('BillOfMaterials.Subject') }}: {{ summary.subjectName }} {{ summary.subjectVersion }}
-            </span>
-          </div>
-          <v-data-table
-            :items="summary.components"
-            :headers="headers"
-            density="compact"
-          >
-            <template #item.licenses="{ item }">
-              {{ item.licenses.join(', ') }}
-            </template>
-            <template #item.modelCard="{ item }">
-              <div v-if="item.modelCard">
-                <div v-if="item.modelCard.task">
-                  {{ $t('BillOfMaterials.Task') }}: {{ item.modelCard.task }}
-                </div>
-                <div v-if="item.modelCard.architectureFamily">
-                  {{ $t('BillOfMaterials.ArchitectureFamily') }}: {{ item.modelCard.architectureFamily }}
-                </div>
-                <div v-if="item.modelCard.quantization">
-                  {{ $t('BillOfMaterials.Quantization') }}: {{ item.modelCard.quantization }}
-                </div>
-                <div v-if="item.modelCard.datasets.length > 0">
-                  {{ $t('BillOfMaterials.Datasets') }}: {{ item.modelCard.datasets.join(', ') }}
-                </div>
-              </div>
-            </template>
-          </v-data-table>
-        </div>
-      </v-card-text>
-    </base-material-card>
-  </v-container>
+    <div class="d-flex flex-wrap align-center ga-3 mb-4">
+      <v-file-input
+        v-model="uploadFile"
+        accept=".json,application/json,application/vnd.cyclonedx+json"
+        prepend-icon=""
+        prepend-inner-icon="mdi-paperclip"
+        :label="$t('BillOfMaterials.File')"
+        class="slm-bom-file"
+        hide-details
+        :disabled="!serviceOfferingVersionId"
+      />
+      <v-btn
+        prepend-icon="mdi-upload"
+        :color="uploadFile ? 'primary' : undefined"
+        :disabled="!uploadFile || !serviceOfferingVersionId"
+        @click="onUploadClicked"
+      >
+        {{ $t('BillOfMaterials.Upload') }}
+      </v-btn>
+    </div>
+
+    <p
+      v-if="summary == null"
+      class="text-muted mb-0"
+    >
+      {{ $t('BillOfMaterials.None') }}
+    </p>
+    <template v-else>
+      <p class="text-muted">
+        CycloneDX {{ summary.specVersion }}
+        <template v-if="summary.subjectName">
+          · {{ $t('BillOfMaterials.Subject') }} {{ summary.subjectName }} {{ summary.subjectVersion }}
+        </template>
+      </p>
+      <v-data-table
+        :items="summary.components"
+        :headers="headers"
+        :hide-default-footer="summary.components.length <= 10"
+      >
+        <template #item.licenses="{ item }">
+          {{ item.licenses.join(', ') }}
+        </template>
+        <template #item.modelCard="{ item }">
+          <template v-if="item.modelCard">
+            <div v-if="item.modelCard.task">
+              {{ $t('BillOfMaterials.Task') }}: {{ item.modelCard.task }}
+            </div>
+            <div v-if="item.modelCard.architectureFamily">
+              {{ $t('BillOfMaterials.ArchitectureFamily') }}: {{ item.modelCard.architectureFamily }}
+            </div>
+            <div v-if="item.modelCard.quantization">
+              {{ $t('BillOfMaterials.Quantization') }}: {{ item.modelCard.quantization }}
+            </div>
+            <div v-if="item.modelCard.datasets.length > 0">
+              {{ $t('BillOfMaterials.Datasets') }}: {{ item.modelCard.datasets.join(', ') }}
+            </div>
+          </template>
+        </template>
+      </v-data-table>
+    </template>
+  </base-material-card>
 </template>
 
 <script>
 import ServiceManagementClient from "@/api/service-management/service-management-client";
+import {downloadBlob} from "@/components/service_offerings/download";
 import logRequestError from "@/api/restApiHelper";
 import {summarizeBom} from "@/components/service_offerings/bill_of_materials/billOfMaterials";
 
@@ -189,12 +167,7 @@ export default {
     },
     onDownloadClicked () {
       const content = typeof this.bom === 'string' ? this.bom : JSON.stringify(this.bom, null, 2)
-      const url = URL.createObjectURL(new Blob([content], { type: 'application/vnd.cyclonedx+json' }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `bom-${this.serviceOfferingVersionId}.cdx.json`
-      link.click()
-      URL.revokeObjectURL(url)
+      downloadBlob(content, `bom-${this.serviceOfferingVersionId}.cdx.json`, 'application/vnd.cyclonedx+json')
     },
     onRemoveClicked () {
       this.api().deleteServiceOfferingVersionBillOfMaterials(this.serviceOffering.id, this.serviceOfferingVersionId)
@@ -206,3 +179,7 @@ export default {
   }
 }
 </script>
+
+<style lang="scss">
+.slm-bom-file { flex: 1 1 240px; max-width: 420px; }
+</style>

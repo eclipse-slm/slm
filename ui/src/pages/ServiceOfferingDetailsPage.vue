@@ -1,234 +1,130 @@
 <template>
-  <v-container fluid>
-    <div v-if="apiStateLoading">
-      Loading
-    </div>
-
-    <div v-if="apiStateError">
-      Error
-    </div>
-
-    <v-row v-if="apiStateLoaded">
-      <v-col cols="4">
-        <v-row class="mx-2 my-2">
-          <service-card
-            :service-offering="serviceOffering"
-            :show-only-latest-version="false"
-            :passive="true"
-            @service-offering-version-selected="onServiceOfferingVersionSelected"
-          />
-        </v-row>
-        <v-row>
-          <v-col>
-            <v-btn
-              class="mx-3 my-3"
-              style="background-color: #999; color: #fff"
-              @click="hideServiceView"
-            >
-              {{ $t('buttons.Hide_info') }}
-            </v-btn>
-          </v-col>
-          <v-spacer />
-          <v-col>
-            <v-btn
-              class="mx-3 my-3"
-              color="secondary"
-              :disabled="selectedServiceOfferingVersionId == null"
-              @click="showOrderView"
-            >
-              {{ $t('buttons.Order') }}
-            </v-btn>
-          </v-col>
-        </v-row>
-        <v-row>
-          <v-col>
-            <v-btn
-              class="mx-3"
-              variant="outlined"
-              prepend-icon="mdi-update"
-              @click="rolloutDialog = true"
-            >
-              {{ $t('ServiceRollouts.rollOutVersion') }}
-            </v-btn>
-          </v-col>
-        </v-row>
-      </v-col>
-
-      <v-col
-        cols="8"
+  <offerings-loader>
+    <base-empty-state
+      v-if="!offering"
+      icon="mdi-package-variant-remove"
+      :title="$t('catalog.notFound')"
+    >
+      <v-btn to="/services/offerings">
+        {{ $t('catalog.title') }}
+      </v-btn>
+    </base-empty-state>
+    <template v-else>
+      <base-page-header
+        :title="offering.name ?? ''"
+        :text="offering.shortDescription"
+        :back="{title: $t('catalog.title'), to: '/services/offerings'}"
       >
-        <!-- Displays the Buttons to switch between "Overview" and "Service Requirements" -->
-        <v-row
-          class="mx-3 justify-space-around"
+        <v-select
+          v-if="versions.length > 1"
+          v-model="versionId"
+          class="slm-version-select"
+          :items="versions"
+          item-title="version"
+          item-value="id"
+          :label="$t('catalog.version')"
+          hide-details
+        />
+        <v-btn
+          prepend-icon="mdi-update"
+          @click="rolloutDialog = true"
         >
-          <v-btn
-            variant="text"
-            @click="selectedTab = 'overview'"
-          >
-            {{ $t('ServiceLabels.Overview') }}
-          </v-btn>
-          <v-btn
-            variant="text"
-            @click="selectedTab = 'requirements'"
-          >
-            {{ $t('ServiceLabels.Service_Requirements') }}
-          </v-btn>
-          <v-btn
-            variant="text"
-            @click="selectedTab = 'dependencies'"
-          >
-            {{ $t('ServiceLabels.Dependencies') }}
-          </v-btn>
-          <v-btn
-            variant="text"
-            @click="selectedTab = 'billOfMaterials'"
-          >
-            {{ $t('ServiceLabels.Bill_Of_Materials') }}
-          </v-btn>
-        </v-row>
+          {{ $t('ServiceRollouts.rollOutVersion') }}
+        </v-btn>
+        <v-btn
+          color="primary"
+          prepend-icon="mdi-rocket-launch-outline"
+          :disabled="!versionId"
+          :to="versionId ? `/services/offerings/${offering.id}/versions/${versionId}/order` : undefined"
+        >
+          {{ $t('catalog.deploy') }}
+        </v-btn>
+      </base-page-header>
 
-        <!-- Displays the ServiceInfoOverview -->
-        <v-col v-show="selectedTab === 'overview'">
-          <service-details-overview :service-offering="serviceOffering" />
-        </v-col>
+      <v-tabs
+        v-model="tab"
+        show-arrows
+      >
+        <v-tab
+          v-for="name in TABS"
+          :key="name"
+          :value="name"
+        >
+          {{ $t(`catalog.tabs.${name}`) }}
+        </v-tab>
+      </v-tabs>
 
-        <!-- Displays the ServiceInfoRequirements -->
-        <v-col v-show="selectedTab === 'requirements'">
-          <service-details-requirements
-            :service-offering="serviceOffering"
-            :service-offering-version-id="selectedServiceOfferingVersionId"
-          />
-        </v-col>
+      <div
+        v-show="tab === 'overview'"
+        class="slm-two"
+      >
+        <service-offering-details-overview
+          :service-offering="offering"
+          :version="version"
+        />
+        <offering-instances
+          :service-offering="offering"
+        />
+      </div>
+      <service-offering-details-requirements
+        v-if="tab === 'requirements'"
+        :service-offering="offering"
+        :service-offering-version-id="versionId"
+      />
+      <service-offering-details-dependencies
+        v-if="tab === 'dependencies'"
+        :service-offering="offering"
+        :service-offering-version-id="versionId"
+      />
+      <service-offering-details-bill-of-materials
+        v-if="tab === 'billOfMaterials'"
+        :service-offering="offering"
+        :service-offering-version-id="versionId"
+      />
 
-        <!-- Dependencies of the selected version on other service offerings -->
-        <v-col v-if="selectedTab === 'dependencies'">
-          <service-details-dependencies
-            :service-offering="serviceOffering"
-            :service-offering-version-id="selectedServiceOfferingVersionId"
-          />
-        </v-col>
-
-        <!-- Bill of materials of the selected version -->
-        <v-col v-if="selectedTab === 'billOfMaterials'">
-          <service-details-bill-of-materials
-            :service-offering="serviceOffering"
-            :service-offering-version-id="selectedServiceOfferingVersionId"
-          />
-        </v-col>
-      </v-col>
-    </v-row>
-    <div v-else>
-      Loading...
-    </div>
-
-    <ServiceRolloutDialog
-      v-if="serviceOfferingId"
-      :show="rolloutDialog"
-      :service-offering-id="serviceOfferingId"
-      :initial-version-id="selectedServiceOfferingVersionId"
-      @closed="rolloutDialog = false"
-    />
-  </v-container>
+      <service-rollout-dialog
+        :show="rolloutDialog"
+        :service-offering-id="serviceOfferingId"
+        :initial-version-id="versionId"
+        @closed="rolloutDialog = false"
+      />
+    </template>
+  </offerings-loader>
 </template>
 
-<script>
+<script setup lang="ts">
+import '@/design/catalog.scss';
+import {computed, ref, watch} from 'vue';
+import OfferingInstances from '@/components/service_offerings/OfferingInstances.vue';
+import OfferingsLoader from '@/components/service_offerings/OfferingsLoader.vue';
+import ServiceOfferingDetailsOverview from '@/components/service_offerings/ServiceOfferingDetailsOverview.vue';
+import ServiceOfferingDetailsRequirements from '@/components/service_offerings/ServiceOfferingDetailsRequirements.vue';
+import ServiceOfferingDetailsBillOfMaterials from '@/components/service_offerings/bill_of_materials/ServiceOfferingDetailsBillOfMaterials.vue';
+import ServiceOfferingDetailsDependencies from '@/components/service_offerings/bill_of_materials/ServiceOfferingDetailsDependencies.vue';
+import {versionsByDate} from '@/components/service_offerings/offerings';
+import ServiceRolloutDialog from '@/components/service_rollouts/ServiceRolloutDialog.vue';
+import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
 
-import ServiceCard from '@/components/service_offerings/ServiceOfferingCardGrid'
-import ServiceDetailsOverview from '@/components/service_offerings/ServiceOfferingDetailsOverview'
-import ServiceDetailsRequirements from '@/components/service_offerings/ServiceOfferingDetailsRequirements.vue'
-import ServiceDetailsDependencies from '@/components/service_offerings/bill_of_materials/ServiceOfferingDetailsDependencies.vue'
-import ServiceDetailsBillOfMaterials from '@/components/service_offerings/bill_of_materials/ServiceOfferingDetailsBillOfMaterials.vue'
-import ApiState from '@/api/apiState'
-import ServiceRolloutDialog from '@/components/service_rollouts/ServiceRolloutDialog.vue'
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
+const props = defineProps<{serviceOfferingId: string}>();
 
-export default {
-    name: 'ServiceOfferingDetailsPage',
-    components: {
-      ServiceCard,
-      ServiceDetailsOverview,
-      ServiceDetailsRequirements,
-      ServiceDetailsDependencies,
-      ServiceDetailsBillOfMaterials,
-      ServiceRolloutDialog,
-    },
-    props: {
-      serviceOfferingId: {
-        type: String,
-        default: null
-      },
-      selectedService: {
-        type: Object,
-        default: null
-      }
-    },
-        // ['serviceOfferingId', 'selectedService'],
-    setup(){
-      const serviceOfferingsStore = useServiceOfferingsStore();
+const TABS = ['overview', 'requirements', 'dependencies', 'billOfMaterials'];
 
-      return {serviceOfferingsStore}
-    },
-    data () {
-      return {
-        selectedTab: 'overview',
-        rolloutDialog: false,
-        apiState: ApiState.INIT,
-        selectedServiceOfferingVersionId: null
-      }
-    },
-    computed: {
-      apiStateServices () {
-        return this.serviceOfferingsStore.apiState
-      },
+const store = useServiceOfferingsStore();
+const tab = ref('overview');
+const rolloutDialog = ref(false);
+const versionId = ref<string>();
+const offering = computed(() => store.serviceOfferingById(props.serviceOfferingId));
+const versions = computed(() => versionsByDate(offering.value?.versions));
+const version = computed(() => versions.value.find(v => v.id === versionId.value));
 
-      apiStateLoaded () {
-        return this.apiStateServices === ApiState.LOADED
-      },
-      apiStateLoading () {
-        if (this.apiStateServices === ApiState.INIT) {
-          this.serviceOfferingsStore.getServiceOfferingCategories();
-        }
-        if (this.apiStateServices === ApiState.INIT) {
-          this.serviceOfferingsStore.getServiceOfferingDeploymentTypes();
-        }
-        if (this.apiStateServices === ApiState.INIT) {
-          this.serviceOfferingsStore.getServiceOfferings();
-        }
-        if (this.apiStateServices === ApiState.INIT) {
-          this.serviceOfferingsStore.getServiceVendors();
-        }
-        return this.apiStateServices === ApiState.LOADING || this.apiStateServices === ApiState.INIT
-      },
-      apiStateError () {
-        return this.apiStateServices === ApiState.ERROR
-      },
-      serviceOffering () {
-        const serviceOffering = this.serviceOfferingById(this.serviceOfferingId)
-        return serviceOffering
-      },
-    },
-    methods: {
-      hideServiceView () {
-        this.$router.push({ path: '/services/offerings' })
-      },
-      showOrderView () {
-        this.$router.push({ path: `/services/offerings/${this.serviceOfferingId}/versions/${this.selectedServiceOfferingVersionId}/order` })
-      },
-      onServiceOfferingVersionSelected (serviceOfferingVersionId) {
-        this.selectedServiceOfferingVersionId = serviceOfferingVersionId
-      },
-      serviceOfferingById (id) {
-        return this.serviceOfferingsStore.serviceOfferingById(id)
-      },
-    },
-
+// The newest version, unless the chosen one still exists after a refresh
+watch(versions, list => {
+  if (!list.some(v => v.id === versionId.value)) {
+    versionId.value = list[0]?.id;
   }
-
+}, {immediate: true});
 </script>
 
-<style rel="stylesheet"
-       type="text/css"
-       src="@/design/serviceOfferingCard.scss"
-       lang="scss" scoped
->
+<style lang="scss">
+.slm-version-select { flex: 0 1 170px; min-width: 150px; }
 </style>
