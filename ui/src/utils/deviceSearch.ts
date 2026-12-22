@@ -1,17 +1,43 @@
-import {computed, type Ref} from 'vue';
-import {useResourceDevicesStore} from '@/stores/resourceDevicesStore';
+import {ref, watch, type Ref} from 'vue';
+import {useDebounceFn} from '@vueuse/core';
+import resourceQueryApi, {type DeviceFilter, type DeviceItem} from '@/api/resource-management/resourceQueryApi';
+import logRequestError from '@/api/restApiHelper';
+import {useDeviceNamesStore} from '@/stores/deviceNamesStore';
 
-/** Devices whose name or address contains the text. */
-export function useDeviceSearch(query: Ref<string>, limit: number) {
-    const store = useResourceDevicesStore();
-    const devices = computed(() => {
-        const text = query.value.trim().toLowerCase();
-        if (!text) {
-            return [];
+/** Devices matching the text, searched by the server while typing. With `whenEmpty` an empty text lists the first devices. */
+export function useDeviceSearch(query: Ref<string>, limit: number, options: {whenEmpty?: boolean, filter?: Ref<DeviceFilter>} = {}) {
+    const names = useDeviceNamesStore();
+    const devices = ref<DeviceItem[]>([]);
+    const total = ref(0);
+    const loading = ref(false);
+    let controller: AbortController | undefined;
+
+    const search = useDebounceFn(async () => {
+        controller?.abort();
+        const q = (query.value ?? '').trim();
+        if (!q && !options.whenEmpty) {
+            devices.value = [];
+            return;
         }
-        return (store.resources ?? [])
-            .filter(device => [device.hostname, device.ip].some(value => value?.toLowerCase().includes(text)))
-            .slice(0, limit);
-    });
-    return {devices};
+        const current = controller = new AbortController();
+        loading.value = true;
+        try {
+            const page = await resourceQueryApi.query({...options.filter?.value, q, size: limit}, current.signal);
+            names.remember(page.items);
+            devices.value = page.items;
+            total.value = page.total;
+        } catch (e) {
+            if (!current.signal.aborted) {
+                logRequestError(e);
+            }
+        } finally {
+            if (controller === current) {
+                loading.value = false;
+            }
+        }
+    }, 200);
+
+    watch([query, () => options.filter?.value], () => search(), {immediate: true, deep: true});
+
+    return {devices, total, loading};
 }

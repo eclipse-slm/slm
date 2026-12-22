@@ -19,5 +19,6 @@
   "light": "Hell",
   "dark": "Dunkel",
   "more": "Mehr",
-  "home": "Start"
+  "home": "Start",
+  "moreDevices": "{count} von {total} Geräten, zum Eingrenzen tippen"
 }

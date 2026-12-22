@@ -19,5 +19,6 @@
   "light": "Light",
   "dark": "Dark",
   "more": "More",
-  "home": "Home"
+  "home": "Home",
+  "moreDevices": "{count} of {total} devices, type to narrow down"
 }
