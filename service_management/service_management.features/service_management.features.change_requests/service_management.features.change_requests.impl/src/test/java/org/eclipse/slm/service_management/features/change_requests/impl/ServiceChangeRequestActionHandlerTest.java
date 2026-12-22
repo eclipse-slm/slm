@@ -19,6 +19,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.deplo
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
+import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -354,5 +355,57 @@ class ServiceChangeRequestActionHandlerTest {
         handler.setGatedJobs(gated);
         org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
                 .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.RUNNING);
+    }
+
+    private ServiceInstance existingInstance() throws Exception {
+        var instance = new ServiceInstance(UUID.randomUUID(), List.of(), java.util.Map.of(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), List.of(), List.of());
+        when(instances.getServiceInstanceOfUser(any(), any(), any())).thenReturn(instance);
+        return instance;
+    }
+
+    private static ChangeRequestCreateRequest requestFor(ChangeRequestAction action, UUID instanceId, UUID toVersion) {
+        var request = mock(ChangeRequestCreateRequest.class);
+        when(request.action()).thenReturn(action);
+        when(request.targetServiceInstanceId()).thenReturn(instanceId);
+        when(request.toVersionId()).thenReturn(toVersion);
+        return request;
+    }
+
+    @Test
+    void proposingAnUpdateRunsTheDependencyCheckAndRejectsWhatEnforcementRejects() throws Exception {
+        var instance = existingInstance();
+        var versions = mock(ServiceOfferingVersionHandler.class);
+        var target = mock(ServiceOfferingVersion.class);
+        var toVersion = UUID.randomUUID();
+        when(versions.getServiceOfferingVersionById(any(), org.mockito.ArgumentMatchers.eq(toVersion))).thenReturn(target);
+        var h = new ServiceChangeRequestActionHandler(orders, instances, versions, jobs, mock(ObjectProvider.class),
+                resourceAccess);
+        var conflict = new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "dependency");
+        org.mockito.Mockito.doThrow(conflict).when(instances).enforceVersionChangeDependencies(
+                org.mockito.ArgumentMatchers.eq(instance), org.mockito.ArgumentMatchers.eq(target), any());
+        var request = requestFor(ChangeRequestAction.UPDATE, instance.getId(), toVersion);
+
+        assertThatThrownBy(() -> h.resolve(request, systemToken())).isSameAs(conflict);
+    }
+
+    @Test
+    void proposingAnUndeploymentRunsTheDependencyCheckOfTheRemoval() throws Exception {
+        var instance = existingInstance();
+        var conflict = new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "dependency");
+        org.mockito.Mockito.doThrow(conflict).when(instances).enforceRemovalDependencies(
+                org.mockito.ArgumentMatchers.eq(instance), any());
+        var request = requestFor(ChangeRequestAction.UNDEPLOY, instance.getId(), null);
+
+        assertThatThrownBy(() -> handler.resolve(request, systemToken())).isSameAs(conflict);
+    }
+
+    @Test
+    void undeploymentWithoutViolationsResolves() throws Exception {
+        var instance = existingInstance();
+        var request = requestFor(ChangeRequestAction.UNDEPLOY, instance.getId(), null);
+
+        assertThat(handler.resolve(request, systemToken()).targetServiceInstanceId()).isEqualTo(instance.getId());
+        verify(instances).enforceRemovalDependencies(org.mockito.ArgumentMatchers.eq(instance), any());
     }
 }
