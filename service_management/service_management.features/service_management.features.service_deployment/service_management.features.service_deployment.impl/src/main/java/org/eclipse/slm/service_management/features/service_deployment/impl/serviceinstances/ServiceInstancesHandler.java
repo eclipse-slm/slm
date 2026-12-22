@@ -377,7 +377,22 @@ public class ServiceInstancesHandler {
      */
     private void checkDependencies(ServiceInstance serviceInstance, ServiceOfferingVersion targetVersion,
                                    JwtAuthenticationToken jwtAuthenticationToken) {
+        this.enforceVersionChangeDependencies(serviceInstance, targetVersion, jwtAuthenticationToken);
+    }
+
+    /**
+     * The dependency check of an update or rollback with the configured enforcement (409 with ENFORCE, log with WARN),
+     * e.g. when a change request for it is proposed, so that it is not rejected only when it is executed.
+     */
+    public void enforceVersionChangeDependencies(ServiceInstance serviceInstance, ServiceOfferingVersion targetVersion,
+                                                 JwtAuthenticationToken jwtAuthenticationToken) {
         this.offeringDependencyChecker.checkVersionChangeAndEnforce(serviceInstance, targetVersion,
+                UserContext.fromJwt(jwtAuthenticationToken));
+    }
+
+    /** The dependency check of an undeployment with the configured enforcement, see above. */
+    public void enforceRemovalDependencies(ServiceInstance serviceInstance, JwtAuthenticationToken jwtAuthenticationToken) {
+        this.offeringDependencyChecker.checkRemovalAndEnforce(serviceInstance,
                 UserContext.fromJwt(jwtAuthenticationToken));
     }
 
