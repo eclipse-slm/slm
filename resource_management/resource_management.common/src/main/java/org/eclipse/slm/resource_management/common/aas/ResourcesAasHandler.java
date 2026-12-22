@@ -114,6 +114,10 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
         try {
             var created = 0;
             for (var resource : resourceJpaRepository.findAll()) {
+                // This takes minutes with many resources, some may have been deleted meanwhile
+                if (!resourceJpaRepository.existsById(resource.getId())) {
+                    continue;
+                }
                 var searchData = searchDataRepository.findById(resource.getId());
                 var digitalNameplateV3 = new DigitalNameplateV3.Builder(
                         resource.getAssetId() == null ? "N/A" : resource.getAssetId(),

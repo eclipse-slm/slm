@@ -61,6 +61,12 @@ public class ResourceQueryService {
     private static final String FROM = " FROM basic_resource r"
             + " LEFT JOIN resource_search_data d ON d.resource_id = r.uuid";
 
+    /** Sort key of each location: the names from the top level location down to it. */
+    private static final String LOCATION_PATHS = " LEFT JOIN (WITH RECURSIVE paths AS ("
+            + "SELECT uuid, CAST(NATURAL_SORT_KEY(name) AS CHAR(2000)) AS path FROM location WHERE parent_id IS NULL"
+            + " UNION ALL SELECT c.uuid, LEFT(CONCAT(p.path, ' / ', NATURAL_SORT_KEY(c.name)), 2000)"
+            + " FROM location c JOIN paths p ON c.parent_id = p.uuid) SELECT uuid, path FROM paths) l ON l.uuid = r.location_id";
+
     private static final String UPDATE_AVAILABLE = "d.available_firmware_version IS NOT NULL";
 
     private static final String NO_CAPABILITY =
@@ -174,7 +180,7 @@ public class ResourceQueryService {
         where.parameters().addValue("limit", size).addValue("offset", (long) page * size);
         var items = this.jdbc.query("SELECT r.uuid, r.asset_id, r.location_id, r.ip, r.hostname, r.firmware_version,"
                 + " r.driver_id, d.product, d.manufacturer, d.available_firmware_version" + FROM
-                + (sort == ResourceSort.location ? " LEFT JOIN location l ON l.uuid = r.location_id" : "")
+                + (sort == ResourceSort.location ? LOCATION_PATHS : "")
                 + where.sql() + sort.orderBy(direction) + " LIMIT :limit OFFSET :offset",
                 where.parameters(), (row, i) -> {
                     var item = new ResourceQueryItem(uuid(row, "uuid"));
