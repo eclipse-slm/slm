@@ -57,7 +57,9 @@ import static org.eclipse.slm.service_management.features.service_deployment.imp
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.serviceAccountToken;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.auditevents.AuditEventTestData.userTokenWithoutDeviceRole;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -628,7 +630,7 @@ class DeviceAuditEventHandlerTest {
 
         handler.ingest(serviceInstanceId, List.of(appliedChange(eventId)), token);
 
-        var recorded = ArgumentCaptor.forClass(DeviceChangeRequests.AppliedDeviceChange.class);
+        var recorded = ArgumentCaptor.forClass(DeviceChangeRequests.DeviceChange.class);
         verify(deviceChangeRequests).recordApplied(recorded.capture());
         var change = recorded.getValue();
         assertThat(change.changeRequestId()).isEqualTo(DeviceAuditEventIds.changeLogEntryId(serviceInstanceId, eventId));
@@ -641,6 +643,63 @@ class DeviceAuditEventHandlerTest {
         assertThat(change.reviewDueAt()).isEqualTo(Instant.parse("2026-12-20T00:00:00Z"));
         assertThat(change.ownerGroups()).containsExactly(OWNER_GROUP);
         assertThat(captureSaved().getChangeRequestToRecord()).isFalse();
+    }
+
+    private org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEvent eventOf(String action, UUID changeRequestId) {
+        var event = event(UUID.randomUUID());
+        event.setAction(action);
+        event.setChangeRequestId(changeRequestId == null ? null : changeRequestId.toString());
+        event.setDetails(Map.of("changes", Map.of("speed", 60), "riskClass", 1,
+                "reasons", List.of("autonomy level PROPOSE_ONLY")));
+        return event;
+    }
+
+    @Test
+    void escalatedChangeIsProposed() throws Exception {
+        liveInstance(UUID.randomUUID());
+
+        handler.ingest(serviceInstanceId, List.of(eventOf("ESCALATED", null)), token);
+
+        var proposed = ArgumentCaptor.forClass(DeviceChangeRequests.DeviceChange.class);
+        verify(deviceChangeRequests).propose(proposed.capture());
+        verify(deviceChangeRequests, never()).recordApplied(any());
+        assertThat(proposed.getValue().changes()).containsExactly(new Change("speed", null, "60"));
+        assertThat(proposed.getValue().riskClass()).isEqualTo(1);
+        assertThat(proposed.getValue().reasons()).containsExactly("autonomy level PROPOSE_ONLY");
+    }
+
+    @Test
+    void escalationWithoutChangesIsNotProposed() throws Exception {
+        liveInstance(UUID.randomUUID());
+        var event = eventOf("ESCALATED", null);
+        event.setDetails(Map.of("_truncated", List.of("changes")));
+        handler.ingest(serviceInstanceId, List.of(event), token);
+        verifyNoInteractions(deviceChangeRequests);
+    }
+
+    @Test
+    void resultOfAnApprovedChangeCompletesItsChangeRequest() throws Exception {
+        liveInstance(UUID.randomUUID());
+        var approved = UUID.randomUUID();
+        when(deviceChangeRequests.complete(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(true);
+
+        handler.ingest(serviceInstanceId, List.of(eventOf("LOCAL_CHANGE_APPLIED", approved)), token);
+        handler.ingest(serviceInstanceId, List.of(eventOf("LOCAL_ROLLBACK", approved)), token);
+
+        verify(deviceChangeRequests).complete(eq(approved), eq(serviceInstanceId), any(),
+                eq(List.of(new Change("speed", null, "60"))), eq(true), any());
+        verify(deviceChangeRequests).complete(eq(approved), eq(serviceInstanceId), any(), isNull(), eq(false), any());
+        verify(deviceChangeRequests, never()).recordApplied(any());
+    }
+
+    @Test
+    void appliedChangeWithoutMatchingApprovalIsReviewed() throws Exception {
+        liveInstance(UUID.randomUUID());
+        when(deviceChangeRequests.complete(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(false);
+
+        handler.ingest(serviceInstanceId, List.of(eventOf("LOCAL_CHANGE_APPLIED", UUID.randomUUID())), token);
+
+        verify(deviceChangeRequests).recordApplied(any());
     }
 
     @Test

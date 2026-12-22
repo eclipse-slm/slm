@@ -161,3 +161,21 @@ Properties of the service management:
 | `service-management.change-requests.watchdog-interval-ms` | `60000` | How often the watchdog runs. |
 | `service-management.change-requests.execution-grace` | `PT5M` | How long an execution may run before the watchdog looks at it. |
 | `service-management.change-requests.execution-timeout` | `PT24H` | Executions that still run after this time fail. `PT0S` switches the timeout off. |
+
+## Approval of changes a device must not decide on
+
+If a change is outside the local autonomy of a device, the device reports it as audit event `ESCALATED` (with the same
+`changes`, plus `riskClass`, `reason` and `reasons`). The service management submits a change request with the action
+`LOCAL_CHANGE` for it. A person always decides; no policy and no risk class approves it automatically.
+
+1. The device reads the state with its own events (field `changeRequest`).
+2. After the approval the change request is *executing*: the device applies exactly the change it asked for, after it
+   checked its local conditions again.
+3. The device reports the result as audit event with the `changeRequestId`: `LOCAL_CHANGE_APPLIED` completes the change
+   request, `LOCAL_ROLLBACK` or `CHANGE_BLOCKED` fails it. Without a report, the execution timeout fails it.
+
+- An approval counts once, for the same service instance and the same values. Anything else a device applies is
+  recorded as a local change with a pending review.
+- The device can raise the risk class, but not go below the default class. Classes closed to agents are not proposed.
+- At most 20 change requests of a device are open per service instance; a change that is already open is not submitted
+  again. Such events stay in the change log without a change request.

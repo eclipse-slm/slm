@@ -17,7 +17,8 @@ public enum ChangeRequestAction {
     ROLLOUT,
     /**
      * A change a device made on its own to what a service instance runs with (e.g. a parameter), within its local
-     * autonomy. Recorded by the SLM from the audit events of the device; cannot be requested through the API.
+     * autonomy, or asks the SLM to approve because it is outside of it. Recorded by the SLM from the audit events of
+     * the device and always carried out by the device; cannot be requested through the API.
      */
     LOCAL_CHANGE;
 
