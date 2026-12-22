@@ -45,6 +45,20 @@ components:
       - "HUMAN"
       - "POLICY"
       type: "string"
+    ArchiveByFilterRequest:
+      properties:
+        before:
+          format: "date-time"
+          type: "string"
+        states:
+          items:
+            $ref: "#/components/schemas/ChangeRequestState"
+          type: "array"
+          uniqueItems: true
+        targetId:
+          format: "uuid"
+          type: "string"
+      type: "object"
     AutonomyAuditAction:
       enum:
       - "POLICY_CREATED"
@@ -3395,6 +3409,38 @@ paths:
                 type: "object"
           description: "OK"
       summary: "Archive change requests (hidden from the default list, never deleted)"
+      tags:
+      - "Change Requests"
+  /change-requests/archive/by-filter:
+    post:
+      description: "Optionally only in the given final states and/or for one resource\
+        \ or service instance. Never deletes; every change request gets the same change-log\
+        \ entry as with /archive. With dryRun=true only the number of matches is returned."
+      operationId: "archiveByFilter"
+      parameters:
+      - in: "query"
+        name: "dryRun"
+        required: false
+        schema:
+          default: false
+          type: "boolean"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArchiveByFilterRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                additionalProperties:
+                  format: "int32"
+                  type: "integer"
+                type: "object"
+          description: "OK"
+      summary: "Archive the final change requests that ended before a point in time"
       tags:
       - "Change Requests"
   /change-requests/emergency:
