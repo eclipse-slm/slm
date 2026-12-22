@@ -2,6 +2,10 @@ package org.eclipse.slm.resource_management.common.aas;
 
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.aasx.AASXDeserializer;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.aasx.AASXSerializer;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.SerializationException;
+import org.eclipse.digitaltwin.aas4j.v3.model.ConceptDescription;
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultEnvironment;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
 import org.eclipse.digitaltwin.aas4j.v3.model.Environment;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
@@ -26,9 +30,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -88,6 +95,98 @@ public class ResourcesSubmodelManager {
         }
 
         return submodelDescriptors;
+    }
+
+    /**
+     * Selects the submodels of a resource for an export. With {@code idShorts} and/or {@code submodelIds} the
+     * submodels with one of these idShorts or IDs; without both all submodels except the platform submodels
+     * ({@link #PLATFORM_SUBMODEL_ID_SHORTS}), which Resource Management maintains itself.
+     */
+    static List<SubmodelDescriptor> selectForExport(List<SubmodelDescriptor> descriptors,
+                                                    Set<String> idShorts, Set<String> submodelIds) {
+        var shorts = idShorts == null ? Set.<String>of() : idShorts;
+        var ids = submodelIds == null ? Set.<String>of() : submodelIds;
+        if (shorts.isEmpty() && ids.isEmpty()) {
+            return descriptors.stream().filter(d -> !PLATFORM_SUBMODEL_ID_SHORTS.contains(d.getIdShort())).toList();
+        }
+        return descriptors.stream().filter(d -> shorts.contains(d.getIdShort()) || ids.contains(d.getId())).toList();
+    }
+
+    /**
+     * The submodels of the resource {@code resource} selected by {@link #selectForExport} as AASX, together with the
+     * concept descriptions they refer to. The submodel IDs get back the form the import expects: the suffix
+     * {@code -<resourceId>} the import appends is removed, so that importing the file into a resource again yields the
+     * same IDs. Returns null if no submodel is selected. Submodels that are not in the submodel repository (remote ones) are left out; supplementary files of
+     * submodels are not included.
+     */
+    public byte[] exportSubmodelsAsAasx(BasicResource resource, Set<String> idShorts, Set<String> submodelIds)
+            throws SerializationException, IOException {
+        var selected = selectForExport(this.getSubmodels(resource), idShorts, submodelIds);
+        if (selected.isEmpty()) {
+            return null;
+        }
+        return this.exportAasx(resource.getId(), selected);
+    }
+
+    byte[] exportAasx(UUID resourceId, Collection<SubmodelDescriptor> selected)
+            throws SerializationException, IOException {
+        var suffix = "-" + resourceId;
+        var submodels = new ArrayList<Submodel>();
+        var conceptDescriptions = new LinkedHashMap<String, ConceptDescription>();
+        for (var descriptor : selected) {
+            var submodel = this.submodelRepositoryClient.findSubmodel(descriptor.getId());
+            if (submodel.isEmpty()) {
+                LOG.warn("Submodel '{}' of resource '{}' is not in the submodel repository, not exported",
+                        descriptor.getId(), resourceId);
+                continue;
+            }
+            var exported = submodel.get();
+            if (exported.getId() != null && exported.getId().endsWith(suffix)) {
+                exported.setId(exported.getId().substring(0, exported.getId().length() - suffix.length()));
+            }
+            submodels.add(exported);
+            for (var key : semanticIdKeys(exported)) {
+                if (!conceptDescriptions.containsKey(key)) {
+                    this.conceptDescriptionRepositoryClient.findConceptDescription(key)
+                            .ifPresent(cd -> conceptDescriptions.put(key, cd));
+                }
+            }
+        }
+        var environment = new DefaultEnvironment.Builder().submodels(submodels)
+                .conceptDescriptions(new ArrayList<>(conceptDescriptions.values())).build();
+        var out = new ByteArrayOutputStream();
+        new AASXSerializer().write(environment, List.of(), out);
+        return out.toByteArray();
+    }
+
+    /** IDs of the concept descriptions the submodel and its elements refer to via their semantic ID. */
+    private static Set<String> semanticIdKeys(Submodel submodel) {
+        var keys = new java.util.LinkedHashSet<String>();
+        addSemanticId(keys, submodel.getSemanticId());
+        collectSemanticIds(keys, submodel.getSubmodelElements());
+        return keys;
+    }
+
+    private static void collectSemanticIds(Set<String> keys,
+                                           List<? extends org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElement> elements) {
+        for (var element : nullToEmpty(elements)) {
+            addSemanticId(keys, element.getSemanticId());
+            if (element instanceof org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection collection) {
+                collectSemanticIds(keys, collection.getValue());
+            } else if (element instanceof org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementList list) {
+                collectSemanticIds(keys, list.getValue());
+            }
+        }
+    }
+
+    private static void addSemanticId(Set<String> keys, org.eclipse.digitaltwin.aas4j.v3.model.Reference reference) {
+        if (reference != null) {
+            for (var key : nullToEmpty(reference.getKeys())) {
+                if (key.getValue() != null) {
+                    keys.add(key.getValue());
+                }
+            }
+        }
     }
 
     public void addSubmodelsFromAASX(String aasId, InputStream aasxFileInputStream)
