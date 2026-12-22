@@ -1,5 +1,6 @@
 package org.eclipse.slm.platform_management.features.user_management.impl;
 
+import org.eclipse.slm.common.credentials.CredentialsManager;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserNotFoundException;
@@ -18,6 +19,8 @@ import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -40,6 +43,7 @@ import static org.mockito.Mockito.when;
 class UserManagerImplTest {
 
     private static final String DEFAULT_REALM = "fabos";
+    private static final String VAULT_GROUP_ID = "00000000-0000-0000-0000-0000000000aa";
 
     @Mock
     private MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
@@ -59,6 +63,12 @@ class UserManagerImplTest {
     @Mock
     private VaultClientAuth vaultClientAuth;
 
+    @Mock
+    private OwnerGroupUsageClient ownerGroupUsageClient;
+
+    @Mock
+    private CredentialsManager credentialsManager;
+
     private UserManagerImpl userManager;
 
     @BeforeEach
@@ -69,7 +79,9 @@ class UserManagerImplTest {
                 multiTenantKeycloakRegistration,
                 vaultClientFactory,
                 keycloakAdminClient,
-                new UserRolePolicy(List.of("shift-lead")));
+                new UserRolePolicy(List.of("shift-lead")),
+                ownerGroupUsageClient,
+                credentialsManager);
     }
 
     @Nested
@@ -94,6 +106,7 @@ class UserManagerImplTest {
                     .thenReturn(List.of("another-admin"));
 
             var vaultGroup = new Group();
+            vaultGroup.setId(VAULT_GROUP_ID);
             vaultGroup.setAlias(new JwtGroupAlias(null, null, "alias-id", null, null, null, null, null, null, null));
             when(vaultClientAcl.getGroupByName(fullPathUserGroupId)).thenReturn(vaultGroup);
 
@@ -101,8 +114,40 @@ class UserManagerImplTest {
 
             verify(vaultClientAuth).removeJwtGroupAlias("alias-id");
             verify(vaultClientAcl).deleteGroupByName(fullPathUserGroupId);
+            verify(vaultClientAcl).deletePolicy("owner-group_" + VAULT_GROUP_ID);
+            verify(credentialsManager).deleteCredentialsOfOwnerGroup(fullPathUserGroupId);
             verify(keycloakAdminClient).deleteChildGroup(DEFAULT_REALM, keycloakUserId, UserManagerImpl.KEYCLOAK_PARENT_GROUP_USERS);
             verify(keycloakAdminClient).deleteUser(DEFAULT_REALM, keycloakUserId);
+        }
+
+        @Test
+        void deleteUser_isRejectedAndKeepsEverything_whenUserStillOwnsObjects() throws Exception {
+            when(keycloakAdminClient.getUserId("alice")).thenReturn("user-1");
+            when(ownerGroupUsageClient.getUsage("/users/user-1"))
+                    .thenReturn(Map.of("resource-management", Map.of("RESOURCE", 2L)));
+
+            var exception = assertThrows(UserInUseException.class, () -> userManager.deleteUser("alice"));
+
+            assertTrue(exception.getMessage().contains("RESOURCE=2"));
+            assertNothingDeleted();
+        }
+
+        @Test
+        void deleteUser_isRejectedAndKeepsEverything_whenAServiceCannotBeAsked() throws Exception {
+            when(keycloakAdminClient.getUserId("alice")).thenReturn("user-1");
+            when(ownerGroupUsageClient.getUsage("/users/user-1")).thenThrow(new IllegalStateException("down"));
+
+            var exception = assertThrows(ResponseStatusException.class, () -> userManager.deleteUser("alice"));
+
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatusCode());
+            assertNothingDeleted();
+        }
+
+        private void assertNothingDeleted() throws Exception {
+            verify(credentialsManager, never()).deleteCredentialsOfOwnerGroup(any());
+            verify(vaultClient, never()).acl();
+            verify(keycloakAdminClient, never()).deleteChildGroup(any(), any(), any());
+            verify(keycloakAdminClient, never()).deleteUser(any(), any());
         }
 
         @Test

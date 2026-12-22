@@ -9,10 +9,11 @@ import java.util.stream.Collectors;
 /**
  * One instance of a capability service, independent of the backing registry (Consul today, RM database later).
  *
+ * @param vaultPath path of the secrets of the service in the Vault engine {@code capabilities}, null if it has none
  * @param cluster true if the instance represents a cluster (dummy node) rather than a real host
  */
 public record ServiceInstance(UUID serviceId, UUID nodeId, String address, Integer port,
-                              List<String> tags, Map<String, String> meta, boolean cluster) {
+                              List<String> tags, Map<String, String> meta, boolean cluster, String vaultPath) {
 
     public ServiceInstance {
         tags = tags == null ? List.of() : tags.stream().filter(Objects::nonNull).toList();
@@ -23,6 +24,6 @@ public record ServiceInstance(UUID serviceId, UUID nodeId, String address, Integ
 
     public ServiceInstance(UUID serviceId, UUID nodeId, String address, Integer port,
                            List<String> tags, Map<String, String> meta) {
-        this(serviceId, nodeId, address, port, tags, meta, false);
+        this(serviceId, nodeId, address, port, tags, meta, false, null);
     }
 }

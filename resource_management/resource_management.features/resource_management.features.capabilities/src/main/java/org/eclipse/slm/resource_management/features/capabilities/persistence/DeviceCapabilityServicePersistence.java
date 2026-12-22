@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.capabilities.persistence;
 
+import org.eclipse.slm.common.credentials.vault.OwnerGroupVault;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityServiceNotFoundException;
@@ -44,12 +45,14 @@ public class DeviceCapabilityServicePersistence {
         events.publishEvent(new ProvidedServicesChangedEvent(resourceId));
     }
 
+    /** @param vaultGroupId id of the Vault group of the owner group, see {@link OwnerGroupVault#groupId} */
     public DeviceCapabilityService addDeviceCapability(
             Capability capability, UUID resourceId, CapabilityServiceStatus status,
-            Boolean isManaged, Map<String, String> configParameter, String fullPathOwnerGroupId) {
+            Boolean isManaged, Map<String, String> configParameter, String fullPathOwnerGroupId, String vaultGroupId) {
         UUID serviceId = UUID.randomUUID();
         DeviceCapabilityService service = new DeviceCapabilityService(
                 resourceId, serviceId, capability, status, isManaged, new HashMap<>(configParameter));
+        service.setVaultPath(OwnerGroupVault.capabilityPath(vaultGroupId, serviceId));
         CapabilityServiceEntity entity = mapper.toEntity(service);
         repository.save(entity);
         accessControlService.createSingleObjectPolicy(

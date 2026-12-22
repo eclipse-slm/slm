@@ -111,7 +111,7 @@ allowed with `ANSIBLE_SERVICE.ADDITIONAL_ISSUERS` in the installer configuration
 The service logs in to Vault with the AppRole `ansible-service`. User jobs read secrets (host credentials, secret
 references of the actions) with the Vault login of the calling user, so the user must have access to them. Secrets
 returned by a playbook (`slm_secret_outputs`) are written by the service to the path given as `secretOutputPath`
-(e.g. `resources/<id>`), which must lie below one of `ansible-service.security.secret-output-prefixes` (default
+(e.g. `resources/<groupId>/clusters/<clusterId>`), which must lie below one of `ansible-service.security.secret-output-prefixes` (default
 `resources`). Secrets are masked (`********`) in logs, events and artifact data.
 
 ## Job log retention

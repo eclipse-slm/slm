@@ -72,7 +72,11 @@ class ResourcesManagerImplTest {
 
         @Test
         void validResourceIsCreated() throws Exception {
+            when(resourcesVaultClient.createVaultPath(any(), any())).thenAnswer(inv -> "group/devices/" + inv.getArgument(0));
+
             var resource = createResource("host", "10.0.0.1", new DigitalNameplateV3(), "/users/u");
+
+            assertThat(resource.getVaultPath()).isEqualTo("group/devices/" + resource.getId());
 
             assertThat(resource.getHostname()).isEqualTo("host");
             verify(resourceJpaRepository).save(any(BasicResource.class));
@@ -122,7 +126,7 @@ class ResourcesManagerImplTest {
                             .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
             verifyNoInteractions(resourceJpaRepository, accessControlService, resourcesAasHandler,
                     resourceEventMessageSender);
-            verify(resourcesVaultClient, never()).initResourceKV(any(), any());
+            verify(resourcesVaultClient, never()).createVaultPath(any(), any());
         }
 
         private void assertNothingCreated() {

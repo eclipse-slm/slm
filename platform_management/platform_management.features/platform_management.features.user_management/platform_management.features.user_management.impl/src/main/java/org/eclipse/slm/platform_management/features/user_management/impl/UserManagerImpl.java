@@ -1,5 +1,6 @@
 package org.eclipse.slm.platform_management.features.user_management.impl;
 
+import org.eclipse.slm.common.credentials.CredentialsManager;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakGroupNotFoundException;
@@ -7,17 +8,15 @@ import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakGroupRuntimeExc
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserNotFoundException;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserRuntimeException;
 import org.eclipse.slm.common.restserver.access.SlmRoles;
-import org.eclipse.slm.vault.client.VaultClient;
 import org.eclipse.slm.vault.client.VaultClientFactory;
-import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
-import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
-import org.eclipse.slm.vault.model.acl.GroupType;
 import org.eclipse.slm.platform_management.features.user_management.api.UserCreateRequest;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -41,18 +40,24 @@ public class UserManagerImpl implements UserManager {
     static final String SERVICE_ACCOUNT_PREFIX = "service-account-";
 
     private final MultiTenantKeycloakRegistration multiTenantKeycloakRegistration;
-    private final VaultClient vaultAdminClient;
+    private final VaultGroupProvisioner vaultGroupProvisioner;
     private final KeycloakAdminClient keycloakAdminClient;
     private final UserRolePolicy userRolePolicy;
+    private final OwnerGroupUsageClient ownerGroupUsageClient;
+    private final CredentialsManager credentialsManager;
 
     public UserManagerImpl(MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
                            VaultClientFactory vaultClientFactory,
                            KeycloakAdminClient keycloakAdminClient,
-                           UserRolePolicy userRolePolicy) {
+                           UserRolePolicy userRolePolicy,
+                           OwnerGroupUsageClient ownerGroupUsageClient,
+                           CredentialsManager credentialsManager) {
         this.multiTenantKeycloakRegistration = multiTenantKeycloakRegistration;
-        this.vaultAdminClient = vaultClientFactory.createAdminClient();
+        this.vaultGroupProvisioner = new VaultGroupProvisioner(vaultClientFactory.createAdminClient());
         this.keycloakAdminClient = keycloakAdminClient;
         this.userRolePolicy = userRolePolicy;
+        this.ownerGroupUsageClient = ownerGroupUsageClient;
+        this.credentialsManager = credentialsManager;
     }
 
     @Override
@@ -66,33 +71,37 @@ public class UserManagerImpl implements UserManager {
         }
         try {
             var fullPathUserGroupId = this.configureKeycloakForUser(userCreateRequest, roles);
-            this.configureVaultForUserGroup(fullPathUserGroupId);
+            this.vaultGroupProvisioner.ensureGroupWithAlias(fullPathUserGroupId);
             LOG.info("Successfully created user '{}'", userCreateRequest.getUsername());
         } catch (Exception e) {
             LOG.error("Error creating user '{}', trying to cleanup and delete user", userCreateRequest.getUsername(), e);
-            this.deleteUser(userCreateRequest.getUsername());
+            // the new user cannot own anything yet, and the cleanup must not depend on the other services
+            this.deleteUser(userCreateRequest.getUsername(), false);
             throw new UserManagementRuntimeException("Error creating user '" + userCreateRequest.getUsername() + "', cleaned up and delete user", e);
         }
     }
 
+    /**
+     * Deletes a user with their credentials. A user who still owns devices, clusters or service instances is not
+     * deleted: nobody could use or remove them afterwards.
+     */
     @Override
-    public synchronized void deleteUser(String username) {
+    public void deleteUser(String username) {
+        this.deleteUser(username, true);
+    }
+
+    private synchronized void deleteUser(String username, boolean checkOwnedObjects) {
         try {
             var realm = this.multiTenantKeycloakRegistration.getDefaultRealm();
             var keycloakUserId = this.keycloakAdminClient.getUserId(username);
             this.validateAdminDeletion(keycloakUserId, username);
             var fullPathUserGroupId = "/" + KEYCLOAK_PARENT_GROUP_USERS + "/" + keycloakUserId;
 
-            try {
-                var vaultUserGroup = this.vaultAdminClient.acl().getGroupByName(fullPathUserGroupId);
-                if (vaultUserGroup.getAlias() == null) {
-                    throw new UserManagementRuntimeException("Vault group alias for user group '" + fullPathUserGroupId + "' not found");
-                }
-                this.vaultAdminClient.auth().removeJwtGroupAlias(vaultUserGroup.getAlias().getId());
-                this.vaultAdminClient.acl().deleteGroupByName(fullPathUserGroupId);
-            } catch (VaultGroupNotFoundException ignored) {
-                // Ignore missing Vault group during cleanup.
+            if (checkOwnedObjects) {
+                this.checkOwnsNoObjects(username, fullPathUserGroupId);
+                this.credentialsManager.deleteCredentialsOfOwnerGroup(fullPathUserGroupId);
             }
+            this.vaultGroupProvisioner.deleteGroupWithAlias(fullPathUserGroupId);
 
             this.keycloakAdminClient.deleteChildGroup(realm, keycloakUserId, KEYCLOAK_PARENT_GROUP_USERS);
             this.keycloakAdminClient.deleteUser(realm, keycloakUserId);
@@ -101,8 +110,14 @@ public class UserManagerImpl implements UserManager {
             if (e instanceof KeycloakUserNotFoundException) {
                 throw new UserNotFoundException("User '" + username + "' not found", e);
             }
-            if (e instanceof LastAdminDeletionNotAllowedException) {
-                throw (LastAdminDeletionNotAllowedException) e;
+            if (e instanceof LastAdminDeletionNotAllowedException lastAdmin) {
+                throw lastAdmin;
+            }
+            if (e instanceof UserInUseException inUse) {
+                throw inUse;
+            }
+            if (e instanceof ResponseStatusException responseStatus) {
+                throw responseStatus;
             }
             throw new UserManagementRuntimeException("Error deleting user '" + username + "'", e);
         }
@@ -120,6 +135,20 @@ public class UserManagerImpl implements UserManager {
 
     private static boolean isPerson(UserRepresentation user) {
         return user.getUsername() != null && !user.getUsername().startsWith(SERVICE_ACCOUNT_PREFIX);
+    }
+
+    private void checkOwnsNoObjects(String username, String fullPathUserGroupId) {
+        Map<String, Map<String, Long>> usage;
+        try {
+            usage = this.ownerGroupUsageClient.getUsage(fullPathUserGroupId);
+        } catch (IllegalStateException e) {
+            LOG.warn("Cannot check whether user '{}' owns objects: {}", username, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Cannot check whether user '" + username
+                    + "' still owns objects, not deleted: " + e.getMessage(), e);
+        }
+        if (!usage.isEmpty()) {
+            throw new UserInUseException("User '" + username + "' still owns objects " + usage + ": delete them first");
+        }
     }
 
     private boolean userExists(String username) {
@@ -180,19 +209,6 @@ public class UserManagerImpl implements UserManager {
         this.keycloakAdminClient.assignUserToGroup(realm, keycloakUserId.toString(), keycloakUserId);
 
         return fullPathUserGroupId;
-    }
-
-    private void configureVaultForUserGroup(String fullPathUserGroupId) {
-        this.vaultAdminClient.acl().createOrUpdateGroup(fullPathUserGroupId, GroupType.EXTERNAL, List.of());
-        var vaultUserGroup = this.vaultAdminClient.acl().getGroupByName(fullPathUserGroupId);
-        var mountAccessor = this.vaultAdminClient.auth().getJwtAuthMethod().getAccessor();
-        try {
-            this.vaultAdminClient.auth().addJwtGroupAlias(fullPathUserGroupId, mountAccessor, vaultUserGroup.getId());
-        } catch (VaultRuntimeException e) {
-            if (!e.getCause().getMessage().contains("combination of mount and group alias name is already in use")) {
-                throw e;
-            }
-        }
     }
 
     @Override

@@ -47,6 +47,9 @@ class ClusterFunctionsFixture {
     ClusterFunctionsFixture() {
         when(vaultClientFactory.createAdminClient()).thenReturn(vaultAdminClient);
         when(vaultAdminClient.kv("resources")).thenReturn(resourcesKv);
+        var ownerGroup = new org.eclipse.slm.vault.model.acl.Group();
+        ownerGroup.setId(ClusterTestData.VAULT_GROUP_ID);
+        when(vaultAdminClient.acl().getGroupByName("/owner-group")).thenReturn(ownerGroup);
         when(submitter.submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any()))
                 .thenReturn(ClusterTestData.job(ansibleJobId));
     }

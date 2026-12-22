@@ -40,8 +40,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -87,7 +85,7 @@ class ClusterCreateFunctionsTest {
         assertThat(submitted.action().playbook()).isEqualTo("install.yml");
         assertThat(submitted.action().timeoutMinutes()).isEqualTo(ClusterTestData.JOB_TIMEOUT_MINUTES);
         assertThat(submitted.targets()).isEmpty();
-        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getServiceId().toString());
+        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + ClusterTestData.vaultPath(service));
         assertThat(submitted.serviceName()).isNull();
         assertThat(submitted.vars()).containsOnly(
                 Map.entry("resource_id", service.getServiceId().toString()),
@@ -116,42 +114,28 @@ class ClusterCreateFunctionsTest {
     }
 
     @Test
-    void createGivesTheOwnerGroupWriteAccessToTheClusterSecretsBeforeSaving() {
+    void createStoresThePathOfTheSecretsBelowTheOwnerGroupWithoutChangingPolicies() {
+        service.setVaultPath(null);
+        var acl = fixture.vaultAdminClient.acl();
+
         functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, false));
 
-        var id = service.getServiceId();
-        var acl = fixture.vaultAdminClient.acl();
-        var order = inOrder(acl, fixture.clusterCapabilityServicePersistence, fixture.submitter);
-        order.verify(acl).createOrUpdatePolicy("policy_resource_" + id,
-                "path \"resources/data/" + id + "*\" { capabilities = [\"create\", \"update\", \"read\", \"list\"] }");
-        order.verify(acl).addPolicyToGroup("/owner-group", "policy_resource_" + id);
-        order.verify(fixture.clusterCapabilityServicePersistence).save(service, "/owner-group");
-        order.verify(fixture.submitter).submitToTargets(anyString(), any(), any(), any(), anyMap(), anyMap(), any(), any());
-        // no Vault group, group alias or Keycloak role of its own any more
+        assertThat(service.getVaultPath()).isEqualTo(ClusterTestData.vaultPath(service));
+        verify(fixture.clusterCapabilityServicePersistence).save(service, "/owner-group");
+        verify(acl, never()).createOrUpdatePolicy(anyString(), anyString());
+        verify(acl, never()).addPolicyToGroup(anyString(), anyString());
         verify(acl, never()).createOrUpdateGroup(anyString(), any(), anyList());
-        verify(fixture.vaultAdminClient.auth(), never()).addJwtGroupAlias(anyString(), anyString(), anyString());
-    }
-
-    @Test
-    void createIsRepeatable() {
-        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
-        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
-        functions.create(service, ClusterTestData.jwt(), ClusterTestData.createRequest(capability, true));
-
-        verify(fixture.vaultAdminClient.acl(), times(2)).addPolicyToGroup("/owner-group",
-                "policy_resource_" + service.getServiceId());
     }
 
     @Test
     void createForOwnerGroupWithoutVaultGroupFailsBeforeAnythingIsStored() {
-        var acl = fixture.vaultAdminClient.acl();
-        doThrow(new VaultGroupNotFoundException("/owner-group")).when(acl).addPolicyToGroup(anyString(), anyString());
+        when(fixture.vaultAdminClient.acl().getGroupByName("/owner-group"))
+                .thenThrow(new VaultGroupNotFoundException("/owner-group"));
 
         assertThatThrownBy(() -> functions.create(service, ClusterTestData.jwt(),
                 ClusterTestData.createRequest(capability, false)))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
-        verify(acl).deletePolicy("policy_resource_" + service.getServiceId());
         verify(fixture.clusterCapabilityServicePersistence, never()).save(any(), anyString());
         verifyNoInteractions(fixture.submitter);
     }
@@ -205,14 +189,14 @@ class ClusterCreateFunctionsTest {
     @Test
     void completeInstallCopiesTheSecretOutputToTheKubeConfParameterName() throws Exception {
         var inVault = Map.of("kube_conf", ClusterTestData.KUBE_CONF, "other", "kept");
-        when(fixture.resourcesKv.getSecretsOfPath(service.getServiceId().toString())).thenReturn(Optional.of(secrets(inVault)));
+        when(fixture.resourcesKv.getSecretsOfPath(ClusterTestData.vaultPath(service))).thenReturn(Optional.of(secrets(inVault)));
         doReturn(secrets(Map.of(ClusterTestData.KUBE_CONF_PARAMETER, ClusterTestData.KUBE_CONF)))
-                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getServiceId().toString());
+                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(ClusterTestData.vaultPath(service));
 
         functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
 
         var order = inOrder(fixture.resourcesKv, fixture.clusterCapabilityServicePersistence);
-        order.verify(fixture.resourcesKv).addSecretsToKvEngine(service.getServiceId().toString(),
+        order.verify(fixture.resourcesKv).addSecretsToKvEngine(ClusterTestData.vaultPath(service),
                 Map.of("other", "kept", ClusterTestData.KUBE_CONF_PARAMETER, ClusterTestData.KUBE_CONF));
         order.verify(fixture.clusterCapabilityServicePersistence).update(service);
         assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.READY);
@@ -223,7 +207,7 @@ class ClusterCreateFunctionsTest {
         var parameter = new ActionConfigParameter("kube_conf", "Kube config", "", ActionConfigParameterValueType.KUBE_CONF,
                 "", ActionConfigParameterRequiredType.SKIP, true);
         capability.getActions().get(ActionType.INSTALL).setConfigParameters(List.of(parameter));
-        when(fixture.resourcesKv.getSecretsOfPath(service.getServiceId().toString()))
+        when(fixture.resourcesKv.getSecretsOfPath(ClusterTestData.vaultPath(service)))
                 .thenReturn(Optional.of(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF))));
 
         functions.completeInstall(job(ClusterTestData.createRequest(capability, false)));
@@ -238,16 +222,16 @@ class ClusterCreateFunctionsTest {
                 "", ActionConfigParameterRequiredType.ALWAYS, true);
         capability.getActions().get(ActionType.INSTALL).setConfigParameters(List.of(parameter));
         service.setManaged(true);
-        when(fixture.resourcesKv.getSecretsOfPath(service.getServiceId().toString()))
+        when(fixture.resourcesKv.getSecretsOfPath(ClusterTestData.vaultPath(service)))
                 .thenReturn(Optional.of(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "old"))));
         doReturn(secrets(Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "new")))
-                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(service.getServiceId().toString());
+                .when(fixture.resourcesKv).getSecretsOfPathOrThrow(ClusterTestData.vaultPath(service));
         var request = ClusterTestData.createRequest(capability, false);
         request.setConfigParameterValues(new HashMap<>(Map.of("api_token", "new")));
 
         functions.completeInstall(job(request));
 
-        verify(fixture.resourcesKv).addSecretsToKvEngine(service.getServiceId().toString(),
+        verify(fixture.resourcesKv).addSecretsToKvEngine(ClusterTestData.vaultPath(service),
                 Map.of("kube_conf", ClusterTestData.KUBE_CONF, "api_token", "new"));
     }
 
@@ -276,6 +260,6 @@ class ClusterCreateFunctionsTest {
         // ordered by member type (capability order), then by id; every member is in the group of its member type
         assertThat(submitted.targets()).containsExactly(AnsibleJobTargetDTO.of(master, "master"),
                 AnsibleJobTargetDTO.of(worker1, "worker"), AnsibleJobTargetDTO.of(worker2, "worker"));
-        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + service.getServiceId().toString());
+        assertThat(submitted.secretOutputPath()).isEqualTo("resources/" + ClusterTestData.vaultPath(service));
     }
 }

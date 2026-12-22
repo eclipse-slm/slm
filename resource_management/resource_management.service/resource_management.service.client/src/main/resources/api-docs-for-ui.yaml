@@ -547,6 +547,10 @@ components:
           items:
             type: "string"
           type: "array"
+        vaultPath:
+          type:
+          - "string"
+          - "null"
       required:
       - "capabilityServiceClass"
       type: "object"
@@ -629,6 +633,10 @@ components:
             format: "int32"
             type:
             - "integer"
+            - "null"
+          vaultPath:
+            type:
+            - "string"
             - "null"
         type: "object"
     ClusterCreateRequest:
@@ -755,10 +763,18 @@ components:
           type: "string"
         name:
           type: "string"
+        ownerGroup:
+          type:
+          - "string"
+          - "null"
         scopesRaw:
           items:
             type: "string"
           type: "array"
+        vaultPath:
+          type:
+          - "string"
+          - "null"
       type: "object"
     DataPoint:
       properties:
@@ -866,6 +882,10 @@ components:
             format: "int32"
             type:
             - "integer"
+            - "null"
+          vaultPath:
+            type:
+            - "string"
             - "null"
         type: "object"
     DeviceInterface:
@@ -1127,6 +1147,8 @@ components:
           type: "string"
         credentialId:
           format: "uuid"
+          type: "string"
+        credentialPath:
           type: "string"
         groups:
           items:
@@ -1768,10 +1790,18 @@ components:
           type: "string"
         name:
           type: "string"
+        ownerGroup:
+          type:
+          - "string"
+          - "null"
         scopes:
           items:
             $ref: "#/components/schemas/ResourceCredentialScope"
           type: "array"
+        vaultPath:
+          type:
+          - "string"
+          - "null"
       type: "object"
     ResourceCredentialScope:
       enum:

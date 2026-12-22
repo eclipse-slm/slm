@@ -38,6 +38,12 @@ open class CapabilityService(
 
     var port: Int? = null
 
+    /**
+     * Path of the secrets of the service in Vault, below its owner group: in the engine `capabilities` for a device, in
+     * the engine `resources` for a cluster. Only the owner group can read them.
+     */
+    var vaultPath: String? = null
+
     /** The services the capability's playbook reported (slm_services); served as AID through the AAS API. */
     @get:JsonIgnore
     var providedServices: ProvidedServices? = null
