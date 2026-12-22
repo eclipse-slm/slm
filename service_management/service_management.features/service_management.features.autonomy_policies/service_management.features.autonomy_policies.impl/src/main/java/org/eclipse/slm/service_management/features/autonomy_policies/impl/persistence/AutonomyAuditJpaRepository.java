@@ -12,5 +12,6 @@ public interface AutonomyAuditJpaRepository extends JpaRepository<AutonomyAuditE
 
     List<AutonomyAuditEntity> findByPolicyIdOrderByTimestampAsc(UUID policyId);
 
-    boolean existsByChangeRequestIdAndAction(UUID changeRequestId, AutonomyAuditAction action);
+    java.util.Optional<AutonomyAuditEntity> findFirstByChangeRequestIdAndActionOrderByTimestampDesc(UUID changeRequestId,
+                                                                                               AutonomyAuditAction action);
 }
