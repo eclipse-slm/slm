@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useField, useForm } from 'vee-validate';
 import { useCapabilitiesStore } from '@/stores/capabilitiesStore';
 import IconPickerDialog from '@/components/base/IconPickerDialog.vue';
@@ -29,6 +30,7 @@ import type {
 const props = defineProps<{ modelValue: CapabilityForm }>();
 const emit = defineEmits<{ (e: 'update:modelValue', value: CapabilityForm): void }>();
 
+const { t: translate } = useI18n();
 const capabilitiesStore = useCapabilitiesStore();
 
 const deploymentTypeItems = [
@@ -53,12 +55,12 @@ function pickPassThrough(f: CapabilityFormData): Pick<CapabilityFormData, 'id' |
 }
 
 const { value: name, errorMessage: nameError } = useField<string>('name', (v: string) => {
-  if (!v || !v.trim()) return 'Name is required';
+  if (!v || !v.trim()) return translate('admin.capabilities.form.required', { field: translate('admin.name') });
   return !isNameTaken(v, capabilitiesStore.capabilities, passThrough.value.id)
-    || 'A capability with this name already exists';
+    || translate('admin.capabilities.form.nameTaken');
 }, { initialValue: props.modelValue.formData.name });
 const { value: playbookContract, errorMessage: playbookContractError } = useField<string>('playbookContract',
-  (v: string) => PLAYBOOK_CONTRACT_PATTERN.test((v ?? '').trim()) || 'Playbook contract must have the form MAJOR.MINOR, e.g. 1.0',
+  (v: string) => PLAYBOOK_CONTRACT_PATTERN.test((v ?? '').trim()) || translate('admin.capabilities.form.contractRule'),
   { initialValue: props.modelValue.formData.playbookContract });
 const { value: logo } = useField<string>('logo', undefined, { initialValue: props.modelValue.formData.logo });
 const { value: capabilityClass } = useField<CapabilityClass>('capabilityClass', undefined,
@@ -66,10 +68,10 @@ const { value: capabilityClass } = useField<CapabilityClass>('capabilityClass', 
 const { value: deploymentTypes, errorMessage: deploymentTypesError } = useField<string[]>(
   'supportedDeploymentTypes',
   (v: string[]) => !isDeployTypeSelected.value || (v && v.length > 0)
-    || 'Select at least one deployment type',
+    || translate('admin.capabilities.form.deploymentTypeRequired'),
   { initialValue: props.modelValue.formData.supportedDeploymentTypes });
 const { value: types, errorMessage: typesError } = useField<FormCapabilityType[]>('types',
-  () => effectiveTypes(currentFormData()).length > 0 || 'Select at least one capability type',
+  () => effectiveTypes(currentFormData()).length > 0 || translate('admin.capabilities.form.typeRequired'),
   { initialValue: props.modelValue.formData.types });
 const actions = ref<Partial<Record<FormActionType, ActionFormData>>>(
   cloneActions(props.modelValue.formData.actions));
@@ -193,11 +195,11 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
     />
 
     <div class="text-label-large mb-2">
-      Icon &amp; Capability Name
+      {{ $t('admin.capabilities.form.iconName') }}
     </div>
     <v-text-field
       v-model="name"
-      label="Name"
+      :label="$t('admin.name')"
       required
       :prepend-icon="displayedLogo"
       :error-messages="nameError"
@@ -213,7 +215,7 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
 
     <div class="mb-4">
       <div class="text-label-large">
-        Capability class
+        {{ $t('admin.capabilities.class') }}
       </div>
       <v-radio-group
         v-model="capabilityClass"
@@ -221,11 +223,11 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
         hide-details
       >
         <v-radio
-          label="Deployment"
+          :label="$t('admin.capabilities.deployment')"
           value="DeploymentCapability"
         />
         <v-radio
-          label="Base configuration"
+          :label="$t('admin.capabilities.baseConfiguration')"
           value="BaseConfigurationCapability"
         />
       </v-radio-group>
@@ -233,7 +235,7 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
 
     <div class="mb-4">
       <div class="text-label-large">
-        Capability types
+        {{ $t('admin.capabilities.form.type') }}
       </div>
       <div class="d-flex align-center flex-wrap">
         <template v-if="isDeployment">
@@ -273,7 +275,7 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
       class="mt-2"
     >
       <div class="text-label-large mb-2">
-        Action types
+        {{ $t('admin.capabilities.form.actions') }}
       </div>
 
       <v-tabs
@@ -312,8 +314,8 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
 
     <v-text-field
       v-model="playbookContract"
-      label="Playbook contract"
-      hint="Version (MAJOR.MINOR) of the playbook contract the playbooks were written for"
+      :label="$t('admin.capabilities.form.contract')"
+      :hint="$t('admin.capabilities.form.contractHint')"
       persistent-hint
       class="mb-4"
       :error-messages="playbookContractError"
@@ -324,7 +326,7 @@ watch([name, logo, capabilityClass, deploymentTypes, types, actions, playbookCon
       class="mb-2"
     >
       <div class="text-label-large mb-2">
-        Supported deployment types
+        {{ $t('admin.capabilities.form.deploymentTypes') }}
       </div>
       <v-select
         v-model="deploymentTypes"

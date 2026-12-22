@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, toRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { apiErrorMessage } from '@/utils/apiError';
 import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import type { Profiler } from '@/api/resource-management/client';
@@ -16,6 +18,7 @@ import { useProfilersStore } from '@/stores/profilersStore';
 const props = defineProps<{ show: boolean; profiler: Profiler | null }>();
 const emit = defineEmits(['canceled', 'confirmed']);
 
+const { t } = useI18n();
 const $toast = useToast();
 const profilersStore = useProfilersStore();
 
@@ -43,7 +46,7 @@ function closeDialog() {
 
 async function save() {
   if (!form.value.isFormValid) {
-    $toast.error('Please fill in all required fields correctly');
+    $toast.error(t('admin.checkForm'));
     return;
   }
   loading.value = true;
@@ -54,17 +57,17 @@ async function save() {
         profiler.id,
         buildProfilerRequest(form.value.formData, profiler.id, profiler),
       );
-      $toast.info('Profiler updated successfully');
+      $toast.info(t('admin.profilers.updated'));
     } else {
       await profilersStore.createProfiler(
         buildProfilerRequest(form.value.formData, globalThis.crypto.randomUUID()),
       );
-      $toast.info('Profiler created successfully');
+      $toast.info(t('admin.profilers.created'));
     }
     emit('confirmed');
   } catch (e) {
     logRequestError(e);
-    $toast.error(isEdit.value ? 'Failed to update profiler' : 'Failed to create profiler');
+    $toast.error(apiErrorMessage(e, t(isEdit.value ? 'admin.profilers.updateFailed' : 'admin.profilers.createFailed')));
   } finally {
     loading.value = false;
   }
@@ -74,10 +77,10 @@ async function save() {
 <template>
   <ConfirmDialog
     :show="active"
-    :title="isEdit ? 'Edit profiler' : 'Add profiler'"
+    :title="$t(isEdit ? 'admin.profilers.editTitle' : 'admin.profilers.addTitle')"
     width="800px"
-    cancel-button-label="Cancel"
-    :confirm-button-label="isEdit ? 'Save changes' : 'Create profiler'"
+    :cancel-button-label="$t('admin.cancel')"
+    :confirm-button-label="$t(isEdit ? 'admin.save' : 'admin.add')"
     :confirm-button-disabled="!form.isFormValid"
     :confirm-loading="loading"
     @canceled="closeDialog"

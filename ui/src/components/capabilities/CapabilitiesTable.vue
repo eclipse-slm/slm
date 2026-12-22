@@ -1,140 +1,101 @@
 <template>
-  <base-material-card>
-    <template #heading>
-      <overview-heading text="Capabilities" />
-    </template>
-
-    <no-item-available-note
-      v-if="capabilities.length === 0"
-      item="Capability"
-    />
-
+  <base-empty-state
+    v-if="capabilities.length === 0"
+    icon="mdi-puzzle-outline"
+    :title="$t('admin.capabilities.empty')"
+    :text="$t('admin.capabilities.emptyText')"
+  />
+  <base-material-card v-else>
     <v-data-table
-      v-else
       v-model:expanded="expanded"
+      class="slm-stack capability-table"
       :headers="headers"
       :items="capabilities"
+      :items-per-page="25"
+      :hide-default-footer="capabilities.length <= 25"
+      :cell-props="stackedCells"
       item-value="id"
       show-expand
       @click:row="onRowClick"
     >
-      <template #item.logo="{ item }">
-        <v-icon>{{ item.logo }}</v-icon>
+      <template #item.name="{ item }">
+        <v-icon
+          :icon="item.logo || 'mdi-puzzle-outline'"
+          class="mr-2"
+          color="secondary"
+        />
+        <b>{{ item.name }}</b>
       </template>
-
       <template #item.capabilityClass="{ item }">
-        {{ item.capabilityClass === 'DeploymentCapability' ? 'Deployment' : 'Base configuration' }}
+        {{ $t(item.capabilityClass === 'DeploymentCapability' ? 'admin.capabilities.deployment' : 'admin.capabilities.baseConfiguration') }}
       </template>
-
       <template #item.type="{ item }">
-        <v-chip
-          v-for="type in item.type"
-          :key="type"
-          class="mr-1"
-          size="small"
-        >
-          {{ type }}
-        </v-chip>
+        {{ [...item.type ?? []].join(', ') || '–' }}
       </template>
-
       <template #item.supportedDeploymentTypes="{ item }">
-        <template v-if="item.capabilityClass === 'DeploymentCapability' && item.supportedDeploymentTypes?.length">
-          <v-chip
-            v-for="deploymentType in item.supportedDeploymentTypes"
-            :key="deploymentType"
-            class="mr-1"
-            size="small"
-          >
-            {{ deploymentType }}
-          </v-chip>
-        </template>
-        <template v-else>
-          –
-        </template>
+        {{ item.capabilityClass === 'DeploymentCapability' && [...item.supportedDeploymentTypes ?? []].join(', ') || '–' }}
       </template>
-
       <template #item.installCount="{ item }">
-        {{ capabilitiesStore.installCountOfCapability(item.id) }} device(s)
+        {{ $t('admin.capabilities.devices', {count: installCount(item)}, installCount(item)) }}
       </template>
-
       <template #item.deleteAction="{ item }">
-        <v-tooltip
-          :disabled="capabilitiesStore.installCountOfCapability(item.id) === 0"
-          location="top"
-        >
-          <template #activator="{ props: tooltipProps }">
-            <span v-bind="tooltipProps">
-              <v-btn
-                prepend-icon="mdi-delete"
-                size="small"
-                color="error"
-                :disabled="capabilitiesStore.installCountOfCapability(item.id) > 0"
-                @click.stop="capabilityToDelete = item"
-              >
-                Delete
-              </v-btn>
-            </span>
-          </template>
-          Installed on {{ capabilitiesStore.installCountOfCapability(item.id) }} device(s). Uninstall it first.
-        </v-tooltip>
+        <span :title="installCount(item) > 0 ? $t('admin.capabilities.installed', {count: installCount(item)}, installCount(item)) : undefined">
+          <v-btn
+            icon="mdi-delete-outline"
+            variant="text"
+            size="small"
+            color="error"
+            :aria-label="$t('admin.delete')"
+            :disabled="installCount(item) > 0"
+            @click.stop="capabilityToDelete = item"
+          />
+        </span>
       </template>
 
       <template #expanded-row="{ columns, item }">
         <tr>
-          <td
-            :colspan="columns.length"
-            class="expanded-actions-cell"
-          >
-            <table class="action-details-table">
-              <thead>
-                <tr>
-                  <th>Action type</th>
-                  <th>Repository</th>
-                  <th>Branch</th>
-                  <th>Playbook</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="[actionType, action] in Object.entries(item.actions ?? {})"
-                  :key="actionType"
-                >
-                  <td>{{ actionType }}</td>
-                  <td>{{ action.repo }}</td>
-                  <td>{{ action.ref }}</td>
-                  <td>{{ action.playbook }}</td>
-                </tr>
-              </tbody>
-            </table>
+          <td :colspan="columns.length">
+            <dl
+              v-for="[actionType, action] in Object.entries(item.actions ?? {})"
+              :key="actionType"
+              class="capability-action"
+            >
+              <dt>{{ actionType }}</dt>
+              <dd class="mono">
+                {{ action.repo }} · {{ action.ref }} · {{ action.playbook }}
+              </dd>
+            </dl>
           </td>
         </tr>
       </template>
     </v-data-table>
-
-    <ConfirmDialog
-      :show="capabilityToDelete !== null"
-      attention
-      title="Delete capability"
-      :text="`Delete capability '${capabilityToDelete?.name}'?`"
-      confirm-button-label="Delete"
-      cancel-button-label="Cancel"
-      :confirm-loading="deleting"
-      @canceled="capabilityToDelete = null"
-      @confirmed="onDeleteConfirmed"
-    />
   </base-material-card>
+
+  <ConfirmDialog
+    :show="capabilityToDelete !== null"
+    attention
+    :title="$t('admin.capabilities.deleteTitle')"
+    :text="$t('admin.capabilities.deleteText', {name: capabilityToDelete?.name})"
+    :confirm-button-label="$t('admin.delete')"
+    :cancel-button-label="$t('admin.cancel')"
+    :confirm-loading="deleting"
+    @canceled="capabilityToDelete = null"
+    @confirmed="onDeleteConfirmed"
+  />
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { apiErrorMessage } from '@/utils/apiError';
+import { stackedCells } from '@/utils/stackedCells';
 import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
-import NoItemAvailableNote from '@/components/base/NoItemAvailableNote.vue';
-import OverviewHeading from '@/components/base/OverviewHeading.vue';
 import { CapabilityInUseError, useCapabilitiesStore } from '@/stores/capabilitiesStore';
 import type { GetCapabilities200ResponseInner } from '@/api/resource-management/client';
 
+const { t } = useI18n();
 const $toast = useToast();
 const capabilitiesStore = useCapabilitiesStore();
 
@@ -144,16 +105,19 @@ const expanded = ref<Array<string | number>>([]);
 
 const capabilities = computed(() => capabilitiesStore.capabilities);
 
-const headers = [
+const headers = computed(() => [
+  { title: t('admin.name'), key: 'name' },
+  { title: t('admin.capabilities.class'), key: 'capabilityClass' },
+  { title: t('admin.capabilities.types'), key: 'type', sortable: false },
+  { title: t('admin.capabilities.deploymentTypes'), key: 'supportedDeploymentTypes', sortable: false },
+  { title: t('admin.capabilities.inUse'), key: 'installCount', sortable: false },
+  { title: '', key: 'deleteAction', sortable: false, align: 'end' as const },
   { title: '', key: 'data-table-expand', sortable: false },
-  { title: 'Logo', key: 'logo', sortable: false },
-  { title: 'Name', key: 'name' },
-  { title: 'Class', key: 'capabilityClass' },
-  { title: 'Types', key: 'type', sortable: false },
-  { title: 'Deployment types', key: 'supportedDeploymentTypes', sortable: false },
-  { title: 'In use', key: 'installCount', sortable: false },
-  { title: '', key: 'deleteAction', sortable: false },
-];
+]);
+
+function installCount(capability: GetCapabilities200ResponseInner): number {
+  return capabilitiesStore.installCountOfCapability(capability.id as string);
+}
 
 function onRowClick(_event: MouseEvent, { item }: { item: { id: string | number } }) {
   expanded.value = expanded.value.includes(item.id)
@@ -169,13 +133,13 @@ async function onDeleteConfirmed() {
   deleting.value = true;
   try {
     await capabilitiesStore.deleteCapability(capability.id as string);
-    $toast.success('Capability deleted');
+    $toast.success(t('admin.capabilities.deleted'));
   } catch (e) {
     if (e instanceof CapabilityInUseError) {
-      $toast.error(`Capability is installed on ${e.installCount} device(s) and cannot be deleted`);
+      $toast.error(t('admin.capabilities.installed', { count: e.installCount }, e.installCount));
     } else {
       logRequestError(e);
-      $toast.error('Failed to delete capability');
+      $toast.error(apiErrorMessage(e, t('admin.capabilities.deleteFailed')));
     }
   } finally {
     deleting.value = false;
@@ -185,26 +149,15 @@ async function onDeleteConfirmed() {
 </script>
 
 <style scoped>
-.action-details-table {
-  border-collapse: collapse;
-  max-width: 100%;
-  margin: 8px 0 8px 48px;
-  text-align: left;
-  white-space: nowrap;
-  width: auto;
+.capability-table :deep(tbody tr) { cursor: pointer; }
+
+.capability-action {
+  display: grid;
+  gap: 4px 16px;
+  margin: 8px 0;
+  grid-template-columns: 110px minmax(0, 1fr);
 }
 
-.expanded-actions-cell {
-  background-color: rgba(var(--v-theme-on-surface), 0.04);
-}
-
-.action-details-table th,
-.action-details-table td {
-  border: 0;
-  padding: 4px 8px;
-}
-
-.action-details-table th {
-  font-weight: 700;
-}
+.capability-action dt { color: rgb(var(--v-theme-muted)); }
+.capability-action dd { margin: 0; overflow-wrap: anywhere; }
 </style>
