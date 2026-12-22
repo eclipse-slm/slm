@@ -146,7 +146,9 @@ assignment of one resource, `limit` (default 100, at most 1000) sets the number 
 
 ## Providing the data (contract for adapters)
 
-An adapter (MES, planning system, machine driver) keeps the data in the AAS of the resource up to date:
+An adapter (MES, planning system, machine driver) **serves the submodels itself, read-only**, and registers them at the
+AAS of the resource. It does not write them into the AAS repository of the SLM, because every user with the BaSyx write
+role can change submodels there.
 
 1. **Calendar:** a submodel with semantic id `https://admin-shell.io/idta/SubmodelTemplate/ProductionCalendar/1/0`
    and a `File` element `calendar` holding an iCalendar (`text/calendar`).
@@ -160,19 +162,25 @@ An adapter (MES, planning system, machine driver) keeps the data in the AAS of t
      calendar submodel of a line or plant (registered in the submodel registry); the whole calendar is inherited.
 2. **Registration:** register the submodel descriptor at the shell `Resource_<resource id>` in the AAS registry
    (the SLM keeps descriptors that others added). Inherited calendars only need to be in the submodel registry.
-3. **Endpoints:** the SLM only reads submodels from the origins (scheme, host and port) in
-   `service-management.job-gates.trusted-origins` and from the origin of its own public URL (`deployment.url`, which
-   BaSyx also uses for the descriptors it registers), and does not follow redirects.
-4. **Conditions:** write the properties (and their timestamps) into a submodel of the resource and register it the
-   same way.
+3. **Endpoints:** the adapter serves the submodels over the AAS HTTP API (Submodel Repository, V3.0) and offers no way
+   to change them. The SLM only reads submodels from the servers in
+   `service-management.job-gates.trusted-submodel-servers` and does not follow redirects. The endpoint in the
+   descriptor must be exactly `<trusted server>/submodels/<id, base64url>`.
+   **The id of the submodel must end with the id of the resource**, e.g. `urn:example:calendar:<resource id>`
+   (inherited calendars of a line or plant: any id).
+4. **Conditions:** serve the properties (and their timestamps) in a submodel of the resource and register it the same
+   way; the same rules apply.
 
 The time zone of times without `TZID` is `service-management.job-gates.default-time-zone`.
 
 ::: warning Who can open a window
-The window is only as trustworthy as the data in the AAS. Today every user with the BaSyx write role (part of the
-default role of the realm) and every service in the internal network can write any submodel, and so also the calendar
-and the condition values of a resource. Give the adapter its own client, and restrict write access to these submodels
-once the AAS components support per-submodel authorization.
+Whoever controls the data of a trusted submodel server can open the windows of the resources it serves. No server is
+trusted by default, so windows stay closed until an administrator adds one. Only add servers that do not let users
+write these submodels. Do **not** add the AAS environment of the SLM (`.../aas/environment`): every user with the BaSyx
+write role (every user created in the SLM has it) and every service in the internal network can write there.
+
+The AAS registry is only a directory. A user who changes the descriptors of a resource can close its window (missing,
+second or untrusted submodel), but not open it.
 :::
 
 ## Events
@@ -189,7 +197,7 @@ starts, times out or fails, and when someone else cancels it or a rollback or un
 
 | Property | Default | Meaning |
 |---|---|---|
-| `service-management.job-gates.trusted-origins` | `http://aas-environment:8081,http://resource-management:9010` | Origins (`scheme://host:port`) the SLM reads submodels from with its own token, in addition to the origin of `deployment.url` |
+| `service-management.job-gates.trusted-submodel-servers` | empty (no calendar and no condition is accepted) | Comma-separated base URLs (with path, without `/submodels`) of the submodel servers the SLM reads calendars and condition values from with its own token, e.g. `https://slm.example.com/mes-adapter` |
 | `service-management.job-gates.aas-timeout` | `10s` | Timeout of AAS requests |
 | `service-management.job-gates.default-time-zone` | `UTC` | Time zone of calendar times without `TZID` |
 | `service-management.job-gates.horizon` | `31d` | How far ahead the next window is searched |
