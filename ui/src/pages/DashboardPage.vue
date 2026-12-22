@@ -21,7 +21,7 @@
   <template v-else>
     <base-page-header
       :title="$t('dashboard.title')"
-      :text="$t('dashboard.failedToday', {count: $n(failed.length), changes: $n(changeRequests.length)})"
+      :text="overview"
     >
       <v-btn
         color="primary"
@@ -78,7 +78,10 @@
       </v-card>
 
       <div class="slm-dashboard-side">
-        <JobsChart :days="jobsPerDay(jobsStore.jobs, 7)" />
+        <JobsChart
+          v-if="!jobsUnknown"
+          :days="jobsPerDay(jobsStore.jobs, 7)"
+        />
         <v-card>
           <header class="slm-card__heading">
             <h2>{{ $t('dashboard.recent') }}</h2>
@@ -108,7 +111,7 @@
             v-else
             class="pa-5 text-muted"
           >
-            {{ $t('dashboard.noJobs') }}
+            {{ jobsUnknown ? $t('jobs.loadFailed') : $t('dashboard.noJobs') }}
           </p>
         </v-card>
       </div>
@@ -121,6 +124,7 @@ import {computed, ref, watch} from 'vue';
 import {useI18n} from 'vue-i18n';
 import {useDebounceFn} from '@vueuse/core';
 import resourceQueryApi, {type DeviceSummary} from '@/api/resource-management/resourceQueryApi';
+import ApiState from '@/api/apiState';
 import logRequestError from '@/api/restApiHelper';
 import type {ChangeRequest} from '@/api/service-management/client';
 import ServiceManagementClient from '@/api/service-management/service-management-client';
@@ -151,13 +155,19 @@ const {jobTitle, deviceNames} = useJobNames();
 
 const summary = ref<DeviceSummary>();
 const changeRequests = ref<ChangeRequest[]>([]);
+const changesUnknown = ref(false);
 const ready = ref(false);
 const guideSkipped = ref(localStorage.getItem(GUIDE_KEY) === 'true');
 
 const services = computed(() => serviceInstancesStore.services);
+// A failed request must not look like "none"
+const jobsUnknown = computed(() => jobsStore.apiState === ApiState.ERROR && jobsStore.jobs.length === 0);
+const servicesUnknown = computed(() => serviceInstancesStore.apiState === ApiState.ERROR && services.value.length === 0);
+const overview = computed(() => jobsUnknown.value || changesUnknown.value ? undefined
+  : t('dashboard.failedToday', {count: n(failed.value.length), changes: n(changeRequests.value.length)}));
 const failed = computed(() => failedToday(jobsStore.jobs));
 // Without the numbers of the devices it is not known whether the installation is new
-const showGuide = computed(() => !guideSkipped.value && summary.value !== undefined && services.value.length === 0
+const showGuide = computed(() => !guideSkipped.value && summary.value !== undefined && !servicesUnknown.value && services.value.length === 0
   && (summary.value.total === 0 || summary.value.withoutCapability === summary.value.total));
 
 const loadSummary = async () => {
@@ -171,7 +181,9 @@ const loadChangeRequests = async () => {
   try {
     // Waiting for the decision of this user
     changeRequests.value = (await ServiceManagementClient.changeRequestsApi.getChangeRequests(undefined, undefined, true, false)).data ?? [];
+    changesUnknown.value = false;
   } catch (e) {
+    changesUnknown.value = true;
     logRequestError(e);
   }
 };
@@ -191,9 +203,9 @@ watch(() => resourceDevicesStore.revision, useDebounceFn(loadSummary, 1000, {max
 
 const kpis = computed(() => [
   {title: t('shell.searchDevices'), value: summary.value?.total, text: t('dashboard.withUpdate', {count: n(summary.value?.updateAvailable ?? 0)}), to: '/resources/instances'},
-  {title: t('dashboard.services'), value: services.value.length, text: t('dashboard.onDevices', {count: n(new Set(services.value.map(({resourceId}) => resourceId)).size)}), to: '/services/instances'},
-  {title: t('dashboard.changes'), value: changeRequests.value.length, text: t('dashboard.waiting'), to: '/change-requests'},
-  {title: t('dashboard.failedJobs'), value: failed.value.length, text: t('dashboard.today'), to: '/jobs'},
+  {title: t('dashboard.services'), value: servicesUnknown.value ? undefined : services.value.length, text: servicesUnknown.value ? t('services.loadFailed') : t('dashboard.onDevices', {count: n(new Set(services.value.map(({resourceId}) => resourceId)).size)}), to: '/services/instances'},
+  {title: t('dashboard.changes'), value: changesUnknown.value ? undefined : changeRequests.value.length, text: t('dashboard.waiting'), to: '/change-requests'},
+  {title: t('dashboard.failedJobs'), value: jobsUnknown.value ? undefined : failed.value.length, text: t('dashboard.today'), to: '/jobs'},
 ]);
 
 const attention = computed(() => [
