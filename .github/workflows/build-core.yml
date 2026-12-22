@@ -187,16 +187,16 @@ jobs:
         # The Central upload of the backend modules (~6.5 min) runs in the parallel job 'central-snapshots'.
         run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.skip.push=true -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
 
-      - name: Build 'backend' release artifacts with Maven and push Docker Images
+      - name: Build 'backend' release artifacts with Maven
         if: needs.prepare.outputs.should_release_deploy == 'true'
-        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
+        run: mvn -Prelease $MAVEN_CLI_OPTS -Ddocker.skip.push=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       - name: Build 'backend' with Maven
         if: needs.prepare.outputs.should_verify == 'true'
         run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects '!ui,!docs' verify
       - name: Log in to GitHub Container Registry
-        if: needs.prepare.outputs.should_branch_deploy == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true'
+        if: needs.prepare.outputs.should_branch_deploy == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -207,6 +207,11 @@ jobs:
         run: |
           VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
           bash .github/scripts/push-images.sh "$VERSION" "$VERSION" latest
+      - name: Push Docker images (release)
+        if: needs.prepare.outputs.should_release_deploy == 'true'
+        run: |
+          VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          bash .github/scripts/push-images.sh "$VERSION" "$VERSION"
       - name: Retag and push Docker images with branch tag
         if: needs.prepare.outputs.should_branch_deploy == 'true'
         run: |
@@ -325,16 +330,16 @@ jobs:
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
         run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.skip.push=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
 
-      - name: Build 'frontend' release artifacts with Maven and push Docker Images
+      - name: Build 'frontend' release artifacts with Maven
         if: needs.prepare.outputs.should_release_deploy == 'true'
-        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
+        run: mvn -Prelease $MAVEN_CLI_OPTS -Ddocker.skip.push=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       - name: Build 'frontend' with Maven
         if: needs.prepare.outputs.should_verify == 'true'
         run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects 'ui,docs' verify
       - name: Log in to GitHub Container Registry
-        if: needs.prepare.outputs.should_branch_deploy == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true'
+        if: needs.prepare.outputs.should_branch_deploy == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -345,6 +350,11 @@ jobs:
         run: |
           VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
           bash .github/scripts/push-images.sh "$VERSION" "$VERSION" latest
+      - name: Push Docker images (release)
+        if: needs.prepare.outputs.should_release_deploy == 'true'
+        run: |
+          VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          bash .github/scripts/push-images.sh "$VERSION" "$VERSION"
       - name: Retag and push Docker images with branch tag
         if: needs.prepare.outputs.should_branch_deploy == 'true'
         run: |
