@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.DockerComposeFileParser;
+import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.InvalidDockerComposeFileException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.compose.DockerComposeDeploymentDefinition;
 import org.apache.commons.io.FilenameUtils;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionContentHash;
 import org.eclipse.slm.common.minio.client.MinioClient;
@@ -250,6 +253,9 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         }
         if (billOfMaterials != null) {
             CycloneDxBom.validate(billOfMaterials, this.billOfMaterialsMaxSize);
+        }
+        if (serviceOfferingVersion.getDeploymentDefinition() instanceof DockerComposeDeploymentDefinition composeDefinition) {
+            DockerComposeFileParser.validate(composeDefinition);
         }
 
         var serviceOfferingVersionOptional = this.serviceOfferingVersionJpaRepository
@@ -796,6 +802,9 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             } catch (InvalidServiceOfferingVersionDependencyException e) {
                 LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
                         + serviceOffering + ", its dependencies are invalid: " + e.getMessage());
+            } catch (InvalidDockerComposeFileException e) {
+                LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
+                        + serviceOffering + ", its compose file is invalid: " + e.getMessage());
             } catch (ServiceOfferingVersionLockedException e) {
                 // The content of a version that is in use changed in the repository: keep the stored version and
                 // go on with the other versions of the sync

@@ -2,7 +2,6 @@ package org.eclipse.slm.service_management.features.service_deployment.api.deplo
 
 
 import tools.jackson.core.JacksonException;
-import org.assertj.core.api.recursive.comparison.RecursiveComparisonConfiguration;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.json.JSONException;
 import org.junit.jupiter.api.DisplayName;
@@ -10,6 +9,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,28 +35,11 @@ public class DockerComposeFileParserVolumesTest {
                           - ~/configs:/etc/configs/:ro
                           - datavolume:/var/lib/mysql
                     """;
-            var bindMountAbsolutePath = new DockerComposeFileVolume(DockerComposeFileVolumeType.BIND);
-            bindMountAbsolutePath.setSource("/opt/data");
-            bindMountAbsolutePath.setTarget("/var/lib/mysql");
-            var relativeUserPathReadonly = new DockerComposeFileVolume(DockerComposeFileVolumeType.BIND);
-            relativeUserPathReadonly.setSource("~/configs");
-            relativeUserPathReadonly.setTarget("/etc/configs/");
-            relativeUserPathReadonly.setReadonly(true);
-            var namedVolume = new DockerComposeFileVolume(DockerComposeFileVolumeType.VOLUME);
-            namedVolume.setSource("datavolume");
-            namedVolume.setTarget("/var/lib/mysql");
-            var unnamedVolume = new DockerComposeFileVolume(DockerComposeFileVolumeType.VOLUME);
-            unnamedVolume.setTarget("/var/lib/mysql");
 
-            var parsedComposeFile = DockerComposeFileParser.parseComposeFile(composeFile);
-            var parsedVolumes = parsedComposeFile.getServices().get("test-service").getVolumes();
+            var parsedVolumes = DockerComposeFileParser.parseComposeFile(composeFile).getServices().get("test-service").getVolumes();
 
-            RecursiveComparisonConfiguration configuration = RecursiveComparisonConfiguration.builder().build();
-            assertThat(parsedVolumes).usingRecursiveFieldByFieldElementComparator(configuration)
-                    .contains(bindMountAbsolutePath)
-                    .contains(relativeUserPathReadonly)
-                    .contains(namedVolume)
-                    .contains(unnamedVolume);
+            assertThat(parsedVolumes).containsExactly("/opt/data:/var/lib/mysql", "/var/lib/mysql",
+                    "~/configs:/etc/configs/:ro", "datavolume:/var/lib/mysql");
         }
 
         @Test
@@ -87,30 +70,15 @@ public class DockerComposeFileParserVolumesTest {
                             tmpfs:
                               size: 1000000
                     """;
-            var bindMountAbsolutePath = new DockerComposeFileVolume(DockerComposeFileVolumeType.BIND);
-            bindMountAbsolutePath.setSource("/opt/data");
-            bindMountAbsolutePath.setTarget("/var/lib/mysql");
-            var namedVolumeWithAdditionalOptions = new DockerComposeFileVolume(DockerComposeFileVolumeType.VOLUME);
-            namedVolumeWithAdditionalOptions.setSource("mydata");
-            namedVolumeWithAdditionalOptions.setTarget("/data");
-            namedVolumeWithAdditionalOptions.setVolume(new DockerComposeFileVolumeOptions(true));
-            var bindMountRelativePathWithAdditionalOptions = new DockerComposeFileVolume(DockerComposeFileVolumeType.BIND);
-            bindMountRelativePathWithAdditionalOptions.setSource("./static");
-            bindMountRelativePathWithAdditionalOptions.setTarget("/opt/app/static");
-            bindMountRelativePathWithAdditionalOptions.setBind(new DockerComposeFileVolumeBindOptions("asdasd"));
-            var tmpfsWithAdditionalOptions = new DockerComposeFileVolume(DockerComposeFileVolumeType.TMPFS);
-            tmpfsWithAdditionalOptions.setTarget("/tmp");
-            tmpfsWithAdditionalOptions.setTmpfs(new DockerComposeFileVolumeTmpfsOptions(1000000));
 
-            var parsedComposeFile = DockerComposeFileParser.parseComposeFile(composeFile);
-            var parsedVolumes = parsedComposeFile.getServices().get("test-service").getVolumes();
+            var parsedVolumes = DockerComposeFileParser.parseComposeFile(composeFile).getServices().get("test-service").getVolumes();
 
-            RecursiveComparisonConfiguration configuration = RecursiveComparisonConfiguration.builder().build();
-            assertThat(parsedVolumes).usingRecursiveFieldByFieldElementComparator(configuration)
-                    .contains(bindMountAbsolutePath)
-                    .contains(namedVolumeWithAdditionalOptions)
-                    .contains(bindMountRelativePathWithAdditionalOptions)
-                    .contains(tmpfsWithAdditionalOptions);
+            assertThat(parsedVolumes).containsExactly(
+                    Map.of("type", "bind", "source", "/opt/data", "target", "/var/lib/mysql"),
+                    Map.of("type", "volume", "source", "mydata", "target", "/data", "volume", Map.of("nocopy", true)),
+                    Map.of("type", "bind", "source", "./static", "target", "/opt/app/static",
+                            "bind", Map.of("propagation", "asdasd")),
+                    Map.of("type", "tmpfs", "target", "/tmp", "tmpfs", Map.of("size", 1000000)));
         }
     }
 
@@ -165,5 +133,38 @@ public class DockerComposeFileParserVolumesTest {
             DockerComposeFileParserTestUtil.assertComposeFiles(expectedComposeFile, resultComposeFile);
         }
 
+        @Test
+        @DisplayName("Only the source is replaced, access mode and options stay")
+        public void replaceOnlyTheSource() {
+            var composeFile = DockerComposeFileParser.parseComposeFile("""
+                    services:
+                      web:
+                        image: web:1
+                        volumes:
+                          - /etc/app:/config:ro
+                          - type: volume
+                            source: data
+                            target: /data
+                            read_only: true
+                            volume:
+                              nocopy: true
+                          - type: volume
+                            source: logs
+                            target: /logs
+                            volume:
+                              nocopy: true
+                    """);
+
+            DockerComposeFileParser.replaceServiceOptionValuesForVolumes(List.of(
+                    new ServiceOptionValue("web|/config", "/srv/config"),
+                    new ServiceOptionValue("web|/data", "other-data"),
+                    new ServiceOptionValue("web|/logs", "/var/log/app")), composeFile);
+
+            assertThat(composeFile.getServices().get("web").getVolumes()).containsExactly(
+                    "/srv/config:/config:ro",
+                    Map.of("type", "volume", "source", "other-data", "target", "/data", "read_only", true,
+                            "volume", Map.of("nocopy", true)),
+                    Map.of("type", "bind", "source", "/var/log/app", "target", "/logs"));
+        }
     }
 }

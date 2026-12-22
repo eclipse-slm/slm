@@ -1,66 +1,31 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import com.fasterxml.jackson.annotation.JsonInclude
-import com.fasterxml.jackson.annotation.JsonProperty
-import tools.jackson.databind.annotation.JsonDeserialize
-import tools.jackson.databind.annotation.JsonSerialize
-import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.ArrayMapNodeDeserializer
+import com.fasterxml.jackson.annotation.JsonValue
 
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
-@JsonIgnoreProperties(ignoreUnknown = true)
-data class DockerComposeFileService(
-    @JsonProperty("image")
-    var image: String,
-
-    @JsonProperty("restart")
-    var restart: String?,
-
-    @JsonProperty("privileged")
-    var privileged: Boolean?,
-
-    @JsonProperty("ports")
-    var ports: List<String>? = ArrayList(),
-
-    @JsonProperty("env_file")
-    var envFiles: List<String>? = ArrayList(),
-
-    @JsonProperty("environment")
-    @JsonDeserialize(contentUsing = ArrayMapNodeDeserializer::class)
+/**
+ * Service of a compose file. [ports] and [volumes] hold the entries as written in the file, i.e. a string (short
+ * syntax) or a map (long syntax). Fields Service Management does not change (e.g. command, user, read_only, configs) are
+ * in [additional].
+ */
+class DockerComposeFileService(
+    var image: String? = null,
+    var ports: List<Any> = ArrayList(),
     var environment: DockerComposeFileEnvironment = DockerComposeFileEnvironment(),
-
-    @JsonProperty("volumes")
-    @JsonSerialize(using = DockerComposeFileVolumeListSerializer::class)
-    var volumes: List<DockerComposeFileVolume>? = ArrayList(),
-
-    @JsonProperty("networks")
-    var networks: Map<String, Object>? = HashMap(),
-
-    @JsonProperty("labels")
-    @JsonDeserialize(contentUsing = ArrayMapNodeDeserializer::class)
+    var volumes: List<Any> = ArrayList(),
     var labels: DockerComposeFileLabels = DockerComposeFileLabels(),
-
-    @JsonProperty("build")
-    var build: String?,
-
-    @JsonProperty("logging")
-    var logging: Map<String, Object>?,
-
-    @JsonProperty("healthcheck")
-    var healthCheck: Map<String, Object>?,
-
-    @JsonProperty("depends_on")
-    var dependsOn: DockerComposeFileDependsOn?,
-
-    @JsonProperty("devices")
-    var devices: List<String>?,
-
-    @JsonProperty("network_mode")
-    var networkMode: String?,
-
-    @JsonProperty("extra_hosts")
-    var extraHosts: List<String>?,
-
-    @JsonProperty("command")
-    var command: String?,
-)
+    var envFiles: List<DockerComposeFileEnvFile> = ArrayList(),
+    val additional: Map<String, Any?> = emptyMap()
+) {
+    /** Without [envFiles]: the files do not exist on the target, their variables are merged into [environment]. */
+    @JsonValue
+    fun toMap(): Map<String, Any?> {
+        val result = LinkedHashMap<String, Any?>()
+        image?.let { result["image"] = it }
+        if (ports.isNotEmpty()) result["ports"] = ports
+        if (environment.isNotEmpty()) result["environment"] = environment
+        if (volumes.isNotEmpty()) result["volumes"] = volumes
+        if (labels.isNotEmpty()) result["labels"] = labels
+        result.putAll(additional)
+        return result
+    }
+}
