@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Optional;
@@ -32,10 +33,11 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * {@link GateAasSource} on the AAS Registry and the submodel endpoints it names. Endpoints are called only on the
- * origins (scheme, host and port) of {@code service-management.job-gates.trusted-origins} (default
- * {@code http://aas-environment:8081,http://resource-management:9010}) and of {@code deployment.url},
- * without following redirects and with bounded responses, with the token of the service account of the service
+ * {@link GateAasSource} on the AAS Registry and the submodel endpoints it names. The registry can be written by every
+ * user with write access to the AAS, so it is only a directory: a submodel counts only if one of the
+ * {@code service-management.job-gates.trusted-submodel-servers} (base URLs, default: none) serves it under its own id,
+ * and if its id ends with the id of the resource. These servers must not let users write the submodels. Endpoints are
+ * called without following redirects and with bounded responses, with the token of the service account of the service
  * management (role slm-system).
  */
 @Component
@@ -51,38 +53,55 @@ public class AasGateSource implements GateAasSource {
     private final AasRegistryClient aasRegistryClient;
     private final SubmodelRegistryClient submodelRegistryClient;
     private final Supplier<JwtAuthenticationToken> systemAuthentication;
-    private final Set<String> trustedOrigins;
+    private final Set<String> trustedServers;
     private final Duration timeout;
 
     @Autowired
     public AasGateSource(AasRegistryClientFactory aasRegistryClientFactory,
                          SubmodelRegistryClientFactory submodelRegistryClientFactory,
                          @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
-                         @Value("${service-management.job-gates.trusted-origins:http://aas-environment:8081,http://resource-management:9010}") Set<String> trustedOrigins,
-                         @Value("${service-management.job-gates.aas-timeout:10s}") Duration timeout,
-                         @Value("${deployment.url:}") String deploymentUrl) {
+                         @Value("${service-management.job-gates.trusted-submodel-servers:}") Set<String> trustedServers,
+                         @Value("${service-management.job-gates.aas-timeout:10s}") Duration timeout) {
         this(AasClientSupport.aasRegistryClient(aasRegistryClientFactory),
                 AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory),
-                systemAuthentication, withOriginOf(trustedOrigins, deploymentUrl), timeout);
+                systemAuthentication, trustedServers, timeout);
     }
 
     /**
-     * The trusted origins plus the origin of the public URL of this SLM: the AAS components of the SLM register their
-     * submodels with their external URL (e.g. BaSyx with {@code BASYX_EXTERNALURL}).
+     * The base URLs in comparable form (see {@link #normalize}).
+     *
+     * @throws IllegalArgumentException if one is not a plain http(s) URL (a typo must not go unnoticed)
      */
-    static Set<String> withOriginOf(Set<String> trustedOrigins, String url) {
-        var origins = new HashSet<String>();
-        for (var origin : trustedOrigins) {
-            var normalized = origin(origin);
-            if (normalized != null) {
-                origins.add(normalized);
+    static Set<String> normalizeServers(Set<String> urls) {
+        var servers = new HashSet<String>();
+        for (var url : urls) {
+            if (url.isBlank()) {
+                continue;
             }
+            var normalized = normalize(url);
+            if (normalized == null) {
+                throw new IllegalArgumentException("service-management.job-gates.trusted-submodel-servers: '" + url
+                        + "' is not an http(s) URL without user info, query and fragment");
+            }
+            servers.add(normalized);
         }
-        var own = origin(url);
-        if (own != null) {
-            origins.add(own);
+        return servers;
+    }
+
+    /**
+     * {@link #origin} plus the raw path without trailing slashes; null if it is not an http(s) URL, or has a query, a
+     * fragment or dot segments.
+     */
+    static String normalize(String url) {
+        var origin = origin(url);
+        if (origin == null) {
+            return null;
         }
-        return origins;
+        var uri = URI.create(url.trim());
+        if (uri.getRawQuery() != null || uri.getRawFragment() != null || !uri.normalize().equals(uri)) {
+            return null;
+        }
+        return origin + (uri.getRawPath() == null ? "" : uri.getRawPath().replaceAll("/+$", ""));
     }
 
     /** {@code scheme://host:port} in lower case with the default port of http / https, null if not an http(s) URL. */
@@ -104,11 +123,11 @@ public class AasGateSource implements GateAasSource {
     }
 
     AasGateSource(AasRegistryClient aasRegistryClient, SubmodelRegistryClient submodelRegistryClient,
-                  Supplier<JwtAuthenticationToken> systemAuthentication, Set<String> trustedOrigins, Duration timeout) {
+                  Supplier<JwtAuthenticationToken> systemAuthentication, Set<String> trustedServers, Duration timeout) {
         this.aasRegistryClient = aasRegistryClient;
         this.submodelRegistryClient = submodelRegistryClient;
         this.systemAuthentication = systemAuthentication;
-        this.trustedOrigins = withOriginOf(trustedOrigins, null);
+        this.trustedServers = normalizeServers(trustedServers);
         this.timeout = timeout;
     }
 
@@ -172,7 +191,17 @@ public class AasGateSource implements GateAasSource {
             throw new GateSourceException("Resource has " + matching.size() + " submodels with semantic id '"
                     + semanticId + "', expected one");
         }
-        return matching.stream().findFirst();
+        var descriptor = matching.stream().findFirst();
+        if (descriptor.isPresent() && !belongsTo(descriptor.get().getId(), resourceId)) {
+            // a trusted submodel of another resource, registered at this shell, must not decide the window
+            throw new GateSourceException("Submodel '" + descriptor.get().getId() + "' does not belong to resource '"
+                    + resourceId + "': its id must end with the resource id");
+        }
+        return descriptor;
+    }
+
+    static boolean belongsTo(String submodelId, UUID resourceId) {
+        return submodelId != null && submodelId.toLowerCase(Locale.ROOT).endsWith(resourceId.toString());
     }
 
     private Optional<String> readCalendarFile(SubmodelServiceClient client) {
@@ -241,7 +270,10 @@ public class AasGateSource implements GateAasSource {
         return this.openClient(descriptor, this.trustedHref(descriptor));
     }
 
-    /** The first endpoint of the descriptor, if its origin (scheme, host, port) is trusted. */
+    /**
+     * The first endpoint of the descriptor, if it is {@code <trusted server>/submodels/<base64url(id)>}: the id in the
+     * descriptor is then the id of the submodel that is read.
+     */
     String trustedHref(SubmodelDescriptor descriptor) {
         var href = descriptor.getEndpoints() == null ? null : descriptor.getEndpoints().stream()
                 .map(e -> e.getProtocolInformation() == null ? null : e.getProtocolInformation().getHref())
@@ -250,10 +282,13 @@ public class AasGateSource implements GateAasSource {
         if (href == null) {
             throw new GateSourceException("Submodel '" + descriptor.getId() + "' has no endpoint");
         }
-        var origin = origin(href);
-        if (origin == null || !this.trustedOrigins.contains(origin)) {
-            throw new GateSourceException("Submodel '" + descriptor.getId() + "' is served by '" + origin
-                    + "', which is not in service-management.job-gates.trusted-origins");
+        var normalized = normalize(href);
+        var path = "/submodels/" + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(descriptor.getId().getBytes(StandardCharsets.UTF_8));
+        if (normalized == null || this.trustedServers.stream()
+                .noneMatch(server -> (server + path).equals(normalized.replaceAll("=+$", "")))) {
+            throw new GateSourceException("Submodel '" + descriptor.getId() + "' is served at '" + href
+                    + "', which is not its URL on one of service-management.job-gates.trusted-submodel-servers");
         }
         return href;
     }
