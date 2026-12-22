@@ -69,7 +69,7 @@ so, open the actions menu (three dots) of the vendor and select **Developers**:
 
 ![Actions menu of a service vendor](/img/figures/first-steps/first-steps-step3-select-new-service-vendor.png)
 
-Select the user `fabos` in the field **Add developers**. The user is added at once:
+Select the user `fabos` in the field **Add developers** and click **Add**:
 
 ![Developers of a service vendor](/img/figures/first-steps/first-steps-step3-select-fabos-user-as-developer.png)
 

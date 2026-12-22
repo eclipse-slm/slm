@@ -1,8 +1,8 @@
 # Clusters
 
 ::: warning Requires a cluster capability
-None of the [default capabilities](./capabilities#default-capabilities) defines cluster member types. The cluster features described here require a cluster
-capability such as [slm-dc-k8s](https://github.com/eclipse-slm/slm-dc-k8s) to be added first, see
+None of the [default capabilities](./capabilities#default-capabilities) defines cluster member types. The cluster
+features described here require a cluster capability such as [slm-dc-k8s](https://github.com/eclipse-slm/slm-dc-k8s) to be added first, see
 [Add a capability via API](./capabilities#add-a-capability-via-api).
 :::
 
@@ -62,14 +62,12 @@ Example:
 * Go to **Clusters** and click **Add cluster**.
   ![Button to add a cluster](/img/figures/use/cluster-create-new-1.png)
 
-* Click **Create new Cluster**.
-  ![Choice between a new and an existing cluster](/img/figures/use/cluster-create-new-2.png)
-
 * Configure the cluster:
-  * Select `Use existing resources` as **Create Method**.
-  * Select `Kubernetes` as **Cluster Type**.
-  * Assign the devices to the member types. A device can have only one role in the cluster.
-  * Click **Create**. The automation to set up your Kubernetes cluster starts. It takes a few minutes.
+  * Select **New cluster**.
+  * Select `Kubernetes` as **Cluster type**.
+  * Select the devices for each role. The form shows how many each role needs at least. A device can have only one role,
+    and devices that already belong to a cluster cannot be selected.
+  * Click **Create cluster**. The automation to set up your Kubernetes cluster starts. It takes a few minutes.
 
   ![Form for a new cluster](/img/figures/use/cluster-create-new-4.png)
 
@@ -78,6 +76,10 @@ Example:
 
 ### Change or delete a cluster
 The actions menu (three dots) of a cluster offers **Add node**, **Remove node** and **Delete cluster**.
+
+Deleting a cluster uninstalls it from its devices. A cluster on which services still run cannot be deleted; the dialog
+lists these services. For a failed cluster you can select **Remove without uninstalling**, for example if its devices
+cannot be reached. The cluster is then removed from SLM right away, and what it installed on its devices stays there.
 
 ## Add managed clusters
 Already existing clusters can be added as managed clusters. To allow the addition of a managed cluster, a corresponding cluster deployment capability must be available. That deployment capability must have an `INSTALL` action with the property `skipable: true`. Configuration parameters in the action, can be used to query information required for accessing the cluster.
@@ -128,14 +130,12 @@ Example:
 * Go to **Clusters** and click **Add cluster**.
   ![Button to add a cluster](/img/figures/use/cluster-add-existing-1.png)
 
-* Click **Add existing Cluster**.
-  ![Choice between a new and an existing cluster](/img/figures/use/cluster-add-existing-2.png)
-
 * Add the details of the cluster:
-  * Select `Kubernetes` as **Cluster Type**.
-  * Upload or paste the kubeconfig file of the Kubernetes cluster you want to add.
+  * Select **Existing cluster**.
+  * Select `Kubernetes` as **Cluster type**.
+  * Select the kubeconfig file of the Kubernetes cluster you want to add, or paste its content into **Content of the file**.
   * Enter the name of the namespace where the Service Lifecycle Management should deploy your services.
-  * Click **Add**, and your Kubernetes cluster is added.
+  * Click **Add cluster**. SLM connects the cluster and installs nothing on it.
 
   ![Form for an existing cluster](/img/figures/use/cluster-add-existing-4.png)
 
