@@ -1,22 +1,18 @@
 <template>
-  <div class="pa-2">
-    <p class="text-body-2 mb-2">
-      Who may access this service instance. READ: see it; OPERATE: also update, roll back, undeploy and propose
-      change requests; OWNER: also change its groups and who has access. Changing access needs owner access.
+  <div>
+    <p class="text-muted mb-3">
+      {{ t('services.access.text') }}
     </p>
     <v-progress-linear
       v-if="loading"
       indeterminate
     />
-    <v-table
-      v-else
-      density="compact"
-    >
+    <v-table v-else>
       <thead>
         <tr>
-          <th>Subject</th>
-          <th>Type</th>
-          <th>Access</th>
+          <th>{{ t('services.access.subject') }}</th>
+          <th>{{ t('services.access.type') }}</th>
+          <th>{{ t('services.access.level') }}</th>
           <th />
         </tr>
       </thead>
@@ -28,8 +24,8 @@
           <td :title="grant.subject">
             {{ grant.displayName ?? grant.subject }}
           </td>
-          <td>{{ grant.subjectType }}</td>
-          <td style="max-width: 160px">
+          <td>{{ grant.subjectType ? t(`services.access.types.${grant.subjectType}`) : '' }}</td>
+          <td class="access-level">
             <v-select
               :model-value="grant.accessLevel"
               :items="levels"
@@ -42,11 +38,12 @@
           </td>
           <td class="text-right">
             <v-btn
-              icon="mdi-delete"
+              icon="mdi-delete-outline"
               variant="text"
               size="small"
               :disabled="saving"
-              :title="`Remove access of ${grant.displayName ?? grant.subject}`"
+              :title="t('services.access.remove', {name: grant.displayName ?? grant.subject})"
+              :aria-label="t('services.access.remove', {name: grant.displayName ?? grant.subject})"
               @click="revoke(grant)"
             />
           </td>
@@ -66,7 +63,7 @@
         <v-select
           v-model="newSubjectType"
           :items="subjectTypes"
-          label="Type"
+          :label="t('services.access.type')"
           density="compact"
           hide-details
         />
@@ -89,7 +86,7 @@
         <v-select
           v-model="newLevel"
           :items="levels"
-          label="Access"
+          :label="t('services.access.level')"
           density="compact"
           hide-details
         />
@@ -103,7 +100,7 @@
           :disabled="saving || !newSubject.trim()"
           @click="addGrant"
         >
-          Add
+          {{ t('services.access.add') }}
         </v-btn>
       </v-col>
     </v-row>
@@ -112,6 +109,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import ServiceManagementClient from '@/api/service-management/service-management-client';
@@ -123,10 +121,13 @@ import type {
 
 const props = defineProps<{ serviceInstanceId: string }>();
 
+const { t } = useI18n();
 const $toast = useToast();
 
-const levels: ServiceInstanceAccessLevel[] = ['READ', 'OPERATE', 'OWNER'];
-const subjectTypes: ServiceInstanceAccessSubjectType[] = ['CLIENT', 'USER', 'GROUP'];
+const levels = (['READ', 'OPERATE', 'OWNER'] as ServiceInstanceAccessLevel[])
+  .map(value => ({value, title: t(`services.access.levels.${value}`)}));
+const subjectTypes = (['CLIENT', 'USER', 'GROUP'] as ServiceInstanceAccessSubjectType[])
+  .map(value => ({value, title: t(`services.access.types.${value}`)}));
 
 const grants = ref<ServiceInstanceAccessGrant[]>([]);
 const loading = ref(false);
@@ -135,16 +136,12 @@ const newSubjectType = ref<ServiceInstanceAccessSubjectType>('CLIENT');
 const newSubject = ref('');
 const newLevel = ref<ServiceInstanceAccessLevel>('READ');
 
-const subjectLabel = computed(() => ({
-  CLIENT: 'Client id (e.g. agent or slm-service-<instance id>)',
-  USER: 'User name or id',
-  GROUP: 'Group path (e.g. /userGroups/team-a)',
-}[newSubjectType.value]));
+const subjectLabel = computed(() => t(`services.access.hint.${newSubjectType.value}`));
 
 function message(e: unknown): string {
   const response = (e as { response?: { status?: number; data?: { message?: string } } })?.response;
   if (response?.status === 404) {
-    return 'not allowed (owner access needed) or not found';
+    return t('services.access.notAllowed');
   }
   return response?.data?.message ?? (e as Error)?.message ?? '';
 }
@@ -156,7 +153,7 @@ async function load() {
     grants.value = response.data;
   } catch (e) {
     logRequestError(e);
-    $toast.error(`Failed to load the access of the service instance: ${message(e)}`);
+    $toast.error(t('services.access.loadFailed', { reason: message(e) }));
   } finally {
     loading.value = false;
   }
@@ -170,7 +167,7 @@ async function put(subjectType: ServiceInstanceAccessSubjectType, subject: strin
     return true;
   } catch (e) {
     logRequestError(e);
-    $toast.error(`Failed to change access: ${message(e)}`);
+    $toast.error(t('services.access.changeFailed', { reason: message(e) }));
     return false;
   } finally {
     saving.value = false;
@@ -202,7 +199,7 @@ async function revoke(existing: ServiceInstanceAccessGrant) {
       existing.subject);
   } catch (e) {
     logRequestError(e);
-    $toast.error(`Failed to remove access: ${message(e)}`);
+    $toast.error(t('services.access.removeFailed', { reason: message(e) }));
   } finally {
     saving.value = false;
     await load();
@@ -212,3 +209,10 @@ async function revoke(existing: ServiceInstanceAccessGrant) {
 onMounted(load);
 watch(() => props.serviceInstanceId, load);
 </script>
+
+<style scoped>
+.access-level {
+  min-width: 150px;
+  max-width: 180px;
+}
+</style>

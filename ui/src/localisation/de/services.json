@@ -1,0 +1,137 @@
+{
+  "title": "Services",
+  "text": "Laufen auf Ihren Geräten.",
+  "openCatalog": "Katalog öffnen",
+  "empty": "Noch keine Services",
+  "emptyText": "Wählen Sie einen Service aus dem Katalog und stellen Sie ihn auf einem Gerät bereit.",
+  "loadFailed": "Die Services konnten nicht geladen werden",
+  "notFound": "Diesen Service gibt es nicht oder Sie haben keinen Zugriff darauf.",
+  "noMatch": "Kein Service passt zum Filter",
+  "search": "Service, Gerät oder Tag suchen",
+  "version": "Version",
+  "updateCount": "Updates ({n})",
+  "groupBy": "Nach Gruppe",
+  "noGroup": "Keine Gruppe",
+  "update": "Update verfügbar",
+  "deleting": "Wird entfernt",
+  "actions": "Aktionen",
+  "details": "Details",
+  "nameOnTarget": "{name} auf {target}",
+  "cancel": "Abbrechen",
+  "close": "Schließen",
+  "id": "ID",
+  "offering": "Katalogeintrag",
+  "groups": "Gruppen",
+  "created": "Erstellt",
+  "changed": "Letzte Änderung",
+  "current": "aktuell",
+  "optionName": "Option",
+  "optionValue": "Wert",
+  "noOptions": "Dieser Service hat keine Optionen.",
+  "noEntries": "Keine Einträge",
+  "detailsFailed": "Die Details des Services konnten nicht geladen werden",
+  "dependencies": "Abhängigkeiten zwischen Services",
+  "column": {
+    "name": "Service",
+    "target": "Gerät",
+    "ports": "Ports",
+    "tags": "Tags"
+  },
+  "tab": {
+    "overview": "Übersicht",
+    "options": "Optionen",
+    "access": "Zugriff",
+    "versions": "Versionen",
+    "changeLog": "Änderungsprotokoll",
+    "orders": "Aufträge"
+  },
+  "delete": {
+    "title": "Service löschen?",
+    "text": "{name} wird entfernt.",
+    "confirm": "Löschen",
+    "started": "Entfernen gestartet",
+    "failed": "Der Service konnte nicht gelöscht werden",
+    "proposal": "{name} entfernen"
+  },
+  "changeVersion": {
+    "action": "Version ändern",
+    "available": "Verfügbare Versionen",
+    "title": "Version ändern?",
+    "text": "{name} wechselt von Version {from} auf {to}.",
+    "confirm": "Version ändern",
+    "started": "Versionswechsel gestartet",
+    "failed": "Die Version konnte nicht geändert werden",
+    "proposal": "{name} auf Version {version} aktualisieren"
+  },
+  "rollback": {
+    "action": "Auf vorherige Version zurücksetzen",
+    "title": "Service zurücksetzen?",
+    "text": "Der Service wechselt zurück auf Version {version}.",
+    "confirm": "Zurücksetzen",
+    "started": "Zurücksetzen gestartet",
+    "failed": "Das Zurücksetzen konnte nicht gestartet werden"
+  },
+  "history": {
+    "time": "Zeit",
+    "action": "Aktion",
+    "version": "Version",
+    "result": "Ergebnis",
+    "check": "Prüfung",
+    "reason": "Grund",
+    "order": "Auftrag",
+    "by": "Von",
+    "summary": "Zusammenfassung"
+  },
+  "orderType": {
+    "DEPLOY": "Bereitstellung",
+    "UPDATE": "Update",
+    "ROLLBACK": "Zurücksetzen"
+  },
+  "orderResult": {
+    "SUCCESSFULL": "Erfolgreich",
+    "FAILED": "Fehlgeschlagen"
+  },
+  "check": {
+    "PENDING": "Ausstehend",
+    "PASSED": "Bestanden",
+    "FAILED": "Fehlgeschlagen",
+    "INCONCLUSIVE": "Kein klares Ergebnis",
+    "ABORTED": "Abgebrochen"
+  },
+  "log": {
+    "count": "{n} Einträge",
+    "verify": "Kette prüfen",
+    "intact": "Kette intakt",
+    "broken": "Kette unterbrochen",
+    "older": "Ältere Einträge laden",
+    "loadFailed": "Das Änderungsprotokoll konnte nicht geladen werden: {reason}",
+    "verifyFailed": "Das Änderungsprotokoll konnte nicht geprüft werden: {reason}"
+  },
+  "access": {
+    "text": "Wer diesen Service nutzen darf. Lesen: ansehen. Bedienen: auch aktualisieren, zurücksetzen, entfernen und Änderungen vorschlagen. Besitzer: auch die Gruppen und diese Liste ändern.",
+    "subject": "Name",
+    "type": "Art",
+    "level": "Zugriff",
+    "add": "Hinzufügen",
+    "remove": "Zugriff von {name} entfernen",
+    "notAllowed": "Besitzerrechte nötig, oder der Service wurde nicht gefunden",
+    "loadFailed": "Die Zugriffsliste konnte nicht geladen werden: {reason}",
+    "changeFailed": "Der Zugriff konnte nicht geändert werden: {reason}",
+    "removeFailed": "Der Zugriff konnte nicht entfernt werden: {reason}",
+    "levels": {
+      "READ": "Lesen",
+      "OPERATE": "Bedienen",
+      "OWNER": "Besitzer"
+    },
+    "types": {
+      "CLIENT": "Client",
+      "USER": "Benutzer",
+      "GROUP": "Gruppe"
+    },
+    "hint": {
+      "CLIENT": "Client-ID, z. B. eines Agenten",
+      "USER": "Benutzername oder ID",
+      "GROUP": "Gruppenpfad, z. B. /userGroups/team-a"
+    }
+  }
+}
