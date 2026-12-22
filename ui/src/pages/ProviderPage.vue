@@ -1,18 +1,7 @@
 <template>
-  <v-container fluid>
-    <provider-overview />
-  </v-container>
+  <service-hosters-overview />
 </template>
 
-<script>
-import ProviderOverview from "@/components/provider/ProviderOverview.vue";
-
-export default{
-  components: {
-    ProviderOverview
-  },
-  data() {
-    return {}
-  },
-}
+<script setup lang="ts">
+import ServiceHostersOverview from "@/components/provider/ServiceHostersOverview.vue";
 </script>
