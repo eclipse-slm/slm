@@ -11,11 +11,15 @@
         <LocationSelect
           v-model="locationId"
           :label="$t('devices.bulk.newLocation')"
+          :disabled="withoutLocation"
           hide-details
         />
-        <p class="text-muted">
-          {{ $t('devices.bulk.locationHint') }}
-        </p>
+        <v-checkbox
+          v-model="withoutLocation"
+          :label="$t('devices.bulk.removeLocation')"
+          density="compact"
+          hide-details
+        />
         <v-alert
           v-if="error"
           type="error"
@@ -30,9 +34,10 @@
         <v-btn
           color="primary"
           :loading="saving"
+          :disabled="!withoutLocation && !locationId"
           @click="save"
         >
-          {{ locationId ? $t('devices.bulk.setLocation') : $t('devices.bulk.removeLocation') }}
+          {{ $t(withoutLocation ? 'devices.bulk.removeLocation' : 'devices.bulk.setLocation') }}
         </v-btn>
       </div>
     </v-card>
@@ -55,12 +60,15 @@ const {t, n} = useI18n();
 const $toast = useToast();
 const store = useResourceDevicesStore();
 const locationId = ref<string | null>(null);
+// Removing has to be chosen, an empty field alone does nothing
+const withoutLocation = ref(false);
 const saving = ref(false);
 const error = ref('');
 
 watch(() => props.show, show => {
   if (show) {
     locationId.value = props.current ?? null;
+    withoutLocation.value = false;
     error.value = '';
   }
 });
@@ -69,13 +77,15 @@ async function save() {
   saving.value = true;
   error.value = '';
   try {
-    const {changed, skipped} = await resourceQueryApi.setLocation({ids: props.resourceIds}, locationId.value);
+    const {changed, skipped} = await resourceQueryApi.setLocation({ids: props.resourceIds}, withoutLocation.value ? null : locationId.value);
     // Devices that are open have to show the new location as well
     await Promise.all(props.resourceIds.filter(id => store.resourceById(id)).map(id => store.getResourceById(id)));
     store.revision++;
     const text = t('devices.bulk.locationDone', {count: n(changed)});
-    if (skipped.length) {
-      $toast.warning(`${text} ${t('devices.bulk.locationSkipped', {count: n(skipped.length)})}`);
+    // Devices that already had this location are skipped as well
+    const missing = skipped.filter(({reason}) => reason === 'NOT_FOUND').length;
+    if (missing > 0) {
+      $toast.warning(`${text} ${t('devices.bulk.locationSkipped', {count: n(missing)})}`);
     } else {
       $toast.success(text);
     }

@@ -27,22 +27,38 @@ export function useDeviceList() {
     const loading = ref(false);
     const failed = ref(false);
     let controller: AbortController | undefined;
+    let facetsController: AbortController | undefined;
 
     const request = computed(() => requestFromQuery(route.query));
     const filter = computed(() => filterFromQuery(route.query));
     const filtered = computed(() => isFiltered(filter.value));
 
+    /** The counts of the filters take longer than the page; the list neither waits for them nor fails with them. */
+    async function loadFacets(of: DeviceFilter) {
+        facetsController?.abort();
+        const current = facetsController = new AbortController();
+        try {
+            const counts = await resourceQueryApi.facets(of, current.signal);
+            if (facetsController === current) {
+                facets.value = counts;
+            }
+        } catch (e) {
+            if (!current.signal.aborted) {
+                logRequestError(e);
+            }
+        }
+    }
+
     async function load(withFacets = true) {
         controller?.abort();
         const current = controller = new AbortController();
         loading.value = true;
+        if (withFacets) {
+            void loadFacets(filter.value);
+        }
         try {
-            const [result, counts] = await Promise.all([
-                resourceQueryApi.query(request.value, current.signal),
-                withFacets ? resourceQueryApi.facets(filter.value, current.signal) : facets.value,
-            ]);
+            const result = await resourceQueryApi.query(request.value, current.signal);
             page.value = result;
-            facets.value = counts;
             failed.value = false;
             names.remember(result.items);
             deviceExtensions.onPageLoaded?.(result.items.map(({id}) => id!));
@@ -91,7 +107,10 @@ export function useDeviceList() {
 
     const reload = useDebounceFn(() => load(), RELOAD_DELAY_MS, {maxWait: RELOAD_MAX_WAIT_MS});
     watch(() => store.revision, () => reload());
-    onScopeDispose(() => controller?.abort());
+    onScopeDispose(() => {
+        controller?.abort();
+        facetsController?.abort();
+    });
 
     return {page, facets, loading, failed, request, filter, filtered, load, setFilter, setSort, setPage};
 }

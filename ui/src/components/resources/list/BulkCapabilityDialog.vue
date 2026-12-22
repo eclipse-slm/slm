@@ -110,12 +110,19 @@ const capabilityId = ref<string>();
 const targets = ref<string[]>();
 const askParameters = ref(false);
 let parameters: Record<string, string> = {};
+let checkInstalled = false;
 
 const {entries, running, stoppedBy, done, run, cancel} = useBulkRun(async id => {
   const compatibility = (await ResourceManagementClient.capabilityApi.getCapabilityCompatibilityOfResource(id)).data
     ?.find(entry => entry.capabilityId === capabilityId.value);
   if (compatibility && !compatibility.compatible) {
     throw new Error(compatibility.status === 'NOT_PROFILED' ? t('devices.notProfiled') : compatibility.message || t('devices.notCompatible'));
+  }
+  if (checkInstalled) {
+    const {capabilityServiceIds} = (await ResourceManagementClient.resourcesApi.getResource(id)).data;
+    if (capabilityServiceIds?.some(serviceId => capabilitiesStore.capabilityServiceById(serviceId)?.capabilityId === capabilityId.value)) {
+      throw new Error(t('devices.bulk.alreadyInstalled'));
+    }
   }
   const response = await ResourceManagementClient.capabilityApi.installCapabilityOnDevice(
     id, capabilityId.value!, userStore.fullPathUserGroupId, parameters, false);
@@ -135,8 +142,11 @@ watch(capabilityId, async id => {
   targets.value = undefined;
   if (id) {
     try {
-      const installed = new Set((await resourceQueryApi.ids({capabilityId: id})).ids);
+      const {ids, truncated} = await resourceQueryApi.ids({capabilityId: id});
+      const installed = new Set(ids);
       if (capabilityId.value === id) {
+        // Not all devices that have it are known then, see the start
+        checkInstalled = truncated;
         targets.value = props.resourceIds.filter(resourceId => !installed.has(resourceId));
       }
     } catch (e) {

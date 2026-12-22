@@ -81,9 +81,8 @@
     "removeLocation": "Remove location",
     "locationTitle": "Set location",
     "newLocation": "New location",
-    "locationHint": "Leave it empty to remove the location.",
     "locationDone": "Location of {count} devices changed.",
-    "locationSkipped": "{count} devices were skipped.",
+    "locationSkipped": "{count} devices no longer exist or are not accessible.",
     "capabilityTitle": "Install capability",
     "capabilityTargets": "{count} of {total} selected devices do not have it yet.",
     "capabilityHint": "The jobs are started one after the other; keep this page open until all are started. It stops when more than 5 % of the devices, and at least two, refuse the start. Jobs that fail later are shown on the jobs page.",
@@ -104,7 +103,8 @@
       "waiting-window": "Waiting for production window",
       "failed": "Refused",
       "not-started": "Not started"
-    }
+    },
+    "alreadyInstalled": "Already installed"
   },
   "locations": {
     "title": "Locations",
