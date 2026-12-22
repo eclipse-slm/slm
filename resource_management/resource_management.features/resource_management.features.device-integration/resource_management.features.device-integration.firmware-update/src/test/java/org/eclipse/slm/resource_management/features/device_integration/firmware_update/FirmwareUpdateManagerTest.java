@@ -41,6 +41,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
@@ -83,10 +84,13 @@ class FirmwareUpdateManagerTest {
         softwareNameplate("nameplate-2", "2.0.0", "2026-06-01");
     }
 
-    /** The service account has only the role slm-system, and Traefik rejects its token at the external URL of the AAS. */
+    /**
+     * The token of the service account has no authorities (as KeycloakServiceClient creates it), and Traefik rejects it
+     * at the external URL of the AAS.
+     */
     @Test
-    void systemFlowsReadTheResourceInReadModeAndTheNameplatesInternally() {
-        when(resourcesManager.getResourceById(eq(resource.getId()), any(), eq(AccessMode.READ))).thenReturn(Optional.of(resource));
+    void systemFlowsReadTheResourceAsSystemAndTheNameplatesInternally() {
+        when(resourcesManager.getResourceById(eq(resource.getId()), argThat(c -> c.isSystem() && !c.isAdmin()), eq(AccessMode.READ))).thenReturn(Optional.of(resource));
         when(resourcesManager.getResourceByIdOrThrow(any(), any())).thenThrow(new ResourceNotFoundException(resource.getId()));
 
         var information = manager.getUpdateInformationOfResource(resource.getId());

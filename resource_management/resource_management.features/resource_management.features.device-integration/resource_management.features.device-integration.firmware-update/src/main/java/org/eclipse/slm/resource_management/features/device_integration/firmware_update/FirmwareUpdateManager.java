@@ -20,6 +20,7 @@ import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.minio.model.exceptions.*;
 import org.eclipse.slm.common.utils.files.FileDownloader;
+import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
@@ -109,7 +110,8 @@ public class FirmwareUpdateManager {
 
     /**
      * Update information for system flows without a user (e.g. after the driver activated an update). Reads the
-     * resource with the service account, whose role slm-system allows reading only.
+     * resource as system, read only: the token of the service account carries no authorities, so
+     * {@link UserContext#fromJwt} would give no access at all.
      */
     public UpdateInformationResource getUpdateInformationOfResource(UUID resourceId) {
         JwtAuthenticationToken jwtAuthenticationToken = null;
@@ -119,7 +121,8 @@ public class FirmwareUpdateManager {
             throw new RuntimeException(e);
         }
 
-        var resource = this.resourcesManager.getResourceById(resourceId, UserContext.fromJwt(jwtAuthenticationToken), AccessMode.READ)
+        var systemContext = new UserContext(Set.of(), false, KeycloakTokenUtil.getToken(jwtAuthenticationToken), true);
+        var resource = this.resourcesManager.getResourceById(resourceId, systemContext, AccessMode.READ)
                 .orElseThrow(() -> new ResourceNotFoundException(resourceId));
 
         return this.getUpdateInformation(resource, jwtAuthenticationToken);
