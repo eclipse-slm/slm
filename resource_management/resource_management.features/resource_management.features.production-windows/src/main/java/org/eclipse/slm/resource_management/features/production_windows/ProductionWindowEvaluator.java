@@ -64,7 +64,12 @@ public class ProductionWindowEvaluator {
                             + " was updated in the future (" + lastUpdate.get() + ")", null);
                 }
                 if (profile.getMaxCalendarAgeMinutes() != null) {
-                    if (lastUpdate.isEmpty() || lastUpdate.get()
+                    if (lastUpdate.isEmpty()) {
+                        return Evaluation.closed("Production calendar " + document.get().submodelId()
+                                + (calendar.hasEvents() ? " does not tell when it was updated (no DTSTAMP or LAST-MODIFIED)"
+                                : " has no events (shifts or windows)"), null);
+                    }
+                    if (lastUpdate.get()
                             .isBefore(now.minus(Duration.ofMinutes(profile.getMaxCalendarAgeMinutes())))) {
                         return Evaluation.closed("Production calendar " + document.get().submodelId()
                                 + " is older than " + profile.getMaxCalendarAgeMinutes() + " minutes", null);

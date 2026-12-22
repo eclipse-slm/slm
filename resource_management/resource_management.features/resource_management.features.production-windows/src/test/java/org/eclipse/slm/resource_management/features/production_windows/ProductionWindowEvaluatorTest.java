@@ -88,6 +88,20 @@ class ProductionWindowEvaluatorTest {
     }
 
     @Test
+    void emptyCalendarIsNotReportedAsStale() {
+        profile.setMaxCalendarAgeMinutes(30);
+        calendarIs("""
+                BEGIN:VCALENDAR
+                VERSION:2.0
+                PRODID:-//test//EN
+                END:VCALENDAR
+                """);
+        var result = evaluator.evaluate(resourceId, profile);
+        assertThat(result.open()).isFalse();
+        assertThat(result.detail()).contains("has no events").doesNotContain("older than");
+    }
+
+    @Test
     void closedWhenSourceFails() {
         when(source.readCalendar(any(), any())).thenThrow(new WindowSource.WindowSourceException("registry down"));
         assertThat(evaluator.evaluate(resourceId, profile).open()).isFalse();
