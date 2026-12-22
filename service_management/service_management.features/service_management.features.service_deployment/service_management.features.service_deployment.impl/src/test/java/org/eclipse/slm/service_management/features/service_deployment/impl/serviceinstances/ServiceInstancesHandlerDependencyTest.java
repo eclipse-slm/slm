@@ -10,6 +10,7 @@ import org.eclipse.slm.service_management.features.service_deployment.impl.depen
 import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyViolationException;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
+import org.eclipse.slm.service_management.features.service_deployment.impl.undeployment.ServiceUndeploymentHandler;
 import org.eclipse.slm.service_management.features.service_deployment.impl.update.ServiceUpdateHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
@@ -51,6 +52,7 @@ import static org.mockito.Mockito.when;
 class ServiceInstancesHandlerDependencyTest {
 
     private final ServiceUpdateHandler serviceUpdateHandler = mock(ServiceUpdateHandler.class);
+    private final ServiceUndeploymentHandler undeploymentHandler = mock(ServiceUndeploymentHandler.class);
     private final ServiceOrderJpaRepository orders = mock(ServiceOrderJpaRepository.class);
     private final ServiceInstancePersistence persistence = mock(ServiceInstancePersistence.class);
     private final ServiceOfferingHandler offeringHandler = mock(ServiceOfferingHandler.class);
@@ -148,7 +150,7 @@ class ServiceInstancesHandlerDependencyTest {
 
     private ServiceInstancesHandler handler(OfferingDependencyEnforcement enforcement) {
         var checker = new OfferingDependencyChecker(persistence, versionRepository, offeringRepository, enforcement);
-        return new ServiceInstancesHandler(null, serviceUpdateHandler, null, offeringHandler, orders, persistence,
+        return new ServiceInstancesHandler(undeploymentHandler, serviceUpdateHandler, null, offeringHandler, orders, persistence,
                 null, jobGateService, checker);
     }
 
@@ -260,5 +262,67 @@ class ServiceInstancesHandlerDependencyTest {
                 .isInstanceOf(org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings
                         .exceptions.ServiceOfferingVersionNotFoundException.class);
         verifyNoInteractions(serviceUpdateHandler, jobGateService);
+    }
+
+    @Test
+    void undeployingAnInstanceThatADependentNeedsIsBlockedBeforeTheJob() {
+        var handler = handler(OfferingDependencyEnforcement.ENFORCE);
+
+        assertThatThrownBy(() -> handler.deleteServiceInstanceOfUser(modelServerInstance.getId(), jwt()))
+                .isInstanceOfSatisfying(OfferingDependencyViolationException.class, e -> {
+                    assertThat(e.getStatusCode().value()).isEqualTo(409);
+                    assertThat(e.getViolations()).singleElement().satisfies(v -> {
+                        assertThat(v.reason()).isEqualTo(OfferingDependencyViolationReason.BREAKS_DEPENDENT);
+                        assertThat(v.serviceOfferingVersionId()).isEqualTo(agent1.getId());
+                    });
+                    assertThat(e.getReason()).contains(agentInstance.getId().toString());
+                });
+        verifyNoInteractions(undeploymentHandler, jobGateService);
+    }
+
+    @Test
+    void undeployingWithWarnEnforcementRunsDespiteTheDependent() throws Exception {
+        handler(OfferingDependencyEnforcement.WARN).deleteServiceInstanceOfUser(modelServerInstance.getId(), jwt());
+
+        verify(undeploymentHandler).deleteService(any(), eq(modelServerInstance), isNull(), isNull());
+    }
+
+    @Test
+    void undeployingIsAllowedIfAnotherInstanceStillFulfilsTheDependent() throws Exception {
+        instance(modelServer2, resource);
+
+        handler(OfferingDependencyEnforcement.ENFORCE).deleteServiceInstanceOfUser(modelServerInstance.getId(), jwt());
+
+        verify(undeploymentHandler).deleteService(any(), eq(modelServerInstance), isNull(), isNull());
+    }
+
+    @Test
+    void undeployingTheDependentItselfIsAlwaysAllowed() throws Exception {
+        handler(OfferingDependencyEnforcement.ENFORCE).deleteServiceInstanceOfUser(agentInstance.getId(), jwt());
+
+        verify(undeploymentHandler).deleteService(any(), eq(agentInstance), isNull(), isNull());
+    }
+
+    @Test
+    void undeployingIsAllowedIfTheDependentIsOnAnotherResourceOrNotFulfilledAnyway() throws Exception {
+        instances.remove(agentInstance);
+        instance(agent1, UUID.randomUUID());
+        instance(agent2, resource);
+
+        handler(OfferingDependencyEnforcement.ENFORCE).deleteServiceInstanceOfUser(modelServerInstance.getId(), jwt());
+
+        verify(undeploymentHandler).deleteService(any(), eq(modelServerInstance), isNull(), isNull());
+    }
+
+    @Test
+    void removalDependencyCheckEndpointReportsDependentsWithoutUndeploying() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(jwt());
+        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null);
+
+        assertThat(controller.checkServiceInstanceRemovalDependencies(modelServerInstance.getId()).getBody())
+                .singleElement()
+                .satisfies(v -> assertThat(v.reason()).isEqualTo(OfferingDependencyViolationReason.BREAKS_DEPENDENT));
+        assertThat(controller.checkServiceInstanceRemovalDependencies(agentInstance.getId()).getBody()).isEmpty();
+        verifyNoInteractions(undeploymentHandler, jobGateService);
     }
 }

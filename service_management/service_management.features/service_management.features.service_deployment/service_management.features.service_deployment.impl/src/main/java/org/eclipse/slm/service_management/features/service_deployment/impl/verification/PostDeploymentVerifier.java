@@ -237,6 +237,8 @@ public class PostDeploymentVerifier {
             this.serviceOrderJpaRepository.save(order);
             return;
         }
+        // before finish: the change log entry of the verification takes the last result from the order
+        order.setVerificationLastResult("FAILED");
         this.finish(order, VerificationState.FAILED);
         this.rollback(order, result);
     }

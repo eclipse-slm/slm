@@ -1092,6 +1092,79 @@ class ChangeRequestServiceTest {
         assertThat(service.markOverdueEmergencyReviews()).isZero();
     }
 
+    // ------------------------------------------------------------------------------------------------- archiving
+
+    private void archivableStore() {
+        when(repository.findByStateInAndArchivedFalseOrderByCreatedAtDesc(any())).thenAnswer(inv -> store.values()
+                .stream().filter(e -> !e.archived)
+                .filter(e -> inv.<java.util.Collection<ChangeRequestState>>getArgument(0).contains(e.state))
+                .sorted(java.util.Comparator.comparing((ChangeRequestEntity e) -> e.createdAt).reversed()).toList());
+    }
+
+    @Test
+    void archiveByFilterArchivesOnlyFinalOnesBeforeTheGivenTimeAndLogsEachOne() {
+        archivableStore();
+        var old = service.create(update(1, List.of()), AGENT);
+        service.withdraw(old.id(), ADMIN);
+        var inReview = service.create(update(1, List.of()), AGENT);
+        service.withdraw(inReview.id(), ADMIN);
+        store.get(inReview.id()).reviewStatus = ReviewStatus.PENDING;
+        clock.now = clock.now.plusSeconds(60);
+        var cutoff = clock.now;
+        clock.now = clock.now.plusSeconds(60);
+        var recent = service.create(update(1, List.of()), AGENT);
+        service.withdraw(recent.id(), ADMIN);
+        var open = service.create(update(1, List.of()), AGENT);
+
+        var result = service.archiveByFilter(new ChangeRequestService.ArchiveFilter(cutoff, null, null), false, ADMIN);
+
+        assertThat(store.get(inReview.id()).archived).isFalse();
+        assertThat(result).isEqualTo(new ChangeRequestService.ArchiveResult(1, 1));
+        assertThat(store.get(old.id()).archived).isTrue();
+        assertThat(store.get(recent.id()).archived).isFalse();
+        assertThat(store.get(open.id()).archived).isFalse();
+        assertThat(service.get(old.id(), ADMIN).log())
+                .filteredOn(l -> l.type() == ChangeRequestEventType.RECORDED && "Archived".equals(l.message()))
+                .hasSize(1);
+        // a second run finds nothing and does not log again
+        assertThat(service.archiveByFilter(new ChangeRequestService.ArchiveFilter(cutoff, null, null), false, ADMIN))
+                .isEqualTo(new ChangeRequestService.ArchiveResult(0, 0));
+    }
+
+    @Test
+    void archiveByFilterCanSelectStatesAndTargetAndDryRunChangesNothing() {
+        archivableStore();
+        var a = service.create(update(1, List.of()), AGENT);
+        var b = service.create(update(1, List.of()), AGENT);
+        service.withdraw(a.id(), ADMIN);
+        service.withdraw(b.id(), ADMIN);
+        clock.now = clock.now.plusSeconds(60);
+        var all = new ChangeRequestService.ArchiveFilter(clock.now, null, null);
+
+        assertThat(service.archiveByFilter(all, true, ADMIN)).isEqualTo(new ChangeRequestService.ArchiveResult(2, 0));
+        assertThat(store.values()).noneMatch(e -> e.archived);
+
+        var byTarget = new ChangeRequestService.ArchiveFilter(clock.now, null, store.get(a.id()).targetServiceInstanceId);
+        assertThat(service.archiveByFilter(byTarget, false, ADMIN)).isEqualTo(new ChangeRequestService.ArchiveResult(1, 1));
+        assertThat(store.get(a.id()).archived).isTrue();
+        assertThat(store.get(b.id()).archived).isFalse();
+
+        var failedOnly = new ChangeRequestService.ArchiveFilter(clock.now, Set.of(ChangeRequestState.FAILED), null);
+        assertThat(service.archiveByFilter(failedOnly, false, ADMIN)).isEqualTo(new ChangeRequestService.ArchiveResult(0, 0));
+        assertThat(store.get(b.id()).archived).isFalse();
+    }
+
+    @Test
+    void archiveByFilterNeedsAnAdministratorATimeAndOnlyFinalStates() {
+        var now = new ChangeRequestService.ArchiveFilter(clock.now, null, null);
+        assertThatThrownBy(() -> service.archiveByFilter(now, false, ALICE)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.archiveByFilter(new ChangeRequestService.ArchiveFilter(null, null, null),
+                false, ADMIN)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.archiveByFilter(new ChangeRequestService.ArchiveFilter(clock.now,
+                Set.of(ChangeRequestState.SUBMITTED), null), false, ADMIN)).isInstanceOf(ResponseStatusException.class);
+        verify(repository, never()).save(any());
+    }
+
     // ---------------------------------------------------------------------------------------------------- paging
 
     @Test

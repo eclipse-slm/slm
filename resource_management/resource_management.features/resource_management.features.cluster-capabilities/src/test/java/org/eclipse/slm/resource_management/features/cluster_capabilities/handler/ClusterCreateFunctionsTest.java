@@ -1,5 +1,8 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeMismatchException;
+import org.eclipse.slm.resource_management.common.target_runtime.ImageSelection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.springframework.web.server.ResponseStatusException;
@@ -151,6 +154,22 @@ class ClusterCreateFunctionsTest {
         verify(acl).deletePolicy("policy_resource_" + service.getServiceId());
         verify(fixture.clusterCapabilityServicePersistence, never()).save(any(), anyString());
         verifyNoInteractions(fixture.submitter);
+    }
+
+    @Test
+    void createWithoutImageForAllMembersSetsTheClusterToFailed() {
+        var targetRuntimeService = mock(TargetRuntimeService.class);
+        when(targetRuntimeService.selectOrProbe(any(), any(), any(), any()))
+                .thenReturn(new ImageSelection(ImageSelection.Status.INCOMPATIBLE, null, "no image fits"));
+        fixture.registry.setTargetRuntimeService(targetRuntimeService);
+
+        assertThatThrownBy(() -> functions.create(service, ClusterTestData.jwt(),
+                ClusterTestData.createRequest(capability, false)))
+                .isInstanceOf(TargetRuntimeMismatchException.class);
+        // stored, but FAILED: it can be force deleted
+        verifyNoInteractions(fixture.submitter);
+        assertThat(service.getStatus()).isEqualTo(CapabilityServiceStatus.FAILED);
+        verify(fixture.clusterCapabilityServicePersistence).update(service);
     }
 
     @Test

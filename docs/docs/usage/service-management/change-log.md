@@ -15,8 +15,10 @@ published in the AAS of the service instance as the *ChangeLog* submodel.
 - The SLM writes its entry when the job ends, **also when completing the job failed** (for example a cleanup step after
   an undeploy): the entry then carries the detail `completionError`. If the context of a change request or policy
   cannot be resolved, the entry is written without it and carries `contextError`.
-- The actions `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLBACK`, `VERIFICATION` and `LOG_PRUNED` (in any letter case) are reserved for the SLM. `VERIFICATION` records the outcome of the post-deployment verification of an update (`PASSED`, `FAILED` or `INCONCLUSIVE`, details `passedChecks` and `lastCheckResult`); it is written when the observation window ends, not when it is aborted.
+- The actions `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLBACK`, `VERIFICATION`, `LOG_PRUNED` and `ACCESS_CHANGED` (whatever the letter case or separator) are reserved for the SLM. `VERIFICATION` records the outcome of the post-deployment verification of an update (`PASSED`, `FAILED` or `INCONCLUSIVE`, details `passedChecks` and `lastCheckResult`); it is written when the observation window ends, not when it is aborted.
   Entries for an instance the SLM does not know are rejected.
+- The actor of an entry a device reported is **the device that submitted it** (type `DEVICE`), the only identity the SLM
+  verified. If the device names an agent as the one who acted, that is in the detail `reportedActor`.
 
 ## In the UI
 
@@ -57,6 +59,10 @@ All values are configuration properties; set them as environment variables of th
 | `chain-valid-cache` | 1 minute | How long the AAS submodel reuses a successful verification of an unchanged log. `0` verifies on every read. |
 | `append-attempts` | 10 | Attempts of one append when several SLM replicas append to the same log at the same moment. |
 | `chunk-size` | 500 | Entries read per database round trip when verifying. |
+
+The audit events a device reported are stored a second time, to recognise events that are sent again. These copies are
+deleted with the same `retention`, but not before `service-management.audit-events.max-age` (30 days), and with the log
+of an undeployed instance (job `service-management.audit-events.retention-cron`, default `0 0 4 * * *`).
 
 ## Notes
 

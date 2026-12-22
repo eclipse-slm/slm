@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
+import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.SerializationException;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.resource_management.common.aas.ResourceSubmodelValues;
@@ -100,6 +101,34 @@ public class SubmodelsRestController {
                     .body(Map.of("status", 503, "error", "Service Unavailable", "message", e.getMessage(),
                             "submodelIds", e.getSubmodelIds()));
         }
+    }
+
+    @RequestMapping(value = "/{resourceId}/submodels/aasx", method = RequestMethod.GET)
+    @Operation(summary = "Export submodels of a resource as AASX",
+            description = "Without idShort and submodelId all submodels except the platform submodels that Resource "
+                    + "Management maintains itself; otherwise the submodels with one of the given idShorts or IDs. "
+                    + "The file can be imported again with POST /resources/{id}/submodels. Concept descriptions the "
+                    + "submodels refer to are included, supplementary files are not.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "AASX file"),
+                    @ApiResponse(responseCode = "404", description = "No submodel matches")})
+    public ResponseEntity<?> exportSubmodels(
+            @PathVariable(name = "resourceId") UUID resourceId,
+            @RequestParam(name = "idShort", required = false) List<String> idShorts,
+            @RequestParam(name = "submodelId", required = false) List<String> submodelIds
+    ) throws ResourceNotFoundException, SerializationException, IOException {
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
+        var aasx = this.resourcesSubmodelManager.exportSubmodelsAsAasx(resource,
+                idShorts == null ? Set.of() : Set.copyOf(idShorts),
+                submodelIds == null ? Set.of() : Set.copyOf(submodelIds));
+        if (aasx == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"submodels-" + resourceId + ".aasx\"")
+                .contentType(MediaType.parseMediaType("application/asset-administration-shell-package"))
+                .body(aasx);
     }
 
     @RequestMapping(value = "/{resourceId}/submodels", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE}, method = RequestMethod.POST)

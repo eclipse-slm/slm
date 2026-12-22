@@ -149,4 +149,85 @@ class ProductionCalendarTest {
         assertThat(ProductionCalendar.parseDuration("-PT1H")).contains(Duration.ofHours(-1));
         assertThat(ProductionCalendar.parseDuration("bogus")).isEmpty();
     }
+
+    private static String event(String... lines) {
+        return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:edge@test\r\n"
+                + "DTSTAMP:20260101T080000Z\r\n" + String.join("\r\n", lines) + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    }
+
+    private static List<ProductionCalendar.Interval> maintenance(ProductionCalendar calendar, String from, String to) {
+        return calendar.windows(List.of("X-MAINTENANCE"), false, Instant.parse(from), Instant.parse(to));
+    }
+
+    private static ProductionCalendar.Interval interval(String start, String end) {
+        return new ProductionCalendar.Interval(Instant.parse(start), Instant.parse(end));
+    }
+
+    /** 12:00-13:00 Berlin on the first day of the series (winter time). */
+    @Test
+    void maintenanceKeepsItsLocalTimeWhenSummerTimeStarts() {
+        var cal = calendar(event("DTSTART;TZID=Europe/Berlin:20260327T060000", "DTEND;TZID=Europe/Berlin:20260327T140000",
+                "RRULE:FREQ=DAILY", "X-MAINTENANCE:20260327T110000Z/PT1H"));
+        // summer time starts on Sunday 29.03.2026 02:00
+        assertThat(maintenance(cal, "2026-03-28T00:00:00Z", "2026-03-31T00:00:00Z")).containsExactly(
+                interval("2026-03-28T11:00:00Z", "2026-03-28T12:00:00Z"),
+                interval("2026-03-29T10:00:00Z", "2026-03-29T11:00:00Z"),
+                interval("2026-03-30T10:00:00Z", "2026-03-30T11:00:00Z"));
+    }
+
+    @Test
+    void maintenanceKeepsItsLocalTimeWhenSummerTimeEnds() {
+        var cal = calendar(event("DTSTART;TZID=Europe/Berlin:20261023T060000", "DTEND;TZID=Europe/Berlin:20261023T140000",
+                "RRULE:FREQ=DAILY", "X-MAINTENANCE:20261023T100000Z/PT1H"));
+        // summer time ends on Sunday 25.10.2026 03:00
+        assertThat(maintenance(cal, "2026-10-24T00:00:00Z", "2026-10-27T00:00:00Z")).containsExactly(
+                interval("2026-10-24T10:00:00Z", "2026-10-24T11:00:00Z"),
+                interval("2026-10-25T11:00:00Z", "2026-10-25T12:00:00Z"),
+                interval("2026-10-26T11:00:00Z", "2026-10-26T12:00:00Z"));
+    }
+
+    @Test
+    void nonProductionTimeFollowsTheShiftsOverTheTimeChange() {
+        var cal = calendar(event("DTSTART;TZID=Europe/Berlin:20260327T060000", "DTEND;TZID=Europe/Berlin:20260327T140000",
+                "RRULE:FREQ=DAILY"));
+        // Saturday's shift ends 14:00 CET, Sunday's starts 06:00 CEST
+        var state = cal.stateAt(Instant.parse("2026-03-28T20:00:00Z"), List.of(), true, Duration.ZERO, HORIZON);
+        assertThat(state.openUntil()).isEqualTo(Instant.parse("2026-03-29T04:00:00Z"));
+    }
+
+    @Test
+    void windowOverMidnightIsOpenOnBothDays() {
+        var cal = calendar(event("DTSTART:20261214T220000Z", "DTEND:20261215T060000Z", "RRULE:FREQ=DAILY",
+                "X-MAINTENANCE:20261214T233000Z/20261215T003000Z"));
+        for (var now : List.of("2026-12-17T23:45:00Z", "2026-12-18T00:15:00Z")) {
+            var state = cal.stateAt(Instant.parse(now), List.of("X-MAINTENANCE"), false, Duration.ZERO, HORIZON);
+            assertThat(state.open()).as(now).isTrue();
+            assertThat(state.openUntil()).as(now).isEqualTo(Instant.parse("2026-12-18T00:30:00Z"));
+        }
+        var after = cal.stateAt(Instant.parse("2026-12-18T00:30:00Z"), List.of("X-MAINTENANCE"), false, Duration.ZERO, HORIZON);
+        assertThat(after.open()).isFalse();
+        assertThat(after.nextStart()).isEqualTo(Instant.parse("2026-12-18T23:30:00Z"));
+    }
+
+    @Test
+    void nightShiftOverMidnightIsNoNonProductionTime() {
+        var cal = calendar(event("DTSTART:20261214T220000Z", "DTEND:20261215T060000Z", "RRULE:FREQ=DAILY"));
+        var state = cal.stateAt(Instant.parse("2026-12-18T01:00:00Z"), List.of(), true, Duration.ZERO, HORIZON);
+        assertThat(state.open()).isFalse();
+        assertThat(state.nextStart()).isEqualTo(Instant.parse("2026-12-18T06:00:00Z"));
+    }
+
+    @Test
+    void floatingTimesAreReadInTheDefaultZone() {
+        var ics = event("DTSTART:20260327T060000", "DTEND:20260327T140000", "RRULE:FREQ=DAILY",
+                "X-MAINTENANCE:20260327T120000/20260327T130000");
+        assertThat(maintenance(ProductionCalendar.parse(ics, UTC), "2026-03-30T00:00:00Z", "2026-03-31T00:00:00Z"))
+                .containsExactly(interval("2026-03-30T12:00:00Z", "2026-03-30T13:00:00Z"));
+        // 12:00 Berlin, also after the change to summer time
+        var berlin = ProductionCalendar.parse(ics, ZoneId.of("Europe/Berlin"));
+        assertThat(maintenance(berlin, "2026-03-28T00:00:00Z", "2026-03-29T00:00:00Z"))
+                .containsExactly(interval("2026-03-28T11:00:00Z", "2026-03-28T12:00:00Z"));
+        assertThat(maintenance(berlin, "2026-03-30T00:00:00Z", "2026-03-31T00:00:00Z"))
+                .containsExactly(interval("2026-03-30T10:00:00Z", "2026-03-30T11:00:00Z"));
+    }
 }

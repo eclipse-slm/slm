@@ -84,7 +84,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         vars.put("resource_id", clusterCapabilityService.getServiceId().toString());
         vars.put("service_name", clusterCapabilityService.getServiceName());
 
-        this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), uninstallAction,
+        this.clusterJobRegistry.submit(clusterJob, jwtAuthenticationToken, uninstallAction,
                 targets, vars, null);
 
         return clusterJob;

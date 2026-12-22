@@ -70,6 +70,14 @@ public interface ServiceInstancesRestApi {
             @PathVariable(name = "targetServiceOfferingVersionId") UUID targetServiceOfferingVersionId
     ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException;
 
+    @RequestMapping(value = "/{serviceInstanceId}/removal-dependency-check", method = RequestMethod.GET)
+    @Operation(summary = "Check the dependencies between service offerings for the undeployment of the service instance",
+            description = "The dependent service instances the undeployment would break (reason BREAKS_DEPENDENT). "
+                    + "Empty if none is. The same check runs when the undeployment is requested.")
+    ResponseEntity<List<OfferingDependencyViolation>> checkServiceInstanceRemovalDependencies(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId
+    ) throws ServiceInstanceNotFoundException;
+
     @RequestMapping(value = "/{serviceInstanceId}/history", method = RequestMethod.GET)
     @Operation(summary = "Get version history of service instance (deployments, updates, rollbacks), newest first")
     ResponseEntity<List<ServiceInstanceHistoryEntry>> getHistoryOfServiceInstance(

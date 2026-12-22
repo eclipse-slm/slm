@@ -124,7 +124,10 @@ target, keep a human in the loop. Without such a run there is no evidence, and a
 - Reviewers listed in `review.notifyUserIds` get a notification (information, not an approval request) for every
   automatic approval, escalation, level change and overdue review.
 - If a review is overdue, the SLM lowers the autonomy level to `PROPOSE_ONLY` (`onOverdue: LOWER_TO_PROPOSE_ONLY`,
-  default) or only notifies (`NOTIFY_ONLY`).
+  default) or only notifies (`NOTIFY_ONLY`). This happens once per change request. As long as the review stays open, the
+  reviewers are reminded every 24 hours (`service-management.autonomy-policies.review-reminder-interval`, ISO-8601
+  duration, `PT0S` switches reminders off). A reminder does not lower the level again: whoever raised it in the
+  meantime decided so knowing about the open review.
 - Every user may lower the autonomy level of a policy at any time (kill switch); a device may not (see
   [Access for devices](#access-for-devices)). Revoking a policy (which also switches
   autonomy off), raising the level and approving policy versions require a person who may approve: an `slm-admin`,
@@ -135,7 +138,9 @@ target, keep a human in the loop. Without such a run there is no evidence, and a
   a policy for any target. Restrict who may approve the classes a policy can reach accordingly.
 - **Global kill switch**: every user (not a device) may set the global autonomy level to `PROPOSE_ONLY` (UI: "Switch off all
   autonomy"). Then no policy approves a change automatically, whatever its own level; the levels of the policies stay
-  as they are. Only a signed-in `slm-admin` switches it on again. Rollbacks of agents to the directly previous version
+  as they are. Only a signed-in `slm-admin` switches it on again. Every
+  change of the global level is reported to the `slm-admin` users and to the reviewers of all policies; the button
+  "History" next to the switch shows who changed it, when and why. Rollbacks of agents to the directly previous version
   are not policy approvals: they follow the rollback rule of the change requests (daily limit per service instance)
   and keep running, so an agent can still undo its last change.
 - Kill switches also act on changes that were approved by a policy but have not started yet (e.g. with
