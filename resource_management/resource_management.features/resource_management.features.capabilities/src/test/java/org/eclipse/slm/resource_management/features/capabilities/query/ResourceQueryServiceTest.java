@@ -271,7 +271,16 @@ class ResourceQueryServiceTest {
         assertThat(find(ResourceFilter.ALL, ResourceSort.ip, SortDirection.desc, ADMIN)).containsExactly(ipc, plc10, plc2, bobs);
         assertThat(find(ResourceFilter.ALL, ResourceSort.product, SortDirection.asc, ADMIN)).containsExactly(ipc, plc2, plc10, bobs);
         assertThat(find(ResourceFilter.ALL, ResourceSort.firmwareVersion, SortDirection.desc, ALICE)).containsExactly(plc10, plc2, ipc);
-        assertThat(find(ResourceFilter.ALL, ResourceSort.location, SortDirection.asc, ADMIN)).containsExactly(plc2, plc10, bobs, ipc);
+        assertThat(find(ResourceFilter.ALL, ResourceSort.location, SortDirection.asc, ADMIN)).containsExactly(plc10, plc2, bobs, ipc);
+    }
+
+    @Test
+    void sortsLocationsByTheirPath() {
+        var otherLine = device("cnc", null, null, null, null, null, location("Line 1", otherSite, LocationLevel.LINE), "/a");
+        entityManager.flush();
+
+        assertThat(find(ResourceFilter.ALL, ResourceSort.location, SortDirection.asc, ADMIN))
+                .containsExactly(plc10, plc2, bobs, otherLine, ipc);
     }
 
     @Test

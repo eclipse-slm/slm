@@ -106,10 +106,12 @@ public class LocationHandler {
     public void deleteLocation(UUID id) {
         synchronized (this.writeLock) {
             var children = this.locationJpaRepository.countByParentId(id);
-            var devices = this.resourceJpaRepository.countByLocationId(id);
-            if (children > 0 || devices > 0) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Location '" + id + "' is in use: "
-                        + children + " locations below it, " + devices + " devices");
+            if (children > 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "There are locations below this location");
+            }
+            // Without their number: the caller may not have access to all of them
+            if (this.resourceJpaRepository.countByLocationId(id) > 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Devices are assigned to this location");
             }
             this.locationJpaRepository.deleteById(id);
         }
