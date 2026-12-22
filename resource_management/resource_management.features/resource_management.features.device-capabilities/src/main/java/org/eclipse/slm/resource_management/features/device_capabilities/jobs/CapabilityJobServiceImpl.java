@@ -215,14 +215,10 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                     capabilityServiceStatus,
                     skipInstall,
                     configParameters,
-                    fullPathOwnerGroupId
+                    fullPathOwnerGroupId,
+                    this.deviceCapabilitiesVaultClient.getVaultGroupId(fullPathOwnerGroupId)
             );
-            // Create Keycloak role for capability service and assign it to users of resource
-            this.deviceCapabilitiesVaultClient.addDeviceCapabilityServiceSecrets(
-                    newCapabilityService,
-                    configParameters,
-                    fullPathOwnerGroupId
-            );
+            this.deviceCapabilitiesVaultClient.addDeviceCapabilityServiceSecrets(newCapabilityService, configParameters);
             // Create and store capability job
             var capabilityJob = new CapabilityJob(UUID.randomUUID(), resourceId, capabilityId, skipInstall);
             capabilityJob.setConfigParameters(configParameters);
@@ -397,7 +393,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             if (capabilityService.getManaged()) {
                 this.deviceCapabilityServicePersistence.removeDeviceCapability(capabilityService.getCapability(),
                         capabilityJob.getResourceId());
-                this.deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(capabilityService.getServiceId());
+                this.deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(capabilityService);
                 LOG.info("Removed managed capability of capability job [id={}] from resource [id={}]", capabilityJob.getId(),
                         capabilityJob.getResourceId());
                 this.transitionIfInState(capabilityJob.getId(), CapabilityJobEvent.UNINSTALL_COMPLETED,
@@ -681,7 +677,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             return;
         }
 
-        this.deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(capabilityService.getServiceId());
+        this.deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(capabilityService);
         this.deviceCapabilityServicePersistence.removeDeviceCapability(capabilityService.getCapability(), resourceId);
     }
 

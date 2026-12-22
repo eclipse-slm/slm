@@ -69,7 +69,7 @@ public final class ExecutionTargetsSelector {
 
             if (metaConnectionType != null && requestedNonRemote.contains(metaConnectionType)) {
                 hosts.add(new ExecutionTargetHostDTO(instance.address(), instance.nodeId(),
-                        groups(instance.tags(), metaConnectionType), metaConnectionType, instance.port(), null, null, true));
+                        groups(instance.tags(), metaConnectionType), metaConnectionType, instance.port(), null, null, null, true));
                 continue;
             }
 
@@ -100,7 +100,7 @@ public final class ExecutionTargetsSelector {
                                                      RemoteAccessDTOReadMinimal ra) {
         var type = normalize(ra.getConnectionType().name());
         return new ExecutionTargetHostDTO(address, resourceId, groups(tags, type), type, ra.getConnectionPort(),
-                ra.getUsername(), ra.getCredentialId(), false);
+                ra.getUsername(), ra.getCredentialId(), ra.getCredentialPath(), false);
     }
 
     private static List<String> groups(List<String> tags, String connectionType) {

@@ -54,6 +54,9 @@ final class ClusterTestData {
                 user: k3s-admin
             """;
 
+    /** Id of the Vault group of the owner group "/owner-group". */
+    static final String VAULT_GROUP_ID = "00000000-0000-0000-0000-0000000000aa";
+
     private ClusterTestData() {
     }
 
@@ -75,8 +78,14 @@ final class ClusterTestData {
     }
 
     static ClusterCapabilityService clusterService(DeploymentCapability capability) {
-        return new ClusterCapabilityService(UUID.randomUUID(), UUID.randomUUID(), capability, new HashMap<>(),
+        var service = new ClusterCapabilityService(UUID.randomUUID(), UUID.randomUUID(), capability, new HashMap<>(),
                 CapabilityServiceStatus.INSTALL, false, new HashMap<>());
+        service.setVaultPath(vaultPath(service));
+        return service;
+    }
+
+    static String vaultPath(ClusterCapabilityService service) {
+        return VAULT_GROUP_ID + "/clusters/" + service.getServiceId();
     }
 
     static ClusterCreateRequest createRequest(DeploymentCapability capability, boolean skipInstall) {

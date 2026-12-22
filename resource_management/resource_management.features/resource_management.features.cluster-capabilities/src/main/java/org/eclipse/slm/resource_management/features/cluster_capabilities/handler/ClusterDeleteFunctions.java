@@ -158,21 +158,16 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
     }
 
     /**
-     * Removes the secrets, the Vault policy and the DB representation of the cluster after its UNINSTALL job
+     * Removes the secrets and the DB representation of the cluster after its UNINSTALL job
      * succeeded and notifies the user.
      */
     public void completeDelete(ClusterJob clusterJob) {
         var clusterCapabilityService = clusterJob.getClusterCapabilityService();
 
-        String resourceId = clusterCapabilityService.getServiceId().toString();
-
-        // Delete secret from KV engine
-        this.vaultAdminClient.kv("resources").deleteSecretFromKvEngine(resourceId);
-
-        // remove the policy (and with it the access of the owner group)
-        this.vaultAdminClient.acl().deletePolicy(
-                ClusterCreateFunctions.secretsPolicyName(clusterCapabilityService.getServiceId())
-        );
+        if (clusterCapabilityService.getVaultPath() != null) {
+            this.vaultAdminClient.kv(ClusterCreateFunctions.VAULT_ENGINE)
+                    .deleteSecretFromKvEngine(clusterCapabilityService.getVaultPath());
+        }
 
         // Delete cluster representation from DB (and its access policy)
         clusterCapabilityServicePersistence.delete(

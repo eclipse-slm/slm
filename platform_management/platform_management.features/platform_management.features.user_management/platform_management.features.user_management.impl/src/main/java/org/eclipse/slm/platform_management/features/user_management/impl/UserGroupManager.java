@@ -1,6 +1,7 @@
 package org.eclipse.slm.platform_management.features.user_management.impl;
 
 import jakarta.ws.rs.NotFoundException;
+import org.eclipse.slm.common.credentials.CredentialsManager;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.common.keycloak.config.exceptions.KeycloakUserNotFoundException;
@@ -29,7 +30,7 @@ import java.util.regex.Pattern;
  * Shared user groups (teams) below {@code /userGroups}. Unlike the personal groups of the users ({@code /users/<id>})
  * they are created explicitly, by an admin or the installer, and can own objects of several members, e.g. the
  * resources an autonomous agent works on. Each group gets an external Vault group with a JWT alias named like its
- * full path, so that the Vault policies of owned objects apply to the members.
+ * full path, so that its Vault policy applies to the members.
  * <p>
  * A group that still owns objects is not deleted: the access policies of the services refer to the path of the group,
  * so a new group with the same path would inherit the access to them.
@@ -45,15 +46,18 @@ public class UserGroupManager {
     private final KeycloakAdminClient keycloakAdminClient;
     private final VaultGroupProvisioner vaultGroupProvisioner;
     private final OwnerGroupUsageClient ownerGroupUsageClient;
+    private final CredentialsManager credentialsManager;
 
     public UserGroupManager(MultiTenantKeycloakRegistration multiTenantKeycloakRegistration,
                             KeycloakAdminClient keycloakAdminClient,
                             VaultClientFactory vaultClientFactory,
-                            OwnerGroupUsageClient ownerGroupUsageClient) {
+                            OwnerGroupUsageClient ownerGroupUsageClient,
+                            CredentialsManager credentialsManager) {
         this.multiTenantKeycloakRegistration = multiTenantKeycloakRegistration;
         this.keycloakAdminClient = keycloakAdminClient;
         this.vaultGroupProvisioner = new VaultGroupProvisioner(vaultClientFactory.createAdminClient());
         this.ownerGroupUsageClient = ownerGroupUsageClient;
+        this.credentialsManager = credentialsManager;
     }
 
     public static String fullPath(String name) {
@@ -91,7 +95,8 @@ public class UserGroupManager {
         var group = this.findGroup(realm, name)
                 .orElseThrow(() -> new UserGroupNotFoundException("User group '" + fullPath + "' not found"));
 
-        var vaultPolicies = this.vaultGroupProvisioner.getPolicies(fullPath);
+        var credentials = this.credentialsManager.countCredentialsOfOwnerGroup(fullPath);
+        var vaultPolicies = this.vaultGroupProvisioner.getForeignPolicies(fullPath);
         Map<String, Map<String, Long>> serviceUsage;
         try {
             serviceUsage = this.ownerGroupUsageClient.getUsage(fullPath);
@@ -100,8 +105,11 @@ public class UserGroupManager {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Cannot check whether user group '"
                     + fullPath + "' still owns objects, not deleted: " + e.getMessage(), e);
         }
-        if (!vaultPolicies.isEmpty() || !serviceUsage.isEmpty()) {
+        if (credentials > 0 || !vaultPolicies.isEmpty() || !serviceUsage.isEmpty()) {
             var owned = new LinkedHashMap<String, Object>(serviceUsage);
+            if (credentials > 0) {
+                owned.put("credentials", credentials);
+            }
             if (!vaultPolicies.isEmpty()) {
                 owned.put("vault-policies", vaultPolicies.size());
             }

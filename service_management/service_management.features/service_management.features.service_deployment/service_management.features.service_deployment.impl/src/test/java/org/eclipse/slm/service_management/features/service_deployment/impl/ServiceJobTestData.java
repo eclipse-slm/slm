@@ -63,6 +63,7 @@ public final class ServiceJobTestData {
                                                      Map<UUID, String> members) {
         var capabilityService = new ClusterCapabilityService(UUID.randomUUID(), clusterId, capability,
                 new HashMap<>(members), CapabilityServiceStatus.READY, false, new HashMap<>());
+        capabilityService.setVaultPath("group/clusters/" + clusterId);
         return new ServiceHoster(capabilityService);
     }
 

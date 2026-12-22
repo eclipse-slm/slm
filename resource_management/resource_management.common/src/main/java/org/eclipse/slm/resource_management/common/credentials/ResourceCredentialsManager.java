@@ -4,6 +4,7 @@ import org.eclipse.slm.common.credentials.exceptions.CredentialRuntimeException;
 import org.eclipse.slm.common.credentials.model.Credential;
 import org.eclipse.slm.common.credentials.model.CredentialData;
 import org.eclipse.slm.common.credentials.model.CredentialEntityLinkCreateDTO;
+import org.eclipse.slm.common.credentials.model.CredentialReadDTO;
 import org.eclipse.slm.common.restclient.feign.FeignResponseException;
 import org.eclipse.slm.platform_management.features.credentials_management.api.CredentialCreateRequest;
 import org.eclipse.slm.platform_management.service.client.PlatformManagementClient;
@@ -28,16 +29,21 @@ public class ResourceCredentialsManager {
         this.platformManagementAdminClient = platformManagementClientFactory.createAdminClient();
     }
 
+    private static ResourceCredentialReadDTO toResourceCredential(CredentialReadDTO credential) {
+        var resourceCredential = new ResourceCredentialReadDTO(credential.getId(), credential.getName(),
+                credential.getScopesRaw(), credential.getData());
+        resourceCredential.setOwnerGroup(credential.getOwnerGroup());
+        resourceCredential.setVaultPath(credential.getVaultPath());
+        return resourceCredential;
+    }
+
     public ResourceCredentialReadDTO getCredentialByIdForUser(UUID credentialId, String userAccessToken) {
         var platformManagementUserClient = platformManagementClientFactory.create(userAccessToken);
 
         try {
             var response = platformManagementUserClient.credentials().getCredentialById(credentialId);
             var credentialReadDTO = response.getBody();
-                var resourceCredentialReadDTO = new ResourceCredentialReadDTO(credentialReadDTO.getId(), credentialReadDTO.getName(),
-                        credentialReadDTO.getScopesRaw(), credentialReadDTO.getData());
-
-            return resourceCredentialReadDTO;
+            return toResourceCredential(credentialReadDTO);
         } catch (FeignResponseException e) {
             throw new CredentialRuntimeException("Error retrieving credential '" + credentialId + "': " + e.getMessage(), e);
         }
@@ -48,9 +54,7 @@ public class ResourceCredentialsManager {
             var response = platformManagementAdminClient.credentials().getCredentialsOfEntity(resourceId.toString(), ResourceCredentialEntityType.RESOURCE.toString());
             var resourceCredentialReadDTOs = new ArrayList<ResourceCredentialReadDTO>();
             for (var credentialReadDTO : response.getBody()) {
-                var resourceCredentialReadDTO = new ResourceCredentialReadDTO(credentialReadDTO.getId(), credentialReadDTO.getName(),
-                        credentialReadDTO.getScopesRaw(), credentialReadDTO.getData());
-                resourceCredentialReadDTOs.add(resourceCredentialReadDTO);
+                resourceCredentialReadDTOs.add(toResourceCredential(credentialReadDTO));
             }
 
             return resourceCredentialReadDTOs;
@@ -65,9 +69,7 @@ public class ResourceCredentialsManager {
             var response = platformManagementUserClient.credentials().getCredentialsOfEntity(resourceId.toString(), ResourceCredentialEntityType.RESOURCE.toString());
             var resourceCredentialReadDTOs = new ArrayList<ResourceCredentialReadDTO>();
             for (var credentialReadDTO : response.getBody()) {
-                var resourceCredentialReadDTO = new ResourceCredentialReadDTO(credentialReadDTO.getId(), credentialReadDTO.getName(),
-                        credentialReadDTO.getScopesRaw(), credentialReadDTO.getData());
-                resourceCredentialReadDTOs.add(resourceCredentialReadDTO);
+                resourceCredentialReadDTOs.add(toResourceCredential(credentialReadDTO));
             }
 
             return resourceCredentialReadDTOs;
