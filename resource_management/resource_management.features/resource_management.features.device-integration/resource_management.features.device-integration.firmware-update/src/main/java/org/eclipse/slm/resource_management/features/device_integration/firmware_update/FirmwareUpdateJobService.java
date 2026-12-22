@@ -9,7 +9,8 @@ public interface FirmwareUpdateJobService {
 
     List<FirmwareUpdateJob> getFirmwareUpdateJobsOfResource(UUID resourceId);
 
-    void initFirmwareUpdate(UUID resourceId, String softwareNameplateId, String userId, String accessToken) throws Exception;
+    /** @return id of the new firmware update job */
+    UUID initFirmwareUpdate(UUID resourceId, String softwareNameplateId, String userId, String accessToken) throws Exception;
 
     void activateFirmwareUpdate(UUID firmwareUpdateJobId) throws Exception;
 
