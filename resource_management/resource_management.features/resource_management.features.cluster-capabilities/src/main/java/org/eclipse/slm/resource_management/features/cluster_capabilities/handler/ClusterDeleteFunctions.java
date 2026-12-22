@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.resource_management.features.cluster_capabilities.ScaleUpOperation;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
@@ -75,7 +76,7 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
                                         ClusterCapabilityService clusterCapabilityService,
                                         List<AnsibleJobTargetDTO> targets) {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, clusterCapabilityService,
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+                DelayedJobToken.userIdOf(jwtAuthenticationToken));
 
         AnsibleAction uninstallAction =
                 (AnsibleAction) clusterCapabilityService.getCapability().getActions().get(ActionType.UNINSTALL);
@@ -153,25 +154,20 @@ public class ClusterDeleteFunctions extends AbstractClusterFunctions {
         LOG.warn("Force delete of cluster [id='{}']: removed from SLM without uninstalling it on its members {}",
                 clusterServiceId, cluster.getMemberMapping() == null ? "[]" : cluster.getMemberMapping().keySet());
         this.completeDelete(new ClusterJob(ClusterJob.CORRELATION_TYPE_DELETE, cluster,
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken)));
+                DelayedJobToken.userIdOf(jwtAuthenticationToken)));
     }
 
     /**
-     * Removes the secrets, the Vault policy and the DB representation of the cluster after its UNINSTALL job
+     * Removes the secrets and the DB representation of the cluster after its UNINSTALL job
      * succeeded and notifies the user.
      */
     public void completeDelete(ClusterJob clusterJob) {
         var clusterCapabilityService = clusterJob.getClusterCapabilityService();
 
-        String resourceId = clusterCapabilityService.getServiceId().toString();
-
-        // Delete secret from KV engine
-        this.vaultAdminClient.kv("resources").deleteSecretFromKvEngine(resourceId);
-
-        // remove the policy (and with it the access of the owner group)
-        this.vaultAdminClient.acl().deletePolicy(
-                ClusterCreateFunctions.secretsPolicyName(clusterCapabilityService.getServiceId())
-        );
+        if (clusterCapabilityService.getVaultPath() != null) {
+            this.vaultAdminClient.kv(ClusterCreateFunctions.VAULT_ENGINE)
+                    .deleteSecretFromKvEngine(clusterCapabilityService.getVaultPath());
+        }
 
         // Delete cluster representation from DB (and its access policy)
         clusterCapabilityServicePersistence.delete(

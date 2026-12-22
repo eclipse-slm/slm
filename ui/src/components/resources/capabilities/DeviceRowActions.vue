@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import {computed, ref} from "vue";
 import {storeToRefs} from "pinia";
 import {useToast} from "@/utils/toast";
@@ -71,7 +72,7 @@ const insertWhiteSpaceInCamelCase = (string: string) => string.replace(/([A-Z])/
 
 const addCapability = (capabilityId: string, skipInstall: boolean, configParameterMap: Record<string, unknown>) => {
   ResourceManagementClient.capabilityApi.installCapabilityOnDevice(props.resourceId, capabilityId, userStore.fullPathUserGroupId, configParameterMap, skipInstall)
-      .then()
+      .then(response => useGatedResourceJobsStore().noticeIfWaiting(response))
       .catch((e: unknown) => {
         logRequestError(e);
         $toast.error(`Failed to install capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${resourceById.value(props.resourceId).hostname}'`);
@@ -80,7 +81,7 @@ const addCapability = (capabilityId: string, skipInstall: boolean, configParamet
 
 const removeCapability = (capabilityId: string) => {
   ResourceManagementClient.capabilityApi.removeCapabilityFromDevice(props.resourceId, capabilityId)
-      .then()
+      .then(response => useGatedResourceJobsStore().noticeIfWaiting(response))
       .catch((e: unknown) => {
         logRequestError(e);
         $toast.error(`Failed to uninstall capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${resourceById.value(props.resourceId).hostname}'`);

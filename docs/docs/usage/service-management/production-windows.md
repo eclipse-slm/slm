@@ -1,8 +1,9 @@
 # Production windows
 
-Deploying, updating, rolling back or removing a service changes the target. On a machine in production that is only
+Deploying, updating, rolling back or removing a service changes the target, and so does installing a capability or a
+firmware update. On a machine in production that is only
 allowed at certain times, e.g. during a maintenance window or while the machine is idle. A **production window** makes
-service jobs on a resource wait until such a time.
+jobs on a resource wait until such a time.
 
 - The window belongs to the **target resource**, not to the job: an administrator assigns a production window profile
   to the resource. The resource management keeps the profiles and assignments and evaluates the windows; the service
@@ -13,8 +14,8 @@ service jobs on a resource wait until such a time.
   adapter of the MES or a driver that reads the machine. The SLM does not talk to the MES itself.
 - If the window cannot be determined (no calendar, calendar too old, AAS not reachable, value missing), it is
   **closed**. Jobs never start because of an error.
-- Only **service jobs** wait. Jobs of the resource management (installing or removing capabilities, creating or
-  scaling clusters, firmware updates) do not check the window yet.
+- **Jobs of the resource management** wait as well: installing or removing a capability, creating, scaling or deleting
+  a cluster, preparing or activating a firmware update. See [Jobs on resources](#jobs-on-resources).
 
 ## Behaviour of a job
 
@@ -32,9 +33,16 @@ when it was requested). It runs as the SLM system user *on behalf of* the user w
 **Rights are checked when the job is requested**, exactly as for a job that starts right away: access to the instance
 or resource, the role `slm-operator`, and change control (agents and devices cannot let a job wait, and an operation
 that needs an approved change request is refused at once with HTTP 409). Nothing is stored or replaced before these
-checks pass. When the window opens, change control is checked again (e.g. if the resource came under change control
-meanwhile), but the roles and access rights of the requester are not: a user who loses them while their job waits
-should have it cancelled by an administrator.
+checks pass.
+
+**When the window opens, they are checked again.** The job ends as `FAILED` with the reason, if meanwhile
+
+- the requester was deleted or disabled, lost the role `slm-operator` or became an agent or device,
+- the requester lost the access to the service instance (for a deployment: to the target resource), or
+- the resource came under change control.
+
+While Keycloak or the resource management cannot be asked, the job keeps waiting. The rights of the requester do not
+matter for the job of a change request: its approval authorised the job.
 
 The [dependencies between service offerings](./service-offerings.md#updates-rollbacks-and-rollouts) are checked when
 the job is requested and again when the window opens (as the SLM, against the instances that run then): with
@@ -58,6 +66,30 @@ enforcement `ENFORCE` a violation fails the job.
 States of a waiting job: `WAITING`, `STARTING` (being submitted, can no longer be cancelled), `STARTED`, `TIMED_OUT`,
 `CANCELLED`, `FAILED`. A job that was `STARTING` when the service management stopped is not started again (it may
 already have been submitted) but ends as `FAILED`; check the instance before requesting it again.
+
+### Jobs on resources
+
+Capability, cluster and firmware jobs are stored by the resource management. They behave like waiting service jobs,
+with these differences:
+
+- The answer 202 has the header `Location: /resources/gated-jobs/{id}`. `GET /resources/gated-jobs` lists the jobs a
+  user requested and those whose resources the user can all access, administrators see all;
+  `POST /resources/gated-jobs/{id}/cancel` cancels a waiting job (role `slm-operator`; the requester, an administrator
+  or a user who may change all resources of the job). The UI shows them above the devices and clusters.
+- **Clusters:** the windows of the cluster and of all its members count, for scaling also the one of the added resource.
+  The job starts when **all** of them are open at the same time; the shortest timeout applies. If members were added to
+  the cluster while the job waited, it ends as `FAILED`.
+- **One waiting job per resource:** another capability, cluster or firmware job on one of its resources is refused
+  (HTTP 409) until the waiting job has started or is cancelled.
+- **Rights and change control** are checked when the job is requested and, as for service jobs, again when the windows
+  open. Only a requester who is still an administrator then may start a job on a resource under change control.
+- The job starts with the service account of the resource management *on behalf of* the requester, who gets the
+  notifications and may read its log. The playbook must therefore come from a source that is
+  allowed for system jobs (`ANSIBLE_SERVICE.SYSTEM_JOB_PLAYBOOK_SOURCES`), otherwise the job ends as `FAILED`.
+- **No window needed:** adding an existing installation or cluster without installing it, and the forced deletion of a
+  failed cluster, because no job runs on the resources. The import of resources with capabilities does not check windows either.
+- The parameters of a waiting job (they can contain passwords) are not returned by the API and are deleted when the
+  job starts or ends.
 
 ### Jobs that skip the window
 
@@ -209,7 +241,8 @@ Exchange `services`, routing key `gated-job.<eventType>`, message `JobGateEventM
 `serviceOrderId` is set when the job started an order.
 
 The requester gets a notification (category `SERVICES`, sub category `PRODUCTION_WINDOW`) when the waiting job
-starts, times out or fails, and when someone else cancels it or a rollback or undeployment replaces it.
+starts, times out or fails, and when someone else cancels it or a rollback or undeployment replaces it. For jobs on
+resources the category is `RESOURCES`; they send no events.
 
 ## Configuration
 
@@ -222,4 +255,5 @@ management.
 | `resource-management.production-windows.aas-timeout` | `10s` | Timeout of AAS requests |
 | `resource-management.production-windows.default-time-zone` | `UTC` | Time zone of calendar times without `TZID` |
 | `resource-management.production-windows.horizon` | `31d` | How far ahead the next window is searched |
-| `service-management.job-gates.tick-ms` | `10000` | How often waiting jobs are looked at |
+| `resource-management.production-windows.tick-ms` | `10000` | How often waiting jobs on resources are looked at |
+| `service-management.job-gates.tick-ms` | `10000` | How often waiting service jobs are looked at |

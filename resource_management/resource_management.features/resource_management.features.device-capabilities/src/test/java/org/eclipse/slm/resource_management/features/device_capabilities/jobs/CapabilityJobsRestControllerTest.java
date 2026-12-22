@@ -1,5 +1,8 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
+import java.util.Optional;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.ResourceJobGate;
 import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,6 +64,15 @@ class CapabilityJobsRestControllerTest {
 
     @MockitoBean
     private AccessControlService accessControlService;
+
+    @MockitoBean
+    private ResourceJobGate resourceJobGate;
+
+    private GatedResourceJob waits() {
+        var job = new GatedResourceJob(UUID.randomUUID());
+        when(resourceJobGate.gate(any(), any(), any())).thenReturn(Optional.of(job));
+        return job;
+    }
 
     @BeforeEach
     void callerHasAccessToTheResource() {
@@ -170,5 +182,29 @@ class CapabilityJobsRestControllerTest {
         return mockMvc.perform(delete("/resources/" + resourceId + "/capabilities")
                 .with(csrf())
                 .param("capabilityId", capabilityId.toString()));
+    }
+
+    @Test
+    void installAndUninstallWaitForTheWindow() throws Exception {
+        waits();
+
+        installCapability().andExpect(status().isAccepted());
+        uninstallCapability().andExpect(status().isAccepted());
+
+        verifyNoInteractions(capabilityJobService);
+    }
+
+    @Test
+    void skippedInstallDoesNotWait() throws Exception {
+        waits();
+
+        mockMvc.perform(put("/resources/" + resourceId + "/capabilities").with(csrf())
+                .param("capabilityId", capabilityId.toString())
+                .param("fullPathOwnerGroupId", "/users/u")
+                .param("skipInstall", "true")
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk());
+
+        verify(capabilityJobService).initCapabilityJob(any(), eq(resourceId), eq(capabilityId), eq(true), anyMap(),
+                eq(false), anyString());
     }
 }

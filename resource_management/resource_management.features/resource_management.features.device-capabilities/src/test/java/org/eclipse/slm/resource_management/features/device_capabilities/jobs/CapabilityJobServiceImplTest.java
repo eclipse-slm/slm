@@ -118,7 +118,7 @@ class CapabilityJobServiceImplTest {
                 .thenReturn(new BasicResource(resourceId, "host", "10.0.0.1"));
         when(capabilitiesManager.getCapabilityByIdOrThrow(capability.getId())).thenReturn(capability);
         when(capabilitiesManager.isCapabilityInstalledOnResource(resourceId, capability.getId())).thenReturn(false);
-        when(persistence.addDeviceCapability(eq(capability), eq(resourceId), any(), anyBoolean(), anyMap(), any()))
+        when(persistence.addDeviceCapability(eq(capability), eq(resourceId), any(), anyBoolean(), anyMap(), any(), any()))
                 .thenReturn(capabilityService);
         when(persistence.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), resourceId)).thenReturn(capabilityService);
         when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(ansibleJob());
@@ -156,7 +156,7 @@ class CapabilityJobServiceImplTest {
         }
 
         private void assertNothingCreatedOrRemoved() throws Exception {
-            verify(persistence, never()).addDeviceCapability(any(), any(), any(), anyBoolean(), anyMap(), any());
+            verify(persistence, never()).addDeviceCapability(any(), any(), any(), anyBoolean(), anyMap(), any(), any());
             verify(persistence, never()).removeDeviceCapability(any(), any());
             verify(vaultClient, never()).deleteDeviceCapabilityServiceSecrets(any());
             verify(submitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
@@ -219,7 +219,7 @@ class CapabilityJobServiceImplTest {
                     .contains("HTTP 404").contains("RESOURCE_NOT_FOUND")
                     .doesNotContain(CapabilityJobTestData.USER_TOKEN);
             // FAILED cleans the capability service up
-            verify(vaultClient).deleteDeviceCapabilityServiceSecrets(capabilityService.getServiceId());
+            verify(vaultClient).deleteDeviceCapabilityServiceSecrets(capabilityService);
             verify(persistence).removeDeviceCapability(capability, resourceId);
         }
 
@@ -294,7 +294,7 @@ class CapabilityJobServiceImplTest {
 
             assertThat(job.getState()).isEqualTo(CapabilityJobState.UNINSTALLED);
             verify(persistence, org.mockito.Mockito.atLeastOnce()).removeDeviceCapability(capability, resourceId);
-            verify(vaultClient, org.mockito.Mockito.atLeastOnce()).deleteDeviceCapabilityServiceSecrets(managedCapabilityService.getServiceId());
+            verify(vaultClient, org.mockito.Mockito.atLeastOnce()).deleteDeviceCapabilityServiceSecrets(managedCapabilityService);
             verify(submitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
         }
 
@@ -319,7 +319,7 @@ class CapabilityJobServiceImplTest {
 
             assertThat(job.getState()).isEqualTo(CapabilityJobState.FAILED);
             verify(persistence).removeDeviceCapability(capability, resourceId);
-            verify(vaultClient).deleteDeviceCapabilityServiceSecrets(capabilityService.getServiceId());
+            verify(vaultClient).deleteDeviceCapabilityServiceSecrets(capabilityService);
             verify(submitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
         }
 

@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities;
 
+import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.ResourceJobGate;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.Claims;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.OpenIdClaims;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.StringArrayClaim;
@@ -9,6 +11,7 @@ import org.eclipse.slm.resource_management.common.access.AccessControlObjectType
 import org.eclipse.slm.resource_management.features.cluster_capabilities.handler.ClusterHandler;
 import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
 import org.junit.jupiter.api.Test;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Optional;
 import org.mockito.ArgumentCaptor;
@@ -63,6 +66,15 @@ class ClustersRestControllerTest {
 
     @MockitoBean
     private org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard resourceJobGuard;
+
+    @MockitoBean
+    private ResourceJobGate resourceJobGate;
+
+    private GatedResourceJob waits() {
+        var job = new GatedResourceJob(UUID.randomUUID());
+        when(resourceJobGate.gate(any(), any(), any())).thenReturn(Optional.of(job));
+        return job;
+    }
 
     private void access(String objectType, UUID objectId, boolean granted) {
         when(accessControlService.hasAccess(eq(objectType), eq(objectId), any())).thenReturn(granted);
@@ -132,25 +144,70 @@ class ClustersRestControllerTest {
         verifyNoInteractions(clusterHandler, capabilityJpaRepository);
     }
 
-    @Test
-    void createdClusterHasItsOwnIdAsResourceId() throws Exception {
-        access(AccessControlObjectType.RESOURCE, resourceId, true);
-        var capabilityId = UUID.randomUUID();
-        var capability = new DeploymentCapability(capabilityId);
-        capability.setName("K3s");
-        capability.setCapabilityClass("DeploymentCapability");
-        when(capabilityJpaRepository.findById(capabilityId)).thenReturn(Optional.of(capability));
+    private String createRequest(boolean skipInstall) {
+        return "{\"clusterTypeId\":\"" + UUID.randomUUID() + "\",\"skipInstall\":" + skipInstall
+                + ",\"clusterMembers\":{\"" + resourceId + "\":\"k3s_server\"}}";
+    }
 
-        mockMvc.perform(post("/resources/clusters").with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"clusterTypeId\":\"" + capabilityId + "\",\"skipInstall\":false,"
-                                + "\"clusterMembers\":{\"" + resourceId + "\":\"k3s_server\"}}"))
+    private void create(boolean skipInstall, int expectedStatus) throws Exception {
+        access(AccessControlObjectType.RESOURCE, resourceId, true);
+        mockMvc.perform(post("/resources/clusters").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(createRequest(skipInstall))).andExpect(status().is(expectedStatus));
+    }
+
+    @Test
+    void clusterIsCreatedWithOpenWindow() throws Exception {
+        create(false, 200);
+
+        verify(clusterHandler).create(any(), any());
+    }
+
+    @Test
+    void createWaitsForTheWindowsOfTheMembers() throws Exception {
+        waits();
+
+        create(false, 202);
+
+        verify(clusterHandler, never()).create(any(), any());
+    }
+
+    @Test
+    void createWithoutInstallDoesNotWait() throws Exception {
+        waits();
+
+        create(true, 200);
+
+        verify(clusterHandler).create(any(), any());
+    }
+
+    @Test
+    void scalingAndDeletingWait() throws Exception {
+        access(AccessControlObjectType.CAPABILITY_SERVICE, clusterId, true);
+        access(AccessControlObjectType.RESOURCE, resourceId, true);
+        var job = waits();
+        var members = "/resources/clusters/" + clusterId + "/members";
+
+        for (var request : List.of(post(members).param("resourceId", resourceId.toString()),
+                delete(members).param("resourceId", resourceId.toString()),
+                delete("/resources/clusters/" + clusterId))) {
+            mockMvc.perform(request.with(csrf())).andExpect(status().isAccepted())
+                    .andExpect(header().string("Location", "/resources/gated-jobs/" + job.getId()));
+        }
+
+        verify(clusterHandler, never()).scaleUp(any(), any(), any());
+        verify(clusterHandler, never()).scaleDown(any(), any(), any());
+        verify(clusterHandler, never()).delete(any(), any());
+    }
+
+    @Test
+    void forceDeleteRunsNoJobAndDoesNotWait() throws Exception {
+        access(AccessControlObjectType.CAPABILITY_SERVICE, clusterId, true);
+        waits();
+
+        mockMvc.perform(delete("/resources/clusters/" + clusterId).param("force", "true").with(csrf()))
                 .andExpect(status().isOk());
 
-        var created = ArgumentCaptor.forClass(ClusterCapabilityService.class);
-        verify(clusterHandler).create(created.capture(), any(), any());
-        assertThat(created.getValue().getResourceId()).isEqualTo(created.getValue().getServiceId());
-        assertThat(created.getValue().getMemberMapping()).containsEntry(resourceId, "k3s_server");
+        verify(clusterHandler).forceDelete(any(), eq(clusterId));
     }
 
     @Test

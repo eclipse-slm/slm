@@ -16,6 +16,7 @@ class CapabilityServicePersistenceMapper(
         entity.status = service.status
         entity.managed = service.managed
         entity.port = service.port
+        entity.vaultPath = service.vaultPath
         entity.providedServices = service.providedServices
         entity.customMeta = HashMap(service.customMeta)
         entity.serviceClass = CapabilityServiceClass.DEVICE
@@ -29,6 +30,7 @@ class CapabilityServicePersistenceMapper(
         entity.status = service.status
         entity.managed = service.managed
         entity.port = service.port
+        entity.vaultPath = service.vaultPath
         entity.providedServices = service.providedServices
         entity.customMeta = HashMap(service.customMeta)
         entity.serviceClass = CapabilityServiceClass.CLUSTER
@@ -50,6 +52,7 @@ class CapabilityServicePersistenceMapper(
             HashMap(entity.customMeta)
         )
         service.port = entity.port
+        service.vaultPath = entity.vaultPath
         service.providedServices = entity.providedServices
         return service
     }
@@ -68,6 +71,7 @@ class CapabilityServicePersistenceMapper(
             HashMap(entity.customMeta)
         )
         service.port = entity.port
+        service.vaultPath = entity.vaultPath
         service.providedServices = entity.providedServices
         return service
     }

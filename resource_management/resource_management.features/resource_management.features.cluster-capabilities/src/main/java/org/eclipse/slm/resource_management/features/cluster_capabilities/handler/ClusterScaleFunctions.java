@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
 import org.springframework.http.HttpStatus;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
@@ -161,7 +162,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
         vars.put("resource_to_add_service_id", remoteAccessesOfResource.get(0).getId().toString());
 
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_SCALE, service,
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+                DelayedJobToken.userIdOf(jwtAuthenticationToken));
         clusterJob.setScaleOperation(scaleOperation);
         // The current cluster members and the resource to add / remove (group scale_target) are the hosts of the job
         this.clusterJobRegistry.submit(clusterJob, jwtAuthenticationToken, action,

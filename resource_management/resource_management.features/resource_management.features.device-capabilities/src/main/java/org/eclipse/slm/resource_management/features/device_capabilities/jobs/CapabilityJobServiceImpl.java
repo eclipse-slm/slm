@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import jakarta.annotation.PostConstruct;
 
 import org.eclipse.slm.common.model.exceptions.EventNotAcceptedException;
@@ -214,14 +215,10 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                     capabilityServiceStatus,
                     skipInstall,
                     configParameters,
-                    fullPathOwnerGroupId
+                    fullPathOwnerGroupId,
+                    this.deviceCapabilitiesVaultClient.getVaultGroupId(fullPathOwnerGroupId)
             );
-            // Create Keycloak role for capability service and assign it to users of resource
-            this.deviceCapabilitiesVaultClient.addDeviceCapabilityServiceSecrets(
-                    newCapabilityService,
-                    configParameters,
-                    fullPathOwnerGroupId
-            );
+            this.deviceCapabilitiesVaultClient.addDeviceCapabilityServiceSecrets(newCapabilityService, configParameters);
             // Create and store capability job
             var capabilityJob = new CapabilityJob(UUID.randomUUID(), resourceId, capabilityId, skipInstall);
             capabilityJob.setConfigParameters(configParameters);
@@ -260,7 +257,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                                          UUID capabilityId,
                                                          boolean force) throws Exception {
         // Check if resource exists
-        var userContext = UserContext.fromJwt(jwtAuthenticationToken);
+        var userContext = DelayedJobToken.accessOf(jwtAuthenticationToken);
         var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, userContext);
         // Check if capability exists
         var capability = this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId);
@@ -339,7 +336,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
                                                             UUID capabilityId,
                                                             List<CapabilityJob> capabilityJobs) throws Exception {
         // the user must have access to the resource, as for install
-        this.resourcesManager.getResourceByIdOrThrow(resourceId, UserContext.fromJwt(jwtAuthenticationToken));
+        this.resourcesManager.getResourceByIdOrThrow(resourceId, DelayedJobToken.accessOf(jwtAuthenticationToken));
         var lastJobState = capabilityJobs.stream()
                 .max(Comparator.comparing(CapabilityJob::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .map(job -> "last capability job [id='" + job.getId() + "'] is in state " + job.getState())
@@ -396,7 +393,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             if (capabilityService.getManaged()) {
                 this.deviceCapabilityServicePersistence.removeDeviceCapability(capabilityService.getCapability(),
                         capabilityJob.getResourceId());
-                this.deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(capabilityService.getServiceId());
+                this.deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(capabilityService);
                 LOG.info("Removed managed capability of capability job [id={}] from resource [id={}]", capabilityJob.getId(),
                         capabilityJob.getResourceId());
                 this.transitionIfInState(capabilityJob.getId(), CapabilityJobEvent.UNINSTALL_COMPLETED,
@@ -680,7 +677,7 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             return;
         }
 
-        this.deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(capabilityService.getServiceId());
+        this.deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(capabilityService);
         this.deviceCapabilityServicePersistence.removeDeviceCapability(capabilityService.getCapability(), resourceId);
     }
 

@@ -172,8 +172,7 @@ class ClusterDeleteFunctionsTest {
         fixture.deleteFunctions().forceDelete(ClusterTestData.jwt(), clusterUuid);
 
         verifyNoInteractions(fixture.submitter);
-        verify(fixture.resourcesKv).deleteSecretFromKvEngine(clusterUuid.toString());
-        verify(fixture.vaultAdminClient.acl()).deletePolicy(ClusterCreateFunctions.secretsPolicyName(clusterUuid));
+        verify(fixture.resourcesKv).deleteSecretFromKvEngine(ClusterTestData.vaultPath(service));
         verify(fixture.clusterCapabilityServicePersistence).delete(clusterUuid);
         verify(fixture.notificationMessageSender).sendMessage(any());
     }
@@ -215,11 +214,10 @@ class ClusterDeleteFunctionsTest {
 
         fixture.deleteFunctions().completeDelete(clusterJob);
 
-        var id = service.getServiceId().toString();
         var acl = fixture.vaultAdminClient.acl();
-        var order = inOrder(fixture.resourcesKv, acl, fixture.clusterCapabilityServicePersistence, fixture.notificationMessageSender);
-        order.verify(fixture.resourcesKv).deleteSecretFromKvEngine(id);
-        order.verify(acl).deletePolicy("policy_resource_" + id);
+        var order = inOrder(fixture.resourcesKv, fixture.clusterCapabilityServicePersistence, fixture.notificationMessageSender);
+        order.verify(fixture.resourcesKv).deleteSecretFromKvEngine(ClusterTestData.vaultPath(service));
+        verify(acl, never()).deletePolicy(anyString());
         verify(acl, never()).deleteGroupByName(anyString());
         order.verify(fixture.clusterCapabilityServicePersistence).delete(service.getServiceId());
         var notification = ArgumentCaptor.forClass(NotificationEventMessage.class);

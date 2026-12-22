@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.service.app.config;
 
+import org.eclipse.slm.resource_management.features.capabilities.persistence.CapabilityJpaRepository;
 import org.eclipse.slm.resource_management.common.target_runtime.ImageSelector;
 import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
 import tools.jackson.databind.JsonNode;
@@ -155,6 +156,8 @@ class AnsibleWiringTest {
     ClusterCapabilityServicePersistence clusterCapabilityServicePersistence;
     @MockitoBean
     ResourceJpaRepository resourceJpaRepository;
+    @MockitoBean
+    CapabilityJpaRepository capabilityJpaRepository;
     @MockitoBean
     AccessControlService accessControlService;
     @MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)

@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.common.credentials.vault.OwnerGroupVault;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeControlGuard;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
@@ -40,14 +41,19 @@ public class AbstractServiceDeploymentHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(AbstractServiceDeploymentHandler.class);
 
-    /** Vault KV engine of the cluster secrets of Resource Management (kubeconfig at {@code resources/<cluster id>}). */
-    protected static final String KUBERNETES_CLUSTER_SECRET_ENGINE = "resources";
     /** Name of the secret ref the Kubernetes playbooks read as {@code slm_secrets.refs.kubernetes_cluster}. */
     protected static final String KUBERNETES_CLUSTER_SECRET_REF = "kubernetes_cluster";
 
-    /** Secret ref of the kubeconfig of the Kubernetes cluster (= deployment capability service) {@code clusterId}. */
-    protected static NamedSecretRef kubernetesClusterSecretRef(UUID clusterId) {
-        return new NamedSecretRef(KUBERNETES_CLUSTER_SECRET_REF, KUBERNETES_CLUSTER_SECRET_ENGINE, clusterId.toString());
+    /**
+     * Secret ref of the kubeconfig of the Kubernetes cluster: Resource Management returns the path with the capability
+     * service of the cluster. Only the owner group of the cluster can read it.
+     */
+    protected static NamedSecretRef kubernetesClusterSecretRef(ClusterCapabilityService cluster) {
+        if (cluster.getVaultPath() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cluster [id='" + cluster.getServiceId() + "'] has no secrets with access data");
+        }
+        return new NamedSecretRef(KUBERNETES_CLUSTER_SECRET_REF, OwnerGroupVault.RESOURCES_ENGINE, cluster.getVaultPath());
     }
 
     protected final ResourceManagementClientFactory resourceManagementClientFactory;

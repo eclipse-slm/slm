@@ -43,7 +43,7 @@ import java.util.function.Supplier;
  * Evaluates the waiting {@link GatedServiceJob}s (every {@code service-management.job-gates.tick-ms}, default 10 s;
  * each job at the poll interval of its window and at the start of the next calendar window) and starts a job when
  * its window opens: the job is built only now, as system (service account, role slm-system) on behalf of the user
- * who requested it. Before the start the dependencies between service offerings are checked again
+ * who requested it, if they still have the rights for it ({@link RequesterRights}). Before the start the dependencies between service offerings are checked again
  * ({@link OfferingDependencyChecker}, as system; the failure message names no instances and versions, as the
  * requester's rights are not known here): with enforcement ENFORCE a violation fails the job. A job whose
  * deadline passed times out. While the resource management does not tell the state of the window the job keeps waiting. Assumes one replica of the service management, like the
@@ -67,6 +67,7 @@ public class GatedJobRunner {
     private final List<GatedJobLifecycle> lifecycles;
     private final Clock clock;
     private final OfferingDependencyChecker offeringDependencyChecker;
+    private final RequesterRights requesterRights;
 
     @Autowired
     public GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository,
@@ -78,11 +79,11 @@ public class GatedJobRunner {
                           ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                           @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
                           ServiceJobRegistry serviceJobRegistry, List<GatedJobLifecycle> lifecycles,
-                          OfferingDependencyChecker offeringDependencyChecker) {
+                          OfferingDependencyChecker offeringDependencyChecker, RequesterRights requesterRights) {
         this(gatedJobRepository, productionWindows, jobGateService, serviceDeploymentHandler,
                 serviceUpdateHandler, serviceUndeploymentHandler, serviceInstancePersistence,
                 serviceOfferingVersionHandler, systemAuthentication, serviceJobRegistry, lifecycles,
-                offeringDependencyChecker, Clock.systemUTC());
+                offeringDependencyChecker, requesterRights, Clock.systemUTC());
     }
 
     GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository, ProductionWindows productionWindows,
@@ -93,7 +94,7 @@ public class GatedJobRunner {
                    ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                    Supplier<JwtAuthenticationToken> systemAuthentication, ServiceJobRegistry serviceJobRegistry,
                    List<GatedJobLifecycle> lifecycles, OfferingDependencyChecker offeringDependencyChecker,
-                   Clock clock) {
+                   RequesterRights requesterRights, Clock clock) {
         this.lifecycles = List.copyOf(lifecycles);
         this.gatedJobRepository = gatedJobRepository;
         this.productionWindows = productionWindows;
@@ -107,6 +108,7 @@ public class GatedJobRunner {
         this.serviceJobRegistry = serviceJobRegistry;
         this.clock = clock;
         this.offeringDependencyChecker = offeringDependencyChecker;
+        this.requesterRights = requesterRights;
     }
 
     /**
@@ -191,6 +193,20 @@ public class GatedJobRunner {
             // An operation of the same kind is still running on the instance: try again at the next evaluation
             waitingJob.setLastEvaluation("Window open, but another " + waitingJob.getType()
                     + " of the service instance is running");
+            this.gatedJobRepository.save(waitingJob);
+            return;
+        }
+        try {
+            this.requesterRights.check(waitingJob);
+        } catch (GatedJobStartRefusedException e) {
+            this.jobGateService.finish(waitingJob, GatedJobState.FAILED, null, JobGateEventType.GATE_FAILED,
+                    "Start refused: " + e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            // Unknown is not lost: keep waiting, next try at the next poll
+            LOG.warn("Gated job [id='{}'] keeps waiting, rights of the requester unknown ({})", waitingJob.getId(),
+                    e.getClass().getSimpleName());
+            waitingJob.setLastEvaluation("Window open, but the rights of the requester could not be checked");
             this.gatedJobRepository.save(waitingJob);
             return;
         }

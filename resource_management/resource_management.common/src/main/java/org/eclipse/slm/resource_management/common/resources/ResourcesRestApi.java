@@ -31,6 +31,17 @@ public interface ResourcesRestApi {
             @RequestBody ResourceAccessCheckRequest request
     );
 
+    /**
+     * Access check of a service of the SLM for a user whose token it does not have, because a job of the user waited:
+     * on which of the given resources, clusters and capability services may the user run jobs now?
+     */
+    @RequestMapping(value = "/access-checks/users/{userId}", method = RequestMethod.POST)
+    @Operation(summary = "Check on which of the given resources a user may run jobs (services of the SLM and administrators only)")
+    ResponseEntity<Set<UUID>> checkResourceAccessOfUser(
+            @PathVariable(name = "userId") String userId,
+            @RequestBody ResourceAccessCheckRequest request
+    );
+
     @RequestMapping(value = "/{resourceId}", method = RequestMethod.GET)
     @Operation(summary = "Get resource")
     ResponseEntity<ResourceDTO> getResource(

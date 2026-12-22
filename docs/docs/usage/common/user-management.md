@@ -63,7 +63,7 @@ API key; agents, devices and service accounts cannot change roles.
 | `GET` | `/users/assignable-roles` | List the roles that can be assigned (no API key) |
 | `GET` | `/users/{username}/roles` | Get the assignable roles of a user (no API key) |
 | `PUT` | `/users/{username}/roles` | Set the roles of a user (no API key) |
-| `DELETE` | `/users/{username}` | Delete a user (the last admin cannot be deleted) |
+| `DELETE` | `/users/{username}` | Delete a user and their credentials; rejected with `409` for the last admin and as long as the user owns devices, clusters or service instances |
 
 Base URL: `https://<host>/platform-management`
 
@@ -107,6 +107,10 @@ curl --request DELETE \
   --url https://<host>/platform-management/users/max.mustermann \
   --header 'Authorization: Bearer <access_token>'
 ```
+
+A user who still owns devices, clusters or service instances is not deleted (`409`, the message lists what is left):
+nobody but an administrator could use or remove them afterwards. Delete the objects first. The credentials of the user
+are deleted with the user. If another service cannot be asked, nothing is deleted (`503`).
 
 ### Users created during installation
 
@@ -154,6 +158,22 @@ curl --request PUT \
 ```
 
 A group is only deleted when it no longer owns anything: no devices, clusters, capabilities, remote accesses or
-service instances, and no credentials or other Vault policies. Otherwise a new group with the same name would inherit
+service instances, and no credentials or additional Vault policies. Otherwise a new group with the same name would inherit
 the access to these objects. Delete the objects first. Membership changes take effect with the next token of the
 member (at the latest after the access token lifespan of the realm).
+
+## Secrets of a group
+
+The secrets of everything a group owns, whether a personal or a shared one, are stored in Vault below the id of its
+Vault group:
+
+| Secret | Path in Vault |
+|---|---|
+| Credential | `credentials/<groupId>/<credentialId>` |
+| Secret parameters of a capability | `capabilities/<groupId>/<capabilityServiceId>` |
+| Secrets of a device | `resources/<groupId>/devices/<deviceId>/<name>` |
+| Secrets of a cluster, e.g. the kubeconfig | `resources/<groupId>/clusters/<clusterId>` |
+
+One policy per group, `owner-group_<groupId>`, lets the members read these paths (and write those of clusters). The
+Platform Management creates it together with the group. `POST /user-groups` for an existing group restores a missing
+policy.

@@ -158,7 +158,7 @@ class NotificationTextGenerator {
     /** Gated service jobs (production window): started, timed out, failed or cancelled by someone else. */
     static productionWindowText(notification: StoredNotification): string {
         const payload = notification.payload ?? {}
-        const jobType = String(payload['jobType'] ?? 'job').toLowerCase()
+        const jobType = String(payload['jobType'] ?? 'job').toLowerCase().replaceAll('_', ' ')
         const detail = payload['detail'] ? `: ${payload['detail']}` : ''
         switch (payload['event']) {
             case 'GATE_OPENED':

@@ -1,7 +1,7 @@
 package org.eclipse.slm.resource_management.features.device_capabilities;
 
+import org.eclipse.slm.common.credentials.vault.OwnerGroupVault;
 import org.eclipse.slm.vault.client.VaultClient;
-import org.eclipse.slm.vault.client.exceptions.VaultPolicyNotFoundException;
 import org.eclipse.slm.vault.testing.VaultTestContainer;
 import org.eclipse.slm.vault.testing.VaultTestContainerInitializer;
 import org.eclipse.slm.resource_management.features.device_capabilities.DeviceCapabilitiesVaultClient;
@@ -11,8 +11,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.*;
 
 @Import(DeviceCapabilitiesVaultClientTestData.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -36,43 +34,29 @@ public class DeviceCapabilitiesVaultClientTest {
     @Test
     @Order(10)
     public void testAddSecretConfigParametersOfDeviceCapabilityService() {
-        // Act
-        deviceCapabilitiesVaultClient.addDeviceCapabilityServiceSecrets(
-                DeviceCapabilitiesVaultClientTestData.deviceCapabilityService,
-                DeviceCapabilitiesVaultClientTestData.configParameters,
-                DeviceCapabilitiesVaultClientTestData.TEST_GROUP_ID
-        );
-        // Assert | Secrets added
-        var secrets = deviceCapabilitiesVaultClient.getDeviceCapabilityServiceSecrets(DeviceCapabilitiesVaultClientTestData.deviceCapabilityService.getServiceId());
-        assertThat(secrets)
+        var service = DeviceCapabilitiesVaultClientTestData.deviceCapabilityService;
+        var groupId = deviceCapabilitiesVaultClient.getVaultGroupId(DeviceCapabilitiesVaultClientTestData.TEST_GROUP_ID);
+        service.setVaultPath(OwnerGroupVault.capabilityPath(groupId, service.getServiceId()));
+        var policiesBefore = vaultAdminClient.acl().getGroupByName(DeviceCapabilitiesVaultClientTestData.TEST_GROUP_ID).getPolicies();
+
+        deviceCapabilitiesVaultClient.addDeviceCapabilityServiceSecrets(service, DeviceCapabilitiesVaultClientTestData.configParameters);
+
+        // only the secret parameters are stored
+        assertThat(deviceCapabilitiesVaultClient.getDeviceCapabilityServiceSecrets(service))
                 .hasSize(1)
                 .containsEntry("password", DeviceCapabilitiesVaultClientTestData.configParameters.get("password"));
-        // Assert | Policy created and assigned to user group
-        var capabilityPolicyName = DeviceCapabilitiesVaultClient
-                .getCapabilityServicePolicyName(DeviceCapabilitiesVaultClientTestData.deviceCapabilityService.getServiceId());
-        var capabilityPolicy =  vaultAdminClient.acl().getPolicy(capabilityPolicyName);
-        assertThat(capabilityPolicy).isNotNull();
-        var vaultGroup = vaultAdminClient.acl().getGroupByName(DeviceCapabilitiesVaultClientTestData.TEST_GROUP_ID);
-        assertThat(vaultGroup.getPolicies()).contains(capabilityPolicyName);
-
+        // the policies of the group are not touched: its own policy covers the path
+        assertThat(vaultAdminClient.acl().getGroupByName(DeviceCapabilitiesVaultClientTestData.TEST_GROUP_ID).getPolicies())
+                .isEqualTo(policiesBefore);
     }
 
     @Test
     @Order(20)
     public void testDeleteSecretConfigParametersOfDeviceCapabilityService() {
-        // Act
-        deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(DeviceCapabilitiesVaultClientTestData.deviceCapabilityService.getServiceId());
-        // Assert | Secrets deleted
-        var secrets = deviceCapabilitiesVaultClient.getDeviceCapabilityServiceSecrets(
-                DeviceCapabilitiesVaultClientTestData.deviceCapabilityService.getServiceId()
-        );
-        assertEquals(0, secrets.size());
-        // Assert | Policy deleted
-        var capabilityPolicyName = DeviceCapabilitiesVaultClient
-                .getCapabilityServicePolicyName(DeviceCapabilitiesVaultClientTestData.deviceCapabilityService.getServiceId());
-        assertThatThrownBy(() -> vaultAdminClient.acl().getPolicy(capabilityPolicyName))
-                .isInstanceOf(VaultPolicyNotFoundException.class);
-        var vaultGroup = vaultAdminClient.acl().getGroupByName(DeviceCapabilitiesVaultClientTestData.TEST_GROUP_ID);
-        assertThat(vaultGroup.getPolicies()).doesNotContain(capabilityPolicyName);
+        var service = DeviceCapabilitiesVaultClientTestData.deviceCapabilityService;
+
+        deviceCapabilitiesVaultClient.deleteDeviceCapabilityServiceSecrets(service);
+
+        assertThat(deviceCapabilitiesVaultClient.getDeviceCapabilityServiceSecrets(service)).isEmpty();
     }
 }

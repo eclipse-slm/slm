@@ -20,11 +20,13 @@
     </div>
 
     <div v-if="apiStateLoaded">
+      <gated-resource-jobs-table class="mb-4" />
       <clusters-overview />
     </div>
   </v-container>
 </template>
 <script>
+import GatedResourceJobsTable from "@/components/production_windows/GatedResourceJobsTable.vue";
 import ClustersOverview from "@/components/clusters/ClustersOverview.vue";
 
 import ApiState from "@/api/apiState";
@@ -34,6 +36,7 @@ import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 export default {
       components: {
           ClustersOverview,
+          GatedResourceJobsTable,
       },
     setup(){
         const store = useStore();

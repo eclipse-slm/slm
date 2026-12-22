@@ -21,6 +21,8 @@
 
     <div v-if="apiStateLoaded">
       <div>
+        <gated-resource-jobs-table class="mb-4" />
+
         <base-material-card>
           <template #heading>
             <overview-heading text="Devices" />
@@ -68,6 +70,7 @@
 </template>
 
 <script setup>
+import GatedResourceJobsTable from "@/components/production_windows/GatedResourceJobsTable.vue";
 import {computed, onMounted, ref} from 'vue';
 import ApiState from '@/api/apiState';
 import { useResourceDevicesStore } from "@/stores/resourceDevicesStore";

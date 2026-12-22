@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
+import org.eclipse.slm.common.credentials.vault.OwnerGroupVault;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.springframework.http.HttpStatus;
 import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
@@ -44,11 +46,11 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
     private final static Logger LOG = LoggerFactory.getLogger(ClusterCreateFunctions.class);
 
     /** Vault secrets engine of the cluster secrets, also the engine of the secretOutputPath of the INSTALL job. */
-    static final String VAULT_ENGINE = "resources";
+    static final String VAULT_ENGINE = OwnerGroupVault.RESOURCES_ENGINE;
 
     /**
      * Name of the kubeconfig in the {@code slm_secret_outputs} the INSTALL playbook returns (written by the
-     * ansible_service to Vault {@code resources/<clusterId>}).
+     * ansible_service to {@link #secretOutputPath}).
      */
     static final String SECRET_OUTPUT_KUBE_CONF = "kube_conf";
 
@@ -86,7 +88,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             ClusterCreateRequest clusterCreateRequest
     ) {
         var clusterJob = new ClusterJob(ClusterJob.CORRELATION_TYPE_CREATE, clusterCapabilityService,
-                KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
+                DelayedJobToken.userIdOf(jwtAuthenticationToken));
         clusterJob.setClusterCreateRequest(clusterCreateRequest);
 
         if(clusterCreateRequest.getSkipInstall()) {
@@ -101,47 +103,32 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         vars.put("service_name", clusterCapabilityService.getServiceName());
 
         // The cluster members are the hosts of the job; the kubeconfig the playbook returns as slm_secret_outputs
-        // (key kube_conf) is written to Vault resources/<clusterId> by the ansible_service
+        // (key kube_conf) is written to the Vault path of the cluster by the ansible_service
         this.clusterJobRegistry.submit(clusterJob, jwtAuthenticationToken, capabilityAction,
                 ClusterTargets.ofMembers(clusterCapabilityService), vars, secretOutputPath(clusterCapabilityService));
 
         return clusterJob;
     }
 
-    /** Vault location the INSTALL job writes its secret outputs to: {@code resources/<clusterId>}. */
+    /** Vault location the INSTALL job writes its secret outputs to, see {@link #vaultPath}. */
     static String secretOutputPath(ClusterCapabilityService clusterCapabilityService) {
-        return VAULT_ENGINE + "/" + clusterCapabilityService.getServiceId();
-    }
-
-    /** Name of the Vault policy for the secrets of the cluster, assigned to the Vault group of its owner group. */
-    static String secretsPolicyName(UUID clusterId) {
-        return "policy_resource_" + clusterId;
-    }
-
-    /** Rule of {@link #secretsPolicyName}: the INSTALL job writes the secret outputs with the token of the user. */
-    static String secretsPolicyRule(UUID clusterId) {
-        return "path \"" + VAULT_ENGINE + "/data/" + clusterId + "*\" { capabilities = [\"create\", \"update\", \"read\", \"list\"] }";
+        return VAULT_ENGINE + "/" + clusterCapabilityService.getVaultPath();
     }
 
     /**
-     * Gives the owner group of the cluster read and write access to the secrets of the cluster in Vault, like the
-     * secrets of resources ({@code ResourcesVaultClient#initResourceKV}). The Vault login of a user maps the groups
-     * claim of the token (e.g. {@code /users/<id>}) to the Vault groups, so the token of the create request is
-     * enough: the INSTALL job writes the kubeconfig with it.
+     * Path of the secrets of a new cluster, below its owner group. The policy of the group allows its members to read and
+     * write there. The Vault login of a user maps the groups claim of the token (e.g. {@code /users/<id>}) to the Vault
+     * groups, so the token of the create request is enough: the INSTALL job writes the kubeconfig with it.
      *
      * @throws ResponseStatusException 422 if the owner group has no Vault group
      */
-    void grantOwnerGroupAccessToClusterSecrets(UUID clusterId, String fullPathOwnerGroupId) {
-        var policyName = secretsPolicyName(clusterId);
-        this.vaultAdminClient.acl().createOrUpdatePolicy(policyName, secretsPolicyRule(clusterId));
+    private String vaultPath(UUID clusterId, String fullPathOwnerGroupId) {
         try {
-            this.vaultAdminClient.acl().addPolicyToGroup(fullPathOwnerGroupId, policyName);
+            return OwnerGroupVault.clusterPath(OwnerGroupVault.groupId(this.vaultAdminClient, fullPathOwnerGroupId), clusterId);
         } catch (VaultGroupNotFoundException e) {
-            this.vaultAdminClient.acl().deletePolicy(policyName);
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Owner group '" + fullPathOwnerGroupId + "' has no Vault group");
         }
-        LOG.info("Vault policy '{}' assigned to owner group '{}'", policyName, fullPathOwnerGroupId);
     }
 
     public ClusterJob create(
@@ -149,10 +136,9 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
             JwtAuthenticationToken jwtAuthenticationToken,
             ClusterCreateRequest clusterCreateRequest
     ) {
-        // Access to the secrets of the cluster (e.g. the kubeconfig) before anything is stored: fails if the owner
-        // group has no Vault group
-        this.grantOwnerGroupAccessToClusterSecrets(clusterCapabilityService.getServiceId(),
-                clusterCreateRequest.getFullPathOwnerGroupId());
+        // Before anything is stored: fails if the owner group has no Vault group
+        clusterCapabilityService.setVaultPath(this.vaultPath(clusterCapabilityService.getServiceId(),
+                clusterCreateRequest.getFullPathOwnerGroupId()));
 
         clusterCapabilityService.setStatus(CapabilityServiceStatus.INSTALL);
         this.clusterCapabilityServicePersistence.save(
@@ -162,7 +148,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
 
         // initialize vault kv engine
         this.vaultAdminClient.kv(VAULT_ENGINE).addSecretsToKvEngine(
-                clusterCapabilityService.getServiceId().toString(),
+                clusterCapabilityService.getVaultPath(),
                 new HashMap<>()
         );
         LOG.info("Vault KV engine initialised");
@@ -194,7 +180,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
     /**
      * Completes the create operation after its INSTALL job succeeded. The kubeconfig is no job result any more: the
      * playbook returns it as {@code slm_secret_outputs: {kube_conf: ...}} and the ansible_service has written it to
-     * Vault {@code resources/<id>} (see {@link #secretOutputPath}) before the job event. It is stored there under the
+     * Vault (see {@link #secretOutputPath}) before the job event. It is stored there under the
      * name {@value #SECRET_OUTPUT_KUBE_CONF}; if the INSTALL config parameter of type KUBE_CONF has another name, the
      * secret is copied to that name (other secrets are kept), as the consumers read it by the parameter name. A
      * missing kubeconfig is only logged: not every cluster type has one.
@@ -208,7 +194,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
     }
 
     private void provideKubeConfFromSecretOutput(ClusterCapabilityService clusterCapabilityService) {
-        var kvPath = clusterCapabilityService.getServiceId().toString();
+        var kvPath = clusterCapabilityService.getVaultPath();
         var parameterName = clusterCapabilityService.getCapability().getActions().get(ActionType.INSTALL)
                 .getConfigParameters().stream()
                 .filter(p -> p.getValueType() == ActionConfigParameterValueType.KUBE_CONF)
@@ -246,7 +232,7 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         // Reread config from Vault
         Map<String, String> secretsOfClusterFromVault = new HashMap<>();
         try {
-            secretsOfClusterFromVault = this.vaultAdminClient.kv("resources").getSecretsOfPathOrThrow(clusterCapabilityService.getServiceId().toString()).getData();
+            secretsOfClusterFromVault = this.vaultAdminClient.kv(VAULT_ENGINE).getSecretsOfPathOrThrow(clusterCapabilityService.getVaultPath()).getData();
         } catch (VaultKvSecretsNotFoundException e) {
             LOG.debug("Vault has no secrets for ClusterCapabilityService '" + clusterCapabilityService.getServiceId() + "'. Proceeding ...");
         }
@@ -322,8 +308,8 @@ public class ClusterCreateFunctions extends AbstractClusterFunctions {
         if (configParametersForVault.size() > 0) {
             // addSecretsToKvEngine writes a new version of the secret and replaces all keys: merge with the existing
             // secret, which already holds e.g. the kubeconfig written through the secret channel of the job
-            var resourcesKv = this.vaultAdminClient.kv("resources");
-            var kvPath = clusterCapabilityService.getServiceId().toString();
+            var resourcesKv = this.vaultAdminClient.kv(VAULT_ENGINE);
+            var kvPath = clusterCapabilityService.getVaultPath();
             var mergedSecrets = new HashMap<String, String>();
             resourcesKv.getSecretsOfPath(kvPath).ifPresent(existing -> mergedSecrets.putAll(existing.getData()));
             mergedSecrets.putAll(configParametersForVault);
