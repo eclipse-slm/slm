@@ -57,7 +57,12 @@
         </div>
       </template>
       <template #item.owner="{ item }">
-        <span class="mono ansible-jobs__source">{{ item.owner }}</span>
+        <div
+          class="mono text-truncate ansible-jobs__owner"
+          :title="item.owner"
+        >
+          {{ item.owner }}
+        </div>
       </template>
       <template #item.image="{ item }">
         <span class="mono ansible-jobs__source">{{ item.image }}</span>
@@ -183,5 +188,6 @@ onBeforeUnmount(() => {
 }
 
 .ansible-jobs :deep(tbody tr) { cursor: pointer; }
+.ansible-jobs__owner { max-width: 110px; font-size: 13px; }
 .ansible-jobs__source { max-width: 260px; font-size: 13px; overflow-wrap: anywhere; }
 </style>

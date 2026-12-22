@@ -205,8 +205,7 @@
         "Window": "Fenster",
         "Conditions": "Bedingungen",
         "Timeout": "Timeout (min)",
-        "Resources": "Ressourcen",
-        "Actions": "Aktionen"
+        "Resources": "Ressourcen"
       },
       "NonProductionTime": "außerhalb der Schichten"
     },
@@ -272,7 +271,6 @@
     },
     "Assignments": {
       "None": "Keine Ressource hat ein Produktionsfenster",
-      "Resources": "Ressourcen",
       "Profile": "Profil",
       "Assign": "Zuweisen",
       "Remove": "Produktionsfenster entfernen",
@@ -287,13 +285,8 @@
         "State": "Fenster",
         "Detail": "Detail",
         "OpenUntil": "Offen bis",
-        "NextWindowStart": "Nächstes Fenster",
-        "Actions": "Aktionen"
-      },
-      "Open": "offen",
-      "Closed": "geschlossen",
-      "NoWindow": "keins",
-      "Unknown": "unbekannt"
+        "NextWindowStart": "Nächstes Fenster"
+      }
     },
     "Jobs": {
       "Title": "Jobs, die auf ein Produktionsfenster warten",

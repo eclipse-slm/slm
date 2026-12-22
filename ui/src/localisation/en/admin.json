@@ -181,7 +181,7 @@
     "agents": "Agents",
     "mayPropose": "May propose",
     "mayNotPropose": "Not allowed",
-    "auto": "Automatic approval",
+    "auto": "Auto-approval",
     "yes": "Yes",
     "no": "No",
     "deleteClassTitle": "Delete risk class?",

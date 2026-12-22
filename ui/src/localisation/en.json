@@ -259,8 +259,6 @@
           "jobs": {
             "filter": {
               "status": "Status",
-              "resourceId": "Resource ID",
-              "resourceIdInvalid": "Not a valid UUID",
               "user": "User",
               "since": "Created",
               "since1h": "Last hour",
@@ -272,13 +270,9 @@
             "column": {
               "status": "Status",
               "owner": "Owner",
-              "service": "Service / capability",
-              "playbook": "Repository / playbook",
               "image": "Image",
               "createdAt": "Created",
-              "duration": "Duration",
-              "errorCode": "Error",
-              "actions": "Actions"
+              "duration": "Duration"
             },
             "cancel": "Cancel",
             "cancelFailed": "Job {id} could not be canceled",
@@ -312,10 +306,7 @@
               "image": "Image",
               "present": "Available",
               "usedByJobs": "Used by",
-              "lastUsedAt": "Last used",
-              "pulling": "Pull state",
-              "lastPullError": "Last pull error",
-              "actions": "Actions"
+              "lastUsedAt": "Last used"
             },
             "default": "Default",
             "present": "Present",
@@ -690,8 +681,7 @@
         "Window": "Window",
         "Conditions": "Conditions",
         "Timeout": "Timeout (min)",
-        "Resources": "Resources",
-        "Actions": "Actions"
+        "Resources": "Resources"
       },
       "NonProductionTime": "outside shifts"
     },
@@ -757,7 +747,6 @@
     },
     "Assignments": {
       "None": "No resource has a production window",
-      "Resources": "Resources",
       "Profile": "Profile",
       "Assign": "Assign",
       "Remove": "Remove production window",
@@ -772,13 +761,8 @@
         "State": "Window",
         "Detail": "Detail",
         "OpenUntil": "Open until",
-        "NextWindowStart": "Next window",
-        "Actions": "Actions"
-      },
-      "Open": "open",
-      "Closed": "closed",
-      "NoWindow": "none",
-      "Unknown": "unknown"
+        "NextWindowStart": "Next window"
+      }
     },
     "Jobs": {
       "Title": "Jobs waiting for a production window",
