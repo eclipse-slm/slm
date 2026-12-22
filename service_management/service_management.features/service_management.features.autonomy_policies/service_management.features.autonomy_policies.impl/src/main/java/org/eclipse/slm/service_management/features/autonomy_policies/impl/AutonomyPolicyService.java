@@ -35,6 +35,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -159,9 +160,7 @@ public class AutonomyPolicyService {
     @Transactional
     public synchronized AutonomyPolicy approve(UUID policyId, int version, String expectedContentHash) {
         var draft = findVersion(policyId, version);
-        if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(draft.getSpecJson())))) {
-            throw new AutonomyPolicyForbiddenException("Not allowed to approve autonomy policies of this risk class");
-        }
+        requireMayDecideOn(PolicyJson.fromJson(draft.getSpecJson()), "approve this autonomy policy");
         if (draft.getStatus() != AutonomyPolicyStatus.DRAFT) {
             throw new AutonomyPolicyConflictException("Version " + version + " of policy " + policyId + " is "
                     + draft.getStatus() + ", only a draft can be approved");
@@ -200,9 +199,7 @@ public class AutonomyPolicyService {
         // Revoking is final for the version; switching autonomy off (lowering the level) stays open to everybody
         var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
                 .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId + " has no approved version"));
-        if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(approved.getSpecJson())))) {
-            throw new AutonomyPolicyForbiddenException("Not allowed to revoke autonomy policies");
-        }
+        requireMayDecideOn(PolicyJson.fromJson(approved.getSpecJson()), "revoke this autonomy policy");
         approved.setStatus(AutonomyPolicyStatus.REVOKED);
         versions.save(approved);
         audit(policyId, approved.getVersion(), AutonomyAuditAction.POLICY_REVOKED, null, reason);
@@ -414,9 +411,7 @@ public class AutonomyPolicyService {
             var approved = versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED)
                     .orElseThrow(() -> new AutonomyPolicyConflictException("Policy " + policyId
                             + " has no approved version, autonomy cannot be raised"));
-            if (!actor.mayApprovePolicies(maxRiskClass(PolicyJson.fromJson(approved.getSpecJson())))) {
-                throw new AutonomyPolicyForbiddenException("Not allowed to raise the autonomy level");
-            }
+            requireMayDecideOn(PolicyJson.fromJson(approved.getSpecJson()), "raise the autonomy level");
         }
         return changeLevel(entity, level, actor.id(), reason);
     }
@@ -656,6 +651,42 @@ public class AutonomyPolicyService {
                 .filter(v -> v.getStatus() != AutonomyPolicyStatus.DRAFT)
                 .reduce((a, b) -> b)
                 .map(v -> PolicyJson.fromJson(v.getSpecJson()));
+    }
+
+    /**
+     * Deciding on a policy needs the right to approve its highest risk class and, like the approval of a single change
+     * request, access to the targets: the actor may read every resource and service instance of the scope (and the
+     * resources these instances run on). A service offering covers instances and deployments on any resource, so a
+     * scope with offerings is decided by an SLM admin only. Fails closed if a target cannot be resolved or checked.
+     */
+    private void requireMayDecideOn(AutonomyPolicySpec spec, String what) {
+        if (!actor.mayApprovePolicies(maxRiskClass(spec))) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to " + what + ": risk class "
+                    + maxRiskClass(spec) + " needs one of its approvers or an SLM admin");
+        }
+        if (actor.isAdminPerson()) {
+            return;
+        }
+        var scope = spec.scope();
+        if (!scope.serviceOfferingIds().isEmpty()) {
+            throw new AutonomyPolicyForbiddenException("Not allowed to " + what
+                    + ": its scope contains service offerings, which needs an SLM admin");
+        }
+        var resourceIds = new HashSet<>(scope.resourceIds());
+        var allReadable = true;
+        for (var instanceId : scope.serviceInstanceIds()) {
+            var resourceId = resolveTarget(null, instanceId, null).resourceId();
+            if (resourceId == null) {
+                allReadable = false;
+            } else {
+                resourceIds.add(resourceId);
+            }
+        }
+        if (!allReadable || !actor.mayReadTargets(resourceIds, scope.serviceInstanceIds())) {
+            // does not name the targets: they may be unknown to the actor
+            throw new AutonomyPolicyForbiddenException("Not allowed to " + what
+                    + ": it needs read access to every resource and service instance of the scope");
+        }
     }
 
     private void requireNoAgent() {

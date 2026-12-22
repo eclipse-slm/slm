@@ -134,8 +134,10 @@ target, keep a human in the loop. Without such a run there is no evidence, and a
   or an approver of the highest risk class the policy approves automatically. Never via API key and never an agent
   (role `slm-agent` or `slm-device`, a service account or a configured agent client, the same rules as for change
   requests). Agents may not create or change policies.
-  The right to approve is derived from the risk class only, not from the scope: an approver of risk class 1 may approve
-  a policy for any target. Restrict who may approve the classes a policy can reach accordingly.
+  Like for a single change request, an approver of the risk class also needs access to the targets: read access to every
+  resource and service instance in the scope and to the resources these instances run on. Otherwise (also if a target no
+  longer exists) the decision needs an `slm-admin`. A policy whose scope contains service offerings acts on any resource
+  the offering is deployed to, so only an `slm-admin` decides on it.
 - **Global kill switch**: every user (not a device) may set the global autonomy level to `PROPOSE_ONLY` (UI: "Switch off all
   autonomy"). Then no policy approves a change automatically, whatever its own level; the levels of the policies stay
   as they are. Only a signed-in `slm-admin` switches it on again. Every
