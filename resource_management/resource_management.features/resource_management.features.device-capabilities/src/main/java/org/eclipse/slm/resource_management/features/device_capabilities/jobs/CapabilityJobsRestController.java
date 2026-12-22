@@ -1,7 +1,11 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
 import io.swagger.v3.oas.annotations.Operation;
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
+import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,14 +28,30 @@ public class CapabilityJobsRestController {
 
     private final CapabilityJobService capabilityJobService;
 
+    private final AccessControlService accessControlService;
+
     @Autowired
-    public CapabilityJobsRestController(CapabilityJobService capabilityJobService) {
+    public CapabilityJobsRestController(CapabilityJobService capabilityJobService,
+                                        AccessControlService accessControlService) {
         this.capabilityJobService = capabilityJobService;
+        this.accessControlService = accessControlService;
+    }
+
+    /** Inaccessible resources are reported like missing ones (404), so that their existence is not confirmed. */
+    private void checkResourceAccess(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken)
+            throws ResourceNotFoundException {
+        if (!this.accessControlService.hasAccess(AccessControlObjectType.RESOURCE, resourceId,
+                UserContext.fromJwt(jwtAuthenticationToken))) {
+            throw new ResourceNotFoundException(resourceId);
+        }
     }
 
     @RequestMapping(value = "/{resourceId}/capabilities/jobs", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get capability jobs of resource")
-    public ResponseEntity<List<CapabilityJobDTO>> getCapabilityJobsOfResource(@PathVariable(name = "resourceId") UUID resourceId) {
+    public ResponseEntity<List<CapabilityJobDTO>> getCapabilityJobsOfResource(@PathVariable(name = "resourceId") UUID resourceId)
+            throws ResourceNotFoundException {
+        this.checkResourceAccess(resourceId,
+                (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication());
         var capabilityJobsOfResource = this.capabilityJobService.getCapabilityJobsOfResource(resourceId);
         var dtos = CapabilityJobMapper.INSTANCE.toDtoList(capabilityJobsOfResource);
 
@@ -50,6 +70,7 @@ public class CapabilityJobsRestController {
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, fullPathOwnerGroupId);
+        this.checkResourceAccess(resourceId, jwtAuthenticationToken);
 
         this.capabilityJobService.initCapabilityJob(jwtAuthenticationToken, resourceId, capabilityId, skipInstall, configParameters, forceInstall, fullPathOwnerGroupId);
 
@@ -63,6 +84,7 @@ public class CapabilityJobsRestController {
             @RequestParam(name = "capabilityId")      UUID capabilityId
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        this.checkResourceAccess(resourceId, jwtAuthenticationToken);
 
         this.capabilityJobService.uninstallCapability(jwtAuthenticationToken, resourceId, capabilityId);
 
