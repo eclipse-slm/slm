@@ -154,7 +154,7 @@ const fields = computed(() => {
 .slm-filters {
   display: grid;
   gap: 8px;
-  grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(168px, 100%), 1fr));
   align-items: center;
 
   &__search { grid-column: span 2; }

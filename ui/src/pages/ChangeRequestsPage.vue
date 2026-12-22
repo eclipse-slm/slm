@@ -349,11 +349,10 @@ onMounted(async () => {
   } catch (e) {
     error.value = t('changes.settingsFailed', {reason: errorMessage(e)});
   }
-  // Approvers start with their queue; the watcher loads the list
-  if (approver.value) {
+  await loadChangeRequests();
+  // Approvers start with their queue if something waits there; the watcher loads it
+  if (approver.value && awaiting.value > 0) {
     awaitingMyDecision.value = true;
-  } else {
-    await loadChangeRequests();
   }
 });
 </script>

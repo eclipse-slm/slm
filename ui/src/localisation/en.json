@@ -621,7 +621,7 @@
     "headers": {
       "created": "Created",
       "finished": "Finished",
-      "offering": "Service Offering",
+      "offering": "Service",
       "mode": "Operation",
       "state": "State",
       "progress": "Progress",

@@ -18,7 +18,7 @@
           <td class="mono">
             {{ entry.version ?? '–' }}
           </td>
-          <td>{{ entry.buildTime ? moment(entry.buildTime).format('DD.MM.YYYY HH:mm') : '–' }}</td>
+          <td>{{ builtAt(entry.buildTime) }}</td>
           <td>
             <base-status-chip
               v-if="entry.status === 'UP'"
@@ -44,13 +44,18 @@
 
 <script setup lang="ts">
 import {onMounted, ref} from 'vue';
-import moment from 'moment';
+import {formatJobDate} from '@/utils/jobStatus';
 import NotificationServiceActuatorRestApi from '@/api/notification-service/notificationServiceActuatorRestApi';
 import PlatformManagementActuatorRestApi from '@/api/platform-management/platformManagementActuatorRestApi';
 import ResourceManagementActuatorRestApi from '@/api/resource-management/resourceManagementActuatorRestApi';
 import ServiceManagementActuatorRestApi from '@/api/service-management/serviceManagementActuatorRestApi';
 import product from '@/customization/product';
 import {useEnvStore} from '@/stores/environmentStore';
+
+/** Reproducible builds have a fixed time long ago instead of the real one. */
+function builtAt(time?: string): string {
+  return time && new Date(time).getFullYear() > 2000 ? formatJobDate(time, false) : '–';
+}
 
 interface ComponentVersion {
   name: string;
