@@ -218,6 +218,13 @@
             class="mb-4"
             title="Changes"
           >
+            <v-card-text
+              v-if="declaredByRequester"
+              class="pb-0 text-medium-emphasis"
+            >
+              Rows marked "reported" were stated by the requester (for changes of a device: by the device). The SLM has
+              not verified their old and new values.
+            </v-card-text>
             <v-table
               density="compact"
               class="cr-changes"
@@ -236,6 +243,13 @@
                 >
                   <td class="cr-mono">
                     {{ change.key }}
+                    <v-chip
+                      v-if="(change as { recordedBy?: string }).recordedBy === 'REQUESTER'"
+                      size="x-small"
+                      class="ml-1"
+                    >
+                      reported
+                    </v-chip>
                   </td>
                   <td class="cr-mono cr-old">
                     {{ change.oldValue ?? '–' }}
@@ -581,6 +595,9 @@ const hasActions = computed(() => {
   const a = actions.value;
   return a.submit || a.approve || a.reject || a.withdraw || a.execute || a.confirmReview;
 });
+
+const declaredByRequester = computed(() =>
+  (cr.value?.changes ?? []).some((c) => (c as { recordedBy?: string }).recordedBy === 'REQUESTER'));
 
 const resourceName = computed(() =>
   cr.value?.targetResourceId ? resourceDevicesStore.resourceById(cr.value.targetResourceId)?.hostname : undefined);

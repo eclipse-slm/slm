@@ -72,6 +72,17 @@ class DeviceAuditEventValidatorTest {
     }
 
     @Test
+    void oldValuesOfSecretLookingKeysAreNotStored() {
+        var event = event(UUID.randomUUID());
+        event.setDetails(java.util.Map.of("changes", java.util.Map.of("speed", 70, "db.password", "n"),
+                "previous", java.util.Map.of("speed", 60, "db.password", "old")));
+
+        var details = validator.validate(List.of(event)).get(0).details();
+
+        assertThat(details.get("previous")).isEqualTo(java.util.Map.of("speed", 60, "db.password", "******"));
+    }
+
+    @Test
     void emptyBatchIsValid() {
         assertThat(validator.validate(List.of())).isEmpty();
     }

@@ -121,6 +121,19 @@ A job of a change request therefore waits at most until its window timeout or un
 comes first; after that the change request fails ("The approval expired at …") and the job does not start. The same
 applies if an autonomy policy that approved the change request is switched off meanwhile.
 
+### Devices
+
+The SLM holds back its own jobs, not what a device does locally. A device that applies changes on its own (e.g. a local
+guard) asks for the window of the resource its service instance runs on:
+
+`GET /services/instances/{serviceInstanceId}/production-window` of the Service Management API returns `hasWindow`,
+`open`, `openUntil` and `nextWindowStart`. Without a window `hasWindow` is `false` and `open` is `true`. Only the client
+of the service instance itself (`slm-service-<service instance id>`, role `slm-device`) may ask, and only for its own
+instance (otherwise 403). If the state is not known at the moment, the answer is 503.
+
+The SLM cannot enforce the window on the device. The device must treat every answer other than 200 like a closed window.
+While it cannot reach the SLM, it should use the last answer only for a short time and never beyond `openUntil`.
+
 ## Profiles
 
 Administrators manage profiles under **Admin → Production windows** or via

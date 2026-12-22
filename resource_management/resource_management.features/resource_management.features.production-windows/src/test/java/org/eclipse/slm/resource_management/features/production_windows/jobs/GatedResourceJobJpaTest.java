@@ -9,6 +9,7 @@ import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
 import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceUnderChangeControlException;
 import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.resource_management.features.production_windows.ProductionWindows;
 import org.eclipse.slm.resource_management.features.production_windows.ProductionWindowsTestApplication;
@@ -80,7 +81,7 @@ class GatedResourceJobJpaTest {
     @BeforeEach
     void setUp() {
         gate = new ResourceJobGate(windows, repository, JsonMapper.builder().build(),
-                new GatedResourceJobNotifications(notifications), rights);
+                new GatedResourceJobNotifications(notifications), rights, changeControl);
         var handler = new GatedResourceJobHandler() {
             @Override
             public Set<ResourceJobKind> kinds() {
@@ -167,6 +168,69 @@ class GatedResourceJobJpaTest {
         assertThat(started).containsExactly("{\"resourceId\":\"r\"}");
         assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
         assertThat(stored(job).getPayload()).isNull();
+    }
+
+    private JobStartDecision decide() {
+        return gate.decide(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, cluster, member), "user-1");
+    }
+
+    @Test
+    void decidesWithoutStoringAJob() {
+        assertThat(decide()).isInstanceOfSatisfying(JobStartDecision.WindowClosed.class,
+                closed -> assertThat(closed.detail()).contains(member.toString()).doesNotContain(cluster.toString()));
+        window(member, true);
+        assertThat(decide()).isEqualTo(new JobStartDecision.StartNow());
+        when(windows.stateOf(member)).thenReturn(ProductionWindowState.none(member));
+        assertThat(decide()).isEqualTo(new JobStartDecision.StartNow());
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
+    void decidesThatAWaitingJobGoesFirst() {
+        var job = waiting();
+        window(member, true);
+        assertThat(decide()).isEqualTo(new JobStartDecision.OtherJobWaits(job.getId(), ResourceJobKind.CLUSTER_SCALE));
+    }
+
+    @Test
+    void decisionNeedsTheCurrentRightsOfTheRequester() {
+        window(member, true);
+        requesterHas("slm-user");
+        assertThatThrownBy(this::decide).isInstanceOf(RequesterRights.RequesterRightsLostException.class);
+        requesterHas("slm-operator", "slm-agent");
+        assertThatThrownBy(this::decide).isInstanceOf(RequesterRights.RequesterRightsLostException.class);
+        requesterHas("slm-operator");
+        mayChange(member, false);
+        assertThatThrownBy(this::decide).isInstanceOf(RequesterRights.RequesterRightsLostException.class);
+        when(keycloak.getUserAccess("user-1")).thenReturn(Optional.empty());
+        assertThatThrownBy(this::decide).isInstanceOf(RequesterRights.RequesterRightsLostException.class);
+    }
+
+    @Test
+    void decisionUnderChangeControlOnlyForAdmins() {
+        window(member, true);
+        when(changeControl.isUnderChangeControl(member)).thenReturn(true);
+        assertThatThrownBy(this::decide).isInstanceOf(ResourceUnderChangeControlException.class);
+        requesterHas("slm-operator", "slm-admin");
+        assertThat(decide()).isEqualTo(new JobStartDecision.StartNow());
+    }
+
+    @Test
+    void failedChecksAreNotTheSameAsRefusals() {
+        window(member, true);
+        when(windows.stateOf(member)).thenThrow(new IllegalStateException("secret"));
+        assertThatThrownBy(this::decide).isInstanceOf(JobCheckUnavailableException.class).hasNoCause()
+                .hasMessageNotContaining("secret");
+        when(changeControl.isUnderChangeControl(cluster)).thenThrow(new IllegalStateException("down"));
+        assertThatThrownBy(this::decide).isInstanceOf(JobCheckUnavailableException.class);
+        when(keycloak.getUserAccess("user-1")).thenThrow(new IllegalStateException("down"));
+        assertThatThrownBy(this::decide).isInstanceOf(JobCheckUnavailableException.class);
+    }
+
+    @Test
+    void decisionNeedsResources() {
+        assertThatThrownBy(() -> gate.decide(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE), "user-1"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
