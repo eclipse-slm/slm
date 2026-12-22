@@ -11,6 +11,8 @@
   "roles": "Rollen",
   "deniedTitle": "Du hast keinen Zugriff auf diese Seite",
   "deniedText": "Wende dich an einen Administrator, wenn du sie brauchst.",
+  "notFoundTitle": "Diese Seite gibt es nicht",
+  "notFoundText": "Prüfe die Adresse oder geh zurück zum Dashboard.",
   "toDashboard": "Zum Dashboard",
   "credentials": {
     "title": "Zugangsdaten",

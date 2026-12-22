@@ -11,6 +11,8 @@
   "roles": "Roles",
   "deniedTitle": "You have no access to this page",
   "deniedText": "Ask an administrator if you need it.",
+  "notFoundTitle": "This page does not exist",
+  "notFoundText": "Check the address or go back to the dashboard.",
   "toDashboard": "Go to dashboard",
   "credentials": {
     "title": "Credentials",

@@ -21,6 +21,12 @@ export const defaultRoutes: RouteRecordRaw[] = [
         path: '/access_denied',
         component: () => import('@/pages/AccessDeniedPage.vue'),
       },
+      // Unknown address: the router prefers every other route, also those of an extension
+      {
+        name: 'Not Found',
+        path: '/:pathMatch(.*)*',
+        component: () => import('@/pages/NotFoundPage.vue'),
+      },
       // Default Pages
       {
         name: 'User Profile',
