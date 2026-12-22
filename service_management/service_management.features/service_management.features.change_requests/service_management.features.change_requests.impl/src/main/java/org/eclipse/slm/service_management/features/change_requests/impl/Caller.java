@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.common.restserver.access.SlmOperatorAccess;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeManagementRoles;
 import org.eclipse.slm.service_management.features.change_requests.api.Requester;
 import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
@@ -37,13 +38,13 @@ record Caller(JwtAuthenticationToken jwt, String subject, String name, Set<Strin
 
     /**
      * Agents and other non-persons: the role slm-agent or slm-device, a Keycloak service account (client credentials),
-     * or a token of a configured agent client ({@link AgentClients}). They may
+     * or a token of a configured agent client ({@link SlmOperatorAccess#isAgentClient}). They may
      * propose changes, but never approve, review or execute them, and the approval rules of a risk class never
      * approve their changes automatically (only an approval policy can).
      */
     boolean isAgent() {
         return roles.contains(ChangeManagementRoles.AGENT) || roles.contains(ChangeManagementRoles.DEVICE)
-                || isServiceAccount() || AgentClients.isAgentClient(jwt);
+                || isServiceAccount() || SlmOperatorAccess.isAgentClient(jwt);
     }
 
     boolean isServiceAccount() {
@@ -52,6 +53,15 @@ record Caller(JwtAuthenticationToken jwt, String subject, String name, Set<Strin
 
     boolean isAdmin() {
         return roles.contains(ChangeManagementRoles.ADMIN);
+    }
+
+    /**
+     * Whether the caller may read the rules of the change control (approvers and automatic approval of the risk
+     * classes, global settings): persons with slm-admin, slm-operator or slm-approver; never agents or devices, which
+     * could align their proposals with the rules.
+     */
+    boolean mayReadChangeControlRules() {
+        return !isAgent() && (isAdmin() || isOperator() || roles.contains(ChangeManagementRoles.APPROVER));
     }
 
     boolean isOperator() {

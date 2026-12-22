@@ -52,7 +52,7 @@ class InitPlaceholdersTest {
     void productionInitFileOnlyContainsReferences() throws IOException {
         try (var in = getClass().getResourceAsStream("/init/capabilities.json")) {
             var tree = new ObjectMapper().readTree(in);
-            assertEquals(6, tree.size());
+            assertEquals(7, tree.size());
             for (var entry : tree) {
                 assertTrue(entry.has("repositoryUrl"), "inline entry in init/capabilities.json: " + entry);
             }

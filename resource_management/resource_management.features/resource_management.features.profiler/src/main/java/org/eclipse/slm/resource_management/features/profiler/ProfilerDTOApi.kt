@@ -13,5 +13,7 @@ class ProfilerDTOApi(
     var name: String = ""
     /** Playbook contract (MAJOR.MINOR) of the profiler's playbook, see [ProfilerPlaybookContract]. */
     var playbookContract: String? = null
+    /** Events on which the profiler runs by itself on the affected resource, see [ProfilerTrigger]. */
+    var runOn: List<String> = emptyList()
     var action: Action? = null
 }

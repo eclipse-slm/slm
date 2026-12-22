@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.service.app.config;
 
+import org.eclipse.slm.resource_management.common.target_runtime.ImageSelector;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -171,6 +173,8 @@ class AnsibleWiringTest {
     ExecutionTargetsLookupsFactory executionTargetsLookupsFactory;
     @MockitoBean
     ResourcesSubmodelManager resourcesSubmodelManager;
+    @MockitoBean
+    TargetRuntimeService targetRuntimeService;
 
     @Autowired
     ApplicationContext context;
@@ -211,6 +215,9 @@ class AnsibleWiringTest {
     @BeforeEach
     void clearRequests() {
         REQUESTS.clear();
+        // no target runtimes known: actions without image variants run with their own image
+        when(targetRuntimeService.select(any(), any(), any())).thenAnswer(invocation -> ImageSelector.select(
+                invocation.getArgument(0), invocation.getArgument(1), List.of(), List.of()));
     }
 
     @Test

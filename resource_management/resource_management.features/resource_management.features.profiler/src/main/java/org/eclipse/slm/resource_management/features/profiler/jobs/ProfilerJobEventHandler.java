@@ -7,6 +7,8 @@ import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.service.client.events.AnsibleJobEventHandler;
 import org.eclipse.slm.resource_management.common.aas.ResourcesSubmodelManager;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeSubmodel;
 import org.eclipse.slm.resource_management.features.profiler.ProfilerService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,8 +47,12 @@ public class ProfilerJobEventHandler implements AnsibleJobEventHandler {
     private final JsonMapper objectMapper = JsonMapper.builder().build();
     private final JsonDeserializer jsonDeserializer = new JsonDeserializer();
 
-    public ProfilerJobEventHandler(ResourcesSubmodelManager resourcesSubmodelManager) {
+    private final TargetRuntimeService targetRuntimeService;
+
+    public ProfilerJobEventHandler(ResourcesSubmodelManager resourcesSubmodelManager,
+                                   TargetRuntimeService targetRuntimeService) {
         this.resourcesSubmodelManager = resourcesSubmodelManager;
+        this.targetRuntimeService = targetRuntimeService;
     }
 
     @Override
@@ -118,6 +124,9 @@ public class ProfilerJobEventHandler implements AnsibleJobEventHandler {
                     + "submodel ({})", profilerId, jobId, resourceId, e.getClass().getSimpleName());
             return false;
         }
+        if (TargetRuntimeSubmodel.isTargetRuntime(submodel)) {
+            return storeTargetRuntime(profilerId, jobId, resourceId, submodel);
+        }
         var problem = validate(submodel, resourceId);
         if (problem != null) {
             LOG.warn("Profiler [id='{}'] job [id='{}']: ignoring submodel of resource [id='{}']: {}", profilerId, jobId,
@@ -130,6 +139,26 @@ public class ProfilerJobEventHandler implements AnsibleJobEventHandler {
         } catch (RuntimeException e) {
             LOG.error("Profiler [id='{}'] job [id='{}']: storing submodel [id='{}'] of resource [id='{}'] failed ({})",
                     profilerId, jobId, submodel.getId(), resourceId, e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * A target runtime (recognized by its semantic id) is stored in the database of Resource Management, which serves
+     * the submodel {@code TargetRuntime} itself, instead of the submodel repository.
+     */
+    private boolean storeTargetRuntime(UUID profilerId, UUID jobId, UUID resourceId, Submodel submodel) {
+        var expectedId = TargetRuntimeSubmodel.submodelIdOf(resourceId);
+        if (!expectedId.equals(submodel.getId())) {
+            LOG.warn("Profiler [id='{}'] job [id='{}']: ignoring target runtime of resource [id='{}']: submodel id must "
+                    + "be '{}'", profilerId, jobId, resourceId, expectedId);
+            return false;
+        }
+        try {
+            return this.targetRuntimeService.store(resourceId, submodel).isPresent();
+        } catch (RuntimeException e) {
+            LOG.error("Profiler [id='{}'] job [id='{}']: storing the target runtime of resource [id='{}'] failed ({})",
+                    profilerId, jobId, resourceId, e.getClass().getSimpleName());
             return false;
         }
     }

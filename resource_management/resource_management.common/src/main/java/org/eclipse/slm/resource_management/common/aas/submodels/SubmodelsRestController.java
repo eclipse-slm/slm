@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.common.aas.submodels;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
@@ -9,11 +10,13 @@ import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.resource_management.common.aas.ResourceSubmodelValues;
 import org.eclipse.slm.resource_management.common.aas.ResourcesSubmodelManager;
+import org.eclipse.slm.resource_management.common.aas.SubmodelsOverloadedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +28,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -37,13 +43,17 @@ public class SubmodelsRestController {
     private final ResourcesManager resourcesManager;
     private final ResourcesSubmodelManager resourcesSubmodelManager;
     private final ResourceSubmodelValues resourceSubmodelValues;
+    private final int retryAfterSeconds;
 
     @Autowired
     public SubmodelsRestController(
             ResourcesManager resourcesManager,
             ResourcesSubmodelManager resourcesSubmodelManager,
-            ResourceSubmodelValues resourceSubmodelValues
+            ResourceSubmodelValues resourceSubmodelValues,
+            @org.springframework.beans.factory.annotation.Value("${slm.aas.remote.overload-retry-after-seconds:2}")
+            int retryAfterSeconds
     ) {
+        this.retryAfterSeconds = retryAfterSeconds;
         this.resourcesManager = resourcesManager;
         this.resourcesSubmodelManager = resourcesSubmodelManager;
         this.resourceSubmodelValues = resourceSubmodelValues;
@@ -65,15 +75,31 @@ public class SubmodelsRestController {
     }
 
     @RequestMapping(value = "/{resourceId}/submodels/values", method = RequestMethod.GET)
-    @Operation(summary = "Get the values of all submodels of a resource (local and remote), by submodel idShort")
+    @Operation(summary = "Get the values of all submodels of a resource (local and remote), by submodel idShort",
+            description = "With idShort, only the submodels with one of these idShorts; submodels of other servers "
+                    + "whose descriptor names another idShort are not read. If a submodel was refused because too many "
+                    + "remote reads run at once, the answer is 503 with Retry-After instead of an incomplete result.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "OK"),
+                    @ApiResponse(responseCode = "503", description = "Overloaded, retry after the time in Retry-After")})
     public ResponseEntity getResourceSubmodelValues(
-            @PathVariable(name = "resourceId") UUID resourceId
+            @PathVariable(name = "resourceId") UUID resourceId,
+            @RequestParam(name = "idShort", required = false) List<String> idShorts
     ) throws ResourceNotFoundException {
         var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         var jwtAuthenticationToken =
                 (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        return ResponseEntity.ok(resourceSubmodelValues.collect(
-                resource.getId(), jwtAuthenticationToken.getToken().getTokenValue()));
+        try {
+            return ResponseEntity.ok(resourceSubmodelValues.collect(
+                    resource.getId(), jwtAuthenticationToken.getToken().getTokenValue(),
+                    idShorts == null ? Set.of() : Set.copyOf(idShorts)));
+        } catch (SubmodelsOverloadedException e) {
+            LOG.warn("{}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds))
+                    .body(Map.of("status", 503, "error", "Service Unavailable", "message", e.getMessage(),
+                            "submodelIds", e.getSubmodelIds()));
+        }
     }
 
     @RequestMapping(value = "/{resourceId}/submodels", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE}, method = RequestMethod.POST)

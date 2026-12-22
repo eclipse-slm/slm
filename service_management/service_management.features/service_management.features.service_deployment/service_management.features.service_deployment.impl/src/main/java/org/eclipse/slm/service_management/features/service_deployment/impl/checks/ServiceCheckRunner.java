@@ -49,10 +49,19 @@ public class ServiceCheckRunner extends AbstractServiceDeploymentHandler {
     /** Starts one check; the future never fails, problems are reported as {@link CheckResult#ERROR}. */
     public CompletableFuture<CheckResult> runOnce(JwtAuthenticationToken jwtAuthenticationToken,
                                                   ServiceInstance serviceInstance, CheckSpec spec) {
+        return this.runOnce(jwtAuthenticationToken, serviceInstance, spec, null);
+    }
+
+    /**
+     * Like {@link #runOnce(JwtAuthenticationToken, ServiceInstance, CheckSpec)} for a check the caller runs as the
+     * service account for a user: that user ({@code onBehalfOf}, subject) may read the log of the check job.
+     */
+    public CompletableFuture<CheckResult> runOnce(JwtAuthenticationToken jwtAuthenticationToken,
+                                                  ServiceInstance serviceInstance, CheckSpec spec, String onBehalfOf) {
         try {
             var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceInstance.getCapabilityServiceId());
             var deploymentCapability = (DeploymentCapability) serviceHoster.getCapabilityService().getCapability();
-            var action = this.getAnsibleDeployCapabilityAction(ActionType.CHECK, deploymentCapability);
+            var action = this.getAnsibleDeployCapabilityAction(ActionType.CHECK, serviceHoster, jwtAuthenticationToken);
             var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
             var vars = new HashMap<String, Object>(spec.getParameters());
@@ -62,6 +71,7 @@ public class ServiceCheckRunner extends AbstractServiceDeploymentHandler {
 
             var jobRun = new CheckJobRun(KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                     new CompletableFuture<>());
+            jobRun.setOnBehalfOf(onBehalfOf);
             this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), action,
                     serviceInstance.getResourceId(), serviceName, vars, jobRun);
             var timeoutMinutes = jobRun.getTimeoutMinutes() != null ? jobRun.getTimeoutMinutes() : 15;

@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.RequestChannel;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
@@ -123,7 +124,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         // deployment variables AAS_CLIENT_ID and SLM_CLIENT_ID depend on it
         var serviceInstanceId = UUID.randomUUID();
         serviceOrder.setServiceInstanceId(serviceInstanceId);
-        serviceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
+        serviceOrder.setRequestedVia(RequestChannel.of(jwtAuthenticationToken));
         // Check if values for all required service options are provided and get values for template variables
         for (var serviceOptionCategory : serviceOfferingVersion.getServiceOptionCategories()) {
             for (var serviceOption : serviceOptionCategory.getServiceOptions()) {
@@ -212,6 +213,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
                     job.setServiceOptionValues(new ArrayList<>(serviceOrder.getServiceOptionValues()));
                     job.setReason(serviceOrder.getReason());
                     job.setOwners(serviceOrder.getOwners() == null ? null : new ArrayList<>(serviceOrder.getOwners()));
+                    job.setOperators(serviceOrder.getOperators() == null ? null : new ArrayList<>(serviceOrder.getOperators()));
                 });
         if (gated.isPresent()) {
             return gated;

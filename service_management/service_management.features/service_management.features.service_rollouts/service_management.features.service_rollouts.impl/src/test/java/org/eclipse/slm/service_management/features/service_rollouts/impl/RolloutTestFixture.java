@@ -135,6 +135,8 @@ class RolloutTestFixture {
         }
         when(serviceInstancesHandler.getServiceInstancesOfUser(any())).thenAnswer(inv -> List.copyOf(instances));
         when(serviceInstancesHandler.getServiceInstanceOfUser(any(), any())).thenAnswer(inv -> instance(inv.getArgument(0)));
+        when(serviceInstancesHandler.getServiceInstancesOfUser(any(), any())).thenAnswer(inv -> List.copyOf(instances));
+        when(serviceInstancesHandler.getServiceInstanceOfUser(any(), any(), any())).thenAnswer(inv -> instance(inv.getArgument(0)));
         when(serviceInstancesHandler.getOrdersOfServiceInstance(any(UUID.class))).thenAnswer(inv ->
                 ordersOf(inv.getArgument(0)));
 
@@ -456,6 +458,16 @@ class RolloutTestFixture {
         public long countByTargetAndApproverTypeSince(UUID targetId,
                 org.eclipse.slm.service_management.features.change_requests.api.ApproverType approverType, Instant since) {
             return 0;
+        }
+
+        @Override
+        public List<ChangeRequest> findDecidedSince(Instant since) {
+            return List.of();
+        }
+
+        @Override
+        public List<ChangeRequest> findPendingReviewsByTarget(UUID targetId) {
+            return List.of();
         }
 
         @Override

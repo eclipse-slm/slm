@@ -83,6 +83,10 @@ export const useUserStore = defineStore('userStore', {
 
             return isDeveloper
         },
+        /** Shared groups (/userGroups/<name>) of the user, from the token; usable as owner group. */
+        sharedUserGroups(): string[]{
+            return this.userGroups.filter(group => group.startsWith('/userGroups/')).sort()
+        },
         userGroups(): string[]{
             const groups = globals.$keycloak?.tokenParsed?.groups
             if (groups === undefined) {

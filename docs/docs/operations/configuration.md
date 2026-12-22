@@ -47,7 +47,7 @@ docker run ... \
 ### Per component
 
 Every SLM component (e.g. `PLATFORM_MANAGEMENT`, `RESOURCE_MANAGEMENT`, `SERVICE_MANAGEMENT`, `ANSIBLE_SERVICE`,
-`NOTIFICATION_SERVICE`, `INFORMATION_SERVICE`, `UI`) supports the following keys:
+`NOTIFICATION_SERVICE`, `INFORMATION_SERVICE`, `UI`, `DOCS`) supports the following keys:
 
 | Key | Description |
 |-----|-------------|
@@ -62,6 +62,12 @@ Example: run a feature branch build of the UI:
 UI:
   IMAGE: "ghcr.io/eclipse-slm/slm/ui:feature-73-ui-add-profiler-admin-section"
 ```
+
+### Documentation
+
+`DOCS` deploys the documentation of the installed version (image `ghcr.io/eclipse-slm/slm/docs`), served at
+`https://<host>/docs/`. The UI links to it from the app bar. With `DOCS.ENABLED: false` the container and the link are
+left out.
 
 ### Service Management
 

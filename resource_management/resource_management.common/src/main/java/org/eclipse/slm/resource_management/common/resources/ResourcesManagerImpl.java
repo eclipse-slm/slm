@@ -172,6 +172,13 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
         if (fullPathOwnerGroupId == null || fullPathOwnerGroupId.isBlank()) {
             throw new ResourceDefinitionException("Owner group (fullPathOwnerGroupId) of resource cannot be null or empty");
         }
+        // Checked before anything is stored: the Vault policy of the secrets of the resource is assigned to the Vault
+        // group of the owner group, without it the creation would fail half way
+        if (!this.resourcesVaultClient.ownerGroupHasVaultGroup(fullPathOwnerGroupId)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Owner group '" + fullPathOwnerGroupId
+                    + "' cannot own resources: it has no Vault group (shared groups must be created with the user group"
+                    + " API of the platform management)");
+        }
 
         try {
             if (driverId == null) {
@@ -344,6 +351,7 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
 
     @Override
     public Set<String> getOwnerGroupsOfResource(UUID resourceId) {
-        return accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, resourceId);
+        return accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, resourceId,
+                org.eclipse.slm.common.access.AccessLevel.OWNER);
     }
 }

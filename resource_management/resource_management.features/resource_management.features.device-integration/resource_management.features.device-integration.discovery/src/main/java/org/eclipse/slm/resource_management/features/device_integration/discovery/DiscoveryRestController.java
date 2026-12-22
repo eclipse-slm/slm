@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.features.device_integration.discovery;
 
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
 import org.eclipse.slm.resource_management.features.device_integration.common.discovery.driver.DriverInfo;
 import org.eclipse.slm.resource_management.features.device_integration.common.discovery.driver.DriverRegistryClient;
 import org.eclipse.slm.resource_management.features.device_integration.common.discovery.exceptions.DriverNotFoundException;
@@ -64,6 +65,7 @@ public class DiscoveryRestController {
     }
 
     @RequestMapping(value = "/drivers/{driverId}/discover", method = RequestMethod.POST)
+    @AuthorizedAsSlmOperator
     public ResponseEntity<DiscoveryJobStartedResponse> discover(@PathVariable(name = "driverId") String driverId,
                                                                 @RequestBody DiscoveryRequest discoveryRequest)
             throws DriverNotFoundException {

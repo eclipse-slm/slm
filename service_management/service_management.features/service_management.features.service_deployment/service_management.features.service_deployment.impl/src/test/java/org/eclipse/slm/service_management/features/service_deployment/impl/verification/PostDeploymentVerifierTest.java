@@ -98,11 +98,11 @@ class PostDeploymentVerifierTest {
 
     @Test
     void runsCheckWithRuleParametersAndRemembersTime() throws Exception {
-        when(runner.runOnce(any(), eq(instance), any())).thenReturn(new CompletableFuture<>());
+        when(runner.runOnce(any(), eq(instance), any(), any())).thenReturn(new CompletableFuture<>());
 
         verifier.process(updateOrder);
 
-        verify(runner).runOnce(any(), eq(instance), argThat(spec -> spec.getParameters().equals(Map.of("limit", 3))));
+        verify(runner).runOnce(any(), eq(instance), argThat(spec -> spec.getParameters().equals(Map.of("limit", 3))), any());
         assertThat(updateOrder.getLastCheckAt()).isEqualTo(now);
     }
 
@@ -133,6 +133,77 @@ class PostDeploymentVerifierTest {
 
         verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), any(),
                 eq("approver"), eq(updateOrder.getChangeRequestId()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> org.springframework.beans.factory.ObjectProvider<T> providerOf(T bean) {
+        var provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(bean);
+        return provider;
+    }
+
+    private org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest recorded(UUID id) {
+        var cr = mock(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest.class);
+        when(cr.id()).thenReturn(id);
+        return cr;
+    }
+
+    @Test
+    void automaticRollbackIsRecordedAsSystemChangeRequestAndCarriesItsId() throws Exception {
+        var recorder = mock(org.eclipse.slm.service_management.features.change_requests.api.spi.SystemChangeRequests.class);
+        var recordedId = UUID.randomUUID();
+        var recordedCr = recorded(recordedId);
+        when(recorder.recordStarted(any())).thenReturn(recordedCr);
+        verifier.setChangeRequests(providerOf(recorder), providerOf(null));
+        updateOrder.setOnBehalfOf("approver");
+        var updateChangeRequestId = UUID.randomUUID();
+        updateOrder.setChangeRequestId(updateChangeRequestId);
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(
+                org.eclipse.slm.service_management.features.change_requests.api.spi.SystemChangeRequests.SystemChange.class);
+        verify(recorder).recordStarted(captor.capture());
+        var change = captor.getValue();
+        assertThat(change.action()).isEqualTo(
+                org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction.ROLLBACK);
+        assertThat(change.onBehalfOf()).isEqualTo("approver");
+        assertThat(change.relatedChangeRequestId()).isEqualTo(updateChangeRequestId);
+        assertThat(change.trigger().type()).isEqualTo("POST_DEPLOYMENT_CHECK");
+        assertThat(change.trigger().ref()).isEqualTo(updateOrder.getId().toString());
+        assertThat(change.toVersionId()).isEqualTo(v1.getId());
+        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), any(),
+                eq("approver"), eq(recordedId));
+    }
+
+    @Test
+    void rollbackStillRunsIfTheChangeRequestCannotBeRecorded() throws Exception {
+        var recorder = mock(org.eclipse.slm.service_management.features.change_requests.api.spi.SystemChangeRequests.class);
+        when(recorder.recordStarted(any())).thenThrow(new IllegalStateException("db down"));
+        verifier.setChangeRequests(providerOf(recorder), providerOf(null));
+        var updateChangeRequestId = UUID.randomUUID();
+        updateOrder.setChangeRequestId(updateChangeRequestId);
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), any(),
+                any(), eq(updateChangeRequestId));
+    }
+
+    @Test
+    void recordedChangeRequestFailsIfTheRollbackCannotBeStarted() throws Exception {
+        var recorder = mock(org.eclipse.slm.service_management.features.change_requests.api.spi.SystemChangeRequests.class);
+        var completion = mock(org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestCompletion.class);
+        var recordedId = UUID.randomUUID();
+        var recordedCr = recorded(recordedId);
+        when(recorder.recordStarted(any())).thenReturn(recordedCr);
+        verifier.setChangeRequests(providerOf(recorder), providerOf(completion));
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("no job"));
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        verify(completion).complete(eq(recordedId), eq(false), argThat(d -> d.contains("could not be started")));
     }
 
     @Test
@@ -224,6 +295,39 @@ class PostDeploymentVerifierTest {
         verify(eventSender).sendMessage(eq(instance),
                 eq(org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceInstanceEventType.CHECK_NEEDS_ATTENTION),
                 any());
+    }
+
+    @Test
+    void theOutcomeOfTheWindowIsWrittenToTheChangeLog() throws Exception {
+        var changeLog = mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogServiceImpl.class);
+        verifier.setChangeLogService(changeLog);
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.PASSED, rule);
+        updateOrder.setVerificationDeadline(new Date(now.getTime() - 1));
+
+        verifier.process(updateOrder);
+
+        var entry = org.mockito.ArgumentCaptor.forClass(
+                org.eclipse.slm.service_management.features.service_deployment.api.provenance.ChangeLogEntry.class);
+        verify(changeLog).appendBySlm(eq(instance.getId()), entry.capture());
+        assertThat(entry.getValue().getAction()).isEqualTo("VERIFICATION");
+        assertThat(entry.getValue().getToVersion()).isEqualTo("2.0.0");
+        assertThat(entry.getValue().getOrderId()).isEqualTo(updateOrder.getId());
+        assertThat(entry.getValue().getEvidenceRefs()).extracting("status").containsExactly("PASSED");
+        assertThat(entry.getValue().getDetails()).containsEntry("result", "PASSED").containsEntry("passedChecks", "1");
+    }
+
+    @Test
+    void aFailedCheckIsWrittenToTheChangeLogAndAFailingChangeLogChangesNothing() throws Exception {
+        var changeLog = mock(org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogServiceImpl.class);
+        when(changeLog.appendBySlm(any(), any())).thenThrow(new IllegalStateException("db down"));
+        verifier.setChangeLogService(changeLog);
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.FAILED);
+        verify(changeLog).appendBySlm(eq(instance.getId()), argThat(e -> e.getDetails().get("result").equals("FAILED")));
+        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK),
+                any(), any(), any());
     }
 
     @Test

@@ -39,6 +39,7 @@ failed entries are retried every `slm.capabilities.init.retry-interval` (default
 | CODESYS | Deployment | [slm-dc-codesys](https://github.com/eclipse-slm/slm-dc-codesys) |
 | Base-Config | Base configuration | [slm-cc-base](https://github.com/eclipse-slm/slm-cc-base) |
 | Self Description Service | Base configuration | [ansible-role-resource-self-description-service](https://github.com/eclipse-slm/ansible-role-resource-self-description-service) |
+| Systemd Service | Deployment | [slm-dc-systemd-service](https://github.com/eclipse-slm/slm-dc-systemd-service) (services as file archive with a systemd unit; one image for Python ≥ 3.9 and one for Python 2.7 / 3.6 - 3.8, see [Target runtime](/docs/usage/resource-management/target-runtime)) |
 
 The cluster capabilities (Docker Swarm, K3s, K8s) are not part of the default import, see
 [Clusters](/docs/usage/resource-management/clusters). Administrators can view and manage all capabilities in the UI
@@ -150,6 +151,7 @@ Every action has the `actionClass` `AnsibleAction` and runs the playbook `playbo
 | `actionType` | One of the action types above (uppercase). |
 | `repo`, `ref`, `playbook` | Git repository, branch / tag / commit and playbook to run. Pin releases by tag. In `capability.json` `repo` and `ref` can be omitted; the import sets them to the repository URL and tag. |
 | `image` | Execution environment image. Must start with an allowed prefix (default `ghcr.io/eclipse-slm/`). Without `image` the bare base image is used, which contains no collections or roles. |
+| `images` | Optional: several images with the requirements a target has to meet for each (`[{"image", "requires": {"python": [">=3.9"]}}]`); the first fitting entry is used. See [Target runtime](/docs/usage/resource-management/target-runtime). |
 | `connectionTypes` | Connection types of the resource the action can run on (`ssh`, `WinSsh`, `winrm`, `http`, `tcp`, case-insensitive). |
 | `configParameters` | Parameters requested from the user before the action runs. |
 | `secretRefs` | List of Vault secrets (`name`, `engine`, `path`), available in the playbook as `slm_secrets.refs.<name>`. |
@@ -180,7 +182,8 @@ Jobs install nothing at start. Actions without `image` run in the default image 
 `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`). If a playbook needs collections, roles or Python packages, the capability
 repository builds its own image as described in
 [Playbook authors](/docs/development/playbook-migration#add-a-capability-image) and the actions reference it as `image`
-(tag = capability tag).
+(tag = capability tag). If the devices need different images (e.g. an older ansible-core for old Python versions), the
+actions list them in `images`, see [Target runtime](/docs/usage/resource-management/target-runtime).
 
 ## Add a capability via API
 

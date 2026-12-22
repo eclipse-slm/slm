@@ -229,7 +229,7 @@
 <script setup lang="ts">
 import {computed, onMounted, ref} from "vue";
 import {useDisplay} from "vuetify";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import type {ChangeControlSettings, ResourceChangeControl, RiskClass} from "@/api/service-management/client";

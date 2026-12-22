@@ -87,14 +87,19 @@ public class ServiceInstancesHandler {
         return this.serviceInstancePersistence.getAccessible(userContext);
     }
 
+    /** The instances the user may access in the given mode, e.g. EXECUTE for those it may change. */
+    public List<ServiceInstance> getServiceInstancesOfUser(JwtAuthenticationToken jwtAuthenticationToken, AccessMode mode) {
+        return this.serviceInstancePersistence.getAccessible(UserContext.fromJwt(jwtAuthenticationToken), mode);
+    }
+
     public ServiceInstance getServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
             throws ServiceInstanceNotFoundException {
         return this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken, AccessMode.READ);
     }
 
     /** The instance if the user may access it in the given mode (see {@link ServiceInstancePersistence#getById(UUID, UserContext, AccessMode)}). */
-    ServiceInstance getServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken,
-                                             AccessMode mode) throws ServiceInstanceNotFoundException {
+    public ServiceInstance getServiceInstanceOfUser(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken,
+                                                    AccessMode mode) throws ServiceInstanceNotFoundException {
         var userContext = UserContext.fromJwt(jwtAuthenticationToken);
         return this.serviceInstancePersistence.getById(serviceInstanceId, userContext, mode)
                 .orElseThrow(() -> new ServiceInstanceNotFoundException(serviceInstanceId));

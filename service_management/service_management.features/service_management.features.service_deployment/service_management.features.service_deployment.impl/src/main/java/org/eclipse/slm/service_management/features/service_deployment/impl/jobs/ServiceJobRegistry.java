@@ -34,8 +34,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * operations in memory until their result arrives as job event (see {@link ServiceJobEventHandler}). Key is
  * {@code <correlationType>:<serviceInstanceId>}, so at most one operation per type runs for a service instance.
  *
- * <p>The running operations are not persisted: after a restart events for them are ignored, and only a single replica
- * of the service management may consume the job events. Entries without result after the timeout sent with the job
+ * <p>Running deployments, updates, rollbacks and undeployments are persisted ({@link RunningOperationStore}) and
+ * restored after a restart ({@link RunningOperationRecovery}), checks are not: after a restart events for them are
+ * ignored. Only
+ * a single replica of the service management may consume the job events. Entries without result after the timeout sent with the job
  * (action timeout or configured default) plus the stale grace period
  * ({@code service-management.deployment.stale-grace-minutes}, covering queue wait, repository fetch and image pull)
  * are dropped, so the map cannot grow unbounded.
@@ -54,6 +56,22 @@ public class ServiceJobRegistry {
     private final Clock clock;
 
     private final Map<String, ServiceJobRun> serviceJobRuns = new ConcurrentHashMap<>();
+
+    /** Keeps running operations over a restart, see {@link RunningOperationRecovery}; null in unit tests. */
+    private volatile RunningOperationStore runningOperationStore;
+
+    @Autowired(required = false)
+    public void setRunningOperationStore(RunningOperationStore runningOperationStore) {
+        this.runningOperationStore = runningOperationStore;
+    }
+
+    /**
+     * Registers a run that was running before a restart again (no submission). Returns false if an operation of the
+     * same key is already registered.
+     */
+    boolean restore(ServiceJobRun jobRun) {
+        return this.serviceJobRuns.putIfAbsent(jobRun.getKey(), jobRun) == null;
+    }
 
     @Autowired
     public ServiceJobRegistry(AnsibleJobSubmitter ansibleJobSubmitter,
@@ -128,12 +146,23 @@ public class ServiceJobRegistry {
         var correlation = new JobCorrelation(jobRun.getCorrelationType(), jobRun.getServiceInstanceId().toString());
         try {
             var jobSecretVars = secretVars == null ? Map.<String, String>of() : secretVars;
+            var onBehalfOf = jobRun.getOnBehalfOf();
+            if (onBehalfOf != null && targets == null && resourceId != null) {
+                targets = List.of(new AnsibleJobTargetDTO(resourceId, null));
+            }
             var ansibleJob = targets != null
-                    ? this.ansibleJobSubmitter.submitToTargets(userToken, actionDto, targets, serviceName, jobVars,
-                            jobSecretVars, correlation, null)
+                    ? (onBehalfOf == null
+                            ? this.ansibleJobSubmitter.submitToTargets(userToken, actionDto, targets, serviceName,
+                                    jobVars, jobSecretVars, correlation, null)
+                            : this.ansibleJobSubmitter.submitToTargets(userToken, actionDto, targets, serviceName,
+                                    jobVars, jobSecretVars, correlation, null, onBehalfOf))
                     : this.ansibleJobSubmitter.submit(userToken, actionDto, resourceId, serviceName, jobVars,
                             jobSecretVars, correlation);
             jobRun.setAnsibleJobId(ansibleJob.id());
+            // not if the final event was faster than this line: the row would never be removed
+            if (this.runningOperationStore != null && this.serviceJobRuns.get(key) == jobRun) {
+                this.runningOperationStore.save(jobRun);
+            }
             LOG.info("Started ansible job [id='{}'] for {} of service instance [id='{}']", ansibleJob.id(),
                     jobRun.getCorrelationType(), jobRun.getServiceInstanceId());
         } catch (AnsibleJobRejectedException e) {
@@ -194,6 +223,27 @@ public class ServiceJobRegistry {
         return Optional.of(jobRun);
     }
 
+    /** The running operation of the change request, if one is known (not after a restart). */
+    public Optional<ServiceJobRun> findByChangeRequestId(UUID changeRequestId) {
+        if (changeRequestId == null) {
+            return Optional.empty();
+        }
+        return this.serviceJobRuns.values().stream()
+                .filter(jobRun -> changeRequestId.equals(ServiceJobEventHandler.changeRequestIdOf(jobRun)))
+                .findFirst();
+    }
+
+    /**
+     * Status of an ansible job as the ansible_service knows it; empty if the job does not exist or is not visible
+     * with the token.
+     *
+     * @throws AnsibleJobRejectedException if the ansible_service could not be asked
+     */
+    public Optional<org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus> jobStatus(String bearerToken,
+                                                                                            UUID jobId) {
+        return this.ansibleJobSubmitter.getJob(bearerToken, jobId).map(job -> job.status());
+    }
+
     /** The running operation with the key {@code <correlationType>:<serviceInstanceId>}. */
     public Optional<ServiceJobRun> find(String key) {
         return Optional.ofNullable(this.serviceJobRuns.get(key));
@@ -236,6 +286,9 @@ public class ServiceJobRegistry {
             }
             return current;
         });
+        if (removed[0] && this.runningOperationStore != null) {
+            this.runningOperationStore.delete(key);
+        }
         return removed[0];
     }
 }

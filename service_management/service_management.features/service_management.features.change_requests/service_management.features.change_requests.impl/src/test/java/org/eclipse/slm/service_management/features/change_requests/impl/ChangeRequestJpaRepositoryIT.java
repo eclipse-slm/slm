@@ -68,12 +68,53 @@ class ChangeRequestJpaRepositoryIT {
         assertThat(repository.findByStateAndTargetServiceInstanceId(ChangeRequestState.EXECUTING,
                 entity.targetServiceInstanceId)).hasSize(1);
 
+        assertThat(repository.findByState(ChangeRequestState.EXECUTING)).extracting(c -> c.id).contains(entity.id);
+        assertThat(repository.findByStateInAndArchivedFalseOrderByCreatedAtDesc(EnumSet.of(ChangeRequestState.EXECUTING)))
+                .extracting(c -> c.id).contains(entity.id);
+        assertThat(repository.findByStateInOrderByCreatedAtDesc(EnumSet.of(ChangeRequestState.DRAFT)))
+                .extracting(c -> c.id).doesNotContain(entity.id);
+        assertThat(repository.existsByRiskClassAndStateIn(entity.riskClass, RiskClassService.OPEN_STATES)).isTrue();
+        assertThat(repository.existsByRiskClassAndStateIn(99, RiskClassService.OPEN_STATES)).isFalse();
+
         var usage = new ChangeRequestVersionUsage(repository);
         assertThat(usage.isInUse(entity.toVersionId)).isTrue();
         assertThat(usage.isInUse(UUID.randomUUID())).isFalse();
         loaded.state = ChangeRequestState.SUCCEEDED;
         repository.saveAndFlush(loaded);
         assertThat(usage.isInUse(entity.toVersionId)).isFalse();
+    }
+
+    private ChangeRequestEntity decided(UUID resource, Instant decidedAt, org.eclipse.slm.service_management.features
+            .change_requests.api.ReviewStatus review) {
+        var entity = new ChangeRequestEntity(UUID.randomUUID());
+        entity.title = "t";
+        entity.type = ChangeRequestType.STANDARD;
+        entity.action = ChangeRequestAction.UPDATE;
+        entity.state = ChangeRequestState.APPROVED;
+        entity.targetResourceId = resource;
+        entity.createdAt = decidedAt.minusSeconds(60);
+        entity.decidedAt = decidedAt;
+        entity.reviewStatus = review;
+        return repository.save(entity);
+    }
+
+    @Test
+    void historyQueriesAreBoundedByTheWindowAndThePendingReviews() {
+        var resource = UUID.randomUUID();
+        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        var NOT_REQUIRED = org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus.NOT_REQUIRED;
+        var PENDING = org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus.PENDING;
+        for (int i = 0; i < 200; i++) {
+            decided(resource, now.minus(30 + i, ChronoUnit.DAYS), NOT_REQUIRED);
+        }
+        var recent = decided(resource, now.minusSeconds(120), NOT_REQUIRED);
+        var pending = decided(resource, now.minus(10, ChronoUnit.DAYS), PENDING);
+        repository.flush();
+
+        assertThat(repository.findDecidedSince(now.minus(1, ChronoUnit.HOURS))).extracting(c -> c.id)
+                .containsExactly(recent.id);
+        assertThat(repository.findByTargetAndReviewStatus(resource, PENDING)).extracting(c -> c.id)
+                .containsExactly(pending.id);
     }
 
     @Test

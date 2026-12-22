@@ -33,15 +33,17 @@ class ServiceOfferingVersionHandlerLockTest {
     private ServiceOffering offering;
     private ServiceOfferingVersion saved;
     private boolean inUse;
+    private ServiceOfferingVersionBillOfMaterialsJpaRepository bomRepository;
 
     @BeforeEach
     void setUp() throws Exception {
         versionRepository = mock(ServiceOfferingVersionJpaRepository.class);
+        bomRepository = mock(ServiceOfferingVersionBillOfMaterialsJpaRepository.class);
         var offeringHandler = mock(ServiceOfferingHandler.class);
         handler = new ServiceOfferingVersionHandler(versionRepository, offeringHandler,
                 mock(ServiceOfferingGitUpdater.class), mock(ServiceOfferingGitRepositoryJpaRepository.class),
                 mock(ApplicationEventPublisher.class), mock(MinioClient.class),
-                mock(ServiceOfferingVersionBillOfMaterialsJpaRepository.class), mock(ServiceOfferingJpaRepository.class),
+                bomRepository, mock(ServiceOfferingJpaRepository.class),
                 mock(BillOfMaterialsSummaryCache.class), "5MB");
         ServiceOfferingVersionUsage usage = id -> inUse;
         ReflectionTestUtils.setField(handler, "versionUsages", List.of(usage));
@@ -121,5 +123,42 @@ class ServiceOfferingVersionHandlerLockTest {
         assertThat(archive.getArchivePath()).isEmpty();
         assertThat(archive.getSha256()).isEmpty();
         assertThat(archive.getArchiveType()).isEmpty();
+    }
+
+    @Test
+    void postDeploymentCheckRuleOfAVersionInUseCannotChange() {
+        inUse = true;
+        var changed = update("1.0.0");
+        changed.setPostDeploymentCheck(new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.PostDeploymentCheckRule(java.util.Map.of(), 5, 10));
+
+        assertThatThrownBy(() -> handler.createOrUpdateServiceOfferingVersionWithId(changed))
+                .isInstanceOf(ServiceOfferingVersionLockedException.class);
+    }
+
+    @Test
+    void billOfMaterialsOfAVersionInUseCannotBeReplacedOrRemoved() {
+        inUse = true;
+        when(bomRepository.findById(saved.getId())).thenReturn(Optional.of(
+                new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionBillOfMaterials(saved.getId(), "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\"}")));
+        when(bomRepository.existsById(saved.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> handler.setBillOfMaterials(offering.getId(), saved.getId(),
+                "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\"}"))
+                .isInstanceOf(ServiceOfferingVersionLockedException.class);
+        assertThatThrownBy(() -> handler.deleteBillOfMaterials(offering.getId(), saved.getId()))
+                .isInstanceOf(ServiceOfferingVersionLockedException.class);
+        verify(bomRepository, never()).save(any());
+        verify(bomRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void billOfMaterialsOfAVersionNotInUseCanBeReplaced() throws Exception {
+        inUse = false;
+        when(bomRepository.findById(saved.getId())).thenReturn(Optional.of(
+                new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionBillOfMaterials(saved.getId(), "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\"}")));
+
+        handler.setBillOfMaterials(offering.getId(), saved.getId(), "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\"}");
+
+        verify(bomRepository).save(any());
     }
 }

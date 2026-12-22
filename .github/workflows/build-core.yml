@@ -1,8 +1,10 @@
 name: Build Core
 
+# A newer push cancels the running build of the same ref, except on develop, main and release/*: those runs publish
+# images and deploy to staging, so a push during a release candidate run must not abort it.
 concurrency:
   group: build-core-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') }}
 
 on:
   push:
@@ -133,7 +135,8 @@ jobs:
       # origins of that server id; id "central" defaults to https://repo.maven.apache.org, so the
       # snapshot upload to https://central.sonatype.com/repository/maven-snapshots/ was sent without
       # credentials and failed with HTTP 401. Workaround until setup-java handles this.
-      MAVEN_CLI_OPTS: "-s ci/ci_maven_settings.xml --batch-mode --errors --fail-at-end --show-version --no-transfer-progress -T 1C -DinstallAtEnd=true -DdeployAtEnd=true -Dmaven.repository.credentialScope=id"
+      # -DexcludedGroups=startup: the start-up tests of the services run in the job 'startup-test'
+      MAVEN_CLI_OPTS: "-s ci/ci_maven_settings.xml --batch-mode --errors --fail-at-end --show-version --no-transfer-progress -T 1C -DinstallAtEnd=true -DdeployAtEnd=true -Dmaven.repository.credentialScope=id -DexcludedGroups=startup"
       COVERALLS_REPO_TOKEN: ${{ secrets.COVERALLS_REPO_TOKEN }}
     steps:
       - uses: actions/checkout@v7
@@ -182,16 +185,16 @@ jobs:
       - name: Build 'backend' snapshots with Maven and push Docker Images
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
         # The Central upload of the backend modules (~6.5 min) runs in the parallel job 'central-snapshots'.
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui' deploy
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
 
       - name: Build 'backend' release artifacts with Maven and push Docker Images
         if: needs.prepare.outputs.should_release_deploy == 'true'
-        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui' deploy
+        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       - name: Build 'backend' with Maven
         if: needs.prepare.outputs.should_verify == 'true'
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects '!ui' verify
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects '!ui,!docs' verify
       - name: Log in to GitHub Container Registry (branch deploy)
         if: needs.prepare.outputs.should_branch_deploy == 'true'
         uses: docker/login-action@v4
@@ -228,6 +231,36 @@ jobs:
         if: failure() || cancelled()
         run: find . -type f -path "*test-reports/*-output.txt" -exec tail -n +1 {} +
 
+  startup-test:
+    # Starts the real application of every service (Spring context) against MariaDB, RabbitMQ and Consul in containers and a
+    # stub of Keycloak (*StartupIT, tag 'startup', test support: common.startup-test-support of slm-common). Catches a
+    # service that cannot start (ambiguous constructors, missing beans, wrong wiring, schema errors) before the merge. Runs in
+    # parallel to 'build' (which leaves these tests out), so it does not extend the run as long as it is shorter than 'build'.
+    needs: prepare
+    if: needs.prepare.outputs.should_verify == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/docker-mirror
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+      - name: Start the services
+        # -Dgroups=startup runs only the tagged tests; the modules the services depend on are only compiled
+        run: >-
+          mvn -Psnapshot --batch-mode --errors --show-version --no-transfer-progress -T 1C
+          -Ddocker.image.skip=true -Dgroups=startup -Dsurefire.failIfNoSpecifiedTests=false
+          --projects resource_management/resource_management.service/resource_management.service.app,service_management/service_management.service/service_management.service.app,notification_service/notification_service.service/notification_service.service.app,platform_management/platform_management.service/platform_management.service.app,information_service/information_service.service/information_service.service.app
+          --also-make verify
+      - name: Log test output on failure
+        if: failure() || cancelled()
+        run: find . -type f -path "*surefire-reports/*-output.txt" -exec tail -n +1 {} +
+
   openapi-specs:
     # The UI generates its REST clients from the committed api-docs-for-ui.yaml of the services. Fails if a REST API was
     # changed without regenerating its spec (bash .github/scripts/openapi-specs.sh, see
@@ -250,7 +283,7 @@ jobs:
 
   ui-image:
     needs: prepare
-    # Docker image of the UI. Runs in parallel to 'build' (backend); the npm package is built by 'ui-package'.
+    # Docker images of the UI and the docs. Runs in parallel to 'build' (backend); the npm package is built by 'ui-package'.
     if: needs.prepare.outputs.should_verify == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -299,16 +332,16 @@ jobs:
           ]'
       - name: Build 'frontend' snapshots with Maven and push Docker Images
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui' deploy
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
 
       - name: Build 'frontend' release artifacts with Maven and push Docker Images
         if: needs.prepare.outputs.should_release_deploy == 'true'
-        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui' deploy
+        run: mvn -Prelease $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
         env:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       - name: Build 'frontend' with Maven
         if: needs.prepare.outputs.should_verify == 'true'
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects 'ui' verify
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects 'ui,docs' verify
       - name: Log in to GitHub Container Registry (branch deploy)
         if: needs.prepare.outputs.should_branch_deploy == 'true'
         uses: docker/login-action@v4
@@ -374,7 +407,7 @@ jobs:
             }
           ]'
       - name: Upload snapshots to Maven Central
-        run: mvn -Psnapshot -s ci/ci_maven_settings.xml --batch-mode --errors --show-version --no-transfer-progress -T 1C -DinstallAtEnd=true -DdeployAtEnd=true -Dmaven.repository.credentialScope=id -DskipTests -Ddocker.image.skip=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui' deploy
+        run: mvn -Psnapshot -s ci/ci_maven_settings.xml --batch-mode --errors --show-version --no-transfer-progress -T 1C -DinstallAtEnd=true -DdeployAtEnd=true -Dmaven.repository.credentialScope=id -DskipTests -Ddocker.image.skip=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
 
   ui-package:
     # Runs in parallel to the Maven build; only publishing (ui-publish) waits for it.

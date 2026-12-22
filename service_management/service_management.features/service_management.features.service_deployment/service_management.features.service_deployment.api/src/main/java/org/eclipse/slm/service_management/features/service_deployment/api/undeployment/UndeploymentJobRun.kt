@@ -28,7 +28,7 @@ data class UndeploymentJobRun(
 
     /** Person whose rights were checked when the undeployment was decided, if it runs as system (see ServiceOrder). */
     @Volatile
-    var onBehalfOf: String? = null
+    override var onBehalfOf: String? = null
 
     /** Change request that authorised the undeployment, if any. */
     @Volatile

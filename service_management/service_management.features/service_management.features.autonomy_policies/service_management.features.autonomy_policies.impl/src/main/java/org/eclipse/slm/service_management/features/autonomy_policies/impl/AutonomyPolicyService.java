@@ -511,7 +511,9 @@ public class AutonomyPolicyService {
                     .collect(Collectors.joining(", "));
             audit(policy.policyId(), policy.version(), AutonomyAuditAction.AUTO_APPROVED, proposal.changeRequestId(),
                     // What was changed is recorded on the change request (referenced by id), not copied here
-                    result.reviewDueAt() == null ? null : "review due " + result.reviewDueAt());
+                    (result.contentHash() == null ? "" : "contentHash " + result.contentHash())
+                            + (result.reviewDueAt() == null ? "" : (result.contentHash() == null ? "" : ", ")
+                            + "review due " + result.reviewDueAt()));
             notifier.notify(reviewers(spec), new AutonomyNotification(policy.policyId(), policy.version(), spec.name(),
                     AutonomyAuditAction.AUTO_APPROVED, proposal.changeRequestId(),
                     "Change approved automatically within '" + spec.name() + "': " + changes

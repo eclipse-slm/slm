@@ -8,6 +8,8 @@ import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundExc
 import org.eclipse.slm.resource_management.common.resources.ResourceDTO;
 import org.eclipse.slm.resource_management.common.resources.ResourceEventInternalListener;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeMismatchException;
+import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
 import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesManager;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityRuntimeException;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
@@ -69,6 +71,9 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
 
     /** User token for starting the job; only needed until the job has been submitted. */
     private final Map<UUID, JwtAuthenticationToken> capabilityJobIdToJwtAuthToken = new ConcurrentHashMap<>();
+
+    /** Optional: without it (e.g. in unit tests) the image variants of actions are not checked before a job. */
+    private TargetRuntimeService targetRuntimeService;
 
     private final int jobTimeoutInMinutes;
 
@@ -157,6 +162,31 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         return capabilityJobsOfResource;
     }
 
+    @Autowired(required = false)
+    public void setTargetRuntimeService(TargetRuntimeService targetRuntimeService) {
+        this.targetRuntimeService = targetRuntimeService;
+    }
+
+    /**
+     * Checks that the action of the capability can run on the resource (see
+     * {@link TargetRuntimeService#selectOrProbe}); starts the probe if the resource is not profiled yet.
+     *
+     * @throws TargetRuntimeMismatchException (409) if the resource is not profiled yet or no image of the action fits
+     */
+    private void checkTargetRuntime(JwtAuthenticationToken jwtAuthenticationToken, Capability capability,
+                                    ActionType actionType, UUID resourceId) {
+        if (this.targetRuntimeService == null
+                || !(capability.getActions().get(actionType) instanceof AnsibleAction action)) {
+            return;
+        }
+        var selection = this.targetRuntimeService.selectOrProbe(action.getImage(), action.getImages(),
+                List.of(resourceId), jwtAuthenticationToken);
+        if (!selection.isRunnable()) {
+            throw new TargetRuntimeMismatchException(actionType + " of capability '" + capability.getName()
+                    + "' on resource [id='" + resourceId + "']", selection);
+        }
+    }
+
     @Override
     public void initCapabilityJob(JwtAuthenticationToken jwtAuthenticationToken,
                                   UUID resourceId,
@@ -169,6 +199,9 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         // must neither be wrapped into a 500 nor trigger the cleanup below, which would remove the capability
         // service of an existing installation or of a running capability job
         var capability = this.checkPreconditionsOfCapabilityJob(jwtAuthenticationToken, resourceId, capabilityId, force);
+        if (!skipInstall) {
+            this.checkTargetRuntime(jwtAuthenticationToken, capability, ActionType.INSTALL, resourceId);
+        }
         try {
             // Create capability service
             var capabilityServiceStatus = CapabilityServiceStatus.INSTALL;
@@ -275,6 +308,10 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             return;
         }
 
+        if (!uncompletedCapabilityJob.getSkipInstall()) {
+            this.checkTargetRuntime(jwtAuthenticationToken,
+                    this.capabilitiesService.getCapabilityByIdOrThrow(capabilityId), ActionType.UNINSTALL, resourceId);
+        }
         var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(uncompletedCapabilityJob, this);
         if (uncompletedCapabilityJob.getSkipInstall()) {
             this.changeStateOfCapabilityJobStateMachine(uncompletedCapabilityJob, capabilityJobStateMachine, CapabilityJobEvent.UNINSTALL_SKIPPED);

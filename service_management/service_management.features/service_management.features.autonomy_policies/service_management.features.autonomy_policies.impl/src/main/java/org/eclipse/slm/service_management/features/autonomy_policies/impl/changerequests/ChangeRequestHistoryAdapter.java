@@ -42,16 +42,31 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
     }
 
     @Override
-    public long countAutoApprovedSince(UUID policyId, Collection<UUID> targetIds, Instant since) {
-        var prefix = "policy:" + policyId + "@";
+    public long countAutoApprovedSince(Collection<UUID> targetIds, Instant since) {
+        var crQueries = queries.getIfAvailable();
+        if (crQueries == null || targetIds.isEmpty()) {
+            return 0;
+        }
         // Counted by the time of the approval, not of the creation: a change request created earlier and submitted
-        // later counts as well
-        return changeRequestsOf(targetIds, null)
+        // later counts as well. Only the change requests decided within the window are loaded, not the whole history
+        // of the targets.
+        var approved = crQueries.findDecidedSince(since).stream()
                 .filter(cr -> policyApproval(cr)
-                        .filter(a -> a.approverRef() != null && a.approverRef().startsWith(prefix))
+                        .filter(a -> AutonomyPolicy.policyIdOfApproverRef(a.approverRef()) != null)
                         .filter(a -> a.decidedAt() != null && !a.decidedAt().isBefore(since))
                         .isPresent())
-                .count();
+                .toList();
+        long max = 0;
+        for (var targetId : targetIds) {
+            max = Math.max(max, approved.stream().filter(cr -> touches(cr, targetId)).count());
+        }
+        return max;
+    }
+
+    private static boolean touches(ChangeRequest cr, UUID id) {
+        return id.equals(cr.targetResourceId()) || id.equals(cr.targetServiceInstanceId())
+                || (cr.affectedResourceIds() != null && cr.affectedResourceIds().contains(id))
+                || (cr.affectedServiceInstanceIds() != null && cr.affectedServiceInstanceIds().contains(id));
     }
 
     @Override
@@ -66,7 +81,13 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
 
     @Override
     public boolean hasUnreviewedAutoApproval(Collection<UUID> targetIds) {
-        return changeRequestsOf(targetIds, null).anyMatch(cr -> cr.reviewStatus() == ReviewStatus.PENDING);
+        var crQueries = queries.getIfAvailable();
+        if (crQueries == null) {
+            return false;
+        }
+        // only the open reviews, not the whole history of the targets
+        return targetIds.stream().anyMatch(id -> crQueries.findPendingReviewsByTarget(id).stream()
+                .anyMatch(cr -> cr.reviewStatus() == ReviewStatus.PENDING));
     }
 
     @Override
@@ -82,21 +103,6 @@ public class ChangeRequestHistoryAdapter implements ChangeRequestHistory {
                         .map(a -> new OverdueReview(cr.id(), a.approverRef(), cr.reviewDueAt()))
                         .stream())
                 .toList();
-    }
-
-    /** The change requests of the given targets, each once. */
-    private Stream<ChangeRequest> changeRequestsOf(Collection<UUID> targetIds, Instant createdSince) {
-        var crQueries = queries.getIfAvailable();
-        if (crQueries == null) {
-            return Stream.empty();
-        }
-        Map<UUID, ChangeRequest> byId = new LinkedHashMap<>();
-        for (var targetId : targetIds) {
-            for (var cr : crQueries.findByTarget(targetId, Set.of(), createdSince)) {
-                byId.putIfAbsent(cr.id(), cr);
-            }
-        }
-        return byId.values().stream();
     }
 
     private static Optional<Approval> policyApproval(ChangeRequest cr) {

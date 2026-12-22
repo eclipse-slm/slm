@@ -9,7 +9,7 @@ import {
     ResourcesAASApi,
     ResourceInterfacesApi,
     ResourcesApi,
-    ResourceTypesApi, SubmodelTemplatesApi,
+    ResourceTypesApi, SubmodelTemplatesApi, TargetRuntimeApi,
     UpdatesApi,
 } from "@/api/resource-management/client";
 
@@ -28,6 +28,7 @@ class ResourceManagementClient{
     profilerApi = new ProfilerApi(undefined, this.apiUrl);
     capabilityProvidersApi = new CapabilityProvidersApi(undefined, this.apiUrl);
     capabilityApi = new CapabilitiesApi(undefined, this.apiUrl)
+    targetRuntimeApi = new TargetRuntimeApi(undefined, this.apiUrl)
     submodelsApi = new ResourcesAASApi(undefined, this.apiUrl);
     discoveryApi = new DiscoveryApi(undefined, this.apiUrl);
     resourcesUpdatesApi = new UpdatesApi(undefined, this.apiUrl);

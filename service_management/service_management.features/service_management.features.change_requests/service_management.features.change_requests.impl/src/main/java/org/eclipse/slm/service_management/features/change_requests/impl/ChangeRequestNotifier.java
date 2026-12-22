@@ -26,7 +26,8 @@ public class ChangeRequestNotifier extends GenericMessageSender<ChangeRequestEve
             ChangeRequestEventType.ESCALATED, ChangeRequestEventType.APPROVAL_GIVEN, ChangeRequestEventType.APPROVED,
             ChangeRequestEventType.AUTO_APPROVED, ChangeRequestEventType.REJECTED, ChangeRequestEventType.WITHDRAWN,
             ChangeRequestEventType.SUCCEEDED, ChangeRequestEventType.FAILED, ChangeRequestEventType.EMERGENCY_EXECUTED,
-            ChangeRequestEventType.REVIEW_CONFIRMED, ChangeRequestEventType.REVIEW_REVERTED);
+            ChangeRequestEventType.REVIEW_CONFIRMED, ChangeRequestEventType.REVIEW_REVERTED,
+            ChangeRequestEventType.REVIEW_OVERDUE);
 
     private final ChangeRequestJpaRepository repository;
 

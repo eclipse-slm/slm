@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.common.actions;
 import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 
 import java.util.Collection;
+import java.util.List;
 
 /**
  * Format and length checks for Ansible action definitions (repository, ref, playbook, connection types, timeout) when capabilities or
@@ -50,6 +51,21 @@ public final class AnsibleActionValidator {
                 && (timeoutMinutes < MIN_TIMEOUT_MINUTES || timeoutMinutes > MAX_TIMEOUT_MINUTES)) {
             throw invalid(actionName, "timeoutMinutes must be between " + MIN_TIMEOUT_MINUTES + " and "
                     + MAX_TIMEOUT_MINUTES);
+        }
+    }
+
+    /**
+     * Checks the image variants of an action ({@code images}, see
+     * {@link org.eclipse.slm.resource_management.common.target_runtime.ImageSelector}).
+     *
+     * @throws InvalidActionDefinitionException if an entry has no image, an unknown requirement or an invalid one
+     */
+    public static void validateImages(String actionName,
+                                      List<org.eclipse.slm.resource_management.common.target_runtime.ImageVariant> images) {
+        try {
+            org.eclipse.slm.resource_management.common.target_runtime.ImageSelector.validate(images);
+        } catch (IllegalArgumentException e) {
+            throw invalid(actionName, "images: " + e.getMessage());
         }
     }
 

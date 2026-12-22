@@ -95,6 +95,9 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
     /** Largest bill of materials accepted, in bytes (UTF-8) */
     private final long billOfMaterialsMaxSize;
 
+    /** Serializes the writes that can change the latest version of an offering (dependency cycle check) */
+    private final Object dependencyLock = new Object();
+
     public ServiceOfferingVersionHandler(ServiceOfferingVersionJpaRepository serviceOfferingVersionJpaRepository,
                                          ServiceOfferingHandler serviceOfferingHandler,
                                          ServiceOfferingGitUpdater serviceOfferingGitUpdater,
@@ -228,6 +231,16 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
                                                                         boolean replaceDependencies,
                                                                         String billOfMaterials)
             throws ServiceOfferingNotFoundException, ServiceOfferingVersionCreateException {
+        // Writes that can change the latest version of an offering are serialized, see checkLatestVersionDependencies
+        synchronized (this.dependencyLock) {
+            return this.createOrUpdateServiceOfferingVersionLocked(serviceOfferingVersion, replaceDependencies, billOfMaterials);
+        }
+    }
+
+    private ServiceOfferingVersion createOrUpdateServiceOfferingVersionLocked(ServiceOfferingVersion serviceOfferingVersion,
+                                                                              boolean replaceDependencies,
+                                                                              String billOfMaterials)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionCreateException {
         // Check if service offering exists
         var serviceOffering = this.serviceOfferingHandler
                 .getServiceOfferingById(serviceOfferingVersion.getServiceOffering().getId());
@@ -241,6 +254,14 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
 
         var serviceOfferingVersionOptional = this.serviceOfferingVersionJpaRepository
                                                             .findById(serviceOfferingVersion.getId());
+        // The change can make this version the latest one (new "version" value) even without new dependencies
+        this.checkLatestVersionDependencies(serviceOffering.getId(), serviceOfferingVersion.getId(),
+                new VersionCandidate(serviceOfferingVersion.getVersion(),
+                        serviceOfferingVersionOptional.map(ServiceOfferingVersion::getCreated)
+                                .orElse(serviceOfferingVersion.getCreated()),
+                        replaceDependencies || serviceOfferingVersionOptional.isEmpty()
+                                ? serviceOfferingVersion.getDependencies()
+                                : serviceOfferingVersionOptional.get().getDependencies()));
         try {
             if (serviceOfferingVersionOptional.isPresent()) {
                 var savedServiceOfferingVersion = serviceOfferingVersionOptional.get();
@@ -262,6 +283,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
                         throw new ServiceOfferingVersionLockedException(savedServiceOfferingVersion.getId(),
                                 "its content cannot be changed");
                     }
+                    this.assertBillOfMaterialsNotReplaced(savedServiceOfferingVersion.getId(), billOfMaterials);
                 }
                 applyUpdate(savedServiceOfferingVersion, serviceOfferingVersion, replaceDependencies);
                 serviceOfferingVersion = this.serviceOfferingVersionJpaRepository.save(savedServiceOfferingVersion);
@@ -447,21 +469,68 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         return List.of();
     }
 
+    /** A version as it is after a change: what decides whether it is the latest one and what it depends on */
+    record VersionCandidate(String version, java.util.Date created, List<ServiceOfferingVersionDependency> dependencies) {
+    }
+
+    private static final Comparator<VersionCandidate> LATEST_ORDER =
+            Comparator.comparing(VersionCandidate::version, VersionRange.VERSION_COMPARATOR)
+                    .thenComparing(VersionCandidate::created, Comparator.nullsFirst(Comparator.naturalOrder()));
+
+    private static Set<UUID> offeringIdsOf(List<ServiceOfferingVersionDependency> dependencies) {
+        var offeringIds = new HashSet<UUID>();
+        if (dependencies != null) {
+            for (var dependency : dependencies) {
+                if (dependency != null && dependency.getServiceOfferingId() != null) {
+                    offeringIds.add(dependency.getServiceOfferingId());
+                }
+            }
+        }
+        return offeringIds;
+    }
+
     /** The offerings the latest version of an offering depends on, see {@link #checkDependencies} */
     private Set<UUID> dependenciesOfLatestVersion(UUID serviceOfferingId) {
         return this.serviceOfferingVersionJpaRepository.findByServiceOfferingId(serviceOfferingId).stream()
-                .max(Comparator.comparing(ServiceOfferingVersion::getVersion, VersionRange.VERSION_COMPARATOR)
-                        .thenComparing(ServiceOfferingVersion::getCreated))
-                .map(version -> {
-                    var offeringIds = new HashSet<UUID>();
-                    for (var dependency : version.getDependencies()) {
-                        if (dependency != null && dependency.getServiceOfferingId() != null) {
-                            offeringIds.add(dependency.getServiceOfferingId());
-                        }
-                    }
-                    return (Set<UUID>) offeringIds;
-                })
+                .map(v -> new VersionCandidate(v.getVersion(), v.getCreated(), v.getDependencies()))
+                .max(LATEST_ORDER)
+                .map(candidate -> offeringIdsOf(candidate.dependencies()))
                 .orElse(Set.of());
+    }
+
+    /**
+     * Keeps the cycle rule when the latest version of an offering changes: changing the {@code version} value of a
+     * version or deleting the latest version makes another version the latest one, whose dependencies count from then
+     * on. Checks the dependencies of the latest version the offering has after the change.
+     *
+     * <p>Call it while holding {@link #dependencyLock} (the check and the write form one step), otherwise parallel
+     * changes of two offerings can each pass and together close a cycle. This covers one Service Management instance.
+     *
+     * @param versionId the version that is created, changed (with {@code changed}) or deleted (without it)
+     * @param changed   the version as it is after the change, null if it is deleted
+     * @throws InvalidServiceOfferingVersionDependencyException if the dependencies of the new latest version form a cycle
+     */
+    void checkLatestVersionDependencies(UUID serviceOfferingId, UUID versionId, VersionCandidate changed) {
+        var candidates = new ArrayList<VersionCandidate>();
+        for (var stored : this.serviceOfferingVersionJpaRepository.findByServiceOfferingId(serviceOfferingId)) {
+            if (!stored.getId().equals(versionId)) {
+                candidates.add(new VersionCandidate(stored.getVersion(), stored.getCreated(), stored.getDependencies()));
+            }
+        }
+        if (changed != null) {
+            candidates.add(changed);
+        }
+        var latest = candidates.stream().max(LATEST_ORDER);
+        if (latest.isEmpty() || latest.get().dependencies() == null || latest.get().dependencies().isEmpty()) {
+            return;
+        }
+        var dependencies = latest.get().dependencies().stream()
+                .filter(d -> d != null && d.getServiceOfferingId() != null).toList();
+        var cycle = findDependencyCycle(serviceOfferingId, dependencies, this::dependenciesOfLatestVersion);
+        if (!cycle.isEmpty()) {
+            throw new InvalidServiceOfferingVersionDependencyException("Dependencies form a cycle of service offerings: "
+                    + String.join(" -> ", cycle.stream().map(UUID::toString).toList()));
+        }
     }
 
     /**
@@ -503,6 +572,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
         CycloneDxBom.validate(billOfMaterials, this.billOfMaterialsMaxSize);
         var serviceOfferingVersion = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        this.assertBillOfMaterialsNotReplaced(serviceOfferingVersionId, billOfMaterials);
         this.storeBillOfMaterials(serviceOfferingVersionId, billOfMaterials);
         LOG.info("Bill of materials of service offering version " + serviceOfferingVersion + " set");
         publisher.publishEvent(new ServiceOfferingVersionEvent(this, serviceOfferingVersionId, ServiceOfferingVersionEvent.Operation.UPDATE));
@@ -515,10 +585,27 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         if (!this.billOfMaterialsJpaRepository.existsById(serviceOfferingVersionId)) {
             throw new BillOfMaterialsNotFoundException(serviceOfferingVersionId);
         }
+        this.assertNotInUse(serviceOfferingVersionId, "its bill of materials cannot be removed");
         this.billOfMaterialsJpaRepository.deleteById(serviceOfferingVersionId);
         this.billOfMaterialsSummaryCache.invalidate(serviceOfferingVersionId);
         LOG.info("Bill of materials of service offering version " + serviceOfferingVersion + " removed");
         publisher.publishEvent(new ServiceOfferingVersionEvent(this, serviceOfferingVersionId, ServiceOfferingVersionEvent.Operation.UPDATE));
+    }
+
+    /**
+     * The bill of materials is part of the provenance of what was installed: once a version is in use, an existing
+     * one cannot be replaced by a different one (the same content is accepted, a missing one can still be added).
+     */
+    private void assertBillOfMaterialsNotReplaced(UUID serviceOfferingVersionId, String billOfMaterials) {
+        if (billOfMaterials == null || !this.isInUse(serviceOfferingVersionId)) {
+            return;
+        }
+        this.billOfMaterialsJpaRepository.findById(serviceOfferingVersionId)
+                .filter(existing -> !existing.getContent().equals(billOfMaterials))
+                .ifPresent(existing -> {
+                    throw new ServiceOfferingVersionLockedException(serviceOfferingVersionId,
+                            "its bill of materials cannot be replaced");
+                });
     }
 
     /** Stores a checked bill of materials of a saved version, null does nothing */
@@ -638,11 +725,20 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
 
     public void deleteServiceOfferingVersionById(UUID serviceOfferingId, UUID serviceOfferingVersionId)
             throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
+        synchronized (this.dependencyLock) {
+            this.deleteServiceOfferingVersionByIdLocked(serviceOfferingId, serviceOfferingVersionId);
+        }
+    }
+
+    private void deleteServiceOfferingVersionByIdLocked(UUID serviceOfferingId, UUID serviceOfferingVersionId)
+            throws ServiceOfferingNotFoundException, ServiceOfferingVersionNotFoundException {
         // Check if service offering and service offering version exist
         var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceOfferingId);
         var serviceOfferingVersion
                 = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
         this.assertNotInUse(serviceOfferingVersionId, "it cannot be deleted");
+        // An older version becomes the latest one: its dependencies must not close a cycle
+        this.checkLatestVersionDependencies(serviceOfferingId, serviceOfferingVersionId, null);
         // By id: the entities are detached and compare by identity, the instances in the collection are other ones
         serviceOffering.getVersions().removeIf(v -> v.getId().equals(serviceOfferingVersionId));
 
@@ -700,6 +796,11 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             } catch (InvalidServiceOfferingVersionDependencyException e) {
                 LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
                         + serviceOffering + ", its dependencies are invalid: " + e.getMessage());
+            } catch (ServiceOfferingVersionLockedException e) {
+                // The content of a version that is in use changed in the repository: keep the stored version and
+                // go on with the other versions of the sync
+                LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
+                        + serviceOffering + ", it is in use and cannot be changed: " + e.getMessage());
             }
         }
 

@@ -78,7 +78,10 @@ public class ResourcesAasConfiguration {
      * internally over http. It is also forwarded to the submodels the resources serve themselves (the
      * self-description service): URLs on a port of {@code slm.aas.remote.resource-ports} (default 48048) whose host
      * is the IP address or host name of a resource. Remote reads time out after {@code slm.aas.remote.connect-timeout}
-     * and {@code slm.aas.remote.read-timeout} (see {@link #remoteClientConfig}).
+     * and {@code slm.aas.remote.read-timeout} (see {@link #remoteClientConfig}). At most
+     * {@code slm.aas.remote.max-concurrent-reads} (default 16, 0: unbounded) remote reads run at once; another read
+     * waits up to {@code slm.aas.remote.read-queue-timeout} (default 5 s) and then fails with 503. A remote server
+     * that is down or does not answer in time is answered with 502.
      */
     @Bean
     public RemoteSubmodelProvider remoteSubmodels(AasRegistryClientFactory aasRegistryClientFactory,
@@ -90,7 +93,9 @@ public class ResourcesAasConfiguration {
                                                   ResourceJpaRepository resources,
                                                   @Value("${slm.aas.remote.resource-ports:48048}") Set<Integer> resourcePorts,
                                                   @Value("${slm.aas.remote.connect-timeout:3s}") String connectTimeout,
-                                                  @Value("${slm.aas.remote.read-timeout:10s}") String readTimeout) {
+                                                  @Value("${slm.aas.remote.read-timeout:10s}") String readTimeout,
+                                                  @Value("${slm.aas.remote.max-concurrent-reads:16}") int maxConcurrentReads,
+                                                  @Value("${slm.aas.remote.read-queue-timeout:5s}") String readQueueTimeout) {
         var deployment = URI.create(deploymentUrl);
         return RemoteSubmodelProvider.builder()
                 .aasRegistry(AasClientSupport.aasRegistryClient(aasRegistryClientFactory))
@@ -102,6 +107,8 @@ public class ResourcesAasConfiguration {
                 .allowInsecureHttp()
                 .clientConfig(remoteClientConfig(DurationStyle.detectAndParse(connectTimeout),
                         DurationStyle.detectAndParse(readTimeout)))
+                .maxConcurrentReads(maxConcurrentReads)
+                .readQueueTimeout(DurationStyle.detectAndParse(readQueueTimeout))
                 .build();
     }
 

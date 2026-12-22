@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.common.adapters;
 
 import org.eclipse.slm.vault.client.*;
+import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
 import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +34,20 @@ public class ResourcesVaultClient {
 
     public ResourcesVaultClient(VaultClient vaultAdminClient) {
         this.vaultAdminClient = vaultAdminClient;
+    }
+
+    /**
+     * Whether the owner group has a Vault group. Vault groups exist for the personal groups of the users
+     * ({@code /users/<id>}), the shared user groups created by the platform management ({@code /userGroups/<name>})
+     * and the groups of the backend services; a resource can only be owned by one of them.
+     */
+    public boolean ownerGroupHasVaultGroup(String fullPathOwnerGroupId) {
+        try {
+            this.vaultAdminClient.acl().getGroupByName(fullPathOwnerGroupId);
+            return true;
+        } catch (VaultGroupNotFoundException e) {
+            return false;
+        }
     }
 
     public void initResourceKV(UUID resourceId, String fullPathOwnerGroupId) {

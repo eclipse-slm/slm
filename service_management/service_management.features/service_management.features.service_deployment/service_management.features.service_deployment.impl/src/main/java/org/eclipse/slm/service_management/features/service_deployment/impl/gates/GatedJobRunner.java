@@ -249,6 +249,7 @@ public class GatedJobRunner {
         order.setOnBehalfOf(job.getRequestedBy());
         order.setChangeRequestId(job.getChangeRequestId());
         order.setOwners(job.getOwners() == null ? null : new ArrayList<>(job.getOwners()));
+        order.setOperators(job.getOperators() == null ? null : new ArrayList<>(job.getOperators()));
         return this.serviceDeploymentHandler.deployServiceOfferingToResource(system, version, order).getServiceOrder().getId();
     }
 

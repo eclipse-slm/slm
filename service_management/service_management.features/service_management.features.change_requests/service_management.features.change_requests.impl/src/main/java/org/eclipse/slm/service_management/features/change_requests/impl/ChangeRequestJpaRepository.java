@@ -20,12 +20,28 @@ interface ChangeRequestJpaRepository extends JpaRepository<ChangeRequestEntity, 
                                            @Param("states") Collection<ChangeRequestState> states,
                                            @Param("since") Instant since);
 
+    @Query("select c from ChangeRequestEntity c where c.decidedAt >= :since order by c.decidedAt desc")
+    List<ChangeRequestEntity> findDecidedSince(@Param("since") Instant since);
+
+    @Query("select c from ChangeRequestEntity c where (c.targetResourceId = :targetId or c.targetServiceInstanceId = :targetId)"
+            + " and c.reviewStatus = :status")
+    List<ChangeRequestEntity> findByTargetAndReviewStatus(@Param("targetId") UUID targetId,
+                                                         @Param("status") ReviewStatus status);
+
     @Query("select c from ChangeRequestEntity c join c.jobIds j where j = :jobId")
     Optional<ChangeRequestEntity> findByJobId(@Param("jobId") String jobId);
 
     List<ChangeRequestEntity> findByStateAndTargetServiceInstanceId(ChangeRequestState state, UUID targetServiceInstanceId);
 
     List<ChangeRequestEntity> findAllByOrderByCreatedAtDesc();
+
+    List<ChangeRequestEntity> findByState(ChangeRequestState state);
+
+    List<ChangeRequestEntity> findByStateInOrderByCreatedAtDesc(Collection<ChangeRequestState> states);
+
+    List<ChangeRequestEntity> findByStateInAndArchivedFalseOrderByCreatedAtDesc(Collection<ChangeRequestState> states);
+
+    boolean existsByRiskClassAndStateIn(int riskClass, Collection<ChangeRequestState> states);
 
     boolean existsByToVersionIdAndStateIn(UUID toVersionId, Collection<ChangeRequestState> states);
 

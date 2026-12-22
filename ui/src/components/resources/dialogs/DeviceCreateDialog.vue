@@ -3,12 +3,13 @@ import { ref, onMounted, toRef } from 'vue';
 import logRequestError from '@/api/restApiHelper';
 import { useUserStore } from '@/stores/userStore';
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
+import OwnerGroupSelect from "@/components/user/OwnerGroupSelect.vue";
 import RemoteAccessForm from "@/components/resources/remoteaccess/RemoteAccessForm.vue";
 import {RemoteAccessFormData} from "@/components/resources/remoteaccess/RemoteAccessTypes";
 import { remoteAccessHandler } from "@/components/resources/remoteaccess/RemoteAccessHandler";
 import DeviceCreateDeviceDetailsForm from "@/components/resources/dialogs/DeviceCreateDeviceDetailsForm";
 import { DeviceDetailsForm } from "@/components/resources/dialogs/DeviceDialogCreateTypes";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 
 const props = defineProps({
@@ -57,6 +58,8 @@ const userStore = useUserStore();
 // Refs
 const deviceDetailsForm = ref<DeviceDetailsForm>({isFormValid: false, formData: {} });
 const createdResourceId = ref<string | null>(null);
+// Owner group of the device and its remote access; undefined = personal group
+const ownerGroup = ref<string | undefined>(undefined);
 
 // Lifecycle
 onMounted(() => {
@@ -68,6 +71,7 @@ function clearDialog() {
   deviceDetailsForm.value = {isFormValid: false, formData: {}};
   remoteAccessFormData.value = { isFormValid: false, formData: {} };
   createdResourceId.value = null;
+  ownerGroup.value = undefined;
   currentStepNumber.value = 1;
   currentStepperItem.value = stepperItems[currentStepNumber.value-1];
 }
@@ -107,7 +111,7 @@ async function createResource() {
         manufacturerProductDesignation: deviceDetailsForm.value.formData.product ?? '',
         addressInformation: '',
       },
-      fullPathOwnerGroupId: userStore.fullPathUserGroupId
+      fullPathOwnerGroupId: ownerGroup.value ?? userStore.fullPathUserGroupId
     });
     if (response.status === 201) {
       createdResourceId.value = response.data
@@ -138,7 +142,7 @@ async function addRemoteAccess() {
   try {
     await remoteAccessHandler().addRemoteAccess(
       createdResourceId.value,
-      userStore.fullPathUserGroupId,
+      ownerGroup.value ?? userStore.fullPathUserGroupId,
       remoteAccessFormData.value
     );
     $toast.info("Remote access added successfully");
@@ -203,6 +207,7 @@ function onNextButtonClicked() {
             elevation="0"
           >
             <v-stepper-window-item :value="1">
+              <OwnerGroupSelect v-model="ownerGroup" />
               <DeviceCreateDeviceDetailsForm
                 v-model="deviceDetailsForm"
               />

@@ -44,6 +44,13 @@ class SoftwareNameplateSubmodelTest {
     }
 
     @Test
+    void theUriOfTheProductIdentifiesTheOfferingVersion() {
+        var v = version("x");
+        var s = new SoftwareNameplateSubmodel(v);
+        assertThat(property(s, "URIOfTheProduct")).isEqualTo("urn:slm:service-offering-version:" + v.getId());
+    }
+
+    @Test
     void instanceNameplateUsesGivenIds() {
         var s = new SoftwareNameplateSubmodel(version("x"), "SoftwareNameplate-Instance-1", "SoftwareNameplate_Instance_1");
         assertThat(s.getId()).isEqualTo("SoftwareNameplate-Instance-1");

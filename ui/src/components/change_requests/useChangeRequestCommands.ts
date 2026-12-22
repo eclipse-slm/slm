@@ -1,5 +1,5 @@
 import {ref} from "vue";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import type {ChangeRequest, DecisionRequest} from "@/api/service-management/client";

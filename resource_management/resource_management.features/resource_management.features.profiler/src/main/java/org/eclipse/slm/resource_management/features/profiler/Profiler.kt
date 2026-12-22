@@ -23,6 +23,14 @@ class Profiler(id: UUID? = null) {
     @Column(name = "playbook_contract")
     var playbookContract: String? = null
 
+    /**
+     * Events on which the profiler runs by itself on the affected resource, see [ProfilerTrigger]. Unknown values are
+     * kept and ignored. Empty: the profiler runs only on request.
+     */
+    @Column(name = "run_on", columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.JSON)
+    var runOn: List<String> = emptyList()
+
     @Column(name = "action", columnDefinition = "LONGTEXT")
     @JdbcTypeCode(SqlTypes.JSON)
     var action: Action? = null
@@ -34,6 +42,7 @@ class Profiler(id: UUID? = null) {
         if (id != other.id) return false
         if (name != other.name) return false
         if (playbookContract != other.playbookContract) return false
+        if (runOn != other.runOn) return false
         return action == other.action
     }
 
@@ -41,6 +50,7 @@ class Profiler(id: UUID? = null) {
         var result = id.hashCode()
         result = 31 * result + name.hashCode()
         result = 31 * result + (playbookContract?.hashCode() ?: 0)
+        result = 31 * result + runOn.hashCode()
         result = 31 * result + (action?.hashCode() ?: 0)
         return result
     }

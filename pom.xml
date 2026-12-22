@@ -10,10 +10,12 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>bom</module>
         <module>platform_management</module>
         <module>resource_management</module>
         <module>service_management</module>
         <module>ui</module>
+        <module>docs</module>
         <module>notification_service</module>
         <module>information_service</module>
     </modules>
@@ -101,7 +103,7 @@
     <properties>
         <revision>1.6.0-SNAPSHOT</revision>
         <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) !-->
-        <slm.common.version>1.1.0-SNAPSHOT</slm.common.version>
+        <slm.common.version>1.2.0-SNAPSHOT</slm.common.version>
 
         <java.version>21</java.version>
         <kotlin.version>2.5.0</kotlin.version>
@@ -139,7 +141,7 @@
         <wiremock-spring-boot.version>4.4.3</wiremock-spring-boot.version>
         <spring.statemachine.version>4.0.2</spring.statemachine.version>
         <springaddons-c4-soft.version>9.8.0</springaddons-c4-soft.version>
-        <springdoc.openapi.version>3.2.1</springdoc.openapi.version>
+        <springdoc.openapi.version>3.3.0</springdoc.openapi.version>
         <swagger.version>3.0.0</swagger.version>
         <keycloak.version>26.0.13</keycloak.version>
         <migbase.version>2.2</migbase.version>
@@ -149,15 +151,15 @@
         <mapstruct.version>1.6.3</mapstruct.version>
         <github.docker.java.version>3.2.13</github.docker.java.version>
         <apache.httpcomponents.version>4.5.14</apache.httpcomponents.version>
-        <apache.httpcomponents-client5.version>5.6.6</apache.httpcomponents-client5.version>
+        <apache.httpcomponents-client5.version>5.7</apache.httpcomponents-client5.version>
         <apache.httpcomponents-client5.core.version>5.5.1</apache.httpcomponents-client5.core.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
-        <aas.sdk.version>2.1.0-SNAPSHOT</aas.sdk.version>
+        <aas.sdk.version>2.2.0-SNAPSHOT</aas.sdk.version>
         <!-- iCalendar (RFC 5545) of the IDTA 02067 production calendars, see the job gates of service_management;
              4.1.1: the newest version with a license in ClearlyDefined (BSD-3-Clause) -->
-        <ical4j.version>4.1.1</ical4j.version>
+        <ical4j.version>4.5.0</ical4j.version>
         <vault.client.version>1.2.0</vault.client.version>
-        <ansible.service.version>1.0.0</ansible.service.version>
+        <ansible.service.version>1.2.0-SNAPSHOT</ansible.service.version>
         <consul.client.version>1.1.0</consul.client.version>
         <minio.version>9.0.4</minio.version>
         <commons.io.version>2.22.0</commons.io.version>
@@ -176,7 +178,7 @@
         <testcontainers.keycloak.version>4.4.1</testcontainers.keycloak.version>
         <rest-assured.version>7.0.0</rest-assured.version>
         <docker-java.ansible-service.version>3.7.1</docker-java.ansible-service.version>
-        <commons-compress.version>1.27.1</commons-compress.version>
+        <commons-compress.version>1.28.0</commons-compress.version>
         <assertj.version>3.27.7</assertj.version>
         
         <docker.image.registry>ghcr.io/eclipse-slm</docker.image.registry>
@@ -583,6 +585,30 @@
                 <configuration>
                     <skip>true</skip>
                 </configuration>
+            </plugin>
+            <!-- A release or release candidate (revision without -SNAPSHOT) must not depend on SNAPSHOTs (RELEASE.md,
+                 step 2): during development SNAPSHOTs of the other repositories are fine, the build of a release
+                 fails while one is left !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.7.0</version>
+                <executions>
+                    <execution>
+                        <id>no-snapshot-dependencies-in-releases</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireReleaseDeps>
+                                    <onlyWhenRelease>true</onlyWhenRelease>
+                                    <message>A release must not depend on SNAPSHOT versions: release the component first and pin its version (RELEASE.md, step 2)</message>
+                                </requireReleaseDeps>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <!-- Sign and publish this root POM only (not inherited). The central-publishing plugin cleans its shared
                  work directory in the first reactor project declaring it; making that the root ensures the cleanup

@@ -29,6 +29,14 @@ public interface ChangeRequestActionHandler {
     String contentHash(ChangeRequest changeRequest);
 
     /**
+     * Diff of what the change does, built by the service management (not taken from the requester): e.g. the content
+     * of the current version against the target version as unified diff. Null if there is nothing to show.
+     */
+    default String diff(ChangeRequest changeRequest) {
+        return null;
+    }
+
+    /**
      * Ids of the service options in the request whose values are secret (e.g. passwords): they are kept for the
      * execution but never shown (masked in responses and in the list of changes).
      */
@@ -65,5 +73,14 @@ public interface ChangeRequestActionHandler {
      */
     default java.util.List<RollbackTarget> rollbackTargets(ChangeRequest changeRequest) {
         return java.util.List.of();
+    }
+
+    /**
+     * Status of a change request that is EXECUTING for some time, asked periodically with the identity of the SLM.
+     * Empty (the default): the handler does not tell, e.g. because it completes the change request itself (a rollout);
+     * such change requests are left alone.
+     */
+    default java.util.Optional<ExecutionStatus> executionStatus(ChangeRequest changeRequest, Authentication executor) {
+        return java.util.Optional.empty();
     }
 }

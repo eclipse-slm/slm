@@ -1,6 +1,6 @@
 package org.eclipse.slm.resource_management.common.aas.submodels.aid;
 
-import org.eclipse.slm.aas.model.aid.AidInterfaceSpec;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidInterfaceSpec;
 
 import java.util.List;
 import java.util.Set;

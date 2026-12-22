@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.common.aas;
 
+import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultSubmodelDescriptor;
+import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.aas.core.version.ApiVersion;
 import org.eclipse.slm.aas.server.core.endpoint.AasEndpoint;
@@ -18,11 +20,17 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import static org.mockito.Mockito.doThrow;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** The providers and the endpoints that replace the aas.repositories controllers of the Resource Management. */
@@ -58,7 +66,7 @@ class ResourcesAasEndpointsTest {
                 .submodels(deviceInfo)
                 .build();
         resourcesHandler = AasEndpointHandler.of(resourcesEndpoint);
-        submodelValues = new ResourceSubmodelValues(resourcesEndpoint);
+        submodelValues = new ResourceSubmodelValues(resourcesEndpoint, (SubmodelRegistryClient) null);
 
         var resourceTypesManager = mock(ResourceTypesManager.class);
         var resourceType = new ResourceType("Pi", "Raspberry");
@@ -131,6 +139,61 @@ class ResourcesAasEndpointsTest {
 
         assertThat(values).containsKey("DeviceInfo");
         assertThat(values.get("DeviceInfo")).containsEntry("id", "DeviceInfo-" + resourceId).containsKey("valuesOnlyMap");
+    }
+
+    @Test
+    void submodelValuesAreFilteredByIdShort() {
+        assertThat(submodelValues.collect(resourceId, null, Set.of("DeviceInfo"))).containsOnlyKeys("DeviceInfo");
+        assertThat(submodelValues.collect(resourceId, null, Set.of("Nameplate"))).isEmpty();
+    }
+
+    @Test
+    void submodelsWhoseDescriptorNamesAnotherIdShortAreNotRead() {
+        var registry = mock(SubmodelRegistryClient.class);
+        var descriptor = new DefaultSubmodelDescriptor.Builder().id("DeviceInfo-" + resourceId).idShort("DeviceInfo").build();
+        when(registry.findSubmodelDescriptor("DeviceInfo-" + resourceId)).thenReturn(Optional.of(descriptor));
+        var provider = spy(new DeviceInfoSubmodelProvider(resources));
+        var endpoint = AasEndpoint.builder("/resources")
+                .apiVersion(ApiVersion.V3_0)
+                .shells(new ResourceShellProvider(resources))
+                .submodels(provider)
+                .build();
+        var values = new ResourceSubmodelValues(endpoint, registry);
+
+        assertThat(values.collect(resourceId, null, Set.of("Nameplate"))).isEmpty();
+        verify(provider, never()).getSubmodel(any(), any());
+
+        assertThat(values.collect(resourceId, null, Set.of("DeviceInfo"))).containsOnlyKeys("DeviceInfo");
+    }
+
+    @Test
+    void aFailingRegistryFallsBackToTheMetadata() {
+        var registry = mock(SubmodelRegistryClient.class);
+        when(registry.findSubmodelDescriptor(any())).thenThrow(new IllegalStateException("registry down"));
+        var values = new ResourceSubmodelValues(AasEndpoint.builder("/resources")
+                .apiVersion(ApiVersion.V3_0)
+                .shells(new ResourceShellProvider(resources))
+                .submodels(deviceInfo)
+                .build(), registry);
+
+        assertThat(values.collect(resourceId, null, Set.of("DeviceInfo"))).containsOnlyKeys("DeviceInfo");
+        assertThat(values.collect(resourceId, null, Set.of("Nameplate"))).isEmpty();
+    }
+
+    @Test
+    void submodelValuesRefusedBecauseOfOverloadAreNotLeftOutSilently() {
+        var provider = spy(new DeviceInfoSubmodelProvider(resources));
+        doThrow(new org.eclipse.slm.aas.server.core.error.ServiceUnavailableException("Too many remote reads at once"))
+                .when(provider).getSubmodel(any(), any());
+        var values = new ResourceSubmodelValues(AasEndpoint.builder("/resources")
+                .apiVersion(ApiVersion.V3_0)
+                .shells(new ResourceShellProvider(resources))
+                .submodels(provider)
+                .build(), (SubmodelRegistryClient) null);
+
+        assertThatThrownBy(() -> values.collect(resourceId, null))
+                .isInstanceOfSatisfying(SubmodelsOverloadedException.class,
+                        e -> assertThat(e.getSubmodelIds()).containsExactly("DeviceInfo-" + resourceId));
     }
 
     @Test

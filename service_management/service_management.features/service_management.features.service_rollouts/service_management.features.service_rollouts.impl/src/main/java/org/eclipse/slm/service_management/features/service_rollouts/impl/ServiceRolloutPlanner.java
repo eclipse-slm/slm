@@ -267,7 +267,9 @@ public class ServiceRolloutPlanner {
             for (var id : new LinkedHashSet<>(request.getServiceInstanceIds())) {
                 ServiceInstance instance;
                 try {
-                    instance = this.serviceInstancesHandler.getServiceInstanceOfUser(id, jwt);
+                    // a rollout changes its targets: operate access is needed, read access is not enough
+                    instance = this.serviceInstancesHandler.getServiceInstanceOfUser(id, jwt,
+                            org.eclipse.slm.common.access.AccessMode.EXECUTE);
                 } catch (ServiceInstanceNotFoundException e) {
                     throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
                 }
@@ -279,7 +281,8 @@ public class ServiceRolloutPlanner {
             }
         } else {
             rollout.setAllInstances(true);
-            this.serviceInstancesHandler.getServiceInstancesOfUser(jwt).stream()
+            this.serviceInstancesHandler.getServiceInstancesOfUser(jwt, org.eclipse.slm.common.access.AccessMode.EXECUTE)
+                    .stream()
                     .filter(i -> offering.getId().equals(i.getServiceOfferingId()))
                     .forEach(instances::add);
         }

@@ -34,6 +34,13 @@ interface ServiceJobRun {
     /** Id of the ansible job returned by the submission; `null` before and if the outcome of the submission is unknown. */
     var ansibleJobId: UUID?
 
+    /**
+     * Subject of the user the operation runs for when it runs as the service account (automatic rollback, check),
+     * `null` if the job belongs to the user who started it. This user may read the log of the job.
+     */
+    val onBehalfOf: String?
+        get() = null
+
     val key: String
         get() = key(correlationType, serviceInstanceId.toString())
 

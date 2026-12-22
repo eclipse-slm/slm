@@ -1,6 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.provenance;
 
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstanceObjectTypes;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
@@ -21,8 +25,23 @@ public class InstanceProvenanceService implements org.eclipse.slm.service_manage
 
     private final InstanceProvenanceRepository repository;
 
+    /** Live access to the instance; null in tests that check only the owner snapshot. */
+    private final AccessControlService accessControlService;
+
     public InstanceProvenanceService(InstanceProvenanceRepository repository) {
+        this(repository, (AccessControlService) null);
+    }
+
+    public InstanceProvenanceService(InstanceProvenanceRepository repository,
+                                     AccessControlService accessControlService) {
         this.repository = repository;
+        this.accessControlService = accessControlService;
+    }
+
+    @Autowired
+    public InstanceProvenanceService(InstanceProvenanceRepository repository,
+                                     org.springframework.beans.factory.ObjectProvider<AccessControlService> accessControlService) {
+        this(repository, accessControlService.getIfAvailable());
     }
 
     public Optional<InstanceProvenanceEntity> find(UUID instanceId) {
@@ -61,14 +80,22 @@ public class InstanceProvenanceService implements org.eclipse.slm.service_manage
         repository.deleteById(instanceId);
     }
 
-    /** Admins and members of an owner group snapshot may read; without an authenticated user nobody may. */
+    /**
+     * Admins, the owners in the snapshot (groups or personal subjects, so it stays readable after undeployment) and
+     * whoever may read the live instance (also subjects given read or operate access) may read; without an
+     * authenticated user nobody may.
+     */
     public boolean canRead(UUID instanceId, Principal principal) {
         if (!(principal instanceof JwtAuthenticationToken jwt) || !((Authentication) jwt).isAuthenticated()) {
             return false;
         }
         var user = UserContext.fromJwt(jwt);
         if (user.isAdmin()) return true;
-        return find(instanceId).map(p -> p.getOwnerGroups().stream().anyMatch(g ->
-                user.getGroups().contains(g))).orElse(false);
+        var subjects = user.getSubjects();
+        if (find(instanceId).map(p -> p.getOwnerGroups().stream().anyMatch(subjects::contains)).orElse(false)) {
+            return true;
+        }
+        return accessControlService != null && !user.isSystem() && accessControlService.hasAccess(
+                ServiceInstanceObjectTypes.SERVICE_INSTANCE, instanceId, user, AccessMode.READ);
     }
 }

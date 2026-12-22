@@ -10,7 +10,7 @@ import OnboardingDialog from "@/components/discovery/OnboardingDialog.vue";
 import DiscoveredResourcesDeleteDialog from "@/components/discovery/DiscoveredResourcesDeleteDialog.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {storeToRefs} from "pinia";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import type { DiscoveredResourceDTO, DiscoveryRequest } from "@/api/resource-management/client";
 
 const $toast = useToast();

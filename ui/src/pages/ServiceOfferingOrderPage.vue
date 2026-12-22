@@ -11,11 +11,13 @@ import { storeToRefs } from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import * as yup from "yup";
 import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {useI18n} from "vue-i18n";
 import {isWaitingForProductionWindow} from "@/utils/gatedJob";
 import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
 import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
+import OwnerGroupSelect from "@/components/user/OwnerGroupSelect.vue";
+import {useUserStore} from "@/stores/userStore";
 
 const route = useRoute();
 const required = yup.string().required();
@@ -26,7 +28,10 @@ const resourceClustersStore = useResourceClustersStore();
 const { resourceById } = storeToRefs(resourceDevicesStore);
 const { clusterById } = storeToRefs(resourceClustersStore);
 
+const userStore = useUserStore();
 const selectedResourceId = ref('');
+// undefined: the personal group (the instance belongs to the user)
+const ownerGroup = ref(undefined);
 const orderButtonPressed = ref(false);
 const serviceOfferingVersion = ref(null);
 const matchingResources = ref([]);
@@ -72,6 +77,8 @@ const order = () => {
   const serviceOfferingVersionOrder = {
     serviceOptionValues: serviceOptionValues,
     deploymentCapabilityServiceId: matchingResources.value.find(obj => obj.resourceId === selectedResourceId.value).capabilityServiceId,
+    // only a shared group is sent; without it the instance belongs to the user
+    ownerGroup: ownerGroup.value && ownerGroup.value !== userStore.fullPathUserGroupId ? ownerGroup.value : undefined,
   };
 
   showProgressCircular.value = true;
@@ -245,6 +252,19 @@ onMounted(() => {
         <div
           v-if="selectedResourceId"
         >
+          <base-material-card
+            v-if="userStore.sharedUserGroups.length > 0"
+            color="secondary"
+          >
+            <template #heading>
+              <div>Owner</div>
+            </template>
+            <v-card-text>
+              <v-container fluid>
+                <OwnerGroupSelect v-model="ownerGroup" />
+              </v-container>
+            </v-card-text>
+          </base-material-card>
           <base-material-card
             v-for="serviceOptionCategory in serviceOfferingVersion.serviceOptionCategories"
             :key="serviceOptionCategory.id"

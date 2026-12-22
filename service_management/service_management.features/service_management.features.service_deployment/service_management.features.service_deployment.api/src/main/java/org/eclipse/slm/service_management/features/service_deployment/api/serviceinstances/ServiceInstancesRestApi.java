@@ -108,5 +108,35 @@ public interface ServiceInstancesRestApi {
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
             @RequestBody List<UUID> groupIds
     ) throws ServiceInstanceNotFoundException, ServiceInstanceGroupNotFoundException;
-}
 
+    @RequestMapping(value = "/{serviceInstanceId}/access", method = RequestMethod.GET)
+    @Operation(summary = "Who may access the service instance and how",
+            description = "Needs read access to the instance. One entry per subject with its highest level.")
+    ResponseEntity<List<ServiceInstanceAccessGrant>> getAccessOfServiceInstance(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId
+    ) throws ServiceInstanceNotFoundException;
+
+    @RequestMapping(value = "/{serviceInstanceId}/access", method = RequestMethod.PUT)
+    @Operation(summary = "Give a single user, client (agent, device) or group access to the service instance",
+            description = "Needs owner access (or slm-admin). Sets exactly the given level for the subject (READ, "
+                    + "OPERATE or OWNER), also lower than before. The last owner cannot be downgraded.")
+    @ApiResponse(responseCode = "200", description = "The subject's access",
+            content = @Content(schema = @Schema(implementation = ServiceInstanceAccessGrant.class)))
+    @ApiResponse(responseCode = "400", description = "The subject does not exist (or the client has no service account)")
+    @ApiResponse(responseCode = "409", description = "The change would leave the instance without owner")
+    ResponseEntity<ServiceInstanceAccessGrant> grantAccessToServiceInstance(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
+            @RequestBody ServiceInstanceAccessGrantRequest request
+    ) throws ServiceInstanceNotFoundException;
+
+    @RequestMapping(value = "/{serviceInstanceId}/access", method = RequestMethod.DELETE)
+    @Operation(summary = "Remove the access of a subject from the service instance",
+            description = "Needs owner access (or slm-admin). subject is the policy subject as listed by GET.")
+    @ApiResponse(responseCode = "204", description = "Removed")
+    @ApiResponse(responseCode = "404", description = "The subject has no own access entry for the instance")
+    @ApiResponse(responseCode = "409", description = "The change would leave the instance without owner")
+    ResponseEntity<Void> revokeAccessToServiceInstance(
+            @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId,
+            @RequestParam(name = "subject") String subject
+    ) throws ServiceInstanceNotFoundException;
+}

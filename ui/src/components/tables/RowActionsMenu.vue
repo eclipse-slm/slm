@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 import type {RowAction} from "@/components/tables/rowActions";
 import RowActionsList from "@/components/tables/RowActionsList.vue";
 
@@ -15,7 +15,13 @@ const props = withDefaults(defineProps<{
   tooltip?: string;
 }>(), {tooltip: 'Actions'});
 
+const emit = defineEmits<{ (e: 'opened'): void }>();
+
 const open = ref(false);
+// lets the caller load data the entries need only when the menu is actually opened
+watch(open, (isOpen) => {
+  if (isOpen) emit('opened');
+});
 const hasEntries = computed(() => props.items.some(item => !item.hidden && !item.header && !item.divider));
 </script>
 

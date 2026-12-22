@@ -22,6 +22,8 @@ export const useEnvStore = defineStore('envStore', () => {
 
 
     const _basyxAasGuiUrl = ref(import.meta.env.VITE_APP_BASYX_AAS_GUI_URL || (isProduction ? '/__ENV_BASYX_AAS_GUI_URL__PLACEHOLDER__/' : ''));
+    // Documentation of this version (docs image, served by the installation below /docs/); empty hides the links
+    const _docsUrl = ref(import.meta.env.VITE_APP_DOCS_URL || (isProduction ? '/__ENV_DOCS_URL__PLACEHOLDER__/' : 'https://eclipse-slm.github.io/slm/'));
 
     // Getters
     const appVersion = computed(() => _appVersion.value);
@@ -41,6 +43,7 @@ export const useEnvStore = defineStore('envStore', () => {
 
 
     const basyxAasGuiUrl = computed(() => _basyxAasGuiUrl.value);
+    const docsUrl = computed(() => _docsUrl.value);
 
     return {
         appVersion,
@@ -55,5 +58,6 @@ export const useEnvStore = defineStore('envStore', () => {
         keycloakRealm,
         keycloakClientId,
         basyxAasGuiUrl,
+        docsUrl,
     };
 });

@@ -15,7 +15,7 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactor
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
 import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
-import org.eclipse.slm.aas.model.IDTASubmodelTemplates;
+import org.eclipse.slm.aas.submodeltemplates.IDTASubmodelTemplates;
 import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.resource_management.common.resources.ResourceType;

@@ -1,9 +1,11 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeManagementRoles;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
 import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -96,8 +99,34 @@ public class RiskClassService {
         return toDto(this.repository.save(entity));
     }
 
+    private ChangeRequestJpaRepository changeRequests;
+
+    private ChangeControlService changeControlService;
+
+    @Autowired(required = false)
+    void setUsages(ChangeRequestJpaRepository changeRequests, ChangeControlService changeControlService) {
+        this.changeRequests = changeRequests;
+        this.changeControlService = changeControlService;
+    }
+
+    /** States in which a change request still depends on the rules of its risk class. */
+    static final Set<ChangeRequestState> OPEN_STATES = EnumSet.of(ChangeRequestState.DRAFT,
+            ChangeRequestState.SUBMITTED, ChangeRequestState.APPROVED, ChangeRequestState.EXECUTING);
+
+    /**
+     * Deletes a risk class unless it is in use: the default risk class of the settings, or the class of a change
+     * request that is not finished yet (its approval rule still applies). 409 then.
+     */
     @Transactional
     public void delete(int level) {
+        if (this.changeControlService != null && this.changeControlService.getSettings().defaultRiskClass() == level) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Risk class " + level
+                    + " is the default risk class, choose another default first");
+        }
+        if (this.changeRequests != null && this.changeRequests.existsByRiskClassAndStateIn(level, OPEN_STATES)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Risk class " + level
+                    + " is used by change requests that are not finished yet");
+        }
         this.repository.deleteById(level);
     }
 

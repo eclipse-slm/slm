@@ -7,6 +7,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.core.JacksonException;
@@ -23,6 +26,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -48,26 +52,38 @@ public class ChangeLogServiceImpl implements ChangeLogService {
 
     private final ChangeLogEntryRepository entries;
     private final ChangeLogAnchorRepository anchors;
+    /** Appends: always their own transaction, so that a retry never marks the transaction of a caller rollback-only. */
+    private final TransactionTemplate appendTx;
     private final TransactionTemplate tx;
     private final ChangeLogProperties properties;
+    private final ObjectProvider<KnownInstanceCheck> knownInstances;
     /** Appends per instance are serialized in this JVM; the unique constraint guards against anything else. */
     private final ConcurrentHashMap<UUID, Object> locks = new ConcurrentHashMap<>();
 
     public ChangeLogServiceImpl(ChangeLogEntryRepository entries, ChangeLogAnchorRepository anchors,
-                                PlatformTransactionManager txManager, ChangeLogProperties properties) {
+                                PlatformTransactionManager txManager, ChangeLogProperties properties,
+                                ObjectProvider<KnownInstanceCheck> knownInstances) {
         this.entries = entries;
         this.anchors = anchors;
         this.tx = new TransactionTemplate(txManager);
+        this.appendTx = new TransactionTemplate(txManager);
+        this.appendTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.properties = properties;
+        this.knownInstances = knownInstances;
     }
 
     private static final java.util.Set<String> RESERVED_ACTIONS =
-            java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLBACK", "LOG_PRUNED");
+            java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLBACK", "VERIFICATION", "LOG_PRUNED", "ACCESS_CHANGED");
 
     @Override
     public ChangeLogEntryResult append(UUID serviceInstanceId, ChangeLogEntry entry) {
-        if (RESERVED_ACTIONS.contains(entry.getAction())) {
+        if (entry.getAction() != null && RESERVED_ACTIONS.contains(entry.getAction().trim().toUpperCase(Locale.ROOT))) {
             throw new ChangeLogReservedActionException(entry.getAction());
+        }
+        // logs of arbitrary ids would never be deleted by the retention, which only knows real instances
+        var known = knownInstances.getIfAvailable();
+        if (known != null && !known.exists(serviceInstanceId)) {
+            throw new ChangeLogUnknownInstanceException(serviceInstanceId);
         }
         return appendInternal(serviceInstanceId, entry, "EXTERNAL");
     }
@@ -85,15 +101,25 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         var normalized = normalize(entry);
         var payload = toJson(normalized);
         synchronized (locks.computeIfAbsent(serviceInstanceId, k -> new Object())) {
-            for (int attempt = 0; ; attempt++) {
+            for (int attempt = 1; ; attempt++) {
                 try {
-                    var result = tx.execute(status -> doAppend(serviceInstanceId, normalized, payload, origin));
-                    return result;
+                    return appendTx.execute(status -> doAppend(serviceInstanceId, normalized, payload, origin));
                 } catch (DataIntegrityViolationException e) {
-                    // chain forked or entryId raced: re-read and retry, at most 3 attempts
-                    if (attempt >= 2) throw e;
+                    // another replica appended at the same time (sequence taken) or the entryId raced: re-read and retry.
+                    // Every round at least one writer wins, so the attempts needed are bounded by the writers.
+                    if (attempt >= properties.getAppendAttempts()) throw e;
+                    backoff(attempt);
                 }
             }
+        }
+    }
+
+    /** A few milliseconds, random and growing, so that competing replicas do not retry in lockstep. */
+    private static void backoff(int attempt) {
+        try {
+            Thread.sleep(java.util.concurrent.ThreadLocalRandom.current().nextLong(1, 5L * Math.min(attempt, 10) + 2));
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -135,29 +161,55 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         return stored.equals(candidate);
     }
 
-    @Override
-    public List<StoredChangeLogEntry> getEntries(UUID serviceInstanceId) {
-        return entries.findByServiceInstanceIdOrderBySequenceAsc(serviceInstanceId).stream()
-                .map(e -> new StoredChangeLogEntry(e.getSequence(), e.receivedAt, e.hash, e.getPreviousHash(), fromJson(e.payload), e.getOrigin()))
-                .toList();
+    private static StoredChangeLogEntry toStored(ChangeLogEntryEntity e) {
+        return new StoredChangeLogEntry(e.getSequence(), e.receivedAt, e.hash, e.getPreviousHash(), fromJson(e.payload), e.getOrigin());
     }
 
     @Override
+    public List<StoredChangeLogEntry> getEntries(UUID serviceInstanceId) {
+        return entries.findByServiceInstanceIdOrderBySequenceAsc(serviceInstanceId).stream().map(ChangeLogServiceImpl::toStored).toList();
+    }
+
+    @Override
+    public List<StoredChangeLogEntry> getPage(UUID serviceInstanceId, long afterSequence, int limit) {
+        return entries.findByServiceInstanceIdAndSequenceGreaterThanOrderBySequenceAsc(serviceInstanceId, afterSequence,
+                PageRequest.of(0, Math.max(1, limit))).stream().map(ChangeLogServiceImpl::toStored).toList();
+    }
+
+    @Override
+    public List<StoredChangeLogEntry> getLatest(UUID serviceInstanceId, Long beforeSequence, int limit) {
+        return entries.findByServiceInstanceIdAndSequenceLessThanOrderBySequenceDesc(serviceInstanceId,
+                beforeSequence == null ? Long.MAX_VALUE : beforeSequence, PageRequest.of(0, Math.max(1, limit))).stream()
+                .map(ChangeLogServiceImpl::toStored).toList();
+    }
+
+    @Override
+    public long count(UUID serviceInstanceId) {
+        return entries.countByServiceInstanceId(serviceInstanceId);
+    }
+
+    /** Streams the chain in chunks, so that a log of 100,000 entries never sits in memory at once. */
+    @Override
     public boolean verify(UUID serviceInstanceId) {
-        var stored = entries.findByServiceInstanceIdOrderBySequenceAsc(serviceInstanceId);
         var anchor = anchors.findById(serviceInstanceId);
         String previous = anchor.map(a -> a.lastPrunedHash).orElse(null);
         long expectedSequence = anchor.map(a -> a.getLastPrunedSequence() + 1).orElse(1L);
-        for (var e : stored) {
-            if (e.getSequence() != expectedSequence
-                    || !java.util.Objects.equals(e.getPreviousHash(), previous)
-                    || !e.hash.equals(chainHash(serviceInstanceId, e.getSequence(), e.receivedAt, e.getOrigin(), previous, e.payload))) {
-                return false;
+        long after = expectedSequence - 1;
+        var page = PageRequest.of(0, properties.getChunkSize());
+        while (true) {
+            var chunk = entries.findByServiceInstanceIdAndSequenceGreaterThanOrderBySequenceAsc(serviceInstanceId, after, page);
+            if (chunk.isEmpty()) return true;
+            for (var e : chunk) {
+                if (e.getSequence() != expectedSequence
+                        || !java.util.Objects.equals(e.getPreviousHash(), previous)
+                        || !e.hash.equals(chainHash(serviceInstanceId, e.getSequence(), e.receivedAt, e.getOrigin(), previous, e.payload))) {
+                    return false;
+                }
+                previous = e.hash;
+                expectedSequence++;
             }
-            previous = e.hash;
-            expectedSequence++;
+            after = chunk.get(chunk.size() - 1).getSequence();
         }
-        return true;
     }
 
     /** Entries older than the retention are pruned; the last pruned hash becomes the anchor of the rest. */
@@ -172,12 +224,14 @@ public class ChangeLogServiceImpl implements ChangeLogService {
         if (retention.isZero()) return 0;
         var cutoff = Instant.now().minus(retention);
         Integer pruned = tx.execute(status -> {
-            var all = entries.findByServiceInstanceIdOrderBySequenceAsc(instanceId);
-            int keepFrom = Math.max(0, all.size() - properties.getMinEntriesKept());
-            ChangeLogEntryEntity lastToPrune = null;
-            for (int i = 0; i < keepFrom; i++) {
-                if (all.get(i).receivedAt.isBefore(cutoff)) lastToPrune = all.get(i); else break;
-            }
+            var last = entries.findFirstByServiceInstanceIdOrderBySequenceDesc(instanceId);
+            if (last.isEmpty()) return 0;
+            // the newest minEntriesKept entries stay, however old
+            long maxPrunable = last.get().getSequence() - properties.getMinEntriesKept();
+            if (maxPrunable < 1) return 0;
+            var upTo = entries.findMaxSequenceReceivedBefore(instanceId, maxPrunable, cutoff);
+            if (upTo == null) return 0;
+            var lastToPrune = entries.findByServiceInstanceIdAndSequence(instanceId, upTo).orElse(null);
             if (lastToPrune == null) return 0;
             int count = entries.deleteUpToSequence(instanceId, lastToPrune.getSequence());
             var anchor = anchors.findById(instanceId).orElseGet(ChangeLogAnchorEntity::new);

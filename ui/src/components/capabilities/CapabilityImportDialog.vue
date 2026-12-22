@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { useToast } from 'vue-toast-notification';
+import { useToast } from '@/utils/toast';
 import ResourceManagementClient from '@/api/resource-management/resource-management-client';
 import logRequestError from '@/api/restApiHelper';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';

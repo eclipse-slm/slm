@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.undeployment;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.RequestChannel;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
@@ -75,7 +76,7 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, serviceInstance.getCapabilityServiceId());
 
-        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UNDEPLOY, serviceHoster.getCapabilityService().getCapability());
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UNDEPLOY, serviceHoster, jwtAuthenticationToken);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
         var secretRefs = new ArrayList<NamedSecretRef>();
@@ -99,7 +100,10 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(), serviceInstance.getResourceId());
         undeploymentJobRun.setOnBehalfOf(onBehalfOf);
         undeploymentJobRun.setChangeRequestId(changeRequestId);
-        undeploymentJobRun.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
+        undeploymentJobRun.setRequestedVia(RequestChannel.of(jwtAuthenticationToken));
+        // The observation window of an earlier update ends before the job starts: no automatic rollback must deploy
+        // the service again, not even from a check result that arrives while the job is being started
+        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
         if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService) {
             // on the members of the cluster, see runAnsibleCapabilityAction(..., ServiceHoster, ...)
             this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
@@ -108,8 +112,6 @@ public class ServiceUndeploymentHandler extends AbstractServiceDeploymentHandler
             this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
                     serviceInstance.getResourceId(), serviceName, vars, secretRefs, Map.of(), undeploymentJobRun);
         }
-        // The observation window of an earlier update ends: no automatic rollback must deploy the service again
-        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
     }
 
     /**

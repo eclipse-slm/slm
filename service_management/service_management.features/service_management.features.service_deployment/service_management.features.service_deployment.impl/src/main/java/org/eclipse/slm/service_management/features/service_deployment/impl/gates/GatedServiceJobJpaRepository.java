@@ -18,4 +18,6 @@ public interface GatedServiceJobJpaRepository extends JpaRepository<GatedService
     List<GatedServiceJob> findByServiceInstanceId(UUID serviceInstanceId);
 
     List<GatedServiceJob> findByResourceId(UUID resourceId);
+
+    List<GatedServiceJob> findByChangeRequestId(UUID changeRequestId);
 }

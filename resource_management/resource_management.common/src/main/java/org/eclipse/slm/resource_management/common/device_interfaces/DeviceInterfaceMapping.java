@@ -7,10 +7,10 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultQualifier;
-import org.eclipse.slm.aas.model.aid.AidDataPoint;
-import org.eclipse.slm.aas.model.aid.AidInterfaceSpec;
-import org.eclipse.slm.aas.model.aid.AidProtocol;
-import org.eclipse.slm.aas.model.aid.AidSecurityScheme;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidDataPoint;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidInterfaceSpec;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidProtocol;
+import org.eclipse.slm.aas.submodeltemplates.aid.AidSecurityScheme;
 import org.eclipse.slm.common.providedservices.ProvidedServicesAid;
 
 import java.util.ArrayList;

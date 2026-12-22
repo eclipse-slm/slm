@@ -65,6 +65,9 @@ public class ServiceOfferingVersionDeploymentRestController {
 
     @RequestMapping(value = "/{serviceOfferingId}/versions/{serviceOfferingVersionId}/order", method = RequestMethod.POST)
     @Operation(summary = "Order service offering version", description = "200: the deployment job was started. "
+            + "Optional ownerGroup (/userGroups/<name>) makes a shared group the owner of the instance: 400 for any "
+            + "other path, 403 if the caller is not a member (admins and backend services may use any group); "
+            + "without it the user owns the instance. "
             + "202: it waits for the production window of the target resource (Location: the gated job).")
     @ApiResponse(responseCode = "200", description = "The deployment job was started (no body)")
     @ApiResponse(responseCode = "202", description = "The deployment waits for the production window of the target "
@@ -81,6 +84,10 @@ public class ServiceOfferingVersionDeploymentRestController {
         // Set by internal callers only (change requests, jobs started as system), never by a client
         serviceOrder.setOnBehalfOf(null);
         serviceOrder.setChangeRequestId(null);
+        // Owners and operators are decided here from the requested owner group, never taken from the body
+        serviceOrder.setOwners(OrderOwnerGroup.ownersOf(jwtAuthenticationToken, serviceOrder.getOwnerGroup()));
+        serviceOrder.setOperators(null);
+        serviceOrder.setOwnerGroup(null);
         try {
             var gated = this.serviceOfferingOrderHandler.orderServiceOfferingById(
                     serviceOfferingId,

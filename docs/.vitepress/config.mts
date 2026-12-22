@@ -3,20 +3,35 @@ import { tabsMarkdownPlugin } from 'vitepress-plugin-tabs'
 import lightbox from "vitepress-plugin-lightbox"
 
 const repo = 'https://github.com/eclipse-slm/slm'
+const onlineDocs = 'https://eclipse-slm.github.io/slm/'
+
+// Two ways to publish the docs:
+// - GitHub Pages (default): served below /slm/, every release below /slm/version/X.Y/ (VERSION_PATH)
+// - bundled with an installation (docs image): DOCS_BASE sets the path the site is served at (e.g. /docs/) and
+//   DOCS_VERSION the SLM version it belongs to; the version menu then links to the online docs of all versions
+const bundled = !!process.env.DOCS_BASE
+const base = process.env.DOCS_BASE || `/slm${process.env.VERSION_PATH || '/'}`
+const versionNav = bundled
+  ? {
+      text: process.env.DOCS_VERSION || 'bundled',
+      items: [{ text: 'Online documentation (all versions)', link: onlineDocs }]
+    }
+  : { component: "versions" }
 
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   title: "Eclipse SLM",
   description: "Eclipse Service Lifecycle Management (SLM) – manage software services in production environments from release to decommissioning: onboard heterogeneous resources, publish services in a self-service catalog and deploy them automatically.",
-  base: `/slm${process.env.VERSION_PATH || '/'}`,
+  base,
   lang: 'en-US',
   cleanUrls: false,
-  lastUpdated: true,
+  // needs the git history, which the docs image build does not have
+  lastUpdated: !bundled,
   // Internal design specs and implementation plans: kept in the repository, not part of the published docs
   // (their prose contains generic types like Map<UUID, String>, which Vue would parse as HTML tags)
   srcExclude: ['**/README.md', 'superpowers/**'],
   head: [
-    ['link', { rel: 'icon', href: `/slm${process.env.VERSION_PATH || '/'}favicon.ico` }],
+    ['link', { rel: 'icon', href: `${base}favicon.ico` }],
     ['meta', { name: 'theme-color', content: '#00a0e3' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:title', content: 'Eclipse Service Lifecycle Management' }],
@@ -49,9 +64,7 @@ export default defineConfig({
           { text: 'Eclipse Project', link: 'https://projects.eclipse.org/projects/dt.slm' },
         ]
       },
-      {
-        component: "versions"
-      }
+      versionNav
     ],
 
     search: {
@@ -117,7 +130,9 @@ export default defineConfig({
                 { text: "Clusters", link: "/docs/usage/resource-management/clusters" },
                 { text: "Discovery", link: "/docs/usage/resource-management/discovery" },
                 { text: "Profiler", link: "/docs/usage/resource-management/profiler" },
+                { text: "Target Runtime", link: "/docs/usage/resource-management/target-runtime" },
                 { text: "Firmware Update", link: "/docs/usage/resource-management/firmware-update" },
+                { text: "Who May Start Jobs", link: "/docs/usage/resource-management/job-permissions" },
               ]
             },
             {
@@ -125,9 +140,12 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "Service Offerings", link: "/docs/usage/service-management/service-offerings" },
+                { text: "Access to Service Instances", link: "/docs/usage/service-management/service-instance-access" },
                 { text: "Service Rollouts", link: "/docs/usage/service-management/service-rollouts" },
+                { text: "Change Requests", link: "/docs/usage/service-management/change-requests" },
                 { text: "Production Windows", link: "/docs/usage/service-management/production-windows" },
-                { text: "Autonomy Policies", link: "/docs/usage/service-management/autonomy-policies" }
+                { text: "Autonomy Policies", link: "/docs/usage/service-management/autonomy-policies" },
+                { text: "Change Log", link: "/docs/usage/service-management/change-log" }
               ]
             },
           ],

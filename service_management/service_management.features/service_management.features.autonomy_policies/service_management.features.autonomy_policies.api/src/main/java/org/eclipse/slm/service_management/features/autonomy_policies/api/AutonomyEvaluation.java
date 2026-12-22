@@ -12,6 +12,7 @@ import java.util.UUID;
  * @param approverRef   {@code policy:<id>@<version>} if approved automatically
  * @param reviewDueAt   deadline for the human review of an automatic approval, null if no review is required
  * @param reasons       why a human has to decide (for {@link AutonomyDecision#REQUIRE_HUMAN})
+ * @param contentHash   SHA-256 of the approved policy version that decided (for an automatic approval)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AutonomyEvaluation(
@@ -21,8 +22,14 @@ public record AutonomyEvaluation(
         AutonomyLevel autonomyLevel,
         String approverRef,
         Instant reviewDueAt,
-        List<String> reasons
+        List<String> reasons,
+        String contentHash
 ) {
+    public AutonomyEvaluation(AutonomyDecision decision, UUID policyId, Integer policyVersion, AutonomyLevel autonomyLevel,
+                              String approverRef, Instant reviewDueAt, List<String> reasons) {
+        this(decision, policyId, policyVersion, autonomyLevel, approverRef, reviewDueAt, reasons, null);
+    }
+
     public static AutonomyEvaluation abstain() {
         return new AutonomyEvaluation(AutonomyDecision.ABSTAIN, null, null, null, null, null, List.of());
     }

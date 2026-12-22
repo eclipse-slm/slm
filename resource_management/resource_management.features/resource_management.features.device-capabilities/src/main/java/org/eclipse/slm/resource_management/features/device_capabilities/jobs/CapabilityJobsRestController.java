@@ -1,6 +1,10 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
 import io.swagger.v3.oas.annotations.Operation;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
 import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
@@ -24,9 +28,12 @@ public class CapabilityJobsRestController {
 
     private final CapabilityJobService capabilityJobService;
 
+    private final ResourceJobGuard resourceJobGuard;
+
     @Autowired
-    public CapabilityJobsRestController(CapabilityJobService capabilityJobService) {
+    public CapabilityJobsRestController(CapabilityJobService capabilityJobService, ResourceJobGuard resourceJobGuard) {
         this.capabilityJobService = capabilityJobService;
+        this.resourceJobGuard = resourceJobGuard;
     }
 
     @RequestMapping(value = "/{resourceId}/capabilities/jobs", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -39,6 +46,7 @@ public class CapabilityJobsRestController {
     }
 
     @RequestMapping(value = "/{resourceId}/capabilities", method = RequestMethod.PUT)
+    @AuthorizedAsSlmOperator
     @Operation(summary = "Install capability on resource")
     public ResponseEntity installCapabilityOnDevice(
             @PathVariable(name = "resourceId")                                                   UUID resourceId,
@@ -50,6 +58,7 @@ public class CapabilityJobsRestController {
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, fullPathOwnerGroupId);
+        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL, resourceId));
 
         this.capabilityJobService.initCapabilityJob(jwtAuthenticationToken, resourceId, capabilityId, skipInstall, configParameters, forceInstall, fullPathOwnerGroupId);
 
@@ -57,12 +66,14 @@ public class CapabilityJobsRestController {
     }
 
     @RequestMapping(value="/{resourceId}/capabilities", method = RequestMethod.DELETE)
+    @AuthorizedAsSlmOperator
     @Operation(summary = "Uninstall capability from resource")
     public ResponseEntity removeCapabilityFromDevice(
             @PathVariable(name = "resourceId")           UUID resourceId,
             @RequestParam(name = "capabilityId")      UUID capabilityId
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.CAPABILITY_UNINSTALL, resourceId));
 
         this.capabilityJobService.uninstallCapability(jwtAuthenticationToken, resourceId, capabilityId);
 

@@ -123,6 +123,10 @@ components:
             type:
             - "string"
             - "null"
+          images:
+            items:
+              $ref: "#/components/schemas/ImageVariant"
+            type: "array"
           parameter:
             items:
               $ref: "#/components/schemas/ActionParameter"
@@ -164,6 +168,10 @@ components:
             type:
             - "string"
             - "null"
+          images:
+            items:
+              $ref: "#/components/schemas/ImageVariant"
+            type: "array"
           issueResourceCertificate:
             type: "boolean"
           issueResourceClientCredentials:
@@ -363,6 +371,20 @@ components:
           items:
             $ref: "#/components/schemas/CapabilityType"
           type: "array"
+      type: "object"
+    CapabilityCompatibility:
+      properties:
+        capabilityId:
+          format: "uuid"
+          type: "string"
+        compatible:
+          type: "boolean"
+        image:
+          type: "string"
+        message:
+          type: "string"
+        status:
+          $ref: "#/components/schemas/ImageSelectionStatus"
       type: "object"
     CapabilityDTOApi:
       discriminator:
@@ -1301,6 +1323,24 @@ components:
             type: "string"
           type: "array"
       type: "object"
+    ImageSelectionStatus:
+      enum:
+      - "UNCONSTRAINED"
+      - "SELECTED"
+      - "NOT_PROFILED"
+      - "INCOMPATIBLE"
+      type: "string"
+    ImageVariant:
+      properties:
+        image:
+          type: "string"
+        requires:
+          additionalProperties:
+            items:
+              type: "string"
+            type: "array"
+          type: "object"
+      type: "object"
     Key:
       properties:
         type:
@@ -1394,6 +1434,10 @@ components:
           type:
           - "string"
           - "null"
+        runOn:
+          items:
+            type: "string"
+          type: "array"
       type: "object"
     ProfilerDTOApi:
       properties:
@@ -1410,6 +1454,10 @@ components:
           type:
           - "string"
           - "null"
+        runOn:
+          items:
+            type: "string"
+          type: "array"
       type: "object"
     ProfilerGitImportRequest:
       properties:
@@ -1439,6 +1487,13 @@ components:
         subprotocolBody:
           type: "string"
         subprotocolBodyEncoding:
+          type: "string"
+      type: "object"
+    PythonInterpreter:
+      properties:
+        path:
+          type: "string"
+        version:
           type: "string"
       type: "object"
     Reference:
@@ -1720,6 +1775,31 @@ components:
         semanticId:
           type: "string"
       type: "object"
+    TargetRuntime:
+      properties:
+        architecture:
+          type: "string"
+        initSystem:
+          type: "string"
+        osId:
+          type: "string"
+        osPrettyName:
+          type: "string"
+        osVersionId:
+          type: "string"
+        probedAt:
+          format: "date-time"
+          type: "string"
+        pythonInterpreters:
+          items:
+            $ref: "#/components/schemas/PythonInterpreter"
+          type: "array"
+        resourceId:
+          format: "uuid"
+          type: "string"
+        systemdVersion:
+          type: "string"
+      type: "object"
     UpdateInformationResource:
       properties:
         availableFirmwareVersions:
@@ -1902,6 +1982,29 @@ paths:
           description: "OK"
       tags:
       - "Metrics"
+  /owner-groups/usage:
+    get:
+      operationId: "getOwnerGroupUsage"
+      parameters:
+      - in: "query"
+        name: "group"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  format: "int64"
+                  type: "integer"
+                type: "object"
+          description: "OK"
+      summary: "Count the objects per type that the group owns (admins and backend\
+        \ services only)"
+      tags:
+      - "Owner Groups"
   /resources:
     get:
       operationId: "getResources"
@@ -2960,6 +3063,29 @@ paths:
       summary: "Install capability on resource"
       tags:
       - "Capabilities"
+  /resources/{resourceId}/capabilities/compatibility:
+    get:
+      operationId: "getCapabilityCompatibilityOfResource"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/CapabilityCompatibility"
+                type: "array"
+          description: "OK"
+      summary: "Tell for every capability whether it can run on the resource (from\
+        \ its target runtime)"
+      tags:
+      - "Capabilities"
   /resources/{resourceId}/capabilities/jobs:
     get:
       operationId: "getCapabilityJobsOfResource"
@@ -3333,6 +3459,10 @@ paths:
       - "Resources AAS"
   /resources/{resourceId}/submodels/values:
     get:
+      description: "With idShort, only the submodels with one of these idShorts; submodels\
+        \ of other servers whose descriptor names another idShort are not read. If\
+        \ a submodel was refused because too many remote reads run at once, the answer\
+        \ is 503 with Retry-After instead of an incomplete result."
       operationId: "getResourceSubmodelValues"
       parameters:
       - in: "path"
@@ -3341,6 +3471,13 @@ paths:
         schema:
           format: "uuid"
           type: "string"
+      - in: "query"
+        name: "idShort"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
       responses:
         "200":
           content:
@@ -3348,6 +3485,12 @@ paths:
               schema:
                 type: "string"
           description: "OK"
+        "503":
+          content:
+            '*/*':
+              schema:
+                type: "string"
+          description: "Overloaded, retry after the time in Retry-After"
       summary: "Get the values of all submodels of a resource (local and remote),\
         \ by submodel idShort"
       tags:
@@ -3377,6 +3520,44 @@ paths:
       summary: "Delete resource submodel"
       tags:
       - "Resources AAS"
+  /resources/{resourceId}/target-runtime:
+    get:
+      operationId: "getTargetRuntimeOfResource"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TargetRuntime"
+          description: "OK"
+      summary: "Get the target runtime of the resource (Python interpreters, OS, init\
+        \ system); 404 if the resource was not probed yet"
+      tags:
+      - "Target runtime"
+  /resources/{resourceId}/target-runtime/probe:
+    post:
+      operationId: "probeTargetRuntimeOfResource"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Start the target runtime probe on the resource; the result is stored\
+        \ when the job is done"
+      tags:
+      - "Target runtime"
   /resources/{resourceId}/updates:
     get:
       operationId: "getUpdateInformationOfResource"

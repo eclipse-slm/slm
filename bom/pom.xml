@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>slm.bom</artifactId>
+
+    <name>Eclipse SLM - bom</name>
+    <description>Versions of the libraries the SLM core is built with (aas-sdk, slm-common, vault-, consul- and ansible-service client). Import it with scope import in projects that build on the SLM core modules, so that they use the same versions as the core.</description>
+    <version>${revision}</version>
+    <packaging>pom</packaging>
+
+    <parent>
+        <groupId>org.eclipse.slm</groupId>
+        <artifactId>slm</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <build>
+        <plugins>
+            <!-- Sign and publish to Maven Central like the other modules (the plugins of the root pom are not inherited) !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+            </plugin>
+            <!-- The default flatten mode (ossrh) of the parent drops the dependencyManagement; bom keeps it, with all
+                 versions resolved !-->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>flatten-maven-plugin</artifactId>
+                <configuration>
+                    <flattenMode>bom</flattenMode>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- AAS SDK (aas.*, AAS4J, Feign) !-->
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.bom</artifactId>
+                <version>${aas.sdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- slm-common !-->
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.utils</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.access</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.database</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.keycloak</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.model</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.minio</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.messaging</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.credentials</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.restclient</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.restserver</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.openapi-spec-test-support</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.startup-test-support</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.provided-services</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.access-check</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.parent</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.parent.service</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>common.parent.client</artifactId>
+                <version>${slm.common.version}</version>
+            </dependency>
+            <!-- Clients of the other SLM repositories !-->
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>vault.client</artifactId>
+                <version>${vault.client.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>vault.model</artifactId>
+                <version>${vault.client.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>consul.client</artifactId>
+                <version>${consul.client.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>consul.model</artifactId>
+                <version>${consul.client.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>ansible_service.api</artifactId>
+                <version>${ansible.service.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>ansible_service.service.client</artifactId>
+                <version>${ansible.service.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+</project>

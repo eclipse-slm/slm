@@ -10,6 +10,8 @@ import org.eclipse.slm.service_management.features.change_requests.api.Evidence;
 import org.eclipse.slm.service_management.features.change_requests.api.EvidenceStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
 import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestEventType;
 import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalEvaluation;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApprovalPolicyEvaluator;
@@ -288,6 +290,20 @@ class ChangeRequestServiceTest {
 
         assertThatThrownBy(() -> service.confirmReview(cr.id(), null, AGENT)).isInstanceOf(AccessDeniedException.class);
         assertThat(service.confirmReview(cr.id(), "fine", BOB).reviewStatus()).isEqualTo(ReviewStatus.CONFIRMED);
+    }
+
+    @Test
+    void diffIsBuiltByTheSlmAndTheRequestersTextIsIgnored() {
+        executeOnApproval = false;
+        when(executor.diff(any())).thenReturn("--- version a\n+++ version b\n");
+        var cr = service.create(update(1, List.of()), AGENT);
+        assertThat(cr.diffText()).isEqualTo("--- version a\n+++ version b\n");
+
+        when(executor.diff(any())).thenReturn(null);
+        assertThat(service.create(update(1, List.of()), AGENT).diffText()).isNull();
+
+        when(executor.diff(any())).thenThrow(new IllegalStateException("offering service down"));
+        assertThat(service.create(update(1, List.of()), AGENT).diffText()).isNull();
     }
 
     @Test
@@ -683,7 +699,8 @@ class ChangeRequestServiceTest {
         var request = new ChangeRequestCreateRequest("Rollout", null, ChangeRequestAction.ROLLOUT, null, null,
                 "rollout-2", null, null, null, null, 1, null, null, null, null, null, null, null, null);
         var cr = service.create(request, CAROL);
-        when(repository.findAllByOrderByCreatedAtDesc()).thenAnswer(inv -> List.copyOf(store.values()));
+        when(repository.findByStateInAndArchivedFalseOrderByCreatedAtDesc(any()))
+                .thenAnswer(inv -> List.copyOf(store.values()));
 
         when(resourceAccess.readable(any(), any())).thenReturn(java.util.Set.of(RESOURCE));
         assertThatThrownBy(() -> service.get(cr.id(), ALICE)).isInstanceOf(ResponseStatusException.class);
@@ -752,6 +769,54 @@ class ChangeRequestServiceTest {
     }
 
     @Test
+    void systemChangeIsRecordedAsExecutingAndCompletedByItsJob() {
+        var resourceId = UUID.randomUUID();
+        var instanceId = UUID.randomUUID();
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
+
+        var cr = service.recordStarted(new org.eclipse.slm.service_management.features.change_requests.api.spi
+                .SystemChangeRequests.SystemChange(ChangeRequestAction.ROLLBACK, "Automatic rollback", "check failed",
+                "rule:post-deployment-check", "system:post-deployment-check", "approver",
+                new org.eclipse.slm.service_management.features.change_requests.api.Trigger("POST_DEPLOYMENT_CHECK",
+                        "order-1"), null, resourceId, instanceId, UUID.randomUUID(), from, to, List.of("group-a")));
+
+        assertThat(cr.type()).isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestType.SYSTEM);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.EXECUTING);
+        assertThat(cr.requester().type()).isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.RequesterType.SYSTEM);
+        assertThat(cr.approvals()).singleElement().satisfies(a -> {
+            assertThat(a.approverType()).isEqualTo(ApproverType.POLICY);
+            assertThat(a.approverRef()).isEqualTo("rule:post-deployment-check");
+        });
+        assertThat(cr.executedOnBehalfOf()).isEqualTo("approver");
+        assertThat(cr.affectedServiceInstanceIds()).containsExactly(instanceId);
+        assertThat(cr.changes()).singleElement().satisfies(c -> {
+            assertThat(c.oldValue()).isEqualTo(from.toString());
+            assertThat(c.newValue()).isEqualTo(to.toString());
+        });
+        assertThat(service.executionOf(cr.id())).isPresent();
+
+        service.onServiceOperationFinished(new ServiceOperationFinishedEvent(ServiceOperationType.ROLLBACK,
+                instanceId, "job-9", true, Instant.now(), null, cr.id()));
+
+        assertThat(store.get(cr.id()).state).isEqualTo(ChangeRequestState.SUCCEEDED);
+    }
+
+    @Test
+    void noteAppendsToTheLogOnly() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        var before = store.get(cr.id()).state;
+
+        service.note(cr.id(), org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestEventType.JOB_GATE,
+                "system", "GATE_WAITING: window closed");
+        service.note(UUID.randomUUID(), org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestEventType.JOB_GATE,
+                "system", "unknown change request is ignored");
+
+        assertThat(store.get(cr.id()).state).isEqualTo(before);
+        assertThat(store.get(cr.id()).log).anySatisfy(e -> assertThat(e.message()).isEqualTo("GATE_WAITING: window closed"));
+    }
+
+    @Test
     void jobOfTheChangeRequestCompletesItByItsId() {
         var cr = service.create(update(1, List.of()), AGENT);
         service.approve(cr.id(), null, ALICE);
@@ -813,5 +878,246 @@ class ChangeRequestServiceTest {
         assertThatThrownBy(() -> service.approve(cr.id(), null, ALICE)).isInstanceOf(AccessDeniedException.class);
         var lead = caller("lead", "slm-user", "slm-operator", "shift-lead");
         assertThat(service.approve(cr.id(), null, lead).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    // ------------------------------------------------------------------------------------------- execution watchdog
+
+    private static final java.time.Duration GRACE = java.time.Duration.ofMinutes(5);
+    private static final java.time.Duration TIMEOUT = java.time.Duration.ofHours(24);
+
+    private ChangeRequest executing() {
+        when(repository.findByState(ChangeRequestState.EXECUTING)).thenAnswer(inv -> store.values().stream()
+                .filter(e -> e.state == ChangeRequestState.EXECUTING).toList());
+        var cr = service.create(update(1, List.of()), AGENT);
+        var approved = service.approve(cr.id(), null, ALICE);
+        assertThat(approved.state()).isEqualTo(ChangeRequestState.EXECUTING);
+        return approved;
+    }
+
+    private void status(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus status) {
+        when(executor.executionStatus(any(), any())).thenReturn(Optional.ofNullable(status));
+    }
+
+    @Test
+    void watchdogLeavesYoungAndRunningExecutionsAlone() {
+        var cr = executing();
+        status(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.lost("gone"));
+        clock.now = clock.now.plus(java.time.Duration.ofMinutes(1));
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isZero();
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isZero();
+        verify(executor, org.mockito.Mockito.never()).executionStatus(any(), any());
+
+        status(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.running("job-1"));
+        clock.now = clock.now.plus(java.time.Duration.ofHours(1));
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isZero();
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isZero();
+        assertThat(service.get(cr.id(), ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
+    void watchdogFailsLostExecutionOnlyAtTheSecondCheck() {
+        var cr = executing();
+        status(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.lost("no job"));
+        clock.now = clock.now.plus(java.time.Duration.ofMinutes(10));
+
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isZero();
+        assertThat(service.get(cr.id(), ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
+
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isEqualTo(1);
+        var failed = service.get(cr.id(), ALICE);
+        assertThat(failed.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(failed.executionDetail()).contains("lost").contains("no job");
+    }
+
+    @Test
+    void watchdogForgetsSuspicionWhenTheJobShowsUpAgain() {
+        var cr = executing();
+        clock.now = clock.now.plus(java.time.Duration.ofMinutes(10));
+        status(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.lost("no job"));
+        service.checkExecutions(GRACE, TIMEOUT);
+        status(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.running("job-1"));
+        service.checkExecutions(GRACE, TIMEOUT);
+        status(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.lost("no job"));
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isZero();
+        assertThat(service.get(cr.id(), ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
+    void watchdogTakesOverTheResultOfAFinishedJob() {
+        var cr = executing();
+        clock.now = clock.now.plus(java.time.Duration.ofMinutes(10));
+        status(new org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus(
+                org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.SUCCEEDED,
+                "job-2", "Job job-2 ended SUCCESSFUL"));
+        service.checkExecutions(GRACE, TIMEOUT);
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isEqualTo(1);
+        var done = service.get(cr.id(), ALICE);
+        assertThat(done.state()).isEqualTo(ChangeRequestState.SUCCEEDED);
+        assertThat(done.jobIds()).contains("job-1", "job-2");
+    }
+
+    @Test
+    void watchdogFailsExecutionsBeyondTheTimeout() {
+        var cr = executing();
+        status(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.running("job-1"));
+        clock.now = clock.now.plus(TIMEOUT).plusSeconds(1);
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isEqualTo(1);
+        var failed = service.get(cr.id(), ALICE);
+        assertThat(failed.state()).isEqualTo(ChangeRequestState.FAILED);
+        assertThat(failed.executionDetail()).contains("did not finish").contains("job-1");
+    }
+
+    @Test
+    void watchdogLeavesExecutionsAloneWhoseHandlerDoesNotTell() {
+        var cr = executing();
+        status(null);
+        clock.now = clock.now.plus(TIMEOUT).plusSeconds(1);
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isZero();
+        assertThat(service.checkExecutions(GRACE, TIMEOUT)).isZero();
+        assertThat(service.get(cr.id(), ALICE).state()).isEqualTo(ChangeRequestState.EXECUTING);
+    }
+
+    @Test
+    void jobEndIsRetriedWhenTheStartIsRecordedConcurrently() {
+        var cr = executing();
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.doAnswer(inv -> {
+            ChangeRequestEntity e = inv.getArgument(0);
+            if (e.state == ChangeRequestState.SUCCEEDED && attempts.getAndIncrement() == 0) {
+                // what the database does when the start of the job was saved in between: the copy is stale
+                store.put(e.id, copyOf(e));
+                throw new org.springframework.orm.ObjectOptimisticLockingFailureException(ChangeRequestEntity.class, e.id);
+            }
+            store.put(e.id, e);
+            return e;
+        }).when(repository).save(any());
+        service.onServiceOperationFinished(new org.eclipse.slm.service_management.features.service_deployment.api
+                .events.ServiceOperationFinishedEvent(
+                org.eclipse.slm.service_management.features.service_deployment.api.events.ServiceOperationType.UPDATE,
+                cr.targetServiceInstanceId(), "job-1", true, clock.now, "alice", cr.id()));
+        assertThat(attempts.get()).isEqualTo(2);
+        assertThat(service.get(cr.id(), ALICE).state()).isEqualTo(ChangeRequestState.SUCCEEDED);
+    }
+
+    /** A copy of the entity as it was still EXECUTING (another instance, as JPA would load it). */
+    private static ChangeRequestEntity copyOf(ChangeRequestEntity e) {
+        var copy = new ChangeRequestEntity(e.id);
+        copy.title = e.title;
+        copy.action = e.action;
+        copy.type = e.type;
+        copy.state = ChangeRequestState.EXECUTING;
+        copy.createdAt = e.createdAt;
+        copy.decidedAt = e.decidedAt;
+        copy.riskClass = e.riskClass;
+        copy.requesterSubject = e.requesterSubject;
+        copy.requesterType = e.requesterType;
+        copy.targetResourceId = e.targetResourceId;
+        copy.targetServiceInstanceId = e.targetServiceInstanceId;
+        copy.affectedResourceIds = new ArrayList<>(e.affectedResourceIds);
+        copy.affectedServiceInstanceIds = new ArrayList<>(e.affectedServiceInstanceIds);
+        copy.jobIds = new java.util.LinkedHashSet<>(e.jobIds);
+        copy.approvals = new ArrayList<>(e.approvals);
+        copy.log = new ArrayList<>(e.log.subList(0, e.log.size() - 1));
+        copy.finishedAt = null;
+        return copy;
+    }
+
+    // ------------------------------------------------------------------------------------- overdue emergency reviews
+
+    @Test
+    void overdueEmergencyReviewIsMarkedOnce() {
+        when(repository.findByReviewStatusAndReviewDueAtBefore(any(), any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> e.reviewStatus == inv.getArgument(0) && e.reviewDueAt != null
+                        && e.reviewDueAt.isBefore(inv.getArgument(1))).toList());
+        var request = new ChangeRequestCreateRequest("Hotfix", "Line down", ChangeRequestAction.UPDATE, null,
+                UUID.randomUUID(), null, null, null, UUID.randomUUID(), null, 2, null, null, null, null, null, null, null, null);
+        var cr = service.executeEmergency(request, ADMIN);
+
+        assertThat(service.markOverdueEmergencyReviews()).isZero();
+        clock.now = clock.now.plus(ChangeRequestService.EMERGENCY_REVIEW_PERIOD).plusSeconds(1);
+        assertThat(service.markOverdueEmergencyReviews()).isEqualTo(1);
+        assertThat(service.markOverdueEmergencyReviews()).isZero();
+        assertThat(service.get(cr.id(), ADMIN2).log()).filteredOn(l -> l.type() == ChangeRequestEventType.REVIEW_OVERDUE)
+                .hasSize(1);
+    }
+
+    @Test
+    void reviewsOfAutomaticApprovalsAreLeftToTheirPolicy() {
+        when(repository.findByReviewStatusAndReviewDueAtBefore(any(), any())).thenAnswer(inv -> store.values().stream()
+                .filter(e -> e.reviewStatus == inv.getArgument(0)).toList());
+        var cr = executing();
+        var entity = store.get(cr.id());
+        entity.reviewStatus = ReviewStatus.PENDING;
+        entity.reviewDueAt = clock.now.minusSeconds(1);
+        assertThat(service.markOverdueEmergencyReviews()).isZero();
+    }
+
+    // ---------------------------------------------------------------------------------------------------- paging
+
+    @Test
+    void listIsPaged() {
+        when(repository.findByStateInAndArchivedFalseOrderByCreatedAtDesc(any())).thenAnswer(inv -> store.values()
+                .stream().sorted(java.util.Comparator.comparing((ChangeRequestEntity e) -> e.createdAt).reversed())
+                .toList());
+        var ids = new ArrayList<UUID>();
+        for (int i = 0; i < 5; i++) {
+            clock.now = clock.now.plusSeconds(1);
+            ids.add(0, service.create(update(1, List.of()), AGENT).id());
+        }
+        var first = service.list(ADMIN, null, null, false, false, 0, 2);
+        assertThat(first.total()).isEqualTo(5);
+        assertThat(first.items()).extracting(ChangeRequest::id).containsExactly(ids.get(0), ids.get(1));
+        assertThat(service.list(ADMIN, null, null, false, false, 2, 2).items()).extracting(ChangeRequest::id)
+                .containsExactly(ids.get(4));
+        assertThat(service.list(ADMIN, null, null, false, false, 3, 2).items()).isEmpty();
+        assertThatThrownBy(() -> service.list(ADMIN, null, null, false, false, -1, 2))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void executionScopeIsBoundToActionVersionAndChannel() {
+        var captured = new java.util.concurrent.atomic.AtomicReference<
+                org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestExecutionScope.Execution>();
+        when(executor.execute(any(), any())).thenAnswer(inv -> {
+            captured.set(org.eclipse.slm.service_management.features.change_requests.api.guard
+                    .ChangeRequestExecutionScope.current().orElseThrow());
+            return new ExecutionResult(UUID.randomUUID(), "job-1");
+        });
+        var jwt = Jwt.withTokenValue("token-agent").header("alg", "none").subject("agent")
+                .claim("preferred_username", "agent").claim("azp", "mcp-server").build();
+        var agent = Caller.of(new JwtAuthenticationToken(jwt, Stream.of("slm-user", "slm-agent")
+                .map(r -> new SimpleGrantedAuthority("ROLE_" + r)).toList()));
+        var request = update(1, List.of());
+        var cr = service.create(request, agent);
+        service.approve(cr.id(), null, ALICE);
+
+        assertThat(captured.get().action()).isEqualTo(ChangeRequestAction.UPDATE);
+        assertThat(captured.get().toVersionId()).isEqualTo(request.toVersionId());
+        assertThat(captured.get().requestedVia()).isEqualTo("mcp-server");
+    }
+
+    @Test
+    void foreignChangeRequestsRevealNoState() {
+        var cr = service.create(update(1, List.of()), AGENT);
+        service.approve(cr.id(), null, ALICE);   // EXECUTING now
+        when(resourceAccess.mayRead(any(), any())).thenReturn(false);
+
+        // without read access every action says "not found", never "is EXECUTING" or "forbidden"
+        assertThatThrownBy(() -> service.approve(cr.id(), null, BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+        assertThatThrownBy(() -> service.reject(cr.id(), null, BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+        assertThatThrownBy(() -> service.confirmReview(cr.id(), null, BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+        assertThatThrownBy(() -> service.withdraw(cr.id(), BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+        assertThatThrownBy(() -> service.execute(cr.id(), BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+
+        // with read access the real reason
+        when(resourceAccess.mayRead(any(), any())).thenReturn(true);
+        assertThatThrownBy(() -> service.approve(cr.id(), null, BOB)).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(409));
+        assertThatThrownBy(() -> service.withdraw(cr.id(), BOB)).isInstanceOf(AccessDeniedException.class);
     }
 }

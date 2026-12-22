@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.update;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.RequestChannel;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.FileArchiveDeploymentVariables;
 import tools.jackson.core.JacksonException;
@@ -130,7 +131,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             case DOCKER_CONTAINER, DOCKER_COMPOSE, FILE_ARCHIVE -> { }
             default -> throw new NotImplementedException("Update for deployment type '" + serviceOfferingVersion.getDeploymentType() + "' not supported");
         }
-        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, deploymentCapability);
+        var ansibleAction = this.getAnsibleDeployCapabilityAction(ActionType.UPDATE, serviceHoster, jwtAuthenticationToken);
         var serviceName = serviceHoster.getCapabilityService().getServiceName();
 
         Map<String, Object> vars = new HashMap<>();
@@ -193,13 +194,14 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         updateServiceOrder.setReason(reason);
         updateServiceOrder.setOnBehalfOf(onBehalfOf);
         updateServiceOrder.setChangeRequestId(changeRequestId);
-        updateServiceOrder.setRequestedVia(jwtAuthenticationToken.getToken().getClaimAsString("azp"));
+        updateServiceOrder.setRequestedVia(RequestChannel.of(jwtAuthenticationToken));
         var updateJobRun = new UpdateJobRun(
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken), serviceInstance.getId(),
                 updateServiceOrder, serviceInstance.getResourceId(), serviceOfferingVersion);
+        // Before the job starts: a check result arriving between start and abort must not roll back while the new job runs
+        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
         this.runAnsibleCapabilityAction(KeycloakTokenUtil.getToken(jwtAuthenticationToken), ansibleAction,
                 serviceInstance.getResourceId(), serviceName, vars, secretRefs, secretVars, updateJobRun);
-        this.serviceOrderJpaRepository.abortPendingVerification(serviceInstance.getId());
 
         return updateJobRun;
     }

@@ -198,7 +198,7 @@ class ServiceRolloutPlannerAndHandlerTest {
         var hidden = UUID.randomUUID();
         noAccess.setServiceInstanceIds(List.of(hidden));
         doThrow(new ServiceInstanceNotFoundException(hidden)).when(f.serviceInstancesHandler)
-                .getServiceInstanceOfUser(eq(hidden), any());
+                .getServiceInstanceOfUser(eq(hidden), any(), eq(org.eclipse.slm.common.access.AccessMode.EXECUTE));
         assertThat(status(() -> f.handler.preview(noAccess, jwt))).isEqualTo(404);
     }
 
@@ -467,7 +467,7 @@ class ServiceRolloutPlannerAndHandlerTest {
         var explicit = f.request(ServiceRolloutMode.UPDATE_TO_VERSION, f.v2.getId());
         explicit.setServiceInstanceIds(f.instances.stream().map(ServiceInstance::getId).toList());
         assertThat(status(() -> f.handler.preview(explicit, jwt))).isEqualTo(400);
-        verify(f.serviceInstancesHandler, never()).getServiceInstanceOfUser(any(), any());
+        verify(f.serviceInstancesHandler, never()).getServiceInstanceOfUser(any(), any(), any());
 
         explicit.setServiceInstanceIds(f.instances.subList(0, RolloutTestFixture.MAX_TARGETS).stream()
                 .map(ServiceInstance::getId).toList());

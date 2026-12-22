@@ -23,6 +23,7 @@ Replace `<host>` with the `SLM_HOSTNAME` used during [installation](/docs/gettin
 | `{{ $basyx.basePaths.sm_registry }}` | BaSyx Submodel Registry |
 | `{{ $basyx.basePaths.env }}` | BaSyx AAS Environment (AAS, submodel and concept description repositories) |
 | `{{ $basyx.basePaths.gui }}` | BaSyx AAS Web UI |
+| `/docs` | This documentation, in the version of the installation |
 | `/grafana` | Grafana (optional) |
 | `/irs` | Information Receiving Service (optional) |
 

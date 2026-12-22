@@ -11,6 +11,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.Optional;
+import static org.assertj.core.api.Assertions.assertThat;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -24,11 +25,11 @@ class ServiceChangeRequestActionHandlerTest {
     private final ServiceInstancesHandler instances = mock(ServiceInstancesHandler.class);
     private final ServiceJobRegistry jobs = mock(ServiceJobRegistry.class);
     private final ServiceOfferingOrderHandler orders = mock(ServiceOfferingOrderHandler.class);
-    private final ChangeRequestJpaRepository changeRequests = mock(ChangeRequestJpaRepository.class);
+    private final ResourceAccess resourceAccess = mock(ResourceAccess.class);
     @SuppressWarnings("unchecked")
     private final ServiceChangeRequestActionHandler handler = new ServiceChangeRequestActionHandler(
             orders, instances, mock(ServiceOfferingVersionHandler.class), jobs,
-            mock(ObjectProvider.class), changeRequests);
+            mock(ObjectProvider.class), resourceAccess);
     private final JwtAuthenticationToken system = mock(JwtAuthenticationToken.class);
 
     private ChangeRequest changeRequest(ChangeRequestAction action) {
@@ -40,6 +41,62 @@ class ServiceChangeRequestActionHandlerTest {
         when(cr.toVersionId()).thenReturn(UUID.randomUUID());
         when(cr.executedOnBehalfOf()).thenReturn("alice");
         return cr;
+    }
+
+    @SuppressWarnings("unchecked")
+    private ServiceChangeRequestActionHandler handlerWithContents(java.util.Map<UUID, String> contents) {
+        ObjectProvider<org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash> provider =
+                mock(ObjectProvider.class);
+        var hashes = new org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash() {
+            @Override
+            public Optional<String> hashOf(UUID offering, UUID version) {
+                return Optional.ofNullable(contents.get(version));
+            }
+
+            @Override
+            public Optional<String> contentOf(UUID offering, UUID version) {
+                return Optional.ofNullable(contents.get(version));
+            }
+        };
+        when(provider.stream()).thenAnswer(inv -> java.util.stream.Stream.of(hashes));
+        return new ServiceChangeRequestActionHandler(orders, instances, mock(ServiceOfferingVersionHandler.class), jobs,
+                provider, resourceAccess);
+    }
+
+    @Test
+    void diffShowsTheContentOfCurrentAgainstTargetVersion() {
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
+        var cr = changeRequest(ChangeRequestAction.UPDATE);
+        when(cr.serviceOfferingId()).thenReturn(UUID.randomUUID());
+        when(cr.fromVersionId()).thenReturn(from);
+        when(cr.toVersionId()).thenReturn(to);
+        var h = handlerWithContents(java.util.Map.of(from, "{\n  \"image\" : \"app:1\"\n}",
+                to, "{\n  \"image\" : \"app:2\"\n}"));
+        assertThat(h.diff(cr)).isEqualTo("--- version " + from + "\n+++ version " + to + "\n@@ -1,3 +1,3 @@\n {\n"
+                + "-  \"image\" : \"app:1\"\n+  \"image\" : \"app:2\"\n }\n");
+    }
+
+    @Test
+    void diffOfANewInstanceAddsTheWholeVersion() {
+        var to = UUID.randomUUID();
+        var cr = changeRequest(ChangeRequestAction.DEPLOY);
+        when(cr.serviceOfferingId()).thenReturn(UUID.randomUUID());
+        when(cr.toVersionId()).thenReturn(to);
+        assertThat(handlerWithContents(java.util.Map.of(to, "a\nb")).diff(cr))
+                .startsWith("--- /dev/null\n+++ version " + to + "\n").contains("+a\n+b\n");
+    }
+
+    @Test
+    void noDiffWithoutTargetVersionOrUnknownContent() {
+        var cr = changeRequest(ChangeRequestAction.UNDEPLOY);
+        when(cr.toVersionId()).thenReturn(null);
+        assertThat(handlerWithContents(java.util.Map.of()).diff(cr)).isNull();
+
+        var update = changeRequest(ChangeRequestAction.UPDATE);
+        when(update.serviceOfferingId()).thenReturn(UUID.randomUUID());
+        when(update.fromVersionId()).thenReturn(UUID.randomUUID());
+        assertThat(handlerWithContents(java.util.Map.of(update.toVersionId(), "x")).diff(update)).isNull();
     }
 
     @Test
@@ -98,27 +155,131 @@ class ServiceChangeRequestActionHandlerTest {
         org.assertj.core.api.Assertions.assertThat(order.getValue().getChangeRequestId()).isEqualTo(cr.id());
     }
 
-    private ChangeRequest agentDeploy(java.util.List<String> ownerGroups) {
+    private static JwtAuthenticationToken systemToken() {
+        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none")
+                .subject("system-sa").claim("azp", "service_management").build();
+        return new JwtAuthenticationToken(jwt, java.util.List.of());
+    }
+
+    private ChangeRequest agentDeploy(java.util.Set<String> ownerGroups) {
         var cr = changeRequest(ChangeRequestAction.DEPLOY);
+        var resourceId = UUID.randomUUID();
+        when(cr.targetResourceId()).thenReturn(resourceId);
         when(cr.requester()).thenReturn(new org.eclipse.slm.service_management.features.change_requests.api.Requester(
                 "agent-sa", "agent", org.eclipse.slm.service_management.features.change_requests.api.RequesterType.AGENT));
-        var entity = new ChangeRequestEntity(cr.id());
-        entity.resourceOwnerGroups = new java.util.ArrayList<>(ownerGroups);
-        when(changeRequests.findById(cr.id())).thenReturn(Optional.of(entity));
+        when(resourceAccess.currentOwnerGroups(any(), org.mockito.ArgumentMatchers.eq(resourceId))).thenReturn(ownerGroups);
         return cr;
     }
 
     @Test
-    void instanceOfAnAgentBelongsToTheOwnerGroupsOfTheResourceAndTheAgentKeepsAccess() {
-        var cr = agentDeploy(java.util.List.of("/groups/line-1", "/groups/maintenance"));
-        org.assertj.core.api.Assertions.assertThat(handler.ownersOfDeployment(cr))
-                .containsExactly("/groups/line-1", "/groups/maintenance", "/users/agent-sa");
+    void instanceOfAnAgentBelongsToTheCurrentOwnerGroupsOfTheResourceAndTheAgentMayOnlyOperateIt() {
+        var cr = agentDeploy(java.util.Set.of("/groups/maintenance", "/groups/line-1"));
+        var access = handler.accessOfDeployment(cr, systemToken());
+        org.assertj.core.api.Assertions.assertThat(access.owners())
+                .containsExactly("/groups/line-1", "/groups/maintenance");
+        org.assertj.core.api.Assertions.assertThat(access.operators()).containsExactly("/users/agent-sa");
     }
 
     @Test
     void instanceOfAnAgentOnAResourceWithoutOwnerGroupsBelongsToThePersonWhoseRightsWereChecked() {
-        var cr = agentDeploy(java.util.List.of());
-        org.assertj.core.api.Assertions.assertThat(handler.ownersOfDeployment(cr))
-                .containsExactly("/users/alice", "/users/agent-sa");
+        var cr = agentDeploy(java.util.Set.of());
+        var access = handler.accessOfDeployment(cr, systemToken());
+        org.assertj.core.api.Assertions.assertThat(access.owners()).containsExactly("/users/alice");
+        org.assertj.core.api.Assertions.assertThat(access.operators()).containsExactly("/users/agent-sa");
+    }
+
+    @Test
+    void agentWhoseChangeARuleApprovedDoesNotBecomeOwnerOnAResourceWithoutOwnerGroups() {
+        var cr = agentDeploy(java.util.Set.of());
+        when(cr.executedOnBehalfOf()).thenReturn("agent-sa");
+        var access = handler.accessOfDeployment(cr, systemToken());
+        org.assertj.core.api.Assertions.assertThat(access.owners()).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(access.operators()).containsExactly("/users/agent-sa");
+    }
+
+    @Test
+    void deploymentFailsClosedIfTheOwnerGroupsCannotBeRead() {
+        var cr = agentDeploy(java.util.Set.of());
+        when(resourceAccess.currentOwnerGroups(any(), any())).thenThrow(
+                new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler.accessOfDeployment(cr, systemToken()))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void undeploymentFailsIfTheInstanceChangedSinceTheDecision() throws Exception {
+        var cr = changeRequest(ChangeRequestAction.UNDEPLOY);
+        var approvedVersion = UUID.randomUUID();
+        when(cr.fromVersionId()).thenReturn(approvedVersion);
+        var instance = new org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance(
+                UUID.randomUUID(), java.util.List.of(), java.util.Map.of(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), java.util.List.of(), java.util.List.of());
+        when(instances.getServiceInstanceOfUser(any(), any())).thenReturn(instance);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> handler.execute(cr, system))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("no longer runs version");
+        verify(instances, never()).deleteServiceInstanceOfUser(any(), any(), any(), any());
+    }
+
+    private void stubSystemToken() {
+        when(system.getToken()).thenReturn(org.springframework.security.oauth2.jwt.Jwt.withTokenValue("system")
+                .header("alg", "none").subject("sm").build());
+    }
+
+    @Test
+    void executionStatusFollowsTheRunningJob() {
+        var cr = changeRequest(ChangeRequestAction.UPDATE);
+        var run = mock(org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun.class);
+        var jobId = UUID.randomUUID();
+        when(run.getAnsibleJobId()).thenReturn(jobId);
+        when(jobs.findByChangeRequestId(cr.id())).thenReturn(Optional.of(run));
+        var status = handler.executionStatus(cr, system).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(status.progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.RUNNING);
+        org.assertj.core.api.Assertions.assertThat(status.jobId()).isEqualTo(jobId.toString());
+    }
+
+    @Test
+    void executionStatusAsksTheAnsibleServiceForTheLastJob() {
+        stubSystemToken();
+        var cr = changeRequest(ChangeRequestAction.UPDATE);
+        var jobId = UUID.randomUUID();
+        when(cr.jobIds()).thenReturn(java.util.List.of(jobId.toString()));
+        when(jobs.findByChangeRequestId(any())).thenReturn(Optional.empty());
+        when(jobs.jobStatus("system", jobId)).thenReturn(
+                Optional.of(org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus.FAILED));
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.FAILED);
+
+        when(jobs.jobStatus("system", jobId)).thenReturn(
+                Optional.of(org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus.RUNNING));
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.RUNNING);
+
+        when(jobs.jobStatus("system", jobId)).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.LOST);
+
+        when(jobs.jobStatus("system", jobId)).thenThrow(new org.eclipse.slm.ansible_service.service.client
+                .AnsibleJobRejectedException(503, null));
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system)).isEmpty();
+    }
+
+    @Test
+    void executionWithoutJobIsLostUnlessItWaitsForAWindow() {
+        var cr = changeRequest(ChangeRequestAction.UPDATE);
+        when(jobs.findByChangeRequestId(any())).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.LOST);
+
+        var gated = mock(org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedServiceJobJpaRepository.class);
+        var waiting = new org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob();
+        waiting.setState(org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState.WAITING);
+        when(gated.findByChangeRequestId(cr.id())).thenReturn(java.util.List.of(waiting));
+        handler.setGatedJobs(gated);
+        org.assertj.core.api.Assertions.assertThat(handler.executionStatus(cr, system).orElseThrow().progress())
+                .isEqualTo(org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus.Progress.RUNNING);
     }
 }

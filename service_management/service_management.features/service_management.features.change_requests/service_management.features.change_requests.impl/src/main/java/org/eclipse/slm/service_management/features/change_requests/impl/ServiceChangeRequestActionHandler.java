@@ -7,17 +7,24 @@ import org.eclipse.slm.service_management.features.change_requests.api.Requester
 import org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionResult;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ExecutionStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ResolvedTarget;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
+import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOfferingOrderHandler;
+import org.eclipse.slm.service_management.features.service_deployment.impl.gates.GatedServiceJobJpaRepository;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
 import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancesHandler;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions.ServiceOfferingVersionHandler;
+import org.eclipse.slm.ansible_service.service.client.AnsibleJobRejectedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -33,6 +40,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -54,20 +62,29 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
 
     private final ObjectProvider<VersionContentHash> versionContentHash;
 
-    private final ChangeRequestJpaRepository changeRequests;
+    private final ResourceAccess resourceAccess;
+
+    private static final Logger LOG = LoggerFactory.getLogger(ServiceChangeRequestActionHandler.class);
+
+    private GatedServiceJobJpaRepository gatedJobs;
+
+    @Autowired(required = false)
+    void setGatedJobs(GatedServiceJobJpaRepository gatedJobs) {
+        this.gatedJobs = gatedJobs;
+    }
 
     ServiceChangeRequestActionHandler(ServiceOfferingOrderHandler serviceOfferingOrderHandler,
                                       ServiceInstancesHandler serviceInstancesHandler,
                                       ServiceOfferingVersionHandler serviceOfferingVersionHandler,
                                       ServiceJobRegistry serviceJobRegistry,
                                       ObjectProvider<VersionContentHash> versionContentHash,
-                                      ChangeRequestJpaRepository changeRequests) {
+                                      ResourceAccess resourceAccess) {
         this.serviceOfferingOrderHandler = serviceOfferingOrderHandler;
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceOfferingVersionHandler = serviceOfferingVersionHandler;
         this.serviceJobRegistry = serviceJobRegistry;
         this.versionContentHash = versionContentHash;
-        this.changeRequests = changeRequests;
+        this.resourceAccess = resourceAccess;
     }
 
     @Override
@@ -95,8 +112,9 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             if (request.action() != ChangeRequestAction.UNDEPLOY) {
                 require(request.toVersionId() != null, request.action() + " needs toVersionId");
             }
+            // proposing a change to an instance needs operate access (read access is not enough)
             var instance = this.serviceInstancesHandler.getServiceInstanceOfUser(request.targetServiceInstanceId(),
-                    jwt);
+                    jwt, org.eclipse.slm.common.access.AccessMode.EXECUTE);
             if (request.toVersionId() != null) {
                 this.serviceOfferingVersionHandler.getServiceOfferingVersionById(instance.getServiceOfferingId(),
                         request.toVersionId());
@@ -138,6 +156,38 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             content.append("\noption.").append(option.serviceOptionId()).append('=').append(option.value());
         }
         return sha256(content.toString());
+    }
+
+    /**
+     * Content of the version before (the instance's current version; empty for a new instance) against the target
+     * version, as unified diff of the canonical JSON the content hash is built from. Null without a target version
+     * (undeploy, rollout) or if the content of a version cannot be read.
+     */
+    @Override
+    public String diff(ChangeRequest cr) {
+        if (cr.toVersionId() == null || cr.serviceOfferingId() == null
+                || cr.toVersionId().equals(cr.fromVersionId())) {
+            return null;
+        }
+        var contents = this.versionContentHash.stream().findFirst();
+        if (contents.isEmpty()) {
+            return null;
+        }
+        var to = contents.get().contentOf(cr.serviceOfferingId(), cr.toVersionId());
+        if (to.isEmpty()) {
+            return null;
+        }
+        String from = null;
+        if (cr.fromVersionId() != null) {
+            var before = contents.get().contentOf(cr.serviceOfferingId(), cr.fromVersionId());
+            if (before.isEmpty()) {
+                return null;
+            }
+            from = before.get();
+        }
+        var diff = LineDiff.unified(cr.fromVersionId() == null ? "/dev/null" : "version " + cr.fromVersionId(), from,
+                "version " + cr.toVersionId(), to.get());
+        return diff.isEmpty() ? null : diff;
     }
 
     @Override
@@ -186,6 +236,8 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
                 }
                 case UNDEPLOY -> {
+                    // removes only the instance as it was when the change request was decided
+                    this.requireUnchangedSinceApproval(cr, jwt);
                     this.serviceInstancesHandler.deleteServiceInstanceOfUser(cr.targetServiceInstanceId(),
                             cr.executedOnBehalfOf(), cr.id(), jwt);
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UNDEPLOY, cr.targetServiceInstanceId());
@@ -196,6 +248,54 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             throw e;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, describe(e), e);
+        }
+    }
+
+    /**
+     * Where the execution stands: a job of the change request runs (known to the job registry) or waits for a
+     * production window; else what the ansible_service says about the last recorded job. Empty if the ansible_service
+     * cannot be asked right now.
+     */
+    @Override
+    public Optional<ExecutionStatus> executionStatus(ChangeRequest cr, Authentication executor) {
+        var running = this.serviceJobRegistry.findByChangeRequestId(cr.id());
+        if (running.isPresent()) {
+            var jobId = running.get().getAnsibleJobId();
+            return Optional.of(ExecutionStatus.running(jobId == null ? null : jobId.toString()));
+        }
+        if (this.gatedJobs != null && this.gatedJobs.findByChangeRequestId(cr.id()).stream()
+                .anyMatch(job -> job.getState() == GatedJobState.WAITING || job.getState() == GatedJobState.STARTING)) {
+            return Optional.of(ExecutionStatus.running(null));
+        }
+        var jobIds = cr.jobIds() == null ? List.<String>of() : cr.jobIds();
+        if (jobIds.isEmpty()) {
+            return Optional.of(ExecutionStatus.lost("No job of the change request is running and none was recorded "
+                    + "(e.g. the service management restarted while the job started)"));
+        }
+        var jobId = jobIds.get(jobIds.size() - 1);
+        UUID ansibleJobId;
+        try {
+            ansibleJobId = UUID.fromString(jobId);
+        } catch (IllegalArgumentException e) {
+            return Optional.of(ExecutionStatus.lost("Job " + jobId + " is not an ansible job"));
+        }
+        try {
+            var status = this.serviceJobRegistry.jobStatus(jwt(executor).getToken().getTokenValue(), ansibleJobId);
+            if (status.isEmpty()) {
+                return Optional.of(ExecutionStatus.lost("Job " + jobId + " is not known to the ansible service"));
+            }
+            if (!status.get().isFinal()) {
+                return Optional.of(ExecutionStatus.running(jobId));
+            }
+            var succeeded = status.get() == org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus.SUCCESSFUL;
+            return Optional.of(new ExecutionStatus(succeeded ? ExecutionStatus.Progress.SUCCEEDED
+                    : ExecutionStatus.Progress.FAILED, jobId, "Job " + jobId + " ended " + status.get()
+                    + "; its result was not received by the service management (e.g. restart), the service instance"
+                    + " may not show it"));
+        } catch (AnsibleJobRejectedException e) {
+            LOG.debug("Status of job [id='{}'] of change request [id='{}'] not available ({})", jobId, cr.id(),
+                    e.getErrorCode());
+            return Optional.empty();
         }
     }
 
@@ -221,31 +321,56 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         serviceOrder.setServiceOptionValues(values);
         serviceOrder.setOnBehalfOf(cr.executedOnBehalfOf());
         serviceOrder.setChangeRequestId(cr.id());
-        serviceOrder.setOwners(this.ownersOfDeployment(cr));
+        var access = this.accessOfDeployment(cr, jwt);
+        serviceOrder.setOwners(access.owners());
+        serviceOrder.setOperators(access.operators());
         this.serviceOfferingOrderHandler.orderServiceOfferingById(cr.serviceOfferingId(), cr.toVersionId(),
                 serviceOrder, jwt);
         return this.started(ServiceJobRun.CORRELATION_TYPE_DEPLOY, serviceOrder.getServiceInstanceId());
     }
 
+    /** Who gets access to the instance of a deploy change request: owners (OWNER) and operators (OPERATE). */
+    record DeploymentAccess(List<String> owners, List<String> operators) {
+    }
+
     /**
-     * Who the instance of a deploy change request belongs to (not the approver): a person who asked for it owns it; an
-     * agent's instance belongs to all owner groups of the target resource, and the agent keeps access to propose
-     * follow-up changes (it cannot start jobs itself). Without owner groups: the person whose rights were checked.
+     * Who the instance of a deploy change request belongs to (not the approver): a person who asked for it owns it. An
+     * agent's instance belongs to the owner groups the target resource has at execution time (read fresh from the
+     * Resource Management; fails closed if they cannot be read), and the agent may operate it (read it, propose
+     * follow-up changes; it cannot start jobs itself, the guard holds them) but not change who has access or delete
+     * it. Without owner groups: the person whose rights were checked (the approver); if a rule approved the change,
+     * nobody (only administrators).
      */
-    List<String> ownersOfDeployment(ChangeRequest cr) {
+    DeploymentAccess accessOfDeployment(ChangeRequest cr, JwtAuthenticationToken jwt) {
         var requester = cr.requester();
         if (requester != null && requester.type() == RequesterType.HUMAN && requester.subject() != null) {
-            return List.of(USER_PREFIX + requester.subject());
+            return new DeploymentAccess(List.of(USER_PREFIX + requester.subject()), List.of());
         }
-        var owners = new java.util.LinkedHashSet<String>(this.changeRequests.findById(cr.id())
-                .map(entity -> entity.resourceOwnerGroups).orElse(List.of()));
-        if (owners.isEmpty() && cr.executedOnBehalfOf() != null) {
+        // same resources as the snapshot taken when the change request was created: target first, then affected
+        var resourceIds = new java.util.LinkedHashSet<UUID>();
+        if (cr.targetResourceId() != null) {
+            resourceIds.add(cr.targetResourceId());
+        }
+        if (cr.affectedResourceIds() != null) {
+            resourceIds.addAll(cr.affectedResourceIds());
+        }
+        var caller = Caller.of(jwt);
+        var owners = new java.util.LinkedHashSet<String>();
+        for (var resourceId : resourceIds) {
+            owners.addAll(new java.util.TreeSet<>(this.resourceAccess.currentOwnerGroups(caller, resourceId)));
+        }
+        // the person whose rights were checked (the approver); never the agent itself when a rule approved its
+        // change: an agent does not become owner of what it deployed (then only administrators have full access)
+        if (owners.isEmpty() && cr.executedOnBehalfOf() != null
+                && (requester == null || !cr.executedOnBehalfOf().equals(requester.subject()))) {
             owners.add(USER_PREFIX + cr.executedOnBehalfOf());
         }
-        if (requester != null && requester.subject() != null) {
-            owners.add(USER_PREFIX + requester.subject());
+        var operators = new ArrayList<String>();
+        if (requester != null && requester.subject() != null
+                && !owners.contains(USER_PREFIX + requester.subject())) {
+            operators.add(USER_PREFIX + requester.subject());
         }
-        return new ArrayList<>(owners);
+        return new DeploymentAccess(new ArrayList<>(owners), operators);
     }
 
     private static final String USER_PREFIX = "/users/";

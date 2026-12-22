@@ -21,7 +21,7 @@ public class ChangeRequestHistoryConfig {
     public ChangeRequestHistory emptyChangeRequestHistory() {
         return new ChangeRequestHistory() {
             @Override
-            public long countAutoApprovedSince(UUID policyId, Collection<UUID> targetIds, Instant since) {
+            public long countAutoApprovedSince(Collection<UUID> targetIds, Instant since) {
                 return 0;
             }
 

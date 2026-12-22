@@ -23,4 +23,8 @@ class CheckJobRun(
 
     @Volatile
     override var ansibleJobId: UUID? = null
+
+    /** User whose update is verified: may read the log of the check job (see [ServiceJobRun.onBehalfOf]). */
+    @Volatile
+    override var onBehalfOf: String? = null
 }

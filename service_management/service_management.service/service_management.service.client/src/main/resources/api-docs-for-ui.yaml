@@ -93,6 +93,8 @@ components:
           type: "string"
         autonomyLevel:
           $ref: "#/components/schemas/AutonomyLevel"
+        contentHash:
+          type: "string"
         decision:
           $ref: "#/components/schemas/AutonomyDecision"
         policyId:
@@ -377,6 +379,11 @@ components:
       properties:
         action:
           type: "string"
+        affectedIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
         changeRequestId:
           format: "uuid"
           type: "string"
@@ -545,6 +552,9 @@ components:
         diffRef:
           type: "string"
         diffText:
+          deprecated: true
+          description: "Ignored: the diff of a change request is built by the service\
+            \ management"
           type: "string"
         evidence:
           items:
@@ -600,6 +610,8 @@ components:
       - "REVIEW_REVERTED"
       - "EMERGENCY_EXECUTED"
       - "RECORDED"
+      - "JOB_GATE"
+      - "REVIEW_OVERDUE"
       type: "string"
     ChangeRequestLogEntry:
       properties:
@@ -1092,6 +1104,12 @@ components:
           type:
           - "string"
           - "null"
+        operators:
+          items:
+            type: "string"
+          type:
+          - "array"
+          - "null"
         owners:
           items:
             type: "string"
@@ -1458,6 +1476,47 @@ components:
             type: "string"
           type: "array"
       type: "object"
+    ServiceInstanceAccessGrant:
+      properties:
+        accessLevel:
+          $ref: "#/components/schemas/ServiceInstanceAccessLevel"
+        displayName:
+          description: "User name, client id or group path, if it could be resolved"
+          type:
+          - "string"
+          - "null"
+        subject:
+          description: "Access policy subject: a group path (e.g. /userGroups/team-a)\
+            \ or a personal subject /users/<id>"
+          type: "string"
+        subjectType:
+          $ref: "#/components/schemas/ServiceInstanceAccessSubjectType"
+          description: "GROUP for group paths, CLIENT for service accounts of clients,\
+            \ USER otherwise"
+      type: "object"
+    ServiceInstanceAccessGrantRequest:
+      properties:
+        accessLevel:
+          $ref: "#/components/schemas/ServiceInstanceAccessLevel"
+        subject:
+          description: "USER: user id or user name; CLIENT: client id (with service\
+            \ account); GROUP: full group path"
+          type: "string"
+        subjectType:
+          $ref: "#/components/schemas/ServiceInstanceAccessSubjectType"
+      type: "object"
+    ServiceInstanceAccessLevel:
+      enum:
+      - "READ"
+      - "OPERATE"
+      - "OWNER"
+      type: "string"
+    ServiceInstanceAccessSubjectType:
+      enum:
+      - "USER"
+      - "CLIENT"
+      - "GROUP"
+      type: "string"
     ServiceInstanceDetails:
       properties:
         deploymentCapabilityServiceId:
@@ -2016,6 +2075,16 @@ components:
           - "string"
           - "null"
         onBehalfOf:
+          type:
+          - "string"
+          - "null"
+        operators:
+          items:
+            type: "string"
+          type:
+          - "array"
+          - "null"
+        ownerGroup:
           type:
           - "string"
           - "null"
@@ -3098,6 +3167,10 @@ paths:
       - "Change Requests"
   /change-management/risk-classes:
     get:
+      description: "Approver roles and groups and the flags agentsMayPropose and autoApprove\
+        \ are only filled for persons with slm-admin, slm-operator or slm-approver;\
+        \ others (e.g. agents) get level, name, description and the number of required\
+        \ approvals"
       operationId: "getRiskClasses"
       responses:
         "200":
@@ -3154,6 +3227,8 @@ paths:
       - "Change Requests"
   /change-management/settings:
     get:
+      description: "Only for persons with slm-admin, slm-operator or slm-approver\
+        \ (403 otherwise)"
       operationId: "getSettings"
       responses:
         "200":
@@ -3213,6 +3288,20 @@ paths:
         schema:
           default: false
           type: "boolean"
+      - description: "Page (from 0); without page and size all are returned"
+        in: "query"
+        name: "page"
+        required: false
+        schema:
+          format: "int32"
+          type: "integer"
+      - description: "Page size, at most 500"
+        in: "query"
+        name: "size"
+        required: false
+        schema:
+          format: "int32"
+          type: "integer"
       responses:
         "200":
           content:
@@ -3443,6 +3532,29 @@ paths:
       summary: "Withdraw a change request that is not executed yet (requester or administrator)"
       tags:
       - "Change Requests"
+  /owner-groups/usage:
+    get:
+      operationId: "getOwnerGroupUsage"
+      parameters:
+      - in: "query"
+        name: "group"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  format: "int64"
+                  type: "integer"
+                type: "object"
+          description: "OK"
+      summary: "Count the objects per type that the group owns (admins and backend\
+        \ services only)"
+      tags:
+      - "Owner Groups"
   /services/gated-jobs:
     get:
       operationId: "getGatedJobs"
@@ -3639,6 +3751,97 @@ paths:
       summary: "Delete a service instance"
       tags:
       - "Service Instances"
+  /services/instances/{serviceInstanceId}/access:
+    delete:
+      description: "Needs owner access (or slm-admin). subject is the policy subject\
+        \ as listed by GET."
+      operationId: "revokeAccessToServiceInstance"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "subject"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "204":
+          description: "Removed"
+        "404":
+          description: "The subject has no own access entry for the instance"
+        "409":
+          description: "The change would leave the instance without owner"
+      summary: "Remove the access of a subject from the service instance"
+      tags:
+      - "Service Instances"
+    get:
+      description: "Needs read access to the instance. One entry per subject with\
+        \ its highest level."
+      operationId: "getAccessOfServiceInstance"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ServiceInstanceAccessGrant"
+                type: "array"
+          description: "OK"
+      summary: "Who may access the service instance and how"
+      tags:
+      - "Service Instances"
+    put:
+      description: "Needs owner access (or slm-admin). Sets exactly the given level\
+        \ for the subject (READ, OPERATE or OWNER), also lower than before. The last\
+        \ owner cannot be downgraded."
+      operationId: "grantAccessToServiceInstance"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceInstanceAccessGrantRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceInstanceAccessGrant"
+          description: "The subject's access"
+        "400":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceInstanceAccessGrant"
+          description: "The subject does not exist (or the client has no service account)"
+        "409":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ServiceInstanceAccessGrant"
+          description: "The change would leave the instance without owner"
+      summary: "Give a single user, client (agent, device) or group access to the\
+        \ service instance"
+      tags:
+      - "Service Instances"
   /services/instances/{serviceInstanceId}/audit-events:
     get:
       description: "Paged, newest (occurredAt) first. Readable by callers with access\
@@ -3783,13 +3986,32 @@ paths:
       - "Service Instance Audit Events"
   /services/instances/{serviceInstanceId}/change-log:
     get:
-      operationId: "getEntries"
+      operationId: "getChangeLogEntries"
       parameters:
       - in: "path"
         name: "serviceInstanceId"
         required: true
         schema:
           format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "limit"
+        required: false
+        schema:
+          default: 100
+          format: "int32"
+          type: "integer"
+      - in: "query"
+        name: "cursor"
+        required: false
+        schema:
+          format: "int64"
+          type: "integer"
+      - in: "query"
+        name: "order"
+        required: false
+        schema:
+          default: "asc"
           type: "string"
       responses:
         "200":
@@ -3800,11 +4022,12 @@ paths:
                   $ref: "#/components/schemas/StoredChangeLogEntry"
                 type: "array"
           description: "OK"
+      summary: "Get a page of the change log of a service instance"
       tags:
-      - "service-instance-change-log-rest-controller"
+      - "Service Instance Change Log"
   /services/instances/{serviceInstanceId}/change-log/verify:
     get:
-      operationId: "verify"
+      operationId: "verifyChangeLog"
       parameters:
       - in: "path"
         name: "serviceInstanceId"
@@ -3821,8 +4044,9 @@ paths:
                   type: "boolean"
                 type: "object"
           description: "OK"
+      summary: "Verify the hash chain of the change log"
       tags:
-      - "service-instance-change-log-rest-controller"
+      - "Service Instance Change Log"
   /services/instances/{serviceInstanceId}/details:
     get:
       operationId: "getServiceInstanceDetails"
@@ -4629,7 +4853,10 @@ paths:
       - "Service Offering Versions"
   /services/offerings/{serviceOfferingId}/versions/{serviceOfferingVersionId}/order:
     post:
-      description: "200: the deployment job was started. 202: it waits for the production\
+      description: "200: the deployment job was started. Optional ownerGroup (/userGroups/<name>)\
+        \ makes a shared group the owner of the instance: 400 for any other path,\
+        \ 403 if the caller is not a member (admins and backend services may use any\
+        \ group); without it the user owns the instance. 202: it waits for the production\
         \ window of the target resource (Location: the gated job)."
       operationId: "orderServiceOfferingVersionById"
       parameters:

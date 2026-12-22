@@ -1,6 +1,10 @@
 package org.eclipse.slm.resource_management.features.device_integration.firmware_update;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
 import org.apache.commons.io.IOUtils;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.common.minio.model.exceptions.*;
@@ -41,11 +45,15 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
 
     public FirmwareUpdatesRestController(FirmwareUpdateManager firmwareUpdateManager,
                                          FirmwareUpdateJobService firmwareUpdateJobService,
-                                         AccessControlService accessControlService) {
+                                         AccessControlService accessControlService,
+                                         ResourceJobGuard resourceJobGuard) {
         this.firmwareUpdateManager = firmwareUpdateManager;
         this.firmwareUpdateJobService = firmwareUpdateJobService;
         this.accessControlService = accessControlService;
+        this.resourceJobGuard = resourceJobGuard;
     }
+
+    private final ResourceJobGuard resourceJobGuard;
 
     /**
      * The firmware update jobs of a resource are only visible to and controllable by users with access to the
@@ -135,6 +143,7 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     }
 
     @Override
+    @AuthorizedAsSlmOperator
     public void startFirmwareUpdateOnResource(UUID resourceId, String softwareNameplateIdBase64Encoded
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
@@ -142,20 +151,24 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
         var userId = KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken);
         var softwareNameplateId = IdEncoder.decode(softwareNameplateIdBase64Encoded);
         this.checkResourceAccess(resourceId, jwtAuthenticationToken);
+        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.FIRMWARE_UPDATE, resourceId));
 
         this.firmwareUpdateJobService.initFirmwareUpdate(resourceId, softwareNameplateId, userId, accessToken);
     }
 
     @Override
+    @AuthorizedAsSlmOperator
     public void activateFirmwareUpdateOnResource(UUID resourceId, UUID firmwareUpdateJobId
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         this.checkJobOfResource(resourceId, firmwareUpdateJobId, jwtAuthenticationToken);
+        this.resourceJobGuard.check(ResourceOperation.of(ResourceJobKind.FIRMWARE_UPDATE, resourceId));
 
         this.firmwareUpdateJobService.activateFirmwareUpdate(firmwareUpdateJobId);
     }
 
     @Override
+    @AuthorizedAsSlmOperator
     public void cancelFirmwareUpdateOnResource(UUID resourceId, UUID firmwareUpdateJobId
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
