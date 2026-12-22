@@ -1,10 +1,10 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateProfile;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker;
@@ -57,10 +57,6 @@ import static org.mockito.Mockito.when;
 class GatedJobRunnerJpaTest {
 
     @Autowired
-    private JobGateProfileJpaRepository profiles;
-    @Autowired
-    private JobGateAssignmentJpaRepository assignments;
-    @Autowired
     private GatedServiceJobJpaRepository jobs;
 
     private final ServiceUpdateHandler updateHandler = mock(ServiceUpdateHandler.class);
@@ -70,13 +66,10 @@ class GatedJobRunnerJpaTest {
     private final ServiceInstance instance = new ServiceInstance(UUID.randomUUID(), new ArrayList<>(), new HashMap<>(),
             UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), new ArrayList<>(),
             new ArrayList<>());
-    private JobGateProfile profile;
+    private final UUID profileId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() throws Exception {
-        profile = new JobGateProfile();
-        profile.setName("night");
-        profile = profiles.saveAndFlush(profile);
         when(instances.getByIdUnfiltered(instance.getId())).thenReturn(Optional.of(instance));
         when(versions.getServiceOfferingVersionById(any(), any())).thenReturn(mock(ServiceOfferingVersion.class));
         when(registry.find(any())).thenReturn(Optional.empty());
@@ -88,22 +81,25 @@ class GatedJobRunnerJpaTest {
     @AfterEach
     void cleanUp() {
         jobs.deleteAll();
-        profiles.deleteAll();
     }
 
     /** A runner as a freshly started service management has it: nothing in memory, only the database. */
-    private GatedJobRunner newRunner(JobGateEvaluator evaluator) {
-        var service = new JobGateService(assignments, profiles, jobs, evaluator, mock(JobGateEventMessageSender.class),
+    private GatedJobRunner newRunner(ProductionWindows windows) {
+        var service = new JobGateService(windows, jobs, mock(JobGateEventMessageSender.class),
                 List.of(), List.of());
-        return new GatedJobRunner(jobs, profiles, evaluator, service, mock(ServiceDeploymentHandler.class),
+        return new GatedJobRunner(jobs, windows, service, mock(ServiceDeploymentHandler.class),
                 updateHandler, mock(ServiceUndeploymentHandler.class), instances, versions, () -> jwt(), registry,
                 List.of(), mock(OfferingDependencyChecker.class), Clock.systemUTC());
     }
 
-    private static JobGateEvaluator open() {
-        var evaluator = mock(JobGateEvaluator.class);
-        when(evaluator.evaluate(any(), any())).thenReturn(JobGateEvaluator.Evaluation.open(null));
-        return evaluator;
+    private ProductionWindowState openState() {
+        return new ProductionWindowState(instance.getResourceId(), profileId, true, "open", null, null, 60, 60);
+    }
+
+    private ProductionWindows open() {
+        var windows = mock(ProductionWindows.class);
+        when(windows.stateOf(any(), any())).thenReturn(Optional.of(openState()));
+        return windows;
     }
 
     private UUID storedJob(GatedJobState state, Instant deadline) {
@@ -116,7 +112,7 @@ class GatedJobRunnerJpaTest {
         job.setRequestedBy("user-1");
         job.setServiceOptionValues(List.of(new org.eclipse.slm.service_management.features.service_offerings.api
                 .serviceofferings.options.ServiceOptionValue("app|LIMIT", "7")));
-        job.setProfileId(profile.getId());
+        job.setProfileId(profileId);
         job.setDeadline(Date.from(deadline));
         return jobs.saveAndFlush(job).getId();
     }
@@ -168,17 +164,17 @@ class GatedJobRunnerJpaTest {
         var jobId = storedJob(GatedJobState.WAITING, Instant.now().plusSeconds(3600));
         // both have loaded the waiting job before one of them claims it
         var bothLoaded = new CyclicBarrier(2);
-        var evaluator = mock(JobGateEvaluator.class);
-        when(evaluator.evaluate(any(), any())).thenAnswer(i -> {
+        var windows = mock(ProductionWindows.class);
+        when(windows.stateOf(any(), any())).thenAnswer(i -> {
             bothLoaded.await(20, TimeUnit.SECONDS);
-            return JobGateEvaluator.Evaluation.open(null);
+            return Optional.of(openState());
         });
 
-        var first = CompletableFuture.runAsync(newRunner(evaluator)::tick);
-        var second = CompletableFuture.runAsync(newRunner(evaluator)::tick);
+        var first = CompletableFuture.runAsync(newRunner(windows)::tick);
+        var second = CompletableFuture.runAsync(newRunner(windows)::tick);
         CompletableFuture.allOf(first, second).get(60, TimeUnit.SECONDS);
 
-        verify(evaluator, times(2)).evaluate(any(), any());
+        verify(windows, times(2)).stateOf(any(), any());
         verify(updateHandler, times(1)).updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any());
         assertThat(stateOf(jobId)).isEqualTo(GatedJobState.STARTED);
     }

@@ -98,6 +98,12 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
+            <artifactId>resource_management.features.production-windows</artifactId>
+            <version>${project.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
             <artifactId>resource_management.features.importer</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>

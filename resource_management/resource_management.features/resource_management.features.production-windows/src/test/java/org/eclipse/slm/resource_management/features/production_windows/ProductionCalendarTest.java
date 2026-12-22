@@ -1,4 +1,4 @@
-package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
+package org.eclipse.slm.resource_management.features.production_windows;
 
 import org.junit.jupiter.api.Test;
 

@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
@@ -34,17 +35,18 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
  * Evaluates the waiting {@link GatedServiceJob}s (every {@code service-management.job-gates.tick-ms}, default 10 s;
- * each job at the poll interval of its profile and at the start of the next calendar window) and starts a job when
+ * each job at the poll interval of its window and at the start of the next calendar window) and starts a job when
  * its window opens: the job is built only now, as system (service account, role slm-system) on behalf of the user
  * who requested it. Before the start the dependencies between service offerings are checked again
  * ({@link OfferingDependencyChecker}, as system; the failure message names no instances and versions, as the
  * requester's rights are not known here): with enforcement ENFORCE a violation fails the job. A job whose
- * deadline passed times out. Assumes one replica of the service management, like the
+ * deadline passed times out. While the resource management does not tell the state of the window the job keeps waiting. Assumes one replica of the service management, like the
  * job registry.
  */
 @Component
@@ -53,8 +55,7 @@ public class GatedJobRunner {
     private static final Logger LOG = LoggerFactory.getLogger(GatedJobRunner.class);
 
     private final GatedServiceJobJpaRepository gatedJobRepository;
-    private final JobGateProfileJpaRepository profileRepository;
-    private final JobGateEvaluator evaluator;
+    private final ProductionWindows productionWindows;
     private final JobGateService jobGateService;
     private final ServiceDeploymentHandler serviceDeploymentHandler;
     private final ServiceUpdateHandler serviceUpdateHandler;
@@ -69,7 +70,7 @@ public class GatedJobRunner {
 
     @Autowired
     public GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository,
-                          JobGateProfileJpaRepository profileRepository, JobGateEvaluator evaluator,
+                          ProductionWindows productionWindows,
                           JobGateService jobGateService, ServiceDeploymentHandler serviceDeploymentHandler,
                           ServiceUpdateHandler serviceUpdateHandler,
                           ServiceUndeploymentHandler serviceUndeploymentHandler,
@@ -78,14 +79,14 @@ public class GatedJobRunner {
                           @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
                           ServiceJobRegistry serviceJobRegistry, List<GatedJobLifecycle> lifecycles,
                           OfferingDependencyChecker offeringDependencyChecker) {
-        this(gatedJobRepository, profileRepository, evaluator, jobGateService, serviceDeploymentHandler,
+        this(gatedJobRepository, productionWindows, jobGateService, serviceDeploymentHandler,
                 serviceUpdateHandler, serviceUndeploymentHandler, serviceInstancePersistence,
                 serviceOfferingVersionHandler, systemAuthentication, serviceJobRegistry, lifecycles,
                 offeringDependencyChecker, Clock.systemUTC());
     }
 
-    GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository, JobGateProfileJpaRepository profileRepository,
-                   JobGateEvaluator evaluator, JobGateService jobGateService,
+    GatedJobRunner(GatedServiceJobJpaRepository gatedJobRepository, ProductionWindows productionWindows,
+                   JobGateService jobGateService,
                    ServiceDeploymentHandler serviceDeploymentHandler, ServiceUpdateHandler serviceUpdateHandler,
                    ServiceUndeploymentHandler serviceUndeploymentHandler,
                    ServiceInstancePersistence serviceInstancePersistence,
@@ -95,8 +96,7 @@ public class GatedJobRunner {
                    Clock clock) {
         this.lifecycles = List.copyOf(lifecycles);
         this.gatedJobRepository = gatedJobRepository;
-        this.profileRepository = profileRepository;
-        this.evaluator = evaluator;
+        this.productionWindows = productionWindows;
         this.jobGateService = jobGateService;
         this.serviceDeploymentHandler = serviceDeploymentHandler;
         this.serviceUpdateHandler = serviceUpdateHandler;
@@ -151,21 +151,31 @@ public class GatedJobRunner {
                             + (job.getLastEvaluation() != null ? " (last: " + job.getLastEvaluation() + ")" : ""));
             return;
         }
-        var profile = this.profileRepository.findById(job.getProfileId()).orElse(null);
-        if (profile == null) {
-            this.jobGateService.finish(job, GatedJobState.FAILED, null, JobGateEventType.GATE_FAILED,
-                    "Production window profile '" + job.getProfileId() + "' no longer exists");
-            return;
-        }
         var due = job.getLastEvaluatedAt() == null
-                || !now.isBefore(job.getLastEvaluatedAt().toInstant().plusSeconds(profile.getPollIntervalSeconds()))
+                || !now.isBefore(job.getLastEvaluatedAt().toInstant().plusSeconds(job.getPollIntervalSeconds()))
                 || (job.getNextWindowStart() != null && !now.isBefore(job.getNextWindowStart().toInstant())
                     && job.getLastEvaluatedAt().before(job.getNextWindowStart()));
         if (!due) {
             return;
         }
-        var evaluation = this.evaluator.evaluate(job.getResourceId(), profile);
         job.setLastEvaluatedAt(Date.from(now));
+        final Optional<ProductionWindowState> state;
+        try {
+            state = this.productionWindows.stateOf(job.getResourceId(), job.getProfileId());
+        } catch (ProductionWindows.UnavailableException e) {
+            // Unknown is not open: keep waiting, next try at the next poll
+            LOG.warn("Gated job [id='{}'] keeps waiting: {}", job.getId(), e.getMessage());
+            job.setLastEvaluation("State of the production window unknown, the resource management did not answer");
+            this.gatedJobRepository.save(job);
+            return;
+        }
+        if (state.isEmpty()) {
+            this.jobGateService.finish(job, GatedJobState.FAILED, null, JobGateEventType.GATE_FAILED,
+                    "Production window profile '" + job.getProfileId() + "' no longer exists");
+            return;
+        }
+        var evaluation = state.get();
+        job.setPollIntervalSeconds(evaluation.pollIntervalSeconds());
         job.setLastEvaluation(evaluation.detail());
         job.setNextWindowStart(evaluation.nextWindowStart() == null ? null : Date.from(evaluation.nextWindowStart()));
         if (!evaluation.open()) {

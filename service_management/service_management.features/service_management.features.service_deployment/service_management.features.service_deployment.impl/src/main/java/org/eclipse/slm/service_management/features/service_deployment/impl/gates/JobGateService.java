@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobRequest;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobLifecycle;
@@ -19,7 +20,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeControlGuard;
 import org.eclipse.slm.service_management.features.change_requests.api.guard.ServiceOperation;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAssignment;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.eclipse.slm.common.access.UserContext;
 import java.time.Clock;
@@ -32,7 +32,7 @@ import java.util.function.Consumer;
 
 /**
  * Entry of the production window for service jobs. The handlers ask {@link #gate} before they build a job: if the
- * resource has a window ({@link org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAssignment})
+ * resource has a window (kept by the resource management, see {@link ProductionWindows})
  * that is closed now, the intent is stored as {@link GatedServiceJob} (WAITING) and the handler does not run the job;
  * {@link GatedJobRunner} starts it when the window opens. Without window, with an open window or with a
  * {@link JobGateBypass} the handler runs the job right away, as before.
@@ -45,10 +45,8 @@ public class JobGateService {
 
     private static final Logger LOG = LoggerFactory.getLogger(JobGateService.class);
 
-    private final JobGateAssignmentJpaRepository assignmentRepository;
-    private final JobGateProfileJpaRepository profileRepository;
+    private final ProductionWindows productionWindows;
     private final GatedServiceJobJpaRepository gatedJobRepository;
-    private final JobGateEvaluator evaluator;
     private final JobGateEventMessageSender eventSender;
     private final List<JobGateBypass> bypasses;
     private final List<GatedJobLifecycle> lifecycles;
@@ -57,24 +55,18 @@ public class JobGateService {
     private ChangeControlGuard changeControlGuard;
 
     @Autowired
-    public JobGateService(JobGateAssignmentJpaRepository assignmentRepository,
-                          JobGateProfileJpaRepository profileRepository,
-                          GatedServiceJobJpaRepository gatedJobRepository, JobGateEvaluator evaluator,
+    public JobGateService(ProductionWindows productionWindows, GatedServiceJobJpaRepository gatedJobRepository,
                           JobGateEventMessageSender eventSender, List<JobGateBypass> bypasses,
                           List<GatedJobLifecycle> lifecycles) {
-        this(assignmentRepository, profileRepository, gatedJobRepository, evaluator, eventSender, bypasses,
-                lifecycles, Clock.systemUTC());
+        this(productionWindows, gatedJobRepository, eventSender, bypasses, lifecycles, Clock.systemUTC());
     }
 
-    JobGateService(JobGateAssignmentJpaRepository assignmentRepository, JobGateProfileJpaRepository profileRepository,
-                   GatedServiceJobJpaRepository gatedJobRepository, JobGateEvaluator evaluator,
+    JobGateService(ProductionWindows productionWindows, GatedServiceJobJpaRepository gatedJobRepository,
                    JobGateEventMessageSender eventSender, List<JobGateBypass> bypasses,
                    List<GatedJobLifecycle> lifecycles, Clock clock) {
         this.lifecycles = lifecycles;
-        this.assignmentRepository = assignmentRepository;
-        this.profileRepository = profileRepository;
+        this.productionWindows = productionWindows;
         this.gatedJobRepository = gatedJobRepository;
-        this.evaluator = evaluator;
         this.eventSender = eventSender;
         this.bypasses = bypasses;
         this.clock = clock;
@@ -95,7 +87,8 @@ public class JobGateService {
      * @param changeRequestId change request that authorised the job, or null
      * @param fill            sets the job specific fields of the intent (version, options, reason) before it is stored
      * @return the waiting job, or empty if the caller shall run the job now
-     * @throws ResponseStatusException 409 if an update or deployment of the instance already waits
+     * @throws ResponseStatusException 409 if an update or deployment of the instance already waits, 503 if the resource
+     *                                 management does not tell the state of the window (the job is not started then)
      */
     public Optional<GatedServiceJob> gate(GatedJobType type, UUID resourceId, UUID serviceInstanceId,
                                           String onBehalfOf, UUID changeRequestId, JwtAuthenticationToken jwt,
@@ -104,10 +97,10 @@ public class JobGateService {
         // job starts later without the caller's authentication, so nothing may be stored or replaced before this
         this.checkChangeControl(type, resourceId, serviceInstanceId);
 
-        var assignment = resourceId == null ? Optional.<JobGateAssignment>empty()
-                : this.assignmentRepository.findById(resourceId);
+        var window = resourceId == null ? null : this.windowOf(resourceId);
+        var hasWindow = window != null && window.hasWindow();
         var requestedBy = onBehalfOf != null ? onBehalfOf : KeycloakTokenUtil.getUserUuid(jwt).toString();
-        if (assignment.isPresent()) {
+        if (hasWindow) {
             var request = new GatedJobRequest(type, resourceId, serviceInstanceId, changeRequestId);
             for (var bypass : this.bypasses) {
                 var reason = bypass.bypassReason(request);
@@ -128,31 +121,27 @@ public class JobGateService {
         if (serviceInstanceId != null) {
             this.handleWaitingJobsOfInstance(type, serviceInstanceId, changeRequestId, jwt);
         }
-        if (assignment.isEmpty()) {
+        if (!hasWindow) {
             return Optional.empty();
         }
-        var profile = this.profileRepository.findById(assignment.get().getProfileId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Production window profile '"
-                        + assignment.get().getProfileId() + "' of resource '" + resourceId + "' does not exist"));
-        var job = this.newJob(type, resourceId, serviceInstanceId, requestedBy, changeRequestId, fill);
-        job.setProfileId(profile.getId());
-
-        var evaluation = this.evaluator.evaluate(resourceId, profile);
-        if (evaluation.open()) {
+        if (window.open()) {
             LOG.info("Production window of resource [id='{}'] open, {} starts now", resourceId, type);
             return Optional.empty();
         }
         var now = this.clock.instant();
+        var job = this.newJob(type, resourceId, serviceInstanceId, requestedBy, changeRequestId, fill);
+        job.setProfileId(window.profileId());
+        job.setPollIntervalSeconds(window.pollIntervalSeconds());
         job.setState(GatedJobState.WAITING);
         job.setCreated(Date.from(now));
-        job.setDeadline(Date.from(now.plus(Duration.ofMinutes(profile.getTimeoutMinutes()))));
+        job.setDeadline(Date.from(now.plus(Duration.ofMinutes(window.timeoutMinutes()))));
         job.setLastEvaluatedAt(Date.from(now));
-        job.setLastEvaluation(evaluation.detail());
-        job.setNextWindowStart(evaluation.nextWindowStart() == null ? null : Date.from(evaluation.nextWindowStart()));
+        job.setLastEvaluation(window.detail());
+        job.setNextWindowStart(window.nextWindowStart() == null ? null : Date.from(window.nextWindowStart()));
         var saved = this.gatedJobRepository.save(job);
         LOG.info("{} of instance [id='{}'] waits for the production window of resource [id='{}'] as gated job [id='{}']: {}",
-                type, serviceInstanceId, resourceId, saved.getId(), evaluation.detail());
-        this.eventSender.send(saved, JobGateEventType.GATE_WAITING, evaluation.detail());
+                type, serviceInstanceId, resourceId, saved.getId(), window.detail());
+        this.eventSender.send(saved, JobGateEventType.GATE_WAITING, window.detail());
         return Optional.of(saved);
     }
 
@@ -163,8 +152,16 @@ public class JobGateService {
      */
     public void recordBypass(GatedJobType type, UUID resourceId, UUID serviceInstanceId, String onBehalfOf,
                              UUID changeRequestId, String reason) {
-        if (resourceId == null || !this.assignmentRepository.existsById(resourceId)) {
+        if (resourceId == null) {
             return;
+        }
+        try {
+            if (!this.productionWindows.stateOf(resourceId).hasWindow()) {
+                return;
+            }
+        } catch (ProductionWindows.UnavailableException e) {
+            // The job runs anyway: better a record too much than a skipped window without one
+            reason = reason + " (state of the production window unknown)";
         }
         var job = new GatedServiceJob();
         job.setType(type);
@@ -198,6 +195,16 @@ public class JobGateService {
         } catch (OptimisticLockingFailureException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + gatedJobId
                     + "' is starting or changed meanwhile, only waiting jobs can be cancelled");
+        }
+    }
+
+    private ProductionWindowState windowOf(UUID resourceId) {
+        try {
+            return this.productionWindows.stateOf(resourceId);
+        } catch (ProductionWindows.UnavailableException e) {
+            LOG.warn("Job on resource [id='{}'] refused: {}", resourceId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The production window of resource '"
+                    + resourceId + "' could not be checked, the job was not started; try again later");
         }
     }
 

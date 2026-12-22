@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import java.util.List;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun;
@@ -14,7 +15,6 @@ import org.eclipse.slm.service_management.features.service_deployment.api.gates.
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateEventType;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateProfile;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyChecker;
 import org.eclipse.slm.service_management.features.service_deployment.impl.dependencies.OfferingDependencyViolationException;
@@ -52,8 +52,7 @@ class GatedJobRunnerTest {
     private static final Instant NOW = Instant.parse("2026-12-17T08:00:00Z");
 
     private GatedServiceJobJpaRepository jobs;
-    private JobGateProfileJpaRepository profiles;
-    private JobGateEvaluator evaluator;
+    private ProductionWindows windows;
     private JobGateService jobGateService;
     private ServiceDeploymentHandler deploymentHandler;
     private ServiceUpdateHandler updateHandler;
@@ -64,7 +63,7 @@ class GatedJobRunnerTest {
     private GatedJobRunner runner;
     private final OfferingDependencyChecker dependencyChecker = mock(OfferingDependencyChecker.class);
     private final java.util.List<GatedJobLifecycle> lifecycles = new ArrayList<>();
-    private JobGateProfile profile;
+    private final UUID profileId = UUID.randomUUID();
     private ServiceInstance instance;
     private final ServiceOfferingVersion version = mock(ServiceOfferingVersion.class);
     private final ServiceOrder startedOrder = new ServiceOrder(UUID.randomUUID());
@@ -74,8 +73,7 @@ class GatedJobRunnerTest {
     void setUp() throws Exception {
         jobs = mock(GatedServiceJobJpaRepository.class);
         when(jobs.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
-        profiles = mock(JobGateProfileJpaRepository.class);
-        evaluator = mock(JobGateEvaluator.class);
+        windows = mock(ProductionWindows.class);
         jobGateService = mock(JobGateService.class);
         deploymentHandler = mock(ServiceDeploymentHandler.class);
         updateHandler = mock(ServiceUpdateHandler.class);
@@ -83,12 +81,9 @@ class GatedJobRunnerTest {
         persistence = mock(ServiceInstancePersistence.class);
         versionHandler = mock(ServiceOfferingVersionHandler.class);
         registry = mock(ServiceJobRegistry.class);
-        runner = new GatedJobRunner(jobs, profiles, evaluator, jobGateService, deploymentHandler, updateHandler,
+        runner = new GatedJobRunner(jobs, windows, jobGateService, deploymentHandler, updateHandler,
                 undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles, dependencyChecker,
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        profile = new JobGateProfile(UUID.randomUUID());
-        profile.setPollIntervalSeconds(60);
-        when(profiles.findById(profile.getId())).thenReturn(Optional.of(profile));
         instance = new ServiceInstance(UUID.randomUUID(), new ArrayList<>(), new HashMap<>(), UUID.randomUUID(),
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), new ArrayList<>(), new ArrayList<>());
         when(persistence.getByIdUnfiltered(instance.getId())).thenReturn(Optional.of(instance));
@@ -111,7 +106,7 @@ class GatedJobRunnerTest {
         job.setServiceOfferingId(instance.getServiceOfferingId());
         job.setServiceOfferingVersionId(UUID.randomUUID());
         job.setDeploymentCapabilityServiceId(UUID.randomUUID());
-        job.setProfileId(profile.getId());
+        job.setProfileId(profileId);
         job.setRequestedBy("user-1");
         job.setChangeRequestId(UUID.randomUUID());
         job.setOwners(java.util.List.of("/groups/line-1"));
@@ -122,9 +117,9 @@ class GatedJobRunnerTest {
     }
 
     private void windowOpen(boolean open) {
-        when(evaluator.evaluate(any(), eq(profile))).thenReturn(open
-                ? JobGateEvaluator.Evaluation.open(null)
-                : JobGateEvaluator.Evaluation.closed("closed", NOW.plusSeconds(600)));
+        when(windows.stateOf(instance.getResourceId(), profileId)).thenReturn(Optional.of(new ProductionWindowState(
+                instance.getResourceId(), profileId, open, open ? "open" : "closed", null,
+                open ? null : NOW.plusSeconds(600), 60, 60)));
     }
 
     @Test
@@ -133,7 +128,7 @@ class GatedJobRunnerTest {
         job.setDeadline(Date.from(NOW));
         runner.process(job);
         verify(jobGateService).finish(eq(job), eq(GatedJobState.TIMED_OUT), any(), eq(JobGateEventType.GATE_TIMEOUT), any());
-        verifyNoInteractions(evaluator);
+        verifyNoInteractions(windows);
     }
 
     @Test
@@ -142,6 +137,17 @@ class GatedJobRunnerTest {
         job.setProfileId(UUID.randomUUID());
         runner.process(job);
         verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED), any());
+    }
+
+    @Test
+    void keepsWaitingWhileTheWindowIsUnknown() {
+        var job = job(GatedJobType.UPDATE);
+        when(windows.stateOf(any(), any())).thenThrow(new ProductionWindows.UnavailableException("down"));
+        runner.process(job);
+        assertThat(job.getState()).isEqualTo(GatedJobState.WAITING);
+        assertThat(job.getLastEvaluation()).contains("unknown");
+        verify(jobs).save(job);
+        verifyNoInteractions(updateHandler, jobGateService);
     }
 
     @Test
@@ -160,13 +166,13 @@ class GatedJobRunnerTest {
         var job = job(GatedJobType.UPDATE);
         job.setLastEvaluatedAt(Date.from(NOW.minusSeconds(30)));
         runner.process(job);
-        verifyNoInteractions(evaluator);
+        verifyNoInteractions(windows);
 
         // the next window start is reached before the poll interval is over
         job.setNextWindowStart(Date.from(NOW.minusSeconds(1)));
         windowOpen(false);
         runner.process(job);
-        verify(evaluator).evaluate(any(), any());
+        verify(windows).stateOf(any(), any());
     }
 
     @Test
@@ -296,7 +302,7 @@ class GatedJobRunnerTest {
     }
 
     private void setUp2() {
-        runner = new GatedJobRunner(jobs, profiles, evaluator, jobGateService, deploymentHandler, updateHandler,
+        runner = new GatedJobRunner(jobs, windows, jobGateService, deploymentHandler, updateHandler,
                 undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles,
                 dependencyChecker, Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -330,7 +336,7 @@ class GatedJobRunnerTest {
         var job = job(GatedJobType.UPDATE);
         job.setState(GatedJobState.CANCELLED);
         runner.process(job);
-        verifyNoInteractions(evaluator, jobGateService);
+        verifyNoInteractions(windows, jobGateService);
     }
 
     @Test

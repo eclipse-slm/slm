@@ -1,4 +1,4 @@
-import type {GateCondition, GateConditionOperator, JobGateProfile} from '@/api/service-management/client'
+import type {WindowCondition, WindowConditionOperator, ProductionWindowProfile} from '@/api/resource-management/client'
 
 /** IDTA 02067 Production Calendar, the default calendar submodel of a profile. */
 export const PRODUCTION_CALENDAR_SEMANTIC_ID = 'https://admin-shell.io/idta/SubmodelTemplate/ProductionCalendar/1/0'
@@ -8,9 +8,9 @@ export const DEFAULT_POLL_INTERVAL_SECONDS = 60
 export const MIN_POLL_INTERVAL_SECONDS = 10
 export const WINDOW_VARIABLE_PATTERN = /^X-[A-Z0-9-]+$/
 
-export const CONDITION_OPERATORS: GateConditionOperator[] = [
+export const CONDITION_OPERATORS: WindowConditionOperator[] = [
   'EQUALS', 'NOT_EQUALS', 'IN', 'NOT_IN', 'LESS_THAN', 'GREATER_THAN',
-] as GateConditionOperator[]
+] as WindowConditionOperator[]
 
 /** Numbers are kept as strings or numbers: text fields of type number deliver strings. */
 type NumberInput = number | string | null | undefined
@@ -18,7 +18,7 @@ type NumberInput = number | string | null | undefined
 export interface ConditionFormData {
   submodelSemanticId: string
   idShortPath: string
-  operator: GateConditionOperator
+  operator: WindowConditionOperator
   values: string[]
   timestampPath: string
   maxAgeSeconds: NumberInput
@@ -42,7 +42,7 @@ export function newConditionFormData(): ConditionFormData {
   return {
     submodelSemanticId: '',
     idShortPath: '',
-    operator: 'EQUALS' as GateConditionOperator,
+    operator: 'EQUALS' as WindowConditionOperator,
     values: [],
     timestampPath: '',
     maxAgeSeconds: null,
@@ -65,7 +65,7 @@ export function newProfileFormData(): ProfileFormData {
   }
 }
 
-export function profileToFormData(profile: JobGateProfile): ProfileFormData {
+export function profileToFormData(profile: ProductionWindowProfile): ProfileFormData {
   return {
     name: profile.name ?? '',
     description: profile.description ?? '',
@@ -79,7 +79,7 @@ export function profileToFormData(profile: JobGateProfile): ProfileFormData {
     conditions: (profile.conditions ?? []).map(condition => ({
       submodelSemanticId: condition.submodelSemanticId ?? '',
       idShortPath: condition.idShortPath ?? '',
-      operator: condition.operator ?? ('EQUALS' as GateConditionOperator),
+      operator: condition.operator ?? ('EQUALS' as WindowConditionOperator),
       values: [...(condition.values ?? [])],
       timestampPath: condition.timestampPath ?? '',
       maxAgeSeconds: condition.maxAgeSeconds ?? null,
@@ -110,8 +110,8 @@ function cleanList(values: string[] | null | undefined): string[] {
 }
 
 /** Request body of the form. The id is assigned by the backend on create. */
-export function buildProfileRequest(form: ProfileFormData): JobGateProfile {
-  const conditions: GateCondition[] = form.conditions.map(condition => ({
+export function buildProfileRequest(form: ProfileFormData): ProductionWindowProfile {
+  const conditions: WindowCondition[] = form.conditions.map(condition => ({
     submodelSemanticId: condition.submodelSemanticId.trim(),
     idShortPath: condition.idShortPath.trim(),
     operator: condition.operator,
@@ -199,7 +199,7 @@ export function validateProfileForm(form: ProfileFormData): ProfileFormError[] {
   return errors
 }
 
-export function isProfileNameTaken(name: string, profiles: JobGateProfile[], ownId?: string | null): boolean {
+export function isProfileNameTaken(name: string, profiles: ProductionWindowProfile[], ownId?: string | null): boolean {
   const wanted = name.trim().toLowerCase()
   return wanted !== '' && profiles.some(p => p.id !== ownId && (p.name ?? '').trim().toLowerCase() === wanted)
 }

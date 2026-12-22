@@ -1,4 +1,4 @@
-package org.eclipse.slm.service_management.features.service_deployment.api.gates
+package org.eclipse.slm.resource_management.features.production_windows
 
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -11,16 +11,16 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Entry of the append-only audit log of the production windows: who changed a profile ([JobGateProfile]) or the
- * profile of a resource ([JobGateAssignment]), and what. Written in the same transaction as the change.
+ * Entry of the append-only audit log of the production windows: who changed a profile ([ProductionWindowProfile]) or the
+ * profile of a resource ([ProductionWindowAssignment]), and what. Written in the same transaction as the change.
  */
 @Entity
-@Table(name = "job_gate_audit", indexes = [
-    Index(name = "idx_job_gate_audit_occurred_at", columnList = "occurredAt"),
-    Index(name = "idx_job_gate_audit_resource", columnList = "resourceId"),
-    Index(name = "idx_job_gate_audit_profile", columnList = "profileId")
+@Table(name = "production_window_audit", indexes = [
+    Index(name = "idx_production_window_audit_occurred_at", columnList = "occurredAt"),
+    Index(name = "idx_production_window_audit_resource", columnList = "resourceId"),
+    Index(name = "idx_production_window_audit_profile", columnList = "profileId")
 ])
-class JobGateAuditEntry(
+class ProductionWindowAuditEntry(
 
     @Id
     @Column(length = 36)
@@ -31,7 +31,7 @@ class JobGateAuditEntry(
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
-    val action: JobGateAuditAction = JobGateAuditAction.PROFILE_UPDATED,
+    val action: ProductionWindowAuditAction = ProductionWindowAuditAction.PROFILE_UPDATED,
 
     /** Subject of the caller. */
     @Column(nullable = false)
@@ -54,7 +54,7 @@ class JobGateAuditEntry(
 
 )
 
-enum class JobGateAuditAction {
+enum class ProductionWindowAuditAction {
     PROFILE_CREATED,
     PROFILE_UPDATED,
     PROFILE_DELETED,

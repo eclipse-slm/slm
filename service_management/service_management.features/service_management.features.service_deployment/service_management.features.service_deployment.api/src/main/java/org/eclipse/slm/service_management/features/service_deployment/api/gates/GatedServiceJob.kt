@@ -83,6 +83,9 @@ class GatedServiceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(length = 36, nullable = false)
     var profileId: UUID? = null
 
+    /** How often the window is looked at, as the resource management told at the last evaluation. */
+    var pollIntervalSeconds: Int = 60
+
     var created: Date = Date()
 
     /** The job does not start after this time (TIMED_OUT). */

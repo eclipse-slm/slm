@@ -1419,6 +1419,121 @@ components:
           - "array"
           - "null"
       type: "object"
+    ProductionWindowAssignment:
+      properties:
+        profileId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        resourceId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ProductionWindowAuditAction:
+      enum:
+      - "PROFILE_CREATED"
+      - "PROFILE_UPDATED"
+      - "PROFILE_DELETED"
+      - "PROFILE_ASSIGNED"
+      - "PROFILE_UNASSIGNED"
+      type: "string"
+    ProductionWindowAuditEntry:
+      properties:
+        action:
+          $ref: "#/components/schemas/ProductionWindowAuditAction"
+        actor:
+          type: "string"
+        actorName:
+          type:
+          - "string"
+          - "null"
+        details:
+          type:
+          - "string"
+          - "null"
+        id:
+          format: "uuid"
+          type: "string"
+        occurredAt:
+          format: "date-time"
+          type: "string"
+        profileId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        resourceId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+      type: "object"
+    ProductionWindowProfile:
+      properties:
+        calendarSemanticId:
+          type: "string"
+        conditions:
+          items:
+            $ref: "#/components/schemas/WindowCondition"
+          type: "array"
+        description:
+          type:
+          - "string"
+          - "null"
+        id:
+          format: "uuid"
+          type: "string"
+        maxCalendarAgeMinutes:
+          format: "int32"
+          type:
+          - "integer"
+          - "null"
+        minRemainingWindowMinutes:
+          format: "int32"
+          type: "integer"
+        name:
+          type: "string"
+        nonProductionTime:
+          type: "boolean"
+        pollIntervalSeconds:
+          format: "int32"
+          type: "integer"
+        timeoutMinutes:
+          format: "int32"
+          type: "integer"
+        windowVariables:
+          items:
+            type: "string"
+          type: "array"
+      type: "object"
+    ProductionWindowState:
+      properties:
+        detail:
+          type: "string"
+        nextWindowStart:
+          format: "date-time"
+          type: "string"
+        open:
+          type: "boolean"
+        openUntil:
+          format: "date-time"
+          type: "string"
+        pollIntervalSeconds:
+          format: "int32"
+          type: "integer"
+        profileId:
+          format: "uuid"
+          type: "string"
+        resourceId:
+          format: "uuid"
+          type: "string"
+        timeoutMinutes:
+          format: "int32"
+          type: "integer"
+      type: "object"
     Profiler:
       properties:
         action:
@@ -1840,6 +1955,41 @@ components:
         path:
           type: "string"
       type: "object"
+    WindowCondition:
+      properties:
+        description:
+          type:
+          - "string"
+          - "null"
+        idShortPath:
+          type: "string"
+        maxAgeSeconds:
+          format: "int32"
+          type:
+          - "integer"
+          - "null"
+        operator:
+          $ref: "#/components/schemas/WindowConditionOperator"
+        submodelSemanticId:
+          type: "string"
+        timestampPath:
+          type:
+          - "string"
+          - "null"
+        values:
+          items:
+            type: "string"
+          type: "array"
+      type: "object"
+    WindowConditionOperator:
+      enum:
+      - "EQUALS"
+      - "NOT_EQUALS"
+      - "IN"
+      - "NOT_IN"
+      - "LESS_THAN"
+      - "GREATER_THAN"
+      type: "string"
   securitySchemes:
     bearer_auth:
       bearerFormat: "JWT"
@@ -2616,6 +2766,243 @@ paths:
       summary: "Add new Location with id"
       tags:
       - "Location"
+  /resources/production-windows/assignments:
+    get:
+      operationId: "getAssignments"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ProductionWindowAssignment"
+                type: "array"
+          description: "OK"
+      summary: "Get the production window profiles of the resources"
+      tags:
+      - "Production Windows"
+    put:
+      operationId: "setAssignments"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              items:
+                $ref: "#/components/schemas/ProductionWindowAssignment"
+              type: "array"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ProductionWindowAssignment"
+                type: "array"
+          description: "OK"
+      summary: "Assign production window profiles to several resources at once"
+      tags:
+      - "Production Windows"
+  /resources/production-windows/assignments/{resourceId}:
+    delete:
+      operationId: "deleteAssignment"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Remove the production window of a resource (waiting jobs keep their\
+        \ profile)"
+      tags:
+      - "Production Windows"
+    put:
+      operationId: "setAssignment"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductionWindowAssignment"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProductionWindowAssignment"
+          description: "OK"
+      summary: "Assign a production window profile to a resource"
+      tags:
+      - "Production Windows"
+  /resources/production-windows/audit:
+    get:
+      description: "With resourceId only the changes of the assignment of this resource.\
+        \ limit: 1 to 1000."
+      operationId: "getProductionWindowAudit"
+      parameters:
+      - in: "query"
+        name: "resourceId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "limit"
+        required: false
+        schema:
+          default: 100
+          format: "int32"
+          type: "integer"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ProductionWindowAuditEntry"
+                type: "array"
+          description: "OK"
+      summary: "Get the changes of production window profiles and assignments, newest\
+        \ first"
+      tags:
+      - "Production Windows"
+  /resources/production-windows/profiles:
+    get:
+      operationId: "getProfiles"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ProductionWindowProfile"
+                type: "array"
+          description: "OK"
+      summary: "Get production window profiles"
+      tags:
+      - "Production Windows"
+    post:
+      operationId: "createProfile"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductionWindowProfile"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProductionWindowProfile"
+          description: "OK"
+      summary: "Create a production window profile"
+      tags:
+      - "Production Windows"
+  /resources/production-windows/profiles/{profileId}:
+    delete:
+      operationId: "deleteProfile"
+      parameters:
+      - in: "path"
+        name: "profileId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          description: "OK"
+      summary: "Delete a production window profile (409 while resources use it; jobs\
+        \ that still wait for it fail)"
+      tags:
+      - "Production Windows"
+    get:
+      operationId: "getProfile"
+      parameters:
+      - in: "path"
+        name: "profileId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProductionWindowProfile"
+          description: "OK"
+      summary: "Get a production window profile"
+      tags:
+      - "Production Windows"
+    put:
+      operationId: "updateProfile"
+      parameters:
+      - in: "path"
+        name: "profileId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductionWindowProfile"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProductionWindowProfile"
+          description: "OK"
+      summary: "Update a production window profile (applies to waiting jobs at their\
+        \ next evaluation)"
+      tags:
+      - "Production Windows"
+  /resources/production-windows/resources/{resourceId}/state:
+    get:
+      operationId: "getProductionWindowState"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "profileId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProductionWindowState"
+          description: "OK"
+        "404":
+          description: "Resource not found or not accessible"
+        "410":
+          description: "The profile given was deleted"
+      summary: "State of the production window of a resource now; without a profileId\
+        \ in the answer it has none"
+      tags:
+      - "Production Windows"
   /resources/profiler:
     get:
       operationId: "getProfilers"

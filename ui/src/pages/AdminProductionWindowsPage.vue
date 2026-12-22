@@ -74,7 +74,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ApiState from '@/api/apiState';
-import type { JobGateProfile } from '@/api/service-management/client';
+import type { ProductionWindowProfile } from '@/api/resource-management/client';
 import OverviewHeading from '@/components/base/OverviewHeading.vue';
 import ProductionWindowAssignments from '@/components/production_windows/ProductionWindowAssignments.vue';
 import ProductionWindowProfileDialog from '@/components/production_windows/ProductionWindowProfileDialog.vue';
@@ -87,7 +87,7 @@ const prefix = 'ProductionWindows';
 
 const tab = ref('profiles');
 const showDialog = ref(false);
-const selectedProfile = ref<JobGateProfile | null>(null);
+const selectedProfile = ref<ProductionWindowProfile | null>(null);
 
 const apiStateLoaded = computed(() => store.apiState === ApiState.LOADED || store.apiState === ApiState.UPDATING);
 const apiStateLoading = computed(() => store.apiState === ApiState.LOADING || store.apiState === ApiState.INIT);
@@ -98,7 +98,7 @@ function onCreate() {
   showDialog.value = true;
 }
 
-function onEdit(profile: JobGateProfile) {
+function onEdit(profile: ProductionWindowProfile) {
   selectedProfile.value = profile;
   showDialog.value = true;
 }
