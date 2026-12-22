@@ -268,12 +268,16 @@ The component fetches a token with the client credentials grant (`grant_type=cli
 #### How deployment variables reach the deployment job
 
 The service option values of an order (including resolved variables) are part of the deployable compose file or
-manifest, which is passed to the deployment job as a normal job variable. An issued client secret
-(`AAS_CLIENT_SECRET`, `SLM_CLIENT_SECRET`) is never stored in the order, and is additionally passed as secret job
-variable `slm_secrets.params.service_client_secret`, so the job log masks it. For `FILE_ARCHIVE` offerings, an option
-with a client secret may only be referenced in `secretVariables` (secret job variables); a reference in `variables` is
-rejected as an invalid service offering definition. For compose files and manifests the secret is still contained in
-the job variable with the compose file / manifest.
+manifest, which is passed to the deployment job as a normal job variable and stored with the job request. An issued
+client secret (`AAS_CLIENT_SECRET`, `SLM_CLIENT_SECRET`) is neither part of the stored order nor of the stored job
+request: the compose file or manifest contains the placeholder `__slm_secret__service_client_secret__`, and the secret
+itself is passed as secret job variable `slm_secrets.params.service_client_secret`, which is never stored and is masked
+in the job log. The Ansible Service inserts it when it writes the variables of the job container, so the playbook of
+the deployment capability receives the complete file. In a Kubernetes `Secret`, use `stringData` for the option (the
+value is inserted as plain text, not base64-encoded).
+
+For `FILE_ARCHIVE` offerings, an option with a client secret may only be referenced in `secretVariables` (secret job
+variables); a reference in `variables` is rejected as an invalid service offering definition.
 
 The service options of a service offering are organized into service option categories. A service option category consists of an id, a name and a list of service options.
 

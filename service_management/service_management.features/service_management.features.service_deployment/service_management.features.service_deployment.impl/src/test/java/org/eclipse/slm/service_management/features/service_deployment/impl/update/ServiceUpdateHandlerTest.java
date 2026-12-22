@@ -209,10 +209,16 @@ class ServiceUpdateHandlerTest {
 
         assertThat(issued).containsExactly(new ServiceInstanceClientCredentialsIssuer.ClientAccess(true, true));
         ArgumentCaptor<Map<String, String>> secretVars = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         verify(ansibleJobSubmitter).submit(eq(USER_TOKEN), any(), eq(serviceInstance.getResourceId()), anyString(),
-                anyMap(), secretVars.capture(), any());
+                vars.capture(), secretVars.capture(), any());
         assertThat(secretVars.getValue()).containsEntry(ServiceInstanceClientCredentialsIssuer.SECRET_VAR,
                 "issued-secret-value");
+        // normal variables are stored with the job: only the placeholder
+        var composeFile = (DockerComposeFile) vars.getValue().get("docker_compose_file");
+        assertThat(composeFile.getServices().values()).singleElement().satisfies(service ->
+                assertThat(service.getEnvironment()).containsEntry("SLM_SECRET", "__slm_secret__service_client_secret__")
+                        .containsEntry("AAS_SECRET", "__slm_secret__service_client_secret__"));
         // the stored order keeps the variable names
         assertThat(latestOrder.getServiceOptionValues()).extracting(ServiceOptionValue::getValue)
                 .containsExactly("AAS_CLIENT_SECRET", "SLM_CLIENT_SECRET");

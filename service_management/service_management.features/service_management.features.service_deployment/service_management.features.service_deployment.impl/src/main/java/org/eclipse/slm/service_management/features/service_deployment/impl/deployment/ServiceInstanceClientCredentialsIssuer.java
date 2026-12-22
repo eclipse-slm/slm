@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.ansible_service.api.SecretPlaceholder;
 import org.eclipse.slm.service_management.features.change_requests.api.DeviceIdentity;
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.NotFoundException;
@@ -55,10 +56,11 @@ import java.util.stream.Collectors;
  * or is held back before the device is reconfigured.
  *
  * <p>The secret is never stored by Service Management: the order keeps the variable name as value of the option, the
- * secret is read from Keycloak (client created on the first deployment) when the compose file or manifest is generated
- * for a deploy or update job ({@link #applyClientSecret}). It is also handed to the job as secret variable
- * {@value #SECRET_VAR} ({@code slm_secrets.params.service_client_secret}), so the ansible service masks it in the job
- * log.
+ * secret is read from Keycloak (client created on the first deployment) when a deploy or update job is prepared
+ * ({@link #applyClientSecret}). It is handed to the job only as secret variable {@value #SECRET_VAR}
+ * ({@code slm_secrets.params.service_client_secret}), which the ansible service never stores and masks in the job log.
+ * The compose file or manifest is a normal, stored job variable: it contains only the {@link SecretPlaceholder} of the
+ * secret variable, which the ansible service replaces when it writes the variables of the job container.
  *
  * <p>The Admin API is called with the service account of Service Management (role {@code realm-admin}), never with the
  * token of the caller: issuing works the same for jobs started by a user, on behalf of someone or with the system
@@ -75,6 +77,8 @@ public class ServiceInstanceClientCredentialsIssuer {
     public static final String SERVICE_MANAGEMENT_AUDIENCE_MAPPER_NAME = "service-management-audience";
     /** Name of the secret job variable with the issued secret ({@code slm_secrets.params.service_client_secret}). */
     public static final String SECRET_VAR = "service_client_secret";
+    /** Stands for the issued secret in normal job variables (compose file, manifest). */
+    static final String SECRET_PLACEHOLDER = SecretPlaceholder.of(SECRET_VAR);
     /** Client id of Service Management if none is configured (tests). */
     static final String DEFAULT_SERVICE_MANAGEMENT_CLIENT_ID = "service_management";
 
@@ -161,8 +165,8 @@ public class ServiceInstanceClientCredentialsIssuer {
     }
 
     /**
-     * Holds the issued secret while the compose file / manifest is generated and puts the variable names back as value
-     * of the options when closed.
+     * Holds the issued secret while the job variables are generated and puts the variable names back as value of the
+     * options when closed.
      */
     public static final class ClientSecretScope implements AutoCloseable {
 
@@ -178,7 +182,7 @@ public class ServiceInstanceClientCredentialsIssuer {
             this.restore = restore;
         }
 
-        /** Ids of the service options that hold the secret while the scope is open. */
+        /** Ids of the service options that hold the placeholder of the secret while the scope is open. */
         public Set<String> optionIds() {
             return this.optionIds;
         }
@@ -188,9 +192,16 @@ public class ServiceInstanceClientCredentialsIssuer {
             return Optional.ofNullable(this.secret);
         }
 
-        /** Adds the issued secret (if any) as secret job variable {@value ServiceInstanceClientCredentialsIssuer#SECRET_VAR}. */
+        /**
+         * Adds the issued secret (if any) as secret job variable
+         * {@value ServiceInstanceClientCredentialsIssuer#SECRET_VAR}. Call it after all other secret variables were
+         * added: placeholders of the secret in their values are replaced (they are only resolved in normal variables
+         * by the ansible service).
+         */
         public void addSecretVarTo(Map<String, String> secretVars) {
             if (this.secret != null) {
+                secretVars.replaceAll((name, value) -> value == null ? null
+                        : value.replace(SECRET_PLACEHOLDER, this.secret));
                 secretVars.put(SECRET_VAR, this.secret);
             }
         }
@@ -202,11 +213,12 @@ public class ServiceInstanceClientCredentialsIssuer {
     }
 
     /**
-     * Sets the secret of the client of the service instance as value of the options that use a client secret
-     * deployment variable ({@code AAS_CLIENT_SECRET}, {@code SLM_CLIENT_SECRET}), until the returned scope is closed:
-     * generate the compose file / manifest inside a try-with-resources block, so the secret does not end up in the
-     * stored order. Issues the secret (creates the client or takes the secret of the existing one, and grants the
-     * access it needs) once, and only if there are such options.
+     * Sets the placeholder of the secret of the client of the service instance as value of the options that use a
+     * client secret deployment variable ({@code AAS_CLIENT_SECRET}, {@code SLM_CLIENT_SECRET}), until the returned scope
+     * is closed: generate the job variables inside a try-with-resources block, so the stored order keeps the variable
+     * names, and add the secret itself with {@link ClientSecretScope#addSecretVarTo}. Issues the secret (creates the
+     * client or takes the secret of the existing one, and grants the access it needs) once, and only if there are such
+     * options.
      */
     public ClientSecretScope applyClientSecret(ServiceOfferingVersion serviceOfferingVersion,
                                                List<ServiceOptionValue> serviceOptionValues,
@@ -217,7 +229,7 @@ public class ServiceInstanceClientCredentialsIssuer {
         }
         var placeholders = secretOptionValues.stream().map(sov -> String.valueOf(sov.getValue())).toList();
         var secret = this.issueSecret(serviceInstanceId, accessOf(secretOptionValues));
-        secretOptionValues.forEach(sov -> sov.setValue(secret));
+        secretOptionValues.forEach(sov -> sov.setValue(SECRET_PLACEHOLDER));
         var optionIds = secretOptionValues.stream().map(ServiceOptionValue::getServiceOptionId)
                 .collect(Collectors.toUnmodifiableSet());
         return new ClientSecretScope(secret, optionIds, () -> {
