@@ -1170,6 +1170,45 @@ components:
           - "string"
           - "null"
       type: "object"
+    JobGateAuditAction:
+      enum:
+      - "PROFILE_CREATED"
+      - "PROFILE_UPDATED"
+      - "PROFILE_DELETED"
+      - "PROFILE_ASSIGNED"
+      - "PROFILE_UNASSIGNED"
+      type: "string"
+    JobGateAuditEntry:
+      properties:
+        action:
+          $ref: "#/components/schemas/JobGateAuditAction"
+        actor:
+          type: "string"
+        actorName:
+          type:
+          - "string"
+          - "null"
+        details:
+          type:
+          - "string"
+          - "null"
+        id:
+          format: "uuid"
+          type: "string"
+        occurredAt:
+          format: "date-time"
+          type: "string"
+        profileId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        resourceId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+      type: "object"
     JobGateProfile:
       properties:
         calendarSemanticId:
@@ -5029,6 +5068,38 @@ paths:
                 $ref: "#/components/schemas/JobGateAssignment"
           description: "OK"
       summary: "Assign a production window profile to a resource"
+      tags:
+      - "Production Windows"
+  /services/production-windows/audit:
+    get:
+      description: "With resourceId only the changes of the assignment of this resource.\
+        \ limit: 1 to 1000."
+      operationId: "getProductionWindowAudit"
+      parameters:
+      - in: "query"
+        name: "resourceId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "limit"
+        required: false
+        schema:
+          default: 100
+          format: "int32"
+          type: "integer"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/JobGateAuditEntry"
+                type: "array"
+          description: "OK"
+      summary: "Get the changes of production window profiles and assignments, newest\
+        \ first"
       tags:
       - "Production Windows"
   /services/production-windows/profiles:
