@@ -373,7 +373,7 @@ public class ServiceDeploymentHandlerTest {
         assertThat(targets.getValue()).containsExactly(AnsibleJobTargetDTO.of(server, "k3s_server"),
                 AnsibleJobTargetDTO.of(agent, "k3s_agent"));
         assertThat(action.getValue().secretRefs()).containsExactly(
-                new NamedSecretRef("kubernetes_cluster", "resources", capabilityServiceId.toString()));
+                new NamedSecretRef("kubernetes_cluster", "resources", "group/clusters/" + capabilityServiceId));
         verify(ansibleJobSubmitter, never()).submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any());
     }
 
@@ -416,7 +416,7 @@ public class ServiceDeploymentHandlerTest {
                 anyMap(), anyMap(), any(), any());
         assertThat(targets.getValue()).isEmpty();
         assertThat(action.getValue().secretRefs()).containsExactly(
-                new NamedSecretRef("kubernetes_cluster", "resources", capabilityServiceId.toString()));
+                new NamedSecretRef("kubernetes_cluster", "resources", "group/clusters/" + capabilityServiceId));
     }
 
     @Test

@@ -87,7 +87,7 @@ class ProfilerServiceTest {
         for (var id : ids) {
             when(lookups.resourceAddress(id)).thenReturn(Optional.of(new ResourceAddress("10.0.0.1", null)));
             when(lookups.remoteAccesses(id)).thenReturn(List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(),
-                    UUID.randomUUID(), "u", 22, ConnectionType.ssh)));
+                    UUID.randomUUID(), "u", 22, ConnectionType.ssh, "group/credential")));
         }
     }
 
@@ -148,7 +148,7 @@ class ProfilerServiceTest {
                 new BasicResource(failing, "f", "10.0.0.3")));
         when(lookups.resourceAddress(winOnly)).thenReturn(Optional.of(new ResourceAddress("10.0.0.2", null)));
         when(lookups.remoteAccesses(winOnly)).thenReturn(List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(),
-                UUID.randomUUID(), "u", 5986, ConnectionType.WinRM)));
+                UUID.randomUUID(), "u", 5986, ConnectionType.WinRM, "group/credential")));
         when(lookups.resourceAddress(noAddress)).thenReturn(Optional.of(new ResourceAddress("", " ")));
         when(lookups.resourceAddress(failing)).thenThrow(new IllegalStateException("denied"));
         var job = job();

@@ -23,6 +23,10 @@ class RemoteAccessEntity(id: UUID? = null) {
     @field:Column(name = "credential_id", nullable = false)
     var credentialId: UUID? = null
 
+    /** Path of the credential in the Vault engine `credentials`; fixed when the credential is created. */
+    @field:Column(name = "credential_path", length = 200)
+    var credentialPath: String? = null
+
     @field:Column(name = "username")
     var username: String? = null
 

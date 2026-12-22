@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.common.adapters;
 
+import org.eclipse.slm.common.credentials.vault.OwnerGroupVault;
 import org.eclipse.slm.vault.client.*;
 import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
 import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
@@ -15,8 +16,7 @@ public class ResourcesVaultClient {
 
     private final Logger LOG = LoggerFactory.getLogger(ResourcesVaultClient.class);
 
-    public final static String VAULT_SECRET_ENGINE_NAME = "resources";
-    public final static String VAULT_RESOURCE_POLICY_PREFIX = "resource_";
+    public final static String VAULT_SECRET_ENGINE_NAME = OwnerGroupVault.RESOURCES_ENGINE;
     public final static String VAULT_SLM_ROOT_PKI_NAME = "pki_root_slm";
 
     private final VaultClient vaultAdminClient;
@@ -24,8 +24,6 @@ public class ResourcesVaultClient {
     public static String getIntermediatePkiNameOfResource(UUID resourceId) {
         return "resource-" + resourceId;
     }
-    public static String getResourcePolicyName(UUID resourceId) {return VAULT_RESOURCE_POLICY_PREFIX + resourceId;}
-    public static String getResourceKvPath(UUID resourceId, String path) {return resourceId + "/" + path;}
 
     @Autowired
     public ResourcesVaultClient(VaultClientFactory vaultClientFactory) {
@@ -50,34 +48,30 @@ public class ResourcesVaultClient {
         }
     }
 
-    public void initResourceKV(UUID resourceId, String fullPathOwnerGroupId) {
-        // Add policy for secrets ...
-        var resourcePolicyName = ResourcesVaultClient.getResourcePolicyName(resourceId);
-        var resourcePolicyRule = "path \"" + VAULT_SECRET_ENGINE_NAME + "/data/"+ resourceId + "/*\" { capabilities = [\"list\", \"read\"] }";
-        this.vaultAdminClient.acl().createOrUpdatePolicy(resourcePolicyName, resourcePolicyRule);
-        // ... and assign to owner group
-        this.vaultAdminClient.acl().addPolicyToGroup(fullPathOwnerGroupId, resourcePolicyName);
+    /**
+     * Folder for the secrets of a new resource. The policy of the owner group covers everything below its path, so
+     * nothing has to be granted for a single resource.
+     */
+    public String createVaultPath(UUID resourceId, String fullPathOwnerGroupId) {
+        return OwnerGroupVault.devicePath(OwnerGroupVault.groupId(this.vaultAdminClient, fullPathOwnerGroupId), resourceId);
     }
 
-    public Map<String, String> getSecretsForResource(UUID resourceId, String path) {
-        var resourceKvSecrets = this.vaultAdminClient.kv(ResourcesVaultClient.VAULT_SECRET_ENGINE_NAME)
-                .getSecretsOfPathOrThrow(ResourcesVaultClient.getResourceKvPath(resourceId, path));
-
-        return resourceKvSecrets.getData();
+    /** @param vaultPath {@link #createVaultPath path} stored with the resource */
+    public Map<String, String> getSecretsForResource(String vaultPath, String name) {
+        return this.vaultAdminClient.kv(ResourcesVaultClient.VAULT_SECRET_ENGINE_NAME)
+                .getSecretsOfPathOrThrow(vaultPath + "/" + name).getData();
     }
 
-    public void addSecretsForResource(UUID resourceId, String path, Map<String, String> secretsOfResource) {
+    public void addSecretsForResource(String vaultPath, String name, Map<String, String> secretsOfResource) {
         this.vaultAdminClient.kv(ResourcesVaultClient.VAULT_SECRET_ENGINE_NAME)
-                .addSecretsToKvEngine(ResourcesVaultClient.getResourceKvPath(resourceId, path), secretsOfResource);
+                .addSecretsToKvEngine(vaultPath + "/" + name, secretsOfResource);
     }
 
-    public void removeSecretsForResource(UUID resourceId) {
-        var secretKeys = vaultAdminClient.kv(ResourcesVaultClient.VAULT_SECRET_ENGINE_NAME).listSecretKeysOfPath(resourceId.toString());
-        for (var secretKey : secretKeys) {
-            vaultAdminClient.kv(ResourcesVaultClient.VAULT_SECRET_ENGINE_NAME).deleteSecretFromKvEngine(resourceId + "/" + secretKey);
+    public void removeSecretsForResource(String vaultPath) {
+        var kv = vaultAdminClient.kv(ResourcesVaultClient.VAULT_SECRET_ENGINE_NAME);
+        for (var secretKey : kv.listSecretKeysOfPath(vaultPath)) {
+            kv.deleteSecretFromKvEngine(vaultPath + "/" + secretKey);
         }
-        vaultAdminClient.kv(ResourcesVaultClient.VAULT_SECRET_ENGINE_NAME).deleteSecretFromKvEngine(resourceId.toString());
-        this.vaultAdminClient.acl().deletePolicy(ResourcesVaultClient.getResourcePolicyName(resourceId));
     }
 
     public void createIntermediateCertificateAuthority(UUID resourceId, String resourceIp, String resourceHostname) {

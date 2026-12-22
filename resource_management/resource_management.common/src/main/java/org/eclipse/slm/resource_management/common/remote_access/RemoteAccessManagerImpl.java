@@ -173,8 +173,10 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
     public RemoteAccessDTOReadFull addRemoteAccessForResource(UUID resourceId, RemoteAccessCreateDTO remoteAccess,
                                                                String jwtAccessToken) {
         // Check the credential before anything is stored, so that a wrong credential leaves nothing behind
+        String credentialPath;
         try {
-            resourceCredentialsManager.getCredentialByIdForUser(remoteAccess.getCredentialId(), jwtAccessToken);
+            credentialPath = resourceCredentialsManager.getCredentialByIdForUser(remoteAccess.getCredentialId(), jwtAccessToken)
+                    .getVaultPath();
         } catch (CredentialRuntimeException e) {
             throw new RemoteAccessCredentialInvalidException(remoteAccess.getCredentialId(), e);
         }
@@ -185,6 +187,7 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
             entity.setResourceId(resourceId);
             entity.setConnectionType(remoteAccess.getConnectionType());
             entity.setCredentialId(remoteAccess.getCredentialId());
+            entity.setCredentialPath(credentialPath);
             entity.setUsername(remoteAccess.getUsername());
             entity.setConnectionPort(remoteAccess.getConnectionPort());
             remoteAccessJpaRepository.save(entity);
@@ -256,7 +259,8 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
                 entity.getCredentialId(),
                 entity.getUsername(),
                 entity.getConnectionPort(),
-                entity.getConnectionType()
+                entity.getConnectionType(),
+                entity.getCredentialPath()
         );
     }
 }

@@ -109,7 +109,7 @@ class ExecutionTargetsRestControllerTest {
                 @Override
                 public List<RemoteAccessDTOReadMinimal> remoteAccesses(UUID nodeId) {
                     return List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(), UUID.randomUUID(), "u", 22,
-                            org.eclipse.slm.resource_management.common.remote_access.ConnectionType.ssh));
+                            org.eclipse.slm.resource_management.common.remote_access.ConnectionType.ssh, "group/credential"));
                 }
 
                 @Override
@@ -146,7 +146,7 @@ class ExecutionTargetsRestControllerTest {
             @Override
             public List<RemoteAccessDTOReadMinimal> remoteAccesses(UUID nodeId) {
                 return List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(), UUID.randomUUID(), "u", 22,
-                        org.eclipse.slm.resource_management.common.remote_access.ConnectionType.ssh));
+                        org.eclipse.slm.resource_management.common.remote_access.ConnectionType.ssh, "group/credential"));
             }
 
             @Override

@@ -31,7 +31,11 @@ class RemoteAccessDTOReadMinimal (
 
     /** Remote access connection type. */
     @field:JsonProperty("connectionType")
-    val connectionType: ConnectionType
+    val connectionType: ConnectionType,
+
+    /** Path of the credential in the Vault engine `credentials`; only its owner group can read it. */
+    @field:JsonProperty("credentialPath")
+    val credentialPath: String? = null
 
 ) {
 }
