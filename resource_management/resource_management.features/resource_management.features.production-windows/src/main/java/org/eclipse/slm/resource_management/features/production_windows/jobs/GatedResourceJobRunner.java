@@ -7,6 +7,7 @@ import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
 import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceChangeApprovals;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.resource_management.features.production_windows.ProductionWindows;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Starts the waiting {@link GatedResourceJob}s when all their windows are open (looked at every
@@ -41,6 +43,7 @@ public class GatedResourceJobRunner {
     private final ResourceJobGate gate;
     private final ProductionWindows productionWindows;
     private final ChangeControlClient changeControlClient;
+    private final ResourceChangeApprovals approvals;
     private final RequesterRights requesterRights;
     private final Callable<JwtAuthenticationToken> serviceAccount;
     private final Map<ResourceJobKind, GatedResourceJobHandler> handlers = new EnumMap<>(ResourceJobKind.class);
@@ -49,20 +52,23 @@ public class GatedResourceJobRunner {
     @Autowired
     public GatedResourceJobRunner(GatedResourceJobJpaRepository repository, ResourceJobGate gate,
                                   ProductionWindows productionWindows, ChangeControlClient changeControlClient,
-                                  RequesterRights requesterRights, KeycloakServiceClient keycloakServiceClient,
+                                  ResourceChangeApprovals approvals, RequesterRights requesterRights,
+                                  KeycloakServiceClient keycloakServiceClient,
                                   List<GatedResourceJobHandler> handlers) {
-        this(repository, gate, productionWindows, changeControlClient, requesterRights,
+        this(repository, gate, productionWindows, changeControlClient, approvals, requesterRights,
                 keycloakServiceClient::getJwtAuthentication, handlers, Clock.systemUTC());
     }
 
     GatedResourceJobRunner(GatedResourceJobJpaRepository repository, ResourceJobGate gate,
                            ProductionWindows productionWindows, ChangeControlClient changeControlClient,
-                           RequesterRights requesterRights, Callable<JwtAuthenticationToken> serviceAccount,
+                           ResourceChangeApprovals approvals, RequesterRights requesterRights,
+                           Callable<JwtAuthenticationToken> serviceAccount,
                            List<GatedResourceJobHandler> handlers, Clock clock) {
         this.repository = repository;
         this.gate = gate;
         this.productionWindows = productionWindows;
         this.changeControlClient = changeControlClient;
+        this.approvals = approvals;
         this.requesterRights = requesterRights;
         this.serviceAccount = serviceAccount;
         handlers.forEach(handler -> handler.kinds().forEach(kind -> this.handlers.put(kind, handler)));
@@ -81,12 +87,28 @@ public class GatedResourceJobRunner {
     @Scheduled(fixedDelayString = "${resource-management.production-windows.tick-ms:10000}",
             initialDelayString = "${resource-management.production-windows.tick-ms:10000}")
     public void tick() {
+        this.dropUnapproved();
         for (var job : this.repository.findByState(GatedResourceJobState.WAITING)) {
             try {
                 this.process(job);
             } catch (Exception e) {
                 // Class name only: messages of client exceptions may contain tokens
                 LOG.warn("Processing gated job [id='{}'] failed ({})", job.getId(), e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void dropUnapproved() {
+        var now = this.clock.instant();
+        for (var job : this.repository.findByState(GatedResourceJobState.AWAITING_APPROVAL)) {
+            if (now.isBefore(job.getDeadline().toInstant())) {
+                continue;
+            }
+            try {
+                this.gate.finish(job, GatedResourceJobState.TIMED_OUT, "Not approved before "
+                        + job.getDeadline().toInstant());
+            } catch (OptimisticLockingFailureException e) {
+                LOG.info("Gated job [id='{}'] changed meanwhile, not dropped", job.getId());
             }
         }
     }
@@ -105,6 +127,14 @@ public class GatedResourceJobRunner {
         if (!due) {
             return;
         }
+        var emergency = false;
+        if (job.getChangeRequestId() != null) {
+            var approval = this.approvalOf(job);
+            if (approval.isEmpty()) {
+                return;
+            }
+            emergency = approval.get() == ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        }
         var states = new ArrayList<ProductionWindowState>();
         for (var window : job.getWindows().entrySet()) {
             try {
@@ -118,7 +148,7 @@ public class GatedResourceJobRunner {
             }
         }
         ResourceJobGate.evaluated(job, states, now);
-        if (!states.stream().allMatch(ProductionWindowState::open)) {
+        if (!emergency && !states.stream().allMatch(ProductionWindowState::open)) {
             this.repository.save(job);
             return;
         }
@@ -135,10 +165,35 @@ public class GatedResourceJobRunner {
             this.repository.save(job);
             return;
         }
-        if (!requester.isAdmin() && !this.changeControlPermits(job)) {
+        // with a change request its approval was confirmed above
+        if (job.getChangeRequestId() == null && !requester.isAdmin() && !this.changeControlPermits(job)) {
             return;
         }
         this.start(job);
+    }
+
+    /**
+     * The approval of the job's change request, asked at every evaluation: it may be revoked while the job waits.
+     *
+     * @return empty if the job must not go on now; the reason is stored
+     */
+    private Optional<ResourceChangeApprovals.Approval> approvalOf(GatedResourceJob job) {
+        final ResourceChangeApprovals.Approval approval;
+        try {
+            approval = this.approvals.approvalOf(job.getChangeRequestId(), ResourceJobGate.targetRefOf(job));
+        } catch (RuntimeException e) {
+            LOG.warn("Gated job [id='{}'] keeps waiting, approval of change request [id='{}'] unknown ({})",
+                    job.getId(), job.getChangeRequestId(), e.getClass().getSimpleName());
+            job.setLastEvaluation("The approval of the change request could not be checked");
+            this.repository.save(job);
+            return Optional.empty();
+        }
+        if (approval == ResourceChangeApprovals.Approval.NONE) {
+            this.gate.finish(job, GatedResourceJobState.FAILED, "Change request '" + job.getChangeRequestId()
+                    + "' does not permit the job (any more)");
+            return Optional.empty();
+        }
+        return Optional.of(approval);
     }
 
     /** The resource may have come under change control while the job waited. */

@@ -29,6 +29,11 @@ class GatedResourceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(columnDefinition = "LONGTEXT", nullable = false)
     var resourceIds: List<UUID> = listOf()
 
+    /** The approved change request the job runs for, null for a job without change control. */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(length = 36)
+    var changeRequestId: UUID? = null
+
     /** The windows (resource id to profile id) that all have to be open at the same time. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "LONGTEXT", nullable = false)
@@ -78,6 +83,8 @@ class GatedResourceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
 }
 
 enum class GatedResourceJobState {
+    /** The resource is under change control: the job waits for the approval of a change request. */
+    AWAITING_APPROVAL,
     WAITING,
     /** The windows opened and the job is being submitted; after a restart it becomes FAILED and is not started again. */
     STARTING,
