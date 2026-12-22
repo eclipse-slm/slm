@@ -136,7 +136,7 @@ Secrets that the platform has to keep (e.g. the `kube_conf` of a new Kubernetes 
   no_log: true
 ```
 
-* The caller sends a `secretOutputPath` (`<engine>/<path>`, e.g. `resources/<clusterId>`). The service removes `slm_secret_outputs` from the artifact data and writes the values to this Vault location with the identity of the job. Paths outside `ansible-service.security.secret-output-prefixes` (default `resources`) and the `credentials` engine are rejected.
+* The caller sends a `secretOutputPath` (`<engine>/<path>`, e.g. `resources/<groupId>/clusters/<clusterId>`). The service removes `slm_secret_outputs` from the artifact data and writes the values to this Vault location with the identity of the job. Paths outside `ansible-service.security.secret-output-prefixes` (default `resources`) and the `credentials` engine are rejected.
 * Always use **`no_log: true`** on this task. The service learns the values only with the `playbook_on_stats` event and masks them from then on; `no_log` keeps them out of the output of the `set_stats` task, which is emitted earlier.
 * Secrets are removed from events, logs, artifact data and the database. Values shorter than 4 characters cannot be masked.
 
@@ -192,6 +192,6 @@ All capabilities and profilers are on ansible-core 2.22 (tag `2.0.0`; Docker, Do
 
 Conventions of the cluster playbooks (see also [How clusters are executed](/docs/usage/resource-management/clusters#how-clusters-are-executed)):
 * A cluster job targets all member resources (`slm.resource_ids`). Each host is in the group of its member type (`k3s_server`, `k3s_agent`, `docker_manager`, `docker_worker`, `k8s_master`, `k8s_node`, `haproxy`) and in `ssh`; scale jobs additionally put the resource to add or remove in `scale_target`.
-* `install.yml` of a cluster with a kubeconfig (K3s, Kubernetes) returns it as secret output `kube_conf` (`slm_secret_outputs`); it is written to Vault `resources/<clusterId>`.
+* `install.yml` of a cluster with a kubeconfig (K3s, Kubernetes) returns it as secret output `kube_conf` (`slm_secret_outputs`); it is written to Vault `resources/<groupId>/clusters/<clusterId>`.
 * Kubernetes deploy and undeploy (`slm-dc-k8s`) read the cluster access from `slm_secrets.refs.kubernetes_cluster` (Vault key `kubeconfig` or `kube_conf`, optionally `namespace`); Service Management sends this reference for the deployment capability service (the cluster) as `resources/<clusterId>`.
 * The old variables `resource_service_id`, `resource_to_add_service_id` and `service_name` are ignored by the migrated cluster playbooks.

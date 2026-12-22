@@ -66,12 +66,12 @@ class ResourceManagementExecutionTargetsLookups implements ExecutionTargetsResol
         if (service instanceof ClusterCapabilityService) {
             // Dummy cluster instance, no real host: never dereferenced by the selector once cluster=true is seen.
             return new ServiceInstance(service.getServiceId(), null, null, service.getPort(),
-                    service.getTags(), service.getMeta(), true);
+                    service.getTags(), service.getMeta(), true, null);
         }
         var address = this.resourcesManager.getResourceById(service.getResourceId(), this.userContext, AccessMode.EXECUTE)
                 .map(resource -> resource.getIp() != null && !resource.getIp().isBlank() ? resource.getIp() : resource.getHostname())
                 .orElse(null);
         return new ServiceInstance(service.getServiceId(), service.getResourceId(), address, service.getPort(),
-                service.getTags(), service.getMeta(), false);
+                service.getTags(), service.getMeta(), false, service.getVaultPath());
     }
 }

@@ -183,12 +183,12 @@ public class ServiceDeploymentHandler extends AbstractServiceDeploymentHandler {
                 vars.put("service_id", serviceId.toString());
                 vars.put("service_name", serviceName);
                 vars.put("manifest_file", deployableManifest);
-                // Cluster hoster: the kubeconfig of the cluster stays in Vault resources/<cluster id> (written by the
-                // INSTALL job of Resource Management); the playbook reads it as slm_secrets.refs.kubernetes_cluster. The
-                // cluster id is the id of the deployment capability service. A single-host capability (e.g. K3s single)
+                // Cluster hoster: the kubeconfig of the cluster stays in Vault (written by the
+                // INSTALL job of Resource Management); the playbook reads it as slm_secrets.refs.kubernetes_cluster.
+                // A single-host capability (e.g. K3s single)
                 // has no such secret, its playbooks read the kubeconfig on the host.
-                if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService) {
-                    secretRefs.add(kubernetesClusterSecretRef(serviceOrder.getDeploymentCapabilityServiceId()));
+                if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService cluster) {
+                    secretRefs.add(kubernetesClusterSecretRef(cluster));
                 }
                 break;
             }

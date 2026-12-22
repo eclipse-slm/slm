@@ -40,8 +40,33 @@ class RemoteAccessManagerImplTest {
         verifyNoInteractions(repository, accessControlService);
     }
 
+    private void credentialExists() {
+        var credential = mock(org.eclipse.slm.resource_management.common.credentials.ResourceCredentialReadDTO.class,
+                org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        when(credential.getData().getCredentialDataType())
+                .thenReturn(org.eclipse.slm.common.credentials.model.CredentialDataType.KEY_PAIR);
+        when(credential.getVaultPath()).thenReturn("group/credential");
+        when(credentialsManager.getCredentialByIdForUser(eq(credentialId), anyString())).thenReturn(credential);
+    }
+
+    @Test
+    void storesTheVaultPathOfTheCredential() {
+        credentialExists();
+        var saved = new java.util.concurrent.atomic.AtomicReference<RemoteAccessEntity>();
+        when(repository.save(any(RemoteAccessEntity.class))).thenAnswer(inv -> {
+            saved.set(inv.getArgument(0));
+            return saved.get();
+        });
+        when(repository.findById(any(UUID.class))).thenAnswer(inv -> Optional.of(saved.get()));
+
+        manager.addRemoteAccessForResource(resourceId, createDto(), "token");
+
+        assertThat(saved.get().getCredentialPath()).isEqualTo("group/credential");
+    }
+
     @Test
     void failedLinkingRemovesTheStoredRemoteAccess() {
+        credentialExists();
         doThrow(new RuntimeException("link failed"))
                 .when(credentialsManager).addEntityLinksToCredential(eq(credentialId), anyList(), anyString());
 
