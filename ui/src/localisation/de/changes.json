@@ -49,7 +49,9 @@
     "ROLLBACK": "Zurücksetzen",
     "UNDEPLOY": "Entfernen",
     "ROLLOUT": "Rollout",
-    "LOCAL_CHANGE": "Lokale Änderung"
+    "LOCAL_CHANGE": "Lokale Änderung",
+    "RESOURCE_JOB": "Job auf einem Gerät",
+    "FIRMWARE_UPDATE": "Firmware-Update"
   },
   "summary": {
     "service": "einem Service",
