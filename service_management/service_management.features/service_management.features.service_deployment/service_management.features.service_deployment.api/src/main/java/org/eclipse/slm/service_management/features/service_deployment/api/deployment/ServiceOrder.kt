@@ -71,6 +71,13 @@ class ServiceOrder(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     var owners: List<String>? = null
 
     /**
+     * Owner group the client asks for when it orders (full path, "/userGroups/<name>"); the order endpoint checks that
+     * the caller is a member and turns it into [owners]. Without it the instance belongs to the user. Not stored.
+     */
+    @jakarta.persistence.Transient
+    var ownerGroup: String? = null
+
+    /**
      * Subjects that may operate the new service instance (read it, start jobs and propose changes) without owning it,
      * e.g. the agent that asked for it by a change request ("/users/<subject>").
      */
