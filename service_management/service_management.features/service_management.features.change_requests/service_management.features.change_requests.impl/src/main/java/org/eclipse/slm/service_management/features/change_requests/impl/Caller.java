@@ -64,6 +64,11 @@ record Caller(JwtAuthenticationToken jwt, String subject, String name, Set<Strin
         return !isAgent() && (isAdmin() || isOperator() || roles.contains(ChangeManagementRoles.APPROVER));
     }
 
+    /** A service of the SLM itself. */
+    boolean isSystem() {
+        return roles.contains("slm-system");
+    }
+
     boolean isOperator() {
         return roles.contains(ChangeManagementRoles.OPERATOR);
     }

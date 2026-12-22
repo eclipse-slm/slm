@@ -32,6 +32,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ChangeRequestJpaRepositoryIT {
 
     @Autowired
+    private ChangeControlSettingsJpaRepository settingsRepository;
+
+    @Autowired
+    private ResourceChangeControlJpaRepository resourceRepository;
+
+    @Autowired
     private ChangeRequestJpaRepository repository;
 
     @Autowired
@@ -96,6 +102,43 @@ class ChangeRequestJpaRepositoryIT {
         entity.decidedAt = decidedAt;
         entity.reviewStatus = review;
         return repository.save(entity);
+    }
+
+    @Test
+    void findsTheResourcesUnderChangeControl() {
+        var service = new ChangeControlService(settingsRepository, resourceRepository);
+        var controlled = UUID.randomUUID();
+        var exempt = UUID.randomUUID();
+        var other = UUID.randomUUID();
+        service.saveResourceSetting(controlled, true);
+        service.saveResourceSetting(exempt, false);
+        var all = List.of(controlled, exempt, other);
+        assertThat(service.underChangeControl(all)).containsExactly(controlled);
+        service.saveSettings(new org.eclipse.slm.service_management.features.change_requests.api.ChangeControlSettings(
+                true, true, 1, 72, 1));
+        assertThat(service.underChangeControl(all)).containsExactlyInAnyOrder(controlled, other);
+        assertThat(service.isUnderChangeControl(other)).isTrue();
+    }
+
+    @Test
+    void findsTheOpenChangeRequestOfAPlan() {
+        var ids = new java.util.HashMap<ChangeRequestState, UUID>();
+        for (var state : List.of(ChangeRequestState.SUBMITTED, ChangeRequestState.REJECTED)) {
+            var entity = new ChangeRequestEntity(UUID.randomUUID());
+            entity.title = "Install Docker";
+            entity.type = ChangeRequestType.STANDARD;
+            entity.action = ChangeRequestAction.RESOURCE_JOB;
+            entity.state = state;
+            entity.targetRef = "resource-job:7";
+            entity.requesterSubject = "alice";
+            entity.requesterType = org.eclipse.slm.service_management.features.change_requests.api.RequesterType.HUMAN;
+            entity.createdAt = Instant.now();
+            ids.put(state, repository.save(entity).id);
+        }
+        var open = List.of(ChangeRequestState.SUBMITTED, ChangeRequestState.EXECUTING);
+        assertThat(repository.findByTargetRefAndStateIn("resource-job:7", open)).extracting(e -> e.id)
+                .containsExactly(ids.get(ChangeRequestState.SUBMITTED));
+        assertThat(repository.findByTargetRefAndStateIn("resource-job:8", open)).isEmpty();
     }
 
     @Test

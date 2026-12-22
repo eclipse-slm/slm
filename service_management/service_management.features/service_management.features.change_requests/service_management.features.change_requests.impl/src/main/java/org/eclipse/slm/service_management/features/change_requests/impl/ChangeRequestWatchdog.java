@@ -46,6 +46,11 @@ class ChangeRequestWatchdog {
             LOG.error("Execution watchdog of change requests failed ({})", e.getClass().getSimpleName(), e);
         }
         try {
+            this.changeRequestService.checkPlannedChanges();
+        } catch (RuntimeException e) {
+            LOG.error("Check of the planned changes failed ({})", e.getClass().getSimpleName(), e);
+        }
+        try {
             this.changeRequestService.markOverdueReviews();
         } catch (RuntimeException e) {
             LOG.error("Check of overdue reviews failed ({})", e.getClass().getSimpleName(), e);

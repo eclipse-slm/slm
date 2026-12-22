@@ -70,6 +70,16 @@ public class ChangeControlService {
         this.resourceRepository.deleteById(resourceId);
     }
 
+    /** Those of the resources whose operations need an approved change request. */
+    @Transactional(readOnly = true)
+    public java.util.Set<UUID> underChangeControl(java.util.Collection<UUID> resourceIds) {
+        var enabledGlobally = this.getSettings().enabledGlobally();
+        var own = this.resourceRepository.findAllById(resourceIds).stream()
+                .collect(java.util.stream.Collectors.toMap(e -> e.resourceId, e -> e.enabled));
+        return resourceIds.stream().filter(id -> own.getOrDefault(id, enabledGlobally))
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     /** Whether operations on the resource need an approved change request. */
     @Transactional(readOnly = true)
     public boolean isUnderChangeControl(UUID resourceId) {
