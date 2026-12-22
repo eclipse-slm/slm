@@ -155,13 +155,13 @@ loadData();
                   </v-col>
                   <v-col cols="1">
                     <v-btn
-                      color="secondary"
+                      icon="mdi-delete-outline"
+                      variant="text"
+                      color="error"
+                      size="small"
+                      :aria-label="$t('devices.delete')"
                       @click.stop="openDeleteRemoteAccessDialog(item.id)"
-                    >
-                      <v-icon
-                        icon="mdi-trash-can"
-                      />
-                    </v-btn>
+                    />
                     <confirm-dialog
                       :show="deleteDialog.open"
                       title="Delete remote access"

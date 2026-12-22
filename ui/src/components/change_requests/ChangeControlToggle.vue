@@ -49,7 +49,7 @@ import ServiceManagementClient from "@/api/service-management/service-management
 import {useUserStore} from "@/stores/userStore";
 
 const props = withDefaults(defineProps<{ resourceId: string, variant?: 'flat' | 'tonal' | 'outlined' }>(), {
-  variant: 'flat',
+  variant: 'tonal',
 });
 
 const $toast = useToast();

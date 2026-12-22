@@ -194,5 +194,28 @@
     "members": "Members",
     "minimum": "At least {count} members are required",
     "onlyOnce": "A device can have only one role in the cluster."
+  },
+  "installed": "Installed",
+  "hardware": {
+    "interval": "Refresh every",
+    "next": "Next in {seconds} s",
+    "refresh": "Refresh",
+    "none": "No hardware information available",
+    "category": "Category",
+    "metric": "Metric",
+    "value": "Value"
+  },
+  "capabilityTab": {
+    "installed": "Installed capabilities",
+    "none": "No capabilities installed.",
+    "jobs": "Capability jobs",
+    "noJobs": "No jobs yet.",
+    "name": "Capability",
+    "state": "State",
+    "created": "Created",
+    "remove": "Remove {name}",
+    "removeTitle": "Remove capability",
+    "removeText": "Remove the capability {name} from this device?",
+    "removeConfirm": "Remove"
   }
 }

@@ -107,17 +107,15 @@ function installFirmwareUpdate() {
           <template #title>
             <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
               <v-row>
-                <v-col cols="11">
+                <v-col>
                   <span>{{ firmwareVersion.version }}</span>
                 </v-col>
-                <v-col cols="1">
-                  <v-btn
+                <v-col cols="auto">
+                  <base-status-chip
                     v-if="firmwareVersion.version === firmwareUpdateInformation?.currentFirmwareVersion?.version"
-                    color="secondary"
-                    size="small"
-                  >
-                    Installed
-                  </v-btn>
+                    tone="success"
+                    :text="$t('devices.installed')"
+                  />
                   <div v-else>
                     <v-btn
                       v-if="firmwareVersion.firmwareUpdateFile"

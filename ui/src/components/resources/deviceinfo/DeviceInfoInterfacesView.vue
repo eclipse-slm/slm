@@ -159,12 +159,14 @@ function onDeleteConfirmed() {
     </div>
 
     <div v-else>
-      <div class="d-flex align-center mb-2">
-        <span class="text-body-2">
+      <div class="d-flex flex-wrap align-center ga-3 mb-4">
+        <span
+          class="text-muted"
+          style="flex: 1 1 260px"
+        >
           Where services of this device are reached and which values they offer. They appear in the
           Asset Interfaces Description (AID) of the device.
         </span>
-        <v-spacer />
         <v-btn
           id="button-add-interface"
           color="primary"

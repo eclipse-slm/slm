@@ -194,5 +194,28 @@
     "members": "Mitglieder",
     "minimum": "Mindestens {count} Mitglieder erforderlich",
     "onlyOnce": "Ein Gerät kann im Cluster nur eine Rolle haben."
+  },
+  "installed": "Installiert",
+  "hardware": {
+    "interval": "Aktualisieren alle",
+    "next": "Nächste in {seconds} s",
+    "refresh": "Aktualisieren",
+    "none": "Keine Hardware-Informationen vorhanden",
+    "category": "Kategorie",
+    "metric": "Messgröße",
+    "value": "Wert"
+  },
+  "capabilityTab": {
+    "installed": "Installierte Capabilities",
+    "none": "Keine Capabilities installiert.",
+    "jobs": "Capability-Jobs",
+    "noJobs": "Noch keine Jobs.",
+    "name": "Capability",
+    "state": "Zustand",
+    "created": "Erstellt",
+    "remove": "{name} entfernen",
+    "removeTitle": "Capability entfernen",
+    "removeText": "Capability {name} von diesem Gerät entfernen?",
+    "removeConfirm": "Entfernen"
   }
 }
