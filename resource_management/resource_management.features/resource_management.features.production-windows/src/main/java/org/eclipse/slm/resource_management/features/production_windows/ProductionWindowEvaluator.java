@@ -1,8 +1,5 @@
-package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
+package org.eclipse.slm.resource_management.features.production_windows;
 
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.GateCondition;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.GateConditionOperator;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateProfile;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -15,26 +12,26 @@ import java.time.ZoneId;
 import java.util.UUID;
 
 /**
- * Decides whether the production window of a resource is open now (see {@link JobGateProfile}). Fails closed: a
+ * Decides whether the production window of a resource is open now (see {@link ProductionWindowProfile}). Fails closed: a
  * missing, stale or unreadable calendar, a missing value or an error keeps the window closed, with the reason in
  * {@link Evaluation#detail()}.
  */
 @Component
-public class JobGateEvaluator {
+public class ProductionWindowEvaluator {
 
-    private final GateAasSource aasSource;
+    private final WindowSource aasSource;
     private final Clock clock;
     private final ZoneId defaultZone;
     private final Duration horizon;
 
     @Autowired
-    public JobGateEvaluator(GateAasSource aasSource,
-                            @Value("${service-management.job-gates.default-time-zone:UTC}") String defaultZone,
-                            @Value("${service-management.job-gates.horizon:31d}") Duration horizon) {
+    public ProductionWindowEvaluator(WindowSource aasSource,
+                            @Value("${resource-management.production-windows.default-time-zone:UTC}") String defaultZone,
+                            @Value("${resource-management.production-windows.horizon:31d}") Duration horizon) {
         this(aasSource, Clock.systemUTC(), ZoneId.of(defaultZone), horizon);
     }
 
-    JobGateEvaluator(GateAasSource aasSource, Clock clock, ZoneId defaultZone, Duration horizon) {
+    ProductionWindowEvaluator(WindowSource aasSource, Clock clock, ZoneId defaultZone, Duration horizon) {
         this.aasSource = aasSource;
         this.clock = clock;
         this.defaultZone = defaultZone;
@@ -44,7 +41,7 @@ public class JobGateEvaluator {
     /** Timestamps further in the future than this are not trusted (they would count as fresh forever). */
     static final Duration CLOCK_SKEW = Duration.ofMinutes(5);
 
-    public Evaluation evaluate(UUID resourceId, JobGateProfile profile) {
+    public Evaluation evaluate(UUID resourceId, ProductionWindowProfile profile) {
         var now = this.clock.instant();
         try {
             Instant openUntil = null;
@@ -67,7 +64,12 @@ public class JobGateEvaluator {
                             + " was updated in the future (" + lastUpdate.get() + ")", null);
                 }
                 if (profile.getMaxCalendarAgeMinutes() != null) {
-                    if (lastUpdate.isEmpty() || lastUpdate.get()
+                    if (lastUpdate.isEmpty()) {
+                        return Evaluation.closed("Production calendar " + document.get().submodelId()
+                                + (calendar.hasEvents() ? " does not tell when it was updated (no DTSTAMP or LAST-MODIFIED)"
+                                : " has no events (shifts or windows)"), null);
+                    }
+                    if (lastUpdate.get()
                             .isBefore(now.minus(Duration.ofMinutes(profile.getMaxCalendarAgeMinutes())))) {
                         return Evaluation.closed("Production calendar " + document.get().submodelId()
                                 + " is older than " + profile.getMaxCalendarAgeMinutes() + " minutes", null);
@@ -88,7 +90,7 @@ public class JobGateEvaluator {
                 }
             }
             return Evaluation.open(openUntil);
-        } catch (GateAasSource.GateSourceException | IllegalArgumentException e) {
+        } catch (WindowSource.WindowSourceException | IllegalArgumentException e) {
             return Evaluation.closed(e.getMessage(), null);
         } catch (RuntimeException e) {
             // Fail closed: a window that cannot be evaluated is not open
@@ -97,7 +99,7 @@ public class JobGateEvaluator {
     }
 
     /** @return why the condition is not met, or null */
-    String check(UUID resourceId, GateCondition condition, Instant now) {
+    String check(UUID resourceId, WindowCondition condition, Instant now) {
         var name = condition.getDescription() != null ? condition.getDescription() : condition.getIdShortPath();
         var value = this.aasSource.readValue(resourceId, condition.getSubmodelSemanticId(), condition.getIdShortPath());
         if (value.isEmpty()) {
@@ -105,7 +107,7 @@ public class JobGateEvaluator {
         }
         if (condition.getTimestampPath() != null && condition.getMaxAgeSeconds() != null) {
             var timestamp = this.aasSource.readValue(resourceId, condition.getSubmodelSemanticId(), condition.getTimestampPath())
-                    .flatMap(GateAasSource::parseTimestamp);
+                    .flatMap(WindowSource::parseTimestamp);
             if (timestamp.isEmpty() || timestamp.get().isBefore(now.minusSeconds(condition.getMaxAgeSeconds()))) {
                 return "Condition '" + name + "': value older than " + condition.getMaxAgeSeconds() + " s";
             }
@@ -119,7 +121,7 @@ public class JobGateEvaluator {
         return null;
     }
 
-    static boolean matches(GateConditionOperator operator, String value, GateCondition condition) {
+    static boolean matches(WindowConditionOperator operator, String value, WindowCondition condition) {
         var expected = condition.getValues();
         return switch (operator) {
             case EQUALS -> !expected.isEmpty() && value.equals(expected.get(0));

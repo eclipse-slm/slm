@@ -1,8 +1,5 @@
-package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
+package org.eclipse.slm.resource_management.features.production_windows;
 
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.GateCondition;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.GateConditionOperator;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateProfile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -19,22 +16,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-class JobGateEvaluatorTest {
+class ProductionWindowEvaluatorTest {
 
     // Wednesday 2026-12-16 10:00 UTC
     private static final Instant NOW = Instant.parse("2026-12-16T10:00:00Z");
     private static final String SM = "urn:example:operating-state";
 
-    private GateAasSource source;
-    private JobGateEvaluator evaluator;
+    private WindowSource source;
+    private ProductionWindowEvaluator evaluator;
     private final UUID resourceId = UUID.randomUUID();
-    private JobGateProfile profile;
+    private ProductionWindowProfile profile;
 
     @BeforeEach
     void setUp() {
-        source = mock(GateAasSource.class);
-        evaluator = new JobGateEvaluator(source, Clock.fixed(NOW, ZoneOffset.UTC), ZoneId.of("UTC"), Duration.ofDays(31));
-        profile = new JobGateProfile(UUID.randomUUID());
+        source = mock(WindowSource.class);
+        evaluator = new ProductionWindowEvaluator(source, Clock.fixed(NOW, ZoneOffset.UTC), ZoneId.of("UTC"), Duration.ofDays(31));
+        profile = new ProductionWindowProfile(UUID.randomUUID());
     }
 
     private static String calendar(String maintenance, String dtstamp) {
@@ -56,7 +53,7 @@ class JobGateEvaluatorTest {
 
     private void calendarIs(String ics) {
         when(source.readCalendar(resourceId, profile.getCalendarSemanticId()))
-                .thenReturn(Optional.of(new GateAasSource.CalendarDocument(ics, "sm-1")));
+                .thenReturn(Optional.of(new WindowSource.CalendarDocument(ics, "sm-1")));
     }
 
     @Test
@@ -91,8 +88,22 @@ class JobGateEvaluatorTest {
     }
 
     @Test
+    void emptyCalendarIsNotReportedAsStale() {
+        profile.setMaxCalendarAgeMinutes(30);
+        calendarIs("""
+                BEGIN:VCALENDAR
+                VERSION:2.0
+                PRODID:-//test//EN
+                END:VCALENDAR
+                """);
+        var result = evaluator.evaluate(resourceId, profile);
+        assertThat(result.open()).isFalse();
+        assertThat(result.detail()).contains("has no events").doesNotContain("older than");
+    }
+
+    @Test
     void closedWhenSourceFails() {
-        when(source.readCalendar(any(), any())).thenThrow(new GateAasSource.GateSourceException("registry down"));
+        when(source.readCalendar(any(), any())).thenThrow(new WindowSource.WindowSourceException("registry down"));
         assertThat(evaluator.evaluate(resourceId, profile).open()).isFalse();
         reset(source);
         when(source.readCalendar(any(), any())).thenThrow(new IllegalStateException("boom"));
@@ -107,18 +118,18 @@ class JobGateEvaluatorTest {
         assertThat(evaluator.evaluate(resourceId, profile).open()).isFalse();
     }
 
-    private GateCondition condition(GateConditionOperator op, List<String> values, String tsPath, Integer maxAge) {
-        return new GateCondition(SM, "State", op, values, tsPath, maxAge, "machine state");
+    private WindowCondition condition(WindowConditionOperator op, List<String> values, String tsPath, Integer maxAge) {
+        return new WindowCondition(SM, "State", op, values, tsPath, maxAge, "machine state");
     }
 
-    private void conditionsOnly(GateCondition... conditions) {
+    private void conditionsOnly(WindowCondition... conditions) {
         profile.setWindowVariables(List.of());
         profile.setConditions(List.of(conditions));
     }
 
     @Test
     void conditionMet() {
-        conditionsOnly(condition(GateConditionOperator.IN, List.of("IDLE", "STOPPED"), null, null));
+        conditionsOnly(condition(WindowConditionOperator.IN, List.of("IDLE", "STOPPED"), null, null));
         when(source.readValue(resourceId, SM, "State")).thenReturn(Optional.of("IDLE"));
         assertThat(evaluator.evaluate(resourceId, profile).open()).isTrue();
         verify(source, never()).readCalendar(any(), any());
@@ -126,7 +137,7 @@ class JobGateEvaluatorTest {
 
     @Test
     void conditionNotMetOrMissing() {
-        conditionsOnly(condition(GateConditionOperator.EQUALS, List.of("IDLE"), null, null));
+        conditionsOnly(condition(WindowConditionOperator.EQUALS, List.of("IDLE"), null, null));
         when(source.readValue(resourceId, SM, "State")).thenReturn(Optional.of("RUNNING"));
         assertThat(evaluator.evaluate(resourceId, profile).detail()).contains("not met");
         when(source.readValue(resourceId, SM, "State")).thenReturn(Optional.empty());
@@ -135,7 +146,7 @@ class JobGateEvaluatorTest {
 
     @Test
     void conditionValueMustBeFresh() {
-        conditionsOnly(condition(GateConditionOperator.EQUALS, List.of("IDLE"), "Timestamp", 60));
+        conditionsOnly(condition(WindowConditionOperator.EQUALS, List.of("IDLE"), "Timestamp", 60));
         when(source.readValue(resourceId, SM, "State")).thenReturn(Optional.of("IDLE"));
         when(source.readValue(resourceId, SM, "Timestamp")).thenReturn(Optional.of("2026-12-16T09:59:30Z"));
         assertThat(evaluator.evaluate(resourceId, profile).open()).isTrue();
@@ -148,23 +159,23 @@ class JobGateEvaluatorTest {
     @Test
     void calendarAndConditionsMustBothHold() {
         calendarIs(calendar("20261216T093000Z/20261216T113000Z", "20261216T090000Z"));
-        profile.setConditions(List.of(condition(GateConditionOperator.EQUALS, List.of("IDLE"), null, null)));
+        profile.setConditions(List.of(condition(WindowConditionOperator.EQUALS, List.of("IDLE"), null, null)));
         when(source.readValue(resourceId, SM, "State")).thenReturn(Optional.of("RUNNING"));
         assertThat(evaluator.evaluate(resourceId, profile).open()).isFalse();
     }
 
     @Test
     void operators() {
-        var lt = condition(GateConditionOperator.LESS_THAN, List.of("10"), null, null);
-        assertThat(JobGateEvaluator.matches(GateConditionOperator.LESS_THAN, "9.5", lt)).isTrue();
-        assertThat(JobGateEvaluator.matches(GateConditionOperator.LESS_THAN, "10", lt)).isFalse();
-        assertThat(JobGateEvaluator.matches(GateConditionOperator.LESS_THAN, "abc", lt)).isFalse();
-        assertThat(JobGateEvaluator.matches(GateConditionOperator.GREATER_THAN, "abc", lt)).isFalse();
-        assertThat(JobGateEvaluator.matches(GateConditionOperator.GREATER_THAN, "11", lt)).isTrue();
-        var in = condition(GateConditionOperator.NOT_IN, List.of("FAULT", "RUNNING"), null, null);
-        assertThat(JobGateEvaluator.matches(GateConditionOperator.NOT_IN, "IDLE", in)).isTrue();
-        assertThat(JobGateEvaluator.matches(GateConditionOperator.NOT_IN, "FAULT", in)).isFalse();
-        assertThat(JobGateEvaluator.matches(GateConditionOperator.NOT_EQUALS, "RUNNING", in)).isTrue();
+        var lt = condition(WindowConditionOperator.LESS_THAN, List.of("10"), null, null);
+        assertThat(ProductionWindowEvaluator.matches(WindowConditionOperator.LESS_THAN, "9.5", lt)).isTrue();
+        assertThat(ProductionWindowEvaluator.matches(WindowConditionOperator.LESS_THAN, "10", lt)).isFalse();
+        assertThat(ProductionWindowEvaluator.matches(WindowConditionOperator.LESS_THAN, "abc", lt)).isFalse();
+        assertThat(ProductionWindowEvaluator.matches(WindowConditionOperator.GREATER_THAN, "abc", lt)).isFalse();
+        assertThat(ProductionWindowEvaluator.matches(WindowConditionOperator.GREATER_THAN, "11", lt)).isTrue();
+        var in = condition(WindowConditionOperator.NOT_IN, List.of("FAULT", "RUNNING"), null, null);
+        assertThat(ProductionWindowEvaluator.matches(WindowConditionOperator.NOT_IN, "IDLE", in)).isTrue();
+        assertThat(ProductionWindowEvaluator.matches(WindowConditionOperator.NOT_IN, "FAULT", in)).isFalse();
+        assertThat(ProductionWindowEvaluator.matches(WindowConditionOperator.NOT_EQUALS, "RUNNING", in)).isTrue();
     }
 
     @Test
@@ -194,7 +205,7 @@ class JobGateEvaluatorTest {
 
     @Test
     void conditionWithTimestampInTheFutureIsNotMet() {
-        conditionsOnly(condition(GateConditionOperator.IN, List.of("IDLE"), "LastUpdate", 120));
+        conditionsOnly(condition(WindowConditionOperator.IN, List.of("IDLE"), "LastUpdate", 120));
         when(source.readValue(resourceId, SM, "State")).thenReturn(Optional.of("IDLE"));
         when(source.readValue(resourceId, SM, "LastUpdate")).thenReturn(Optional.of("2027-01-01T00:00:00Z"));
         var result = evaluator.evaluate(resourceId, profile);

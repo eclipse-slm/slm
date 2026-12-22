@@ -36,6 +36,7 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.resource_management.features.device_integration.firmware_update",
         "org.eclipse.slm.resource_management.features.metrics",
         "org.eclipse.slm.resource_management.features.profiler",
+        "org.eclipse.slm.resource_management.features.production_windows",
         "org.eclipse.slm.resource_management.features.importer",
         "org.eclipse.slm.platform_management.service.client",
         "org.eclipse.slm.ansible_service.service.client",
@@ -65,6 +66,7 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.resource_management.features.device_integration.firmware_update",
         "org.eclipse.slm.resource_management.features.metrics",
         "org.eclipse.slm.resource_management.features.profiler",
+        "org.eclipse.slm.resource_management.features.production_windows",
         "org.eclipse.slm.resource_management.features.importer",
 })
 @EnableJpaRepositories(basePackages = {
@@ -78,6 +80,7 @@ import java.util.concurrent.Executor;
         "org.eclipse.slm.resource_management.features.device_integration.firmware_update",
         "org.eclipse.slm.resource_management.features.metrics",
         "org.eclipse.slm.resource_management.features.profiler",
+        "org.eclipse.slm.resource_management.features.production_windows",
         "org.eclipse.slm.resource_management.features.importer",
 })
 @EnableAsync

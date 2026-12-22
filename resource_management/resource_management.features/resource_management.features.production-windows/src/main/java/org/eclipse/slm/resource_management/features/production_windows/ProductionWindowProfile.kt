@@ -1,4 +1,4 @@
-package org.eclipse.slm.service_management.features.service_deployment.api.gates
+package org.eclipse.slm.resource_management.features.production_windows
 
 import jakarta.persistence.*
 import org.eclipse.slm.common.model.AbstractBaseEntityUuid
@@ -7,8 +7,9 @@ import org.hibernate.type.SqlTypes
 import java.util.*
 
 /**
- * Production window of a target, as a reusable profile: a service job (deploy, update, rollback, undeploy) on a
- * resource with this profile starts only while the window is open, otherwise it waits (see [GatedServiceJob]).
+ * Production window of a target, as a reusable profile: jobs of the SLM on a resource with
+ * this profile start only while the window is open, otherwise they wait. The window belongs to the resource; the
+ * services that start jobs (e.g. the service management for service jobs) ask for its state and keep the waiting jobs.
  *
  * The window is open when
  * - the production calendar of the resource (IDTA 02067 "Production Calendar" submodel in its AAS, or the calendar it
@@ -22,8 +23,8 @@ import java.util.*
  * Anything that cannot be read or evaluated keeps the window closed (fail closed).
  */
 @Entity
-@Table(name = "job_gate_profile")
-class JobGateProfile(id: UUID? = null) : AbstractBaseEntityUuid(id) {
+@Table(name = "production_window_profile")
+class ProductionWindowProfile(id: UUID? = null) : AbstractBaseEntityUuid(id) {
 
     @Column(nullable = false)
     var name: String = ""
@@ -54,7 +55,7 @@ class JobGateProfile(id: UUID? = null) : AbstractBaseEntityUuid(id) {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "LONGTEXT")
-    var conditions: List<GateCondition> = ArrayList()
+    var conditions: List<WindowCondition> = ArrayList()
 
     /** A job that waits longer than this does not start (state TIMED_OUT). */
     var timeoutMinutes: Int = 24 * 60

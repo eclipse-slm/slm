@@ -23,6 +23,7 @@
         <module>resource_management.features.cluster-capabilities</module>
         <module>resource_management.features.metrics</module>
         <module>resource_management.features.profiler</module>
+        <module>resource_management.features.production-windows</module>
     </modules>
 
 </project>

@@ -10,10 +10,10 @@ const api = vi.hoisted(() => ({
     deleteProfile: vi.fn(),
     setAssignments: vi.fn(),
     deleteAssignment: vi.fn(),
-    getState: vi.fn(),
+    getProductionWindowState: vi.fn(),
 }))
 
-vi.mock('@/api/service-management/service-management-client', () => ({
+vi.mock('@/api/resource-management/resource-management-client', () => ({
     default: {productionWindowsApi: api},
 }))
 
@@ -28,22 +28,22 @@ describe('productionWindowsStore', () => {
     it('updateStore loads profiles sorted by name, assignments and their window states', async () => {
         api.getProfiles.mockResolvedValue({data: [{id: 'b', name: 'b'}, {id: 'a', name: 'a'}]})
         api.getAssignments.mockResolvedValue({data: [{resourceId: 'r1', profileId: 'a'}, {resourceId: 'r2', profileId: 'a'}]})
-        api.getState.mockImplementation((resourceId: string) => resourceId === 'r1'
-            ? Promise.resolve({data: {open: true, detail: 'maintenance'}})
-            : Promise.reject({response: {status: 404}}))
+        api.getProductionWindowState.mockImplementation((resourceId: string) => resourceId === 'r1'
+            ? Promise.resolve({data: {profileId: 'a', open: true, detail: 'maintenance'}})
+            : Promise.resolve({data: {open: true, detail: 'no window'}}))
         const store = useProductionWindowsStore()
 
         await store.updateStore()
 
         expect(store.apiState).toBe(ApiState.LOADED)
         expect(store.profiles.map(p => p.name)).toEqual(['a', 'b'])
-        expect(store.states.r1).toEqual({open: true, detail: 'maintenance'})
+        expect(store.states.r1).toEqual({profileId: 'a', open: true, detail: 'maintenance'})
         expect(store.states.r2).toBeNull()
     })
 
-    it('a failing state request other than 404 leaves the state unknown', async () => {
+    it('a failing state request leaves the state unknown', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
-        api.getState.mockRejectedValue({response: {status: 500}})
+        api.getProductionWindowState.mockRejectedValue({response: {status: 500}})
         const store = useProductionWindowsStore()
 
         await store.getState('r1')
@@ -55,14 +55,14 @@ describe('productionWindowsStore', () => {
         api.setAssignments.mockResolvedValue({})
         api.getProfiles.mockResolvedValue({data: []})
         api.getAssignments.mockResolvedValue({data: [{resourceId: 'r1', profileId: 'p'}]})
-        api.getState.mockResolvedValue({data: {open: false}})
+        api.getProductionWindowState.mockResolvedValue({data: {open: false}})
         const store = useProductionWindowsStore()
 
         await store.assign(['r1', 'r2'], 'p')
 
         expect(api.setAssignments).toHaveBeenCalledWith([{resourceId: 'r1', profileId: 'p'}, {resourceId: 'r2', profileId: 'p'}])
         expect(store.assignments).toEqual([{resourceId: 'r1', profileId: 'p'}])
-        expect(api.getState).toHaveBeenCalledTimes(2)
+        expect(api.getProductionWindowState).toHaveBeenCalledTimes(2)
     })
 
     it('keeps a successful delete when the reload fails', async () => {

@@ -1,4 +1,4 @@
-package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
+package org.eclipse.slm.resource_management.features.production_windows;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class AasGateSourceTest {
+class AasWindowSourceTest {
 
     private static final UUID RESOURCE = UUID.fromString("6a48e94e-4a71-4744-885d-322818599209");
     private static final UUID OTHER_RESOURCE = UUID.fromString("0b0b0b0b-4a71-4744-885d-322818599209");
@@ -35,10 +35,10 @@ class AasGateSourceTest {
     private static final String PATH = "/submodels/" + b64(ID);
 
     private final AasRegistryClient registry = mock(AasRegistryClient.class);
-    private final AasGateSource source = source(Set.of("http://adapter:8080/mes", "https://slm.example.com:443/mes/"));
+    private final AasWindowSource source = source(Set.of("http://adapter:8080/mes", "https://slm.example.com:443/mes/"));
 
-    private AasGateSource source(Set<String> trustedServers) {
-        return new AasGateSource(this.registry, null, () -> null, trustedServers, Duration.ofSeconds(5));
+    private AasWindowSource source(Set<String> trustedServers) {
+        return new AasWindowSource(this.registry, null, () -> null, trustedServers, Duration.ofSeconds(5));
     }
 
     private static String b64(String value) {
@@ -76,24 +76,24 @@ class AasGateSourceTest {
             "https://slm.example.com/mes/%2e%2e/aas/environment", "not a url"})
     void refusesOtherServersAndPaths(String server) {
         assertThatThrownBy(() -> source.trustedHref(descriptor(ID, server + PATH)))
-                .isInstanceOf(GateAasSource.GateSourceException.class).hasMessageContaining("trusted-submodel-servers");
+                .isInstanceOf(WindowSource.WindowSourceException.class).hasMessageContaining("trusted-submodel-servers");
     }
 
     @Test
     void refusesTheUrlOfAnotherSubmodelAndMissingEndpoints() {
         var other = "http://adapter:8080/mes/submodels/" + b64("urn:example:calendar:" + OTHER_RESOURCE);
         assertThatThrownBy(() -> source.trustedHref(descriptor(ID, other)))
-                .isInstanceOf(GateAasSource.GateSourceException.class);
+                .isInstanceOf(WindowSource.WindowSourceException.class);
         assertThatThrownBy(() -> source.trustedHref(descriptor(ID, "http://adapter:8080/mes" + PATH + "?x=1")))
-                .isInstanceOf(GateAasSource.GateSourceException.class);
+                .isInstanceOf(WindowSource.WindowSourceException.class);
         assertThatThrownBy(() -> source.trustedHref(descriptor(ID, null)))
-                .isInstanceOf(GateAasSource.GateSourceException.class).hasMessageContaining("no endpoint");
+                .isInstanceOf(WindowSource.WindowSourceException.class).hasMessageContaining("no endpoint");
     }
 
     @Test
     void trustsNoServerByDefault() {
         assertThatThrownBy(() -> source(Set.of("")).trustedHref(descriptor(ID, "http://aas-environment:8081" + PATH)))
-                .isInstanceOf(GateAasSource.GateSourceException.class);
+                .isInstanceOf(WindowSource.WindowSourceException.class);
     }
 
     @Test
@@ -106,7 +106,7 @@ class AasGateSourceTest {
     void submodelOfAnotherResourceDoesNotCount() {
         registered(descriptor("urn:example:calendar:" + OTHER_RESOURCE, "http://adapter:8080/mes/x"));
         assertThatThrownBy(() -> source.findSubmodelOfResource(RESOURCE, SEMANTIC_ID))
-                .isInstanceOf(GateAasSource.GateSourceException.class).hasMessageContaining("does not belong");
+                .isInstanceOf(WindowSource.WindowSourceException.class).hasMessageContaining("does not belong");
 
         registered(descriptor(ID, "http://adapter:8080/mes" + PATH));
         assertThat(source.findSubmodelOfResource(RESOURCE, SEMANTIC_ID)).isPresent();
@@ -116,6 +116,6 @@ class AasGateSourceTest {
     void secondSubmodelWithTheSemanticIdClosesTheWindow() {
         registered(descriptor(ID, "http://adapter:8080/mes" + PATH), descriptor("x-" + RESOURCE, "http://evil/x"));
         assertThatThrownBy(() -> source.findSubmodelOfResource(RESOURCE, SEMANTIC_ID))
-                .isInstanceOf(GateAasSource.GateSourceException.class).hasMessageContaining("expected one");
+                .isInstanceOf(WindowSource.WindowSourceException.class).hasMessageContaining("expected one");
     }
 }

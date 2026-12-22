@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
-import type { JobGateProfile } from '@/api/service-management/client';
+import type { ProductionWindowProfile } from '@/api/resource-management/client';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import {
   buildProfileRequest,
@@ -17,7 +17,7 @@ import {
 import type { ProfileFormData } from '@/components/production_windows/productionWindowForm';
 import { useProductionWindowsStore } from '@/stores/productionWindowsStore';
 
-const props = defineProps<{ show: boolean; profile: JobGateProfile | null }>();
+const props = defineProps<{ show: boolean; profile: ProductionWindowProfile | null }>();
 const emit = defineEmits(['canceled', 'confirmed']);
 
 const { t } = useI18n();

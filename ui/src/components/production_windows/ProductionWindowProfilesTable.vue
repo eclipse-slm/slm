@@ -79,19 +79,19 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
-import type { JobGateProfile } from '@/api/service-management/client';
+import type { ProductionWindowProfile } from '@/api/resource-management/client';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
 import { useProductionWindowsStore } from '@/stores/productionWindowsStore';
 
-const emit = defineEmits<{ (e: 'edit', profile: JobGateProfile): void }>();
+const emit = defineEmits<{ (e: 'edit', profile: ProductionWindowProfile): void }>();
 
 const { t } = useI18n();
 const $toast = useToast();
 const store = useProductionWindowsStore();
 const prefix = 'ProductionWindows';
 
-const profileToDelete = ref<JobGateProfile | null>(null);
+const profileToDelete = ref<ProductionWindowProfile | null>(null);
 const deleting = ref(false);
 
 const profiles = computed(() => store.profiles);
@@ -132,7 +132,7 @@ async function onDeleteConfirmed() {
   }
 }
 
-const rowActions = (profile: JobGateProfile) => [
+const rowActions = (profile: ProductionWindowProfile) => [
   { key: 'edit', title: t(`${prefix}.Profiles.Edit`), icon: 'mdi-pencil', onClick: () => emit('edit', profile) },
   {
     key: 'delete', title: t(`${prefix}.Profiles.Delete`), icon: 'mdi-delete', color: 'error',

@@ -1,13 +1,12 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobLifecycle;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAssignment;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateBypass;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateEventType;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateProfile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.ServiceJobTestData.jwt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -31,10 +31,8 @@ class JobGateServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-17T08:00:00Z");
 
-    private JobGateAssignmentJpaRepository assignments;
-    private JobGateProfileJpaRepository profiles;
+    private ProductionWindows windows;
     private GatedServiceJobJpaRepository jobs;
-    private JobGateEvaluator evaluator;
     private JobGateEventMessageSender events;
     private final List<JobGateBypass> bypasses = new ArrayList<>();
     private final List<GatedJobLifecycle> lifecycles = new ArrayList<>();
@@ -42,14 +40,13 @@ class JobGateServiceTest {
 
     private final UUID resourceId = UUID.randomUUID();
     private final UUID instanceId = UUID.randomUUID();
-    private JobGateProfile profile;
+    private final UUID profileId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        assignments = mock(JobGateAssignmentJpaRepository.class);
-        profiles = mock(JobGateProfileJpaRepository.class);
+        windows = mock(ProductionWindows.class);
+        when(windows.stateOf(resourceId)).thenReturn(ProductionWindowState.none(resourceId));
         jobs = mock(GatedServiceJobJpaRepository.class);
-        evaluator = mock(JobGateEvaluator.class);
         events = mock(JobGateEventMessageSender.class);
         when(jobs.save(any())).thenAnswer(i -> {
             GatedServiceJob job = i.getArgument(0);
@@ -58,15 +55,13 @@ class JobGateServiceTest {
             }
             return job;
         });
-        profile = new JobGateProfile(UUID.randomUUID());
-        profile.setTimeoutMinutes(60);
-        when(profiles.findById(profile.getId())).thenReturn(Optional.of(profile));
-        service = new JobGateService(assignments, profiles, jobs, evaluator, events, bypasses, lifecycles,
+        service = new JobGateService(windows, jobs, events, bypasses, lifecycles,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    private void assignWindow() {
-        when(assignments.findById(resourceId)).thenReturn(Optional.of(new JobGateAssignment(resourceId, profile.getId())));
+    private void window(boolean open, Instant next) {
+        when(windows.stateOf(resourceId)).thenReturn(new ProductionWindowState(resourceId, profileId, open,
+                open ? "open" : "closed", null, next, 60, 30));
     }
 
     private Optional<GatedServiceJob> gateUpdate() {
@@ -77,23 +72,21 @@ class JobGateServiceTest {
     @Test
     void resourceWithoutWindowRunsRightAway() {
         assertThat(gateUpdate()).isEmpty();
-        verifyNoInteractions(evaluator, events);
+        verifyNoInteractions(events);
         verify(jobs, never()).save(any());
     }
 
     @Test
     void openWindowRunsRightAway() {
-        assignWindow();
-        when(evaluator.evaluate(resourceId, profile)).thenReturn(JobGateEvaluator.Evaluation.open(null));
+        window(true, null);
         assertThat(gateUpdate()).isEmpty();
         verify(jobs, never()).save(any());
     }
 
     @Test
     void closedWindowStoresWaitingJobAndSendsEvent() {
-        assignWindow();
         var next = Instant.parse("2026-12-17T12:00:00Z");
-        when(evaluator.evaluate(resourceId, profile)).thenReturn(JobGateEvaluator.Evaluation.closed("closed", next));
+        window(false, next);
 
         var job = gateUpdate().orElseThrow();
 
@@ -104,13 +97,14 @@ class JobGateServiceTest {
         assertThat(job.getReason()).isEqualTo("r");
         assertThat(job.getDeadline().toInstant()).isEqualTo(NOW.plusSeconds(3600));
         assertThat(job.getNextWindowStart().toInstant()).isEqualTo(next);
+        assertThat(job.getProfileId()).isEqualTo(profileId);
+        assertThat(job.getPollIntervalSeconds()).isEqualTo(30);
         verify(events).send(job, JobGateEventType.GATE_WAITING, "closed");
     }
 
     @Test
     void systemCallerRecordsTheUserItActsFor() {
-        assignWindow();
-        when(evaluator.evaluate(resourceId, profile)).thenReturn(JobGateEvaluator.Evaluation.closed("closed", null));
+        window(false, null);
         var crId = UUID.randomUUID();
         var job = service.gate(GatedJobType.UPDATE, resourceId, instanceId, "approver", crId, jwt(), j -> { })
                 .orElseThrow();
@@ -120,10 +114,9 @@ class JobGateServiceTest {
 
     @Test
     void bypassSkipsTheWindowWithEvent() {
-        assignWindow();
+        window(false, null);
         bypasses.add(request -> "emergency change request");
         assertThat(gateUpdate()).isEmpty();
-        verifyNoInteractions(evaluator);
         verify(events).send(any(), eq(JobGateEventType.GATE_BYPASSED), eq("emergency change request"));
     }
 
@@ -179,9 +172,29 @@ class JobGateServiceTest {
     void recordBypassOnlyForResourcesWithWindow() {
         service.recordBypass(GatedJobType.ROLLBACK, resourceId, instanceId, "u", null, "automatic rollback");
         verifyNoInteractions(events);
-        when(assignments.existsById(resourceId)).thenReturn(true);
+        window(false, null);
         service.recordBypass(GatedJobType.ROLLBACK, resourceId, instanceId, "u", null, "automatic rollback");
         verify(events).send(any(), eq(JobGateEventType.GATE_BYPASSED), eq("automatic rollback"));
+    }
+
+    @Test
+    void unknownWindowStartsAndStoresNothing() {
+        when(windows.stateOf(resourceId)).thenThrow(new ProductionWindows.UnavailableException("down"));
+        var waiting = waitingJob(GatedJobType.UPDATE);
+        when(jobs.findByServiceInstanceIdAndState(instanceId, GatedJobState.WAITING)).thenReturn(List.of(waiting));
+
+        assertThatThrownBy(() -> service.gate(GatedJobType.ROLLBACK, resourceId, instanceId, null, null, jwt(), j -> { }))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(503));
+
+        assertThat(waiting.getState()).isEqualTo(GatedJobState.WAITING);
+        verify(jobs, never()).save(any());
+    }
+
+    @Test
+    void bypassIsRecordedWhenTheWindowIsUnknown() {
+        when(windows.stateOf(resourceId)).thenThrow(new ProductionWindows.UnavailableException("down"));
+        service.recordBypass(GatedJobType.ROLLBACK, resourceId, instanceId, "u", null, "automatic rollback");
+        verify(events).send(any(), eq(JobGateEventType.GATE_BYPASSED), contains("unknown"));
     }
 
     private GatedServiceJob waitingJob(GatedJobType type) {
@@ -202,8 +215,7 @@ class JobGateServiceTest {
 
     @Test
     void agentCannotLetAJobWaitNorReplaceWaitingJobs() {
-        assignWindow();
-        when(evaluator.evaluate(any(), any())).thenReturn(JobGateEvaluator.Evaluation.closed("closed", null));
+        window(false, null);
         var waiting = waitingJob(GatedJobType.UPDATE);
         when(jobs.findByServiceInstanceIdAndState(instanceId, GatedJobState.WAITING)).thenReturn(List.of(waiting));
         doThrow(new org.springframework.security.access.AccessDeniedException("agents propose a change request"))
@@ -219,8 +231,7 @@ class JobGateServiceTest {
 
     @Test
     void changeControlRefusesAtOnceAlsoWhenTheWindowIsClosed() {
-        assignWindow();
-        when(evaluator.evaluate(any(), any())).thenReturn(JobGateEvaluator.Evaluation.closed("closed", null));
+        window(false, null);
         var guard = guard();
         doThrow(new org.eclipse.slm.service_management.features.change_requests.api.guard.ChangeRequestRequiredException(
                 "needs an approved change request")).when(guard).check(any());
@@ -239,7 +250,7 @@ class JobGateServiceTest {
 
     @Test
     void bypassReplacesWaitingJobsInsteadOf409() {
-        assignWindow();
+        window(false, null);
         bypasses.add(request -> "emergency change request");
         var waiting = waitingJob(GatedJobType.UPDATE);
         when(jobs.findByServiceInstanceIdAndState(instanceId, GatedJobState.WAITING)).thenReturn(List.of(waiting));

@@ -1,4 +1,4 @@
-package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
+package org.eclipse.slm.resource_management.features.production_windows;
 
 import net.fortuna.ical4j.data.CalendarBuilder;
 import net.fortuna.ical4j.model.Calendar;

@@ -1,4 +1,4 @@
-package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
+package org.eclipse.slm.resource_management.features.production_windows;
 
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
@@ -14,13 +14,14 @@ import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactor
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelServiceClient;
 import org.eclipse.slm.aas.core.valueonly.ValueNode;
-import org.eclipse.slm.service_management.features.service_offerings.impl.aas.AasClientSupport;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import javax.net.ssl.SSLException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -33,15 +34,15 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * {@link GateAasSource} on the AAS Registry and the submodel endpoints it names. The registry can be written by every
+ * {@link WindowSource} on the AAS Registry and the submodel endpoints it names. The registry can be written by every
  * user with write access to the AAS, so it is only a directory: a submodel counts only if one of the
- * {@code service-management.job-gates.trusted-submodel-servers} (base URLs, default: none) serves it under its own id,
+ * {@code resource-management.production-windows.trusted-submodel-servers} (base URLs, default: none) serves it under its own id,
  * and if its id ends with the id of the resource. These servers must not let users write the submodels. Endpoints are
- * called without following redirects and with bounded responses, with the token of the service account of the service
- * management (role slm-system).
+ * called without following redirects and with bounded responses, with the token of the service account of the resource
+ * management.
  */
 @Component
-public class AasGateSource implements GateAasSource {
+public class AasWindowSource implements WindowSource {
 
     /** Shell id of a resource, as Resource Management creates it. */
     static final String RESOURCE_AAS_ID_PREFIX = "Resource_";
@@ -57,14 +58,14 @@ public class AasGateSource implements GateAasSource {
     private final Duration timeout;
 
     @Autowired
-    public AasGateSource(AasRegistryClientFactory aasRegistryClientFactory,
+    public AasWindowSource(AasRegistryClientFactory aasRegistryClientFactory,
                          SubmodelRegistryClientFactory submodelRegistryClientFactory,
-                         @Qualifier("systemAuthenticationSupplier") Supplier<JwtAuthenticationToken> systemAuthentication,
-                         @Value("${service-management.job-gates.trusted-submodel-servers:}") Set<String> trustedServers,
-                         @Value("${service-management.job-gates.aas-timeout:10s}") Duration timeout) {
+                         KeycloakServiceClient keycloakServiceClient,
+                         @Value("${resource-management.production-windows.trusted-submodel-servers:}") Set<String> trustedServers,
+                         @Value("${resource-management.production-windows.aas-timeout:10s}") Duration timeout) {
         this(AasClientSupport.aasRegistryClient(aasRegistryClientFactory),
                 AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory),
-                systemAuthentication, trustedServers, timeout);
+                () -> systemAuthentication(keycloakServiceClient), trustedServers, timeout);
     }
 
     /**
@@ -80,7 +81,7 @@ public class AasGateSource implements GateAasSource {
             }
             var normalized = normalize(url);
             if (normalized == null) {
-                throw new IllegalArgumentException("service-management.job-gates.trusted-submodel-servers: '" + url
+                throw new IllegalArgumentException("resource-management.production-windows.trusted-submodel-servers: '" + url
                         + "' is not an http(s) URL without user info, query and fragment");
             }
             servers.add(normalized);
@@ -122,13 +123,21 @@ public class AasGateSource implements GateAasSource {
         }
     }
 
-    AasGateSource(AasRegistryClient aasRegistryClient, SubmodelRegistryClient submodelRegistryClient,
+    AasWindowSource(AasRegistryClient aasRegistryClient, SubmodelRegistryClient submodelRegistryClient,
                   Supplier<JwtAuthenticationToken> systemAuthentication, Set<String> trustedServers, Duration timeout) {
         this.aasRegistryClient = aasRegistryClient;
         this.submodelRegistryClient = submodelRegistryClient;
         this.systemAuthentication = systemAuthentication;
         this.trustedServers = normalizeServers(trustedServers);
         this.timeout = timeout;
+    }
+
+    private static JwtAuthenticationToken systemAuthentication(KeycloakServiceClient keycloakServiceClient) {
+        try {
+            return keycloakServiceClient.getJwtAuthentication();
+        } catch (SSLException e) {
+            throw new WindowSourceException("Failed to initialise TLS for the service account token request", e);
+        }
     }
 
     @Override
@@ -141,7 +150,7 @@ public class AasGateSource implements GateAasSource {
         var current = descriptor.get();
         for (int depth = 0; depth <= MAX_INHERITANCE_DEPTH; depth++) {
             if (!visited.add(current.getId())) {
-                throw new GateSourceException("Production calendar inheritance has a cycle at submodel '" + current.getId() + "'");
+                throw new WindowSourceException("Production calendar inheritance has a cycle at submodel '" + current.getId() + "'");
             }
             var client = this.client(current);
             var ics = this.readCalendarFile(client);
@@ -153,10 +162,10 @@ public class AasGateSource implements GateAasSource {
                 return Optional.empty();
             }
             current = this.call(() -> this.submodelRegistryClient.findSubmodelDescriptor(parentId.get()),
-                    "submodel registry").orElseThrow(() -> new GateSourceException(
+                    "submodel registry").orElseThrow(() -> new WindowSourceException(
                     "Production calendar '" + parentId.get() + "' (inheritedFrom) is not registered"));
         }
-        throw new GateSourceException("Production calendar inheritance is deeper than " + MAX_INHERITANCE_DEPTH);
+        throw new WindowSourceException("Production calendar inheritance is deeper than " + MAX_INHERITANCE_DEPTH);
     }
 
     @Override
@@ -169,7 +178,7 @@ public class AasGateSource implements GateAasSource {
         try {
             var value = this.call(() -> client.getSubmodelElementValue(idShortPath), "submodel " + descriptor.get().getId());
             return text(value.root());
-        } catch (GateSourceException e) {
+        } catch (WindowSourceException e) {
             if (e.getCause() instanceof NotFoundException) {
                 return Optional.empty();
             }
@@ -188,13 +197,13 @@ public class AasGateSource implements GateAasSource {
                 .toList();
         if (matching.size() > 1) {
             // ambiguous: whoever registered a second one could decide the window; fail closed
-            throw new GateSourceException("Resource has " + matching.size() + " submodels with semantic id '"
+            throw new WindowSourceException("Resource has " + matching.size() + " submodels with semantic id '"
                     + semanticId + "', expected one");
         }
         var descriptor = matching.stream().findFirst();
         if (descriptor.isPresent() && !belongsTo(descriptor.get().getId(), resourceId)) {
             // a trusted submodel of another resource, registered at this shell, must not decide the window
-            throw new GateSourceException("Submodel '" + descriptor.get().getId() + "' does not belong to resource '"
+            throw new WindowSourceException("Submodel '" + descriptor.get().getId() + "' does not belong to resource '"
                     + resourceId + "': its id must end with the resource id");
         }
         return descriptor;
@@ -211,7 +220,7 @@ public class AasGateSource implements GateAasSource {
                 return Optional.empty();
             }
             return Optional.of(new String(attachment.content(), StandardCharsets.UTF_8));
-        } catch (GateSourceException e) {
+        } catch (WindowSourceException e) {
             if (e.getCause() instanceof NotFoundException) {
                 return Optional.empty();
             }
@@ -226,7 +235,7 @@ public class AasGateSource implements GateAasSource {
                 return Optional.empty();
             }
             return submodelIdOf(reference.getValue());
-        } catch (GateSourceException e) {
+        } catch (WindowSourceException e) {
             if (e.getCause() instanceof NotFoundException) {
                 return Optional.empty();
             }
@@ -280,15 +289,15 @@ public class AasGateSource implements GateAasSource {
                 .filter(h -> h != null && !h.isBlank())
                 .findFirst().orElse(null);
         if (href == null) {
-            throw new GateSourceException("Submodel '" + descriptor.getId() + "' has no endpoint");
+            throw new WindowSourceException("Submodel '" + descriptor.getId() + "' has no endpoint");
         }
         var normalized = normalize(href);
         var path = "/submodels/" + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(descriptor.getId().getBytes(StandardCharsets.UTF_8));
         if (normalized == null || this.trustedServers.stream()
                 .noneMatch(server -> (server + path).equals(normalized.replaceAll("=+$", "")))) {
-            throw new GateSourceException("Submodel '" + descriptor.getId() + "' is served at '" + href
-                    + "', which is not its URL on one of service-management.job-gates.trusted-submodel-servers");
+            throw new WindowSourceException("Submodel '" + descriptor.getId() + "' is served at '" + href
+                    + "', which is not its URL on one of resource-management.production-windows.trusted-submodel-servers");
         }
         return href;
     }
@@ -310,11 +319,11 @@ public class AasGateSource implements GateAasSource {
     private <T> T call(Supplier<T> call, String what) {
         try {
             return call.get();
-        } catch (GateSourceException e) {
+        } catch (WindowSourceException e) {
             throw e;
         } catch (RuntimeException e) {
             // Class name only: messages of client exceptions may contain URLs with tokens
-            throw new GateSourceException("Reading the " + what + " failed (" + e.getClass().getSimpleName() + ")", e);
+            throw new WindowSourceException("Reading the " + what + " failed (" + e.getClass().getSimpleName() + ")", e);
         }
     }
 }

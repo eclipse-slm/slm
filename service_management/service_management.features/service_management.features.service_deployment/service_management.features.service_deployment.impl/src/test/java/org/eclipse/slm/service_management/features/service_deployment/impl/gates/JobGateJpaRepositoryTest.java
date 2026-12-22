@@ -1,12 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.GateCondition;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.GateConditionOperator;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAssignment;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateProfile;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,36 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JobGateJpaRepositoryTest {
 
     @Autowired
-    private JobGateProfileJpaRepository profiles;
-    @Autowired
-    private JobGateAssignmentJpaRepository assignments;
-    @Autowired
     private GatedServiceJobJpaRepository jobs;
-
-    @Test
-    void profileWithConditionsRoundTrip() {
-        var profile = new JobGateProfile(UUID.randomUUID());
-        profile.setName("maintenance or idle");
-        profile.setWindowVariables(List.of("X-MAINTENANCE", "X-BREAK"));
-        profile.setConditions(List.of(new GateCondition("urn:sm:state", "State", GateConditionOperator.IN,
-                List.of("IDLE", "STOPPED"), "LastUpdate", 120, "idle")));
-        profile.setMaxCalendarAgeMinutes(30);
-        profiles.saveAndFlush(profile);
-
-        var found = profiles.findById(profile.getId()).orElseThrow();
-        assertThat(found.getWindowVariables()).containsExactly("X-MAINTENANCE", "X-BREAK");
-        assertThat(found.getConditions()).singleElement().satisfies(c -> {
-            assertThat(c.getOperator()).isEqualTo(GateConditionOperator.IN);
-            assertThat(c.getValues()).containsExactly("IDLE", "STOPPED");
-            assertThat(c.getMaxAgeSeconds()).isEqualTo(120);
-        });
-        assertThat(found.getMaxCalendarAgeMinutes()).isEqualTo(30);
-
-        var resourceId = UUID.randomUUID();
-        assignments.saveAndFlush(new JobGateAssignment(resourceId, profile.getId()));
-        assertThat(assignments.findByProfileId(profile.getId())).extracting(JobGateAssignment::getResourceId)
-                .containsExactly(resourceId);
-    }
 
     @Test
     void gatedJobQueries() {

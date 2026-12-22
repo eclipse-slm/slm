@@ -5,6 +5,7 @@ import {
     DiscoveryApi,
     LocationApi,
     MetricsApi,
+    ProductionWindowsApi,
     ProfilerApi,
     ResourcesAASApi,
     ResourceInterfacesApi,
@@ -25,6 +26,7 @@ class ResourceManagementClient{
     credentialsApi = new CredentialsApi(undefined, this.apiUrl)
     locationApi = new LocationApi(undefined, this.apiUrl);
     metricsApi = new MetricsApi(undefined, this.apiUrl);
+    productionWindowsApi = new ProductionWindowsApi(undefined, this.apiUrl);
     profilerApi = new ProfilerApi(undefined, this.apiUrl);
     capabilityProvidersApi = new CapabilityProvidersApi(undefined, this.apiUrl);
     capabilityApi = new CapabilitiesApi(undefined, this.apiUrl)

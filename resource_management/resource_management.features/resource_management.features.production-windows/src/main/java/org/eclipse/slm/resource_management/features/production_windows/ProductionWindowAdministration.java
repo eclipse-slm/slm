@@ -1,10 +1,5 @@
-package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
+package org.eclipse.slm.resource_management.features.production_windows;
 
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobState;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAssignment;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAuditAction;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateAuditEntry;
-import org.eclipse.slm.service_management.features.service_deployment.api.gates.JobGateProfile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -22,47 +17,44 @@ import java.util.UUID;
 
 /**
  * Changes of the production window profiles and their assignments. Every change is entered in the audit log
- * ({@link JobGateAuditEntry}) in the same transaction: a change that cannot be recorded does not happen. Requests
+ * ({@link ProductionWindowAuditEntry}) in the same transaction: a change that cannot be recorded does not happen. Requests
  * that change nothing leave no entry.
  */
 @Component
-public class JobGateAdministration {
+public class ProductionWindowAdministration {
 
-    private final JobGateProfileJpaRepository profileRepository;
-    private final JobGateAssignmentJpaRepository assignmentRepository;
-    private final GatedServiceJobJpaRepository gatedJobRepository;
-    private final JobGateAuditJpaRepository auditRepository;
+    private final ProductionWindowProfileJpaRepository profileRepository;
+    private final ProductionWindowAssignmentJpaRepository assignmentRepository;
+    private final ProductionWindowAuditJpaRepository auditRepository;
 
-    public JobGateAdministration(JobGateProfileJpaRepository profileRepository,
-                                 JobGateAssignmentJpaRepository assignmentRepository,
-                                 GatedServiceJobJpaRepository gatedJobRepository,
-                                 JobGateAuditJpaRepository auditRepository) {
+    public ProductionWindowAdministration(ProductionWindowProfileJpaRepository profileRepository,
+                                 ProductionWindowAssignmentJpaRepository assignmentRepository,
+                                 ProductionWindowAuditJpaRepository auditRepository) {
         this.profileRepository = profileRepository;
         this.assignmentRepository = assignmentRepository;
-        this.gatedJobRepository = gatedJobRepository;
         this.auditRepository = auditRepository;
     }
 
     @Transactional
-    public JobGateProfile createProfile(JobGateProfile profile, Authentication caller) {
-        var created = new JobGateProfile();
+    public ProductionWindowProfile createProfile(ProductionWindowProfile profile, Authentication caller) {
+        var created = new ProductionWindowProfile();
         copy(profile, created);
-        JobGatesRestController.validate(created);
+        ProductionWindowsRestController.validate(created);
         var saved = this.profileRepository.save(created);
-        this.record(JobGateAuditAction.PROFILE_CREATED, saved.getId(), null, describe(settings(saved)), caller);
+        this.record(ProductionWindowAuditAction.PROFILE_CREATED, saved.getId(), null, describe(settings(saved)), caller);
         return saved;
     }
 
     @Transactional
-    public JobGateProfile updateProfile(UUID profileId, JobGateProfile profile, Authentication caller) {
+    public ProductionWindowProfile updateProfile(UUID profileId, ProductionWindowProfile profile, Authentication caller) {
         var existing = this.profile(profileId);
         var before = settings(existing);
         copy(profile, existing);
-        JobGatesRestController.validate(existing);
+        ProductionWindowsRestController.validate(existing);
         var saved = this.profileRepository.save(existing);
         var changes = changes(before, settings(saved));
         if (!changes.isEmpty()) {
-            this.record(JobGateAuditAction.PROFILE_UPDATED, profileId, null, changes, caller);
+            this.record(ProductionWindowAuditAction.PROFILE_UPDATED, profileId, null, changes, caller);
         }
         return saved;
     }
@@ -73,29 +65,25 @@ public class JobGateAdministration {
         if (!this.assignmentRepository.findByProfileId(profileId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Profile is assigned to resources");
         }
-        if (this.gatedJobRepository.findByState(GatedJobState.WAITING).stream()
-                .anyMatch(j -> profileId.equals(j.getProfileId()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Jobs wait for this profile");
-        }
         this.profileRepository.deleteById(profileId);
-        this.record(JobGateAuditAction.PROFILE_DELETED, profileId, null, describe(settings(existing)), caller);
+        this.record(ProductionWindowAuditAction.PROFILE_DELETED, profileId, null, describe(settings(existing)), caller);
     }
 
     /** All assignments or none. */
     @Transactional
-    public List<JobGateAssignment> assign(List<JobGateAssignment> assignments, Authentication caller) {
-        var saved = new ArrayList<JobGateAssignment>();
+    public List<ProductionWindowAssignment> assign(List<ProductionWindowAssignment> assignments, Authentication caller) {
+        var saved = new ArrayList<ProductionWindowAssignment>();
         for (var assignment : assignments) {
             var resourceId = assignment.getResourceId();
             if (resourceId == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "resourceId is required");
             }
             var profile = this.profile(assignment.getProfileId());
-            var previous = this.assignmentRepository.findById(resourceId).map(JobGateAssignment::getProfileId)
+            var previous = this.assignmentRepository.findById(resourceId).map(ProductionWindowAssignment::getProfileId)
                     .orElse(null);
-            saved.add(this.assignmentRepository.save(new JobGateAssignment(resourceId, profile.getId())));
+            saved.add(this.assignmentRepository.save(new ProductionWindowAssignment(resourceId, profile.getId())));
             if (!profile.getId().equals(previous)) {
-                this.record(JobGateAuditAction.PROFILE_ASSIGNED, profile.getId(), resourceId,
+                this.record(ProductionWindowAuditAction.PROFILE_ASSIGNED, profile.getId(), resourceId,
                         "profile: " + this.nameOf(previous) + " -> " + this.nameOf(profile.getId()), caller);
             }
         }
@@ -110,11 +98,11 @@ public class JobGateAdministration {
         }
         var profileId = existing.get().getProfileId();
         this.assignmentRepository.deleteById(resourceId);
-        this.record(JobGateAuditAction.PROFILE_UNASSIGNED, profileId, resourceId,
+        this.record(ProductionWindowAuditAction.PROFILE_UNASSIGNED, profileId, resourceId,
                 "profile: " + this.nameOf(profileId) + " -> none", caller);
     }
 
-    JobGateProfile profile(UUID profileId) {
+    ProductionWindowProfile profile(UUID profileId) {
         if (profileId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "profileId is required");
         }
@@ -124,11 +112,11 @@ public class JobGateAdministration {
 
     private String nameOf(UUID profileId) {
         return profileId == null ? "none"
-                : this.profileRepository.findById(profileId).map(JobGateProfile::getName).orElse("?")
+                : this.profileRepository.findById(profileId).map(ProductionWindowProfile::getName).orElse("?")
                         + " (" + profileId + ")";
     }
 
-    private void record(JobGateAuditAction action, UUID profileId, UUID resourceId, String details,
+    private void record(ProductionWindowAuditAction action, UUID profileId, UUID resourceId, String details,
                         Authentication caller) {
         var actor = caller == null ? "unknown" : caller.getName();
         String actorName = null;
@@ -136,11 +124,11 @@ public class JobGateAdministration {
             actor = Objects.requireNonNullElse(jwt.getToken().getSubject(), actor);
             actorName = jwt.getToken().getClaimAsString("preferred_username");
         }
-        this.auditRepository.save(new JobGateAuditEntry(UUID.randomUUID(), Instant.now(), action, actor, actorName,
+        this.auditRepository.save(new ProductionWindowAuditEntry(UUID.randomUUID(), Instant.now(), action, actor, actorName,
                 profileId, resourceId, details));
     }
 
-    private static void copy(JobGateProfile from, JobGateProfile to) {
+    private static void copy(ProductionWindowProfile from, ProductionWindowProfile to) {
         to.setName(from.getName());
         to.setDescription(from.getDescription());
         to.setCalendarSemanticId(from.getCalendarSemanticId());
@@ -154,7 +142,7 @@ public class JobGateAdministration {
     }
 
     /** The settings of a profile as text, in the order of {@link #copy}. */
-    private static Map<String, String> settings(JobGateProfile profile) {
+    private static Map<String, String> settings(ProductionWindowProfile profile) {
         var settings = new LinkedHashMap<String, String>();
         settings.put("name", profile.getName());
         settings.put("description", profile.getDescription());

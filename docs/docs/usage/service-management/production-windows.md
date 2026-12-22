@@ -5,7 +5,8 @@ allowed at certain times, e.g. during a maintenance window or while the machine 
 service jobs on a resource wait until such a time.
 
 - The window belongs to the **target resource**, not to the job: an administrator assigns a production window profile
-  to the resource. Every deploy, update, rollback and undeploy of a service on that resource then waits for the window.
+  to the resource. The resource management keeps the profiles and assignments and evaluates the windows; the service
+  management asks it before it starts a job on the resource. Every deploy, update, rollback and undeploy of a service on that resource then waits for the window.
   Resources without a profile are not affected.
 - The times come from the **AAS of the resource**: a *Production Calendar* submodel (IDTA 02067) and, optionally,
   properties of other submodels (e.g. the operating state of the machine). Any system can provide them, typically an
@@ -22,6 +23,7 @@ service jobs on a resource wait until such a time.
 | Resource has no profile | The job starts right away (HTTP 200, as before). |
 | Window open now | The job starts right away (HTTP 200). |
 | Window closed | The job is stored as *waiting* (HTTP 202, header `Location: /services/gated-jobs/{id}`). |
+| The resource management does not answer | The job is refused (HTTP 503) and not stored; request it again later. |
 
 A waiting job is checked every poll interval of its profile and at the start of the next calendar window. When the
 window opens, the job is built and started at that moment (credentials and download links are created then, not
@@ -48,7 +50,10 @@ enforcement `ENFORCE` a violation fails the job.
   replaced (HTTP 409, try again when it has started).
 - **Another job still running** on the instance when the window opens: the waiting job starts at the next check.
 - **Profile changed** while jobs wait: the new settings apply from the next check. Removing the assignment of a
-  resource does not release waiting jobs; they keep their profile until they start, time out or are cancelled.
+  resource does not release waiting jobs; they keep their profile until they start, time out or are cancelled. If the
+  profile is deleted, the jobs that still wait for it end as `FAILED`.
+- **Resource management not reachable** while jobs wait: they keep waiting and are checked again at the next poll
+  interval.
 
 States of a waiting job: `WAITING`, `STARTING` (being submitted, can no longer be cancelled), `STARTED`, `TIMED_OUT`,
 `CANCELLED`, `FAILED`. A job that was `STARTING` when the service management stopped is not started again (it may
@@ -87,7 +92,7 @@ applies if an autonomy policy that approved the change request is switched off m
 ## Profiles
 
 Administrators manage profiles under **Admin → Production windows** or via
-`/services/production-windows/profiles`. One profile is usually assigned to many resources.
+`/resources/production-windows/profiles` of the resource management. One profile is usually assigned to many resources.
 
 | Field | Meaning |
 |---|---|
@@ -129,10 +134,10 @@ condition, and if `nonProductionTime` is set but the calendar has no events at a
 
 ### Assignment
 
-`PUT /services/production-windows/assignments/{resourceId}` with `{"profileId": "..."}`, or several at once with
-`PUT /services/production-windows/assignments`. `GET /services/production-windows/resources/{resourceId}/state`
-shows whether the window of a resource is open now and when the next one starts (administrators, and users who can
-access the resource). Profiles and assignments can only be read by administrators.
+`PUT /resources/production-windows/assignments/{resourceId}` with `{"profileId": "..."}`, or several at once with
+`PUT /resources/production-windows/assignments`. `GET /resources/production-windows/resources/{resourceId}/state`
+of the resource management shows whether the window of a resource is open now and when the next one starts
+(administrators, and users who can access the resource). Without a `profileId` in the answer the resource has no window. Profiles and assignments can only be read by administrators.
 
 ### Audit log
 
@@ -141,7 +146,7 @@ window of a resource is recorded as well (`PROFILE_UNASSIGNED`), since its jobs 
 change nothing leave no entry, and a change that cannot be recorded is not made. Entries cannot be changed or deleted
 through the API.
 
-Administrators read the log, newest first, with `GET /services/production-windows/audit`; `resourceId` limits it to the
+Administrators read the log, newest first, with `GET /resources/production-windows/audit`; `resourceId` limits it to the
 assignment of one resource, `limit` (default 100, at most 1000) sets the number of entries.
 
 ## Providing the data (contract for adapters)
@@ -164,14 +169,14 @@ role can change submodels there.
    (the SLM keeps descriptors that others added). Inherited calendars only need to be in the submodel registry.
 3. **Endpoints:** the adapter serves the submodels over the AAS HTTP API (Submodel Repository, V3.0) and offers no way
    to change them. The SLM only reads submodels from the servers in
-   `service-management.job-gates.trusted-submodel-servers` and does not follow redirects. The endpoint in the
+   `resource-management.production-windows.trusted-submodel-servers` and does not follow redirects. The endpoint in the
    descriptor must be exactly `<trusted server>/submodels/<id, base64url>`.
    **The id of the submodel must end with the id of the resource**, e.g. `urn:example:calendar:<resource id>`
    (inherited calendars of a line or plant: any id).
 4. **Conditions:** serve the properties (and their timestamps) in a submodel of the resource and register it the same
    way; the same rules apply.
 
-The time zone of times without `TZID` is `service-management.job-gates.default-time-zone`.
+The time zone of times without `TZID` is `resource-management.production-windows.default-time-zone`.
 
 ::: warning Who can open a window
 Whoever controls the data of a trusted submodel server can open the windows of the resources it serves. No server is
@@ -195,10 +200,13 @@ starts, times out or fails, and when someone else cancels it or a rollback or un
 
 ## Configuration
 
+The `resource-management.*` properties belong to the resource management, `service-management.*` to the service
+management.
+
 | Property | Default | Meaning |
 |---|---|---|
-| `service-management.job-gates.trusted-submodel-servers` | empty (no calendar and no condition is accepted) | Comma-separated base URLs (with path, without `/submodels`) of the submodel servers the SLM reads calendars and condition values from with its own token, e.g. `https://slm.example.com/mes-adapter` |
-| `service-management.job-gates.aas-timeout` | `10s` | Timeout of AAS requests |
-| `service-management.job-gates.default-time-zone` | `UTC` | Time zone of calendar times without `TZID` |
-| `service-management.job-gates.horizon` | `31d` | How far ahead the next window is searched |
+| `resource-management.production-windows.trusted-submodel-servers` | empty (no calendar and no condition is accepted) | Comma-separated base URLs (with path, without `/submodels`) of the submodel servers the SLM reads calendars and condition values from with its own token, e.g. `https://slm.example.com/mes-adapter` |
+| `resource-management.production-windows.aas-timeout` | `10s` | Timeout of AAS requests |
+| `resource-management.production-windows.default-time-zone` | `UTC` | Time zone of calendar times without `TZID` |
+| `resource-management.production-windows.horizon` | `31d` | How far ahead the next window is searched |
 | `service-management.job-gates.tick-ms` | `10000` | How often waiting jobs are looked at |

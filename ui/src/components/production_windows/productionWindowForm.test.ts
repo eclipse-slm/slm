@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest'
-import type {JobGateProfile} from '@/api/service-management/client'
+import type {ProductionWindowProfile} from '@/api/resource-management/client'
 import {
   buildProfileRequest,
   isProfileNameTaken,
@@ -77,7 +77,7 @@ describe('productionWindowForm', () => {
   })
 
   test('round trip of a profile keeps all fields', () => {
-    const profile: JobGateProfile = {
+    const profile: ProductionWindowProfile = {
       id: 'p1',
       name: 'P',
       description: 'd',
