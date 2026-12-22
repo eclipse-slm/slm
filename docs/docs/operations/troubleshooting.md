@@ -33,7 +33,7 @@ Click a job to open its page. For a failed job it shows the cause and what you c
 the playbook, **Log** the complete log, **Events** the events of the run and **Recap** the result per host. Progress and
 log of a running job are updated live. Attach the log and a screenshot of the job view when
 [reporting an issue](/docs/usage/common/reporting-issues). Administrators find all jobs of the realm and the state of
-the execution environment images under **Admin → Ansible Service**. The logs of finished jobs are removed after the
+the execution environment images under **Admin → Ansible service**. The logs of finished jobs are removed after the
 [log retention period](./ansible-service#job-log-retention) (default 90 days); the job itself is kept.
 
 How to analyze failing jobs via the API, the job containers and the typical causes are described in

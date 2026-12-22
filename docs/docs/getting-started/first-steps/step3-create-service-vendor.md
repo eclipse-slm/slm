@@ -53,7 +53,7 @@ Log out from Keycloak:
 ## Create Service Vendor
 
 :::info GO TO
-Admin > Service Vendors
+Admin > Service vendors
 :::
 
 ... and click **Add vendor**:
@@ -76,7 +76,7 @@ Select the user `fabos` in the field **Add developers** and click **Add**:
 ## Create Service Offering Category
 
 :::info GO TO
-Admin > Service Categories
+Admin > Service categories
 :::
 
 ... and click **Add category** if you do not have a service category yet or want to add another one:

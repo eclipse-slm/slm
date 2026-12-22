@@ -29,7 +29,7 @@ driver:
 To start a discovery
 
 ::: info GO TO
-Discovery > Inbox
+Discovery > Found devices
 :::
 
 ... and click **Scan network**:

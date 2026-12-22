@@ -2,7 +2,7 @@
 Services that are available for deployment via the Service Lifecycle Management are offered as so-called service offerings. A service offering can have multiple versions. After ordering a service offering, a new service instance is deployed based on the service offering and the selected version. 
 
 Only **developers of a service vendor** can create offerings. A user becomes developer of a vendor when an administrator
-adds them under **Admin → Service Vendors** (see [First Steps – Step 3](/docs/getting-started/first-steps/step3-create-service-vendor)).
+adds them under **Admin → Service vendors** (see [First Steps – Step 3](/docs/getting-started/first-steps/step3-create-service-vendor)).
 
 ## Deployment types
 
@@ -40,7 +40,7 @@ target can pull the images.
 There are two ways to create the service offering: Using a [wizard](#service-offering-wizard) or based on a [Git repository](#git-based-service-offerings).
 
 ### Service Offering Wizard
-Go to **Service Vendor** in the menu (or click **Manage offerings** in the catalog). If you belong to several vendors, select the service vendor for which you want to create a new service offering. Then click **Add offering**.
+Go to **Manage offerings** in the menu (or click the button of the same name in the catalog). If you belong to several vendors, select the service vendor for which you want to create a new service offering. Then click **Add offering**.
 ![Button to add an offering](/img/figures/use/service-offerings/service-offering-create-1.png)
 
 Click **Create step by step**.
@@ -100,7 +100,7 @@ version:
 | `version.dependencies` | Optional [dependencies on other service offerings](#dependencies-on-other-service-offerings). |
 | `version.bomFilename` | Optional [bill of materials](#bill-of-materials) (CycloneDX JSON file next to `fabos.yaml`). |
 
-Go to **Service Vendor** in the menu (or click **Manage offerings** in the catalog). If you belong to several vendors, select the service vendor for which you want to create a new service offering. Then click **Add offering**.
+Go to **Manage offerings** in the menu (or click the button of the same name in the catalog). If you belong to several vendors, select the service vendor for which you want to create a new service offering. Then click **Add offering**.
 ![Button to add an offering](/img/figures/use/service-offerings/service-offering-create-1.png)
 
 Click **From a Git repository**.

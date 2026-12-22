@@ -37,7 +37,7 @@ directly in Keycloak have no SLM role.
   `user-management.additional-assignable-roles` of the Platform Management (environment variable
   `USERMANAGEMENT_ADDITIONALASSIGNABLEROLES`, comma separated). The role has to exist in Keycloak.
 
-Users who are assigned as **developer** of a service vendor additionally see **Service Vendor** in the menu and can manage
+Users who are assigned as **developer** of a service vendor additionally see **Manage offerings** in the menu and can manage
 that vendor's offerings.
 
 ## Manage users in the UI

@@ -14,13 +14,13 @@ The menu on the left is divided into groups:
 | **Devices › All devices** | Your devices as a list or by location | [Devices](./resource-management/devices) |
 | **Devices › Device types** | Device types derived from the digital nameplate, firmware management | [Firmware Update](./resource-management/firmware-update) |
 | **Clusters** | Several devices that run services together | [Clusters](./resource-management/clusters) |
-| **Discovery › Inbox / Scans / Drivers** | Find devices in the network and add them | [Discovery](./resource-management/discovery) |
+| **Discovery › Found devices / Scans / Drivers** | Find devices in the network and add them | [Discovery](./resource-management/discovery) |
 | **Catalog** | The service catalog – deploy services from here | [Service Offerings](./service-management/service-offerings) |
 | **Services** | Your running service instances | [Service Offerings](./service-management/service-offerings#ordering-and-service-instances) |
 | **Rollouts** | Change a service on many devices, step by step | [Service Rollouts](./service-management/service-rollouts) |
-| **Service Vendor** | Manage the offerings of your vendor (developers only) | [Service Offerings](./service-management/service-offerings#creating-service-offerings) |
-| **Change Requests** | Changes that need an approval before they run | [Change Requests](./service-management/change-requests) |
-| **Autonomy Policies** | What agents may change without asking | [Autonomy Policies](./service-management/autonomy-policies) |
+| **Manage offerings** | Manage the offerings of your vendor (developers only) | [Service Offerings](./service-management/service-offerings#creating-service-offerings) |
+| **Change requests** | Changes that need an approval before they run | [Change Requests](./service-management/change-requests) |
+| **Autonomy policies** | What agents may change without asking | [Autonomy Policies](./service-management/autonomy-policies) |
 | **Admin** | Components, service categories and vendors, capabilities, profilers, production windows, Ansible Service, change management, users and roles (admins only) | [Capabilities](./resource-management/capabilities), [Profiler](./resource-management/profiler), [Production Windows](./service-management/production-windows), [User Management](./common/user-management) |
 | **About SLM** | Version, variant and components of the installation | [Reporting Issues](./common/reporting-issues) |
 

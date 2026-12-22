@@ -7,7 +7,7 @@ operations only through an approved change request. Agents and devices never sta
 change request.
 
 ::: info GO TO
-Change Requests
+Change requests
 :::
 
 The list can be searched and filtered by state. Click a change request to see what changes and to approve, reject,

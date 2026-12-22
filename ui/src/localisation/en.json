@@ -24,7 +24,7 @@
         "discovery": {
           "title": "Discovery",
           "inbox": {
-            "title": "Inbox"
+            "title": "Found devices"
           },
           "jobs": {
             "title": "Scans"
@@ -40,7 +40,7 @@
           "title": "Catalog"
         },
         "serviceVendor": {
-          "title": "Service Vendor"
+          "title": "Manage offerings"
         },
         "services": {
           "title": "Services"
@@ -49,7 +49,7 @@
           "title": "Rollouts"
         },
         "autonomyPolicies": {
-          "title": "Autonomy Policies",
+          "title": "Autonomy policies",
           "intro": "An autonomy policy is a versioned, human-approved envelope for a set of resources and service instances. Change requests inside the envelope are approved automatically.",
           "loadFailed": "The autonomy policies could not be loaded",
           "create": "New policy",
@@ -223,7 +223,7 @@
           }
         },
         "changeRequests": {
-          "title": "Change Requests"
+          "title": "Change requests"
         }
       },
       "admin": {
@@ -232,10 +232,10 @@
           "title": "Components"
         },
         "service-categories": {
-          "title": "Service Categories"
+          "title": "Service categories"
         },
         "service-vendors": {
-          "title": "Service Vendors"
+          "title": "Service vendors"
         },
         "capabilities": {
           "title": "Capabilities"
@@ -244,13 +244,13 @@
           "title": "Profilers"
         },
         "production-windows": {
-          "title": "Production Windows"
+          "title": "Production windows"
         },
         "change-management": {
-          "title": "Change Management"
+          "title": "Change management"
         },
         "ansible-service": {
-          "title": "Ansible Service",
+          "title": "Ansible service",
           "tabs": {
             "jobs": "Jobs",
             "operations": "Operations",

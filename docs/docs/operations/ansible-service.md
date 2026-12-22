@@ -62,7 +62,7 @@ Provide the execution environment images in a registry that the Docker host can 
 :::
 
 Admins can check which images are present, which are in use and pull an image in advance on the page
-**Admin → Ansible Service → Execution environments**.
+**Admin → Ansible service → Execution environments**.
 
 ### Private registries
 
