@@ -100,7 +100,7 @@
     </profiles>
 
     <properties>
-        <revision>1.5.0-rc.4</revision>
+        <revision>1.5.0-rc.5</revision>
         <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) !-->
         <slm.common.version>1.0.0</slm.common.version>
 

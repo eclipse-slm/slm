@@ -1739,7 +1739,7 @@ info:
     url: "https://www.ipa.fraunhofer.de"
   description: "REST API of Resource Management"
   title: "Resource Management"
-  version: "1.5.0-rc.4"
+  version: "1.5.0-rc.5"
 openapi: "3.1.0"
 paths:
   /aas/submodels/templates:
