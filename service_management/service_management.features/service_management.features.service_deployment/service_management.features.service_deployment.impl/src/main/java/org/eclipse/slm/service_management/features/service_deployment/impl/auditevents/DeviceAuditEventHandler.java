@@ -86,7 +86,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     A change log conflict or refusal is logged as error and marked {@code CONFLICT} / {@code REJECTED}, not
  *     retried; the request does not fail.</li>
  *     <li>Review: a change the device applied on its own ({@value DeviceEventChangeRequests#ACTION_APPLIED}) becomes a change
- *     request with a pending review ({@link DeviceEventChangeRequests}); its state is returned with the event.</li>
+ *     request with a pending review, one it asks for ({@value DeviceEventChangeRequests#ACTION_ESCALATED}) a submitted one ({@link DeviceEventChangeRequests}); its state is returned with the event.</li>
  * </ul>
  */
 @Component
@@ -237,7 +237,7 @@ public class DeviceAuditEventHandler {
                 DeviceAuditEventJpaRepository.filter(serviceInstanceId, action, from, to),
                 PageRequest.of(pageNumber, pageSize, sort));
         var statusById = this.changeRequests.find(result.getContent().stream()
-                .filter(e -> DeviceEventChangeRequests.needsReview(e.getAction()))
+                .filter(e -> DeviceEventChangeRequests.hasChangeRequest(e.getAction()))
                 .map(DeviceAuditEventEntity::getChangeLogEntryId).toList());
         var items = result.getContent().stream()
                 .map(e -> this.toStoredEvent(e, statusById.get(e.getChangeLogEntryId()))).toList();
@@ -500,7 +500,8 @@ public class DeviceAuditEventHandler {
         entity.setAdditionalFields(this.toJson(event.additionalFields()));
         entity.setContentHash(contentHash);
         entity.setChangeLogStatus(DeviceAuditEventChangeLogStatus.PENDING);
-        entity.setChangeRequestToRecord(DeviceEventChangeRequests.needsReview(event.action()));
+        entity.setChangeRequestToRecord(DeviceEventChangeRequests.concernsChangeRequest(event.action(),
+                event.changeRequestId()));
         return entity;
     }
 
