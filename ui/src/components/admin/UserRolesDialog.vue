@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import PlatformManagementClient, { type UserOverviewResponse } from '@/api/platform-management/platform-management-client';
 import CustomDialog from '@/components/base/CustomDialog.vue';
 import UserRolesSelect from '@/components/admin/UserRolesSelect.vue';
 import { useUserStore } from '@/stores/userStore';
+import { apiErrorMessage } from '@/utils/apiError';
 import { useToast } from '@/utils/toast';
 
 const props = defineProps<{
@@ -13,6 +15,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ closed: []; saved: [] }>();
 
+const { t } = useI18n();
 const $toast = useToast();
 const userStore = useUserStore();
 
@@ -39,11 +42,10 @@ async function onSave() {
   error.value = '';
   try {
     await PlatformManagementClient.setUserRoles(props.user.username, selected.value);
-    $toast.info(`Roles of '${props.user.username}' saved`);
+    $toast.info(t('admin.users.rolesSaved', { name: props.user.username }));
     emit('saved');
   } catch (e) {
-    const data = (e as { response?: { data?: { message?: string } } })?.response?.data;
-    error.value = data?.message ?? 'Failed to save the roles';
+    error.value = apiErrorMessage(e, t('admin.users.rolesFailed'));
   } finally {
     saving.value = false;
   }
@@ -53,7 +55,7 @@ async function onSave() {
 <template>
   <CustomDialog
     :show="user !== null"
-    :title="`Roles of ${user?.username ?? ''}`"
+    :title="$t('admin.users.rolesOf', { name: user?.username ?? '' })"
     width="600"
     @canceled="emit('closed')"
   >
@@ -66,17 +68,13 @@ async function onSave() {
       <v-alert
         v-if="revoked.length > 0"
         type="warning"
-        variant="tonal"
-        density="compact"
         class="mt-4"
       >
-        Revoking roles logs the user out. Access tokens that were already issued keep the roles until they expire.
+        {{ $t('admin.users.revokeHint') }}
       </v-alert>
       <v-alert
         v-if="error !== ''"
         type="error"
-        variant="tonal"
-        density="compact"
         class="mt-4"
       >
         {{ error }}
@@ -85,7 +83,7 @@ async function onSave() {
     <template #actions>
       <v-spacer />
       <v-btn @click="emit('closed')">
-        Cancel
+        {{ $t('admin.cancel') }}
       </v-btn>
       <v-btn
         color="primary"
@@ -94,7 +92,7 @@ async function onSave() {
         data-testid="save-roles-button"
         @click="onSave"
       >
-        Save
+        {{ $t('admin.save') }}
       </v-btn>
     </template>
   </CustomDialog>

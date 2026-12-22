@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import PlatformManagementClient, { type UserGroup } from '@/api/platform-management/platform-management-client';
 import CustomDialog from '@/components/base/CustomDialog.vue';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
+import { apiErrorMessage } from '@/utils/apiError';
+import { stackedCells } from '@/utils/stackedCells';
 import { useToast } from '@/utils/toast';
 
+const { t } = useI18n();
 const $toast = useToast();
 
 const NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -13,12 +18,17 @@ const groups = ref<UserGroup[]>([]);
 const knownUsernames = ref<string[]>([]);
 const loading = ref(false);
 
-const headers = [
-  { title: 'Name', key: 'name', sortable: true },
-  { title: 'Owner group path', key: 'path', sortable: true },
-  { title: 'Description', key: 'description', sortable: true },
-  { title: 'Members', key: 'members', sortable: false },
+const headers = computed(() => [
+  { title: t('admin.name'), key: 'name' },
+  { title: t('admin.groups.path'), key: 'path' },
+  { title: t('admin.description'), key: 'description' },
+  { title: t('admin.groups.members'), key: 'members', sortable: false },
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
+]);
+
+const rowActions = (group: UserGroup) => [
+  { key: 'members', title: t('admin.groups.manage'), icon: 'mdi-account-multiple-plus', onClick: () => { memberGroupName.value = group.name; } },
+  { key: 'delete', title: t('admin.delete'), icon: 'mdi-delete', color: 'error', onClick: () => askDelete(group) },
 ];
 
 // --- create ---
@@ -31,7 +41,7 @@ const createNameError = computed(() => {
   if (createName.value === '' || NAME_PATTERN.test(createName.value)) {
     return '';
   }
-  return "Lower case letters, digits and '-', must start with a letter or digit (at most 63 characters)";
+  return t('admin.groups.nameRule');
 });
 const createValid = computed(() => NAME_PATTERN.test(createName.value) && createDescription.value.length <= 255);
 
@@ -48,21 +58,12 @@ const groupToDelete = ref<UserGroup | null>(null);
 const deleteInProgress = ref(false);
 const deleteError = ref('');
 
-function errorMessage(error: unknown, fallback: string): string {
-  const data = (error as { response?: { data?: unknown } })?.response?.data;
-  if (typeof data === 'string' && data !== '') {
-    return data;
-  }
-  const message = (data as { message?: string } | undefined)?.message;
-  return message ?? fallback;
-}
-
 async function loadGroups() {
   loading.value = true;
   try {
     groups.value = await PlatformManagementClient.getUserGroups();
   } catch (e) {
-    $toast.error(errorMessage(e, 'Failed to load groups'));
+    $toast.error(apiErrorMessage(e, t('admin.groups.loadFailed')));
   } finally {
     loading.value = false;
   }
@@ -95,11 +96,11 @@ async function onCreate() {
       name,
       description: createDescription.value.trim() || undefined,
     });
-    $toast.info(`Group '${name}' created`);
+    $toast.info(t('admin.groups.created', { name }));
     showCreate.value = false;
     await loadGroups();
   } catch (e) {
-    $toast.error(errorMessage(e, 'Failed to create group'));
+    $toast.error(apiErrorMessage(e, t('admin.groups.createFailed')));
   } finally {
     createInProgress.value = false;
   }
@@ -116,7 +117,7 @@ async function onAddMember() {
     memberToAdd.value = null;
     await loadGroups();
   } catch (e) {
-    $toast.error(errorMessage(e, `Failed to add '${username}'`));
+    $toast.error(apiErrorMessage(e, t('admin.groups.addMemberFailed', { name: username })));
   } finally {
     memberInProgress.value = false;
   }
@@ -131,7 +132,7 @@ async function onRemoveMember(username: string) {
     await PlatformManagementClient.removeUserGroupMember(memberGroup.value.name, username);
     await loadGroups();
   } catch (e) {
-    $toast.error(errorMessage(e, `Failed to remove '${username}'`));
+    $toast.error(apiErrorMessage(e, t('admin.groups.removeMemberFailed', { name: username })));
   } finally {
     memberInProgress.value = false;
   }
@@ -150,12 +151,12 @@ async function onDeleteConfirmed() {
   deleteError.value = '';
   try {
     await PlatformManagementClient.deleteUserGroup(groupToDelete.value.name);
-    $toast.info(`Group '${groupToDelete.value.name}' deleted`);
+    $toast.info(t('admin.groups.deleted', { name: groupToDelete.value.name }));
     groupToDelete.value = null;
     await loadGroups();
   } catch (e) {
     // 409: the group still owns objects; 503: RM/SM could not be asked. The dialog stays open with the reason.
-    deleteError.value = errorMessage(e, 'Failed to delete group');
+    deleteError.value = apiErrorMessage(e, t('admin.groups.deleteFailed'));
   } finally {
     deleteInProgress.value = false;
   }
@@ -165,76 +166,62 @@ onMounted(() => {
   loadGroups();
   loadUsernames();
 });
+
+defineExpose({ add: openCreate });
 </script>
 
 <template>
   <div>
-    <div class="d-flex justify-end mb-4">
-      <v-btn
-        color="secondary"
-        prepend-icon="mdi-plus"
-        data-testid="create-group-button"
-        @click="openCreate"
+    <base-empty-state
+      v-if="!loading && groups.length === 0"
+      icon="mdi-account-group-outline"
+      :title="$t('admin.groups.empty')"
+      :text="$t('admin.groups.emptyText')"
+    />
+    <base-material-card v-else>
+      <v-data-table
+        class="slm-stack"
+        :headers="headers"
+        :items="groups"
+        :loading="loading"
+        :items-per-page="25"
+        :hide-default-footer="groups.length <= 25"
+        :cell-props="stackedCells"
+        item-value="name"
       >
-        Create group
-      </v-btn>
-    </div>
-
-    <v-data-table
-      :headers="headers"
-      :items="groups"
-      :loading="loading"
-      item-value="name"
-      no-data-text="No shared groups"
-    >
-      <template #item.members="{ item }">
-        <v-chip
-          v-for="member in item.members"
-          :key="member"
-          size="small"
-          class="mr-1"
-        >
-          {{ member }}
-        </v-chip>
-        <span
-          v-if="item.members.length === 0"
-          class="text-medium-emphasis"
-        >-</span>
-      </template>
-      <template #item.actions="{ item }">
-        <v-btn
-          icon="mdi-account-multiple-plus"
-          variant="text"
-          title="Manage members"
-          @click="memberGroupName = item.name"
-        />
-        <v-btn
-          icon="mdi-delete"
-          variant="text"
-          title="Delete group"
-          @click="askDelete(item)"
-        />
-      </template>
-    </v-data-table>
+        <template #item.name="{ item }">
+          <b>{{ item.name }}</b>
+        </template>
+        <template #item.path="{ item }">
+          <span class="mono">{{ item.path }}</span>
+        </template>
+        <template #item.members="{ item }">
+          {{ item.members.join(', ') || $t('admin.groups.noMembers') }}
+        </template>
+        <template #item.actions="{ item }">
+          <RowActionsMenu :items="rowActions(item)" />
+        </template>
+      </v-data-table>
+    </base-material-card>
 
     <CustomDialog
       :show="showCreate"
-      title="Create group"
+      :title="$t('admin.groups.add')"
       width="500"
       @canceled="showCreate = false"
     >
       <template #content>
         <v-text-field
           v-model="createName"
-          label="Name"
+          :label="$t('admin.name')"
           :error-messages="createNameError"
-          hint="Becomes the owner group /userGroups/<name>"
+          :hint="$t('admin.groups.nameHint', { example: createName || '…' })"
           persistent-hint
           autofocus
         />
         <v-text-field
           v-model="createDescription"
-          label="Description"
+          :label="$t('admin.description')"
           counter="255"
           class="mt-2"
         />
@@ -242,7 +229,7 @@ onMounted(() => {
       <template #actions>
         <v-spacer />
         <v-btn @click="showCreate = false">
-          Cancel
+          {{ $t('admin.cancel') }}
         </v-btn>
         <v-btn
           color="primary"
@@ -250,14 +237,14 @@ onMounted(() => {
           :loading="createInProgress"
           @click="onCreate"
         >
-          Create
+          {{ $t('admin.add') }}
         </v-btn>
       </template>
     </CustomDialog>
 
     <CustomDialog
       :show="memberGroup !== undefined"
-      :title="`Members of ${memberGroup?.name ?? ''}`"
+      :title="$t('admin.groups.membersOf', { name: memberGroup?.name ?? '' })"
       width="600"
       @canceled="memberGroupName = null"
     >
@@ -266,8 +253,8 @@ onMounted(() => {
           <v-combobox
             v-model="memberToAdd"
             :items="addableUsernames"
-            label="Add user or service account"
-            hint="e.g. a username or service-account-<client id>"
+            :label="$t('admin.groups.addMember')"
+            :hint="$t('admin.groups.addMemberHint')"
             persistent-hint
             clearable
             class="flex-grow-1"
@@ -278,7 +265,7 @@ onMounted(() => {
             :loading="memberInProgress"
             @click="onAddMember"
           >
-            Add
+            {{ $t('admin.add') }}
           </v-btn>
         </div>
         <div class="mt-4">
@@ -293,26 +280,26 @@ onMounted(() => {
           </v-chip>
           <span
             v-if="(memberGroup?.members ?? []).length === 0"
-            class="text-medium-emphasis"
-          >No members</span>
+            class="text-muted"
+          >{{ $t('admin.groups.noMembers') }}</span>
         </div>
-        <div class="text-caption text-medium-emphasis mt-4">
-          Changes apply with the next token of the member.
+        <div class="text-caption text-muted mt-4">
+          {{ $t('admin.groups.tokenHint') }}
         </div>
       </template>
       <template #actions>
         <v-spacer />
         <v-btn @click="memberGroupName = null">
-          Close
+          {{ $t('admin.close') }}
         </v-btn>
       </template>
     </CustomDialog>
 
     <ConfirmDialog
       :show="groupToDelete !== null"
-      title="Delete group"
-      confirm-button-label="Delete"
-      cancel-button-label="Cancel"
+      :title="$t('admin.groups.deleteTitle')"
+      :confirm-button-label="$t('admin.delete')"
+      :cancel-button-label="$t('admin.cancel')"
       :confirm-loading="deleteInProgress"
       :attention="true"
       @canceled="groupToDelete = null"
@@ -320,12 +307,11 @@ onMounted(() => {
     >
       <template #content>
         <p>
-          Delete the group '{{ groupToDelete?.name }}'? A group can only be deleted when it no longer owns any objects.
+          {{ $t('admin.groups.deleteText', { name: groupToDelete?.name }) }}
         </p>
         <v-alert
           v-if="deleteError"
           type="error"
-          variant="tonal"
           class="mt-4"
           data-testid="delete-group-error"
         >
