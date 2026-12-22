@@ -290,6 +290,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         requireAgentMayPropose(riskClass, caller);
         // the approval covers exactly this content; checked again right before the execution
         entity.contentHash = this.handlerFor(entity.action).contentHash(ChangeRequestMapper.toInternalDto(entity));
+        this.recordEvidence(entity);
         this.log(entity, ChangeRequestEventType.SUBMITTED, caller.name(), null);
 
         var rollbackRule = this.approvalFreeRollback(entity);
@@ -325,6 +326,19 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             this.publish(entity, ChangeRequestEventType.ESCALATED);
         }
         return entity;
+    }
+
+    /** Adds what the SLM itself knows about the change; a failing lookup only means that this evidence is missing. */
+    private void recordEvidence(ChangeRequestEntity entity) {
+        try {
+            var evidence = new ArrayList<>(entity.evidence);
+            nullToEmpty(this.handlerFor(entity.action).evidence(ChangeRequestMapper.toDto(entity)))
+                    .forEach(e -> evidence.add(e.withRecordedBy(RecordedBy.SLM)));
+            entity.evidence = evidence;
+        } catch (RuntimeException e) {
+            LOG.warn("Evidence for change request [id='{}'] could not be determined ({})", entity.id,
+                    e.getClass().getSimpleName());
+        }
     }
 
     @Override

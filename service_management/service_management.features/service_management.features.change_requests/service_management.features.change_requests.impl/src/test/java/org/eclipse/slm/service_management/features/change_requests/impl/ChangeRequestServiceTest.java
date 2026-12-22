@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
 import org.eclipse.slm.service_management.features.change_requests.api.ApproverType;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeControlSettings;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
@@ -526,6 +527,30 @@ class ChangeRequestServiceTest {
         var changes = service.create(request, AGENT).changes();
         assertThat(changes).filteredOn(c -> c.key().startsWith("option.")).extracting(c -> c.oldValue() + "->" + c.newValue())
                 .containsExactly("5->7", ChangeRequestMapper.MASK + "->" + ChangeRequestMapper.MASK, "null->x");
+    }
+
+    @Test
+    void evidenceOfTheSlmIsAddedBeforeThePoliciesDecideAndMarkedAsSuch() {
+        var seen = new java.util.ArrayList<List<Evidence>>();
+        evaluators.add((cr, riskClass) -> {
+            seen.add(cr.evidence());
+            return ApprovalEvaluation.abstain();
+        });
+        when(executor.evidence(any())).thenReturn(List.of(new Evidence("POST_DEPLOYMENT_CHECK", EvidenceStatus.PASSED, "ref", "s")));
+        var claimed = new Evidence("POST_DEPLOYMENT_CHECK", EvidenceStatus.PASSED, "x", "claimed", RecordedBy.SLM);
+
+        var cr = service.create(update(1, List.of(claimed)), AGENT);
+
+        assertThat(cr.evidence()).extracting(Evidence::recordedBy).containsExactly(RecordedBy.REQUESTER, RecordedBy.SLM);
+        assertThat(seen).containsExactly(cr.evidence());
+    }
+
+    @Test
+    void failingEvidenceLookupDoesNotStopTheSubmission() {
+        when(executor.evidence(any())).thenThrow(new IllegalStateException("down"));
+        var cr = service.create(update(1, List.of()), AGENT);
+        assertThat(cr.state()).isEqualTo(ChangeRequestState.SUBMITTED);
+        assertThat(cr.evidence()).isEmpty();
     }
 
     @Test

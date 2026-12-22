@@ -457,6 +457,24 @@ public class ServiceInstancesHandler {
         return orders;
     }
 
+    /**
+     * The newest update to this version, on any instance, whose post-deployment check ended PASSED or FAILED. Only
+     * runs that tell something about the change count: the version had the same content as now, and the given options
+     * had the given values (as text).
+     */
+    public Optional<ServiceOrder> getLatestVerifiedOrder(ServiceOfferingVersion version, Map<String, String> optionValues) {
+        if (version.getContentHash() == null) {
+            return Optional.empty();
+        }
+        return this.serviceOrderJpaRepository.findByServiceOfferingVersionIdAndContentHashAndVerificationStateIn(
+                        version.getId(), version.getContentHash(), List.of(VerificationState.PASSED, VerificationState.FAILED))
+                .stream()
+                .filter(o -> optionValues.entrySet().stream().allMatch(expected -> o.getServiceOptionValues().stream()
+                        .anyMatch(v -> v.getServiceOptionId().equals(expected.getKey())
+                                && String.valueOf(v.getValue()).equals(expected.getValue()))))
+                .max(Comparator.comparing(ServiceOrder::getCreated));
+    }
+
     /** Option values installed on the instance: those of its last successful order, by option id. */
     public Map<String, Object> getInstalledOptionValues(UUID serviceInstanceId) {
         var result = new LinkedHashMap<String, Object>();

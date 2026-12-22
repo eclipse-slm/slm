@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType;
@@ -77,6 +79,26 @@ class ServiceInstancesHandlerHistoryTest {
         assertThat(history).extracting("version").containsExactly("1.0.0", "2.0.0", "1.0.0");
         assertThat(history).extracting("current").containsExactly(false, true, false);
         assertThat(history.get(0).getResult()).isEqualTo(ServiceOrderResult.FAILED);
+    }
+
+    @Test
+    void latestVerifiedOrderIsTheNewestOneWithTheGivenOptionValues() {
+        var passed = VerificationState.PASSED;
+        var old = order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, 1);
+        var newer = order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, 2);
+        var otherValue = order(v2, ServiceOrderType.UPDATE, ServiceOrderResult.SUCCESSFULL, 3);
+        for (var o : List.of(old, newer)) {
+            o.setVerificationState(passed);
+            o.setServiceOptionValues(List.of(new ServiceOptionValue("app|LIMIT", 7), new ServiceOptionValue("app|MODE", "x")));
+        }
+        otherValue.setServiceOptionValues(List.of(new ServiceOptionValue("app|LIMIT", 9)));
+        when(orders.findByServiceOfferingVersionIdAndContentHashAndVerificationStateIn(eq(v2.getId()),
+                eq(v2.getContentHash()), eq(List.of(passed, VerificationState.FAILED))))
+                .thenReturn(List.of(newer, otherValue, old));
+
+        assertThat(handler.getLatestVerifiedOrder(v2, Map.of("app|LIMIT", "7"))).contains(newer);
+        assertThat(handler.getLatestVerifiedOrder(v2, Map.of())).contains(otherValue);
+        assertThat(handler.getLatestVerifiedOrder(v2, Map.of("app|OTHER", "7"))).isEmpty();
     }
 
     @Test
