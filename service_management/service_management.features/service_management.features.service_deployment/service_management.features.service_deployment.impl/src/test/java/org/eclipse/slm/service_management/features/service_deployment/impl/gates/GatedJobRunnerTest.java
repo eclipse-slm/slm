@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.gates;
 
+import java.util.List;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.DeploymentJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
 import org.eclipse.slm.service_management.features.service_deployment.api.update.UpdateJobRun;
@@ -94,7 +96,7 @@ class GatedJobRunnerTest {
         when(registry.find(any())).thenReturn(Optional.empty());
         var updateRun = mock(UpdateJobRun.class);
         when(updateRun.getServiceOrder()).thenReturn(startedOrder);
-        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any())).thenReturn(updateRun);
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(updateRun);
         var deploymentRun = mock(DeploymentJobRun.class);
         when(deploymentRun.getServiceOrder()).thenReturn(startedOrder);
         when(deploymentHandler.deployServiceOfferingToResource(any(), any(), any())).thenReturn(deploymentRun);
@@ -168,12 +170,22 @@ class GatedJobRunnerTest {
     }
 
     @Test
+    void startsUpdateWithTheStoredOptionValues() throws Exception {
+        var job = job(GatedJobType.UPDATE);
+        job.setServiceOptionValues(List.of(new ServiceOptionValue("app|LIMIT", 7)));
+        windowOpen(true);
+        runner.process(job);
+        verify(updateHandler).updateServiceInstance(system, instance, version, ServiceOrderType.UPDATE, "fix",
+                "user-1", job.getChangeRequestId(), List.of(new ServiceOptionValue("app|LIMIT", 7)));
+    }
+
+    @Test
     void startsUpdateAsSystemOnBehalfOfRequester() throws Exception {
         var job = job(GatedJobType.ROLLBACK);
         windowOpen(true);
         runner.process(job);
         verify(updateHandler).updateServiceInstance(system, instance, version, ServiceOrderType.ROLLBACK, "fix",
-                "user-1", job.getChangeRequestId());
+                "user-1", job.getChangeRequestId(), null);
         verify(jobGateService).finish(eq(job), eq(GatedJobState.STARTED), any(), eq(JobGateEventType.GATE_OPENED), any());
         assertThat(job.getServiceOrderId()).isEqualTo(startedOrder.getId());
     }
@@ -216,7 +228,7 @@ class GatedJobRunnerTest {
     void failsWhenStartIsRefused() throws Exception {
         var job = job(GatedJobType.UPDATE);
         windowOpen(true);
-        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any()))
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "no successful order"));
         runner.process(job);
         verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED),
@@ -230,7 +242,7 @@ class GatedJobRunnerTest {
         when(dependencyChecker.checkVersionChangeAndEnforceOnBehalf(eq(instance), eq(version), any()))
                 .thenThrow(new OfferingDependencyViolationException("would break agent", java.util.List.of()));
         runner.process(job);
-        verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any());
         verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED),
                 eq("Starting the job failed: would break agent"));
     }
@@ -265,7 +277,7 @@ class GatedJobRunnerTest {
         var job = job(GatedJobType.UPDATE);
         windowOpen(true);
         doAnswer(i -> { calls.add("start"); return mockUpdateRun(); })
-                .when(updateHandler).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+                .when(updateHandler).updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any());
         runner.process(job);
         assertThat(calls).containsExactly("outer>", "inner>", "start", "<inner", "<outer");
         verify(jobGateService).finish(eq(job), eq(GatedJobState.STARTED), any(), any(), any());
@@ -278,7 +290,7 @@ class GatedJobRunnerTest {
         var job = job(GatedJobType.UPDATE);
         windowOpen(true);
         runner.process(job);
-        verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        verify(updateHandler, never()).updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any());
         verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED),
                 eq("Start refused: change request no longer executing"));
     }
@@ -340,7 +352,7 @@ class GatedJobRunnerTest {
         var job = job(GatedJobType.UPDATE);
         windowOpen(true);
         var stateAtStart = new java.util.concurrent.atomic.AtomicReference<GatedJobState>();
-        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any())).thenAnswer(i -> {
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer(i -> {
             stateAtStart.set(job.getState());
             var run = mock(UpdateJobRun.class);
             when(run.getServiceOrder()).thenReturn(startedOrder);

@@ -38,10 +38,20 @@ public interface ChangeRequestActionHandler {
 
     /**
      * Ids of the service options in the request whose values are secret (e.g. passwords): they are kept for the
-     * execution but never shown (masked in responses and in the list of changes).
+     * execution but never shown (masked in responses and in the list of changes, old and new value).
+     *
+     * @param target the target of the request as resolved by {@link #resolve}
      */
-    default java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request) {
+    default java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request, ResolvedTarget target) {
         return java.util.Set.of();
+    }
+
+    /**
+     * Values the service options have on the target now, by option id: the old values of the option changes. Empty if
+     * there are none (e.g. a new instance).
+     */
+    default java.util.Map<String, String> currentOptionValues(ResolvedTarget target) {
+        return java.util.Map.of();
     }
 
     /**

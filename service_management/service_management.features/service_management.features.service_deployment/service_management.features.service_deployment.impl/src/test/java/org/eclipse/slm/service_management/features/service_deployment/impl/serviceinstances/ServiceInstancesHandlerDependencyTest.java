@@ -174,7 +174,7 @@ class ServiceInstancesHandlerDependencyTest {
                 jwt());
 
         verify(serviceUpdateHandler).updateServiceInstance(any(), eq(agentInstance), eq(agent2),
-                eq(ServiceOrderType.UPDATE), isNull(), isNull(), isNull());
+                eq(ServiceOrderType.UPDATE), isNull(), isNull(), isNull(), isNull());
     }
 
     @Test

@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.update;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOption;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.RequestChannel;
 import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.FileArchiveDeploymentVariables;
@@ -94,11 +97,7 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 null, null);
     }
 
-    /**
-     * @param onBehalfOf      subject of the user whose rights were checked at decision time, when the caller passes a
-     *                        system token (time-shifted job, approved change request, automatic rollback); else null
-     * @param changeRequestId change request that authorised the order, or null
-     */
+    /** Update with the option values the instance has (see the overload with {@code optionValues}). */
     public UpdateJobRun updateServiceInstance(
             JwtAuthenticationToken jwtAuthenticationToken,
             ServiceInstance serviceInstance,
@@ -108,7 +107,29 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
             String onBehalfOf,
             UUID changeRequestId)
             throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+        return this.updateServiceInstance(jwtAuthenticationToken, serviceInstance, serviceOfferingVersion, type, reason,
+                onBehalfOf, changeRequestId, null);
+    }
 
+    /**
+     * @param onBehalfOf      subject of the user whose rights were checked at decision time, when the caller passes a
+     *                        system token (time-shifted job, approved change request, automatic rollback); else null
+     * @param changeRequestId change request that authorised the order, or null
+     * @param optionValues    new values of service options, null or empty to keep all values; options not listed keep
+     *                        their value (see {@link #requireChangeableOptions} for what may be changed)
+     */
+    public UpdateJobRun updateServiceInstance(
+            JwtAuthenticationToken jwtAuthenticationToken,
+            ServiceInstance serviceInstance,
+            ServiceOfferingVersion serviceOfferingVersion,
+            ServiceOrderType type,
+            String reason,
+            String onBehalfOf,
+            UUID changeRequestId,
+            List<ServiceOptionValue> optionValues)
+            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException, CapabilityServiceNotFoundException {
+
+        requireChangeableOptions(serviceOfferingVersion, optionValues);
         var serviceOrders = serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId());
         var successfulServiceOrdersSortedDescendingCreated = serviceOrders.stream()
                 .filter(so -> so.getServiceOrderResult().equals(ServiceOrderResult.SUCCESSFULL))
@@ -119,10 +140,24 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                     + "' has no successful order to take the service options from");
         }
         // Options belong to a version: take those of the last successful order on the target version if there is one
-        // (rollback), otherwise those of the latest order
-        var latestServiceOrder = successfulServiceOrdersSortedDescendingCreated.stream()
+        // (rollback), otherwise those of the latest order. A rollback skips runs that failed their post-deployment
+        // check: their option values may be what is rolled back.
+        var ordersOnTargetVersion = successfulServiceOrdersSortedDescendingCreated.stream()
                 .filter(so -> serviceOfferingVersion.getId().equals(so.getServiceOfferingVersionId()))
-                .findFirst().orElse(successfulServiceOrdersSortedDescendingCreated.get(0));
+                .toList();
+        var latestServiceOrder = ordersOnTargetVersion.stream()
+                .filter(so -> type != ServiceOrderType.ROLLBACK || so.getVerificationState() != VerificationState.FAILED)
+                .findFirst()
+                .orElse(ordersOnTargetVersion.isEmpty() ? successfulServiceOrdersSortedDescendingCreated.get(0)
+                        : ordersOnTargetVersion.get(0));
+
+        // Own copies of the values: they are changed while the client secret is applied. The new order records what is
+        // installed and is the base of the next update.
+        var updateServiceOrder = new ServiceOrder();
+        updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
+        updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
+        updateServiceOrder.setServiceOptionValues(mergeOptionValues(latestServiceOrder.getServiceOptionValues(),
+                optionValues));
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, latestServiceOrder.getDeploymentCapabilityServiceId());
         var deploymentCapability = (DeploymentCapability)serviceHoster.getCapabilityService().getCapability();
@@ -149,8 +184,8 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 // with the system token, e.g. an automatic rollback)
                 DockerComposeFile deployableComposeFile;
                 try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
-                        serviceOfferingVersion, latestServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
-                    deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, latestServiceOrder);
+                        serviceOfferingVersion, updateServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
+                    deployableComposeFile = this.getDeployableComposeFile(serviceOfferingVersion, updateServiceOrder);
                     clientSecret.addSecretVarTo(secretVars);
                 }
                 // Service option values may contain secrets; they are part of the compose file (normal vars, visible
@@ -165,9 +200,9 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 // Same variables as the deployment, but of the target version (a rollback gets the artifact URL and
                 // checksum of the older version, with a fresh pre-signed URL)
                 try (var clientSecret = this.serviceInstanceClientCredentialsIssuer.applyClientSecret(
-                        serviceOfferingVersion, latestServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
+                        serviceOfferingVersion, updateServiceOrder.getServiceOptionValues(), serviceInstance.getId())) {
                     FileArchiveDeploymentVariables.add(this.minioClient, serviceOfferingVersion,
-                            latestServiceOrder.getServiceOptionValues(), serviceInstance.getId(), serviceName, vars,
+                            updateServiceOrder.getServiceOptionValues(), serviceInstance.getId(), serviceName, vars,
                             secretVars, clientSecret.optionIds());
                     clientSecret.addSecretVarTo(secretVars);
                 }
@@ -183,10 +218,6 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 throw new NotImplementedException("Update for deployment type '" + serviceOfferingVersion.getDeploymentType() + "' not supported");
         }
 
-        var updateServiceOrder = new ServiceOrder();
-        updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
-        updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
-        updateServiceOrder.setServiceOptionValues(latestServiceOrder.getServiceOptionValues());
         updateServiceOrder.setServiceOfferingVersionId(serviceOfferingVersion.getId());
         updateServiceOrder.setContentHash(serviceOfferingVersion.getContentHash());
         updateServiceOrder.setType(type);
@@ -204,6 +235,49 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 serviceInstance.getResourceId(), serviceName, vars, secretRefs, secretVars, updateJobRun);
 
         return updateJobRun;
+    }
+
+    /**
+     * Only editable options of the version can get a new value. System and deployment variables are resolved by the SLM
+     * when the instance is deployed and stay as they are.
+     *
+     * @throws ResponseStatusException 400 for an unknown or fixed option, a missing value or an option listed twice
+     */
+    public static void requireChangeableOptions(ServiceOfferingVersion version, List<ServiceOptionValue> optionValues) {
+        if (optionValues == null || optionValues.isEmpty()) {
+            return;
+        }
+        var changeable = version.getServiceOptionCategories().stream()
+                .flatMap(category -> category.getServiceOptions().stream())
+                .filter(option -> option.getEditable()
+                        && option.getValueType() != ServiceOptionValueType.SYSTEM_VARIABLE
+                        && option.getValueType() != ServiceOptionValueType.DEPLOYMENT_VARIABLE)
+                .map(ServiceOption::getId)
+                .collect(Collectors.toSet());
+        var seen = new HashSet<String>();
+        for (var optionValue : optionValues) {
+            var id = optionValue.getServiceOptionId();
+            if (!changeable.contains(id)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Service option '" + id
+                        + "' does not exist in version '" + version.getVersion() + "' or cannot be changed");
+            }
+            if (!seen.add(id)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Service option '" + id
+                        + "' is listed more than once");
+            }
+        }
+    }
+
+    /** Copies of the current values, with the new ones in place of or in addition to them. */
+    static List<ServiceOptionValue> mergeOptionValues(List<ServiceOptionValue> current, List<ServiceOptionValue> changed) {
+        var merged = new LinkedHashMap<String, ServiceOptionValue>();
+        for (var values : Arrays.asList(current, changed)) {
+            if (values != null) {
+                values.forEach(v -> merged.put(v.getServiceOptionId(),
+                        new ServiceOptionValue(v.getServiceOptionId(), v.getValue())));
+            }
+        }
+        return new ArrayList<>(merged.values());
     }
 
     private DockerComposeFile getDeployableComposeFile(ServiceOfferingVersion serviceOfferingVersion, ServiceOrder serviceOrder)

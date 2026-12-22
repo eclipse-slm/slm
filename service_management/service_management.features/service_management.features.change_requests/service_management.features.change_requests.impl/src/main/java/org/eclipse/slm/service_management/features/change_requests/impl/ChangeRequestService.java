@@ -246,8 +246,11 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             entity.modelHash = request.model().hash();
         }
         entity.diffRef = request.diffRef();
-        entity.secretOptionIds = new ArrayList<>(this.handlerFor(entity.action).secretOptionIds(request));
-        entity.changes = new ArrayList<>(maskSecrets(mergeChanges(derivedChanges(entity, request), request.changes()),
+        entity.secretOptionIds = new ArrayList<>(this.handlerFor(entity.action).secretOptionIds(request, target));
+        var currentOptionValues = nullToEmpty(request.serviceOptionValues()).isEmpty() ? java.util.Map.<String, String>of()
+                : this.handlerFor(entity.action).currentOptionValues(target);
+        entity.changes = new ArrayList<>(maskSecrets(mergeChanges(derivedChanges(entity, request, currentOptionValues),
+                        request.changes()),
                 entity.secretOptionIds));
         // evidence sent by the requester is declared, not verified
         entity.evidence = new ArrayList<>(nullToEmpty(request.evidence()).stream()
@@ -471,7 +474,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             entity.triggerRef = change.trigger().ref();
         }
         entity.changes = new ArrayList<>(derivedChanges(entity, new ChangeRequestCreateRequest(null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null)));
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null), java.util.Map.of()));
         entity.executedOnBehalfOf = change.onBehalfOf();
         entity.diffText = this.diffOf(entity);
         this.log(entity, ChangeRequestEventType.CREATED, change.actor(), change.reason());
@@ -1407,7 +1410,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
                 .toList();
     }
 
-    static List<Change> derivedChanges(ChangeRequestEntity entity, ChangeRequestCreateRequest request) {
+    /** @param currentOptionValues option values on the target now, by option id (the old values) */
+    static List<Change> derivedChanges(ChangeRequestEntity entity, ChangeRequestCreateRequest request,
+                                       java.util.Map<String, String> currentOptionValues) {
         var derived = new ArrayList<Change>();
         if (entity.toVersionId != null && !entity.toVersionId.equals(entity.fromVersionId)) {
             derived.add(new Change(Change.KEY_VERSION, entity.fromVersionId == null ? null
@@ -1415,7 +1420,8 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         }
         for (var option : nullToEmpty(request.serviceOptionValues())) {
             if (option.serviceOptionId() != null) {
-                derived.add(new Change(Change.KEY_OPTION_PREFIX + option.serviceOptionId(), null,
+                derived.add(new Change(Change.KEY_OPTION_PREFIX + option.serviceOptionId(),
+                        currentOptionValues.get(option.serviceOptionId()),
                         option.value() == null ? null : String.valueOf(option.value()), RecordedBy.SLM));
             }
         }

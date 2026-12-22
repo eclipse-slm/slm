@@ -41,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.slm.service_management.features.service_deployment.impl.ServiceJobTestData.jwt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -81,7 +82,7 @@ class GatedJobRunnerJpaTest {
         when(registry.find(any())).thenReturn(Optional.empty());
         var run = mock(UpdateJobRun.class);
         when(run.getServiceOrder()).thenReturn(new ServiceOrder(UUID.randomUUID()));
-        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any())).thenReturn(run);
+        when(updateHandler.updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(run);
     }
 
     @AfterEach
@@ -113,6 +114,8 @@ class GatedJobRunnerJpaTest {
         job.setServiceInstanceId(instance.getId());
         job.setServiceOfferingVersionId(UUID.randomUUID());
         job.setRequestedBy("user-1");
+        job.setServiceOptionValues(List.of(new org.eclipse.slm.service_management.features.service_offerings.api
+                .serviceofferings.options.ServiceOptionValue("app|LIMIT", "7")));
         job.setProfileId(profile.getId());
         job.setDeadline(Date.from(deadline));
         return jobs.saveAndFlush(job).getId();
@@ -132,7 +135,10 @@ class GatedJobRunnerJpaTest {
         restarted.tick();
 
         assertThat(stateOf(jobId)).isEqualTo(GatedJobState.STARTED);
-        verify(updateHandler, times(1)).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        // the option values of the request survive the restart
+        verify(updateHandler, times(1)).updateServiceInstance(any(), any(), any(), any(), any(), any(), any(),
+                argThat(values -> values.size() == 1 && "app|LIMIT".equals(values.get(0).getServiceOptionId())
+                        && "7".equals(values.get(0).getValue())));
     }
 
     @Test
@@ -173,7 +179,7 @@ class GatedJobRunnerJpaTest {
         CompletableFuture.allOf(first, second).get(60, TimeUnit.SECONDS);
 
         verify(evaluator, times(2)).evaluate(any(), any());
-        verify(updateHandler, times(1)).updateServiceInstance(any(), any(), any(), any(), any(), any(), any());
+        verify(updateHandler, times(1)).updateServiceInstance(any(), any(), any(), any(), any(), any(), any(), any());
         assertThat(stateOf(jobId)).isEqualTo(GatedJobState.STARTED);
     }
 }
