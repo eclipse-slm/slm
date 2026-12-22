@@ -176,10 +176,10 @@ jobs:
               "password": "${{secrets.CENTRAL_SONATYPE_TOKEN_PASSWORD}}"
             }
           ]'
-      - name: Build 'backend' snapshots with Maven and push Docker Images
+      - name: Build 'backend' snapshots with Maven
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
         # The Central upload of the backend modules (~6.5 min) runs in the parallel job 'central-snapshots'.
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.skip.push=true -DskipPublishing=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects '!ui,!docs' deploy
 
       - name: Build 'backend' release artifacts with Maven and push Docker Images
         if: needs.prepare.outputs.should_release_deploy == 'true'
@@ -189,32 +189,23 @@ jobs:
       - name: Build 'backend' with Maven
         if: needs.prepare.outputs.should_verify == 'true'
         run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects '!ui,!docs' verify
-      - name: Log in to GitHub Container Registry (branch deploy)
-        if: needs.prepare.outputs.should_branch_deploy == 'true'
+      - name: Log in to GitHub Container Registry
+        if: needs.prepare.outputs.should_branch_deploy == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push Docker images (snapshot)
+        if: needs.prepare.outputs.should_snapshot_deploy == 'true'
+        run: |
+          VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          bash .github/scripts/push-images.sh "$VERSION" "$VERSION" latest
       - name: Retag and push Docker images with branch tag
         if: needs.prepare.outputs.should_branch_deploy == 'true'
         run: |
           VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
-          BRANCH_TAG="${{ needs.prepare.outputs.branch_tag }}"
-
-          echo "Retagging images from :${VERSION} to :${BRANCH_TAG}"
-
-          docker images --format "{{.Repository}}:{{.Tag}}" \
-            | grep "^ghcr.io/eclipse-slm/.*:${VERSION}$" \
-            | while IFS= read -r image; do
-                REPO="${image%:*}"
-                docker tag "$image" "${REPO}:${BRANCH_TAG}"
-                echo "${REPO}:${BRANCH_TAG}"
-              done > /tmp/branch-images.txt
-
-          # push in parallel (layers shared between images are uploaded once per image anyway); ghcr.io
-          # sporadically answers "unknown blob" for layers that were just pushed, so every push is retried
-          xargs -a /tmp/branch-images.txt -P 6 -I{} sh -c 'for attempt in 1 2 3; do docker push "{}" && break; [ "$attempt" -lt 3 ] || { echo "Push of {} failed" >&2; exit 1; }; echo "Push of {} failed (attempt $attempt), retrying"; sleep $((attempt * 10)); done; echo "Pushed {}"'
+          bash .github/scripts/push-images.sh "$VERSION" "${{ needs.prepare.outputs.branch_tag }}"
       - name: Build Coveralls Report
         if: ${{ env.COVERALLS_REPO_TOKEN != '' && needs.prepare.outputs.should_verify == 'true' && (github.event_name == 'pull_request' || startsWith(github.ref_name, 'feature/') || startsWith(github.ref_name, 'fix/')) }}
         run: mvn -Psnapshot --batch-mode --errors --no-transfer-progress jacoco-aggregator:report-aggregate-all coveralls:report -DrepoToken=$COVERALLS_REPO_TOKEN
@@ -293,9 +284,9 @@ jobs:
               "password": "${{secrets.CENTRAL_SONATYPE_TOKEN_PASSWORD}}"
             }
           ]'
-      - name: Build 'frontend' snapshots with Maven and push Docker Images
+      - name: Build 'frontend' snapshots with Maven
         if: needs.prepare.outputs.should_snapshot_deploy == 'true'
-        run: mvn -Psnapshot $MAVEN_CLI_OPTS "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
+        run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.skip.push=true "-Dmaven.central.deployment.name=build-core-${{ github.run_id }}-${{ github.run_attempt }}" --projects 'ui,docs' deploy
 
       - name: Build 'frontend' release artifacts with Maven and push Docker Images
         if: needs.prepare.outputs.should_release_deploy == 'true'
@@ -305,32 +296,23 @@ jobs:
       - name: Build 'frontend' with Maven
         if: needs.prepare.outputs.should_verify == 'true'
         run: mvn -Psnapshot $MAVEN_CLI_OPTS -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} --projects 'ui,docs' verify
-      - name: Log in to GitHub Container Registry (branch deploy)
-        if: needs.prepare.outputs.should_branch_deploy == 'true'
+      - name: Log in to GitHub Container Registry
+        if: needs.prepare.outputs.should_branch_deploy == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push Docker images (snapshot)
+        if: needs.prepare.outputs.should_snapshot_deploy == 'true'
+        run: |
+          VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          bash .github/scripts/push-images.sh "$VERSION" "$VERSION" latest
       - name: Retag and push Docker images with branch tag
         if: needs.prepare.outputs.should_branch_deploy == 'true'
         run: |
           VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
-          BRANCH_TAG="${{ needs.prepare.outputs.branch_tag }}"
-
-          echo "Retagging images from :${VERSION} to :${BRANCH_TAG}"
-
-          docker images --format "{{.Repository}}:{{.Tag}}" \
-            | grep "^ghcr.io/eclipse-slm/.*:${VERSION}$" \
-            | while IFS= read -r image; do
-                REPO="${image%:*}"
-                docker tag "$image" "${REPO}:${BRANCH_TAG}"
-                echo "${REPO}:${BRANCH_TAG}"
-              done > /tmp/branch-images.txt
-
-          # push in parallel (layers shared between images are uploaded once per image anyway); ghcr.io
-          # sporadically answers "unknown blob" for layers that were just pushed, so every push is retried
-          xargs -a /tmp/branch-images.txt -P 6 -I{} sh -c 'for attempt in 1 2 3; do docker push "{}" && break; [ "$attempt" -lt 3 ] || { echo "Push of {} failed" >&2; exit 1; }; echo "Push of {} failed (attempt $attempt), retrying"; sleep $((attempt * 10)); done; echo "Pushed {}"'
+          bash .github/scripts/push-images.sh "$VERSION" "${{ needs.prepare.outputs.branch_tag }}"
       - name: Log test output on failure
         if: failure() || cancelled()
         run: find . -type f -path "*test-reports/*-output.txt" -exec tail -n +1 {} +
