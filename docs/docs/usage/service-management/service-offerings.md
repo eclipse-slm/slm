@@ -40,25 +40,25 @@ target can pull the images.
 There are two ways to create the service offering: Using a [wizard](#service-offering-wizard) or based on a [Git repository](#git-based-service-offerings).
 
 ### Service Offering Wizard
-Go to the section `Service Vendor`, select the service vendor for which you want to create a new service offering, and click on the `ADD SERVICE OFFERING` button.
-![service-offering-create-1](/img/figures/use/service-offerings/service-offering-create-1.png)
+Go to **Service Vendor** in the menu (or click **Manage offerings** in the catalog). If you belong to several vendors, select the service vendor for which you want to create a new service offering. Then click **Add offering**.
+![Button to add an offering](/img/figures/use/service-offerings/service-offering-create-1.png)
 
-Click on `SERVICE OFFERING WIZARD`.
-![service-offering-create-via-wizard-1](/img/figures/use/service-offerings/service-offering-create-via-wizard-1.png)
+Click **Create step by step**.
+![Choice between step by step and Git repository](/img/figures/use/service-offerings/service-offering-create-via-wizard-1.png)
 
-Enter the details of the new service offering and click on `CREATE`.
-![service-offering-create-via-wizard-2](/img/figures/use/service-offerings/service-offering-create-via-wizard-2.png)
+Enter the details of the new service offering and click **Create**. A preview shows how it looks in the catalog.
+![Form for a new offering](/img/figures/use/service-offerings/service-offering-create-via-wizard-2.png)
 
-The service offering gets created and will be visible in the service offerings list of the service vendor. To be able to order a service offering, a version must be created. To do this, click in the new service offering on `CREATE FIRST VERSION`.
-![service-offering-create-via-wizard-3](/img/figures/use/service-offerings/service-offering-create-via-wizard-3.png)
+The service offering gets created and is shown in the list of offerings of the service vendor. To be able to deploy a service offering, a version must be created. To do this, click **Add version** (`+`) in the row of the new service offering, or open the row and click **Create first version**.
+![New offering without a version](/img/figures/use/service-offerings/service-offering-create-via-wizard-3.png)
 
 Enter the version number and select a deployment type. The following step in the wizard depends on the selected deployment type. In this case `Docker Container` is selected as deployment type.
-![service-offering-create-via-wizard-4](/img/figures/use/service-offerings/service-offering-create-via-wizard-4.png)
+![First step of the version wizard](/img/figures/use/service-offerings/service-offering-create-via-wizard-4.png)
 
-Enter the details used to deploy a Docker container based on the service offering version.
-![service-offering-create-via-wizard-5](/img/figures/use/service-offerings/service-offering-create-via-wizard-5.png)
+Enter the details used to deploy a Docker container based on the service offering version. Mark an entry as **Service option** if it gets its value when the service is ordered.
+![Deployment definition of a Docker container](/img/figures/use/service-offerings/service-offering-create-via-wizard-5.png)
 
-Definitions such as port mappings, volumes, labels or environment variables can be shown to the user as service options when ordering. This allows the user to configure the service instance that will be deployed. In the wizard's last step, the service options are automatically generated based on the previous step, and the service options can be configured. Further details on the service options are described [here](#service-options). Finally, click `CREATE`.
+Definitions such as port mappings, volumes, labels or environment variables can be shown to the user as service options when ordering. This allows the user to configure the service instance that will be deployed. In the step **Service options**, the options are generated from the marked entries and can be configured. Further details on the service options are described [here](#service-options). In the last step you can add [requirements](#service-requirements) and [dependencies](#dependencies-on-other-service-offerings). Finally, click **Create**.
 ![service-offering-create-via-wizard-6](/img/figures/use/service-offerings/service-offering-create-via-wizard-6.png)
 
 The service offering version gets created and will be shown as a version of the newly created service offering.
@@ -100,14 +100,14 @@ version:
 | `version.dependencies` | Optional [dependencies on other service offerings](#dependencies-on-other-service-offerings). |
 | `version.bomFilename` | Optional [bill of materials](#bill-of-materials) (CycloneDX JSON file next to `fabos.yaml`). |
 
-Go to the section `Service Vendor`, select the service vendor for which you want to create a new service offering, and click on the `ADD SERVICE OFFERING` button.
-![service-offering-create-1](/img/figures/use/service-offerings/service-offering-create-1.png)
+Go to **Service Vendor** in the menu (or click **Manage offerings** in the catalog). If you belong to several vendors, select the service vendor for which you want to create a new service offering. Then click **Add offering**.
+![Button to add an offering](/img/figures/use/service-offerings/service-offering-create-1.png)
 
-Click on `GIT-BASED OFFERING`.
-![service-offering-create-via-git-1](/img/figures/use/service-offerings/service-offering-create-via-git-1.png)
+Click **From a Git repository**.
+![Choice between step by step and Git repository](/img/figures/use/service-offerings/service-offering-create-via-git-1.png)
 
-Enter the URL of the Git repository and a regular expression (default `\d+.\d+.\d+`). All tags matching this regular expression will be created as a version of the service offering. The tag name is used as the version name. If the Git repository is private, credentials to access the Git repository must be provided. Finally, click the `CREATE` button.
-![service-offering-create-via-git-2](/img/figures/use/service-offerings/service-offering-create-via-git-2.png)
+Enter the URL of the Git repository and a pattern for the tags as regular expression (default `\d+.\d+.\d+`). All tags matching this regular expression will be created as a version of the service offering. The tag name is used as the version name. If the Git repository is private, switch on **Private repository** and enter user name and password. Finally, click **Create**.
+![Form for an offering from a Git repository](/img/figures/use/service-offerings/service-offering-create-via-git-2.png)
 
 The Service Lifecycle Management analyses the repository and checks whether version tags exist. A version of the service offering is created for each existing version tag. The Git repository will be checked periodically for new tags, and, if necessary, a new service offering version will be created. The interval at which the tags of the Git repository are checked (default: 15 minutes) can be configured with `SERVICE_MANAGEMENT.GIT_CHECK_INTERVAL_MINUTES`, see [Configuration](/docs/operations/configuration#service-management). The service offering then appears in the overview with all service offerings. For git-based service offerings, versions cannot be created or deleted manually. After a tag is deleted from the Git repository, the corresponding service offering version will also be deleted during the next check.
 ![service-offering-create-via-git-3](/img/figures/use/service-offerings/service-offering-create-via-git-3.png)
@@ -469,7 +469,7 @@ with `WARN` it is logged. The check runs again on execution.
 The check can be run without undeploying: `GET /services/instances/{instanceId}/removal-dependency-check`. The UI uses
 it to show the violations as a warning in the delete dialog.
 
-In the UI the dependencies are edited in the last step of the version wizard and shown in the **Dependencies** tab of
+In the UI the dependencies are edited in the last step (**Requirements**) of the version wizard and shown in the **Dependencies** tab of
 the offering details.
 
 ### Versions in use and what a rollback restores
@@ -520,7 +520,7 @@ SLM user and API key may set or remove it (the version endpoints have no offerin
 | `DELETE` | same | Remove the BOM |
 
 A Git-based or imported offering references the BOM file with `version.bomFilename`. The version API shows with
-`hasBillOfMaterials` whether a version has one. In the UI the **Bill of Materials** tab of the offering details lists
+`hasBillOfMaterials` whether a version has one. In the UI the **Bill of materials** tab of the offering details lists
 the components (for machine learning models also task, architecture family, quantization and datasets of the model
 card) and uploads, downloads and removes the BOM.
 
@@ -535,18 +535,28 @@ some of them.
 ## Ordering and service instances
 
 ::: info GO TO
-Service Offerings
+Catalog
 :::
 
-Select an offering, click **Order**, choose the deployment target and fill in the service options. SLM
-creates a **service instance** and triggers the `DEPLOY` action of the deployment capability as a job.
+Click **Deploy** on an offering. The page has three parts:
+
+1. **Where:** the devices and clusters that meet the requirements of the version. You can select one or several, at most
+   200. Search and location help to find them.
+2. **Settings:** the service options of the version.
+3. **Check:** a summary. Click **Deploy** to start.
+
+SLM creates a **service instance** and triggers the `DEPLOY` action of the deployment capability as a job. For several
+targets the services are started one after the other with the same settings; keep the page open until all are started. The
+page then shows for each target whether its deployment was started. How it ends is shown under **Jobs**.
 
 ::: info GO TO
 Services
 :::
 
-lists all service instances of the user. From there an instance can be inspected and deleted. Deleting an instance
+lists all service instances of the user. Search for a service, device or tag, filter by version, or click **Updates** to see
+only instances with a newer version. Click an instance for its details: overview, options, access, versions, change log
+and orders. The actions menu (three dots) changes the version or deletes the instance. Deleting an instance
 triggers the `UNDEPLOY` action and removes the service from the device. Instances can be organized in **service instance
-groups**.
+groups**; **By group** arranges the list by them.
 
 A complete walkthrough is part of the [First Steps](/docs/getting-started/first-steps/step5-deploy-service).

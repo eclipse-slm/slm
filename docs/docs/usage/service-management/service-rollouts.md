@@ -1,8 +1,16 @@
 # Service rollouts
 
 A **rollout** updates or rolls back many instances of one service offering in a controlled way: a few at a time, and
-it stops when too many fail. It is started from the service instances page (bulk action) or via the REST API
-(`/services/rollouts`).
+it stops when too many fail. It is started in the UI or via the REST API (`/services/rollouts`).
+
+::: info GO TO
+Rollouts
+:::
+
+**New rollout** starts one for all or some instances of an offering. You can also select instances of one offering under
+**Services** and click **Update / roll back**, or click **Roll out version…** on the page of an offering. **Preview** shows
+which instances will be changed. The page of a rollout shows its progress and the state of each target; there you pause,
+resume or cancel it.
 
 - **Modes:** `UPDATE_TO_VERSION` (all target instances to one version), `ROLLBACK_TO_PREVIOUS` (each instance to the
   version it ran before) and `ROLLBACK_TO_VERSION` (all target instances back to one version).

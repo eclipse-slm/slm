@@ -11,7 +11,7 @@ policies of the group.
 ::: warning Always create users via SLM
 Users that are only created in Keycloak lack the personal group and its Vault and Consul configuration and cannot work
 with SLM. Always use the
-**Admin → User Management** page of the UI or the Platform Management API.
+**Admin → Users and roles** page of the UI or the Platform Management API.
 :::
 
 ## Roles
@@ -21,7 +21,7 @@ with SLM. Always use the
 | `slm-user` | Use SLM (devices, catalog, own credentials). Every user created via SLM has it, as well as `basyx-write` (write access to the AAS APIs). |
 | `slm-operator` | Start jobs on devices: deploy, update and undeploy services, install capabilities, see [Who may start jobs](/docs/usage/resource-management/job-permissions). |
 | `slm-approver` | Approve [change requests](/docs/usage/service-management/change-requests) (default approver role of the risk classes). |
-| `slm-admin` | The **Admin** section: components, service categories and vendors, capabilities, profilers, user management; access to all objects. Administrators also need `slm-operator` to start jobs. |
+| `slm-admin` | The **Admin** section: components, service categories and vendors, capabilities, profilers, production windows, Ansible Service, change management, users and roles; access to all objects. Administrators also need `slm-operator` to start jobs. |
 | `slm-agent` | Marks an AI agent or automation: may propose change requests, but never start jobs or approve. |
 | `slm-device` | Marks a device or edge guard: may report audit events, but never start jobs or approve. |
 
@@ -37,17 +37,17 @@ directly in Keycloak have no SLM role.
   `user-management.additional-assignable-roles` of the Platform Management (environment variable
   `USERMANAGEMENT_ADDITIONALASSIGNABLEROLES`, comma separated). The role has to exist in Keycloak.
 
-Users who are assigned as **developer** of a service vendor additionally see the **Service Vendor** section and can manage
+Users who are assigned as **developer** of a service vendor additionally see **Service Vendor** in the menu and can manage
 that vendor's offerings.
 
 ## Manage users in the UI
 
 ::: info GO TO
-Admin > User Management
+Admin > Users and roles
 :::
 
-Administrators can list users with their roles, create users, change their roles (key icon in the row of the user)
-and delete users.
+Administrators can list users with their roles, create users, change their roles (**Edit roles** in the row of the user)
+and delete users. To delete users, select them and click **Delete … users**.
 
 ## Manage users via API
 
@@ -132,7 +132,7 @@ group as owner (`fullPathOwnerGroupId`) is rejected with `422`.
 | `PUT` | `/user-groups/{name}/members/{username}` | Add a user, or the service account of a client (`service-account-<client id>`) |
 | `DELETE` | `/user-groups/{name}/members/{username}` | Remove a member |
 
-In the UI, administrators manage the groups under **Admin > User Management > Groups**: create a group, add or
+In the UI, administrators manage the groups under **Admin → Users and roles → Groups**: create a group, add or
 remove members (users or `service-account-<client id>`), and delete a group. If a group still owns objects, the
 dialog shows the reason and the group is kept. Users who belong to shared groups can choose the owner (personal group
 or one of their shared groups) when they add a device, create a credential or onboard discovered devices.

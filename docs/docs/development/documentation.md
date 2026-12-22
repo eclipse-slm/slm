@@ -40,7 +40,7 @@ docs/
 - Mark navigation paths in the UI with the `GO TO` box:
   ```md
   ::: info GO TO
-  Devices > Instances
+  Devices > All devices
   :::
   ```
 - Use `::: tip`, `::: warning` and `::: danger` boxes sparingly and only for information that really matters.

@@ -1,8 +1,7 @@
 # Clusters
 
 ::: warning Requires a cluster capability
-None of the [default capabilities](./capabilities#default-capabilities) defines cluster member types, and the
-**Clusters** entry is currently hidden in the navigation of the UI. The cluster features described here require a cluster
+None of the [default capabilities](./capabilities#default-capabilities) defines cluster member types. The cluster features described here require a cluster
 capability such as [slm-dc-k8s](https://github.com/eclipse-slm/slm-dc-k8s) to be added first, see
 [Add a capability via API](./capabilities#add-a-capability-via-api).
 :::
@@ -60,25 +59,25 @@ Example from the [official K8S deployment capability](https://github.com/eclipse
 The Service Lifecycle Management provides an [official K8S deployment capability](https://github.com/eclipse-slm/slm-dc-k8s), which supports the installation of new clusters. At least 5 hosts are required to set up a new Kubernetes cluster.
 
 Example:
-* Go to the `Resource` tab and press the `+` button in the bottom right corner.
-  ![cluster-create-new-1](/img/figures/use/cluster-create-new-1.png)
+* Go to **Clusters** and click **Add cluster**.
+  ![Button to add a cluster](/img/figures/use/cluster-create-new-1.png)
 
-* Select `ADD EXISTING`.
-  ![cluster-create-new-2](/img/figures/use/cluster-create-new-2.png)
+* Click **Create new Cluster**.
+  ![Choice between a new and an existing cluster](/img/figures/use/cluster-create-new-2.png)
 
-* Select `Cluster`.
-  ![cluster-create-new-3](/img/figures/use/cluster-create-new-3.png)
+* Configure the cluster:
+  * Select `Use existing resources` as **Create Method**.
+  * Select `Kubernetes` as **Cluster Type**.
+  * Assign the devices to the member types. A device can have only one role in the cluster.
+  * Click **Create**. The automation to set up your Kubernetes cluster starts. It takes a few minutes.
 
-* Configure cluster
-  * Select `Create Method` `Use existing resources`.
-  * Select `Cluster Type` `Kubernetes`.
-  *  Assign the hosts to the member types.
-  * Press `CREATE`, and the automation to set up your Kubernetes cluster will be triggered. It will take a few minutes.
+  ![Form for a new cluster](/img/figures/use/cluster-create-new-4.png)
 
-![cluster-create-new-4](/img/figures/use/cluster-create-new-4.png)
+* After the automation has finished, your new Kubernetes cluster is shown under **Clusters**.
+  ![List with the new cluster](/img/figures/use/cluster-create-new-5.png)
 
-* After the automation has finished, your new Kubernetes cluster will be shown in the `Resources` overview.
-  ![cluster-create-new-5](/img/figures/use/cluster-create-new-5.png)
+### Change or delete a cluster
+The actions menu (three dots) of a cluster offers **Add node**, **Remove node** and **Delete cluster**.
 
 ## Add managed clusters
 Already existing clusters can be added as managed clusters. To allow the addition of a managed cluster, a corresponding cluster deployment capability must be available. That deployment capability must have an `INSTALL` action with the property `skipable: true`. Configuration parameters in the action, can be used to query information required for accessing the cluster.
@@ -126,25 +125,22 @@ Example from the [official K8S deployment capability](https://github.com/eclipse
 The Service Lifecycle Management provides an [official K8S deployment capability](https://github.com/eclipse-slm/slm-dc-k8s), which supports managed clusters. It requires a [kubeconfig file](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/) and a namespace in the cluster. The Service Lifecycle Management will deploy all services into this namespace.
 
 Example:
-* Go to the `Resource` tab and press the `+` button in the bottom right corner.
-  ![cluster-add-existing-1](/img/figures/use/cluster-add-existing-1.png)
+* Go to **Clusters** and click **Add cluster**.
+  ![Button to add a cluster](/img/figures/use/cluster-add-existing-1.png)
 
-* Select `ADD EXISTING`.
-  ![cluster-add-existing-2](/img/figures/use/cluster-add-existing-2.png)
+* Click **Add existing Cluster**.
+  ![Choice between a new and an existing cluster](/img/figures/use/cluster-add-existing-2.png)
 
-* Select `Cluster`.
-  ![cluster-add-existing-3](/img/figures/use/cluster-add-existing-3.png)
-
-* Add details of cluster 
-  * Select `Cluster Type` `Kubernetes`.
+* Add the details of the cluster:
+  * Select `Kubernetes` as **Cluster Type**.
   * Upload or paste the kubeconfig file of the Kubernetes cluster you want to add.
   * Enter the name of the namespace where the Service Lifecycle Management should deploy your services.
-  * Press `ADD`, and your Kubernetes cluster will be added.
+  * Click **Add**, and your Kubernetes cluster is added.
 
-  ![cluster-add-existing-4](/img/figures/use/cluster-add-existing-4.png)
+  ![Form for an existing cluster](/img/figures/use/cluster-add-existing-4.png)
 
-* Your Kubernetes cluster will be shown in the `Resources` overview.
-  ![cluster-add-existing-5](/img/figures/use/cluster-add-existing-5.png)
+* Your Kubernetes cluster is shown under **Clusters**.
+  ![List with the added cluster](/img/figures/use/cluster-add-existing-5.png)
 
 
 ## How clusters are executed

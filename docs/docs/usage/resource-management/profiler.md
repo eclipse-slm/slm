@@ -5,7 +5,7 @@
 Profiler have been introduced in Release 1.3.0 of SLM. They are used to gather information about devices registered in
 SLM and publish them via AAS submodels registered in AAS of the respective device. Profilers can be added dynamically
 via the REST API of the [Resource Management](/docs/usage/common/api#slm-services) (`/resource-management/resources/profiler`, admin role or API key required). Admins can also manage them in
-the UI under Admin → Profilers.
+the UI under **Admin → Profilers**.
 
 ## Default Profiler
 By default, SLM provides the following Profiler. They are imported at startup from their repositories
@@ -33,7 +33,8 @@ A profiler is executed by the [Ansible Service](/docs/operations/ansible-service
 * **Image per device.** Like capability actions, the action can list `images` with requirements; each resource gets the
   first fitting image, resources that are not profiled yet or fit no image are skipped (see
   [Target runtime](/docs/usage/resource-management/target-runtime)).
-* **Run.** `POST /resources/profiler/{id}/execute` (or `/execute` for all profilers) starts **one job per resource**
+* **Run.** In the UI: **Run all profilers on all devices** in the menu (three dots) of **Devices › All devices**. Via the API:
+  `POST /resources/profiler/{id}/execute` (or `/execute` for all profilers) starts **one job per resource**
   that has an address and a remote access matching the profiler's `connectionTypes`. The job targets this resource:
   the host is in the inventory group of its connection type (e.g. `ssh`) with the host variable `resource_id`, and
   `slm.resource_ids` contains the resource id.

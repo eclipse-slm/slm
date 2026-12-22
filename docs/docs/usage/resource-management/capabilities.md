@@ -65,14 +65,20 @@ rewritten URL is stored in the actions): both need access to the mirror over htt
 ## Install a capability on a resource
 
 ::: info GO TO
-Devices > Instances
+Devices > All devices
 :::
 
-Use the capability button in the row of a resource and select the capability. Installation runs as a job (see
-**Jobs**). After the job has finished successfully, the capability is listed in the *Capabilities* column of the
-resource. A step-by-step example is part of the [First Steps](/docs/getting-started/first-steps/step2-install-deployment-capability).
+Open the actions menu (three dots) of a device, select **Capabilities** and then **Install …**. Entries that cannot be
+used on the device are greyed out and show the reason. Installation runs as a job (see **Jobs**). After the job has
+finished successfully, the capability is listed in the column **Capabilities** of the device and in the tab
+**Capabilities** of its page. There, or in the same menu with **Uninstall …**, you remove it again. A step-by-step
+example is part of the [First Steps](/docs/getting-started/first-steps/step2-install-deployment-capability).
 
-Capabilities whose install action is marked as `skipable` can also be **linked without installation** – useful when the
+To install a capability on several devices, select them in the list and click **Install capability**, see
+[Change several devices at once](./devices#change-several-devices-at-once).
+
+Capabilities whose install action is marked as `skipable` can also be **linked without installation**
+(**Register … (skip install)** in the menu) – useful when the
 software (e.g. Docker) is already present on the resource.
 
 ### Lifecycle of an installed capability
