@@ -501,6 +501,9 @@ jobs:
     uses: eclipse-slm/slm-installer/.github/workflows/staging.yml@main
     with:
       slm-version: ${{ needs.prepare.outputs.slm_version }}
+      # System tests of the same version: a release or RC takes the installer tag of its version (tagged before the
+      # core, see RELEASE.md), a snapshot the installer main
+      installer-ref: ${{ contains(needs.prepare.outputs.slm_version, 'SNAPSHOT') && 'main' || needs.prepare.outputs.slm_version }}
       vm-ip: ${{ github.ref_name == 'develop' && '10.17.164.33' || '10.17.165.43' }}
       vm-hostname: ${{ github.ref_name == 'develop' && 'develop.staging.slm.local' || 'main.staging.slm.local' }}
     secrets:
