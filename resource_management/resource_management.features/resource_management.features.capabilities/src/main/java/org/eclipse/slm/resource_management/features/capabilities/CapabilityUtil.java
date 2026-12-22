@@ -56,6 +56,24 @@ public class CapabilityUtil {
         return CapabilityUtil.getConfigParameterFilteredBySecret(capability, configParameter, false);
     }
 
+    /**
+     * The parameters without those the capability marks as secret: these are only stored in Vault. Parameters the
+     * capability does not define are kept.
+     */
+    public static Map<String, String> withoutSecretConfigParameter(
+            Capability capability,
+            Map<String, String> configParameter
+    ) {
+        var result = new HashMap<>(configParameter);
+        var installAction = capability.getActions().get(ActionType.INSTALL);
+        if (installAction != null) {
+            installAction.getConfigParameters().stream()
+                    .filter(ActionConfigParameter::getSecret)
+                    .forEach(parameter -> result.remove(parameter.getName()));
+        }
+        return result;
+    }
+
     public static Map<String, String> getCustomMeta(Map<String, String> serviceMeta) throws IllegalAccessException {
         List<String> staticFieldNames = new ArrayList<>();
         for (Field field : CapabilityService.class.getDeclaredFields()) {

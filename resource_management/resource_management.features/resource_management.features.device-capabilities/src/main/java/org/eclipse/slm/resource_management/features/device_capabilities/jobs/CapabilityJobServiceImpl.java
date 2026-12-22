@@ -9,6 +9,7 @@ import org.eclipse.slm.resource_management.common.resources.ResourceDTO;
 import org.eclipse.slm.resource_management.common.resources.ResourceEventInternalListener;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesManager;
+import org.eclipse.slm.resource_management.features.capabilities.CapabilityUtil;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityRuntimeException;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityService;
@@ -191,7 +192,8 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
             );
             // Create and store capability job
             var capabilityJob = new CapabilityJob(UUID.randomUUID(), resourceId, capabilityId, skipInstall);
-            capabilityJob.setConfigParameters(configParameters);
+            // the job is returned by the API and sent as event: secret parameters are only in Vault
+            capabilityJob.setConfigParameters(CapabilityUtil.withoutSecretConfigParameter(capability, configParameters));
             capabilityJob = this.capabilityJobJpaRepository.save(capabilityJob);
             // Create state machine for capability job and trigger transition
             var capabilityJobStateMachine = this.capabilityJobStateMachineFactory.create(capabilityJob, this);
