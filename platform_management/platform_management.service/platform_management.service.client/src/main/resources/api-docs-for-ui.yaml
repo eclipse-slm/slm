@@ -110,10 +110,18 @@ components:
           type: "string"
         name:
           type: "string"
+        ownerGroup:
+          type:
+          - "string"
+          - "null"
         scopesRaw:
           items:
             type: "string"
           type: "array"
+        vaultPath:
+          type:
+          - "string"
+          - "null"
       type: "object"
     UserCreateRequest:
       properties:

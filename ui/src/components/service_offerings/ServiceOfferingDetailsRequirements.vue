@@ -69,13 +69,3 @@ watch(() => props.serviceOfferingVersionId, async versionId => {
   }
 }, {immediate: true});
 </script>
-
-<style lang="scss">
-.slm-requirement {
-  padding: 12px 14px;
-  border: 1px solid rgb(var(--v-theme-line));
-  border-radius: 10px;
-
-  & + & { margin-top: 10px; }
-}
-</style>

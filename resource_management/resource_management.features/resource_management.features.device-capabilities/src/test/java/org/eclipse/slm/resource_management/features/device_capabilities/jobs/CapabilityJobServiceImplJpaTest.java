@@ -111,7 +111,7 @@ class CapabilityJobServiceImplJpaTest {
         when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
                 .thenReturn(new BasicResource(resourceId, "host", "10.0.0.1"));
         when(capabilitiesManager.getCapabilityByIdOrThrow(capability.getId())).thenReturn(capability);
-        when(persistence.addDeviceCapability(eq(capability), eq(resourceId), any(), anyBoolean(), anyMap(), any()))
+        when(persistence.addDeviceCapability(eq(capability), eq(resourceId), any(), anyBoolean(), anyMap(), any(), any()))
                 .thenReturn(capabilityService);
         when(persistence.getCapabilityServiceOfResourceByCapabilityId(capability.getId(), resourceId)).thenReturn(capabilityService);
         when(submitter.submit(anyString(), any(), any(), any(), anyMap(), anyMap(), any())).thenReturn(
@@ -311,7 +311,7 @@ class CapabilityJobServiceImplJpaTest {
             var failed = reload(job);
             assertThat(failed.getState()).isEqualTo(CapabilityJobState.FAILED);
             assertThat(failed.getLogMessages()).filteredOn(m -> m.contains("PLAYBOOK_FAILED")).hasSize(1);
-            verify(vaultClient, times(1)).deleteDeviceCapabilityServiceSecrets(capabilityService.getServiceId());
+            verify(vaultClient, times(1)).deleteDeviceCapabilityServiceSecrets(capabilityService);
         }
     }
 

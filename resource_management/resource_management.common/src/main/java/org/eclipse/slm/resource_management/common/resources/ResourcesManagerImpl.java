@@ -215,6 +215,7 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             resource.setAssetId(assetId);
             resource.setFirmwareVersion(firmwareVersion);
             resource.setDriverId(driverId);
+            resource.setVaultPath(this.resourcesVaultClient.createVaultPath(resourceId, fullPathOwnerGroupId));
             resource = this.resourceJpaRepository.save(resource);
             this.accessControlService.createSingleObjectPolicy(
                     "resource_" + resource.getId(),
@@ -222,7 +223,6 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
                     AccessControlObjectType.RESOURCE,
                     resource.getId());
 
-            this.resourcesVaultClient.initResourceKV(resourceId, fullPathOwnerGroupId);
             this.resourcesVaultClient.createIntermediateCertificateAuthority(resource.getId(), resource.getIp(), resource.getHostname());
 
             this.resourcesAasHandler.createResourceAasAndSubmodels(resource, digitalNameplateV3);
@@ -256,7 +256,7 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             this.resourceJpaRepository.deleteById(resourceId);
             this.accessControlService.removeObjectFromAllPolicies(
                     AccessControlObjectType.RESOURCE, resourceId);
-            this.resourcesVaultClient.removeSecretsForResource(resource.getId());
+            this.resourcesVaultClient.removeSecretsForResource(resource.getVaultPath());
             this.resourcesVaultClient.removeIntermediateCertificateAuthority(resource.getId());
 
             this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.DELETED, ownerGroups);
@@ -282,9 +282,14 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
         this.applicationEventPublisher.publishEvent(new ResourceLocationsChangedEvent(List.of(resourceId)));
     }
 
+    private String getVaultPath(UUID resourceId) {
+        return this.resourceJpaRepository.findById(resourceId).map(BasicResource::getVaultPath)
+                .orElseThrow(() -> new ResourceRuntimeException("Resource '" + resourceId + "' has no path for secrets"));
+    }
+
     @Override
     public String getConnectionParametersOfResource(UUID resourceId) {
-        var kvContent = this.resourcesVaultClient.getSecretsForResource(resourceId, "ConnectionParameters");
+        var kvContent = this.resourcesVaultClient.getSecretsForResource(this.getVaultPath(resourceId), "ConnectionParameters");
         var connectionParametersContent = kvContent.get("ConnectionParameters");
 
         return connectionParametersContent;
@@ -292,7 +297,7 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
 
     @Override
     public void setConnectionParametersOfResource(UUID resourceId, String connectionParameters) {
-        this.resourcesVaultClient.addSecretsForResource(resourceId, "ConnectionParameters", Map.of("ConnectionParameters", connectionParameters));
+        this.resourcesVaultClient.addSecretsForResource(this.getVaultPath(resourceId), "ConnectionParameters", Map.of("ConnectionParameters", connectionParameters));
     }
 
     @Override

@@ -39,14 +39,14 @@ class ExecutionTargetsResolverTest {
 
         @Override
         public List<RemoteAccessDTOReadMinimal> remoteAccesses(UUID nodeId) {
-            return List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(), credentialId, "ubuntu", 22, ConnectionType.ssh));
+            return List.of(new RemoteAccessDTOReadMinimal(UUID.randomUUID(), credentialId, "ubuntu", 22, ConnectionType.ssh, "group/credential"));
         }
 
         @Override
         public List<ServiceInstance> serviceInstances(String serviceName) {
             return switch (serviceName) {
                 case "docker-1" -> List.of(new ServiceInstance(serviceId, resourceId, "10.0.0.5", 0, List.of("docker"),
-                        Map.of("version", "27")));
+                        Map.of("version", "27"), false, "group/" + serviceId));
                 case "docker-multi" -> List.of(
                         new ServiceInstance(serviceId, resourceId, "10.0.0.5", 0, List.of(), Map.of()),
                         new ServiceInstance(UUID.randomUUID(), hostnameOnlyResourceId, "10.0.0.6", 0, List.of(), Map.of()));
@@ -67,6 +67,7 @@ class ExecutionTargetsResolverTest {
         assertThat(result.hosts()).hasSize(1);
         assertThat(result.hosts().get(0).name()).isEqualTo("10.0.0.5");
         assertThat(result.hosts().get(0).credentialId()).isEqualTo(credentialId);
+        assertThat(result.hosts().get(0).credentialPath()).isEqualTo("group/credential");
     }
 
     @Test
@@ -89,7 +90,7 @@ class ExecutionTargetsResolverTest {
 
         assertThat(result.capabilityServiceId()).isEqualTo(serviceId);
         assertThat(result.serviceMeta()).containsEntry("version", "27");
-        assertThat(result.capabilitySecrets()).isEqualTo(new VaultSecretRefDTO("capabilities", serviceId.toString()));
+        assertThat(result.capabilitySecrets()).isEqualTo(new VaultSecretRefDTO("capabilities", "group/" + serviceId));
         assertThat(result.hosts()).extracting(ExecutionTargetHostDTO::groups).containsExactly(List.of("docker", "ssh"));
     }
 

@@ -56,8 +56,8 @@ public class ClusterGetFunctions extends AbstractClusterFunctions {
             // pull vault data (secrets) for cluster
             Map<String, String> secretsOfClusterFromVault = new HashMap<>();
             try {
-                secretsOfClusterFromVault = this.vaultAdminClient.kv("resources")
-                        .getSecretsOfPathOrThrow(mhcs.getServiceId().toString()).getData();
+                secretsOfClusterFromVault = this.vaultAdminClient.kv(ClusterCreateFunctions.VAULT_ENGINE)
+                        .getSecretsOfPathOrThrow(mhcs.getVaultPath()).getData();
             } catch (VaultRuntimeException e) {
                 LOG.info("Cluster has no secrets. Error Message: " + e.getMessage());
             }

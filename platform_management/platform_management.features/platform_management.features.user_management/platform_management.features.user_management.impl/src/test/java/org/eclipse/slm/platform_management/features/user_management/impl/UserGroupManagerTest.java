@@ -2,6 +2,8 @@ package org.eclipse.slm.platform_management.features.user_management.impl;
 
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.slm.common.credentials.CredentialsManager;
+import org.eclipse.slm.common.credentials.vault.OwnerGroupVault;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.MultiTenantKeycloakRegistration;
 import org.eclipse.slm.platform_management.features.user_management.api.UserGroupCreateRequest;
@@ -10,6 +12,7 @@ import org.eclipse.slm.vault.client.VaultClientAcl;
 import org.eclipse.slm.vault.client.VaultClientAuth;
 import org.eclipse.slm.vault.client.VaultClientFactory;
 import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
+import org.eclipse.slm.vault.client.exceptions.VaultRuntimeException;
 import org.eclipse.slm.vault.model.acl.Group;
 import org.eclipse.slm.vault.model.acl.GroupType;
 import org.eclipse.slm.vault.model.auth.AuthMethod;
@@ -44,6 +47,8 @@ import static org.mockito.Mockito.when;
 class UserGroupManagerTest {
 
     private static final String PATH = "/userGroups/team-a";
+    private static final String VAULT_GROUP_ID = "00000000-0000-0000-0000-0000000000aa";
+    private static final String GROUP_POLICY = OwnerGroupVault.policyName(VAULT_GROUP_ID);
 
     private RealmResource realm;
     private GroupsResource groups;
@@ -51,6 +56,7 @@ class UserGroupManagerTest {
     private VaultClientAuth auth;
     private KeycloakAdminClient keycloakAdminClient;
     private OwnerGroupUsageClient usageClient;
+    private CredentialsManager credentialsManager;
     private UserGroupManager manager;
 
     private final GroupRepresentation parent = group("p-id", "userGroups");
@@ -83,7 +89,9 @@ class UserGroupManagerTest {
 
         this.keycloakAdminClient = mock(KeycloakAdminClient.class);
         this.usageClient = mock(OwnerGroupUsageClient.class);
-        this.manager = new UserGroupManager(registration, this.keycloakAdminClient, vaultClientFactory, this.usageClient);
+        this.credentialsManager = mock(CredentialsManager.class);
+        this.manager = new UserGroupManager(registration, this.keycloakAdminClient, vaultClientFactory, this.usageClient,
+                this.credentialsManager);
     }
 
     private GroupResource groupResource(String id) {
@@ -94,7 +102,7 @@ class UserGroupManagerTest {
 
     private Group vaultGroup(String aliasId, String... policies) {
         var group = new Group();
-        group.setId("vault-group-id");
+        group.setId(VAULT_GROUP_ID);
         group.setName("userGroups/team-a");
         group.setPolicies(new ArrayList<>(List.of(policies)));
         if (aliasId != null) {
@@ -120,7 +128,9 @@ class UserGroupManagerTest {
 
         assertThat(created.getPath()).isEqualTo(PATH);
         verify(this.acl).createOrUpdateGroup(PATH, GroupType.EXTERNAL, List.of());
-        verify(this.auth).addJwtGroupAlias(PATH, "auth_jwt_1", "vault-group-id");
+        verify(this.acl).createOrUpdatePolicy(GROUP_POLICY, OwnerGroupVault.policyRules(VAULT_GROUP_ID));
+        verify(this.acl).addPolicyToGroup(PATH, GROUP_POLICY);
+        verify(this.auth).addJwtGroupAlias(PATH, "auth_jwt_1", VAULT_GROUP_ID);
     }
 
     @Test
@@ -134,6 +144,33 @@ class UserGroupManagerTest {
         verify(this.groups, never()).group("p-id");
         verify(this.acl, never()).createOrUpdateGroup(anyString(), any(), any());
         verify(this.auth, never()).addJwtGroupAlias(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void aliasCreatedByAConcurrentRequestIsAccepted() {
+        this.aliasCreationFails();
+        when(this.acl.getGroupByName(PATH)).thenReturn(this.vaultGroup(null), this.vaultGroup(null), this.vaultGroup("alias-id"));
+
+        assertThat(this.manager.createUserGroup(new UserGroupCreateRequest("team-a", null)).getPath()).isEqualTo(PATH);
+    }
+
+    @Test
+    void failedAliasCreationIsReported() {
+        this.aliasCreationFails();
+        when(this.acl.getGroupByName(PATH)).thenReturn(this.vaultGroup(null));
+
+        assertThatThrownBy(() -> this.manager.createUserGroup(new UserGroupCreateRequest("team-a", null)))
+                .isInstanceOf(VaultRuntimeException.class);
+    }
+
+    private void aliasCreationFails() {
+        when(this.realm.getGroupByPath(PATH)).thenReturn(this.teamA);
+        lenient().when(this.groups.group("a-id")).thenReturn(mock(GroupResource.class, RETURNS_DEEP_STUBS));
+        var jwtMethod = mock(AuthMethod.class);
+        when(jwtMethod.getAccessor()).thenReturn("auth_jwt_1");
+        when(this.auth.getJwtAuthMethod()).thenReturn(jwtMethod);
+        org.mockito.Mockito.doThrow(new VaultRuntimeException("400", new RuntimeException()))
+                .when(this.auth).addJwtGroupAlias(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -157,9 +194,21 @@ class UserGroupManagerTest {
     }
 
     @Test
-    void groupWithVaultPoliciesIsNotDeleted() {
+    void groupWithCredentialsIsNotDeleted() {
         when(this.realm.getGroupByPath(PATH)).thenReturn(this.teamA);
-        when(this.acl.getGroupByName(PATH)).thenReturn(this.vaultGroup("alias-id", "credential_1"));
+        when(this.acl.getGroupByName(PATH)).thenReturn(this.vaultGroup("alias-id", GROUP_POLICY));
+        when(this.usageClient.getUsage(PATH)).thenReturn(Map.of());
+        when(this.credentialsManager.countCredentialsOfOwnerGroup(PATH)).thenReturn(3L);
+
+        assertThatThrownBy(() -> this.manager.deleteUserGroup("team-a")).isInstanceOf(UserGroupInUseException.class)
+                .hasMessageContaining("credentials=3");
+        verify(this.acl, never()).deleteGroupByName(anyString());
+    }
+
+    @Test
+    void groupWithOtherVaultPoliciesIsNotDeleted() {
+        when(this.realm.getGroupByPath(PATH)).thenReturn(this.teamA);
+        when(this.acl.getGroupByName(PATH)).thenReturn(this.vaultGroup("alias-id", GROUP_POLICY, "other_1"));
         when(this.usageClient.getUsage(PATH)).thenReturn(Map.of());
 
         assertThatThrownBy(() -> this.manager.deleteUserGroup("team-a")).isInstanceOf(UserGroupInUseException.class);
@@ -181,7 +230,7 @@ class UserGroupManagerTest {
     @Test
     void unusedGroupIsDeletedWithAliasAndVaultGroup() {
         when(this.realm.getGroupByPath(PATH)).thenReturn(this.teamA);
-        when(this.acl.getGroupByName(PATH)).thenReturn(this.vaultGroup("alias-id"));
+        when(this.acl.getGroupByName(PATH)).thenReturn(this.vaultGroup("alias-id", GROUP_POLICY));
         when(this.usageClient.getUsage(PATH)).thenReturn(Map.of());
         var teamResource = this.groupResource("a-id");
 
@@ -189,6 +238,7 @@ class UserGroupManagerTest {
 
         verify(this.auth).removeJwtGroupAlias("alias-id");
         verify(this.acl).deleteGroupByName(PATH);
+        verify(this.acl).deletePolicy(GROUP_POLICY);
         verify(teamResource).remove();
     }
 

@@ -1,152 +1,99 @@
 <template>
   <v-dialog
-    v-model="active"
-    width="600"
-    @click:outside="$emit('canceled')"
+    :model-value="showDialog"
+    width="560"
+    @update:model-value="value => { if (!value) emit('canceled') }"
   >
-    <template #default="{}">
-      <v-card v-if="active">
-        <v-toolbar>
-          Delete Cluster
-        </v-toolbar>
-        <v-card-text
-          v-if="serviceInstancesForCluster.length === 0"
-          class="mt-2"
+    <v-card
+      v-if="cluster"
+      class="pa-6"
+    >
+      <h2>{{ $t('devices.clusters.delete') }}</h2>
+      <div class="slm-bulk-form">
+        <v-alert
+          v-if="services.length > 0"
+          type="error"
         >
-          Do you want to delete '{{ cluster.clusterType }}' cluster '{{ cluster.name }}'?
+          {{ $t('devices.clusters.deleteBlocked', {name: cluster.name, count: $n(services.length)}) }}
+          <ul class="ml-5 mt-2">
+            <li
+              v-for="service in services"
+              :key="service.id"
+            >
+              {{ offeringText(service) }}
+              <small>{{ service.id }}</small>
+            </li>
+          </ul>
+        </v-alert>
+        <template v-else>
+          <p>{{ $t('devices.clusters.deleteText', {name: cluster.name, type: cluster.clusterType}) }}</p>
           <template v-if="cluster.status === 'FAILED'">
             <v-checkbox
               v-model="force"
-              class="mt-2"
               color="error"
+              density="compact"
               hide-details
-              label="Remove without uninstalling"
+              :label="$t('devices.clusters.force')"
             />
             <v-alert
               v-if="force"
               type="warning"
-              variant="tonal"
-              density="compact"
             >
-              The cluster is removed from SLM right away, without the uninstall job (e.g. if its members are
-              unreachable). What the cluster installed on reachable members stays there.
+              {{ $t('devices.clusters.forceText') }}
             </v-alert>
           </template>
-        </v-card-text>
-        <v-card-text v-else>
-          <v-alert
-            prominent
-            type="error"
-          >
-            <div>
-              There are '{{ serviceInstancesForCluster.length }}' service instances running on this cluster:<br>
-              <v-list-item
-                v-for="item in serviceInstancesForCluster"
-                :key="item.id"
-              >
-                <v-list-item>
-                  <v-icon>mdi-apps</v-icon>
-                </v-list-item>
-                <v-list-item>
-                  <v-list-item-title> {{ item.id }}</v-list-item-title>
-                  <v-list-item-subtitle>
-                    ({{ serviceOfferingById(item.serviceOfferingId).name }} - Version: {{ serviceOfferingById(item.serviceOfferingId).versions.find(version => version.id === item.metaData.service_offering_version_id)?.version }})
-                  </v-list-item-subtitle>
-                </v-list-item>
-              </v-list-item>
-              <strong>Cannot delete!</strong>
-            </div>
-          </v-alert>
-        </v-card-text>
-        <v-card-actions class="justify-center">
-          <v-spacer />
-
-          <v-tooltip location="bottom">
-            <template #activator="{ props }">
-              <v-btn
-                variant="elevated"
-                v-bind="props"
-                color="error"
-                :disabled="serviceInstancesForCluster.length > 0"
-                @click="deleteCluster"
-              >
-                Yes
-              </v-btn>
-            </template>
-            <span>There are no known services running on the cluster</span>
-          </v-tooltip>
-
-          <v-btn
-            variant="elevated"
-            color="info"
-            @click="$emit('canceled')"
-          >
-            No
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </template>
+        </template>
+      </div>
+      <div class="slm-dialog-actions">
+        <v-btn @click="emit('canceled')">
+          {{ $t('devices.cancel') }}
+        </v-btn>
+        <v-btn
+          color="error"
+          :disabled="services.length > 0"
+          @click="deleteCluster"
+        >
+          {{ $t('devices.delete') }}
+        </v-btn>
+      </div>
+    </v-card>
   </v-dialog>
 </template>
 
-<script>
-import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
-import {toRef} from "vue";
-import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import {storeToRefs} from "pinia";
-import ResourceManagementClient from "@/api/resource-management/resource-management-client";
-import logRequestError from "@/api/restApiHelper";
+<script setup lang="ts">
+import {computed, ref, watch} from 'vue';
+import ResourceManagementClient from '@/api/resource-management/resource-management-client';
+import logRequestError from '@/api/restApiHelper';
+import {useGatedResourceJobsStore} from '@/stores/gatedResourceJobsStore';
+import {useServiceInstancesStore} from '@/stores/serviceInstancesStore';
+import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
 
-export default {
-    name: 'ClusterDeleteDialog',
-    props:{
-      showDialog: {
-        type: Boolean,
-        default: false
-      },
-      cluster: {
-        type: Object,
-        default: null
-      }
-    },
-    emits: ['canceled', 'confirmed'],
-    setup(props){
-      const active = toRef(props, 'showDialog')
-      const serviceInstancesStore = useServiceInstancesStore();
-      const serviceOfferingsStore = useServiceOfferingsStore();
-      const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
-      return{
-        active, serviceInstancesStore, serviceOfferingById
-      }
-    },
-    data() {
-      return {
-        force: false
-      }
-    },
-    computed: {
-      services() {
-        return this.serviceInstancesStore.services
-      },
+interface Cluster {id: string, name: string, clusterType: string, status: string}
+interface ServiceInstance {id: string, resourceId: string, serviceOfferingId: string, metaData?: Record<string, string>}
+interface Offering {name: string, versions?: {id: string, version: string}[]}
 
-      serviceInstancesForCluster(){
-        console.log(this.services)
-        return this.services.filter(svc => svc.resourceId === this.cluster.id)
-      },
-    },
-    watch: {
-      showDialog() {
-        this.force = false
-      }
-    },
-    methods: {
-      deleteCluster () {
-        ResourceManagementClient.clusterApi
-            .deleteClusterResource(this.cluster.id, this.force && this.cluster.status === 'FAILED')
-            .then(response => useGatedResourceJobsStore().noticeIfWaiting(response)).catch(logRequestError);
-        this.$emit('confirmed')
-      },
-    }
-  }
+const props = defineProps<{showDialog: boolean, cluster: Cluster | null}>();
+const emit = defineEmits<{canceled: [], confirmed: []}>();
+
+const serviceInstancesStore = useServiceInstancesStore();
+const serviceOfferingsStore = useServiceOfferingsStore();
+const force = ref(false);
+const services = computed<ServiceInstance[]>(() => serviceInstancesStore.services.filter((service: ServiceInstance) => service.resourceId === props.cluster?.id));
+
+function offeringText(service: ServiceInstance) {
+  const offering: Offering | undefined = serviceOfferingsStore.serviceOfferingById(service.serviceOfferingId);
+  const version = offering?.versions?.find(({id}) => id === service.metaData?.service_offering_version_id)?.version;
+  return [offering?.name, version].filter(Boolean).join(' ');
+}
+
+watch(() => props.showDialog, () => {
+  force.value = false;
+});
+
+function deleteCluster() {
+  ResourceManagementClient.clusterApi
+    .deleteClusterResource(props.cluster!.id, force.value && props.cluster!.status === 'FAILED')
+    .then(response => useGatedResourceJobsStore().noticeIfWaiting(response)).catch(logRequestError);
+  emit('confirmed');
+}
 </script>

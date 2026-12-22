@@ -40,6 +40,10 @@ class CapabilityServiceEntity(id: UUID? = null) {
     @field:Column(name = "port")
     var port: Int? = null
 
+    /** Path of the secrets of the service in Vault, below its owner group. */
+    @field:Column(name = "vault_path", length = 200)
+    var vaultPath: String? = null
+
     @field:Column(name = "custom_meta", columnDefinition = "LONGTEXT")
     @field:JdbcTypeCode(SqlTypes.JSON)
     var customMeta: MutableMap<String, String> = mutableMapOf()
