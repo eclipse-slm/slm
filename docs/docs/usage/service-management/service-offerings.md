@@ -443,7 +443,17 @@ The check can be run without changing the instance:
 `GET /services/instances/{instanceId}/versions/{versionId}/dependency-check`. The UI uses it to show the violations as
 a warning in the confirmation dialogs of a version change and of a rollback.
 
-Undeploying an instance does not check its dependents.
+### Undeploying
+
+Undeploying an instance is checked like the reverse direction of a version change: the dependents that its instance
+fulfils now and that no other instance in the scope of the dependency would fulfil afterwards are reported
+(`BREAKS_DEPENDENT`). Example: removing a model server that an agent on the same resource needs. With `ENFORCE` the
+undeployment is rejected with HTTP 409 and the violations, with `WARN` it is logged and runs. The check runs wherever
+the undeployment comes from (REST API and UI, an approved change request) and again when a job that waited for a
+[production window](./production-windows.md) starts. Dependents the user can not access are not named.
+
+The check can be run without undeploying: `GET /services/instances/{instanceId}/removal-dependency-check`. The UI uses
+it to show the violations as a warning in the delete dialog.
 
 In the UI the dependencies are edited in the last step of the version wizard and shown in the **Dependencies** tab of
 the offering details.
