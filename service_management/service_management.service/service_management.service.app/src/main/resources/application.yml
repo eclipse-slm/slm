@@ -269,7 +269,7 @@ service-management:
     # Events per request; larger batches are answered with HTTP 413 and have to be split by the device.
     # Keep it at most rate-limit-per-minute (a larger batch could never be accepted).
     max-batch-size: 50
-    # Sum of the JSON sizes of the events of one request (HTTP 413 above)
+    # Size of the request body in bytes, checked before it is parsed (HTTP 413 above)
     max-request-bytes: 524288
     # Size of the details (and of the additional fields) of one event (bytes of its JSON)
     max-details-bytes: 4096
@@ -283,9 +283,12 @@ service-management:
     max-future-skew: 5m
     max-age: 30d
     # Stored events per service instance (HTTP 507 above). Every accepted event is also an entry of the change log
-    # (and of the AAS) of the instance, so this bounds how much a device can add there.
+    # (and of the AAS) of the instance, so this bounds how much a device can add there. Events are deleted with the
+    # retention of the change log (service-management.change-log.retention, but not before max-age) and with their instance.
     max-events-per-instance: 5000
-    # Submitted events per service instance and minute (HTTP 429 with Retry-After above); 0 disables the limit.
+    # Job that deletes them; runs after the retention jobs of the change log
+    retention-cron: "0 0 4 * * *"
+    # Submitted events, valid or not, per service instance and minute (HTTP 429 with Retry-After above); 0 disables the limit.
     # Kept in memory (single replica).
     rate-limit-per-minute: 60
     # Page size limit of GET /services/instances/{id}/audit-events

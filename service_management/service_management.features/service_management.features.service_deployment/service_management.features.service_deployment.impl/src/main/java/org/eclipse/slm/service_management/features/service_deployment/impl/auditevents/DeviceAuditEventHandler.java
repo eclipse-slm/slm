@@ -69,8 +69,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     <li>Validation: the whole batch is validated before anything is stored ({@link DeviceAuditEventValidator}).
  *     orderId, changeRequestId and jobId are references by id (no content is copied); an orderId of another service
  *     instance is rejected, the other references are only checked for their format.</li>
- *     <li>Limits: events per minute and service instance (HTTP 429) and stored events per service instance
- *     (HTTP 507), both checked before anything of the batch is stored.</li>
+ *     <li>Limits: size of the request body, before it is parsed (HTTP 413, {@link DeviceAuditEventBodyLimit});
+ *     submitted events per minute and service instance, before they are validated (HTTP 429); stored events per
+ *     service instance, before anything of the batch is stored (HTTP 507). Stored events are deleted with the
+ *     retention of the change log ({@link DeviceAuditEventRetentionJob}).</li>
  *     <li>Idempotency: event ids are unique per service instance. An event id that is already stored is a duplicate
  *     (same content) or a conflict (other content, logged as warning); neither is stored again. A failed insert counts
  *     as duplicate/conflict only if the row exists afterwards (stored concurrently); otherwise the request fails.</li>
@@ -145,9 +147,11 @@ public class DeviceAuditEventHandler {
         checkDeviceRole(jwtAuthenticationToken);
         checkInstanceClient(serviceInstanceId, jwtAuthenticationToken);
         this.checkExists(serviceInstanceId);
+        this.validator.checkBatch(events);
+        // Before the validation, so that invalid batches count as well
+        this.rateLimiter.acquire(serviceInstanceId, events.size(), this.properties.getRateLimitPerMinute());
         var validatedEvents = this.validator.validate(events);
         this.checkOrderReferences(serviceInstanceId, validatedEvents);
-        this.rateLimiter.acquire(serviceInstanceId, validatedEvents.size(), this.properties.getRateLimitPerMinute());
 
         var submittedBy = submittedBy(jwtAuthenticationToken);
         var receivedAt = Instant.now(this.clock).truncatedTo(ChronoUnit.MILLIS);

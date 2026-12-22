@@ -223,7 +223,9 @@ Reporting audit events is bound to the service instance: the access token must c
 its claim `azp` must be the instance's own client `slm-service-<service instance id>`; otherwise Service Management
 answers 403. No membership in the owner group of the instance and no `groups` claim is needed, and no other identity
 (not even an owner or admin) can report events for the instance. The instance's own client may also read its events
-(`GET .../audit-events`); owners read them as before. The role `slm-device` marks the client as a device: it cannot
+(`GET .../audit-events`); owners read them as before. Limits (configurable, `service-management.audit-events.*`): 50
+events and 512 KiB per request (413: split the batch), 60 submitted events per minute and instance, rejected ones
+included (429 with `Retry-After`), 4 KiB `details` per event (400) and 5000 stored events per instance (507). The role `slm-device` marks the client as a device: it cannot
 start deploy, update or other jobs itself (change control).
 
 With the same token, the device may read the autonomy policies that cover its own service instance

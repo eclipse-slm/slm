@@ -589,6 +589,18 @@ class DeviceAuditEventHandlerTest {
     }
 
     @Test
+    void invalidBatchesCountAgainstTheRateLimit() {
+        properties.setRateLimitPerMinute(1);
+        var invalid = event(UUID.randomUUID());
+        invalid.setAction(null);
+
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(invalid), token))
+                .isInstanceOf(DeviceAuditEventValidationException.class);
+        assertThatThrownBy(() -> handler.ingest(serviceInstanceId, List.of(invalid), token))
+                .isInstanceOf(DeviceAuditEventRateLimitException.class);
+    }
+
+    @Test
     void eventIsStoredWithoutChangeLogService() throws Exception {
         when(changeLogServiceProvider.getIfAvailable()).thenReturn(null);
 
