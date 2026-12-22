@@ -147,6 +147,13 @@ public class DeviceAuditEventValidator {
                 for (var entry : map.entrySet()) {
                     details.put(String.valueOf(entry.getKey()), entry.getValue());
                 }
+                if (details.get(DeviceEventChangeRequests.DETAIL_PREVIOUS) instanceof Map<?, ?> previous) {
+                    // old values of secret-looking keys are not stored: not in the event, the change log or a change request
+                    var masked = new LinkedHashMap<String, Object>();
+                    previous.forEach((key, value) -> masked.put(String.valueOf(key),
+                            DeviceEventChangeRequests.secret(String.valueOf(key)) ? DeviceEventChangeRequests.MASK : value));
+                    details.put(DeviceEventChangeRequests.DETAIL_PREVIOUS, masked);
+                }
                 var size = this.jsonSize(details);
                 if (size > properties.getMaxDetailsBytes()) {
                     check.error("details", "is " + size + " bytes as JSON, at most " + properties.getMaxDetailsBytes()

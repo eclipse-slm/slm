@@ -669,9 +669,21 @@ class DeviceAuditEventHandlerTest {
         verify(deviceChangeRequests).propose(proposed.capture());
         var change = proposed.getValue();
         assertThat(change.changes()).containsExactlyInAnyOrder(new Change("speed", "60", "70"),
-                new Change("db.password", "******", "******"));
+                new Change("db.password", "******", "new"));   // the new value stays: approval and result are bound to it
         assertThat(change.changes()).allMatch(c -> c.recordedBy() == RecordedBy.REQUESTER);
-        assertThat(change.title()).contains("speed: 60 -> 70").doesNotContain("escalated", "old", "new");
+        assertThat(change.title()).contains("speed: 60 -> 70").doesNotContain("escalated", "old", "new").contains("db.password: ****** -> ******");
+    }
+
+    @Test
+    void onlyRealSecretKeysAreMasked() {
+        for (var secret : List.of("db.password", "passwd", "apiKey", "api_key", "ssh-key", "client_secret", "token",
+                "auth.token", "accessToken", "key", "tls.key", "credentials")) {
+            assertThat(DeviceEventChangeRequests.secret(secret)).as(secret).isTrue();
+        }
+        for (var plain : List.of("speed", "bypass", "passive", "pass_count", "max_tokens", "monkey", "keyboard",
+                "motion.speed", "tokens")) {
+            assertThat(DeviceEventChangeRequests.secret(plain)).as(plain).isFalse();
+        }
     }
 
     @Test

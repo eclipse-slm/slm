@@ -74,9 +74,9 @@ succeeded, with a pending review. A person who may approve the default risk clas
 - The changed keys come from the `changes` object in the `details` of the event, the values before the change from the
   optional object `previous`, the due time from `reviewDueAt`. All of them and the named agent are statements of the
   device; verified is only which device reported them. The change request shows the old and new values with a note that
-  they were reported, and its title names the change (`speed: 60 -> 70`). Values are shortened to 200 characters and
-  shown as plain text; values of keys that look secret (password, token, key, ...) are replaced by `******`. A device
-  that sends no `previous` gets a change request without old values.
+  they were reported, and its title names the change (`speed: 60 -> 70`). The old value is shortened to 200
+  characters and shown as plain text. Keys that look secret (password, token, key, ...) get `******` as old value and
+  in the title. A device that sends no `previous` gets a change request without old values.
 - The device reads the result with its own events (`GET /services/instances/{id}/audit-events`, field
   `changeRequest`). It has
   no access to the change requests API, and `LOCAL_CHANGE` cannot be requested there.

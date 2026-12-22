@@ -59,10 +59,14 @@ public class DeviceEventChangeRequests {
 
     static final String MASK = "******";
 
-    /** Keys whose values are never shown (the device does not tell the SLM which parameters are secret). */
-    private static final java.util.regex.Pattern SECRET_KEY = java.util.regex.Pattern
-            .compile("pass(word|wd|phrase)?|secret|token|credential|api[-_.]?key|private[-_.]?key|\\bkey\\b",
-                    java.util.regex.Pattern.CASE_INSENSITIVE);
+    /**
+     * Keys whose old value and whose value in the title are never shown (the device does not tell the SLM which
+     * parameters are secret). Not "pass" or "tokens" alone: bypass, passive, max_tokens are no secrets.
+     */
+    static final java.util.regex.Pattern SECRET_KEY = java.util.regex.Pattern.compile(
+            "password|passwd|passphrase|secret|credential|(api|private|access|auth|ssh|encryption|signing)[-_.]?key"
+                    + "|(^|[^a-z])token($|[^a-z])|(auth|access|api|bearer|refresh)[-_.]?token|(^|[._-])key$",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private final ObjectProvider<DeviceChangeRequests> deviceChangeRequests;
     private final ServiceInstancePersistence serviceInstancePersistence;
@@ -150,7 +154,8 @@ public class DeviceEventChangeRequests {
 
     /**
      * The changes with their new values and, if the device reported them, the old ones. Both are statements of the
-     * device ({@link Change#recordedBy()} stays REQUESTER): bounded, plain text, and masked for secret-looking keys.
+     * device ({@link Change#recordedBy()} stays REQUESTER). The new value is kept as reported: the approval and the
+     * report of the result are bound to it. The old value is shortened, and masked for secret-looking keys.
      */
     private List<Change> changes(Object reported, Object previous) {
         var changes = new ArrayList<Change>();
@@ -158,12 +163,16 @@ public class DeviceEventChangeRequests {
             var old = previous instanceof Map<?, ?> m ? m : Map.of();
             map.forEach((key, value) -> {
                 var name = String.valueOf(key);
-                var secret = SECRET_KEY.matcher(name).find();
-                var oldValue = !old.containsKey(key) ? null : secret ? MASK : shorten(this.text(old.get(key)));
-                changes.add(new Change(name, oldValue, secret ? MASK : this.text(value)));
+                var oldValue = !old.containsKey(key) ? null
+                        : secret(name) ? MASK : shorten(this.text(old.get(key)));
+                changes.add(new Change(name, oldValue, this.text(value)));
             });
         }
         return changes;
+    }
+
+    static boolean secret(String key) {
+        return SECRET_KEY.matcher(key).find();
     }
 
     /** "speed: 60 -> 70, mode: auto" for the people who decide; the device states it, the SLM did not verify it. */
@@ -177,9 +186,10 @@ public class DeviceEventChangeRequests {
             if (text.length() > 0) {
                 text.append(", ");
             }
-            var now = shorten(change.newValue());
+            var secret = secret(change.key());
             text.append(plain(change.key())).append(": ")
-                    .append(change.oldValue() == null ? "" : plain(change.oldValue()) + " -> ").append(plain(now));
+                    .append(change.oldValue() == null ? "" : plain(change.oldValue()) + " -> ")
+                    .append(secret ? MASK : plain(change.newValue()));
         }
         var title = prefix + ": " + text;
         return title.length() > MAX_TITLE_LENGTH ? title.substring(0, MAX_TITLE_LENGTH - 3) + "..." : title;

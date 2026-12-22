@@ -217,8 +217,14 @@
             v-if="(cr.changes ?? []).length > 0"
             class="mb-4"
             title="Changes"
-            :subtitle="declaredByRequester ? 'Old and new values were reported by the requester (for device changes: the device); the SLM has not verified them.' : undefined"
           >
+            <v-card-text
+              v-if="declaredByRequester"
+              class="pb-0 text-medium-emphasis"
+            >
+              Rows marked "reported" were stated by the requester (for changes of a device: by the device). The SLM has
+              not verified their old and new values.
+            </v-card-text>
             <v-table
               density="compact"
               class="cr-changes"
@@ -237,6 +243,13 @@
                 >
                   <td class="cr-mono">
                     {{ change.key }}
+                    <v-chip
+                      v-if="(change as { recordedBy?: string }).recordedBy === 'REQUESTER'"
+                      size="x-small"
+                      class="ml-1"
+                    >
+                      reported
+                    </v-chip>
                   </td>
                   <td class="cr-mono cr-old">
                     {{ change.oldValue ?? '–' }}
