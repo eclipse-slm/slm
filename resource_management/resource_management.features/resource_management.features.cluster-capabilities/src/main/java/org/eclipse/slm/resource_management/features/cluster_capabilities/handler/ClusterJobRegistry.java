@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.features.cluster_capabilities.handler;
 
+import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeMismatchException;
 import org.eclipse.slm.resource_management.common.target_runtime.TargetRuntimeService;
 import org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage;
@@ -107,19 +109,19 @@ public class ClusterJobRegistry {
      * <p>If the outcome of the submission is unknown, the entry is kept (a job event or the stale entry cleanup
      * decides) and the job is never submitted again.
      *
-     * @throws TargetRuntimeMismatchException (409) if a target is not profiled yet or no image of the action fits all
-     *                                 targets
+     * @throws TargetRuntimeMismatchException (409) if a target is not profiled yet (the probe is started then) or no
+     *                                 image of the action fits all targets
      * @throws ResponseStatusException 409 if an operation of the same type is already running on the cluster; the
      *                                 status mapped by {@link AnsibleJobRejectionStatus} if the ansible_service rejected
      *                                 the job (the entry is removed then)
      */
-    public void submit(ClusterJob clusterJob, String userToken, AnsibleAction action,
+    public void submit(ClusterJob clusterJob, JwtAuthenticationToken jwtAuthenticationToken, AnsibleAction action,
                        List<AnsibleJobTargetDTO> targets, Map<String, Object> vars, String secretOutputPath) {
         var key = clusterJob.getKey();
         var image = action.getImage();
         if (this.targetRuntimeService != null) {
-            var selection = this.targetRuntimeService.select(action.getImage(), action.getImages(),
-                    targets.stream().map(AnsibleJobTargetDTO::resourceId).distinct().toList());
+            var selection = this.targetRuntimeService.selectOrProbe(action.getImage(), action.getImages(),
+                    targets.stream().map(AnsibleJobTargetDTO::resourceId).distinct().toList(), jwtAuthenticationToken);
             if (!selection.isRunnable()) {
                 throw new TargetRuntimeMismatchException(clusterJob.getCorrelationType() + " of cluster [id='"
                         + clusterJob.getClusterServiceId() + "']", selection);
@@ -139,7 +141,8 @@ public class ClusterJobRegistry {
         jobVars.put("supported_connection_types", actionDto.connectionTypes().stream().sorted().toList());
         var correlation = new JobCorrelation(clusterJob.getCorrelationType(), clusterJob.getClusterServiceId());
         try {
-            var ansibleJob = this.ansibleJobSubmitter.submitToTargets(userToken, actionDto, targets, null, jobVars, Map.of(),
+            var ansibleJob = this.ansibleJobSubmitter.submitToTargets(
+                    KeycloakTokenUtil.getToken(jwtAuthenticationToken), actionDto, targets, null, jobVars, Map.of(),
                     correlation, secretOutputPath);
             clusterJob.setAnsibleJobId(ansibleJob.id());
             LOG.info("Started ansible job [id='{}'] for {} of cluster [id='{}']", ansibleJob.id(),

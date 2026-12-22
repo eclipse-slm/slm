@@ -164,7 +164,7 @@ public class ClusterScaleFunctions extends AbstractClusterFunctions {
                 KeycloakTokenUtil.getUserUuid(jwtAuthenticationToken));
         clusterJob.setScaleOperation(scaleOperation);
         // The current cluster members and the resource to add / remove (group scale_target) are the hosts of the job
-        this.clusterJobRegistry.submit(clusterJob, KeycloakTokenUtil.getToken(jwtAuthenticationToken), action,
+        this.clusterJobRegistry.submit(clusterJob, jwtAuthenticationToken, action,
                 ClusterTargets.ofScale(service, resourceId, memberType), vars, null);
 
         return clusterJob;
