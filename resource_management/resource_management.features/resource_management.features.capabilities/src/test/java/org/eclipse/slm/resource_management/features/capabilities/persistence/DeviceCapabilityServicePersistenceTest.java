@@ -70,8 +70,9 @@ public class DeviceCapabilityServicePersistenceTest {
 
         var result = persistence.addDeviceCapability(
                 capability, resourceId, CapabilityServiceStatus.INSTALL, true,
-                new HashMap<>(), "/Org/CustomerA");
+                new HashMap<>(), "/Org/CustomerA", "00000000-0000-0000-0000-0000000000aa");
 
+        assertEquals("00000000-0000-0000-0000-0000000000aa/" + result.getServiceId(), result.getVaultPath());
         assertEquals(resourceId, result.getResourceId());
         assertEquals(capability.getId(), result.getCapability().getId());
         verify(repository).save(any(CapabilityServiceEntity.class));

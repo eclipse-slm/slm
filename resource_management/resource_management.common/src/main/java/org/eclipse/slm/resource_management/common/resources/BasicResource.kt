@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.common.resources
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -32,6 +33,11 @@ class BasicResource
 
     @field:Column(name = "firmware_version")
     var firmwareVersion: String? = null
+
+    /** Folder of the secrets of the resource in the Vault engine `resources`, below its owner group. */
+    @field:JsonIgnore
+    @field:Column(name = "vault_path", length = 200)
+    var vaultPath: String? = null
 
     @field:Transient
     var clusterMember = false

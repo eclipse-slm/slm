@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.common.execution_targets;
 
+import org.eclipse.slm.common.credentials.vault.OwnerGroupVault;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessDTOReadMinimal;
 import org.springframework.stereotype.Component;
 
@@ -29,9 +30,6 @@ import java.util.UUID;
  */
 @Component
 public class ExecutionTargetsResolver {
-
-    /** Capability service secrets engine, see DeviceCapabilitiesVaultClient.VAULT_SECRETS_ENGINE_NAME. */
-    static final String CAPABILITY_SECRETS_ENGINE = "capabilities";
 
     /** Hard upper bound of {@code targets}; the ansible service enforces its own (lower) limit. */
     static final int MAX_TARGETS = 200;
@@ -76,7 +74,8 @@ public class ExecutionTargetsResolver {
         // Capability secrets are stored per device capability service; they are not resolved for several resources,
         // several service instances or a cluster service.
         var cluster = targets.size() > 1 || instances.size() > 1 || instances.stream().anyMatch(ServiceInstance::cluster);
-        var secrets = cluster ? null : new VaultSecretRefDTO(CAPABILITY_SECRETS_ENGINE, first.serviceId().toString());
+        var secrets = cluster || first.vaultPath() == null ? null
+                : new VaultSecretRefDTO(OwnerGroupVault.CAPABILITIES_ENGINE, first.vaultPath());
         return new ExecutionTargetsDTO(first.serviceId(), first.meta(), secrets, withExtraGroups(hosts, targets));
     }
 
@@ -105,7 +104,8 @@ public class ExecutionTargetsResolver {
             }
             add.stream().filter(g -> g != null && !g.isBlank()).forEach(groups::add);
             result.add(new ExecutionTargetHostDTO(host.name(), host.resourceId(), List.copyOf(groups),
-                    host.connectionType(), host.port(), host.username(), host.credentialId(), host.local()));
+                    host.connectionType(), host.port(), host.username(), host.credentialId(), host.credentialPath(),
+                    host.local()));
         }
         return result;
     }

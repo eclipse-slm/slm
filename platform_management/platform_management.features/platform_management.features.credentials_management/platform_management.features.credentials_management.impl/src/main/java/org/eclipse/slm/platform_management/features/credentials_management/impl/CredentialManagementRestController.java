@@ -11,6 +11,7 @@ import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.platform_management.features.credentials_management.api.CredentialCreateRequest;
 import org.eclipse.slm.platform_management.features.credentials_management.api.CredentialManagementRestApi;
 import org.eclipse.slm.platform_management.features.credentials_management.api.CredentialManagementRestApiConfig;
+import org.eclipse.slm.vault.client.exceptions.VaultGroupNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -56,10 +57,7 @@ public class CredentialManagementRestController implements CredentialManagementR
     public ResponseEntity<Void> createCredential(CredentialCreateRequest credentialCreateRequest) {
         this.checkOwnerGroup(credentialCreateRequest.getFullPathOwnerGroupId());
         credentialCreateRequest.getCredential().setId(UUID.randomUUID());
-        this.credentialsManager.createCredential(
-                credentialCreateRequest.getCredential(),
-                credentialCreateRequest.getEntityLinks(),
-                credentialCreateRequest.getFullPathOwnerGroupId());
+        this.storeCredential(credentialCreateRequest);
         return ResponseEntity.ok().build();
     }
 
@@ -70,10 +68,7 @@ public class CredentialManagementRestController implements CredentialManagementR
             this.checkExistingCredentialBelongsToOwnerGroup(credentialId, credentialCreateRequest.getFullPathOwnerGroupId());
         }
         credentialCreateRequest.getCredential().setId(credentialId);
-        this.credentialsManager.createCredential(
-                credentialCreateRequest.getCredential(),
-                credentialCreateRequest.getEntityLinks(),
-                credentialCreateRequest.getFullPathOwnerGroupId());
+        this.storeCredential(credentialCreateRequest);
         return ResponseEntity.ok().build();
     }
 
@@ -143,8 +138,18 @@ public class CredentialManagementRestController implements CredentialManagementR
         return ResponseEntity.ok().build();
     }
 
+    private void storeCredential(CredentialCreateRequest request) {
+        try {
+            this.credentialsManager.createCredential(request.getCredential(), request.getEntityLinks(),
+                    request.getFullPathOwnerGroupId());
+        } catch (VaultGroupNotFoundException e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Owner group '" + request.getFullPathOwnerGroupId() + "' has no Vault group", e);
+        }
+    }
+
     /**
-     * The owner group gets the Vault policy of the credential, so a user may only assign one of their own groups.
+     * The members of the owner group can read the credential, so a user may only assign one of their own groups.
      * Admins and the internal backend services (service account with client_id claim and a group below /backendServices)
      * may assign any group; other service accounts are treated like users.
      *
@@ -170,7 +175,7 @@ public class CredentialManagementRestController implements CredentialManagementR
 
     /**
      * createOrUpdate stores with the Vault admin client: without this check, any user could overwrite the credential
-     * of another group by its id. A new id is fine; an existing credential must be readable by the owner group.
+     * of another group by its id. A new id is fine; an existing credential must belong to the owner group.
      */
     private void checkExistingCredentialBelongsToOwnerGroup(UUID credentialId, String fullPathOwnerGroupId) {
         try {

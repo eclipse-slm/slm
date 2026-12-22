@@ -182,7 +182,7 @@ class ServiceUndeploymentHandlerTest {
                 AnsibleJobTargetDTO.of(worker, "docker_worker"));
         // the kubeconfig of the cluster (= service hoster) is handed over as secret reference
         assertThat(action.getValue().secretRefs()).containsExactly(new NamedSecretRef("kubernetes_cluster", "resources",
-                serviceInstance.getCapabilityServiceId().toString()));
+                "group/clusters/" + serviceInstance.getCapabilityServiceId()));
     }
 
     @Test

@@ -22,11 +22,11 @@ class ExecutionTargetsSelectorTest {
     private final UUID credA = UUID.randomUUID();
 
     private RemoteAccessDTOReadMinimal ssh(UUID credentialId, String user, int port) {
-        return new RemoteAccessDTOReadMinimal(UUID.randomUUID(), credentialId, user, port, ConnectionType.ssh);
+        return new RemoteAccessDTOReadMinimal(UUID.randomUUID(), credentialId, user, port, ConnectionType.ssh, "group/credential");
     }
 
     private RemoteAccessDTOReadMinimal winrm(UUID credentialId, String user, int port) {
-        return new RemoteAccessDTOReadMinimal(UUID.randomUUID(), credentialId, user, port, ConnectionType.WinRM);
+        return new RemoteAccessDTOReadMinimal(UUID.randomUUID(), credentialId, user, port, ConnectionType.WinRM, "group/credential");
     }
 
     @Test
@@ -35,7 +35,7 @@ class ExecutionTargetsSelectorTest {
                 List.of(ssh(credA, "ubuntu", 22)), Set.of("ssh"));
 
         assertThat(hosts).containsExactly(new ExecutionTargetHostDTO(
-                "10.0.0.5", nodeA, List.of("ssh"), "ssh", 22, "ubuntu", credA, false));
+                "10.0.0.5", nodeA, List.of("ssh"), "ssh", 22, "ubuntu", credA, "group/credential", false));
     }
 
     @Test
@@ -55,7 +55,7 @@ class ExecutionTargetsSelectorTest {
                 nodeId -> List.of(ssh(credA, "ubuntu", 2222)));
 
         assertThat(hosts).containsExactly(new ExecutionTargetHostDTO(
-                "10.0.0.5", nodeA, List.of("docker", "capability", "ssh"), "ssh", 2222, "ubuntu", credA, false));
+                "10.0.0.5", nodeA, List.of("docker", "capability", "ssh"), "ssh", 2222, "ubuntu", credA, "group/credential", false));
     }
 
     @Test
@@ -67,7 +67,7 @@ class ExecutionTargetsSelectorTest {
                 nodeId -> List.of(ssh(credA, "ubuntu", 22)));
 
         assertThat(hosts).containsExactly(new ExecutionTargetHostDTO(
-                "10.0.0.5", nodeA, List.of("http-api", "http"), "http", 8080, null, null, true));
+                "10.0.0.5", nodeA, List.of("http-api", "http"), "http", 8080, null, null, null, true));
     }
 
     @Test
@@ -110,7 +110,7 @@ class ExecutionTargetsSelectorTest {
         assertThat(hosts.get(0).groups()).containsExactly("winrm");
     }
     private RemoteAccessDTOReadMinimal ra(String id, ConnectionType type, String user) {
-        return new RemoteAccessDTOReadMinimal(UUID.fromString(id), credA, user, 22, type);
+        return new RemoteAccessDTOReadMinimal(UUID.fromString(id), credA, user, 22, type, "group/credential");
     }
 
     @Test
@@ -195,7 +195,7 @@ class ExecutionTargetsSelectorTest {
 
     @Test
     void clusterMarkedInstancesAreSkipped() {
-        var instance = new ServiceInstance(UUID.randomUUID(), nodeA, "10.0.0.5", 0, List.of(), Map.of(), true);
+        var instance = new ServiceInstance(UUID.randomUUID(), nodeA, "10.0.0.5", 0, List.of(), Map.of(), true, null);
 
         var hosts = ExecutionTargetsSelector.forServiceInstances(List.of(instance), Set.of("ssh"),
                 nodeId -> List.of(ssh(credA, "ubuntu", 22)));

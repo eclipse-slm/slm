@@ -75,7 +75,7 @@ The diagram source is available as [draw.io file](https://github.com/eclipse-slm
 - **Authentication:** OpenID Connect via Keycloak for users; API keys (`X-API-KEY` header) for automation.
 - **Authorization:** realm roles (`slm-user`, `slm-admin`) for functions. Every user has a personal group; ownership of
   devices, clusters and service instances is enforced through access control policies for these groups in the
-  databases of Resource Management and Service Management, access to secrets through Vault policies of the groups.
+  databases of Resource Management and Service Management, access to secrets through one Vault policy per group.
   Administrators (`slm-admin`) can access all objects.
 - **Transport:** HTTPS with certificates from SLM's own PKI, see [HTTPS and certificates](/docs/operations/https-and-certificates).
 
