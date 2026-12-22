@@ -68,7 +68,13 @@
         >
           <span class="slm-card__icon"><v-icon :icon="entry.icon" /></span>
           <div class="notice-list__text">
-            <b>{{ entry.text }}</b>
+            <router-link
+              v-if="entry.link"
+              :to="entry.link"
+            >
+              <b>{{ entry.text }}</b>
+            </router-link>
+            <b v-else>{{ entry.text }}</b>
             <small>{{ entry.about }}</small>
           </div>
           <base-status-chip
@@ -93,6 +99,7 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue';
 import {useI18n} from 'vue-i18n';
+import notificationLink from '@/customization/notificationLink';
 import {useNotificationStore} from '@/stores/notificationStore';
 import {formatJobDate} from '@/utils/jobStatus';
 import NotificationTextGenerator from '@/utils/notificationTextGenerator';
@@ -120,6 +127,7 @@ const entries = computed(() => {
     .map(note => ({
       id: note.id,
       read: note.read,
+      link: notificationLink(note),
       icon: ICONS[note.category ?? ''] ?? 'mdi-bell-outline',
       text: NotificationTextGenerator.generateLocalizedText(note as never, t),
       about: [readable(note.subCategory ?? note.category), formatJobDate(note.timestamp, false)].filter(Boolean).join(' · '),
