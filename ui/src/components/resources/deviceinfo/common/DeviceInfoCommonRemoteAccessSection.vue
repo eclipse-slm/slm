@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
@@ -21,6 +22,7 @@ const props = defineProps({
 const emit = defineEmits(["stateChanged"]);
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const resource = ref<ResourceDTO | undefined>(undefined);
 const remoteAccesses = ref<RemoteAccessDTOReadFull[]>([]);
@@ -58,7 +60,7 @@ function loadData() {
     })
     .catch((e) => {
       logRequestError(e);
-      emit("stateChanged", { state: "error", message: "Failed to load remote access data" });
+      emit("stateChanged", { state: "error", message: t('devices.remoteAccess.loadFailed') });
     })
     .finally(() => {
       loading.value = false;
@@ -91,11 +93,11 @@ const onDeleteRemoteAccessDialogConfirmed = () => {
     .then(() => {
       loadData();
       deleteDialog.value.open = false;
-      $toast.info("Remote access deleted");
+      $toast.info(t('devices.remoteAccess.deleted'));
     })
     .catch((e) => {
       logRequestError(e);
-      $toast.error("Failed to delete remote access");
+      $toast.error(t('devices.remoteAccess.deleteFailed'));
     })
     .finally(() => {
       deleteDialog.value.loading = false;
@@ -110,7 +112,7 @@ loadData();
 </script>
 
 <template>
-  <RowWithLabel label="Remote Access">
+  <RowWithLabel :label="$t('devices.remoteAccess.title')">
     <template #content>
       <div v-if="loading">
         <progress-circular />
@@ -164,9 +166,9 @@ loadData();
                     />
                     <confirm-dialog
                       :show="deleteDialog.open"
-                      title="Delete remote access"
-                      cancel-button-label="Cancel"
-                      confirm-button-label="Delete"
+                      :title="$t('devices.remoteAccess.delete')"
+                      :cancel-button-label="$t('devices.cancel')"
+                      :confirm-button-label="$t('devices.delete')"
                       :attention="true"
                       :confirm-loading="deleteDialog.loading"
                       @canceled="closeDeleteRemoteAccessDialog"
@@ -175,11 +177,11 @@ loadData();
                       <template #content>
                         <div>
                           <div class="mb-4">
-                            Do you want to delete remote access '{{ item.connectionType }}'?
+                            {{ $t('devices.remoteAccess.deleteText', {name: item.connectionType}) }}
                           </div>
                           <v-checkbox
                             v-model="deleteDialog.deleteCredentialIfOrphaned"
-                            label="Delete credential if it becomes orphaned"
+                            :label="$t('devices.credentials.deleteOrphaned')"
                             density="comfortable"
                             hide-details
                           />
@@ -191,13 +193,13 @@ loadData();
               </template>
               <template #text>
                 <RowWithLabel
-                  label="Port"
+                  :label="$t('devices.port')"
                   :text="item.connectionPort"
                   :copyable="true"
                 />
                 <RowWithLabel
                   v-if="item.credential?.data?.credentialDataType !== CredentialDataType.UsernamePassword"
-                  label="Username"
+                  :label="$t('profile.credentials.form.username')"
                   :text="item.username "
                   :copyable="true"
                 />

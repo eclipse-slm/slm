@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {ref, computed} from "vue";
+import {useI18n} from "vue-i18n";
 import logRequestError from "@/api/restApiHelper";
 import {useToast} from "@/utils/toast";
 import {useUserStore} from "@/stores/userStore";
@@ -22,6 +23,7 @@ const props = defineProps({
 const emit = defineEmits(['canceled', 'confirmed']);
 
 const $toast = useToast();
+const {t} = useI18n();
 const active = computed(() => props.show);
 
 // Stores
@@ -43,13 +45,13 @@ const onConfirmClicked = async () => {
   try {
     try {
       await addRemoteAccess(props.resourceId, userStore.fullPathUserGroupId, remoteAccessFormData.value);
-      $toast.info("Remote access successfully added");
+      $toast.info(t('devices.remoteAccess.added'));
       emit('confirmed');
     } catch (e: unknown) {
-      $toast.error((e instanceof Error ? e.message : '') || 'Error creating remote access');
+      $toast.error((e instanceof Error ? e.message : '') || t('devices.remoteAccess.addFailed'));
     }
   } catch (e) {
-    $toast.error("Error adding remote access");
+    $toast.error(t('devices.remoteAccess.addFailed'));
     logRequestError(e);
   } finally {
     confirmLoading.value = false;
@@ -60,9 +62,9 @@ const onConfirmClicked = async () => {
 <template>
   <confirm-dialog
     :show="active"
-    title="Add remote access"
-    cancel-button-label="Cancel"
-    confirm-button-label="Add"
+    :title="$t('devices.remoteAccess.add')"
+    :cancel-button-label="$t('devices.cancel')"
+    :confirm-button-label="$t('devices.remoteAccess.addConfirm')"
     width="30%"
     :confirm-button-disabled="!remoteAccessFormData.isFormValid"
     :confirm-loading="confirmLoading"

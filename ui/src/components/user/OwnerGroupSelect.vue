@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useUserStore } from '@/stores/userStore';
 
 /**
@@ -10,6 +11,7 @@ import { useUserStore } from '@/stores/userStore';
 const model = defineModel<string | undefined>({ default: undefined });
 
 const userStore = useUserStore();
+const {t} = useI18n();
 
 // undefined means the personal group, so callers can use `owner ?? userStore.fullPathUserGroupId`
 const selected = computed({
@@ -20,7 +22,7 @@ const selected = computed({
 const SHARED_PREFIX = '/userGroups/';
 
 const items = computed(() => [
-  { title: 'Personal (only me)', value: userStore.fullPathUserGroupId },
+  { title: t('profile.owner.personal'), value: userStore.fullPathUserGroupId },
   ...userStore.sharedUserGroups.map(path => ({
     title: path.substring(SHARED_PREFIX.length),
     subtitle: path,
@@ -38,8 +40,8 @@ const visible = computed(() => userStore.sharedUserGroups.length > 0);
     :items="items"
     item-title="title"
     item-value="value"
-    label="Owner"
-    hint="Members of a shared group see and use the object"
+    :label="$t('profile.owner.title')"
+    :hint="$t('profile.owner.hint')"
     persistent-hint
     class="mb-4"
     data-testid="owner-group-select"

@@ -37,6 +37,45 @@
     "types": {
       "USERNAME_PASSWORD": "Username and password",
       "KEY_PAIR": "Key pair"
+    },
+    "form": {
+      "createTitle": "Create credential",
+      "create": "Create",
+      "invalid": "Form is not valid",
+      "createFailed": "Error creating credential: {message}",
+      "unknownError": "Unknown error",
+      "credentialType": "Credential type",
+      "typePlaceholder": "Select type of credential",
+      "credentialName": "Credential name",
+      "useExisting": "Use existing credential",
+      "existing": "Existing credential",
+      "existingPlaceholder": "Select existing credential",
+      "username": "Username",
+      "password": "Password",
+      "publicKey": "Public key",
+      "privateKey": "Private key",
+      "publicKeyHint": "Enter public key or upload key file",
+      "privateKeyHint": "Enter private key or upload key file",
+      "fileFailed": "Error reading file",
+      "nameRequired": "Credential name is required",
+      "typeRequired": "Credential type is required",
+      "usernameRequired": "Username is required",
+      "passwordRequired": "Password is required",
+      "publicKeyRequired": "Public key is required",
+      "privateKeyRequired": "Private key is required",
+      "existingRequired": "Existing credential is required",
+      "passwordSecret": "Password is secret and cannot be read.",
+      "privateKeySecret": "Private key is secret and cannot be read.",
+      "unsupported": "Unsupported credential type '{type}', cannot display.",
+      "copied": "Copied to clipboard",
+      "missing": "Credential data missing",
+      "idFailed": "Unable to generate credential id",
+      "formInvalid": "Credential form is not valid"
     }
+  },
+  "owner": {
+    "title": "Owner",
+    "personal": "Personal (only me)",
+    "hint": "Members of a shared group see and use the object"
   }
 }

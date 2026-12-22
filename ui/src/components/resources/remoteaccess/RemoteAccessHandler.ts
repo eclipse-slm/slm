@@ -4,17 +4,18 @@ import { Credential, CredentialCreateRequest } from '@/api/platform-management/c
 import { ResourceCredentialScope, RemoteAccessCreateDTO, ConnectionType } from '@/api/resource-management/client';
 import {RemoteAccessFormData} from "@/components/resources/remoteaccess/RemoteAccessTypes";
 import logRequestError from "@/api/restApiHelper";
+import {i18n} from "@/utils/i18n";
 import {CredentialFormData} from "@/components/credentials/CredentialTypes";
 
 export function remoteAccessHandler() {
 
   async function createCredentialForRemoteAccess(fullPathUserGroupId: string, credentialFormData: CredentialFormData) {
     if (!credentialFormData?.isFormValid) {
-      throw new Error('Credential data missing');
+      throw new Error(i18n.t('profile.credentials.form.missing'));
     }
     const credentialId = globalThis.crypto?.randomUUID?.();
     if (!credentialId) {
-      throw new Error('Unable to generate credential id');
+      throw new Error(i18n.t('profile.credentials.form.idFailed'));
     }
     const request: CredentialCreateRequest = {
       entityLinks: [],
@@ -51,12 +52,12 @@ export function remoteAccessHandler() {
 
   async function addRemoteAccess(resourceId: string, fullPathUserGroupId: string, remoteAccessFormData: RemoteAccessFormData) {
     if (!remoteAccessFormData.formData.credentialFormData?.isFormValid) {
-      throw new Error('Credential form is not valid');
+      throw new Error(i18n.t('profile.credentials.form.formInvalid'));
     }
     if (remoteAccessFormData.formData.credentialFormData.formData.useExisting) {
       const existingCredentialId = remoteAccessFormData.formData.credentialFormData.formData.existingCredentialId;
       if (!existingCredentialId) {
-        throw new Error('Existing credential is required');
+        throw new Error(i18n.t('profile.credentials.form.existingRequired'));
       }
       await addRemoteAccessWithExistingCredential(resourceId, fullPathUserGroupId, remoteAccessFormData.formData, existingCredentialId);
     } else {

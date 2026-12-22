@@ -76,21 +76,23 @@ const capabilityJobLogMessages = computed(() => (capabilityJobId: string) => {
   if (job?.logMessages?.length) {
     return job.logMessages.join('\n');
   }
-  return "No messages available";
+  return t('devices.noMessages');
 });
 
 const onCapabilityDeletedConfirmed = () => {
   showConfirmCapabilityDeleteDialog.value = false;
+  // the id is reset before the answer arrives
+  const name = nameToDelete.value;
   ResourceManagementClient.capabilityApi.removeCapabilityFromDevice(props.resourceId, capabilityServiceById.value(capabilityServiceIdToDelete.value)?.capabilityId ?? "")
     .then((response) => {
       if (useGatedResourceJobsStore().noticeIfWaiting(response)) {
         return;
       }
-      $toast.info(`Capability '${capabilityById.value(capabilityServiceById.value(capabilityServiceIdToDelete.value)?.capabilityId)?.name}' removal initiated`);
+      $toast.info(t('devices.capabilityTab.removeStarted', {name}));
     })
     .catch((e) => {
       logRequestError(e);
-      $toast.error(`Failed to remove capability '${capabilityById.value(capabilityServiceById.value(capabilityServiceIdToDelete.value)?.capabilityId ?? "")?.name}'`);
+      $toast.error(t('devices.capabilityTab.removeFailed', {name}));
     });
   capabilityServiceIdToDelete.value = ""
 };
@@ -197,7 +199,7 @@ const onCapabilityDeletedConfirmed = () => {
               </v-timeline>
 
               <v-row class="align-center mb-2">
-                <span class="mr-2">Log</span>
+                <span class="mr-2">{{ $t('devices.capabilityTab.log') }}</span>
                 <v-icon
                   style="cursor: pointer;"
                   size="small"
@@ -218,7 +220,7 @@ const onCapabilityDeletedConfirmed = () => {
               </v-expand-transition>
             </div>
             <div v-else>
-              No state transitions
+              {{ $t('devices.noStateTransitions') }}
             </div>
           </td>
         </template>

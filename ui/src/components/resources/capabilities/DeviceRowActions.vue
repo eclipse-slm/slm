@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import {computed, ref} from "vue";
+import {useI18n} from "vue-i18n";
 import {storeToRefs} from "pinia";
 import {useToast} from "@/utils/toast";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
@@ -28,6 +29,7 @@ const props = withDefaults(defineProps<{
 }>(), {resource: undefined, extraItems: () => []});
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const selectedCapabilityId = ref<string | undefined>(undefined);
 const selectedSkipInstall = ref(false);
@@ -57,17 +59,17 @@ const incompatibleReason = (capabilityId: string): string | undefined => {
   const entry = compatibility.value[capabilityId];
   if (!entry || entry.compatible) return undefined;
   return entry.status === 'NOT_PROFILED'
-      ? 'Device not profiled yet: the target runtime probe has to run first'
-      : `Capability not compatible with the device${entry.message ? ': ' + entry.message : ''}`;
+      ? t('devices.notProfiled')
+      : `${t('devices.notCompatible')}${entry.message ? ': ' + entry.message : ''}`;
 };
 
 const anyNotProfiled = () => Object.values(compatibility.value).some(entry => entry.status === 'NOT_PROFILED');
 
 const probeDevice = () => {
   ResourceManagementClient.targetRuntimeApi.probeTargetRuntimeOfResource(props.resourceId)
-      .then(() => $toast.info(`Profiling device '${deviceName()}' started`))
+      .then(() => $toast.info(t('devices.rowActions.profileStarted', {device: deviceName()})))
       .catch(error => {
-        $toast.error(`Failed to profile device '${deviceName()}'`);
+        $toast.error(t('devices.rowActions.profileFailed', {device: deviceName()}));
         logRequestError(error);
       });
 };
@@ -79,7 +81,7 @@ const addCapability = (capabilityId: string, skipInstall: boolean, configParamet
       .then(response => useGatedResourceJobsStore().noticeIfWaiting(response))
       .catch((e: unknown) => {
         logRequestError(e);
-        $toast.error(`Failed to install capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${deviceName()}'`);
+        $toast.error(t('devices.rowActions.installFailed', {name: capabilitiesStore.capabilityById(capabilityId).name, device: deviceName()}));
       });
 };
 
@@ -88,7 +90,7 @@ const removeCapability = (capabilityId: string) => {
       .then(response => useGatedResourceJobsStore().noticeIfWaiting(response))
       .catch((e: unknown) => {
         logRequestError(e);
-        $toast.error(`Failed to uninstall capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${deviceName()}'`);
+        $toast.error(t('devices.rowActions.uninstallFailed', {name: capabilitiesStore.capabilityById(capabilityId).name, device: deviceName()}));
       });
 };
 
@@ -115,7 +117,7 @@ const capabilityEntries = (): RowAction[] => {
         resource.value && isCapabilityInstalledOnResource.value(resource.value, capability.id)
             ? [{
               key: `uninstall-${capability.id}`,
-              title: `Uninstall ${capability.name}`,
+              title: t('devices.rowActions.uninstall', {name: capability.name}),
               icon: capability.logo || fallbackLogo(capability.name),
               color: 'error',
               onClick: () => removeCapability(capability.id),
@@ -123,7 +125,7 @@ const capabilityEntries = (): RowAction[] => {
             : [
               {
                 key: `install-${capability.id}`,
-                title: `Install ${capability.name}`,
+                title: t('devices.rowActions.install', {name: capability.name}),
                 icon: capability.logo || fallbackLogo(capability.name),
                 color: 'primary',
                 disabled: !remoteAccess || !!incompatibleReason(capability.id),
@@ -132,7 +134,7 @@ const capabilityEntries = (): RowAction[] => {
               },
               {
                 key: `skip-${capability.id}`,
-                title: `Register ${capability.name} (skip install)`,
+                title: t('devices.rowActions.register', {name: capability.name}),
                 icon: 'mdi-skip-next',
                 color: 'primary',
                 hidden: !capabilityUtils.isCapabilitySkipable(capability),
@@ -143,7 +145,7 @@ const capabilityEntries = (): RowAction[] => {
     {key: 'probe-divider', divider: true},
     {
       key: 'probe',
-      title: 'Profile device (target runtime)',
+      title: t('devices.rowActions.profile'),
       icon: 'mdi-magnify-scan',
       disabled: !remoteAccess,
       onClick: probeDevice,
@@ -155,7 +157,7 @@ const items = computed<RowAction[]>(() => {
   return [
     {
       key: 'capabilities',
-      title: 'Capabilities',
+      title: t('devices.capabilities'),
       icon: 'mdi-mushroom-outline',
       disabled: !!resource.value?.clusterMember || availableDeviceCapabilities.value.length === 0,
       children: capabilityEntries(),

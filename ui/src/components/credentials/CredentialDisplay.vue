@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {CredentialDataType} from "@/api/platform-management/client";
 import {useToast} from "@/utils/toast";
 import {useClipboard} from "@vueuse/core";
@@ -11,13 +12,14 @@ const props = defineProps({
 })
 
 const $toast = useToast();
+const {t} = useI18n();
 const { copy, isSupported } = useClipboard()
 
 const credentialDataType = computed(() => props.credential?.data?.credentialDataType)
 
 const copyToClipboard = (content) => {
   copy(content)
-  $toast.info(`Copied to clipboard`)
+  $toast.info(t('profile.credentials.form.copied'))
 }
 </script>
 
@@ -26,19 +28,19 @@ const copyToClipboard = (content) => {
     <!-- CREDENTIAL NAME -->
     <RowWithLabel
       v-if="!props.hideName"
-      label="Name"
+      :label="$t('profile.credentials.name')"
       :text="props.credential?.name ?? '-'"
     />
     <!-- USERNAME / PASSWORD -->
     <div v-if="credentialDataType === CredentialDataType.UsernamePassword">
       <RowWithLabel
-        label="Username"
+        :label="$t('profile.credentials.form.username')"
         :text="props.credential?.data?.username"
         :copyable="true"
       />
 
       <RowWithLabel
-        label="Password"
+        :label="$t('profile.credentials.form.password')"
         :divider="false"
       >
         <template #content>
@@ -46,7 +48,7 @@ const copyToClipboard = (content) => {
             <template #activator="{ props: tp }">
               <span v-bind="tp">••••••••</span>
             </template>
-            <span>Password is secret and cannot be read.</span>
+            <span>{{ $t('profile.credentials.form.passwordSecret') }}</span>
           </v-tooltip>
         </template>
       </RowWithLabel>
@@ -54,7 +56,7 @@ const copyToClipboard = (content) => {
 
     <!-- KEY PAIR -->
     <div v-else-if="credentialDataType === CredentialDataType.KeyPair">
-      <RowWithLabel label="Public Key">
+      <RowWithLabel :label="$t('profile.credentials.form.publicKey')">
         <template #content>
           <v-row>
             <v-col cols="11">
@@ -86,20 +88,20 @@ const copyToClipboard = (content) => {
         </template>
       </RowWithLabel>
 
-      <RowWithLabel label="Private Key">
+      <RowWithLabel :label="$t('profile.credentials.form.privateKey')">
         <template #content>
           <v-tooltip>
             <template #activator="{ props: tp }">
               <span v-bind="tp">••••••••</span>
             </template>
-            <span>Private key is secret and cannot be read.</span>
+            <span>{{ $t('profile.credentials.form.privateKeySecret') }}</span>
           </v-tooltip>
         </template>
       </RowWithLabel>
     </div>
 
     <div v-else>
-      Unsupported credential type '{{ credentialDataType }}', cannot display.
+      {{ $t('profile.credentials.form.unsupported', {type: credentialDataType}) }}
     </div>
   </div>
 </template>
