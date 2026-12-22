@@ -61,6 +61,7 @@ class GatedJobRunnerTest {
     private ServiceOfferingVersionHandler versionHandler;
     private ServiceJobRegistry registry;
     private GatedJobRunner runner;
+    private final RequesterRights rights = mock(RequesterRights.class);
     private final OfferingDependencyChecker dependencyChecker = mock(OfferingDependencyChecker.class);
     private final java.util.List<GatedJobLifecycle> lifecycles = new ArrayList<>();
     private final UUID profileId = UUID.randomUUID();
@@ -83,7 +84,7 @@ class GatedJobRunnerTest {
         registry = mock(ServiceJobRegistry.class);
         runner = new GatedJobRunner(jobs, windows, jobGateService, deploymentHandler, updateHandler,
                 undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles, dependencyChecker,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                rights, Clock.fixed(NOW, ZoneOffset.UTC));
         instance = new ServiceInstance(UUID.randomUUID(), new ArrayList<>(), new HashMap<>(), UUID.randomUUID(),
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), new ArrayList<>(), new ArrayList<>());
         when(persistence.getByIdUnfiltered(instance.getId())).thenReturn(Optional.of(instance));
@@ -173,6 +174,30 @@ class GatedJobRunnerTest {
         windowOpen(false);
         runner.process(job);
         verify(windows).stateOf(any(), any());
+    }
+
+    @Test
+    void failsWhenTheRequesterLostARight() throws Exception {
+        var job = job(GatedJobType.UPDATE);
+        windowOpen(true);
+        org.mockito.Mockito.doThrow(new GatedJobStartRefusedException("the requester no longer has the role slm-operator"))
+                .when(rights).check(job);
+        runner.process(job);
+        verify(jobGateService).finish(eq(job), eq(GatedJobState.FAILED), any(), eq(JobGateEventType.GATE_FAILED),
+                eq("Start refused: the requester no longer has the role slm-operator"));
+        verifyNoInteractions(updateHandler);
+    }
+
+    @Test
+    void keepsWaitingWhileTheRightsAreUnknown() throws Exception {
+        var job = job(GatedJobType.UPDATE);
+        windowOpen(true);
+        org.mockito.Mockito.doThrow(new IllegalStateException("connection refused")).when(rights).check(job);
+        runner.process(job);
+        assertThat(job.getState()).isEqualTo(GatedJobState.WAITING);
+        assertThat(job.getLastEvaluation()).contains("rights of the requester");
+        verify(jobs).save(job);
+        verifyNoInteractions(updateHandler, jobGateService);
     }
 
     @Test
@@ -304,7 +329,7 @@ class GatedJobRunnerTest {
     private void setUp2() {
         runner = new GatedJobRunner(jobs, windows, jobGateService, deploymentHandler, updateHandler,
                 undeploymentHandler, persistence, versionHandler, () -> system, registry, lifecycles,
-                dependencyChecker, Clock.fixed(NOW, ZoneOffset.UTC));
+                dependencyChecker, rights, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private UpdateJobRun mockUpdateRun() {
