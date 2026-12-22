@@ -76,7 +76,7 @@ class ResourceQueryRestControllerTest {
         var skipped = UUID.randomUUID();
         when(service.setLocation(eq(new BulkLocationRequest(null,
                 new ResourceFilter(null, null, "PLC X", null, null, null), null)), any()))
-                .thenReturn(new BulkResult(3, List.of(new BulkResult.Skipped(skipped, BulkResult.SkipReason.NOT_FOUND))));
+                .thenReturn(new BulkResult(3, List.of(new BulkResult.Skipped(skipped, BulkResult.BulkSkipReason.NOT_FOUND))));
 
         mockMvc.perform(put("/resources/bulk/location").with(jwt()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"filter\": {\"product\": \"PLC X\"}, \"locationId\": null}"))

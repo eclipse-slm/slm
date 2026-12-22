@@ -395,7 +395,7 @@ public class ResourceQueryService {
                     changed.add(id);
                 } else {
                     skipped.add(new BulkResult.Skipped(id,
-                            found.contains(id) ? BulkResult.SkipReason.UNCHANGED : BulkResult.SkipReason.NOT_FOUND));
+                            found.contains(id) ? BulkResult.BulkSkipReason.UNCHANGED : BulkResult.BulkSkipReason.NOT_FOUND));
                 }
             }
         }

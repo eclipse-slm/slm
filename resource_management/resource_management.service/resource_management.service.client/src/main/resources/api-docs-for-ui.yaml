@@ -353,6 +353,11 @@ components:
             $ref: "#/components/schemas/Skipped"
           type: "array"
       type: "object"
+    BulkSkipReason:
+      enum:
+      - "NOT_FOUND"
+      - "UNCHANGED"
+      type: "string"
     Capability:
       discriminator:
         propertyName: "capabilityClass"
@@ -2185,18 +2190,13 @@ components:
           - $ref: "#/components/schemas/DeploymentType"
           - type: "null"
       type: "object"
-    SkipReason:
-      enum:
-      - "NOT_FOUND"
-      - "UNCHANGED"
-      type: "string"
     Skipped:
       properties:
         id:
           format: "uuid"
           type: "string"
         reason:
-          $ref: "#/components/schemas/SkipReason"
+          $ref: "#/components/schemas/BulkSkipReason"
       type: "object"
     SortDirection:
       enum:

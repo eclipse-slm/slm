@@ -363,9 +363,9 @@ class ResourceQueryServiceTest {
 
         assertThat(result.changed()).isEqualTo(1);
         assertThat(result.skipped()).containsExactlyInAnyOrder(
-                new BulkResult.Skipped(plc10, BulkResult.SkipReason.UNCHANGED),
-                new BulkResult.Skipped(bobs, BulkResult.SkipReason.NOT_FOUND),
-                new BulkResult.Skipped(unknown, BulkResult.SkipReason.NOT_FOUND));
+                new BulkResult.Skipped(plc10, BulkResult.BulkSkipReason.UNCHANGED),
+                new BulkResult.Skipped(bobs, BulkResult.BulkSkipReason.NOT_FOUND),
+                new BulkResult.Skipped(unknown, BulkResult.BulkSkipReason.NOT_FOUND));
         entityManager.clear();
         assertThat(entityManager.find(BasicResource.class, plc2).getLocationId()).isEqualTo(site.getId());
         assertThat(entityManager.find(BasicResource.class, bobs).getLocationId()).isEqualTo(otherSite.getId());
