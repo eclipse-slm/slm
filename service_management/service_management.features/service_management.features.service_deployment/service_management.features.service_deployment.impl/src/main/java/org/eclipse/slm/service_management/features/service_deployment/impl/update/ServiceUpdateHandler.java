@@ -325,6 +325,9 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 var serviceInstance = optionalServiceInstance.get();
                 serviceInstance.setServiceOfferingVersionId(jobDetails.getServiceOfferingVersion().getId());
                 this.serviceInstancePersistence.update(serviceInstance);
+                // only now: until the job succeeded the running version needs its access
+                this.serviceInstanceClientCredentialsIssuer.removeUnusedAccess(serviceOfferingVersion,
+                        serviceOrder.getServiceOptionValues(), serviceInstanceId);
 
                 LOG.info("Service '" + serviceInstanceId + "' update for user '" + userUuid + "' to version '" + serviceOfferingVersion.getVersion() + "' successful");
 

@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,16 +35,16 @@ import java.util.stream.Collectors;
  * Keycloak client credentials of a service instance: a confidential client {@code slm-service-<serviceInstanceId>}
  * with only the service account flow. The realm's default role (which contains the BaSyx write role
  * {@code basyx-write}) is removed from its service account. What the client may do depends on the client secret
- * variables the service offering version uses; it is reconciled (idempotently, also for an existing client) whenever
- * a secret is issued:
+ * variables the service offering version uses. Missing access is granted (idempotently, also for an existing client)
+ * whenever a secret is issued, access that is no longer needed is removed after the update succeeded
+ * ({@link #removeUnusedAccess}), so the running instance keeps its access if the job fails:
  * <ul>
  *     <li>{@link DeploymentVariableType#AAS_CLIENT_SECRET} (with {@code AAS_TOKEN_URL}, {@code AAS_CLIENT_ID}): an
  *     audience mapper for {@value #AUDIENCE}, i.e. read access to the BaSyx APIs.</li>
  *     <li>{@link DeploymentVariableType#SLM_CLIENT_SECRET} (with {@code SLM_API_URL}, {@code SLM_TOKEN_URL},
  *     {@code SLM_CLIENT_ID}): the realm role {@value DeviceAuditEventsRestApiConfig#DEVICE_ROLE} on the service
  *     account and an audience mapper for the client of Service Management, i.e. the instance may call the Service
- *     Management API as itself (e.g. report its device audit events, which are bound to this client). Without the
- *     variable, the role and the mapper are removed again.</li>
+ *     Management API as itself (e.g. report its device audit events, which are bound to this client).</li>
  * </ul>
  * Both variables refer to the same client and the same secret: a deploy or update job issues the secret at most once.
  *
@@ -76,6 +77,8 @@ public class ServiceInstanceClientCredentialsIssuer {
     public static final String SECRET_VAR = "service_client_secret";
     /** Client id of Service Management if none is configured (tests). */
     static final String DEFAULT_SERVICE_MANAGEMENT_CLIENT_ID = "service_management";
+
+    private static final int CLIENT_PAGE_SIZE = 100;
 
     private static final String INCLUDED_CLIENT_AUDIENCE = "included.client.audience";
 
@@ -202,8 +205,8 @@ public class ServiceInstanceClientCredentialsIssuer {
      * Sets the secret of the client of the service instance as value of the options that use a client secret
      * deployment variable ({@code AAS_CLIENT_SECRET}, {@code SLM_CLIENT_SECRET}), until the returned scope is closed:
      * generate the compose file / manifest inside a try-with-resources block, so the secret does not end up in the
-     * stored order. Issues the secret (creates the client or takes the secret of the existing one, and reconciles what
-     * the client may access) once, and only if there are such options.
+     * stored order. Issues the secret (creates the client or takes the secret of the existing one, and grants the
+     * access it needs) once, and only if there are such options.
      */
     public ClientSecretScope applyClientSecret(ServiceOfferingVersion serviceOfferingVersion,
                                                List<ServiceOptionValue> serviceOptionValues,
@@ -213,10 +216,7 @@ public class ServiceInstanceClientCredentialsIssuer {
             return ClientSecretScope.NONE;
         }
         var placeholders = secretOptionValues.stream().map(sov -> String.valueOf(sov.getValue())).toList();
-        var access = new ClientAccess(
-                placeholders.contains(DeploymentVariableType.AAS_CLIENT_SECRET.getKey()),
-                placeholders.contains(DeploymentVariableType.SLM_CLIENT_SECRET.getKey()));
-        var secret = this.issueSecret(serviceInstanceId, access);
+        var secret = this.issueSecret(serviceInstanceId, accessOf(secretOptionValues));
         secretOptionValues.forEach(sov -> sov.setValue(secret));
         var optionIds = secretOptionValues.stream().map(ServiceOptionValue::getServiceOptionId)
                 .collect(Collectors.toUnmodifiableSet());
@@ -227,14 +227,82 @@ public class ServiceInstanceClientCredentialsIssuer {
         });
     }
 
+    /** What the client needs for these options (which hold the names of the client secret variables). */
+    private static ClientAccess accessOf(List<ServiceOptionValue> secretOptionValues) {
+        var variables = secretOptionValues.stream().map(sov -> String.valueOf(sov.getValue())).toList();
+        return new ClientAccess(variables.contains(DeploymentVariableType.AAS_CLIENT_SECRET.getKey()),
+                variables.contains(DeploymentVariableType.SLM_CLIENT_SECRET.getKey()));
+    }
+
+    /** Whether the offering version uses a client secret variable, i.e. its instances have a client. */
+    public static boolean usesClientSecret(ServiceOfferingVersion serviceOfferingVersion,
+                                           List<ServiceOptionValue> serviceOptionValues) {
+        return serviceOptionValues != null && serviceOfferingVersion.getServiceOptionCategories() != null
+                && !clientSecretOptionValues(serviceOfferingVersion, serviceOptionValues).isEmpty();
+    }
+
+    /**
+     * Removes what the client of the service instance no longer needs after a successful update to the version: access
+     * of a client secret variable that is no longer used, or the whole client if none is used any more. Best effort:
+     * errors are logged, the update itself is done.
+     */
+    public void removeUnusedAccess(ServiceOfferingVersion serviceOfferingVersion,
+                                   List<ServiceOptionValue> serviceOptionValues, UUID serviceInstanceId) {
+        if (!usesClientSecret(serviceOfferingVersion, serviceOptionValues)) {
+            this.deleteClient(serviceInstanceId);
+            return;
+        }
+        var clientId = clientId(serviceInstanceId);
+        try {
+            var clients = this.realmResourceSupplier.get().clients();
+            var existing = clients.findByClientId(clientId);
+            if (!existing.isEmpty()) {
+                this.reconcileAccess(clients.get(existing.get(0).getId()), clientId,
+                        accessOf(clientSecretOptionValues(serviceOfferingVersion, serviceOptionValues)), true);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("Removing unused access of Keycloak client '{}' of service instance [id='{}'] failed ({})",
+                    clientId, serviceInstanceId, e.getClass().getSimpleName());
+        }
+    }
+
+    /** Ids of all service instances that have a client in the realm, whether the instance (still) exists or not. */
+    public Set<UUID> findServiceInstanceIdsWithClient() {
+        var clients = this.realmResourceSupplier.get().clients();
+        var result = new HashSet<UUID>();
+        List<ClientRepresentation> page;
+        var first = 0;
+        do {
+            page = clients.findAll(CLIENT_ID_PREFIX, false, true, first, CLIENT_PAGE_SIZE);
+            for (var client : page) {
+                serviceInstanceIdOf(client.getClientId()).ifPresent(result::add);
+            }
+            first += CLIENT_PAGE_SIZE;
+        } while (page.size() == CLIENT_PAGE_SIZE);
+        return result;
+    }
+
+    /** The service instance of a client id; empty for any other client (the search matches parts of the id). */
+    private static Optional<UUID> serviceInstanceIdOf(String clientId) {
+        if (clientId == null || !clientId.startsWith(CLIENT_ID_PREFIX)) {
+            return Optional.empty();
+        }
+        try {
+            var id = UUID.fromString(clientId.substring(CLIENT_ID_PREFIX.length()));
+            return clientId(id).equals(clientId) ? Optional.of(id) : Optional.empty();
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
     /** Like {@link #issueSecret(UUID, ClientAccess)} with read access to the BaSyx APIs only. */
     public String issueSecret(UUID serviceInstanceId) {
         return this.issueSecret(serviceInstanceId, ClientAccess.BASYX_ONLY);
     }
 
     /**
-     * Creates the client of the service instance, or takes over the existing one, and reconciles its roles and audience
-     * mappers with the given access. Returns the secret Keycloak generated for a new client, or the current secret of an
+     * Creates the client of the service instance, or takes over the existing one, and grants the given access (roles and
+     * audience mappers; other access is kept, see {@link #removeUnusedAccess}). Returns the secret Keycloak generated for a new client, or the current secret of an
      * existing client (the secret is not rotated, see the class comment); a new secret is generated only if Keycloak
      * returns none for an existing client.
      */
@@ -248,13 +316,13 @@ public class ServiceInstanceClientCredentialsIssuer {
             try (var response = clients.create(clientRepresentation(clientId))) {
                 if (response.getStatus() == 201) {
                     var client = clientResource(clientId);
-                    this.reconcileAccess(client, clientId, access);
+                    this.reconcileAccess(client, clientId, access, false);
                     secret = client.getSecret().getValue();
                     LOG.info("Created Keycloak client '{}' for service instance [id='{}']", clientId, serviceInstanceId);
                 } else if (response.getStatus() == 409) {
                     // created concurrently, take over the existing client
                     var client = clientResource(clientId);
-                    this.reconcileAccess(client, clientId, access);
+                    this.reconcileAccess(client, clientId, access, false);
                     secret = currentSecret(client, clientId);
                 } else {
                     throw new IllegalStateException("Creating Keycloak client '" + clientId + "' failed with HTTP "
@@ -263,7 +331,7 @@ public class ServiceInstanceClientCredentialsIssuer {
             }
         } else {
             var client = clients.get(existing.get(0).getId());
-            this.reconcileAccess(client, clientId, access);
+            this.reconcileAccess(client, clientId, access, false);
             secret = currentSecret(client, clientId);
         }
         if (secret == null || secret.isEmpty()) {
@@ -283,22 +351,24 @@ public class ServiceInstanceClientCredentialsIssuer {
         return client.generateNewSecret().getValue();
     }
 
-    private void reconcileAccess(ClientResource client, String clientId, ClientAccess access) {
-        this.reconcileRealmRoles(client, clientId, access);
+    /** @param removeUnused whether access that is not part of {@code access} is removed */
+    private void reconcileAccess(ClientResource client, String clientId, ClientAccess access, boolean removeUnused) {
+        this.reconcileRealmRoles(client, clientId, access, removeUnused);
         var mappers = client.getProtocolMappers();
         var existingMappers = mappers.getMappers();
-        this.reconcileMapper(mappers, existingMappers, audienceMapper(), access.basyx(), clientId);
+        this.reconcileMapper(mappers, existingMappers, audienceMapper(), access.basyx(), removeUnused, clientId);
         this.reconcileMapper(mappers, existingMappers,
                 serviceManagementAudienceMapper(this.serviceManagementClientIdSupplier.get()),
-                access.serviceManagement(), clientId);
+                access.serviceManagement(), removeUnused, clientId);
     }
 
     /**
      * The service account of a new client gets the realm's default role, which contains {@code basyx-write}: remove
      * it, the client gets only what the access needs. The role {@code slm-device} is assigned only with access to
-     * Service Management (and created in the realm if it does not exist yet), otherwise removed.
+     * Service Management (and created in the realm if it does not exist yet), otherwise removed if
+     * {@code removeUnused}.
      */
-    private void reconcileRealmRoles(ClientResource client, String clientId, ClientAccess access) {
+    private void reconcileRealmRoles(ClientResource client, String clientId, ClientAccess access, boolean removeUnused) {
         var realm = this.realmResourceSupplier.get();
         RoleRepresentation defaultRole = realm.toRepresentation().getDefaultRole();
         if (defaultRole == null) {
@@ -309,7 +379,7 @@ public class ServiceInstanceClientCredentialsIssuer {
         var assignedRoles = realmRoles.listAll();
         var toRemove = assignedRoles.stream()
                 .filter(role -> defaultRole.getName().equals(role.getName())
-                        || (!access.serviceManagement()
+                        || (removeUnused && !access.serviceManagement()
                             && DeviceAuditEventsRestApiConfig.DEVICE_ROLE.equals(role.getName())))
                 .toList();
         if (!toRemove.isEmpty()) {
@@ -346,14 +416,15 @@ public class ServiceInstanceClientCredentialsIssuer {
     }
 
     private void reconcileMapper(ProtocolMappersResource mappers, List<ProtocolMapperRepresentation> existingMappers,
-                                 ProtocolMapperRepresentation wanted, boolean present, String clientId) {
+                                 ProtocolMapperRepresentation wanted, boolean present, boolean removeUnused,
+                                 String clientId) {
         var existing = existingMappers == null ? List.<ProtocolMapperRepresentation>of() : existingMappers.stream()
                 .filter(mapper -> wanted.getName().equals(mapper.getName()))
                 .toList();
         var upToDate = existing.stream().anyMatch(mapper -> mapper.getConfig() != null
                 && wanted.getConfig().get(INCLUDED_CLIENT_AUDIENCE).equals(mapper.getConfig().get(INCLUDED_CLIENT_AUDIENCE)));
         for (var mapper : existing) {
-            if (!present || !upToDate) {
+            if (present ? !upToDate : removeUnused) {
                 mappers.delete(mapper.getId());
                 LOG.info("Removed audience mapper '{}' from Keycloak client '{}'", mapper.getName(), clientId);
             }

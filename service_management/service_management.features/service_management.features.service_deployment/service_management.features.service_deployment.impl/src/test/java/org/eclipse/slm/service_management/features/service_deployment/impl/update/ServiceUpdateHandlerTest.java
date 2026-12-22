@@ -52,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -63,6 +64,7 @@ class ServiceUpdateHandlerTest {
     private ServiceInstancePersistence serviceInstancePersistence;
     private ServiceInstanceEventMessageSender serviceInstanceEventMessageSender;
     private ServiceUpdateHandler serviceUpdateHandler;
+    private ServiceInstanceClientCredentialsIssuer clientCredentialsIssuer;
 
     private UUID ansibleJobId;
     private UUID hosterResourceId;
@@ -114,12 +116,12 @@ class ServiceUpdateHandlerTest {
         when(ansibleJobSubmitter.submitToTargets(anyString(), any(), org.mockito.ArgumentMatchers.anyList(), any(),
                 anyMap(), anyMap(), any(), any(), any())).thenReturn(job(ansibleJobId));
 
+        clientCredentialsIssuer = spy(new ServiceInstanceClientCredentialsIssuer(
+                () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"));
         serviceUpdateHandler = new ServiceUpdateHandler(serviceJobRegistry,
                 resourceManagementClientFactory, serviceOrderJpaRepository, serviceInstancePersistence,
                 serviceInstanceEventMessageSender,
-                new org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceInstanceClientCredentialsIssuer(
-                        () -> { throw new IllegalStateException("no Keycloak in this test"); }, () -> "https://keycloak/token"),
-                minioClient);
+                clientCredentialsIssuer, minioClient);
     }
 
     @Test
@@ -317,6 +319,8 @@ class ServiceUpdateHandlerTest {
                 Set.of("/owner-group"));
         assertThat(updateJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.SUCCESSFULL);
         verify(serviceOrderJpaRepository).save(updateJobRun.getServiceOrder());
+        verify(clientCredentialsIssuer).removeUnusedAccess(targetVersion,
+                updateJobRun.getServiceOrder().getServiceOptionValues(), serviceInstance.getId());
     }
 
     @Test
@@ -329,6 +333,8 @@ class ServiceUpdateHandlerTest {
         assertThat(updateJobRun.getServiceOrder().getServiceOrderResult()).isEqualTo(ServiceOrderResult.FAILED);
         verify(serviceOrderJpaRepository).save(updateJobRun.getServiceOrder());
         verify(serviceInstancePersistence, never()).update(any());
+        // the running version still needs its access
+        verify(clientCredentialsIssuer, never()).removeUnusedAccess(any(), any(), any());
     }
 
     @Test

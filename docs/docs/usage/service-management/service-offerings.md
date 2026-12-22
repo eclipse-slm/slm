@@ -214,10 +214,14 @@ service instance. If the offering version uses
 `SLM_CLIENT_SECRET`, Service Management additionally assigns the realm role `slm-device` to the client's service
 account (the role is created in the realm if it does not exist) and adds an audience mapper for the client of Service
 Management (`service_management`, the client id from its Keycloak configuration). With `AAS_CLIENT_SECRET` the client
-gets the audience `basyx`. Both are reconciled on every deploy and update job: a version that no longer uses
-`SLM_CLIENT_SECRET` removes the role and the mapper again (the same applies to `AAS_CLIENT_SECRET` and the `basyx`
-audience). A version that uses neither secret variable leaves the client as it is (it is deleted with the service
-instance).
+gets the audience `basyx`. Missing access is added when a deploy or update job is prepared. Access that the new version
+no longer uses is removed after the update succeeded, so the running instance keeps it if the job fails. An update to a
+version that uses neither secret variable deletes the client.
+
+The client is deleted with the service instance, and also if the deployment job is rejected or fails. In addition,
+Service Management checks every hour for clients without service instance and deletes a client if two consecutive checks
+find neither the instance nor a running operation of it
+(`service-management.deployment.orphaned-client-check-interval-ms`).
 
 Reporting audit events is bound to the service instance: the access token must carry the realm role `slm-device` and
 its claim `azp` must be the instance's own client `slm-service-<service instance id>`; otherwise Service Management
