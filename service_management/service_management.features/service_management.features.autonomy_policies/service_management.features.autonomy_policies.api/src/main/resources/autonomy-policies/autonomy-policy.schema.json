@@ -89,7 +89,11 @@
             }
           }
         },
-        "allowStacking": { "type": "boolean", "default": false }
+        "allowStacking": { "type": "boolean", "default": false },
+        "maxTargets": {
+          "type": "integer", "minimum": 1,
+          "description": "Most service instances a change with several targets (a rollout) may change to be approved automatically; absent means rollouts are never approved automatically"
+        }
       }
     }
   }

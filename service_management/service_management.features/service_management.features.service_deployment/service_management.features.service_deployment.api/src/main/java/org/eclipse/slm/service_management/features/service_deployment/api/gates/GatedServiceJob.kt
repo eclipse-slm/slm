@@ -49,7 +49,7 @@ class GatedServiceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     var deploymentCapabilityServiceId: UUID? = null
 
     /**
-     * Deployment only: the resolved service option values of the order. Never returned by the API (they can contain
+     * Deployment: the resolved service option values of the order; update: the values to change. Never returned by the API (they can contain
      * passwords); only used to build the job when the window opens.
      */
     @get:JsonIgnore

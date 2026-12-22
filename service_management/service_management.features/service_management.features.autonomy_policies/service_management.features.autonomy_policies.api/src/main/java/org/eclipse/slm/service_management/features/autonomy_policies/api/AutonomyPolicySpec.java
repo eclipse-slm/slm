@@ -89,6 +89,8 @@ public record AutonomyPolicySpec(
      * @param requiredEvidence evidence the change request must carry (e.g. a green test report)
      * @param allowStacking    if false (default), no change is approved automatically while an earlier automatic
      *                         approval on the same target is not yet reviewed
+     * @param maxTargets       most service instances a change with several targets (a rollout) may change to be
+     *                         approved automatically; absent means such changes are never approved automatically
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Envelope(
@@ -97,11 +99,17 @@ public record AutonomyPolicySpec(
             List<AllowedChange> allowedChanges,
             RateLimit rateLimit,
             List<RequiredEvidence> requiredEvidence,
-            Boolean allowStacking
+            Boolean allowStacking,
+            Integer maxTargets
     ) {
         public Envelope {
             allowedChanges = allowedChanges == null ? List.of() : List.copyOf(allowedChanges);
             requiredEvidence = requiredEvidence == null ? List.of() : List.copyOf(requiredEvidence);
+        }
+
+        public Envelope(Integer maxRiskClass, List<String> allowedActions, List<AllowedChange> allowedChanges,
+                        RateLimit rateLimit, List<RequiredEvidence> requiredEvidence, Boolean allowStacking) {
+            this(maxRiskClass, allowedActions, allowedChanges, rateLimit, requiredEvidence, allowStacking, null);
         }
 
         public boolean stackingAllowed() {

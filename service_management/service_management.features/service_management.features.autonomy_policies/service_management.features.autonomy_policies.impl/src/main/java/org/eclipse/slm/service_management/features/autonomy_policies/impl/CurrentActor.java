@@ -4,6 +4,8 @@ import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeManagementRoles;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.AgentRecognizer;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ApproverResolver;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ResourceReadAccess;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceReadAccess;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -11,9 +13,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
+import java.util.UUID;
+
 /**
  * Who is acting, and whether the actor may approve or revoke a policy or raise autonomy: an SLM admin or an approver
- * of the highest risk class the policy approves automatically, signed in as a person. Never via API key and never an
+ * of the highest risk class the policy approves automatically with read access to the targets of the policy (see
+ * {@link #mayReadTargets}), signed in as a person. Never via API key and never an
  * agent (same notion of agent as the change requests: role slm-agent or slm-device, service account, agent client).
  */
 @Component
@@ -25,10 +31,18 @@ public class CurrentActor {
 
     private final ObjectProvider<AgentRecognizer> agentRecognizer;
 
+    private final ObjectProvider<ResourceReadAccess> resourceReadAccess;
+
+    private final ObjectProvider<ServiceInstanceReadAccess> serviceInstanceReadAccess;
+
     public CurrentActor(ObjectProvider<ApproverResolver> approverResolver,
-                        ObjectProvider<AgentRecognizer> agentRecognizer) {
+                        ObjectProvider<AgentRecognizer> agentRecognizer,
+                        ObjectProvider<ResourceReadAccess> resourceReadAccess,
+                        ObjectProvider<ServiceInstanceReadAccess> serviceInstanceReadAccess) {
         this.approverResolver = approverResolver;
         this.agentRecognizer = agentRecognizer;
+        this.resourceReadAccess = resourceReadAccess;
+        this.serviceInstanceReadAccess = serviceInstanceReadAccess;
     }
 
     public String id() {
@@ -57,6 +71,28 @@ public class CurrentActor {
         }
         var resolver = approverResolver.getIfAvailable();
         return resolver != null && resolver.canApprove(maxRiskClass, authentication);
+    }
+
+    /**
+     * Whether the actor may read all given resources and service instances. False if there is no access check
+     * available for one of them.
+     */
+    public boolean mayReadTargets(Collection<UUID> resourceIds, Collection<UUID> serviceInstanceIds) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return false;
+        }
+        if (!resourceIds.isEmpty()) {
+            var resources = resourceReadAccess.getIfAvailable();
+            if (resources == null || !resources.readable(resourceIds, authentication).containsAll(resourceIds)) {
+                return false;
+            }
+        }
+        if (serviceInstanceIds.isEmpty()) {
+            return true;
+        }
+        var instances = serviceInstanceReadAccess.getIfAvailable();
+        return instances != null && serviceInstanceIds.stream().allMatch(id -> instances.mayRead(id, authentication));
     }
 
     /** A signed-in SLM admin (not via API key, not an agent), e.g. to switch the global autonomy level on again. */

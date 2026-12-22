@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.verification;
 
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.serviceinstances.ServiceInstance;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.impl.gates.JobGateService;
@@ -236,6 +237,8 @@ public class PostDeploymentVerifier {
             this.serviceOrderJpaRepository.save(order);
             return;
         }
+        // before finish: the change log entry of the verification takes the last result from the order
+        order.setVerificationLastResult("FAILED");
         this.finish(order, VerificationState.FAILED);
         this.rollback(order, result);
     }
@@ -246,7 +249,9 @@ public class PostDeploymentVerifier {
             return;
         }
         var orders = this.serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId());
-        var targetVersionId = ServiceInstancesHandler.defaultRollbackTarget(orders).orElse(null);
+        // An update that only changed option values goes back to the previous values, not to the previous version
+        var targetVersionId = onlyOptionsChanged(orders, order) ? order.getServiceOfferingVersionId()
+                : ServiceInstancesHandler.defaultRollbackTarget(orders).orElse(null);
         var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceInstance.getServiceOfferingId());
         var targetVersion = targetVersionId == null ? null : serviceOffering.hasVersionWithId(targetVersionId).orElse(null);
         if (targetVersion == null) {
@@ -278,6 +283,18 @@ public class PostDeploymentVerifier {
             this.recordRollbackProblem(order, "Post-deployment check " + result + ", but the rollback could not be "
                     + "started (" + e.getClass().getSimpleName() + ")");
         }
+    }
+
+    /** Whether the instance already ran the version of the order before it, with other option values. */
+    static boolean onlyOptionsChanged(List<ServiceOrder> orders, ServiceOrder order) {
+        return orders.stream()
+                .filter(o -> o.getServiceOrderResult() == ServiceOrderResult.SUCCESSFULL
+                        && !o.getId().equals(order.getId()) && o.getCreated().before(order.getCreated()))
+                .max(java.util.Comparator.comparing(ServiceOrder::getCreated))
+                .filter(previous -> order.getServiceOfferingVersionId().equals(previous.getServiceOfferingVersionId()))
+                .filter(previous -> !Set.copyOf(previous.getServiceOptionValues())
+                        .equals(Set.copyOf(order.getServiceOptionValues())))
+                .isPresent();
     }
 
     /**

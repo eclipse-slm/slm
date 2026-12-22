@@ -27,7 +27,9 @@ public interface ChangeRequestQueries {
      */
     List<ChangeRequest> findDecidedSince(Instant since);
 
-    /** The change requests of the target ({@code targetId} as resource or instance) whose review is still pending. */
+    /** The change requests of the target ({@code targetId} as resource or instance, for a rollout
+     * also as affected one) whose review is still pending.
+     */
     List<ChangeRequest> findPendingReviewsByTarget(UUID targetId);
 
     /** The change request that started the ansible job, if any. */
