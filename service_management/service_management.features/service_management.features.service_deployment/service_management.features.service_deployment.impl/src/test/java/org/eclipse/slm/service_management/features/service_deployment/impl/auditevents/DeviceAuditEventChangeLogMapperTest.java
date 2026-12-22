@@ -61,15 +61,17 @@ class DeviceAuditEventChangeLogMapperTest {
     }
 
     @Test
-    void eventWithActorIsRecordedAsAgent() {
+    void actorNamedByTheDeviceIsOnlyADetail() {
         var event = event("agent:planner-7", "policy-1");
 
         var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event, Map.of(), Map.of());
 
-        assertThat(entry.getActor().getType()).isEqualTo(ChangeLogActorType.AGENT);
-        assertThat(entry.getActor().getSubject()).isEqualTo("agent:planner-7");
+        assertThat(entry.getActor().getType()).isEqualTo(ChangeLogActorType.DEVICE);
+        assertThat(entry.getActor().getSubject()).isEqualTo("service-account-edge-guard");
         assertThat(entry.getActor().getSource()).isEqualTo("edge-guard@host-1");
-        assertThat(entry.getDetails()).containsEntry("submittedBy", "service-account-edge-guard");
+        assertThat(entry.getDetails())
+                .containsEntry("submittedBy", "service-account-edge-guard")
+                .containsEntry("reportedActor", "agent:planner-7");
     }
 
     @Test
@@ -88,6 +90,7 @@ class DeviceAuditEventChangeLogMapperTest {
         additional.put("submittedBy", "spoofed");
         details.put("origin", "spoofed");
         details.put("deviceEventId", "spoofed");
+        details.put("reportedActor", "spoofed");
 
         var entry = DeviceAuditEventChangeLogMapper.toChangeLogEntry(event(null, "p"), details, additional);
 

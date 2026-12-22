@@ -699,7 +699,8 @@ components:
           - "null"
         actor:
           description: "Identity of the agent that made the change (optional; absent\
-            \ means the device itself)"
+            \ means the device itself). Not verified: the actor of the change log\
+            \ entry is the reporting device, this value goes to its details as reportedActor"
           type:
           - "string"
           - "null"
@@ -4005,8 +4006,9 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/DeviceAuditEventBatchRejection"
-          description: "Rate limit of the service instance exceeded; retry after the\
-            \ seconds in the Retry-After header"
+          description: "Rate limit of the service instance exceeded (counts all submitted\
+            \ events, also of rejected batches); retry after the seconds in the Retry-After\
+            \ header"
         "500":
           content:
             '*/*':

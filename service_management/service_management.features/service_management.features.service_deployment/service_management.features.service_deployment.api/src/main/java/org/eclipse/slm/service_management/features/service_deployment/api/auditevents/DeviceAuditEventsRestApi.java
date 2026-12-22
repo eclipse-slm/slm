@@ -49,7 +49,7 @@ public interface DeviceAuditEventsRestApi {
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     @ApiResponse(responseCode = "413", description = "Batch has more events or bytes than allowed; split it",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
-    @ApiResponse(responseCode = "429", description = "Rate limit of the service instance exceeded; retry after the "
+    @ApiResponse(responseCode = "429", description = "Rate limit of the service instance exceeded (counts all submitted events, also of rejected batches); retry after the "
             + "seconds in the Retry-After header",
             content = @Content(schema = @Schema(implementation = DeviceAuditEventBatchRejection.class)))
     @ApiResponse(responseCode = "507", description = "Maximum number of stored events of the service instance reached",

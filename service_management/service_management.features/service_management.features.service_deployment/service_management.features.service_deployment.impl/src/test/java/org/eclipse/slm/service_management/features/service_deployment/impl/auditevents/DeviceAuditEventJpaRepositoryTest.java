@@ -138,6 +138,26 @@ class DeviceAuditEventJpaRepositoryTest {
         assertThat(stored.getChangeLogLastError()).isEqualTo("boom");
     }
 
+    @Test
+    void deletesByReceiveTimeAndByInstance() {
+        var instanceId = UUID.randomUUID();
+        var otherInstanceId = UUID.randomUUID();
+        var old = retryEntity(instanceId, "2025-12-01T00:00:00Z", DeviceAuditEventChangeLogStatus.RECORDED, 1, null);
+        var recent = retryEntity(instanceId, "2026-12-01T00:00:00Z", DeviceAuditEventChangeLogStatus.RECORDED, 1, null);
+        var other = retryEntity(otherInstanceId, "2026-12-01T00:00:00Z", DeviceAuditEventChangeLogStatus.RECORDED, 1, null);
+        repository.saveAllAndFlush(List.of(old, recent, other));
+        entityManager.clear();
+
+        assertThat(repository.findServiceInstanceIds()).contains(instanceId, otherInstanceId).doesNotHaveDuplicates();
+        assertThat(repository.deleteReceivedBefore(Instant.parse("2026-01-01T00:00:00Z"))).isEqualTo(1);
+        assertThat(repository.existsById(old.getChangeLogEntryId())).isFalse();
+        assertThat(repository.existsById(recent.getChangeLogEntryId())).isTrue();
+
+        assertThat(repository.deleteOfServiceInstance(instanceId)).isEqualTo(1);
+        assertThat(repository.countByServiceInstanceId(instanceId)).isZero();
+        assertThat(repository.countByServiceInstanceId(otherInstanceId)).isEqualTo(1);
+    }
+
     private DeviceAuditEventEntity retryEntity(UUID instanceId, String receivedAt, DeviceAuditEventChangeLogStatus status,
                                                int attempts, Instant nextAttemptAt) {
         var entity = entity(instanceId, "LOCAL_ROLLBACK", "2026-12-15T06:00:00Z");
