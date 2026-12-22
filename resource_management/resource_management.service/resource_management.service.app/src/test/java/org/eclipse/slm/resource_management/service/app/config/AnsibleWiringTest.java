@@ -218,6 +218,8 @@ class AnsibleWiringTest {
         // no target runtimes known: actions without image variants run with their own image
         when(targetRuntimeService.select(any(), any(), any())).thenAnswer(invocation -> ImageSelector.select(
                 invocation.getArgument(0), invocation.getArgument(1), List.of(), List.of()));
+        when(targetRuntimeService.selectOrProbe(any(), any(), any(), any())).thenAnswer(invocation -> ImageSelector.select(
+                invocation.getArgument(0), invocation.getArgument(1), List.of(), List.of()));
     }
 
     @Test
