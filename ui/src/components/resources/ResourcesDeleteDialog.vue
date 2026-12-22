@@ -81,7 +81,7 @@ const names = useDeviceNamesStore();
 const nameOf = (id: string) => names.nameOf(id) ?? id;
 const tooMany = computed(() => props.resourceIds.length > MAX_BULK_DEVICES);
 
-const {entries, running, done, run, cancel} = useBulkRun(async id => {
+const {entries, running, stoppedBy, done, run, cancel} = useBulkRun(async id => {
   await ResourceManagementClient.resourcesApi.deleteResource(id);
   return 'started';
 });
@@ -99,7 +99,12 @@ async function remove() {
   const deleted = entries.value.filter(({state}) => state === 'started').map(({id}) => id);
   const failed = entries.value.filter(({state}) => state === 'failed');
   if (failed.length > 0) {
-    $toast.error([t('devices.deleteFailed', {count: n(failed.length)}), failed[0].message].filter(Boolean).join(' '));
+    const notStarted = entries.value.filter(({state}) => state === 'not-started').length;
+    $toast.error([
+      t('devices.deleteFailed', {count: n(failed.length)}),
+      failed[0].message,
+      stoppedBy.value === 'failures' && notStarted > 0 ? t('devices.deleteStopped', {count: n(notStarted)}) : '',
+    ].filter(Boolean).join(' '));
   }
   // Only now: the pages react to a removed device
   deleted.forEach(id => store.deleteResource(id));

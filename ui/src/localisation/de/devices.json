@@ -223,5 +223,6 @@
   "deleteTooMany": "Höchstens {max} Geräte lassen sich auf einmal löschen, {count} sind ausgewählt. Bitte weniger Geräte auswählen.",
   "columnUp": "{name} nach oben",
   "columnDown": "{name} nach unten",
-  "columnsReset": "Zurücksetzen"
+  "columnsReset": "Zurücksetzen",
+  "deleteStopped": "Wegen zu vieler Fehler angehalten, {count} Geräte wurden nicht versucht."
 }

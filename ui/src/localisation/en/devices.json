@@ -223,5 +223,6 @@
   "deleteTooMany": "At most {max} devices can be deleted at once, {count} are selected. Select fewer devices.",
   "columnUp": "Move {name} up",
   "columnDown": "Move {name} down",
-  "columnsReset": "Reset"
+  "columnsReset": "Reset",
+  "deleteStopped": "Stopped because of too many failures, {count} devices were not tried."
 }
