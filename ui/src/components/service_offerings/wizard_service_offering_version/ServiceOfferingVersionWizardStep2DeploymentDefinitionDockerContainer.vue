@@ -1,93 +1,46 @@
 <template>
-  <v-container
-    fluid
+  <ValidationForm
+    v-slot="{ handleSubmit }"
+    @submit="() => {}"
   >
-    <ValidationForm
-      ref="observer"
-      v-slot="{ meta, handleSubmit, validate }"
-    >
-      <v-list :opened="['Container', 'Environment']">
-        <v-list-group value="Container">
-          <template #activator="{props}">
-            <v-list-item
-              v-bind="props"
-              title="Container"
-            />
-          </template>
+    <base-material-card :title="$t('catalog.wizard.container')">
+      <docker-container-image-name v-model:new-service-offering="localVersion" />
+      <div class="slm-field-row">
+        <docker-container-restart-policy v-model:new-service-offering="localVersion" />
+        <service-repository-select
+          v-model="localVersion.serviceRepositories"
+          :service-vendor-id="serviceVendorId"
+        />
+      </div>
+      <p class="text-muted mb-0 mt-2">
+        {{ $t('catalog.wizard.serviceOptionHint') }}
+      </p>
+      <docker-container-port-mapping
+        v-model:port-mappings="localVersion.deploymentDefinition.portMappings"
+        editable
+      />
+      <docker-container-volume-mapping
+        v-model:volumes="localVersion.deploymentDefinition.volumes"
+        editable
+      />
+      <docker-container-environment-variables
+        v-model:environment-variables="localVersion.deploymentDefinition.environmentVariables"
+        editable
+        addable
+      />
+      <docker-container-labels
+        v-model:labels="localVersion.deploymentDefinition.labels"
+        editable
+      />
+    </base-material-card>
 
-          <div v-if="config_Container">
-            <docker-container-image-name
-              v-model:new-service-offering="localVersion"
-            />
-
-            <service-repository-select
-              v-model="localVersion.serviceRepositories"
-              label="Docker Registry Credentials"
-              :service-vendor-id="serviceVendorId"
-              :multiple="false"
-            />
-
-            <docker-container-restart-policy
-              v-model:new-service-offering="localVersion"
-            />
-
-            <docker-container-port-mapping
-              v-model:port-mappings="localVersion.deploymentDefinition.portMappings"
-              :editable="true"
-            />
-
-            <docker-container-volume-mapping
-              v-model:volumes="localVersion.deploymentDefinition.volumes"
-              :editable="true"
-            />
-
-            <docker-container-labels
-              v-model:labels="localVersion.deploymentDefinition.labels"
-              :editable="true"
-            />
-          </div>
-        </v-list-group>
-
-        <v-list-group value="Environment">
-          <template #activator="{props}">
-            <v-list-item
-              v-bind="props"
-              title="Environment"
-            />
-          </template>
-
-          <docker-container-environment-variables
-            v-if="config_Environment"
-            v-model:environment-variables="localVersion.deploymentDefinition.environmentVariables"
-            :editable="true"
-            :addable="true"
-          />
-        </v-list-group>
-        <v-row>
-          <v-col />
-        </v-row>
-      </v-list>
-      <!-- Navigation Buttons-->
-      <v-card-actions>
-        <v-btn
-          variant="elevated"
-          color="secondary"
-          type="submit"
-          @click="onCancelButtonClicked()"
-        >
-          {{ $t('buttons.Back') }}
-        </v-btn>
-        <v-spacer />
-        <v-btn
-          variant="elevated"
-          :color="!meta.valid ? 'disable' : 'secondary'"
-          @click="!meta.valid ? validate() : handleSubmit(onNextButtonClicked)"
-        >
-          {{ $t('buttons.Next') }}
-        </v-btn>
-      </v-card-actions>
-    </ValidationForm>
-  </v-container>
+    <wizard-actions
+      :back="$t('buttons.Back')"
+      :next="$t('catalog.next')"
+      @back="onCancelButtonClicked"
+      @next="handleSubmit(onNextButtonClicked)"
+    />
+  </ValidationForm>
 </template>
 
 <script>
@@ -112,6 +65,7 @@ import DockerContainerImageName
   from '@/components/service_offerings/wizard_service_offering_version/Docker/DockerContainerImageName'
 import ServiceRepositorySelect
   from '@/components/service_offerings/wizard_service_offering_version/ServiceRepositorySelect'
+import WizardActions from "@/components/service_offerings/wizard/WizardActions.vue";
 import {Form as ValidationForm} from "vee-validate";
 
 export default {
@@ -124,7 +78,8 @@ export default {
       DockerContainerImageName,
       DockerContainerEnvironmentVariables,
       ServiceRepositorySelect,
-      ValidationForm
+      ValidationForm,
+      WizardActions
     },
     mixins: [serviceOfferingVersionStepMixin],
     props: {
@@ -146,8 +101,6 @@ export default {
     data () {
       return {
         stepNumber: 2,
-        config_Container: true,
-        config_Environment: true,
       }
     },
 

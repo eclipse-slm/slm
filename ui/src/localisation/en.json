@@ -460,15 +460,6 @@
     "PropertyValue": "Property Value",
     "ParentSubmodelsSemanticIds": "Parent Submodel Semantic Ids"
   },
-  "ServiceLabels": {
-    "Images": "Images",
-    "Documents": "Documents",
-    "Service_Requirements": "Service Requirements",
-    "Overview": "Overview",
-    "ChooseDeploymentType": "Choose a Deployment Type",
-    "Bill_Of_Materials": "Bill of Materials",
-    "Dependencies": "Dependencies"
-  },
   "BillOfMaterials": {
     "Title": "Bill of materials",
     "None": "This version has no bill of materials.",
@@ -479,7 +470,6 @@
     "Uploaded": "Bill of materials uploaded",
     "Removed": "Bill of materials removed",
     "UploadFailed": "Upload of the bill of materials failed",
-    "Format": "Format",
     "Subject": "Describes",
     "Name": "Name",
     "Version": "Version",
@@ -503,12 +493,6 @@
     "ANY": "Anywhere",
     "Add": "Add dependency",
     "InvalidVersionRange": "Invalid version range"
-  },
-  "ServiceStepper": {
-    "Common": "Common",
-    "Deployment_Type": "DeploymentType",
-    "Service_Options": "Service Options",
-    "Requirements": "Requirements"
   },
   "AAS": {
     "SubmodelTemplates": {

@@ -1,76 +1,43 @@
 <template>
-  <div>
-    <v-row
-      v-if="apiState === ApiState.INIT || apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
-      class="text-center align-center justify-center"
-    >
-      <progress-circular />
-    </v-row>
-
-    <div v-if="apiState === ApiState.ERROR">
-      Error
-    </div>
-
-    <div v-if="apiState === ApiState.LOADED">
-      <v-row
-        v-if="editMode == true && !newServiceOffering"
-        class="align-center justify-center"
-      >
-        <progress-circular />
-      </v-row>
-
-      <v-stepper 
-        v-else
-        v-model="createWizardState.currentStep"
-        hide-actions
-        :items="[$t('ServiceStepper.Common')]"
-      >
-        <template
-          v-if="creationType === 'manual'"
-          #item.1
-        >
-          <service-offering-wizard-manual-step1-common
-            v-if="creationType === 'manual'"
-            v-model:new-service-offering="newServiceOffering"
-            :edit-mode="editMode"
-            @step-canceled="onStepCanceled"
-            @step-completed="onStepCompleted"
-          />
-        </template>
-
-        <template
-          v-else-if="creationType === 'git'"
-          #item.1
-        >
-          <service-offering-wizard-git-step1-common
-            :new-service-offering="newServiceOffering"
-            :service-vendor-id="serviceVendorId"
-            @step-canceled="onStepCanceled"
-            @step-completed="onStepCompleted"
-          />
-        </template>
-      </v-stepper>
-    </div>
-  </div>
+  <base-page-header
+    :title="$t(editMode ? 'catalog.wizard.editOffering' : 'catalog.wizard.newOffering')"
+    :back="{title: $t('catalog.vendors.title'), to: `/services/vendors/${serviceVendorId}`}"
+  />
+  <offerings-loader>
+    <progress-circular v-if="!newServiceOffering" />
+    <service-offering-wizard-git-step1-common
+      v-else-if="creationType === 'git'"
+      :service-vendor-id="serviceVendorId"
+      @step-canceled="toVendor"
+    />
+    <service-offering-wizard-manual-step1-common
+      v-else
+      v-model:new-service-offering="newServiceOffering"
+      :edit-mode="editMode"
+      @step-canceled="toVendor"
+      @step-completed="save"
+    />
+  </offerings-loader>
 </template>
 
 <script>
+import '@/design/catalog.scss';
+import OfferingsLoader from '@/components/service_offerings/OfferingsLoader.vue'
 import ServiceOfferingWizardManualStep1Common
-  from '@/components/service_offerings/wizard_service_offering/ServiceOfferingWizardManualStep1Common'
+  from '@/components/service_offerings/wizard_service_offering/ServiceOfferingWizardManualStep1Common.vue'
 import ServiceOfferingWizardGitStep1Common
-  from "@/components/service_offerings/wizard_service_offering/ServiceOfferingWizardGitStep1Common";
-
-import ApiState from '@/api/apiState'
+  from "@/components/service_offerings/wizard_service_offering/ServiceOfferingWizardGitStep1Common.vue";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
+import {errorMessage} from "@/utils/changeRequests";
 
 export default {
     name: 'ServiceOfferingCreatePage',
 
     components: {
+      OfferingsLoader,
       ProgressCircular,
       ServiceOfferingWizardManualStep1Common,
       ServiceOfferingWizardGitStep1Common
@@ -94,99 +61,49 @@ export default {
       },
     },
     setup(){
-      const serviceOfferingsStore = useServiceOfferingsStore();
-      const {apiState, serviceOfferingById} = storeToRefs(serviceOfferingsStore);
-      return {apiState, serviceOfferingsStore, serviceOfferingById}
+      return {serviceOfferingsStore: useServiceOfferingsStore()}
     },
     data () {
       return {
-        createWizardState: {
-          currentStep: 1,
-          step1: {
-            completed: false,
-          }
-        },
-        newServiceOffering: {
-          name: 'New Service',
+        newServiceOffering: this.editMode ? null : {
+          name: '',
           serviceVendorId: this.serviceVendorId,
-          description: 'My new service description',
-          shortDescription: 'My new service short description',
+          description: '',
+          shortDescription: '',
           coverImage: null,
           serviceCategoryId: null,
         },
       }
     },
 
-    computed: {
-      ApiState() {
-        return ApiState
-      }
-    },
-
     created () {
       if (this.editMode) {
-        this.newServiceOffering = null
         ServiceManagementClient.serviceOfferingsApi.getServiceOfferingById(this.serviceOfferingId).then(response => {
           this.newServiceOffering = response.data
-        }).then().catch(logRequestError);
+        }).catch(logRequestError);
       }
     },
 
     methods: {
-      onStepCanceled (stepNumber) {
-        switch (stepNumber) {
-          case 1:
-            this.$router.push({ path: `/services/vendors/${this.serviceVendorId}` })
-            break
-          default:
-            this.createWizardState.currentStep--
-            break
-        }
+      toVendor () {
+        this.$router.push({ path: `/services/vendors/${this.serviceVendorId}` })
       },
-      onStepCompleted (stepNumber) {
-        switch (stepNumber) {
-          case 1:
-            if (this.newServiceOffering.coverImage?.includes('image/')) {
-              this.newServiceOffering.coverImage =
-                  this.newServiceOffering.coverImage.slice(this.newServiceOffering.coverImage.indexOf(',') + 1, this.newServiceOffering.coverImage.length)
-            }
-
-            if (this.editMode) {
-              ServiceManagementClient.serviceOfferingsApi.createOrUpdateServiceOfferingWithId(this.serviceVendorId, this.newServiceOffering).then(
-                response => {
-                  if (response.status === 200) {
-                    this.$toast.info('Successfully updated service offering')
-                    this.serviceOfferingsStore.getServiceOfferings();
-                    this.$router.push({ path: `/services/vendors/${this.serviceVendorId}` })
-                  } else {
-                    console.log(response)
-                  }
-                })
-                .catch(exception => {
-                  console.log('Service offering creation failed: ' + exception.response.data.message)
-                  console.log(exception)
-                })
-            } else {
-              ServiceManagementClient.serviceOfferingsApi.createServiceOfferingWithAutoGeneratedId(this.newServiceOffering).then(
-                response => {
-                  if (response.status === 200) {
-                    this.$toast.info('Successfully created service offering')
-                    this.serviceOfferingsStore.getServiceOfferings();
-                    this.$router.push({ path: `/services/vendors/${this.serviceVendorId}` })
-                  } else {
-                    console.log(response)
-                  }
-                })
-                .catch(exception => {
-                  this.$toast.error('Failed to create service offering')
-                  console.log('Service offering creation failed: ' + exception.response.data.message)
-                  console.log(exception)
-                })
-            }
-            break
-          default:
-            this.createWizardState.currentStep++
-            break
+      async save () {
+        const offering = {...this.newServiceOffering}
+        if (offering.coverImage?.includes('image/')) {
+          offering.coverImage = offering.coverImage.slice(offering.coverImage.indexOf(',') + 1)
+        }
+        const api = ServiceManagementClient.serviceOfferingsApi
+        try {
+          await (this.editMode
+            ? api.createOrUpdateServiceOfferingWithId(this.serviceVendorId, offering)
+            : api.createServiceOfferingWithAutoGeneratedId(offering))
+          this.$toast.info(this.$t(this.editMode ? 'catalog.wizard.offeringUpdated' : 'catalog.wizard.offeringCreated'))
+          this.serviceOfferingsStore.getServiceOfferings();
+          this.toVendor()
+        } catch (error) {
+          this.$toast.error([this.$t('catalog.wizard.offeringFailed'), errorMessage(error)].filter(Boolean).join(': '))
+          logRequestError(error)
         }
       },
     },
