@@ -35,6 +35,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -322,6 +323,15 @@ public class ResourceJobGate {
                 .filter(state -> state.hasWindow() && !state.open()).toList();
         return closed.isEmpty() ? Optional.empty() : Optional.of(new JobStartDecision.WindowClosed(detailOf(closed),
                 nextStartOf(closed), pollIntervalOf(closed)));
+    }
+
+    /**
+     * Those of the resources that are under change control: a change of them needs a change request.
+     *
+     * @throws JobCheckUnavailableException if the service management cannot be asked
+     */
+    public Set<UUID> underChangeControl(Collection<UUID> resourceIds) {
+        return available("change control", () -> this.changeControlClient.underChangeControl(resourceIds));
     }
 
     private static <T> T available(String check, Supplier<T> call) {

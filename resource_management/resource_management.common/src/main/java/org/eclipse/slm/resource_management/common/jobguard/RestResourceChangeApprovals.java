@@ -6,7 +6,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-import javax.net.ssl.SSLException;
 import java.util.UUID;
 
 /**
@@ -33,15 +32,9 @@ public class RestResourceChangeApprovals implements ResourceChangeApprovals {
 
     @Override
     public Approval approvalOf(UUID changeRequestId, String targetRef, String contentHash) {
-        String token;
-        try {
-            token = this.keycloakServiceClient.getJwtAuthentication().getToken().getTokenValue();
-        } catch (SSLException e) {
-            throw new IllegalStateException("Failed to initialise TLS for the service account token request");
-        }
         var answer = this.restClient.get()
                 .uri("/change-management/resource-changes/{changeRequestId}", changeRequestId)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header(HttpHeaders.AUTHORIZATION, ServiceAccountToken.authorizationOf(this.keycloakServiceClient))
                 .retrieve()
                 .body(ResourceChangeApproval.class);
         if (answer == null) {

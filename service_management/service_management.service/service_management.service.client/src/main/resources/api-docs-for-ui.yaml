@@ -226,6 +226,24 @@ components:
         recordedBy:
           $ref: "#/components/schemas/RecordedBy"
       type: "object"
+    ChangeControlCheckRequest:
+      properties:
+        resourceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+          uniqueItems: true
+      type: "object"
+    ChangeControlCheckResponse:
+      properties:
+        underChangeControl:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+          uniqueItems: true
+      type: "object"
     ChangeControlSettings:
       properties:
         agentRollbacksPerDay:
@@ -550,6 +568,8 @@ components:
       - "UNDEPLOY"
       - "ROLLOUT"
       - "LOCAL_CHANGE"
+      - "RESOURCE_JOB"
+      - "FIRMWARE_UPDATE"
       type: "string"
     ChangeRequestCreateRequest:
       properties:
@@ -1316,6 +1336,24 @@ components:
           type:
           - "string"
           - "null"
+      type: "object"
+    ResourceChangeApproval:
+      properties:
+        changeRequestId:
+          format: "uuid"
+          type: "string"
+        contentHash:
+          type: "string"
+        emergency:
+          type: "boolean"
+        executing:
+          type: "boolean"
+        targetRef:
+          type: "string"
+      required:
+      - "changeRequestId"
+      - "emergency"
+      - "executing"
       type: "object"
     ResourceChangeControl:
       properties:
@@ -3053,6 +3091,28 @@ paths:
       summary: "What the caller may do in the change management"
       tags:
       - "Change Requests"
+  /change-management/resource-changes/{changeRequestId}:
+    get:
+      description: "Only for the services of the SLM"
+      operationId: "getResourceChangeApproval"
+      parameters:
+      - in: "path"
+        name: "changeRequestId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceChangeApproval"
+          description: "OK"
+      summary: "Whether jobs of a planned change of resources may start with the change\
+        \ request"
+      tags:
+      - "Change Requests"
   /change-management/resources:
     get:
       operationId: "getResourceSettings"
@@ -3066,6 +3126,25 @@ paths:
                 type: "array"
           description: "OK"
       summary: "Get the resources with their own change control setting"
+      tags:
+      - "Change Requests"
+  /change-management/resources/checks:
+    post:
+      operationId: "checkChangeControlOfResources"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeControlCheckRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChangeControlCheckResponse"
+          description: "OK"
+      summary: "Which of the resources are under change control"
       tags:
       - "Change Requests"
   /change-management/resources/{resourceId}:

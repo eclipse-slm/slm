@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,9 +45,13 @@ public class ChangeManagementRestController {
 
     private final ChangeControlService changeControlService;
 
-    public ChangeManagementRestController(RiskClassService riskClassService, ChangeControlService changeControlService) {
+    private final ChangeRequestService changeRequestService;
+
+    public ChangeManagementRestController(RiskClassService riskClassService, ChangeControlService changeControlService,
+                                          ChangeRequestService changeRequestService) {
         this.riskClassService = riskClassService;
         this.changeControlService = changeControlService;
+        this.changeRequestService = changeRequestService;
     }
 
     @GetMapping("/my-permissions")
@@ -129,6 +134,37 @@ public class ChangeManagementRestController {
     public ResponseEntity<ResourceChangeControl> getResourceSetting(@PathVariable("resourceId") UUID resourceId) {
         return ResponseEntity.ok(new ResourceChangeControl(resourceId,
                 this.changeControlService.isUnderChangeControl(resourceId)));
+    }
+
+    /** Body of {@code POST /resources/checks}. */
+    public record ChangeControlCheckRequest(java.util.Set<UUID> resourceIds) {
+    }
+
+    /** Those of the asked resources that are under change control. */
+    public record ChangeControlCheckResponse(java.util.Set<UUID> underChangeControl) {
+    }
+
+    private static final int MAX_CHECKED_RESOURCES = 10_000;
+
+    @PostMapping("/resources/checks")
+    @Operation(operationId = "checkChangeControlOfResources", summary = "Which of the resources are under change control")
+    public ResponseEntity<ChangeControlCheckResponse> checkResources(@RequestBody ChangeControlCheckRequest request) {
+        var ids = request.resourceIds();
+        if (ids == null || ids.size() > MAX_CHECKED_RESOURCES || ids.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "resourceIds is missing or too long");
+        }
+        return ResponseEntity.ok(new ChangeControlCheckResponse(this.changeControlService.underChangeControl(ids)));
+    }
+
+    @GetMapping("/resource-changes/{changeRequestId}")
+    @Operation(summary = "Whether jobs of a planned change of resources may start with the change request",
+            description = "Only for the services of the SLM")
+    public ResponseEntity<ResourceChangeApproval> getResourceChangeApproval(
+            @PathVariable("changeRequestId") UUID changeRequestId) {
+        if (!Caller.current().isSystem()) {
+            throw new org.springframework.security.access.AccessDeniedException("Only for the services of the SLM");
+        }
+        return ResponseEntity.ok(this.changeRequestService.resourceChangeApproval(changeRequestId));
     }
 
     @PutMapping("/resources/{resourceId}")

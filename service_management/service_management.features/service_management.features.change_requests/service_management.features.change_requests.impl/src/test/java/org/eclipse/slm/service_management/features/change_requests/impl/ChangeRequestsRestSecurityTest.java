@@ -87,8 +87,9 @@ class ChangeRequestsRestSecurityTest {
 
         @Bean
         ChangeManagementRestController changeManagementRestController(RiskClassService riskClasses,
-                                                                      ChangeControlService changeControl) {
-            return new ChangeManagementRestController(riskClasses, changeControl);
+                                                                      ChangeControlService changeControl,
+                                                                      ChangeRequestService service) {
+            return new ChangeManagementRestController(riskClasses, changeControl, service);
         }
 
         @Bean

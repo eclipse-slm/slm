@@ -11,10 +11,12 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -27,12 +29,20 @@ class ResourceJobGuardImplTest {
     private final UUID broken = UUID.randomUUID();
     private final Set<UUID> asked = new HashSet<>();
 
-    private final ResourceJobGuardImpl guard = new ResourceJobGuardImpl(resourceId -> {
-        this.asked.add(resourceId);
-        if (resourceId.equals(this.broken)) {
-            throw new IllegalStateException("service management not reachable");
+    private final ResourceJobGuardImpl guard = new ResourceJobGuardImpl(new ChangeControlClient() {
+        @Override
+        public boolean isUnderChangeControl(UUID resourceId) {
+            asked.add(resourceId);
+            if (resourceId.equals(broken)) {
+                throw new IllegalStateException("service management not reachable");
+            }
+            return resourceId.equals(controlled);
         }
-        return resourceId.equals(this.controlled);
+
+        @Override
+        public Set<UUID> underChangeControl(Collection<UUID> resourceIds) {
+            return resourceIds.stream().filter(this::isUnderChangeControl).collect(Collectors.toSet());
+        }
     });
 
     @AfterEach

@@ -17,6 +17,7 @@ public class ResourceManagementClient extends AbstractApiClient {
     private final ResourcesApiClient resourcesApiClient;
     private final TargetRuntimeApiClient targetRuntimeApiClient;
     private final ProductionWindowStateApiClient productionWindowStateApiClient;
+    private final ResourceChangePlanApiClient resourceChangePlanApiClient;
 
     public ResourceManagementClient(String resourceManagementBaseUrl,
                                     ObjectProvider<FeignHttpMessageConverters> messageConverters,
@@ -33,6 +34,7 @@ public class ResourceManagementClient extends AbstractApiClient {
         this.resourcesApiClient = this.buildFeignClient(ResourcesApiClient.class, resourcesRestApiBaseUrl);
         this.targetRuntimeApiClient = this.buildFeignClient(TargetRuntimeApiClient.class, resourcesRestApiBaseUrl);
         this.productionWindowStateApiClient = this.buildFeignClient(ProductionWindowStateApiClient.class, resourcesRestApiBaseUrl);
+        this.resourceChangePlanApiClient = this.buildFeignClient(ResourceChangePlanApiClient.class, resourcesRestApiBaseUrl);
     }
 
     public ProfilerRestApiClient profiler() {
@@ -51,6 +53,10 @@ public class ResourceManagementClient extends AbstractApiClient {
 
     public ProductionWindowStateApiClient productionWindows() {
         return productionWindowStateApiClient;
+    }
+
+    public ResourceChangePlanApiClient changePlans() {
+        return resourceChangePlanApiClient;
     }
 
     public TargetRuntimeApiClient targetRuntimes() {
