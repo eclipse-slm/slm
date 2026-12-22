@@ -1,5 +1,6 @@
 <template>
   <base-page-header
+    id="autonomy-policies"
     :title="t(`${prefix}.title`)"
     :text="t('policies.text')"
   >
@@ -292,5 +293,10 @@ async function applyLevel(reason: string) {
   &--off { background: rgb(var(--v-theme-error-soft)); }
 }
 
-.policy-table__details > td { padding-block: 12px 20px !important; }
+.policy-table__details > td {
+  padding-block: 12px 20px !important;
+  background: none !important;
+}
+
+.policy-table .v-switch { vertical-align: middle; }
 </style>

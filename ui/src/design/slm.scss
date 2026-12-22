@@ -100,6 +100,8 @@ button:not([class*='v-']) {
 
 .v-card-text { letter-spacing: normal; }
 
+.v-dialog .v-card > .v-card-title { padding: 18px 24px 8px; }
+
 .v-divider { border-color: c(line); opacity: 1; }
 
 .v-overlay > .v-overlay__scrim {
@@ -252,7 +254,7 @@ button:not([class*='v-']) {
   // stacked rows: a table with class slm-stack shows each row as a block, cells are labelled by data-label
   .slm-stack {
     thead { display: none; }
-    tbody > tr { display: grid; padding: 10px 16px; border-bottom: 1px solid c(line); }
+    tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 10px 16px; border-bottom: 1px solid c(line); }
     > .v-table__wrapper > table > tbody > tr > td,
     tbody > tr > td { height: auto !important; border: 0 !important; padding: 2px 0 !important; }
     > .v-table__wrapper > table > tbody > tr > td[data-label],

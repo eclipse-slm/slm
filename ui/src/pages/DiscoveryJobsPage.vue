@@ -1,32 +1,24 @@
 <template>
-  <v-container
-    id="discovery"
-    fluid
-    tag="section"
+  <v-alert
+    v-if="apiState === ApiState.ERROR"
+    type="error"
   >
-    <div v-if="apiState === ApiState.ERROR">
-      Error
-    </div>
-
-    <div v-else>
-      <DiscoveryJobsTable />
-    </div>
-  </v-container>
+    {{ t('discovery.loadFailed') }}
+  </v-alert>
+  <DiscoveryJobsTable v-else />
 </template>
 
-<script setup>
-import { onMounted } from 'vue';
+<script setup lang="ts">
+import {onMounted} from "vue";
 import {storeToRefs} from "pinia";
-import { useDiscoveryStore } from "@/stores/discoveryStore";
-import ApiState from '@/api/apiState';
+import {useI18n} from "vue-i18n";
+import ApiState from "@/api/apiState";
 import DiscoveryJobsTable from "@/components/discovery/DiscoveryJobsTable.vue";
+import {useDiscoveryStore} from "@/stores/discoveryStore";
 
+const {t} = useI18n();
 const discoveryStore = useDiscoveryStore();
 const {apiState} = storeToRefs(discoveryStore);
 
-onMounted(() => {
-  discoveryStore.updateStore();
-});
+onMounted(() => discoveryStore.updateStore());
 </script>
-
-<style scoped />

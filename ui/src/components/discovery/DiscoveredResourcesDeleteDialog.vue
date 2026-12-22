@@ -2,6 +2,8 @@
 import {computed, PropType, ref, toRef, watch} from "vue";
 import {useDiscoveryStore} from "@/stores/discoveryStore";
 import {storeToRefs} from "pinia";
+import {useI18n} from "vue-i18n";
+import DiscoveredDevicesTable from "@/components/discovery/DiscoveredDevicesTable.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 
 const props = defineProps({
@@ -17,6 +19,7 @@ const props = defineProps({
 
 const emit = defineEmits(['canceled', 'completed']);
 
+const {t} = useI18n();
 const discoveryStore = useDiscoveryStore();
 const { discoveredResourceByResultId } = storeToRefs(discoveryStore);
 
@@ -31,17 +34,10 @@ watch(active, (show) => {
   }
 });
 
-const tableHeaders = [
-  { title: "Name", value: "name" },
-  { title: "Product", value: "productName" },
-  { title: "Serial number", value: "serialNumber" },
-  { title: "IP address", value: "ipAddress" },
-];
-
 const discoveredResources = computed(() =>
     props.discoveredResourcesResultIds
         .map(resultId => discoveredResourceByResultId.value(resultId))
-        .filter(Boolean)
+        .filter(resource => resource !== undefined)
 );
 
 async function onConfirmButtonClicked() {
@@ -58,34 +54,30 @@ async function onConfirmButtonClicked() {
 <template>
   <confirm-dialog
     :show="active"
-    title="Delete discovered resources"
-    cancel-button-label="Cancel"
-    confirm-button-label="Delete"
-    width="35%"
+    :title="t('discovery.deleteTitle')"
+    :cancel-button-label="t('discovery.cancel')"
+    :confirm-button-label="t('discovery.delete')"
+    width="720"
     :attention="true"
     :confirm-loading="loading"
     @canceled="emit('canceled')"
     @confirmed="onConfirmButtonClicked"
   >
     <template #content>
-      <v-container>
-        Do you want to delete the following discovered resources? Their discovery jobs are kept.
-        <v-data-table
-          :headers="tableHeaders"
-          :items="discoveredResources"
-          hide-default-footer
-          items-per-page="-1"
-        />
-        <v-checkbox
-          v-model="allOccurrences"
-          density="compact"
-          hide-details
-          label="Also delete the results of these devices in all other discovery jobs"
-        />
-        <div class="text-caption text-medium-emphasis">
-          Deleted devices show up again when a later discovery job finds them. To hide a device permanently, ignore it.
-        </div>
-      </v-container>
+      <p>{{ t('discovery.deleteText') }}</p>
+      <discovered-devices-table
+        :devices="discoveredResources"
+        :columns="['name', 'productName', 'serialNumber', 'ipAddress']"
+      />
+      <v-checkbox
+        v-model="allOccurrences"
+        density="compact"
+        hide-details
+        :label="t('discovery.allOccurrences')"
+      />
+      <p class="text-muted">
+        {{ t('discovery.deleteHint') }}
+      </p>
     </template>
   </confirm-dialog>
 </template>

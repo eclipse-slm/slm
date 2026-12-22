@@ -1,149 +1,70 @@
 <template>
-  <v-container fluid>
-    <v-row
+  <div class="inbox-filters">
+    <v-text-field
+      v-model="search"
+      class="inbox-filters__search"
+      :label="t('discovery.search')"
+      prepend-inner-icon="mdi-magnify"
       density="compact"
-      class="ml-8 mb-8 align-center"
-    >
-      <v-text-field
-        v-model="searchDiscoveredResources"
-        label="Search discovered resources"
-        append-inner-icon="mdi-magnify"
-        clearable
-        variant="underlined"
-      />
-      <v-spacer />
-      <v-tooltip
-        text="Show ignored resources"
-        open-delay="500"
-        location="bottom"
-      >
-        <template #activator="{ props: tooltipProps }">
-          <div
-            v-bind="tooltipProps"
-            class="mx-8"
-          >
-            <v-switch
-              :model-value="inboxFilter.includeIgnored"
-              class="mx-0"
-              color="primary"
-              prepend-icon="mdi-eye-off-outline"
-              @update:model-value="value => discoveryStore.setInboxFilter({ includeIgnored: !!value })"
-            />
-          </div>
-        </template>
-      </v-tooltip>
-
-      <v-tooltip
-        text="Show only the latest completed job of each driver"
-        open-delay="500"
-        location="bottom"
-      >
-        <template #activator="{ props: tooltipProps }">
-          <div
-            v-bind="tooltipProps"
-            class="mx-8"
-          >
-            <v-switch
-              :model-value="inboxFilter.onlyLatestJobs"
-              class="mx-0"
-              color="primary"
-              prepend-icon="mdi-history"
-              @update:model-value="value => discoveryStore.setInboxFilter({ onlyLatestJobs: !!value })"
-            />
-          </div>
-        </template>
-      </v-tooltip>
-      <v-tooltip
-        text="Remove duplicates (show the most recent result of each device)"
-        open-delay="500"
-        location="bottom"
-      >
-        <template #activator="{ props: tooltipProps }">
-          <div
-            v-bind="tooltipProps"
-            class="mx-8"
-          >
-            <v-switch
-              :model-value="inboxFilter.removeDuplicates"
-              class="mx-0"
-              color="primary"
-              prepend-icon="mdi-content-duplicate"
-              @update:model-value="value => discoveryStore.setInboxFilter({ removeDuplicates: !!value })"
-            />
-          </div>
-        </template>
-      </v-tooltip>
-    </v-row>
-    <v-data-table
-      id="table-discovered-resources"
-      :model-value="props.selectedDiscoveredResourceIds"
-      :headers="tableHeaders"
-      :items="discoveredResources"
-      :search="searchDiscoveredResources"
-      item-key="resultId"
-      item-value="resultId"
-      show-select
-      :row-props="colorRowItem"
-      :loading="apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
-      @update:model-value="val => emit('selectedDiscoveredResourcesChanged', val)"
-      @click:row="onRowClick"
-    >
-      <template #item.name="{ item }">
-        {{ item.name }}
-        <v-chip
-          v-if="item.ignored"
-          size="x-small"
-          class="ml-2"
-          prepend-icon="mdi-eye-off-outline"
-        >
-          ignored
-        </v-chip>
-      </template>
-    </v-data-table>
-  </v-container>
+      clearable
+      hide-details
+    />
+    <v-switch
+      v-for="filter in FILTERS"
+      :key="filter"
+      :model-value="inboxFilter[filter]"
+      :label="t(`discovery.filter.${filter}`)"
+      :title="t(`discovery.filterHint.${filter}`)"
+      color="secondary"
+      density="compact"
+      hide-details
+      @update:model-value="value => discoveryStore.setInboxFilter({[filter]: !!value})"
+    />
+  </div>
+  <discovered-devices-table
+    id="table-discovered-resources"
+    v-model="selected"
+    :devices="discoveredResources"
+    :search="search ?? ''"
+    :items-per-page="25"
+    show-select
+    :row-props="({item}) => ({class: {'inbox-row': true, 'bg-active': selected.includes(item.resultId)}})"
+    :loading="apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
+    :no-data-text="t('discovery.allHidden')"
+    @click:row="(_event: unknown, row: any) => row.toggleSelect({value: row.item.resultId, selectable: true})"
+  />
 </template>
 
-<script setup>
-import { ref } from 'vue';
-import { useDiscoveryStore } from "@/stores/discoveryStore";
+<script setup lang="ts">
+import {ref} from "vue";
 import {storeToRefs} from "pinia";
+import {useI18n} from "vue-i18n";
 import ApiState from "@/api/apiState";
+import DiscoveredDevicesTable from "@/components/discovery/DiscoveredDevicesTable.vue";
+import {useDiscoveryStore} from "@/stores/discoveryStore";
 
-const props = defineProps({
-  selectedDiscoveredResourceIds: { type: Array, default: undefined }
-});
+const FILTERS = ['includeIgnored', 'onlyLatestJobs', 'removeDuplicates'] as const;
 
-const emit = defineEmits(['selectedDiscoveredResourcesChanged'])
+/** Ids of the selected results. */
+const selected = defineModel<string[]>({required: true});
 
+const {t} = useI18n();
 const discoveryStore = useDiscoveryStore();
-const { discoveredResources, apiState, inboxFilter } = storeToRefs(discoveryStore);
-
-const searchDiscoveredResources = ref(undefined);
-
-const tableHeaders = [
-  { title: 'Name', key: 'name', value: 'name' },
-  { title: 'Product', key: 'productName', value: 'productName' },
-  { title: 'Manufacturer', key: 'manufacturerName', value: 'manufacturerName' },
-  { title: 'Serial number', key: 'serialNumber', value: 'serialNumber' },
-  { title: 'IP address', key: 'ipAddress', value: 'ipAddress' },
-  { title: 'MAC address ', key: 'macAddress', value: 'macAddress' },
-  { title: 'Firmware version', key: 'firmwareVersion', value: 'firmwareVersion' },
-];
-
-const onRowClick = (click, row) => {
-  row.toggleSelect({ value: row.item.resultId });
-};
-
-const colorRowItem = (row) => {
-  if (props.selectedDiscoveredResourceIds.includes(row.item.resultId)) {
-    return { class: 'v-data-table__selected' };
-  }
-};
-
+const {discoveredResources, apiState, inboxFilter} = storeToRefs(discoveryStore);
+const search = ref<string | null>('');
 </script>
 
-<style>
-tr.v-data-table__selected {
-  background: rgb(var(--v-theme-secondary), 0.05) !important;
+<style lang="scss">
+.inbox-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  align-items: center;
+  padding: 16px;
+
+  &__search { flex: 1 1 240px; max-width: 420px; }
+  .v-switch { flex: 0 0 auto; }
 }
+
+.inbox-row { cursor: pointer; }
 </style>

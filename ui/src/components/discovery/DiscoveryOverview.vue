@@ -1,24 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
+import { useI18n } from 'vue-i18n';
+import ApiState from '@/api/apiState';
 import DiscoveredResourcesTable from "@/components/discovery/DiscoveredResourcesTable.vue";
-import DiscoverDialog from "@/components/discovery/DiscoverDialog.vue";
+import ScanButton from "@/components/discovery/ScanButton.vue";
 import { useDiscoveryStore } from "@/stores/discoveryStore";
-import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import OnboardingDialog from "@/components/discovery/OnboardingDialog.vue";
 import DiscoveredResourcesDeleteDialog from "@/components/discovery/DiscoveredResourcesDeleteDialog.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {storeToRefs} from "pinia";
-import {useToast} from "@/utils/toast";
-import type { DiscoveredResourceDTO, DiscoveryRequest } from "@/api/resource-management/client";
+import type { DiscoveredResourceDTO } from "@/api/resource-management/client";
 
-const $toast = useToast();
-
+const { t } = useI18n();
 const discoveryStore = useDiscoveryStore();
-const { drivers, discoveredResources, discoveryJobs, inboxFilter } = storeToRefs(discoveryStore);
+const { apiState, discoveredResources, discoveryJobs } = storeToRefs(discoveryStore);
 
-const showDiscoverDialog = ref(false);
 const showOnboardingDialog = ref(false);
 const selectedDiscoveredResourceIds = ref<string[]>([]);
 const showDeleteDialog = ref(false);
@@ -47,24 +43,10 @@ const hasAnyResults = computed(() =>
     || discoveryJobs.value.some(job => (job.discoveryResult?.length ?? 0) > 0)
 );
 
-function triggerDiscovery(driver, filterValues: DiscoveryRequest['filterValues'], optionValues: DiscoveryRequest['optionValues']) {
-  showDiscoverDialog.value = false;
-  const discoveryRequest: DiscoveryRequest = {
-    filterValues,
-    optionValues
-  };
-  ResourceManagementClient.discoveryApi.discover(driver.instanceId, discoveryRequest);
-  $toast.info(`Discovery job started by driver '${driver.instanceId}'`);
-}
-
 function triggerOnboarding() {
   showOnboardingDialog.value = false;
   selectedDiscoveredResourceIds.value = [];
   discoveryStore.updateStore();
-}
-
-function onSelectedDiscoveredResourcesChanged(ids: string[]) {
-  selectedDiscoveredResourceIds.value = ids;
 }
 
 function openIgnoreDialog(ignored: boolean) {
@@ -85,116 +67,114 @@ async function onIgnoreConfirmed() {
 </script>
 
 <template>
-  <div>
-    <base-material-card>
-      <template #heading>
-        <overview-heading text="Discovery" />
-      </template>
-      <v-card-text>
-        <no-item-available-note
-          v-if="!hasAnyResults"
-          item="discovered resources"
-        />
+  <base-page-header
+    id="discovery"
+    :title="t('discovery.title')"
+    :text="t('discovery.text')"
+  >
+    <scan-button />
+  </base-page-header>
 
-        <template v-else>
-          <!-- Actions on the selected results -->
-          <v-row
-            density="compact"
-            class="mx-8 mt-2 align-center"
-          >
-            <span class="text-medium-emphasis mr-4">
-              {{ selectedDiscoveredResourceIds.length }} selected
-            </span>
-            <v-btn
-              id="button-onboard-selected-discovered-resources"
-              class="mr-2"
-              color="primary"
-              prepend-icon="mdi-database-plus"
-              :disabled="selectedDiscoveredResourceIds.length === 0"
-              @click="showOnboardingDialog = true"
-            >
-              Onboard
-            </v-btn>
-            <v-btn
-              id="button-ignore-selected-discovered-resources"
-              class="mr-2"
-              color="secondary"
-              prepend-icon="mdi-eye-off-outline"
-              :disabled="selectedNotIgnoredIds.length === 0"
-              @click="openIgnoreDialog(true)"
-            >
-              Ignore
-            </v-btn>
-            <v-btn
-              v-if="inboxFilter.includeIgnored"
-              id="button-show-selected-discovered-resources"
-              class="mr-2"
-              color="secondary"
-              prepend-icon="mdi-eye-outline"
-              :disabled="selectedIgnoredIds.length === 0"
-              @click="openIgnoreDialog(false)"
-            >
-              Show again
-            </v-btn>
-            <v-btn
-              id="button-delete-selected-discovered-resources"
-              color="error"
-              prepend-icon="mdi-delete"
-              :disabled="selectedDiscoveredResourceIds.length === 0"
-              @click="showDeleteDialog = true"
-            >
-              Delete
-            </v-btn>
-          </v-row>
-          <v-row>
-            <discovered-resources-table
-              :selected-discovered-resource-ids="selectedDiscoveredResourceIds"
-              class="mt-0 flex"
-              @selected-discovered-resources-changed="onSelectedDiscoveredResourcesChanged"
-            />
-          </v-row>
-        </template>
-        <v-fab
-          icon="mdi-magnify"
-          elevation="5"
-          color="primary"
-          location="right bottom"
-          absolute
-          offset
-          @click="showDiscoverDialog = true"
-        />
-      </v-card-text>
-    </base-material-card>
+  <base-empty-state
+    v-if="!hasAnyResults && apiState !== ApiState.LOADING"
+    icon="mdi-radar"
+    :title="t('discovery.empty')"
+    :text="t('discovery.emptyText')"
+  />
 
-    <discover-dialog
-      :show="showDiscoverDialog"
-      :drivers="drivers"
-      @canceled="showDiscoverDialog = false"
-      @completed="triggerDiscovery"
-    />
-    <discovered-resources-delete-dialog
-      :show="showDeleteDialog"
-      :discovered-resources-result-ids="selectedDiscoveredResourceIds"
-      @canceled="showDeleteDialog = false"
-      @completed="showDeleteDialog = false"
-    />
-    <confirm-dialog
-      :show="showIgnoreDialog"
-      :title="ignoreAction ? 'Ignore discovered devices' : 'Show discovered devices again'"
-      :text="ignoreAction
-        ? `Do you want to ignore ${selectedNotIgnoredIds.length} selected device(s)? They are hidden in the results of all discovery jobs, also of jobs that run later.`
-        : `Do you want to show ${selectedIgnoredIds.length} selected device(s) again in the results of all discovery jobs?`"
-      :confirm-button-label="ignoreAction ? 'Ignore' : 'Show again'"
-      cancel-button-label="Cancel"
-      :confirm-loading="ignoreLoading"
-      @confirmed="onIgnoreConfirmed"
-      @canceled="showIgnoreDialog = false"
-    />
-    <onboarding-dialog
-      :show="showOnboardingDialog"
-      :discovered-resources-result-ids="selectedDiscoveredResourceIds"
-      @canceled="showOnboardingDialog = false"
-      @completed="triggerOnboarding"
-    />
-  </div>
+  <v-card v-if="hasAnyResults">
+    <discovered-resources-table v-model="selectedDiscoveredResourceIds" />
+  </v-card>
+
+  <!-- Actions on the selected results -->
+  <v-card
+    v-if="selectedDiscoveredResourceIds.length > 0"
+    class="inbox-actions"
+    role="toolbar"
+    :aria-label="t('discovery.selected', {n: selectedDiscoveredResourceIds.length}, selectedDiscoveredResourceIds.length)"
+  >
+    <strong>
+      {{ t('discovery.selected', {n: selectedDiscoveredResourceIds.length}, selectedDiscoveredResourceIds.length) }}
+    </strong>
+    <v-btn
+      id="button-onboard-selected-discovered-resources"
+      color="primary"
+      prepend-icon="mdi-plus"
+      @click="showOnboardingDialog = true"
+    >
+      {{ t('discovery.add') }}
+    </v-btn>
+    <v-btn
+      v-if="selectedNotIgnoredIds.length > 0"
+      id="button-ignore-selected-discovered-resources"
+      prepend-icon="mdi-eye-off-outline"
+      @click="openIgnoreDialog(true)"
+    >
+      {{ t('discovery.ignore') }}
+    </v-btn>
+    <v-btn
+      v-if="selectedIgnoredIds.length > 0"
+      id="button-show-selected-discovered-resources"
+      prepend-icon="mdi-eye-outline"
+      @click="openIgnoreDialog(false)"
+    >
+      {{ t('discovery.showAgain') }}
+    </v-btn>
+    <v-btn
+      id="button-delete-selected-discovered-resources"
+      class="text-error"
+      prepend-icon="mdi-delete-outline"
+      @click="showDeleteDialog = true"
+    >
+      {{ t('discovery.delete') }}
+    </v-btn>
+    <v-btn
+      variant="text"
+      @click="selectedDiscoveredResourceIds = []"
+    >
+      {{ t('discovery.clearSelection') }}
+    </v-btn>
+  </v-card>
+
+  <discovered-resources-delete-dialog
+    :show="showDeleteDialog"
+    :discovered-resources-result-ids="selectedDiscoveredResourceIds"
+    @canceled="showDeleteDialog = false"
+    @completed="showDeleteDialog = false"
+  />
+  <confirm-dialog
+    :show="showIgnoreDialog"
+    :title="t(ignoreAction ? 'discovery.ignoreTitle' : 'discovery.showTitle')"
+    :text="ignoreAction
+      ? t('discovery.ignoreText', {n: selectedNotIgnoredIds.length}, selectedNotIgnoredIds.length)
+      : t('discovery.showText', {n: selectedIgnoredIds.length}, selectedIgnoredIds.length)"
+    :confirm-button-label="t(ignoreAction ? 'discovery.ignore' : 'discovery.showAgain')"
+    :cancel-button-label="t('discovery.cancel')"
+    :confirm-loading="ignoreLoading"
+    width="480"
+    @confirmed="onIgnoreConfirmed"
+    @canceled="showIgnoreDialog = false"
+  />
+  <onboarding-dialog
+    :show="showOnboardingDialog"
+    :discovered-resources-result-ids="selectedDiscoveredResourceIds"
+    @canceled="showOnboardingDialog = false"
+    @completed="triggerOnboarding"
+  />
 </template>
+
+<style scoped lang="scss">
+.inbox-actions {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 18px;
+  background: rgb(var(--v-theme-active));
+
+  @media (max-width: 760px) { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+</style>

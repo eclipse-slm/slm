@@ -1,0 +1,19 @@
+{
+  "title": "Service-Hosts",
+  "text": "Geräte und Cluster, auf denen Services laufen können.",
+  "empty": "Keine Service-Hosts",
+  "emptyText": "Installieren Sie zuerst eine Fähigkeit wie Docker auf einem Gerät.",
+  "search": "Host suchen",
+  "column": {
+    "target": "Gerät oder Cluster",
+    "capability": "Fähigkeit",
+    "status": "Status"
+  },
+  "status": {
+    "READY": "Bereit",
+    "INSTALL": "Wird installiert",
+    "UNINSTALL": "Wird entfernt",
+    "FAILED": "Fehlgeschlagen",
+    "UNKNOWN": "Unbekannt"
+  }
+}
