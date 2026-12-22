@@ -64,8 +64,11 @@ public class ResourceSubmodelValues {
      * @param bearerToken the token of the caller, forwarded to remote submodel servers; may be {@code null}
      * @param idShorts    the idShorts of the submodels wanted; empty: all submodels
      * @return idShort of the submodel to {@code id}, {@code idShort}, {@code semanticId} (if any) and
-     *         {@code valuesOnlyMap}; a submodel that cannot be read is left out
+     *         {@code valuesOnlyMap}; a submodel that cannot be read is left out, unless it was refused because of
+     *         overload (HTTP 503, see {@code slm.aas.remote.max-concurrent-reads}): then the result would be
+     *         incomplete without a hint
      * @throws ShellNotFoundException if the resource has no AAS
+     * @throws SubmodelsOverloadedException if a submodel was refused because of overload
      */
     public Map<String, Map<String, Object>> collect(UUID resourceId, String bearerToken, Set<String> idShorts) {
         var shellId = ResourceAas.createAasIdFromResourceId(resourceId);
@@ -81,6 +84,7 @@ public class ResourceSubmodelValues {
         }
 
         var values = new LinkedHashMap<String, Map<String, Object>>();
+        var overloaded = new java.util.LinkedHashSet<String>();
         for (var reference : references.node().path("result")) {
             var submodelId = reference.path("keys").path(0).path("value").asString(null);
             if (submodelId == null) {
@@ -92,6 +96,9 @@ public class ResourceSubmodelValues {
             var submodelPath = shellPath + "/submodels/" + IdEncoder.encode(submodelId);
             var metadata = get(submodelPath + "/$metadata", bearerToken);
             if (metadata.node() == null) {
+                if (metadata.status() == 503) {
+                    overloaded.add(submodelId);
+                }
                 LOG.debug("Metadata of submodel '{}' not available: HTTP {}", submodelId, metadata.status());
                 continue;
             }
@@ -101,6 +108,9 @@ public class ResourceSubmodelValues {
             }
             var value = get(submodelPath + "/$value", bearerToken);
             if (value.node() == null) {
+                if (value.status() == 503) {
+                    overloaded.add(submodelId);
+                }
                 LOG.debug("Value only representation of submodel '{}' not available: HTTP {}", submodelId,
                         value.status());
                 continue;
@@ -115,6 +125,9 @@ public class ResourceSubmodelValues {
             }
             entry.put("valuesOnlyMap", jsonMapper.convertValue(value.node(), Object.class));
             values.putIfAbsent(idShort, entry);
+        }
+        if (!overloaded.isEmpty()) {
+            throw new SubmodelsOverloadedException(shellId, overloaded);
         }
         return values;
     }

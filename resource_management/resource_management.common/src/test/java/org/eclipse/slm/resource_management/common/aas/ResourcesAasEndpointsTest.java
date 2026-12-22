@@ -23,6 +23,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.mockito.Mockito.doThrow;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -176,6 +178,22 @@ class ResourcesAasEndpointsTest {
 
         assertThat(values.collect(resourceId, null, Set.of("DeviceInfo"))).containsOnlyKeys("DeviceInfo");
         assertThat(values.collect(resourceId, null, Set.of("Nameplate"))).isEmpty();
+    }
+
+    @Test
+    void submodelValuesRefusedBecauseOfOverloadAreNotLeftOutSilently() {
+        var provider = spy(new DeviceInfoSubmodelProvider(resources));
+        doThrow(new org.eclipse.slm.aas.server.core.error.ServiceUnavailableException("Too many remote reads at once"))
+                .when(provider).getSubmodel(any(), any());
+        var values = new ResourceSubmodelValues(AasEndpoint.builder("/resources")
+                .apiVersion(ApiVersion.V3_0)
+                .shells(new ResourceShellProvider(resources))
+                .submodels(provider)
+                .build(), (SubmodelRegistryClient) null);
+
+        assertThatThrownBy(() -> values.collect(resourceId, null))
+                .isInstanceOfSatisfying(SubmodelsOverloadedException.class,
+                        e -> assertThat(e.getSubmodelIds()).containsExactly("DeviceInfo-" + resourceId));
     }
 
     @Test

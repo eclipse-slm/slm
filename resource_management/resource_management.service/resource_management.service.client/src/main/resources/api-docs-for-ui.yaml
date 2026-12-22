@@ -3460,7 +3460,9 @@ paths:
   /resources/{resourceId}/submodels/values:
     get:
       description: "With idShort, only the submodels with one of these idShorts; submodels\
-        \ of other servers whose descriptor names another idShort are not read."
+        \ of other servers whose descriptor names another idShort are not read. If\
+        \ a submodel was refused because too many remote reads run at once, the answer\
+        \ is 503 with Retry-After instead of an incomplete result."
       operationId: "getResourceSubmodelValues"
       parameters:
       - in: "path"
@@ -3483,6 +3485,12 @@ paths:
               schema:
                 type: "string"
           description: "OK"
+        "503":
+          content:
+            '*/*':
+              schema:
+                type: "string"
+          description: "Overloaded, retry after the time in Retry-After"
       summary: "Get the values of all submodels of a resource (local and remote),\
         \ by submodel idShort"
       tags:
