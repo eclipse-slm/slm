@@ -70,6 +70,8 @@ public class ResourcesRestControllerIT {
     private ResourceTypesManager resourceTypesManager;
     @MockitoBean
     private org.eclipse.slm.resource_management.common.aas.ResourceAccess resourceAccess;
+    @MockitoBean
+    private org.eclipse.slm.resource_management.common.jobguard.RequesterRights requesterRights;
 
     @AfterEach
     public void afterEach() {
@@ -103,6 +105,34 @@ public class ResourcesRestControllerIT {
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                         .content(tooMany.append("]}").toString()))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Access check of another user: only for services of the SLM, 503 if Keycloak cannot be asked")
+    public void accessCheckOfUser() throws Exception {
+        var accessible = UUID.randomUUID();
+        var other = UUID.randomUUID();
+        var user = new UserContext(java.util.Set.of(), false, "", false, "user-1");
+        when(requesterRights.userOf("user-1")).thenReturn(java.util.Optional.of(user));
+        when(requesterRights.accessible(java.util.List.of(accessible, other), user,
+                org.eclipse.slm.common.access.AccessMode.EXECUTE)).thenReturn(java.util.List.of(accessible));
+        when(requesterRights.userOf("deleted")).thenReturn(java.util.Optional.empty());
+        when(requesterRights.userOf("unknown")).thenThrow(new IllegalStateException("connection refused"));
+        var content = "{\"resourceIds\":[\"" + accessible + "\",\"" + other + "\"]}";
+        java.util.function.BiFunction<String, String, org.springframework.test.web.servlet.RequestBuilder> request =
+                (userId, role) -> post("/resources/access-checks/users/" + userId).with(csrf())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
+                                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority(role)))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(content);
+
+        mockMvc.perform(request.apply("user-1", "ROLE_slm-system")).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .json("[\"" + accessible + "\"]", org.springframework.test.json.JsonCompareMode.STRICT));
+        mockMvc.perform(request.apply("deleted", "ROLE_slm-system")).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string("[]"));
+        mockMvc.perform(request.apply("unknown", "ROLE_slm-system")).andExpect(status().isServiceUnavailable());
+        mockMvc.perform(request.apply("user-1", "ROLE_slm-user")).andExpect(result ->
+                Assertions.assertThat(result.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test

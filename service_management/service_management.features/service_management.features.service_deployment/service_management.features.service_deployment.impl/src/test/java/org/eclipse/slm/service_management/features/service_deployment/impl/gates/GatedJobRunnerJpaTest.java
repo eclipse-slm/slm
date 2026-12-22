@@ -89,7 +89,7 @@ class GatedJobRunnerJpaTest {
                 List.of(), List.of());
         return new GatedJobRunner(jobs, windows, service, mock(ServiceDeploymentHandler.class),
                 updateHandler, mock(ServiceUndeploymentHandler.class), instances, versions, () -> jwt(), registry,
-                List.of(), mock(OfferingDependencyChecker.class), Clock.systemUTC());
+                List.of(), mock(OfferingDependencyChecker.class), mock(RequesterRights.class), Clock.systemUTC());
     }
 
     private ProductionWindowState openState() {

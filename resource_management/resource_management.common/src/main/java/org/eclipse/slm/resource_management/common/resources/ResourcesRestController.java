@@ -3,7 +3,9 @@ package org.eclipse.slm.resource_management.common.resources;
 import org.eclipse.slm.resource_management.common.aas.ResourceAccess;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
 import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceDefinitionException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
@@ -12,10 +14,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 
@@ -30,8 +35,12 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     private final ResourceAccess resourceAccess;
 
+    private final RequesterRights requesterRights;
+
     @Autowired
-    public ResourcesRestController(ResourcesManager resourcesManager, ResourceAccess resourceAccess) {
+    public ResourcesRestController(ResourcesManager resourcesManager, ResourceAccess resourceAccess,
+                                   RequesterRights requesterRights) {
+        this.requesterRights = requesterRights;
         this.resourcesManager = resourcesManager;
         this.resourceAccess = resourceAccess;
     }
@@ -51,6 +60,27 @@ public class ResourcesRestController implements ResourcesRestApi {
             return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.ok(new ResourceAccessCheckResponse(this.resourceAccess.readableForAas(ids)));
+    }
+
+    @Override
+    public ResponseEntity<Set<UUID>> checkResourceAccessOfUser(String userId, ResourceAccessCheckRequest request) {
+        var caller = currentUserContext();
+        if (!caller.isAdmin() && !caller.isSystem()) {
+            throw new AccessDeniedException("Only services of the SLM and administrators can check the access of others");
+        }
+        var ids = request == null || request.resourceIds() == null ? List.<UUID>of() : request.resourceIds();
+        if (ids.size() > ResourceAccessCheckRequest.MAX_RESOURCE_IDS || ids.stream().anyMatch(Objects::isNull)) {
+            return ResponseEntity.badRequest().build();
+        }
+        final Optional<UserContext> user;
+        try {
+            user = this.requesterRights.userOf(userId);
+        } catch (RuntimeException e) {
+            LOG.warn("Rights of user [id='{}'] could not be read from Keycloak ({})", userId, e.getClass().getSimpleName());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The rights of the user could not be checked");
+        }
+        return ResponseEntity.ok(user.<Set<UUID>>map(u ->
+                new HashSet<>(this.requesterRights.accessible(ids, u, AccessMode.EXECUTE))).orElse(Set.of()));
     }
 
     @Override

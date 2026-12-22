@@ -4,7 +4,9 @@ import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import java.util.concurrent.Callable;
 import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
+import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.resource_management.features.production_windows.ProductionWindows;
@@ -39,6 +41,7 @@ public class GatedResourceJobRunner {
     private final ResourceJobGate gate;
     private final ProductionWindows productionWindows;
     private final ChangeControlClient changeControlClient;
+    private final RequesterRights requesterRights;
     private final Callable<JwtAuthenticationToken> serviceAccount;
     private final Map<ResourceJobKind, GatedResourceJobHandler> handlers = new EnumMap<>(ResourceJobKind.class);
     private final Clock clock;
@@ -46,19 +49,21 @@ public class GatedResourceJobRunner {
     @Autowired
     public GatedResourceJobRunner(GatedResourceJobJpaRepository repository, ResourceJobGate gate,
                                   ProductionWindows productionWindows, ChangeControlClient changeControlClient,
-                                  KeycloakServiceClient keycloakServiceClient,
+                                  RequesterRights requesterRights, KeycloakServiceClient keycloakServiceClient,
                                   List<GatedResourceJobHandler> handlers) {
-        this(repository, gate, productionWindows, changeControlClient, keycloakServiceClient::getJwtAuthentication,
-                handlers, Clock.systemUTC());
+        this(repository, gate, productionWindows, changeControlClient, requesterRights,
+                keycloakServiceClient::getJwtAuthentication, handlers, Clock.systemUTC());
     }
 
     GatedResourceJobRunner(GatedResourceJobJpaRepository repository, ResourceJobGate gate,
                            ProductionWindows productionWindows, ChangeControlClient changeControlClient,
-                           Callable<JwtAuthenticationToken> serviceAccount, List<GatedResourceJobHandler> handlers, Clock clock) {
+                           RequesterRights requesterRights, Callable<JwtAuthenticationToken> serviceAccount,
+                           List<GatedResourceJobHandler> handlers, Clock clock) {
         this.repository = repository;
         this.gate = gate;
         this.productionWindows = productionWindows;
         this.changeControlClient = changeControlClient;
+        this.requesterRights = requesterRights;
         this.serviceAccount = serviceAccount;
         handlers.forEach(handler -> handler.kinds().forEach(kind -> this.handlers.put(kind, handler)));
         this.clock = clock;
@@ -117,7 +122,20 @@ public class GatedResourceJobRunner {
             this.repository.save(job);
             return;
         }
-        if (!job.getRequestedByAdmin() && !this.changeControlPermits(job)) {
+        final UserContext requester;
+        try {
+            requester = this.requesterRights.check(job.getRequestedBy(), job.getAccessChecked());
+        } catch (RequesterRights.RequesterRightsLostException e) {
+            this.gate.finish(job, GatedResourceJobState.FAILED, e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            LOG.warn("Gated job [id='{}'] keeps waiting, rights of the requester unknown ({})", job.getId(),
+                    e.getClass().getSimpleName());
+            job.setLastEvaluation("Window open, but the rights of the requester could not be checked in Keycloak");
+            this.repository.save(job);
+            return;
+        }
+        if (!requester.isAdmin() && !this.changeControlPermits(job)) {
             return;
         }
         this.start(job);

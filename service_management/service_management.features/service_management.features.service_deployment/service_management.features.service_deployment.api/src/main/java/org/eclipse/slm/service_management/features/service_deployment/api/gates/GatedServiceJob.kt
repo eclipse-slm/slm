@@ -11,8 +11,8 @@ import java.util.*
 /**
  * A service job that waits for the production window of its resource. Only the intent is stored (what, on which
  * instance or capability service, for whom); the job itself (variables, secrets, download URLs) is built when the
- * window opens, as system (role slm-system) on behalf of [requestedBy], whose rights were checked when the job was
- * requested. Survives a restart of the service management.
+ * window opens, as system (role slm-system) on behalf of [requestedBy], whose rights are checked when the job is
+ * requested and again before it starts. Survives a restart of the service management.
  */
 @Entity
 @Table(name = "gated_service_job", indexes = [

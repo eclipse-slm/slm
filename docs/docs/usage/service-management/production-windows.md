@@ -33,9 +33,16 @@ when it was requested). It runs as the SLM system user *on behalf of* the user w
 **Rights are checked when the job is requested**, exactly as for a job that starts right away: access to the instance
 or resource, the role `slm-operator`, and change control (agents and devices cannot let a job wait, and an operation
 that needs an approved change request is refused at once with HTTP 409). Nothing is stored or replaced before these
-checks pass. When the window opens, change control is checked again (e.g. if the resource came under change control
-meanwhile), but the roles and access rights of the requester are not: a user who loses them while their job waits
-should have it cancelled by an administrator.
+checks pass.
+
+**When the window opens, they are checked again.** The job ends as `FAILED` with the reason, if meanwhile
+
+- the requester was deleted or disabled, lost the role `slm-operator` or became an agent or device,
+- the requester lost the access to the service instance (for a deployment: to the target resource), or
+- the resource came under change control.
+
+While Keycloak or the resource management cannot be asked, the job keeps waiting. The rights of the requester do not
+matter for the job of a change request: its approval authorised the job.
 
 The [dependencies between service offerings](./service-offerings.md#updates-rollbacks-and-rollouts) are checked when
 the job is requested and again when the window opens (as the SLM, against the instances that run then): with
@@ -74,8 +81,8 @@ with these differences:
   the cluster while the job waited, it ends as `FAILED`.
 - **One waiting job per resource:** another capability, cluster or firmware job on one of its resources is refused
   (HTTP 409) until the waiting job has started or is cancelled.
-- **Rights and change control** are checked when the job is requested. When the windows open, change control is checked
-  again unless an administrator requested the job.
+- **Rights and change control** are checked when the job is requested and, as for service jobs, again when the windows
+  open. Only a requester who is still an administrator then may start a job on a resource under change control.
 - The job starts with the service account of the resource management *on behalf of* the requester, who gets the
   notifications and may read its log. The playbook must therefore come from a source that is
   allowed for system jobs (`ANSIBLE_SERVICE.SYSTEM_JOB_PLAYBOOK_SOURCES`), otherwise the job ends as `FAILED`.

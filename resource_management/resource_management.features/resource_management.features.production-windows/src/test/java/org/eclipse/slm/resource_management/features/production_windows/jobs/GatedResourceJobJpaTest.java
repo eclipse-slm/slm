@@ -1,7 +1,12 @@
 package org.eclipse.slm.resource_management.features.production_windows.jobs;
 
 import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
+import org.eclipse.slm.common.keycloak.config.KeycloakUserAccess;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
+import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
 import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
@@ -29,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -65,13 +71,16 @@ class GatedResourceJobJpaTest {
     private final UUID profile = UUID.randomUUID();
     private final JwtAuthenticationToken user = new JwtAuthenticationToken(Jwt.withTokenValue("t")
             .header("alg", "none").subject("user-1").claim("groups", List.of()).build(), List.of(), "user");
+    private final KeycloakAdminClient keycloak = mock(KeycloakAdminClient.class);
+    private final AccessControlService access = mock(AccessControlService.class);
+    private final RequesterRights rights = new RequesterRights(keycloak, access);
     private ResourceJobGate gate;
     private GatedResourceJobRunner runner;
 
     @BeforeEach
     void setUp() {
         gate = new ResourceJobGate(windows, repository, JsonMapper.builder().build(),
-                new GatedResourceJobNotifications(notifications));
+                new GatedResourceJobNotifications(notifications), rights);
         var handler = new GatedResourceJobHandler() {
             @Override
             public Set<ResourceJobKind> kinds() {
@@ -87,7 +96,7 @@ class GatedResourceJobJpaTest {
                 startedWith = token;
             }
         };
-        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, () -> {
+        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, rights, () -> {
             if (keycloakDown) {
                 throw new IllegalStateException("no token");
             }
@@ -95,6 +104,17 @@ class GatedResourceJobJpaTest {
         }, List.of(handler), java.time.Clock.systemUTC());
         window(cluster, true);
         window(member, false);
+        requesterHas("slm-user", "slm-operator");
+        mayChange(cluster, true);
+        mayChange(member, true);
+    }
+
+    private void requesterHas(String... roles) {
+        when(keycloak.getUserAccess("user-1")).thenReturn(Optional.of(new KeycloakUserAccess("user-1", Set.of(roles), Set.of())));
+    }
+
+    private void mayChange(UUID id, boolean allowed) {
+        when(access.hasAccess(any(), eq(id), any(), eq(AccessMode.WRITE))).thenReturn(allowed);
     }
 
     @AfterEach
@@ -243,6 +263,76 @@ class GatedResourceJobJpaTest {
         keycloakDown = false;
         runner.tick();
         assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+    }
+
+    @Test
+    void failsWhenTheRequesterLostTheRoleOrAccessOrWasDeleted() {
+        window(member, true);
+        requesterHas("slm-user");
+        assertThat(failureOfWaitingJob()).contains("slm-operator");
+
+        requesterHas("slm-operator", "slm-agent");
+        assertThat(failureOfWaitingJob()).contains("agent");
+
+        when(keycloak.getUserAccess("user-1")).thenReturn(Optional.empty());
+        assertThat(failureOfWaitingJob()).contains("deleted or disabled");
+        assertThat(started).isEmpty();
+    }
+
+    private String failureOfWaitingJob() {
+        window(member, false);
+        var job = waiting();
+        window(member, true);
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.FAILED);
+        return stored(job).getFailure();
+    }
+
+    @Test
+    void failsOnlyWhenAccessWasLostThatTheRequesterHad() {
+        // only the access to the cluster was needed to request the job, the member belongs to somebody else
+        mayChange(member, false);
+        var job = waiting();
+        assertThat(stored(job).getAccessChecked()).containsExactly(cluster);
+        window(member, true);
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+
+        window(member, false);
+        var second = waiting();
+        mayChange(cluster, false);
+        window(member, true);
+        runner.tick();
+        assertThat(stored(second).getState()).isEqualTo(GatedResourceJobState.FAILED);
+        assertThat(stored(second).getFailure()).contains("access");
+    }
+
+    @Test
+    void keepsWaitingWhileTheRightsAreUnknown() {
+        var job = waiting();
+        window(member, true);
+        when(keycloak.getUserAccess("user-1")).thenThrow(new IllegalStateException("connection refused"));
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.WAITING);
+        assertThat(stored(job).getLastEvaluation()).contains("rights of the requester");
+    }
+
+    @Test
+    void onlyACurrentAdminPassesChangeControl() {
+        org.mockito.Mockito.doReturn(true).when(changeControl).isUnderChangeControl(any());
+        requesterHas("slm-operator", "slm-admin");
+        var job = waiting();
+        window(member, true);
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+
+        window(member, false);
+        var second = waiting();
+        requesterHas("slm-operator");
+        window(member, true);
+        runner.tick();
+        assertThat(stored(second).getState()).isEqualTo(GatedResourceJobState.FAILED);
+        assertThat(stored(second).getFailure()).contains("change control");
     }
 
     @Test

@@ -95,7 +95,9 @@ public class JobGateService {
                                           Consumer<GatedServiceJob> fill) {
         // Change control and roles first, on the thread of the request with the caller's authentication: a waiting
         // job starts later without the caller's authentication, so nothing may be stored or replaced before this
-        this.checkChangeControl(type, resourceId, serviceInstanceId);
+        var intent = new GatedServiceJob();
+        fill.accept(intent);
+        this.checkChangeControl(type, resourceId, serviceInstanceId, intent.getServiceOfferingVersionId());
 
         var window = resourceId == null ? null : this.windowOf(resourceId);
         var hasWindow = window != null && window.hasWindow();
@@ -225,10 +227,10 @@ public class JobGateService {
      * it (agents and devices never, persons need slm-operator); change control itself does not refuse it.
      */
     public void checkMayChangeJobsOf(GatedServiceJob job) {
-        this.checkChangeControl(GatedJobType.ROLLBACK, job.getResourceId(), job.getServiceInstanceId());
+        this.checkChangeControl(GatedJobType.ROLLBACK, job.getResourceId(), job.getServiceInstanceId(), null);
     }
 
-    private void checkChangeControl(GatedJobType type, UUID resourceId, UUID serviceInstanceId) {
+    private void checkChangeControl(GatedJobType type, UUID resourceId, UUID serviceInstanceId, UUID versionId) {
         if (this.changeControlGuard == null) {
             return;
         }
@@ -238,7 +240,7 @@ public class JobGateService {
             case ROLLBACK -> ChangeRequestAction.ROLLBACK;
             case UNDEPLOY -> ChangeRequestAction.UNDEPLOY;
         };
-        this.changeControlGuard.check(new ServiceOperation(action, resourceId, serviceInstanceId));
+        this.changeControlGuard.check(new ServiceOperation(action, resourceId, serviceInstanceId, versionId));
     }
 
     private void cancelWaitingJobsOfInstance(UUID serviceInstanceId, String detail) {
