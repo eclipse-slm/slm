@@ -75,7 +75,7 @@ class ClusterJobEventHandlerTest {
 
     private ClusterJob submit(String correlationType) {
         var job = new ClusterJob(correlationType, service, ClusterTestData.USER_UUID);
-        registry.submit(job, ClusterTestData.USER_TOKEN, action, null, new HashMap<>(), null);
+        registry.submit(job, ClusterTestData.jwt(), action, null, new HashMap<>(), null);
         return job;
     }
 

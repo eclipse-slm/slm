@@ -80,7 +80,7 @@ class ClusterDeleteFunctionsTest {
         service.getMemberMapping().put(member, "worker");
         var action = (AnsibleAction) service.getCapability().getActions().get(ActionType.INSTALL);
         var clusterJob = new ClusterJob(correlationType, service, ClusterTestData.USER_UUID);
-        fixture.registry.submit(clusterJob, ClusterTestData.USER_TOKEN, action, List.of(), new HashMap<>(), null);
+        fixture.registry.submit(clusterJob, ClusterTestData.jwt(), action, List.of(), new HashMap<>(), null);
         clearInvocations(fixture.submitter);
         return clusterJob;
     }
@@ -193,7 +193,7 @@ class ClusterDeleteFunctionsTest {
         service.setStatus(CapabilityServiceStatus.FAILED);
         var action = (AnsibleAction) service.getCapability().getActions().get(ActionType.UNINSTALL);
         fixture.registry.submit(new ClusterJob("CLUSTER_DELETE", service, ClusterTestData.USER_UUID),
-                ClusterTestData.USER_TOKEN, action, List.of(), new HashMap<>(), null);
+                ClusterTestData.jwt(), action, List.of(), new HashMap<>(), null);
 
         assertThatThrownBy(() -> fixture.deleteFunctions().forceDelete(ClusterTestData.jwt(), clusterUuid))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
