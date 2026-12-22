@@ -2,6 +2,7 @@ package org.eclipse.slm.resource_management.features.capabilities.persistence;
 
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.resource_management.features.capabilities.CapabilityUtil;
 import org.eclipse.slm.resource_management.features.capabilities.exceptions.CapabilityServiceNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityServiceStatus;
@@ -10,7 +11,6 @@ import org.eclipse.slm.resource_management.common.aas.submodels.aid.ProvidedServ
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -49,7 +49,8 @@ public class DeviceCapabilityServicePersistence {
             Boolean isManaged, Map<String, String> configParameter, String fullPathOwnerGroupId) {
         UUID serviceId = UUID.randomUUID();
         DeviceCapabilityService service = new DeviceCapabilityService(
-                resourceId, serviceId, capability, status, isManaged, new HashMap<>(configParameter));
+                resourceId, serviceId, capability, status, isManaged,
+                CapabilityUtil.withoutSecretConfigParameter(capability, configParameter));
         CapabilityServiceEntity entity = mapper.toEntity(service);
         repository.save(entity);
         accessControlService.createSingleObjectPolicy(
