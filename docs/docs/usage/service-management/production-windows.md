@@ -177,7 +177,7 @@ The time zone of times without `TZID` is `service-management.job-gates.default-t
 Whoever controls the data of a trusted submodel server can open the windows of the resources it serves. No server is
 trusted by default, so windows stay closed until an administrator adds one. Only add servers that do not let users
 write these submodels. Do **not** add the AAS environment of the SLM (`.../aas/environment`): every user with the BaSyx
-write role (part of the default role of the realm) and every service in the internal network can write there.
+write role (every user created in the SLM has it) and every service in the internal network can write there.
 
 The AAS registry is only a directory. A user who changes the descriptors of a resource can close its window (missing,
 second or untrusted submodel), but not open it.
