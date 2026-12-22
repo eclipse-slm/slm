@@ -31,6 +31,12 @@ class ChangeRequestsWiringTest {
             excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
                     pattern = ".*(Test|IT|TestApplication)(\\$.*)?"))
     static class Config {
+
+        @org.springframework.context.annotation.Bean
+        java.util.function.Supplier<org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken>
+                systemAuthenticationSupplier() {
+            return () -> null;
+        }
     }
 
     @MockitoBean ChangeRequestJpaRepository changeRequestJpaRepository;
@@ -38,6 +44,7 @@ class ChangeRequestsWiringTest {
     @MockitoBean ResourceChangeControlJpaRepository resourceChangeControlJpaRepository;
     @MockitoBean RiskClassJpaRepository riskClassJpaRepository;
     @MockitoBean RabbitTemplate rabbitTemplate;
+    @MockitoBean org.eclipse.slm.common.keycloak.config.KeycloakAdminClient keycloakAdminClient;
     @MockitoBean ResourceManagementClientFactory resourceManagementClientFactory;
     @MockitoBean ServiceOfferingVersionHandler serviceOfferingVersionHandler;
     @MockitoBean ServiceOfferingOrderHandler serviceOfferingOrderHandler;
@@ -58,6 +65,7 @@ class ChangeRequestsWiringTest {
         assertThat(context.getBean(ChangeRequestNotifier.class)).isNotNull();
         assertThat(context.getBean(ServiceChangeRequestActionHandler.class)).isNotNull();
         assertThat(context.getBean(ChangeRequestWatchdog.class)).isNotNull();
+        assertThat(context.getBean(ResourceChangeActionHandler.class)).isNotNull();
         assertThat(context.getBean(org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory.class))
                 .isInstanceOf(ServiceOrderVersionHistory.class);
     }

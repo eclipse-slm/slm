@@ -1342,6 +1342,11 @@ components:
           type:
           - "string"
           - "null"
+        changeRequestId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
         created:
           format: "date-time"
           type: "string"
@@ -1354,6 +1359,10 @@ components:
           - "null"
         finishedAt:
           format: "date-time"
+          type:
+          - "string"
+          - "null"
+        fromVersion:
           type:
           - "string"
           - "null"
@@ -1388,6 +1397,18 @@ components:
           type: "array"
         state:
           $ref: "#/components/schemas/GatedResourceJobState"
+        subject:
+          type:
+          - "string"
+          - "null"
+        subjectId:
+          type:
+          - "string"
+          - "null"
+        toVersion:
+          type:
+          - "string"
+          - "null"
         windows:
           additionalProperties:
             format: "uuid"
@@ -1396,6 +1417,7 @@ components:
       type: "object"
     GatedResourceJobState:
       enum:
+      - "AWAITING_APPROVAL"
       - "WAITING"
       - "STARTING"
       - "STARTED"
@@ -1672,6 +1694,13 @@ components:
         repositoryUrl:
           type: "string"
       type: "object"
+    Progress:
+      enum:
+      - "RUNNING"
+      - "SUCCEEDED"
+      - "FAILED"
+      - "CANCELED"
+      type: "string"
     ProtocolInformation:
       properties:
         endpointProtocol:
@@ -1772,6 +1801,63 @@ components:
             type: "string"
           type: "array"
           uniqueItems: true
+      type: "object"
+    ResourceChangePlan:
+      properties:
+        contentHash:
+          type: "string"
+        id:
+          type: "string"
+        items:
+          items:
+            $ref: "#/components/schemas/ResourceChangePlanItem"
+          type: "array"
+        kind:
+          $ref: "#/components/schemas/ResourceJobKind"
+        requesterId:
+          type: "string"
+        scheduledAt:
+          format: "date-time"
+          type: "string"
+        title:
+          type: "string"
+        type:
+          type: "string"
+      type: "object"
+    ResourceChangePlanEnd:
+      properties:
+        changeRequestId:
+          format: "uuid"
+          type: "string"
+        reason:
+          type: "string"
+      type: "object"
+    ResourceChangePlanItem:
+      properties:
+        fromVersion:
+          type: "string"
+        resourceId:
+          format: "uuid"
+          type: "string"
+        subject:
+          type: "string"
+        subjectId:
+          type: "string"
+        toVersion:
+          type: "string"
+      type: "object"
+    ResourceChangePlanStart:
+      properties:
+        changeRequestId:
+          format: "uuid"
+          type: "string"
+      type: "object"
+    ResourceChangePlanStatus:
+      properties:
+        detail:
+          type: "string"
+        progress:
+          $ref: "#/components/schemas/Progress"
       type: "object"
     ResourceCredentialReadDTO:
       properties:
@@ -2456,6 +2542,106 @@ paths:
       summary: "Delete capability"
       tags:
       - "Capabilities"
+  /resources/change-plans/{type}/{id}:
+    get:
+      operationId: "getResourceChangePlan"
+      parameters:
+      - in: "path"
+        name: "type"
+        required: true
+        schema:
+          type: "string"
+      - in: "path"
+        name: "id"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceChangePlan"
+          description: "OK"
+      summary: "What a planned change of resources does"
+      tags:
+      - "Resource Change Plans"
+  /resources/change-plans/{type}/{id}/end:
+    post:
+      operationId: "endResourceChangePlan"
+      parameters:
+      - in: "path"
+        name: "type"
+        required: true
+        schema:
+          type: "string"
+      - in: "path"
+        name: "id"
+        required: true
+        schema:
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceChangePlanEnd"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+      summary: "End a plan whose change request is not executed"
+      tags:
+      - "Resource Change Plans"
+  /resources/change-plans/{type}/{id}/start:
+    post:
+      operationId: "startResourceChangePlan"
+      parameters:
+      - in: "path"
+        name: "type"
+        required: true
+        schema:
+          type: "string"
+      - in: "path"
+        name: "id"
+        required: true
+        schema:
+          type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceChangePlanStart"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+      summary: "Start a plan whose change request was approved"
+      tags:
+      - "Resource Change Plans"
+  /resources/change-plans/{type}/{id}/status:
+    get:
+      operationId: "getResourceChangePlanStatus"
+      parameters:
+      - in: "path"
+        name: "type"
+        required: true
+        schema:
+          type: "string"
+      - in: "path"
+        name: "id"
+        required: true
+        schema:
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceChangePlanStatus"
+          description: "OK"
+      summary: "How far a planned change is"
+      tags:
+      - "Resource Change Plans"
   /resources/clusters:
     get:
       operationId: "getClusterResources"

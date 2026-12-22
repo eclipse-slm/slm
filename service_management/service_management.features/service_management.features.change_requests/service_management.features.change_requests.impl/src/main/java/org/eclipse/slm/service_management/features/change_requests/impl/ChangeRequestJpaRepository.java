@@ -40,6 +40,8 @@ interface ChangeRequestJpaRepository extends JpaRepository<ChangeRequestEntity, 
 
     List<ChangeRequestEntity> findAllByOrderByCreatedAtDesc();
 
+    List<ChangeRequestEntity> findByTargetRefAndStateIn(String targetRef, Collection<ChangeRequestState> states);
+
     List<ChangeRequestEntity> findByState(ChangeRequestState state);
 
     List<ChangeRequestEntity> findByStateInOrderByCreatedAtDesc(Collection<ChangeRequestState> states);

@@ -5,8 +5,11 @@ import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.KeycloakUserAccess;
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlan;
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanStatus;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
 import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceChangeApprovals;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceUnderChangeControlException;
@@ -63,6 +66,15 @@ class GatedResourceJobJpaTest {
     private RuntimeException startFailure;
     private DelayedJobToken startedWith;
     private boolean keycloakDown;
+    private ResourceChangeApprovals.Approval approval = ResourceChangeApprovals.Approval.EXECUTING;
+    private String askedFor;
+    private final ResourceChangeApprovals approvals = (id, targetRef, hash) -> {
+        askedFor = targetRef;
+        if (approval == null) {
+            throw new IllegalStateException("service management not reachable");
+        }
+        return approval;
+    };
     private final org.eclipse.slm.notification_service.messaging.NotificationMessageSender notifications =
             mock(org.eclipse.slm.notification_service.messaging.NotificationMessageSender.class);
     private final JwtAuthenticationToken serviceAccount = new JwtAuthenticationToken(Jwt.withTokenValue("sa")
@@ -77,11 +89,12 @@ class GatedResourceJobJpaTest {
     private final RequesterRights rights = new RequesterRights(keycloak, access);
     private ResourceJobGate gate;
     private GatedResourceJobRunner runner;
+    private ResourceJobChangePlans plans;
 
     @BeforeEach
     void setUp() {
         gate = new ResourceJobGate(windows, repository, JsonMapper.builder().build(),
-                new GatedResourceJobNotifications(notifications), rights, changeControl);
+                new GatedResourceJobNotifications(notifications), rights, changeControl, approvals);
         var handler = new GatedResourceJobHandler() {
             @Override
             public Set<ResourceJobKind> kinds() {
@@ -89,20 +102,28 @@ class GatedResourceJobJpaTest {
             }
 
             @Override
-            public void start(GatedResourceJob job, DelayedJobToken token) {
+            public ResourceChangePlanStatus result(GatedResourceJob job) {
+                return "reference".equals(job.getReference()) ? ResourceChangePlanStatus.succeeded()
+                        : ResourceChangePlanStatus.failed(null);
+            }
+
+            @Override
+            public String start(GatedResourceJob job, DelayedJobToken token) {
                 if (startFailure != null) {
                     throw startFailure;
                 }
                 started.add(job.getPayload());
                 startedWith = token;
+                return "reference";
             }
         };
-        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, rights, () -> {
+        runner = new GatedResourceJobRunner(repository, gate, windows, changeControl, approvals, rights, () -> {
             if (keycloakDown) {
                 throw new IllegalStateException("no token");
             }
             return serviceAccount;
         }, List.of(handler), java.time.Clock.systemUTC());
+        plans = new ResourceJobChangePlans(repository, gate, List.of(handler));
         window(cluster, true);
         window(member, false);
         requesterHas("slm-user", "slm-operator");
@@ -168,6 +189,173 @@ class GatedResourceJobJpaTest {
         assertThat(started).containsExactly("{\"resourceId\":\"r\"}");
         assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
         assertThat(stored(job).getPayload()).isNull();
+    }
+
+    private GatedResourceJob unapproved() {
+        return gate.awaitApproval(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, cluster, member),
+                new JobSubject("worker", "w-1", null, "2"), Map.of("resourceId", "r"), user);
+    }
+
+    @Test
+    void planOfAJobDescribesItWithoutItsPayload() {
+        var id = unapproved().getId().toString();
+        var plan = plans.plan(id).orElseThrow();
+        assertThat(plan.title()).isEqualTo("CLUSTER_SCALE: worker");
+        assertThat(plan.requesterId()).isEqualTo("user-1");
+        assertThat(plan.items()).extracting(ResourceChangePlan.Item::resourceId).containsExactly(cluster, member);
+        assertThat(plan.items()).allSatisfy(item -> assertThat(item.toVersion()).isEqualTo("2"));
+        // the same request again is another plan with another hash
+        assertThat(plan.contentHash()).hasSize(64)
+                .isNotEqualTo(plans.plan(unapproved().getId().toString()).orElseThrow().contentHash());
+        // unknown, malformed or never meant to be approved
+        assertThat(plans.plan(UUID.randomUUID().toString())).isEmpty();
+        assertThat(plans.plan("x")).isEmpty();
+        assertThat(plans.plan(waiting().getId().toString())).isEmpty();
+    }
+
+    @Test
+    void planReportsTheResultOfTheStartedJob() {
+        window(member, true);
+        var id = unapproved().getId().toString();
+        plans.start(id, UUID.randomUUID());
+        assertThat(plans.status(id).progress()).isEqualTo(ResourceChangePlanStatus.Progress.RUNNING);
+        runner.tick();
+        assertThat(plans.status(id).progress()).isEqualTo(ResourceChangePlanStatus.Progress.SUCCEEDED);
+        // ending a started plan changes nothing
+        plans.end(id, UUID.randomUUID(), "late");
+        assertThat(plans.status(id).progress()).isEqualTo(ResourceChangePlanStatus.Progress.SUCCEEDED);
+    }
+
+    @Test
+    void endedPlansNeverStart() {
+        window(member, true);
+        var rejected = unapproved().getId().toString();
+        plans.end(rejected, UUID.randomUUID(), "rejected");
+        assertThat(plans.status(rejected)).isEqualTo(ResourceChangePlanStatus.canceled("rejected"));
+        assertThatThrownBy(() -> plans.start(rejected, UUID.randomUUID())).isInstanceOf(ResponseStatusException.class);
+
+        var approved = unapproved().getId().toString();
+        var changeRequest = UUID.randomUUID();
+        plans.start(approved, changeRequest);
+        plans.end(approved, UUID.randomUUID(), "of another change request");
+        assertThat(plans.status(approved).progress()).isEqualTo(ResourceChangePlanStatus.Progress.RUNNING);
+        plans.end(approved, changeRequest, "revoked");
+        runner.tick();
+        assertThat(started).isEmpty();
+        assertThat(plans.status(approved).progress()).isEqualTo(ResourceChangePlanStatus.Progress.CANCELED);
+    }
+
+    private JobStartDecision decideForPlan(String subjectId) {
+        var plan = new ResourceChangePlan("rollout", "7", "Rollout", "user-1", ResourceJobKind.CLUSTER_SCALE,
+                List.of(new ResourceChangePlan.Item(cluster, "Worker", "w-1", null, null),
+                        new ResourceChangePlan.Item(member, "Worker", "w-1", null, null)), null, "hash");
+        return gate.decide(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, member), subjectId, plan,
+                UUID.randomUUID());
+    }
+
+    @Test
+    void approvedPlanPassesChangeControlButNotTheWindow() {
+        when(changeControl.isUnderChangeControl(any())).thenReturn(true);
+        assertThat(decideForPlan("w-1")).isInstanceOf(JobStartDecision.WindowClosed.class);
+        window(member, true);
+        // the approval is not used up
+        assertThat(decideForPlan("w-1")).isEqualTo(new JobStartDecision.StartNow());
+        assertThat(decideForPlan("w-1")).isEqualTo(new JobStartDecision.StartNow());
+        assertThat(askedFor).isEqualTo("rollout:7");
+        window(member, false);
+        approval = ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        assertThat(decideForPlan("w-1")).isEqualTo(new JobStartDecision.StartNow());
+    }
+
+    @Test
+    void planPermitsNothingWithoutApprovalOrForAnotherJob() {
+        window(member, true);
+        assertThatThrownBy(() -> decideForPlan("w-2")).isInstanceOf(ChangeNotApprovedException.class);
+        assertThatThrownBy(() -> decideForPlan(null)).isInstanceOf(ChangeNotApprovedException.class);
+        approval = ResourceChangeApprovals.Approval.NONE;
+        assertThatThrownBy(() -> decideForPlan("w-1")).isInstanceOf(ChangeNotApprovedException.class);
+        approval = null;
+        assertThatThrownBy(() -> decideForPlan("w-1")).isInstanceOf(JobCheckUnavailableException.class);
+        approval = ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        requesterHas("slm-user");
+        assertThatThrownBy(() -> decideForPlan("w-1")).isInstanceOf(RequesterRights.RequesterRightsLostException.class);
+    }
+
+    @Test
+    void doesNotStartWithoutApprovalEvenIfTheWindowIsOpen() {
+        window(member, true);
+        var job = unapproved();
+        runner.tick();
+        assertThat(started).isEmpty();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.AWAITING_APPROVAL);
+        // it blocks no other job of the resource
+        assertThat(gate.gate(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, member), Map.of(), user)).isEmpty();
+    }
+
+    @Test
+    void approvedJobWaitsForTheWindowAndStartsUnderChangeControl() {
+        when(changeControl.isUnderChangeControl(any())).thenReturn(true);
+        var changeRequest = UUID.randomUUID();
+        var job = gate.approved(unapproved(), changeRequest);
+        gate.approved(stored(job), changeRequest);
+        runner.tick();
+        assertThat(started).isEmpty();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.WAITING);
+        window(member, true);
+        runner.tick();
+        assertThat(started).containsExactly("{\"resourceId\":\"r\"}");
+        assertThat(askedFor).isEqualTo("resource-job:" + job.getId());
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+    }
+
+    @Test
+    void approvedJobStartsOnResourcesWithoutWindow() {
+        when(windows.stateOf(cluster)).thenReturn(ProductionWindowState.none(cluster));
+        when(windows.stateOf(member)).thenReturn(ProductionWindowState.none(member));
+        var job = gate.approved(unapproved(), UUID.randomUUID());
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+    }
+
+    @Test
+    void emergencySkipsTheWindowButNotTheRightsOfTheRequester() {
+        approval = ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        var first = gate.approved(unapproved(), UUID.randomUUID());
+        runner.tick();
+        assertThat(stored(first).getState()).isEqualTo(GatedResourceJobState.STARTED);
+        requesterHas("slm-user");
+        var second = gate.approved(unapproved(), UUID.randomUUID());
+        runner.tick();
+        assertThat(stored(second).getState()).isEqualTo(GatedResourceJobState.FAILED);
+        assertThat(started).hasSize(1);
+    }
+
+    @Test
+    void approvalIsAskedAgainWhileTheJobWaits() {
+        var job = gate.approved(unapproved(), UUID.randomUUID());
+        window(member, true);
+        approval = null;
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.WAITING);
+        assertThat(stored(job).getLastEvaluation()).contains("could not be checked");
+        approval = ResourceChangeApprovals.Approval.NONE;
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.FAILED);
+        assertThat(started).isEmpty();
+    }
+
+    @Test
+    void endedJobsCannotBeApproved() {
+        var job = unapproved();
+        gate.cancel(stored(job), "user-1");
+        assertThat(stored(job).getPayload()).isNull();
+        assertThatThrownBy(() -> gate.approved(stored(job), UUID.randomUUID()))
+                .isInstanceOf(ResponseStatusException.class);
+        var forgotten = stored(unapproved());
+        forgotten.setDeadline(Date.from(Instant.now().minusSeconds(1)));
+        repository.save(forgotten);
+        runner.tick();
+        assertThat(stored(forgotten).getState()).isEqualTo(GatedResourceJobState.TIMED_OUT);
     }
 
     private JobStartDecision decide() {

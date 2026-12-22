@@ -2,8 +2,10 @@ package org.eclipse.slm.resource_management.features.production_windows.jobs;
 
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlan;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
 import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
+import org.eclipse.slm.resource_management.common.jobguard.ResourceChangeApprovals;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceUnderChangeControlException;
 import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
@@ -18,6 +20,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,9 +31,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -44,31 +51,44 @@ public class ResourceJobGate {
 
     private static final Logger LOG = LoggerFactory.getLogger(ResourceJobGate.class);
 
+    /** Type of the change plans of single jobs, see {@link #targetRefOf}. */
+    public static final String PLAN_TYPE = "resource-job";
+
+    /** A job nobody approved by then is dropped. */
+    static final Duration APPROVAL_TIMEOUT = Duration.ofDays(30);
+
+    /** Time to start an approved job without production window, e.g. while Keycloak cannot be asked. */
+    static final Duration START_TIMEOUT = Duration.ofHours(1);
+
     private final ProductionWindows productionWindows;
     private final GatedResourceJobJpaRepository repository;
     private final ObjectMapper objectMapper;
     private final GatedResourceJobNotifications notifications;
     private final RequesterRights requesterRights;
     private final ChangeControlClient changeControlClient;
+    private final ResourceChangeApprovals approvals;
     private final Clock clock;
 
     @Autowired
     public ResourceJobGate(ProductionWindows productionWindows, GatedResourceJobJpaRepository repository,
                            ObjectMapper objectMapper, GatedResourceJobNotifications notifications,
-                           RequesterRights requesterRights, ChangeControlClient changeControlClient) {
+                           RequesterRights requesterRights, ChangeControlClient changeControlClient,
+                           ResourceChangeApprovals approvals) {
         this(productionWindows, repository, objectMapper, notifications, requesterRights, changeControlClient,
-                Clock.systemUTC());
+                approvals, Clock.systemUTC());
     }
 
     ResourceJobGate(ProductionWindows productionWindows, GatedResourceJobJpaRepository repository,
                     ObjectMapper objectMapper, GatedResourceJobNotifications notifications,
-                    RequesterRights requesterRights, ChangeControlClient changeControlClient, Clock clock) {
+                    RequesterRights requesterRights, ChangeControlClient changeControlClient,
+                    ResourceChangeApprovals approvals, Clock clock) {
         this.productionWindows = productionWindows;
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.notifications = notifications;
         this.requesterRights = requesterRights;
         this.changeControlClient = changeControlClient;
+        this.approvals = approvals;
         this.clock = clock;
     }
 
@@ -84,25 +104,133 @@ public class ResourceJobGate {
         if (states.stream().allMatch(ProductionWindowState::open)) {
             return Optional.empty();
         }
-        var user = UserContext.fromJwt(jwt);
         var now = this.clock.instant();
-        var job = new GatedResourceJob();
-        job.setKind(operation.kind());
-        job.setResourceIds(operation.resourceIds());
-        var windows = new HashMap<UUID, UUID>();
-        states.forEach(state -> windows.put(state.resourceId(), state.profileId()));
-        job.setWindows(windows);
-        job.setPayload(this.objectMapper.writeValueAsString(payload));
-        job.setRequestedBy(user.getUserId());
-        job.setAccessChecked(this.requesterRights.accessible(operation.resourceIds(), user, AccessMode.WRITE));
-        job.setCreated(Date.from(now));
-        job.setDeadline(Date.from(now.plus(Duration.ofMinutes(Collections.min(
-                states.stream().map(ProductionWindowState::timeoutMinutes).toList())))));
-        evaluated(job, states, now);
+        var job = this.newJob(operation, payload, jwt, now);
+        waitFor(job, states, now);
         var saved = this.repository.save(job);
         LOG.info("{} on {} waits for the production window as gated job [id='{}']: {}", operation.kind(),
                 operation.resourceIds(), saved.getId(), saved.getLastEvaluation());
         return Optional.of(saved);
+    }
+
+    private GatedResourceJob newJob(ResourceOperation operation, Object payload, JwtAuthenticationToken jwt,
+                                    Instant now) {
+        var user = UserContext.fromJwt(jwt);
+        var job = new GatedResourceJob();
+        job.setKind(operation.kind());
+        job.setResourceIds(operation.resourceIds());
+        job.setPayload(this.objectMapper.writeValueAsString(payload));
+        job.setRequestedBy(user.getUserId());
+        job.setAccessChecked(this.requesterRights.accessible(operation.resourceIds(), user, AccessMode.WRITE));
+        job.setCreated(Date.from(now));
+        return job;
+    }
+
+    private static void waitFor(GatedResourceJob job, List<ProductionWindowState> states, Instant now) {
+        var windows = new HashMap<UUID, UUID>();
+        states.forEach(state -> windows.put(state.resourceId(), state.profileId()));
+        job.setWindows(windows);
+        job.setDeadline(Date.from(now.plus(states.stream().map(ProductionWindowState::timeoutMinutes)
+                .min(Integer::compare).map(Duration::ofMinutes).orElse(START_TIMEOUT))));
+        evaluated(job, states, now);
+    }
+
+    /**
+     * Stores a job on resources under change control; it starts only after a change request for {@link #targetRefOf}
+     * was approved. Several jobs may await approval for the same resource.
+     *
+     * @param payload see {@link #gate}
+     */
+    public GatedResourceJob awaitApproval(ResourceOperation operation, JobSubject subject, Object payload,
+                                          JwtAuthenticationToken jwt) {
+        var now = this.clock.instant();
+        var job = this.newJob(operation, payload, jwt, now);
+        job.setState(GatedResourceJobState.AWAITING_APPROVAL);
+        job.setSubject(subject.name());
+        job.setSubjectId(subject.id());
+        job.setFromVersion(subject.fromVersion());
+        job.setToVersion(subject.toVersion());
+        job.setContentHash(hashOf(job));
+        job.setDeadline(Date.from(now.plus(APPROVAL_TIMEOUT)));
+        job.setLastEvaluation("Waits for the approval of a change request");
+        var saved = this.repository.save(job);
+        LOG.info("{} on {} waits for approval as gated job [id='{}']", operation.kind(), operation.resourceIds(),
+                saved.getId());
+        return saved;
+    }
+
+    /** What a change request for the job has as target. */
+    public static String targetRefOf(GatedResourceJob job) {
+        return ResourceChangePlan.targetRefOf(PLAN_TYPE, String.valueOf(job.getId()));
+    }
+
+    /**
+     * Fixed once, because a stored job never changes. Salted: the payload can contain passwords, which must not be
+     * guessable from the hash.
+     */
+    private static String hashOf(GatedResourceJob job) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            for (var part : new String[] {UUID.randomUUID().toString(), job.getKind().name(),
+                    job.getResourceIds().toString(), job.getPayload(), job.getRequestedBy()}) {
+                var bytes = part.getBytes(StandardCharsets.UTF_8);
+                digest.update((bytes.length + ":").getBytes(StandardCharsets.UTF_8));
+                digest.update(bytes);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The change request of the job was rejected, withdrawn or failed: a job that has not started is cancelled. Nothing
+     * happens if it ended, is starting, or belongs to another change request.
+     */
+    public void disapproved(GatedResourceJob job, UUID changeRequestId, String reason) {
+        var waits = job.getState() == GatedResourceJobState.AWAITING_APPROVAL
+                || (job.getState() == GatedResourceJobState.WAITING
+                        && Objects.equals(job.getChangeRequestId(), changeRequestId));
+        if (!waits) {
+            return;
+        }
+        job.setChangeRequestId(changeRequestId);
+        try {
+            this.finish(job, GatedResourceJobState.CANCELLED, reason);
+        } catch (OptimisticLockingFailureException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + job.getId() + "' changed meanwhile");
+        }
+    }
+
+    /**
+     * The change request of the job was approved: from now on it waits for its production windows like any other job.
+     * {@link GatedResourceJobRunner} asks the service management for the approval itself right before the start, so
+     * this call alone starts nothing. Repeating it for the same change request changes nothing.
+     *
+     * @throws ResponseStatusException 409 if the job does not await approval, or another job waits for a resource
+     */
+    public GatedResourceJob approved(GatedResourceJob job, UUID changeRequestId) {
+        Objects.requireNonNull(changeRequestId, "changeRequestId");
+        if (changeRequestId.equals(job.getChangeRequestId())) {
+            return job;
+        }
+        if (job.getState() != GatedResourceJobState.AWAITING_APPROVAL) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + job.getId() + "' is "
+                    + job.getState() + " and does not await approval");
+        }
+        this.checkNoneWaits(job.getResourceIds());
+        var states = job.getResourceIds().stream().map(this.productionWindows::stateOf)
+                .filter(ProductionWindowState::hasWindow).toList();
+        job.setChangeRequestId(changeRequestId);
+        job.setState(GatedResourceJobState.WAITING);
+        waitFor(job, states, this.clock.instant());
+        // evaluated again by the runner, which also knows about emergencies
+        job.setLastEvaluatedAt(null);
+        try {
+            return this.repository.saveAndFlush(job);
+        } catch (OptimisticLockingFailureException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + job.getId() + "' changed meanwhile");
+        }
     }
 
     /**
@@ -135,21 +263,75 @@ public class ResourceJobGate {
             }
             underChangeControl.add(resourceId);
         }
-        var waiting = this.waitingFor(operation.resourceIds());
-        if (waiting.isPresent()) {
-            return new JobStartDecision.OtherJobWaits(waiting.get().getId(), waiting.get().getKind());
-        }
-        var closed = available("production window", () -> operation.resourceIds().stream()
-                .map(this.productionWindows::stateOf).toList()).stream()
-                .filter(state -> state.hasWindow() && !state.open()).toList();
-        if (!closed.isEmpty()) {
-            return new JobStartDecision.WindowClosed(detailOf(closed), nextStartOf(closed), pollIntervalOf(closed));
+        var wait = this.startOf(operation, false);
+        if (wait.isPresent()) {
+            return wait.get();
         }
         if (!underChangeControl.isEmpty()) {
             LOG.warn("{} for admin [id='{}'] on resources {} under change control (no change request for jobs of the "
                     + "resource management)", operation.kind(), requesterId, underChangeControl);
         }
         return new JobStartDecision.StartNow();
+    }
+
+    /**
+     * Like {@link #decide(ResourceOperation, String)} for a job of an approved plan: instead of the change control
+     * setting, the change request has to be approved, being executed and for exactly this plan, and the plan has to
+     * contain the job. An emergency change request skips the production windows. The approval is not used up: every
+     * step of the plan asks again.
+     *
+     * @param subjectId {@link ResourceChangePlan.Item#subjectId} of the resources in the plan
+     * @param plan      as it is now, with the user it runs for
+     * @throws ChangeNotApprovedException if the change request does not permit the job (any more)
+     */
+    public JobStartDecision decide(ResourceOperation operation, String subjectId, ResourceChangePlan plan,
+                                   UUID changeRequestId) {
+        if (operation.resourceIds().isEmpty()) {
+            throw new IllegalArgumentException("A job without resources cannot be checked");
+        }
+        Objects.requireNonNull(changeRequestId, "changeRequestId");
+        var contained = operation.kind() == plan.kind() && operation.resourceIds().stream().allMatch(resourceId ->
+                plan.items().stream().anyMatch(item -> resourceId.equals(item.resourceId())
+                        && Objects.equals(subjectId, item.subjectId())));
+        if (!contained) {
+            throw new ChangeNotApprovedException("The plan of change request '" + changeRequestId
+                    + "' does not contain this job");
+        }
+        var approval = available("approval of the change request", () -> this.approvals.approvalOf(changeRequestId,
+                ResourceChangePlan.targetRefOf(plan.type(), plan.id()), plan.contentHash()));
+        if (approval == ResourceChangeApprovals.Approval.NONE) {
+            throw new ChangeNotApprovedException("Change request '" + changeRequestId
+                    + "' does not permit the job (any more)");
+        }
+        available("rights of the requester",
+                () -> this.requesterRights.check(plan.requesterId(), operation.resourceIds()));
+        return this.startOf(operation, approval == ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY)
+                .orElseGet(JobStartDecision.StartNow::new);
+    }
+
+    /** What the job has to wait for, empty if nothing. */
+    private Optional<JobStartDecision> startOf(ResourceOperation operation, boolean emergency) {
+        var waiting = this.waitingFor(operation.resourceIds());
+        if (waiting.isPresent()) {
+            return Optional.of(new JobStartDecision.OtherJobWaits(waiting.get().getId(), waiting.get().getKind()));
+        }
+        if (emergency) {
+            return Optional.empty();
+        }
+        var closed = available("production window", () -> operation.resourceIds().stream()
+                .map(this.productionWindows::stateOf).toList()).stream()
+                .filter(state -> state.hasWindow() && !state.open()).toList();
+        return closed.isEmpty() ? Optional.empty() : Optional.of(new JobStartDecision.WindowClosed(detailOf(closed),
+                nextStartOf(closed), pollIntervalOf(closed)));
+    }
+
+    /**
+     * Those of the resources that are under change control: a change of them needs a change request.
+     *
+     * @throws JobCheckUnavailableException if the service management cannot be asked
+     */
+    public Set<UUID> underChangeControl(Collection<UUID> resourceIds) {
+        return available("change control", () -> this.changeControlClient.underChangeControl(resourceIds));
     }
 
     private static <T> T available(String check, Supplier<T> call) {
@@ -200,7 +382,7 @@ public class ResourceJobGate {
     }
 
     private static int pollIntervalOf(List<ProductionWindowState> states) {
-        return Collections.min(states.stream().map(ProductionWindowState::pollIntervalSeconds).toList());
+        return states.stream().map(ProductionWindowState::pollIntervalSeconds).min(Integer::compare).orElse(0);
     }
 
     /** Reads the payload given to {@link #gate}, for the {@link GatedResourceJobHandler}. */
@@ -210,7 +392,8 @@ public class ResourceJobGate {
 
     /** Cancels a waiting job; 409 if it does not wait (anymore). */
     public GatedResourceJob cancel(GatedResourceJob job, String cancelledBy) {
-        if (job.getState() != GatedResourceJobState.WAITING) {
+        if (job.getState() != GatedResourceJobState.WAITING
+                && job.getState() != GatedResourceJobState.AWAITING_APPROVAL) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + job.getId() + "' is "
                     + job.getState() + ", only waiting jobs can be cancelled");
         }
