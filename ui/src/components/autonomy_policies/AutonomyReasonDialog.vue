@@ -23,7 +23,6 @@
         <v-alert
           v-if="errorMessage"
           type="error"
-          variant="tonal"
         >
           {{ errorMessage }}
         </v-alert>
