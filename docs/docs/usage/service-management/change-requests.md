@@ -17,7 +17,12 @@ content of the version the instance runs now against the target version (deploym
 ports, dependencies, post-deployment check), as unified diff. For a new instance the whole target version is shown as
 added. A diff text sent by the requester is ignored, so an agent cannot describe its change differently from what it
 does. A link to an external diff (e.g. a merge request) can still be attached as *diff reference*; it is shown as
-declared by the requester. The values of the options are listed separately under *changes*, secret ones masked.
+declared by the requester. The values of the options are listed separately under *changes* with the value installed now
+and the new one, secret ones masked.
+
+An update may change **option values** as well, together with a new version or on the version the instance runs. Only
+the options to change are listed, all others keep their value. Options that are not editable and those filled by the SLM
+(system and deployment variables) cannot be changed.
 
 ## Execution
 
@@ -27,7 +32,8 @@ it. Right before the job starts, the SLM checks again that
 - the approval is still valid (not expired, not revoked),
 - the content is unchanged since the decision (content hash of version and option values),
 - for an update, rollback or removal: the service instance still runs the version it ran when the change request was
-  decided. If someone changed the instance in the meantime, the change request fails and a new one is needed.
+  decided, and options to be changed still have the old value shown on the change request. If someone changed the
+  instance in the meantime, the change request fails and a new one is needed.
 
 While it runs, a change request may only start jobs that match it: the same targets, the **same action** (an update
 cannot remove the instance) and the **approved version**. A rollout may update its targets and roll them back.

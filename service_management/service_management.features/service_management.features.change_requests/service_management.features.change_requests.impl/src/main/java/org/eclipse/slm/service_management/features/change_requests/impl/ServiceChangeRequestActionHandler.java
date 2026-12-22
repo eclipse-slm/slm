@@ -1,5 +1,8 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.service_management.features.service_deployment.impl.update.ServiceUpdateHandler;
+import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
+import org.eclipse.slm.service_management.features.change_requests.api.Change;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
@@ -112,12 +115,15 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
             if (request.action() != ChangeRequestAction.UNDEPLOY) {
                 require(request.toVersionId() != null, request.action() + " needs toVersionId");
             }
+            require(request.action() == ChangeRequestAction.UPDATE || request.serviceOptionValues() == null
+                    || request.serviceOptionValues().isEmpty(), request.action() + " cannot change service options");
             // proposing a change to an instance needs operate access (read access is not enough)
             var instance = this.serviceInstancesHandler.getServiceInstanceOfUser(request.targetServiceInstanceId(),
                     jwt, org.eclipse.slm.common.access.AccessMode.EXECUTE);
             if (request.toVersionId() != null) {
-                this.serviceOfferingVersionHandler.getServiceOfferingVersionById(instance.getServiceOfferingId(),
-                        request.toVersionId());
+                var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(
+                        instance.getServiceOfferingId(), request.toVersionId());
+                ServiceUpdateHandler.requireChangeableOptions(version, optionValues(request.serviceOptionValues()));
             }
             return new ResolvedTarget(instance.getResourceId(), instance.getId(), null,
                     List.of(instance.getResourceId()), List.of(instance.getId()), instance.getServiceOfferingId(),
@@ -191,19 +197,25 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
     }
 
     @Override
-    public java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request) {
-        if (request.serviceOptionValues() == null || request.serviceOptionValues().isEmpty()
-                || request.serviceOfferingId() == null || request.toVersionId() == null) {
+    public java.util.Set<String> secretOptionIds(ChangeRequestCreateRequest request, ResolvedTarget target) {
+        if (request.serviceOptionValues() == null || request.serviceOptionValues().isEmpty()) {
             return java.util.Set.of();
         }
         try {
-            var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(request.serviceOfferingId(),
-                    request.toVersionId());
+            // of the resolved offering: for an existing instance the request need not name it. Secret in the current
+            // version counts as well, its value is shown as old value.
             var secret = new java.util.HashSet<String>();
-            for (var category : version.getServiceOptionCategories()) {
-                for (var option : category.getServiceOptions()) {
-                    if (option.getValueType() == ServiceOptionValueType.PASSWORD) {
-                        secret.add(option.getId());
+            for (var versionId : java.util.Arrays.asList(target.toVersionId(), target.fromVersionId())) {
+                if (versionId == null) {
+                    continue;
+                }
+                var version = this.serviceOfferingVersionHandler.getServiceOfferingVersionById(
+                        target.serviceOfferingId(), versionId);
+                for (var category : version.getServiceOptionCategories()) {
+                    for (var option : category.getServiceOptions()) {
+                        if (option.getValueType() == ServiceOptionValueType.PASSWORD) {
+                            secret.add(option.getId());
+                        }
                     }
                 }
             }
@@ -217,6 +229,30 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
     }
 
     @Override
+    public java.util.Map<String, String> currentOptionValues(ResolvedTarget target) {
+        return target.targetServiceInstanceId() == null ? java.util.Map.of()
+                : this.installedOptionValues(target.targetServiceInstanceId());
+    }
+
+    private java.util.Map<String, String> installedOptionValues(UUID serviceInstanceId) {
+        var values = new java.util.HashMap<String, String>();
+        this.serviceInstancesHandler.getInstalledOptionValues(serviceInstanceId)
+                .forEach((id, value) -> values.put(id, value == null ? null : String.valueOf(value)));
+        return values;
+    }
+
+    /** The option values of a request as values of an order; a missing id or value is rejected. */
+    private static List<ServiceOptionValue> optionValues(List<ServiceOptionValueInput> inputs) {
+        var values = new ArrayList<ServiceOptionValue>();
+        for (var input : inputs == null ? List.<ServiceOptionValueInput>of() : inputs) {
+            require(input.serviceOptionId() != null && input.value() != null,
+                    "Service option values need serviceOptionId and value");
+            values.add(new ServiceOptionValue(input.serviceOptionId(), input.value()));
+        }
+        return values;
+    }
+
+    @Override
     public ExecutionResult execute(ChangeRequest cr, Authentication executor) {
         var jwt = jwt(executor);
         try {
@@ -224,8 +260,9 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
                 case DEPLOY -> this.deploy(cr, jwt);
                 case UPDATE -> {
                     this.requireUnchangedSinceApproval(cr, jwt);
+                    this.requireOptionsUnchangedSinceApproval(cr);
                     this.serviceInstancesHandler.updateServiceInstanceToVersion(cr.targetServiceInstanceId(),
-                            cr.toVersionId(), cr.title(), cr.executedOnBehalfOf(), cr.id(), jwt);
+                            cr.toVersionId(), optionValues(cr.serviceOptionValues()), cr.title(), cr.executedOnBehalfOf(), cr.id(), jwt);
                     yield this.started(ServiceJobRun.CORRELATION_TYPE_UPDATE, cr.targetServiceInstanceId());
                 }
                 case ROLLBACK -> {
@@ -308,6 +345,30 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         if (!cr.fromVersionId().equals(instance.getServiceOfferingVersionId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Service instance [" + cr.targetServiceInstanceId()
                     + "] no longer runs version [" + cr.fromVersionId() + "] the change request was approved for");
+        }
+    }
+
+    /**
+     * The options the change request changes must still have the old values it was approved with: otherwise the step
+     * from the old to the new value is another one than the one that was decided on. Secret values are masked on the
+     * change request and cannot be compared.
+     */
+    private void requireOptionsUnchangedSinceApproval(ChangeRequest cr) {
+        var optionChanges = (cr.changes() == null ? List.<Change>of() : cr.changes()).stream()
+                .filter(c -> c.recordedBy() == RecordedBy.SLM && c.key().startsWith(Change.KEY_OPTION_PREFIX)
+                        && !ChangeRequestMapper.MASK.equals(c.newValue()))
+                .toList();
+        if (optionChanges.isEmpty()) {
+            return;
+        }
+        var installed = this.installedOptionValues(cr.targetServiceInstanceId());
+        for (var change : optionChanges) {
+            var optionId = change.key().substring(Change.KEY_OPTION_PREFIX.length());
+            if (!Objects.equals(change.oldValue(), installed.get(optionId))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Service option '" + optionId
+                        + "' of service instance [" + cr.targetServiceInstanceId()
+                        + "] no longer has the value the change request was approved for");
+            }
         }
     }
 

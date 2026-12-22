@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.verification;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.eclipse.slm.service_management.features.service_deployment.api.checks.CheckResult;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderResult;
@@ -122,6 +123,31 @@ class PostDeploymentVerifierTest {
         assertThat(updateOrder.getVerificationState()).isEqualTo(VerificationState.FAILED);
         verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK),
                 argThat(r -> r.contains("FAILED")), eq(updateOrder.getTriggeredBy()), isNull());
+    }
+
+    @Test
+    void failedCheckAfterAChangeOfOptionsGoesBackToThePreviousValuesNotToThePreviousVersion() throws Exception {
+        var deploy = order(v1, ServiceOrderType.DEPLOY, 0);
+        var before = order(v2, ServiceOrderType.UPDATE, 1);
+        before.setServiceOptionValues(List.of(new ServiceOptionValue("app|LIMIT", 5)));
+        updateOrder.setServiceOptionValues(List.of(new ServiceOptionValue("app|LIMIT", 9)));
+        when(orders.findByServiceInstanceId(instance.getId())).thenReturn(List.of(deploy, before, updateOrder));
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v2), eq(ServiceOrderType.ROLLBACK), any(),
+                any(), any());
+    }
+
+    @Test
+    void failedCheckAfterARepeatedUpdateWithTheSameOptionsStillGoesToThePreviousVersion() throws Exception {
+        when(orders.findByServiceInstanceId(instance.getId())).thenReturn(List.of(order(v1, ServiceOrderType.DEPLOY, 0),
+                order(v2, ServiceOrderType.UPDATE, 1), updateOrder));
+
+        verifier.onCheckResult(updateOrder.getId(), CheckResult.FAILED, rule);
+
+        verify(updateHandler).updateServiceInstance(any(), eq(instance), eq(v1), eq(ServiceOrderType.ROLLBACK), any(),
+                any(), any());
     }
 
     @Test

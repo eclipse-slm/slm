@@ -216,6 +216,78 @@ class ServiceUpdateHandlerTest {
                 .containsExactly("AAS_CLIENT_SECRET", "SLM_CLIENT_SECRET");
     }
 
+    private static ServiceOption option(String key, ServiceOptionValueType type, boolean editable) {
+        return new ServiceOption("app", key, key, "", ServiceOptionType.ENVIRONMENT_VARIABLE, null, type, false, editable);
+    }
+
+    private ServiceOrder orderOnTargetVersion(int created, String limit) {
+        var order = new ServiceOrder();
+        order.setServiceInstanceId(serviceInstance.getId());
+        order.setDeploymentCapabilityServiceId(capabilityServiceId);
+        order.setServiceOfferingVersionId(targetVersion.getId());
+        order.setServiceOrderResult(ServiceOrderResult.SUCCESSFULL);
+        order.setCreated(new java.util.Date(created));
+        order.setServiceOptionValues(List.of(new ServiceOptionValue("app|LIMIT", limit),
+                new ServiceOptionValue("app|MODE", "auto")));
+        return order;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void givenOptionValuesReplaceThoseOfTheLastOrderInTheJobAndTheNewOrder() throws Exception {
+        targetVersion.setServiceOptionCategories(List.of(new ServiceOptionCategory(0L, "App", List.of(
+                option("LIMIT", ServiceOptionValueType.INTEGER, true), option("MODE", ServiceOptionValueType.STRING, true)))));
+        var latestOrder = orderOnTargetVersion(1, "5");
+        when(serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId())).thenReturn(List.of(latestOrder));
+
+        var run = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.UPDATE,
+                null, null, null, List.of(new ServiceOptionValue("app|LIMIT", "7")));
+
+        assertThat(run.getServiceOrder().getServiceOptionValues()).containsExactly(
+                new ServiceOptionValue("app|LIMIT", "7"), new ServiceOptionValue("app|MODE", "auto"));
+        assertThat(latestOrder.getServiceOptionValues()).contains(new ServiceOptionValue("app|LIMIT", "5"));
+        ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+        verify(ansibleJobSubmitter).submit(anyString(), any(), any(), anyString(), vars.capture(), anyMap(), any());
+        var composeFile = (DockerComposeFile) vars.getValue().get("docker_compose_file");
+        assertThat(composeFile.getServices().values().iterator().next().getEnvironment().toString())
+                .contains("LIMIT").contains("7").doesNotContain("5");
+    }
+
+    @Test
+    void fixedUnknownAndRepeatedOptionsAreRejectedBeforeAnyJob() {
+        targetVersion.setServiceOptionCategories(List.of(new ServiceOptionCategory(0L, "App", List.of(
+                option("LIMIT", ServiceOptionValueType.INTEGER, true), option("FIXED", ServiceOptionValueType.STRING, false),
+                option("SYSTEM", ServiceOptionValueType.SYSTEM_VARIABLE, true),
+                option("SECRET", ServiceOptionValueType.DEPLOYMENT_VARIABLE, true)))));
+        for (var ids : List.of(List.of("app|FIXED"), List.of("app|SYSTEM"), List.of("app|SECRET"), List.of("app|OTHER"),
+                List.of("app|LIMIT", "app|LIMIT"))) {
+            assertThatThrownBy(() -> serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,
+                    org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.UPDATE,
+                    null, null, null, ids.stream().map(id -> new ServiceOptionValue(id, "1")).toList()))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+        org.mockito.Mockito.verifyNoInteractions(ansibleJobSubmitter);
+    }
+
+    @Test
+    void rollbackTakesTheOptionValuesOfTheLastRunThatDidNotFailItsCheck() throws Exception {
+        targetVersion.setServiceOptionCategories(List.of(new ServiceOptionCategory(0L, "App", List.of(
+                option("LIMIT", ServiceOptionValueType.INTEGER, true), option("MODE", ServiceOptionValueType.STRING, true)))));
+        var good = orderOnTargetVersion(1, "5");
+        var failed = orderOnTargetVersion(2, "9");
+        failed.setVerificationState(
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.VerificationState.FAILED);
+        when(serviceOrderJpaRepository.findByServiceInstanceId(serviceInstance.getId())).thenReturn(List.of(good, failed));
+
+        var run = serviceUpdateHandler.updateServiceInstance(jwt(), serviceInstance, targetVersion,
+                org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrderType.ROLLBACK,
+                null, null, null);
+
+        assertThat(run.getServiceOrder().getServiceOptionValues()).contains(new ServiceOptionValue("app|LIMIT", "5"));
+    }
+
     private static ServiceOption deploymentVariableOption(String key, String variable) {
         return new ServiceOption("app", key, key, "", ServiceOptionType.ENVIRONMENT_VARIABLE, variable,
                 ServiceOptionValueType.DEPLOYMENT_VARIABLE, false, false);

@@ -495,7 +495,7 @@ class ChangeRequestServiceTest {
 
     @Test
     void secretOptionValuesAreMaskedButExecutedWithTheRealValue() {
-        when(executor.secretOptionIds(any())).thenReturn(java.util.Set.of("db|PASSWORD"));
+        when(executor.secretOptionIds(any(), any())).thenReturn(java.util.Set.of("db|PASSWORD"));
         var request = new ChangeRequestCreateRequest("Deploy", "Reason", ChangeRequestAction.UPDATE, null,
                 UUID.randomUUID(), null, null, UUID.randomUUID(), UUID.randomUUID(),
                 List.of(new org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput("db|PASSWORD", "s3cret"),
@@ -511,6 +511,21 @@ class ChangeRequestServiceTest {
         service.approve(cr.id(), null, ALICE);
         verify(executor).execute(executed.capture(), any());
         assertThat(executed.getValue().serviceOptionValues().get(0).value()).isEqualTo("s3cret");
+    }
+
+    @Test
+    void optionChangesShowTheCurrentValueAsOldValueSecretOnesMasked() {
+        when(executor.secretOptionIds(any(), any())).thenReturn(java.util.Set.of("db|PASSWORD"));
+        when(executor.currentOptionValues(any())).thenReturn(java.util.Map.of("LIMIT", "5", "db|PASSWORD", "0ld"));
+        var request = new ChangeRequestCreateRequest("Tune", "Reason", ChangeRequestAction.UPDATE, null,
+                UUID.randomUUID(), null, null, null, UUID.randomUUID(),
+                List.of(new org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput("LIMIT", 7),
+                        new org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput("db|PASSWORD", "n3w"),
+                        new org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput("NEW", "x")),
+                1, null, null, null, null, null, List.of(), List.of(), null);
+        var changes = service.create(request, AGENT).changes();
+        assertThat(changes).filteredOn(c -> c.key().startsWith("option.")).extracting(c -> c.oldValue() + "->" + c.newValue())
+                .containsExactly("5->7", ChangeRequestMapper.MASK + "->" + ChangeRequestMapper.MASK, "null->x");
     }
 
     @Test

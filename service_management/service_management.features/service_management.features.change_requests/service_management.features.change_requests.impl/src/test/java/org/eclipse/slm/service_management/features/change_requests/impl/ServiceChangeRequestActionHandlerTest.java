@@ -1,5 +1,18 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionType;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionCategory;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOption;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.ResolvedTarget;
+import org.eclipse.slm.service_management.features.change_requests.api.ServiceOptionValueInput;
+import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestCreateRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.Change;
+import java.util.List;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOfferingOrderHandler;
@@ -11,6 +24,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.Optional;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import java.util.UUID;
 
@@ -108,7 +122,7 @@ class ServiceChangeRequestActionHandlerTest {
         var version = cr.toVersionId();
         var id = cr.id();
         verify(instances).rollbackServiceInstance(instance, version, "title", "alice", id, system);
-        verify(instances, never()).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any());
+        verify(instances, never()).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -119,7 +133,66 @@ class ServiceChangeRequestActionHandlerTest {
         var instance = cr.targetServiceInstanceId();
         var version = cr.toVersionId();
         var id = cr.id();
-        verify(instances).updateServiceInstanceToVersion(instance, version, "title", "alice", id, system);
+        verify(instances).updateServiceInstanceToVersion(instance, version, List.of(), "title", "alice", id, system);
+    }
+
+    private ChangeRequest optionUpdate(String oldValue) {
+        var cr = changeRequest(ChangeRequestAction.UPDATE);
+        when(cr.serviceOptionValues()).thenReturn(List.of(new ServiceOptionValueInput("app|LIMIT", 7),
+                new ServiceOptionValueInput("app|PASSWORD", "new")));
+        when(cr.changes()).thenReturn(List.of(new Change("option.app|LIMIT", oldValue, "7", RecordedBy.SLM),
+                new Change("option.app|PASSWORD", ChangeRequestMapper.MASK, ChangeRequestMapper.MASK, RecordedBy.SLM),
+                new Change("option.app|OTHER", "declared", "x", RecordedBy.REQUESTER)));
+        var instance = cr.targetServiceInstanceId();
+        when(instances.getInstalledOptionValues(instance)).thenReturn(java.util.Map.of("app|LIMIT", 5, "app|PASSWORD", "old"));
+        return cr;
+    }
+
+    @Test
+    void updateAppliesTheOptionValues() throws Exception {
+        when(jobs.find(any())).thenReturn(Optional.empty());
+        var cr = optionUpdate("5");
+        handler.execute(cr, system);
+        var instance = cr.targetServiceInstanceId();
+        var version = cr.toVersionId();
+        var id = cr.id();
+        verify(instances).updateServiceInstanceToVersion(instance, version, List.of(new ServiceOptionValue("app|LIMIT", 7),
+                new ServiceOptionValue("app|PASSWORD", "new")), "title", "alice", id, system);
+    }
+
+    @Test
+    void updateFailsIfAnOptionWasChangedAfterTheDecision() throws Exception {
+        var cr = optionUpdate("4");
+        assertThatThrownBy(() -> handler.execute(cr, system)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("app|LIMIT");
+        verify(instances, never()).updateServiceInstanceToVersion(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void passwordOptionsAreSecretAlsoIfTheRequestNamesOnlyTheInstance() throws Exception {
+        var versions = mock(ServiceOfferingVersionHandler.class);
+        var h = new ServiceChangeRequestActionHandler(orders, instances, versions, jobs, mock(ObjectProvider.class),
+                resourceAccess);
+        var offering = UUID.randomUUID();
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
+        var before = version("OLD_SECRET");
+        var after = version("PASSWORD");
+        when(versions.getServiceOfferingVersionById(offering, from)).thenReturn(before);
+        when(versions.getServiceOfferingVersionById(offering, to)).thenReturn(after);
+        var request = mock(ChangeRequestCreateRequest.class);
+        when(request.serviceOptionValues()).thenReturn(List.of(new ServiceOptionValueInput("app|PASSWORD", "s")));
+
+        assertThat(h.secretOptionIds(request, new ResolvedTarget(null, UUID.randomUUID(), null, List.of(), List.of(),
+                offering, null, from, to))).containsExactlyInAnyOrder("app|PASSWORD", "app|OLD_SECRET");
+    }
+
+    private static ServiceOfferingVersion version(String passwordOption) {
+        var version = mock(ServiceOfferingVersion.class);
+        when(version.getServiceOptionCategories()).thenReturn(List.of(new ServiceOptionCategory(0L, "App", List.of(
+                new ServiceOption("app", passwordOption, passwordOption, "", ServiceOptionType.ENVIRONMENT_VARIABLE, null,
+                        ServiceOptionValueType.PASSWORD, false, true)))));
+        return version;
     }
 
     @Test
