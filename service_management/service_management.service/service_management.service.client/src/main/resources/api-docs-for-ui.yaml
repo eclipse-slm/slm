@@ -4137,6 +4137,32 @@ paths:
       summary: "Get orders of service instance"
       tags:
       - "Service Instances"
+  /services/instances/{serviceInstanceId}/removal-dependency-check:
+    get:
+      description: "The dependent service instances the undeployment would break (reason\
+        \ BREAKS_DEPENDENT). Empty if none is. The same check runs when the undeployment\
+        \ is requested."
+      operationId: "checkServiceInstanceRemovalDependencies"
+      parameters:
+      - in: "path"
+        name: "serviceInstanceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/OfferingDependencyViolation"
+                type: "array"
+          description: "OK"
+      summary: "Check the dependencies between service offerings for the undeployment\
+        \ of the service instance"
+      tags:
+      - "Service Instances"
   /services/instances/{serviceInstanceId}/rollback:
     post:
       operationId: "rollbackServiceInstance"
@@ -4261,32 +4287,6 @@ paths:
           description: "OK"
       summary: "Check the dependencies between service offerings for an update or\
         \ rollback of the service instance to a version"
-      tags:
-      - "Service Instances"
-  /services/instances/{serviceInstanceId}/removal-dependency-check:
-    get:
-      description: "The dependent service instances the undeployment would break\
-        \ (reason BREAKS_DEPENDENT). Empty if none is. The same check runs when the\
-        \ undeployment is requested."
-      operationId: "checkServiceInstanceRemovalDependencies"
-      parameters:
-      - in: "path"
-        name: "serviceInstanceId"
-        required: true
-        schema:
-          format: "uuid"
-          type: "string"
-      responses:
-        "200":
-          content:
-            '*/*':
-              schema:
-                items:
-                  $ref: "#/components/schemas/OfferingDependencyViolation"
-                type: "array"
-          description: "OK"
-      summary: "Check the dependencies between service offerings for the undeployment\
-        \ of the service instance"
       tags:
       - "Service Instances"
   /services/offerings:
