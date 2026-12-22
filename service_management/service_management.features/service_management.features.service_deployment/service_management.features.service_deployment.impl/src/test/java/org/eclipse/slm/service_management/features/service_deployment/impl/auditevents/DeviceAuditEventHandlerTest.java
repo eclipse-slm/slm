@@ -2,6 +2,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.audi
 
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.service_management.features.change_requests.api.Change;
+import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestState;
 import org.eclipse.slm.service_management.features.change_requests.api.ReviewStatus;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.DeviceChangeRequests;
@@ -652,6 +653,56 @@ class DeviceAuditEventHandlerTest {
         event.setDetails(Map.of("changes", Map.of("speed", 60), "riskClass", 1,
                 "reasons", List.of("autonomy level PROPOSE_ONLY")));
         return event;
+    }
+
+    @Test
+    void oldValueAndTitleComeFromTheDeviceAndSecretsAreMasked() throws Exception {
+        liveInstance(UUID.randomUUID());
+        var event = eventOf("ESCALATED", null);
+        event.setSummary("change 1 escalated to the SLM change request flow");
+        event.setDetails(Map.of("changes", Map.of("speed", 70, "db.password", "new"),
+                "previous", Map.of("speed", 60, "db.password", "old"), "riskClass", 1));
+
+        handler.ingest(serviceInstanceId, List.of(event), token);
+
+        var proposed = ArgumentCaptor.forClass(DeviceChangeRequests.DeviceChange.class);
+        verify(deviceChangeRequests).propose(proposed.capture());
+        var change = proposed.getValue();
+        assertThat(change.changes()).containsExactlyInAnyOrder(new Change("speed", "60", "70"),
+                new Change("db.password", "******", "new"));   // the new value stays: approval and result are bound to it
+        assertThat(change.changes()).allMatch(c -> c.recordedBy() == RecordedBy.REQUESTER);
+        assertThat(change.title()).contains("speed: 60 -> 70").doesNotContain("escalated", "old", "new").contains("db.password: ****** -> ******");
+    }
+
+    @Test
+    void onlyRealSecretKeysAreMasked() {
+        for (var secret : List.of("db.password", "passwd", "apiKey", "api_key", "ssh-key", "client_secret", "token",
+                "auth.token", "accessToken", "key", "tls.key", "credentials")) {
+            assertThat(DeviceEventChangeRequests.secret(secret)).as(secret).isTrue();
+        }
+        for (var plain : List.of("speed", "bypass", "passive", "pass_count", "max_tokens", "monkey", "keyboard",
+                "motion.speed", "tokens")) {
+            assertThat(DeviceEventChangeRequests.secret(plain)).as(plain).isFalse();
+        }
+    }
+
+    @Test
+    void longOldValueAndTitleAreBoundedAndControlCharactersRemoved() {
+        var longValue = "x".repeat(5000);
+        var title = DeviceEventChangeRequests.title(false, List.of(
+                new Change("a", longValue, "line\nbreak"), new Change("b", longValue, longValue)), null);
+        assertThat(title.length()).isLessThanOrEqualTo(DeviceEventChangeRequests.MAX_TITLE_LENGTH);
+        assertThat(title).doesNotContain("\n").startsWith("Change proposed by the device: a: ");
+    }
+
+    @Test
+    void oldGuardWithoutPreviousStillGivesAChange() throws Exception {
+        liveInstance(UUID.randomUUID());
+        handler.ingest(serviceInstanceId, List.of(eventOf("ESCALATED", null)), token);
+        var proposed = ArgumentCaptor.forClass(DeviceChangeRequests.DeviceChange.class);
+        verify(deviceChangeRequests).propose(proposed.capture());
+        assertThat(proposed.getValue().changes()).containsExactly(new Change("speed", null, "60"));
+        assertThat(proposed.getValue().title()).isEqualTo("Change proposed by the device: speed: 60");
     }
 
     @Test
