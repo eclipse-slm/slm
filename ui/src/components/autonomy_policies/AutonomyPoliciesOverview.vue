@@ -48,12 +48,29 @@
         >
           {{ t(`${prefix}.global.switchOn`) }}
         </v-btn>
+        <v-btn
+          variant="text"
+          prepend-icon="mdi-history"
+          data-testid="autonomy-global-history-button"
+          @click="historyDialog = true"
+        >
+          {{ t(`${prefix}.global.history`) }}
+        </v-btn>
       </div>
     </v-alert>
     <div
       v-else
       class="d-flex justify-end mb-2"
     >
+      <v-btn
+        variant="text"
+        prepend-icon="mdi-history"
+        class="mr-2"
+        data-testid="autonomy-global-history-button"
+        @click="historyDialog = true"
+      >
+        {{ t(`${prefix}.global.history`) }}
+      </v-btn>
       <v-btn
         color="error"
         variant="outlined"
@@ -156,6 +173,8 @@
       @saved="notify(t(`${prefix}.edit.saved`))"
     />
 
+    <autonomy-global-history-dialog v-model="historyDialog" />
+
     <autonomy-reason-dialog
       v-model="levelDialog"
       :title="levelDialogTitle"
@@ -183,6 +202,7 @@ import {useI18n} from "vue-i18n";
 import ApiState from "@/api/apiState";
 import type {AutonomyLevel, AutonomyPolicy} from "@/api/service-management/client";
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
+import AutonomyGlobalHistoryDialog from "@/components/autonomy_policies/AutonomyGlobalHistoryDialog.vue";
 import AutonomyLevelChip from "@/components/autonomy_policies/AutonomyLevelChip.vue";
 import AutonomyPolicyDetails from "@/components/autonomy_policies/AutonomyPolicyDetails.vue";
 import AutonomyPolicyEditDialog from "@/components/autonomy_policies/AutonomyPolicyEditDialog.vue";
@@ -210,6 +230,7 @@ const editedPolicy = ref<AutonomyPolicy | null>(null);
 const snackbar = ref(false);
 const snackbarText = ref('');
 
+const historyDialog = ref(false);
 const levelDialog = ref(false);
 /** policy null: the global level */
 const levelRequest = ref<{ policy: AutonomyPolicy | null, level: AutonomyLevel } | null>(null);

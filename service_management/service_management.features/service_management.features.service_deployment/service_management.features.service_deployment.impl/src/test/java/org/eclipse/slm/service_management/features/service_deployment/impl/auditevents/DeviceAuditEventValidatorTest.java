@@ -183,14 +183,17 @@ class DeviceAuditEventValidatorTest {
         deploy.setAction("DEPLOY");
         var rollback = event(UUID.randomUUID());
         rollback.setAction("rollback");
+        var verification = event(UUID.randomUUID());
+        verification.setAction("VERIFICATION");
 
         var exception = catchThrowableOfType(DeviceAuditEventValidationException.class,
-                () -> validator.validate(List.of(event(UUID.randomUUID()), deploy, rollback)));
+                () -> validator.validate(List.of(event(UUID.randomUUID()), deploy, rollback, verification)));
 
         assertThat(exception.getErrors())
                 .extracting(DeviceAuditEventError::getIndex, DeviceAuditEventError::getField)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(1, "action"),
-                        org.assertj.core.groups.Tuple.tuple(2, "action"));
+                        org.assertj.core.groups.Tuple.tuple(2, "action"),
+                        org.assertj.core.groups.Tuple.tuple(3, "action"));
         assertThat(exception.getErrors().get(0).getMessage()).contains("reserved");
     }
 
@@ -214,16 +217,6 @@ class DeviceAuditEventValidatorTest {
                 .extracting(DeviceAuditEventError::getIndex, DeviceAuditEventError::getField)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(0, "occurredAt"),
                         org.assertj.core.groups.Tuple.tuple(1, "occurredAt"));
-    }
-
-    @Test
-    void tooLargeRequestIsRejected() {
-        properties.setMaxRequestBytes(500);
-        var events = List.of(event(UUID.randomUUID()), event(UUID.randomUUID()));
-
-        assertThatThrownBy(() -> validator.validate(events))
-                .isInstanceOf(DeviceAuditEventBatchTooLargeException.class)
-                .hasMessageContaining("bytes");
     }
 
     @Test

@@ -101,6 +101,15 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     }
 
     @Override
+    public ResponseEntity<List<OfferingDependencyViolation>> checkServiceInstanceRemovalDependencies(
+            UUID serviceInstanceId
+    ) throws ServiceInstanceNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        return ResponseEntity.ok(this.serviceInstancesHandler.checkRemovalDependencies(serviceInstanceId,
+                jwtAuthenticationToken));
+    }
+
+    @Override
     public ResponseEntity<List<ServiceInstanceHistoryEntry>> getHistoryOfServiceInstance(
             UUID serviceInstanceId
     ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException {

@@ -32,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -48,6 +49,8 @@ public class AutonomyPolicyService {
 
     private static final Logger LOG = LoggerFactory.getLogger(AutonomyPolicyService.class);
 
+    private static final String ADMIN_ROLE = "slm-admin";
+
     /** Row of the global autonomy level in the level table; no policy has this id. */
     public static final UUID GLOBAL_LEVEL_ID = new UUID(0L, 0L);
 
@@ -57,9 +60,11 @@ public class AutonomyPolicyService {
     private final ChangeRequestHistory changeRequestHistory;
     private final AutonomyNotifier notifier;
     private final CurrentActor actor;
+    private final ObjectProvider<org.eclipse.slm.common.keycloak.config.KeycloakAdminClient> keycloakAdminClient;
     private final ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets;
     private final Clock clock;
     private final boolean requireDistinctApprover;
+    private final Duration reviewReminderInterval;
 
     public AutonomyPolicyService(AutonomyPolicyVersionJpaRepository versions,
                                  AutonomyLevelJpaRepository levels,
@@ -67,19 +72,24 @@ public class AutonomyPolicyService {
                                  ChangeRequestHistory changeRequestHistory,
                                  AutonomyNotifier notifier,
                                  CurrentActor actor,
+                                 ObjectProvider<org.eclipse.slm.common.keycloak.config.KeycloakAdminClient> keycloakAdminClient,
                                  ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets,
                                  Optional<Clock> clock,
                                  @Value("${service-management.autonomy-policies.require-distinct-approver:true}")
-                                 boolean requireDistinctApprover) {
+                                 boolean requireDistinctApprover,
+                                 @Value("${service-management.autonomy-policies.review-reminder-interval:PT24H}")
+                                 Duration reviewReminderInterval) {
         this.versions = versions;
         this.levels = levels;
         this.audit = audit;
         this.changeRequestHistory = changeRequestHistory;
         this.notifier = notifier;
         this.actor = actor;
+        this.keycloakAdminClient = keycloakAdminClient;
         this.serviceInstanceTargets = serviceInstanceTargets;
         this.clock = clock.orElse(Clock.systemUTC());
         this.requireDistinctApprover = requireDistinctApprover;
+        this.reviewReminderInterval = reviewReminderInterval;
     }
 
     // ---------------------------------------------------------------- policies
@@ -417,10 +427,16 @@ public class AutonomyPolicyService {
         levels.save(entity);
         audit(entity.getPolicyId(), null, AutonomyAuditAction.LEVEL_CHANGED, null,
                 previous + " -> " + level + (reason == null ? "" : ": " + reason), by);
-        latestSpec(entity.getPolicyId()).ifPresent(spec -> notifier.notify(reviewers(spec),
-                new AutonomyNotification(entity.getPolicyId(), null, spec.name(), AutonomyAuditAction.LEVEL_CHANGED,
-                        null, "Autonomy level of '" + spec.name() + "' changed from " + previous + " to " + level
-                        + (reason == null ? "" : ": " + reason))));
+        var change = "changed from " + previous + " to " + level + (reason == null ? "" : ": " + reason);
+        if (GLOBAL_LEVEL_ID.equals(entity.getPolicyId())) {
+            // The global level has no spec of its own: inform the SLM admins and the reviewers of all policies.
+            notifier.notify(allReviewers(), new AutonomyNotification(entity.getPolicyId(), null, "Global autonomy level",
+                    AutonomyAuditAction.LEVEL_CHANGED, null, "Global autonomy level " + change + " (by " + by + ")"));
+        } else {
+            latestSpec(entity.getPolicyId()).ifPresent(spec -> notifier.notify(reviewers(spec),
+                    new AutonomyNotification(entity.getPolicyId(), null, spec.name(), AutonomyAuditAction.LEVEL_CHANGED,
+                            null, "Autonomy level of '" + spec.name() + "' " + change)));
+        }
         return toDto(entity);
     }
 
@@ -531,15 +547,18 @@ public class AutonomyPolicyService {
 
     /**
      * Handles automatic approvals whose review deadline has passed: depending on the policy, the autonomy level is
-     * lowered to {@link AutonomyLevel#PROPOSE_ONLY} and/or the reviewers are informed. Each change request is handled
-     * once.
+     * lowered to {@link AutonomyLevel#PROPOSE_ONLY} and/or the reviewers are informed. This happens once per change
+     * request; as long as the review stays open, the reviewers are only reminded at the configured interval (zero: no
+     * reminders). A reminder never changes the level: somebody who may approve the policy may have raised it on
+     * purpose in the meantime.
      */
     @Transactional
     public int processOverdueReviews() {
         int handled = 0;
         for (var overdue : changeRequestHistory.findOverdueReviews(now())) {
-            if (overdue.changeRequestId() != null
-                    && audit.existsByChangeRequestIdAndAction(overdue.changeRequestId(), AutonomyAuditAction.REVIEW_OVERDUE)) {
+            var lastHandled = audit.findFirstByChangeRequestIdAndActionOrderByTimestampDesc(overdue.changeRequestId(),
+                    AutonomyAuditAction.REVIEW_OVERDUE);
+            if (lastHandled.isPresent() && !reminderDue(lastHandled.get().getTimestamp())) {
                 continue;
             }
             var policyId = AutonomyPolicy.policyIdOfApproverRef(overdue.approverRef());
@@ -547,6 +566,11 @@ public class AutonomyPolicyService {
                 continue;
             }
             var spec = latestSpec(policyId).orElse(null);
+            if (lastHandled.isPresent()) {
+                remindOfOverdueReview(policyId, spec, overdue);
+                handled++;
+                continue;
+            }
             var action = spec != null && spec.review() != null ? spec.review().onOverdue()
                     : OverdueReviewAction.LOWER_TO_PROPOSE_ONLY;
             audit(policyId, null, AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
@@ -566,6 +590,23 @@ public class AutonomyPolicyService {
             handled++;
         }
         return handled;
+    }
+
+    private boolean reminderDue(Instant lastHandled) {
+        return reviewReminderInterval.isPositive() && !now().isBefore(lastHandled.plus(reviewReminderInterval));
+    }
+
+    private void remindOfOverdueReview(UUID policyId, AutonomyPolicySpec spec, ChangeRequestHistory.OverdueReview overdue) {
+        audit(policyId, null, AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
+                "reminder, review was due " + overdue.reviewDueAt(), CurrentActor.SYSTEM);
+        if (spec != null) {
+            notifier.notify(reviewers(spec), new AutonomyNotification(policyId, null, spec.name(),
+                    AutonomyAuditAction.REVIEW_OVERDUE, overdue.changeRequestId(),
+                    "Reminder: the review of an automatically approved change within '" + spec.name()
+                            + "' is still open, it was due " + overdue.reviewDueAt()));
+        }
+        LOG.info("Review of change request {} still overdue (policy {}), reviewers reminded", overdue.changeRequestId(),
+                policyId);
     }
 
     // ---------------------------------------------------------------- audit
@@ -621,6 +662,28 @@ public class AutonomyPolicyService {
         if (actor.isAgent()) {
             throw new AutonomyPolicyForbiddenException("Agents may not write autonomy policies");
         }
+    }
+
+    /**
+     * Recipients of a change of the global level: the SLM admins (realm role {@code slm-admin}) and the reviewers of
+     * all policies except the global row, without duplicates. A failing Keycloak lookup does not stop the change.
+     */
+    private List<String> allReviewers() {
+        var result = new java.util.LinkedHashSet<String>();
+        var keycloak = keycloakAdminClient.getIfAvailable();
+        if (keycloak != null) {
+            try {
+                result.addAll(keycloak.getUserIdsAssignedToRole(ADMIN_ROLE));
+            } catch (RuntimeException e) {
+                LOG.warn("Could not look up the users with role '{}': {}", ADMIN_ROLE, e.getMessage());
+            }
+        }
+        for (var level : levels.findAll()) {
+            if (!GLOBAL_LEVEL_ID.equals(level.getPolicyId())) {
+                latestSpec(level.getPolicyId()).ifPresent(spec -> result.addAll(reviewers(spec)));
+            }
+        }
+        return List.copyOf(result);
     }
 
     private static List<String> reviewers(AutonomyPolicySpec spec) {

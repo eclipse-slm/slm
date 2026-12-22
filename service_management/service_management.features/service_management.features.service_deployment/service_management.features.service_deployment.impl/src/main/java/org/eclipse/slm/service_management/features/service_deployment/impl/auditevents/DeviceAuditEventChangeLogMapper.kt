@@ -15,20 +15,22 @@ import java.time.temporal.ChronoUnit
  * - entryId = UUIDv5(namespace = serviceInstanceId, name = eventId) ([DeviceAuditEventIds]), so event ids of different
  *   instances never collide; the event id of the device goes to details [DETAIL_DEVICE_EVENT_ID]
  * - occurredAt = occurredAt (milliseconds), action = action (receivedAt is set by the change log)
- * - actor = AGENT with subject = actor if the event names an actor, else DEVICE with subject = submittedBy (token
- *   subject / client id); source = source in both cases
+ * - actor = DEVICE with subject = submittedBy (token subject / client id) and source = source: who reported the event is
+ *   the only identity the SLM verified. The actor the event names (e.g. an agent on the device) is a claim of the
+ *   device and goes to details [DETAIL_REPORTED_ACTOR]
  * - references by id, no content: orderId, changeRequestId and jobId map to the fields of the same name;
  *   requestRef stays unset
  * - policy = (policyId, policyVersion, policyHash) if policyId is set; without policyId, policyVersion and policyHash
  *   go to details
  * - details = the details of the event, plus its fields without a dedicated property (details win on equal keys),
- *   plus [DETAIL_SUBMITTED_BY], [DETAIL_DEVICE_EVENT_ID] and [DETAIL_ORIGIN] = [ORIGIN_DEVICE_REPORT] (always set by
- *   the SLM, override submitted values). Values that are not strings are
+ *   plus [DETAIL_SUBMITTED_BY], [DETAIL_REPORTED_ACTOR], [DETAIL_DEVICE_EVENT_ID] and [DETAIL_ORIGIN] =
+ *   [ORIGIN_DEVICE_REPORT] (always set by the SLM, override submitted values). Values that are not strings are
  *   written as JSON, because change log details are strings.
  */
 object DeviceAuditEventChangeLogMapper {
 
     const val DETAIL_SUBMITTED_BY = "submittedBy"
+    const val DETAIL_REPORTED_ACTOR = "reportedActor"
     const val DETAIL_DEVICE_EVENT_ID = "deviceEventId"
     const val DETAIL_ORIGIN = "origin"
     const val ORIGIN_DEVICE_REPORT = "DEVICE_REPORT"
@@ -46,11 +48,7 @@ object DeviceAuditEventChangeLogMapper {
         additionalFields: Map<String, Any?>
     ): ChangeLogEntry {
         val submittedBy = event.submittedBy!!
-        val actor = if (event.actor != null) {
-            ChangeLogActor(type = ChangeLogActorType.AGENT, subject = event.actor!!, source = event.source)
-        } else {
-            ChangeLogActor(type = ChangeLogActorType.DEVICE, subject = submittedBy, source = event.source)
-        }
+        val actor = ChangeLogActor(type = ChangeLogActorType.DEVICE, subject = submittedBy, source = event.source)
 
         val entryDetails = linkedMapOf<String, String>()
         details.forEach { (key, value) -> toDetailValue(value)?.let { entryDetails[key] = it } }
@@ -64,6 +62,8 @@ object DeviceAuditEventChangeLogMapper {
             event.policyHash?.let { entryDetails.putIfAbsent("policyHash", it) }
         }
         entryDetails[DETAIL_SUBMITTED_BY] = submittedBy
+        entryDetails.remove(DETAIL_REPORTED_ACTOR)
+        event.actor?.let { entryDetails[DETAIL_REPORTED_ACTOR] = it }
         entryDetails[DETAIL_DEVICE_EVENT_ID] = event.eventId!!.toString()
         entryDetails[DETAIL_ORIGIN] = ORIGIN_DEVICE_REPORT
 

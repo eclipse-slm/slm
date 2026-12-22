@@ -24,6 +24,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +57,11 @@ class AutonomyPolicyServiceIT {
         }
 
         @Bean
+        MovableClock clock() {
+            return new MovableClock();
+        }
+
+        @Bean
         FakeServiceInstanceTargets serviceInstanceTargets() {
             return new FakeServiceInstanceTargets();
         }
@@ -66,6 +72,9 @@ class AutonomyPolicyServiceIT {
 
     @Autowired
     private FakeChangeRequestHistory history;
+
+    @Autowired
+    private MovableClock clock;
 
     @Autowired
     private FakeServiceInstanceTargets instanceTargets;
@@ -89,6 +98,9 @@ class AutonomyPolicyServiceIT {
     @MockitoBean
     private AutonomyNotifier notifier;
 
+    @MockitoBean
+    private org.eclipse.slm.common.keycloak.config.KeycloakAdminClient keycloakAdminClient;
+
     @BeforeEach
     void setUp() {
         history.autoApproved = 0;
@@ -97,6 +109,7 @@ class AutonomyPolicyServiceIT {
         history.requiredApprovals.clear();
         history.askedTargetIds.clear();
         instanceTargets.instances.clear();
+        clock.offset = java.time.Duration.ZERO;
         levels.deleteById(AutonomyPolicyService.GLOBAL_LEVEL_ID);
         service.ensureGlobalLevel();
         actAs("author", false);
@@ -218,6 +231,37 @@ class AutonomyPolicyServiceIT {
     }
 
     @Test
+    void openOverdueReviewIsRemindedOfDailyWithoutLoweringAgain() {
+        var policy = createApprovedPolicy(RESOURCE);
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
+        history.overdue.add(new ChangeRequestHistory.OverdueReview(UUID.randomUUID(), policy.approverRef(),
+                Instant.now().minusSeconds(60)));
+        assertThat(service.processOverdueReviews()).isEqualTo(1);
+        // raised again on purpose while the review is still open
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, "checked on site");
+        org.mockito.Mockito.clearInvocations(notifier);
+
+        clock.offset = java.time.Duration.ofHours(23);
+        assertThat(service.processOverdueReviews()).isZero();
+
+        clock.offset = java.time.Duration.ofHours(25);
+        assertThat(service.processOverdueReviews()).isEqualTo(1);
+        assertThat(service.processOverdueReviews()).isZero();
+        verify(notifier).notify(anyCollection(), org.mockito.ArgumentMatchers.argThat(
+                n -> n.kind() == AutonomyAuditAction.REVIEW_OVERDUE && n.message().startsWith("Reminder")));
+        assertThat(service.getLevel(policy.policyId()).level()).isEqualTo(AutonomyLevel.ENVELOPE);
+
+        // the interval starts again with every reminder and ends with the review
+        clock.offset = java.time.Duration.ofHours(50);
+        assertThat(service.processOverdueReviews()).isEqualTo(1);
+        history.overdue.clear();
+        clock.offset = java.time.Duration.ofHours(80);
+        assertThat(service.processOverdueReviews()).isZero();
+        assertThat(service.getAudit(policy.policyId())).filteredOn(a -> a.action() == AutonomyAuditAction.REVIEW_OVERDUE)
+                .hasSize(3);
+    }
+
+    @Test
     void invalidSpecIsRejected() {
         var invalid = new org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec(
                 "", null, null, null, null);
@@ -306,6 +350,7 @@ class AutonomyPolicyServiceIT {
 
     @Test
     void globalKillSwitchStopsEveryPolicyAndOnlyAnAdminSwitchesItOnAgain() {
+        when(keycloakAdminClient.getUserIdsAssignedToRole("slm-admin")).thenReturn(List.of("admin-1", "user-1"));
         var policy = createApprovedPolicy(RESOURCE);
         service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
         assertThat(service.getGlobalLevel().level()).isEqualTo(AutonomyLevel.ENVELOPE);
@@ -314,6 +359,10 @@ class AutonomyPolicyServiceIT {
         actAs("someone", false);
         var off = service.setGlobalLevel(AutonomyLevel.PROPOSE_ONLY, "incident");
         assertThat(off.changedBy()).isEqualTo("someone");
+        // the global row has no spec: the SLM admins and the reviewers of the approved policies are informed
+        verify(notifier).notify(org.mockito.ArgumentMatchers.eq(List.of("admin-1", "user-1")), org.mockito.ArgumentMatchers.argThat(
+                n -> n.policyId().equals(AutonomyPolicyService.GLOBAL_LEVEL_ID)
+                        && n.kind() == AutonomyAuditAction.LEVEL_CHANGED && n.message().contains("someone")));
         var result = service.evaluate(proposal("5", "7"), true);
         assertThat(result.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
         assertThat(result.reasons()).containsExactly("Autonomy is switched off globally");

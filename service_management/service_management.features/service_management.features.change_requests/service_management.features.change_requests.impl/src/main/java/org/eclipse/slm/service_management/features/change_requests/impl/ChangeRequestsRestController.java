@@ -134,6 +134,25 @@ public class ChangeRequestsRestController {
                 this.changeRequestService.archive(changeRequestIds, Caller.current())));
     }
 
+    /** Body of {@code POST /archive/by-filter}. */
+    public record ArchiveByFilterRequest(java.time.Instant before, Set<ChangeRequestState> states, UUID targetId) {
+    }
+
+    @PostMapping("/archive/by-filter")
+    @AuthorizedAsSlmAdmin
+    @Operation(summary = "Archive the final change requests that ended before a point in time",
+            description = "Optionally only in the given final states and/or for one resource or service instance. "
+                    + "Never deletes; every change request gets the same change-log entry as with /archive. "
+                    + "With dryRun=true only the number of matches is returned.")
+    public ResponseEntity<Map<String, Integer>> archiveByFilter(
+            @RequestBody ArchiveByFilterRequest filter,
+            @RequestParam(name = "dryRun", defaultValue = "false") boolean dryRun) {
+        var result = this.changeRequestService.archiveByFilter(
+                new ChangeRequestService.ArchiveFilter(filter.before(), filter.states(), filter.targetId()),
+                dryRun, Caller.current());
+        return ResponseEntity.ok(Map.of("matched", result.matched(), "archived", result.archived()));
+    }
+
     /** Two decisions at the same time: the second one sees a changed request and is told so. */
     @org.springframework.web.bind.annotation.ExceptionHandler(
             org.springframework.orm.ObjectOptimisticLockingFailureException.class)
