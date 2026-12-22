@@ -271,6 +271,8 @@ public class GatedJobRunner {
     private void startUndeployment(GatedServiceJob job, JwtAuthenticationToken system) throws Exception {
         var instance = this.serviceInstancePersistence.getByIdUnfiltered(job.getServiceInstanceId())
                 .orElseThrow(() -> new IllegalStateException("Service instance no longer exists"));
+        // Checked when the job was requested; again now, the dependents may have changed while the job waited
+        this.offeringDependencyChecker.checkRemovalAndEnforceOnBehalf(instance, UserContext.fromJwt(system));
         this.serviceUndeploymentHandler.deleteService(system, instance, job.getRequestedBy(), job.getChangeRequestId());
     }
 }

@@ -4,6 +4,7 @@ import org.eclipse.slm.service_management.features.service_deployment.api.audite
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventBatchTooLargeException;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventError;
 import org.eclipse.slm.service_management.features.service_deployment.api.auditevents.DeviceAuditEventValidationException;
+import org.eclipse.slm.service_management.features.service_deployment.impl.provenance.ChangeLogReservedActions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -18,8 +19,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 
@@ -30,9 +29,6 @@ import java.util.UUID;
  */
 @Component
 public class DeviceAuditEventValidator {
-
-    /** Actions of the SLM itself; the change log refuses them for external entries. */
-    public static final Set<String> RESERVED_ACTIONS = Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLBACK", "LOG_PRUNED");
 
     private final DeviceAuditEventProperties properties;
     private final Clock clock;
@@ -50,10 +46,12 @@ public class DeviceAuditEventValidator {
     }
 
     /**
+     * The cheap checks of the batch as a whole, made before it counts against the rate limit.
+     *
      * @throws DeviceAuditEventBatchTooLargeException if the batch has more events than allowed
-     * @throws DeviceAuditEventValidationException    if any event is invalid
+     * @throws DeviceAuditEventValidationException    if there is no batch
      */
-    public List<ValidatedDeviceAuditEvent> validate(List<DeviceAuditEvent> events) {
+    public void checkBatch(List<DeviceAuditEvent> events) {
         if (events == null) {
             throw new DeviceAuditEventValidationException(List.of(
                     new DeviceAuditEventError(-1, null, "body", "a JSON array of events is required")));
@@ -61,12 +59,14 @@ public class DeviceAuditEventValidator {
         if (events.size() > properties.getMaxBatchSize()) {
             throw new DeviceAuditEventBatchTooLargeException(events.size(), properties.getMaxBatchSize());
         }
+    }
 
-        var requestBytes = events.stream().mapToLong(this::jsonSize).sum();
-        if (requestBytes > properties.getMaxRequestBytes()) {
-            throw new DeviceAuditEventBatchTooLargeException("Batch is " + requestBytes + " bytes as JSON, at most "
-                    + properties.getMaxRequestBytes() + " are allowed per request");
-        }
+    /**
+     * @throws DeviceAuditEventBatchTooLargeException if the batch has more events than allowed
+     * @throws DeviceAuditEventValidationException    if any event is invalid
+     */
+    public List<ValidatedDeviceAuditEvent> validate(List<DeviceAuditEvent> events) {
+        this.checkBatch(events);
 
         var now = Instant.now(this.clock);
         var errors = new ArrayList<DeviceAuditEventError>();
@@ -123,9 +123,9 @@ public class DeviceAuditEventValidator {
         }
 
         var action = check.string("action", event.getAction(), properties.getMaxActionLength(), true);
-        if (action != null && RESERVED_ACTIONS.contains(action.toUpperCase(Locale.ROOT))) {
+        if (action != null && ChangeLogReservedActions.isReserved(action)) {
             check.error("action", "'" + action + "' is reserved for the SLM (" + String.join(", ",
-                    RESERVED_ACTIONS.stream().sorted().toList()) + ")");
+                    ChangeLogReservedActions.ACTIONS.stream().sorted().toList()) + ")");
         }
         var source = check.string("source", event.getSource(), properties.getMaxFieldLength(), true);
         var actor = check.string("actor", event.getActor(), properties.getMaxFieldLength(), false);

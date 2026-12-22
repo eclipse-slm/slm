@@ -3457,6 +3457,51 @@ paths:
       summary: "Add submodels to existing resource"
       tags:
       - "Resources AAS"
+  /resources/{resourceId}/submodels/aasx:
+    get:
+      description: "Without idShort and submodelId all submodels except the platform\
+        \ submodels that Resource Management maintains itself; otherwise the submodels\
+        \ with one of the given idShorts or IDs. The file can be imported again with\
+        \ POST /resources/{id}/submodels. Concept descriptions the submodels refer\
+        \ to are included, supplementary files are not."
+      operationId: "exportSubmodels"
+      parameters:
+      - in: "path"
+        name: "resourceId"
+        required: true
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "idShort"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
+      - in: "query"
+        name: "submodelId"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                type: "object"
+          description: "AASX file"
+        "404":
+          content:
+            '*/*':
+              schema:
+                type: "object"
+          description: "No submodel matches"
+      summary: "Export submodels of a resource as AASX"
+      tags:
+      - "Resources AAS"
   /resources/{resourceId}/submodels/values:
     get:
       description: "With idShort, only the submodels with one of these idShorts; submodels\

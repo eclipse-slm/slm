@@ -54,7 +54,8 @@ class DeviceAuditEventsRestControllerTest {
         handler = new DeviceAuditEventHandler(repository, serviceInstancePersistence, provenanceAccess,
                 mock(org.eclipse.slm.service_management.features.service_deployment.impl.deployment.ServiceOrderJpaRepository.class),
                 new DeviceAuditEventValidator(properties), properties, changeLogServiceProvider);
-        mockMvc = MockMvcBuilders.standaloneSetup(new DeviceAuditEventsRestController(handler)).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(new DeviceAuditEventsRestController(handler))
+                .setControllerAdvice(new DeviceAuditEventBodyLimit(properties)).build();
 
         when(serviceInstancePersistence.getById(eq(serviceInstanceId), any(UserContext.class)))
                 .thenReturn(Optional.of(mock(ServiceInstance.class)));
@@ -151,6 +152,60 @@ class DeviceAuditEventsRestControllerTest {
         mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content("[{\"eventId\": "))
                 .andExpect(status().isBadRequest());
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void tooLargeBodyIsAnswered413BeforeItIsParsed() throws Exception {
+        properties.setMaxRequestBytes(100);
+        // not JSON: parsing it would be answered with 400
+        var body = "x".repeat(101);
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("100 bytes")));
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void bodyOfExactlyTheMaximumSizeIsAccepted() throws Exception {
+        var body = """
+                [{"eventId":"%s","occurredAt":"%s","source":"s","action":"ESCALATED"}]
+                """.formatted(UUID.randomUUID(), OCCURRED_AT);
+        properties.setMaxRequestBytes(body.length());
+
+        mockMvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void bodyWithoutDeclaredLengthIsReadOnlyUpToTheLimit() {
+        properties.setMaxRequestBytes(100);
+        var endless = new java.io.InputStream() {
+            private int read;
+
+            @Override
+            public int read() {
+                read++;
+                return ' ';
+            }
+        };
+        var message = new org.springframework.http.HttpInputMessage() {
+            @Override
+            public org.springframework.http.HttpHeaders getHeaders() {
+                return new org.springframework.http.HttpHeaders();
+            }
+
+            @Override
+            public java.io.InputStream getBody() {
+                return endless;
+            }
+        };
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DeviceAuditEventBodyLimit(properties)
+                        .beforeBodyRead(message, null, null, null))
+                .isInstanceOf(org.eclipse.slm.service_management.features.service_deployment.api.auditevents
+                        .DeviceAuditEventBatchTooLargeException.class);
+        org.assertj.core.api.Assertions.assertThat(endless.read).isEqualTo(101);
     }
 
     @Test

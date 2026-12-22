@@ -107,6 +107,27 @@ never with its state.
 (at most 500) it returns one page; without them it returns all. The header `X-Total-Count` gives the number of matching
 change requests over all pages.
 
+## Archiving
+
+Administrators (role `slm-admin`) can archive finished change requests, for example when an environment is reset.
+Archiving hides them from the default list (`GET /change-requests` shows them again with `includeArchived=true`); they
+are never deleted, and each one gets the entry `Archived` in its change log. Change requests that are not final
+(`DRAFT`, `SUBMITTED`, `APPROVED`, `EXECUTING`) are never archived, and neither are change requests whose [review](#reviews-of-emergency-changes) is still pending.
+
+- `POST /change-requests/archive` takes a list of change request IDs.
+- `POST /change-requests/archive/by-filter` selects the change requests itself. The body has the fields `before`
+  (required, a point in time: only change requests that ended before it; the end is the time of finishing, else of the
+  decision, else of creation), `states` (optional, a subset of `REJECTED`, `WITHDRAWN`, `SUCCEEDED`, `FAILED`; default:
+  all of them) and `targetId` (optional, only change requests that target or affect this resource or service instance).
+  The answer is `{"matched": n, "archived": m}`. With `?dryRun=true` nothing is changed and only `matched` is of
+  interest.
+
+```bash
+curl -X POST "https://<host>/service-management/change-requests/archive/by-filter" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"before": "2026-12-01T00:00:00Z", "states": ["SUCCEEDED", "FAILED"]}'
+```
+
 ## Configuration
 
 Properties of the service management:
