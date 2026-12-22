@@ -1,73 +1,57 @@
 <template>
-  <div id="ansible-admin-operations">
-    <v-row>
-      <v-col
-        v-for="card in statCards"
-        :key="card.key"
-        cols="6"
-        md="3"
+  <div
+    id="ansible-admin-operations"
+    class="slm-kpis"
+  >
+    <v-card
+      v-for="card in statCards"
+      :key="card.key"
+      class="pa-4"
+    >
+      <div class="text-muted">
+        {{ card.title }}
+      </div>
+      <div
+        class="text-headline-large"
+        :class="card.tone"
       >
-        <v-card
-          :color="card.highlight ? card.color : undefined"
-          :variant="card.highlight ? 'tonal' : 'outlined'"
-        >
-          <v-card-text>
-            <div class="text-body-small">
-              {{ card.title }}
-            </div>
-            <div class="text-headline-large">
-              {{ card.value }}
-            </div>
-          </v-card-text>
-        </v-card>
-      </v-col>
-    </v-row>
+        {{ card.value }}
+      </div>
+    </v-card>
+  </div>
 
-    <v-row>
-      <v-col
-        cols="12"
-        md="8"
-      >
-        <v-card variant="outlined">
-          <v-card-title>{{ t('drawer.section.admin.ansible-service.operations.config.title') }}</v-card-title>
-          <v-list
-            v-if="config"
-            density="compact"
-          >
-            <v-list-item
-              v-for="entry in configEntries"
-              :key="entry.key"
-              :title="entry.title"
-              :subtitle="entry.value"
-            />
-          </v-list>
-        </v-card>
-      </v-col>
-      <v-col
-        cols="12"
-        md="4"
-      >
-        <v-card variant="outlined">
-          <v-card-title>{{ t('drawer.section.admin.ansible-service.operations.links.title') }}</v-card-title>
-          <v-list density="compact">
-            <v-list-item
-              href="/ansible-service/swagger-ui/index.html"
-              target="_blank"
-              rel="noopener"
-              prepend-icon="mdi-api"
-              :title="t('drawer.section.admin.ansible-service.operations.links.swagger')"
-            />
-            <v-list-item
-              href="/ansible-service/v3/api-docs"
-              target="_blank"
-              rel="noopener"
-              prepend-icon="mdi-code-json"
-              :title="t('drawer.section.admin.ansible-service.operations.links.openapi')"
-            />
-          </v-list>
-        </v-card>
-      </v-col>
-    </v-row>
+  <div class="slm-two">
+    <base-material-card :title="t(`${prefix}.config.title`)">
+      <dl class="ansible-config">
+        <template
+          v-for="entry in configEntries"
+          :key="entry.key"
+        >
+          <dt>{{ entry.title }}</dt>
+          <dd class="mono">
+            {{ entry.value || '–' }}
+          </dd>
+        </template>
+      </dl>
+    </base-material-card>
+    <base-material-card :title="t(`${prefix}.links.title`)">
+      <v-list class="pa-0">
+        <v-list-item
+          href="/ansible-service/swagger-ui/index.html"
+          target="_blank"
+          rel="noopener"
+          prepend-icon="mdi-api"
+          :title="t(`${prefix}.links.swagger`)"
+        />
+        <v-list-item
+          href="/ansible-service/v3/api-docs"
+          target="_blank"
+          rel="noopener"
+          prepend-icon="mdi-code-json"
+          :title="t(`${prefix}.links.openapi`)"
+        />
+      </v-list>
+    </base-material-card>
   </div>
 </template>
 
@@ -88,15 +72,14 @@ const statCards = computed(() => {
     const counts = status?.jobCounts ?? {};
     const num = (n?: number) => n ?? 0;
     return [
-        {key: 'running', title: t(`${prefix}.running`), value: num(status?.runningJobs), highlight: num(status?.runningJobs) > 0, color: 'primary'},
-        {key: 'queued', title: t(`${prefix}.queued`), value: num(status?.queuedJobs), highlight: num(status?.queuedJobs) > 0, color: 'warning'},
-        {key: 'failed24h', title: t(`${prefix}.failed24h`), value: num(status?.failedLast24h), highlight: num(status?.failedLast24h) > 0, color: 'error'},
+        {key: 'running', title: t(`${prefix}.running`), value: num(status?.runningJobs), tone: num(status?.runningJobs) > 0 ? 'text-secondary' : ''},
+        {key: 'queued', title: t(`${prefix}.queued`), value: num(status?.queuedJobs), tone: num(status?.queuedJobs) > 0 ? 'text-warning' : ''},
+        {key: 'failed24h', title: t(`${prefix}.failed24h`), value: num(status?.failedLast24h), tone: num(status?.failedLast24h) > 0 ? 'text-error' : ''},
         ...JOB_STATUSES.map(s => ({
             key: s,
             title: t(`jobs.status.${s}`),
             value: num((counts as Record<string, number>)[s]),
-            highlight: false,
-            color: 'primary',
+            tone: '',
         })),
     ];
 });
@@ -122,3 +105,15 @@ const configEntries = computed(() => {
     ];
 });
 </script>
+
+<style scoped>
+.ansible-config {
+  display: grid;
+  gap: 10px 16px;
+  margin: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ansible-config dt { color: rgb(var(--v-theme-muted)); }
+.ansible-config dd { margin: 0; overflow-wrap: anywhere; }
+</style>
