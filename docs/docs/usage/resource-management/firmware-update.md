@@ -34,6 +34,8 @@ During the update process, the job status is shown including individual steps an
 marked as installed and the firmware version is updated.
 ![Completed firmware update in the device instance view](/img/figures/use/resource-management/firmware-update/device-instance-view-completed.png)
 
+## Known limitations
 
-
-
+- **Cancelling an update:** a firmware update that is cancelled while it is activating stays in the state
+  `CANCELING`. Further firmware updates of the device are then refused. Let a started update finish instead of
+  cancelling it.
