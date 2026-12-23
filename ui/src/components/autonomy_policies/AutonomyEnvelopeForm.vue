@@ -20,13 +20,14 @@
       >
         <v-select
           v-model="envelope.allowedActions"
-          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT']"
+          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT', 'FIRMWARE_UPDATE']"
           :label="t(`${prefix}.envelope.allowedActions`)"
           :hint="t(`${prefix}.envelope.allowedActionsHint`)"
           multiple
           chips
           closable-chips
           density="compact"
+          @update:model-value="addFirmwareLimit"
         />
       </v-col>
       <v-col
@@ -101,6 +102,21 @@
         />
       </v-col>
       <v-col
+        v-if="isFirmwareChange(change)"
+        cols="12"
+        md="6"
+      >
+        <v-select
+          v-model="change.maxVersionJump"
+          :items="versionJumpItems"
+          :label="t(`${prefix}.envelope.maxVersionJump`)"
+          :hint="t(`${prefix}.envelope.maxVersionJumpHint`)"
+          persistent-hint
+          density="compact"
+        />
+      </v-col>
+      <v-col
+        v-if="!isFirmwareChange(change)"
         cols="4"
         md="2"
       >
@@ -113,6 +129,7 @@
         />
       </v-col>
       <v-col
+        v-if="!isFirmwareChange(change)"
         cols="4"
         md="2"
       >
@@ -125,6 +142,7 @@
         />
       </v-col>
       <v-col
+        v-if="!isFirmwareChange(change)"
         cols="4"
         md="2"
       >
@@ -242,6 +260,7 @@
 import {computed} from "vue";
 import {useI18n} from "vue-i18n";
 import type {AllowedChange, Envelope, RateLimit, RequiredEvidence} from "@/api/service-management/client";
+import {FIRMWARE_KEY, isFirmwareChange} from "@/stores/autonomyPoliciesStore";
 
 /** The envelope is edited in place; the parent owns the object. */
 const envelope = defineModel<Envelope>({required: true});
@@ -253,4 +272,16 @@ const prefix = 'drawer.section.services.autonomyPolicies';
 const rateLimit = computed<RateLimit>(() => envelope.value.rateLimit!);
 const allowedChanges = computed<AllowedChange[]>(() => envelope.value.allowedChanges!);
 const requiredEvidence = computed<RequiredEvidence[]>(() => envelope.value.requiredEvidence!);
+
+const versionJumpItems = computed(() => (['PATCH', 'MINOR', 'MAJOR'] as const).map(value => ({
+    value,
+    title: t(`${prefix}.envelope.versionJump.${value}`),
+})));
+
+/** Firmware needs a limit of the version jump: suggest the smallest one. */
+function addFirmwareLimit(actions: string[]) {
+    if (actions.includes('FIRMWARE_UPDATE') && !allowedChanges.value.some(isFirmwareChange)) {
+        allowedChanges.value.push({key: FIRMWARE_KEY, maxVersionJump: 'PATCH', allowedValues: []});
+    }
+}
 </script>

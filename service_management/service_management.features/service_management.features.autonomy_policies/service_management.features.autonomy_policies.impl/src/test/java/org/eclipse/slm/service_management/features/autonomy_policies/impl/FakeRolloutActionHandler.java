@@ -10,14 +10,14 @@ import org.springframework.security.core.Authentication;
 
 import java.util.Optional;
 
-/** Action handler of ROLLOUT for the tests: says what the rollout does per target. */
+/** Action handler of ROLLOUT and FIRMWARE_UPDATE for the tests: says what the change does per target. */
 class FakeRolloutActionHandler implements ChangeRequestActionHandler {
 
     PerTargetChanges perTargetChanges;
 
     @Override
     public boolean supports(ChangeRequestAction action) {
-        return action == ChangeRequestAction.ROLLOUT;
+        return action == ChangeRequestAction.ROLLOUT || action == ChangeRequestAction.FIRMWARE_UPDATE;
     }
 
     @Override
