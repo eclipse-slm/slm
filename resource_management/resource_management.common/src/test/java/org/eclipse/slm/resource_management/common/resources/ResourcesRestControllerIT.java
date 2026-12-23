@@ -112,7 +112,7 @@ public class ResourcesRestControllerIT {
     public void accessDetails() throws Exception {
         var id = UUID.randomUUID();
         when(resourceAccess.accessDetails(java.util.List.of(id))).thenReturn(java.util.List.of(
-                new ResourceAccessDetails(id, false, "192.0.2.1", null)));
+                new ResourceAccessDetails(id, false, "192.0.2.1", null, "a-1")));
         mockMvc.perform(post("/resources/access-checks/details").with(csrf())
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt())
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)

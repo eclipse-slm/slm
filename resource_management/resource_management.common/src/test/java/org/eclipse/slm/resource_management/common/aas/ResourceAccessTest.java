@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.common.aas;
 import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.aas.submodels.aid.InterfaceRevisions;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourceAccessDetails;
@@ -43,8 +44,10 @@ class ResourceAccessTest {
 
     private final AccessControlService accessControlService = mock(AccessControlService.class);
 
+    private final InterfaceRevisions revisions = new InterfaceRevisions();
+
     private final ResourceAccess resourceAccess =
-            new ResourceAccess(resourcesManager, resourceJpaRepository, accessControlService);
+            new ResourceAccess(resourcesManager, resourceJpaRepository, accessControlService, revisions);
 
     @AfterEach
     void clearSecurityContext() {
@@ -111,8 +114,8 @@ class ResourceAccessTest {
         authenticate();
 
         assertThat(resourceAccess.accessDetails(List.of(mine, shared, foreign))).containsExactlyInAnyOrder(
-                new ResourceAccessDetails(mine, true, "192.0.2.1", "host-192.0.2.1"),
-                new ResourceAccessDetails(shared, false, "192.0.2.2", "host-192.0.2.2"));
+                new ResourceAccessDetails(mine, true, "192.0.2.1", "host-192.0.2.1", revisions.of(mine)),
+                new ResourceAccessDetails(shared, false, "192.0.2.2", "host-192.0.2.2", revisions.of(shared)));
     }
 
     @Test
@@ -123,11 +126,11 @@ class ResourceAccessTest {
         when(resourceJpaRepository.findExistingIds(Set.of(existing))).thenReturn(Set.of(existing));
         // the real rules: the system role bypasses the policies for reading, not for changing
         var policies = mock(org.eclipse.slm.common.access.AccessControlPolicyRepository.class);
-        var access = new ResourceAccess(resourcesManager, resourceJpaRepository, new AccessControlService(policies));
+        var access = new ResourceAccess(resourcesManager, resourceJpaRepository, new AccessControlService(policies), revisions);
         for (var role : List.of("slm-system", ResourceAccess.ROLE_RESOURCE_READER)) {
             authenticate(role);
             assertThat(access.accessDetails(List.of(existing))).as(role)
-                    .containsExactly(new ResourceAccessDetails(existing, false, "192.0.2.1", "host-192.0.2.1"));
+                    .containsExactly(new ResourceAccessDetails(existing, false, "192.0.2.1", "host-192.0.2.1", revisions.of(existing)));
         }
         authenticate("slm-admin");
         assertThat(access.accessDetails(List.of(existing))).extracting(ResourceAccessDetails::changeable).containsExactly(true);

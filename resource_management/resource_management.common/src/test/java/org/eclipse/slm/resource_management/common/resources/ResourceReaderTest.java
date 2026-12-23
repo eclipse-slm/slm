@@ -4,6 +4,7 @@ import org.eclipse.slm.common.access.AccessControlPolicyRepository;
 import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.access.AccessLevel;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.aas.submodels.aid.InterfaceRevisions;
 import org.eclipse.slm.resource_management.common.aas.ResourceAccess;
 import org.eclipse.slm.resource_management.common.aas.ResourcesAasHandler;
 import org.eclipse.slm.resource_management.common.aas.ResourceSubmodelValues;
@@ -54,7 +55,8 @@ class ResourceReaderTest {
     private final ResourcesManager manager = new ResourcesManagerImpl(repository, accessControl, mock(ResourcesVaultClient.class),
             Optional.empty(), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class), mock(ResourcesAasHandler.class),
             mock(ResourceEventMessageSender.class), mock(RemoteAccessManager.class));
-    private final ResourceAccess access = new ResourceAccess(manager, repository, accessControl);
+    private final InterfaceRevisions revisions = new InterfaceRevisions();
+    private final ResourceAccess access = new ResourceAccess(manager, repository, accessControl, revisions);
     private final DeviceInterfaceService interfaceService =
             new DeviceInterfaceService(interfaces, repository, manager, mock(ApplicationEventPublisher.class));
     private final SubmodelsRestController submodelsApi =
@@ -90,7 +92,7 @@ class ResourceReaderTest {
         assertThat(access.mayReadAas(id)).isTrue();
         assertThat(access.find(id)).contains(resource);
         assertThat(access.readableForAas(List.of(id))).containsExactly(id);
-        assertThat(access.accessDetails(List.of(id))).containsExactly(new ResourceAccessDetails(id, false, "192.0.2.1", "press"));
+        assertThat(access.accessDetails(List.of(id))).containsExactly(new ResourceAccessDetails(id, false, "192.0.2.1", "press", revisions.of(id)));
         assertThat(interfaceService.list(id, user)).isEmpty();
         assertThat(submodelsApi.getResourceSubmodels(id).getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(submodelsApi.getResourceSubmodelValues(id, null).getStatusCode().is2xxSuccessful()).isTrue();

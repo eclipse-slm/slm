@@ -3,6 +3,7 @@ package org.eclipse.slm.resource_management.common.aas;
 import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.aas.submodels.aid.InterfaceRevisions;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
@@ -40,12 +41,15 @@ public class ResourceAccess {
 
     private final AccessControlService accessControlService;
 
+    private final InterfaceRevisions interfaceRevisions;
+
     // Lazy: the ResourcesManager depends on the ResourcesAasHandler, which needs the AAS endpoint and thus the providers
     public ResourceAccess(@Lazy ResourcesManager resourcesManager, ResourceJpaRepository resourceJpaRepository,
-                          AccessControlService accessControlService) {
+                          AccessControlService accessControlService, InterfaceRevisions interfaceRevisions) {
         this.resourcesManager = resourcesManager;
         this.resourceJpaRepository = resourceJpaRepository;
         this.accessControlService = accessControlService;
+        this.interfaceRevisions = interfaceRevisions;
     }
 
     /**
@@ -82,7 +86,8 @@ public class ResourceAccess {
         var changeable = accessControlService.getAccessibleObjectIds(user, AccessControlObjectType.RESOURCE, AccessMode.WRITE);
         return resourceJpaRepository.findByIdIn(readable).stream()
                 .map(r -> new ResourceAccessDetails(r.getId(),
-                        changeable.map(ids -> ids.contains(r.getId())).orElse(true), r.getIp(), r.getHostname()))
+                        changeable.map(ids -> ids.contains(r.getId())).orElse(true), r.getIp(), r.getHostname(),
+                        interfaceRevisions.of(r.getId())))
                 .toList();
     }
 
