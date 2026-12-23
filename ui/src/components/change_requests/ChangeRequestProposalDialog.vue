@@ -2,7 +2,7 @@
   <ConfirmDialog
     :show="show"
     title="Submit as change request"
-    confirm-button-label="Submit"
+    :confirm-button-label="emergency ? 'Run as emergency' : 'Submit'"
     cancel-button-label="Cancel"
     :confirm-button-disabled="!title.trim() || !justification.trim()"
     :confirm-loading="loading"
@@ -18,7 +18,8 @@
         class="mb-4"
       >
         {{ reason || 'This target is under change control.' }}
-        The change runs once the change request is approved.
+        {{ emergency ? 'The change runs now, without approval and outside of the production window.'
+          : 'The change runs once the change request is approved.' }}
       </v-alert>
       <v-text-field
         v-model="title"
@@ -42,6 +43,14 @@
         clearable
         variant="outlined"
       />
+      <v-checkbox
+        v-if="isAdmin"
+        v-model="emergency"
+        label="Emergency: run now without approval"
+        hint="Another administrator reviews the change afterwards"
+        persistent-hint
+        color="error"
+      />
     </template>
   </ConfirmDialog>
 </template>
@@ -56,10 +65,12 @@ import type {ChangeRequestCreateRequest} from "@/api/service-management/client";
 import logRequestError from "@/api/restApiHelper";
 import {riskClassLabel} from "@/utils/changeRequests";
 import {useChangeManagementStore} from "@/stores/changeManagementStore";
+import {useUserStore} from "@/stores/userStore";
 
 /*
  * Offered when deploy, update or undeploy is rejected because the target is under change control: submits the same
  * operation as a change request. The draft carries action and target; the person adds title and justification.
+ * Administrators can run it as emergency change instead (the server refuses it to everyone else).
  */
 const props = withDefaults(defineProps<{
   show: boolean,
@@ -83,12 +94,16 @@ const title = ref('');
 const justification = ref('');
 const riskClass = ref<number | null>(null);
 const loading = ref(false);
+const emergency = ref(false);
+
+const isAdmin = computed(() => useUserStore().userRoles.includes('slm-admin'));
 
 watch(() => props.show, (show) => {
   if (show) {
     title.value = props.draft?.title ?? '';
     justification.value = '';
     riskClass.value = null;
+    emergency.value = false;
     store.load().catch(logRequestError);
   }
 });
@@ -111,8 +126,13 @@ async function onConfirmed() {
     if (riskClass.value !== null) {
       request.riskClass = riskClass.value;
     }
-    const created = (await ServiceManagementClient.changeRequestsApi.createChangeRequest(request)).data;
-    $toast.info('Change request submitted');
+    const api = ServiceManagementClient.changeRequestsApi;
+    const created = (await (emergency.value ? api.emergency(request) : api.createChangeRequest(request))).data;
+    if (emergency.value && created.state === 'FAILED') {
+      $toast.error('The emergency change failed, see the change request');
+    } else {
+      $toast.info(emergency.value ? 'Emergency change is running' : 'Change request submitted');
+    }
     emit('submitted', created.id!);
     await router.push({path: `/change-requests/${created.id}`});
   } catch (e) {
