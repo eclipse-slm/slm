@@ -216,7 +216,8 @@ function onDeleteConfirmed() {
         width="900"
         scrollable
       >
-        <v-card>
+        <!-- the design shows the overflow of cards: without this the buttons leave the screen with many data points -->
+        <v-card style="min-height: 0">
           <v-card-title>{{ isNew ? "Add interface" : `Edit interface '${form.name}'` }}</v-card-title>
           <v-card-text>
             <v-text-field
