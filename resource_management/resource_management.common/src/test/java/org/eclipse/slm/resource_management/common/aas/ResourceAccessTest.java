@@ -140,6 +140,24 @@ class ResourceAccessTest {
     }
 
     @Test
+    void readableAnswersForClustersTheCallerHasAccessTo() {
+        var resource = UUID.randomUUID();
+        var cluster = UUID.randomUUID();
+        var foreignCluster = UUID.randomUUID();
+        when(resourceJpaRepository.findExistingIds(Set.of(resource, cluster, foreignCluster))).thenReturn(Set.of(resource));
+        when(accessControlService.getAccessibleObjectIds(any(), any())).thenReturn(Optional.of(Set.of(resource)));
+        when(accessControlService.hasAccess(eq(AccessControlObjectType.CAPABILITY_SERVICE), eq(cluster), any()))
+                .thenReturn(true);
+        authenticate();
+
+        var ids = List.of(resource, cluster, foreignCluster);
+        assertThat(resourceAccess.readable(ids)).containsExactlyInAnyOrder(resource, cluster);
+        assertThat(resourceAccess.readableForAas(ids)).containsExactly(resource);
+        SecurityContextHolder.clearContext();
+        assertThat(resourceAccess.readable(ids)).isEmpty();
+    }
+
+    @Test
     void accessCheckWithoutCallerOrIdsReturnsNothing() {
         assertThat(resourceAccess.readableForAas(List.of(UUID.randomUUID()))).isEmpty();
         authenticate();

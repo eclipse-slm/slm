@@ -23,7 +23,7 @@ public interface ResourcesRestApi {
     /**
      * Access check for services that serve submodels of resources themselves (e.g. prometheus-aas): which of the given
      * resources may the caller (its token is passed through) read? Service accounts with the realm role
-     * {@code slm-resource-reader} may read every existing resource.
+     * {@code slm-resource-reader} may read every existing resource. Ids of clusters are answered as well.
      */
     @RequestMapping(value = "/access-checks", method = RequestMethod.POST)
     @Operation(summary = "Check which of the given resources the caller may read")

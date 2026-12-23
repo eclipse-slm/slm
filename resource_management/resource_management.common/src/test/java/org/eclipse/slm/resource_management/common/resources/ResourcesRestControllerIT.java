@@ -83,7 +83,7 @@ public class ResourcesRestControllerIT {
     public void accessCheck() throws Exception {
         var readable = java.util.UUID.randomUUID();
         var other = java.util.UUID.randomUUID();
-        org.mockito.Mockito.when(resourceAccess.readableForAas(java.util.List.of(readable, other)))
+        org.mockito.Mockito.when(resourceAccess.readable(java.util.List.of(readable, other)))
                 .thenReturn(java.util.Set.of(readable));
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/resources/access-checks")

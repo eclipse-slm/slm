@@ -59,7 +59,7 @@ public class ResourcesRestController implements ResourcesRestApi {
         if (ids.size() > ResourceAccessCheckRequest.MAX_RESOURCE_IDS || ids.stream().anyMatch(java.util.Objects::isNull)) {
             return ResponseEntity.badRequest().build();
         }
-        return ResponseEntity.ok(new ResourceAccessCheckResponse(this.resourceAccess.readableForAas(ids)));
+        return ResponseEntity.ok(new ResourceAccessCheckResponse(this.resourceAccess.readable(ids)));
     }
 
     @Override
