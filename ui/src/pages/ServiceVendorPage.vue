@@ -106,12 +106,6 @@
           >
             <template #after-heading>
               <v-btn
-                prepend-icon="mdi-account-multiple-outline"
-                @click="developersOf = vendor"
-              >
-                {{ $t('catalog.vendors.developers') }}
-              </v-btn>
-              <v-btn
                 prepend-icon="mdi-pencil-outline"
                 @click="dialog = 'vendor'"
               >
@@ -119,9 +113,15 @@
               </v-btn>
             </template>
             <p>{{ vendor.description }}</p>
-            <p class="text-muted mono mb-0">
+            <p class="text-muted mono">
               {{ vendor.id }}
             </p>
+            <v-btn
+              prepend-icon="mdi-account-multiple-outline"
+              @click="developersOf = vendor"
+            >
+              {{ $t('catalog.vendors.developers') }}
+            </v-btn>
           </base-material-card>
         </div>
       </div>
