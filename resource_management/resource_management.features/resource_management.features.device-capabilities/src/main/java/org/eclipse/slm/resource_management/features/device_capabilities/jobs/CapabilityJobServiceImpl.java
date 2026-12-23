@@ -202,6 +202,8 @@ public class CapabilityJobServiceImpl implements CapabilityJobService, Capabilit
         // service of an existing installation or of a running capability job
         var capability = this.checkPreconditionsOfCapabilityJob(jwtAuthenticationToken, resourceId, capabilityId, force);
         if (!skipInstall) {
+            // Callers without an installation dialog send no values: complete them with the defaults of the definition
+            configParameters = CapabilityUtil.withDefaultConfigParameters(capability, configParameters);
             this.checkTargetRuntime(jwtAuthenticationToken, capability, ActionType.INSTALL, resourceId);
         }
         try {
