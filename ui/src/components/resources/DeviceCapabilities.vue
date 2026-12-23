@@ -6,11 +6,11 @@
       :capability-service="service"
     />
     <span
-      v-if="services.length > shown.length"
+      v-if="total > shown.length"
       class="text-muted"
-    >+{{ services.length - shown.length }}</span>
+    >+{{ total - shown.length }}</span>
     <span
-      v-if="services.length === 0"
+      v-if="total === 0"
       class="text-muted"
     >{{ $t('devices.none') }}</span>
   </span>
@@ -24,6 +24,8 @@ import {useCapabilitiesStore} from '@/stores/capabilitiesStore';
 const props = defineProps<{ids?: string[], max?: number}>();
 const capabilitiesStore = useCapabilitiesStore();
 const services = computed(() => (props.ids ?? []).map(id => capabilitiesStore.capabilityServiceById(id)).filter(service => service !== undefined));
+// Counts also the ones whose name is not loaded (yet): they must not look like "none"
+const total = computed(() => props.ids?.length ?? 0);
 const shown = computed(() => services.value.slice(0, props.max));
 </script>
 

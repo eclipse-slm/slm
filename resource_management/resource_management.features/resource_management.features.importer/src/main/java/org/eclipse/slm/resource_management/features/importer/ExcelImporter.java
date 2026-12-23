@@ -26,6 +26,9 @@ public class ExcelImporter {
             try (var rows = locationsSheet.openStream()) {
                 rows.skip(1).forEach(row -> {
                     var locationIdString = row.getCell(0).asString();
+                    if (locationIdString.isEmpty()) {
+                        return;
+                    }
                     var locationId = UUID.fromString(locationIdString);
                     var locationName = row.getCell(1).asString();
 
@@ -67,6 +70,10 @@ public class ExcelImporter {
 
             try (var rows = devicesSheet.openStream()) {
                 rows.skip(1).forEach(row -> {
+                    // Rows below the last device can still have formatted, but empty cells
+                    if (row.getCellAsString(columnNamesToIndex.get("name")).orElse("").isBlank()) {
+                        return;
+                    }
                     var name = row.getCellAsString(columnNamesToIndex.get("name")).get();
                     var assetId = row.getCellAsString(columnNamesToIndex.get("asset id")).orElseGet(() -> "");
                     var hostname = row.getCellAsString(columnNamesToIndex.get("hostname")).get();
