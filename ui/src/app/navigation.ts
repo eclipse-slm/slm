@@ -175,13 +175,12 @@ export const defaultNavigation: NavItem[] = [
     },
     {
         id: 'main-menu-divider-admin',
+        titleKey: 'drawer.group.administration',
         divider: true,
-        bottom: true,
-        visible: true,
+        visible: isAdmin,
     },
     {
         id: 'main-menu-button-admin',
-        bottom: true,
         icon: 'mdi-cog-outline',
         titleKey: 'drawer.section.admin.title',
         group: '/admin',
@@ -252,6 +251,12 @@ export const defaultNavigation: NavItem[] = [
                 visible: isAdmin,
             },
         ],
+    },
+    {
+        id: 'main-menu-divider-about',
+        divider: true,
+        bottom: true,
+        visible: true,
     },
     {
         id: 'main-menu-button-about',

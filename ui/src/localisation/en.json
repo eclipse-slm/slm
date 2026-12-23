@@ -346,7 +346,8 @@
       "overview": "Overview",
       "infrastructure": "Infrastructure",
       "applications": "Applications",
-      "automation": "Automation"
+      "automation": "Automation",
+      "administration": "Administration"
     }
   },
   "avatar": "Edge Deployment",
