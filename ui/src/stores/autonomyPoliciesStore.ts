@@ -3,6 +3,7 @@ import ApiState from "@/api/apiState";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import type {
+    AllowedChange,
     AutonomyAuditEntry,
     AutonomyEvaluation,
     AutonomyLevel,
@@ -163,6 +164,13 @@ export const useAutonomyPoliciesStore = defineStore('autonomyPoliciesStore', {
     },
 });
 
+/** Key of the firmware version of a device in the allowed changes; limited by the version jump. */
+export const FIRMWARE_KEY = 'firmware';
+
+export function isFirmwareChange(change: AllowedChange): boolean {
+    return change.key?.trim() === FIRMWARE_KEY;
+}
+
 /** Fills the nested parts of an envelope that the form binds to. */
 export function completeEnvelope(envelope: Envelope | undefined): Envelope {
     return {
@@ -220,6 +228,13 @@ function normalizeEnvelope(envelope: Envelope | undefined): Envelope | undefined
         rateLimit: rateLimit.maxChanges === undefined && rateLimit.window === undefined ? undefined : rateLimit,
         allowedChanges: (envelope.allowedChanges ?? []).map(change => {
             const allowedValues = (change.allowedValues ?? []).map(value => String(value).trim()).filter(value => value !== '');
+            if (isFirmwareChange(change)) {
+                return {
+                    key: FIRMWARE_KEY,
+                    maxVersionJump: change.maxVersionJump ?? undefined,
+                    allowedValues: allowedValues.length > 0 ? allowedValues : undefined,
+                };
+            }
             return {
                 key: change.key?.trim() ?? '',
                 min: optionalNumber(change.min),

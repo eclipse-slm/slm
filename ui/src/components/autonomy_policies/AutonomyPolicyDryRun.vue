@@ -233,14 +233,14 @@ import {useI18n} from "vue-i18n";
 import type {AutonomyDecision, AutonomyEvaluation, AutonomyPolicy, Change, Evidence} from "@/api/service-management/client";
 import {usePolicyNames} from "@/components/autonomy_policies/usePolicyNames";
 import DeviceSelect from "@/components/resources/DeviceSelect.vue";
-import {requestErrorMessage, useAutonomyPoliciesStore} from "@/stores/autonomyPoliciesStore";
+import {FIRMWARE_KEY, requestErrorMessage, useAutonomyPoliciesStore} from "@/stores/autonomyPoliciesStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 
 const props = defineProps<{ policy: AutonomyPolicy }>();
 
 const {t} = useI18n();
 const prefix = 'drawer.section.services.autonomyPolicies';
-const actionItems = computed(() => ['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT']
+const actionItems = computed(() => ['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT', 'FIRMWARE_UPDATE']
     .map(value => ({value, title: t(`changes.action.${value}`)})));
 const store = useAutonomyPoliciesStore();
 const {instanceName} = usePolicyNames();
@@ -278,6 +278,12 @@ const instanceItems = computed(() => {
 watch(targetKind, kind => {
     targetId.value = kind === 'resource' ? props.policy.spec?.scope?.resourceIds?.[0] ?? null : null;
 }, {immediate: true});
+
+watch(action, value => {
+    if (value === 'FIRMWARE_UPDATE' && changes.value.every(change => !change.key)) {
+        changes.value = [{key: FIRMWARE_KEY, oldValue: '', newValue: ''}];
+    }
+});
 
 function decisionAlertType(decision: AutonomyDecision | undefined): 'success' | 'warning' | 'info' {
     switch (decision) {

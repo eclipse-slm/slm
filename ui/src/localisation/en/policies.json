@@ -27,6 +27,12 @@
     "min": "at least {value}",
     "max": "at most {value}",
     "step": "by at most {value} at a time",
+    "versionJump": "by at most a {jump} version",
+    "jump": {
+      "PATCH": "patch",
+      "MINOR": "minor",
+      "MAJOR": "major"
+    },
     "anyValue": "any value",
     "rate": "At most one automatic change per device within {duration}. | At most {n} automatic changes per device within {duration}.",
     "targets": "Rollouts with one target. | Rollouts with at most {n} targets.",

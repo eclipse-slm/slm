@@ -467,25 +467,71 @@ public class AutonomyPolicyService {
                     null, null, null, List.of("The target is covered by " + covering.size() + " autonomy policies ("
                     + covering.stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", ")) + ")"));
         }
-        var policy = Optional.of(covering.get(0));
-        if (globalLevel() == AutonomyLevel.PROPOSE_ONLY) {
-            var result = new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, policy.get().policyId(),
-                    policy.get().version(), AutonomyLevel.PROPOSE_ONLY, null, null,
-                    List.of("Autonomy is switched off globally"));
-            if (!dryRun) {
-                record(proposal, policy.get(), result);
-            }
-            return result;
-        }
-        var level = findLevel(policy.get().policyId()).getLevel();
-        var result = perTarget == null
-                ? AutonomyPolicyEvaluator.evaluate(proposal, policy.get(), level, changeRequestHistory, now())
-                : AutonomyPolicyEvaluator.evaluateTargets(proposal, perTarget, policy.get(), level,
-                        changeRequestHistory, now());
+        var policy = covering.get(0);
+        var result = evaluateAgainst(policy, proposal, perTarget);
         if (!dryRun) {
-            record(proposal, policy.get(), result);
+            record(proposal, policy, result);
         }
         return result;
+    }
+
+    private AutonomyEvaluation evaluateAgainst(AutonomyPolicy policy, ChangeProposal proposal,
+                                               List<ChangeProposal> perTarget) {
+        if (globalLevel() == AutonomyLevel.PROPOSE_ONLY) {
+            return requireHuman(policy, AutonomyLevel.PROPOSE_ONLY, "Autonomy is switched off globally");
+        }
+        var level = findLevel(policy.policyId()).getLevel();
+        return perTarget == null
+                ? AutonomyPolicyEvaluator.evaluate(proposal, policy, level, changeRequestHistory, now())
+                : AutonomyPolicyEvaluator.evaluateTargets(proposal, perTarget, policy, level, changeRequestHistory,
+                        now());
+    }
+
+    private static AutonomyEvaluation requireHuman(AutonomyPolicy policy, AutonomyLevel level, String reason) {
+        return new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, policy.policyId(), policy.version(), level, null,
+                null, List.of(reason));
+    }
+
+    /**
+     * As {@link #evaluateForChangeRequest(ChangeProposal)} for a firmware update of one or more devices: the policy is
+     * found by the devices, and one policy has to list all of them. As soon as a policy covers one of the devices, the
+     * update of all needs its approval.
+     *
+     * @param whole     the change request, its {@code affectedIds} are the devices
+     * @param perDevice what it does to each device; empty if unknown
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, noRollbackFor = RuntimeException.class)
+    public AutonomyEvaluation evaluateFirmwareUpdate(ChangeProposal whole, List<ChangeProposal> perDevice) {
+        levels.findForUpdate(GLOBAL_LEVEL_ID);
+        var devices = whole.affectedIds().stream().distinct().toList();
+        var covering = new java.util.TreeMap<UUID, AutonomyPolicy>();
+        var uncovered = new java.util.ArrayList<UUID>();
+        for (var device : devices) {
+            var policies = getCoveringPolicies(device, null);
+            policies.forEach(p -> covering.put(p.policyId(), p));
+            if (policies.isEmpty()) {
+                uncovered.add(device);
+            }
+        }
+        if (covering.isEmpty()) {
+            return AutonomyEvaluation.abstain();
+        }
+        covering.keySet().forEach(levels::findForUpdate);
+        var policy = covering.firstEntry().getValue();
+        if (covering.size() > 1) {
+            return requireHuman(policy, null, "The devices are covered by " + covering.size() + " autonomy policies ("
+                    + covering.values().stream().map(AutonomyPolicy::approverRef).collect(Collectors.joining(", "))
+                    + "), one policy has to cover all of them");
+        }
+        if (!uncovered.isEmpty()) {
+            return requireHuman(policy, null, "Devices not covered by the policy: " + uncovered);
+        }
+        var planned = perDevice.stream().map(ChangeProposal::targetResourceId).toList();
+        if (planned.size() != devices.size() || !new HashSet<>(planned).equals(new HashSet<>(devices))) {
+            return requireHuman(policy, null, "What the firmware update does to each device is unknown");
+        }
+        return devices.size() == 1 ? evaluateAgainst(policy, perDevice.get(0), null)
+                : evaluateAgainst(policy, whole, perDevice);
     }
 
     /**

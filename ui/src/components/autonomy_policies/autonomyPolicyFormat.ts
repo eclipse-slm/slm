@@ -52,6 +52,7 @@ export function policyRules(spec: AutonomyPolicySpec | undefined): string[] {
                 change.min != null ? rule('min', {value: change.min}) : '',
                 change.max != null ? rule('max', {value: change.max}) : '',
                 change.maxStep != null ? rule('step', {value: change.maxStep}) : '',
+                change.maxVersionJump ? rule('versionJump', {jump: i18n.t(`policies.rule.jump.${change.maxVersionJump}`)}) : '',
             ].filter(Boolean);
             return rule('change', {key: change.key, limits: limits.join(', ') || rule('anyValue')});
         })),

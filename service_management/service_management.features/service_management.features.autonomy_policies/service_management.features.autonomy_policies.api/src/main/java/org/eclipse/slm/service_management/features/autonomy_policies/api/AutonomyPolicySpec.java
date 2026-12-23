@@ -26,6 +26,13 @@ public record AutonomyPolicySpec(
 ) {
 
     /**
+     * Action of firmware updates of devices, single or as a rollout. An action of its own: a policy that allows
+     * {@code UPDATE} or {@code ROLLOUT} never approves firmware. Covers only devices listed in
+     * {@link Scope#resourceIds}.
+     */
+    public static final String ACTION_FIRMWARE_UPDATE = "FIRMWARE_UPDATE";
+
+    /**
      * Targets of the policy. A change request is covered if its target resource, its target service instance or the
      * service offering of its target is listed here.
      *
@@ -89,7 +96,7 @@ public record AutonomyPolicySpec(
      * @param requiredEvidence evidence the change request must carry (e.g. a green test report)
      * @param allowStacking    if false (default), no change is approved automatically while an earlier automatic
      *                         approval on the same target is not yet reviewed
-     * @param maxTargets       most service instances a change with several targets (a rollout) may change to be
+     * @param maxTargets       most service instances or devices a change with several targets (a rollout) may change to be
      *                         approved automatically; absent means such changes are never approved automatically
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -124,6 +131,9 @@ public record AutonomyPolicySpec(
     /**
      * A key that may be changed. For numeric values {@code min}, {@code max} and {@code maxStep} (absolute difference
      * between old and new value) apply; alternatively {@code allowedValues} lists the permitted values.
+     *
+     * @param maxVersionJump only for the key {@link #KEY_FIRMWARE}, and required there: largest step of a firmware
+     *                       update. Downgrades, pre-releases and versions that cannot be compared are never allowed.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AllowedChange(
@@ -131,8 +141,20 @@ public record AutonomyPolicySpec(
             Double min,
             Double max,
             Double maxStep,
-            List<String> allowedValues
+            List<String> allowedValues,
+            VersionJump maxVersionJump
     ) {
+        /** Firmware version of a device, changed by the action {@link #ACTION_FIRMWARE_UPDATE}. */
+        public static final String KEY_FIRMWARE = "firmware";
+
+        public AllowedChange(String key, Double min, Double max, Double maxStep, List<String> allowedValues) {
+            this(key, min, max, maxStep, allowedValues, null);
+        }
+    }
+
+    /** Largest step between two versions {@code major.minor.patch}; each value includes the smaller ones. */
+    public enum VersionJump {
+        PATCH, MINOR, MAJOR
     }
 
     /**

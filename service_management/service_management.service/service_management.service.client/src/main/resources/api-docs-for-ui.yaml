@@ -15,6 +15,8 @@ components:
         maxStep:
           format: "double"
           type: "number"
+        maxVersionJump:
+          $ref: "#/components/schemas/VersionJump"
         min:
           format: "double"
           type: "number"
@@ -2702,6 +2704,12 @@ components:
       - "FAILED"
       - "INCONCLUSIVE"
       - "ABORTED"
+      type: "string"
+    VersionJump:
+      enum:
+      - "PATCH"
+      - "MINOR"
+      - "MAJOR"
       type: "string"
   securitySchemes:
     bearer_auth:

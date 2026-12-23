@@ -397,4 +397,30 @@ class ResourceChangeRequestsTest {
     void unknownChangeRequestPermitsNothing() {
         assertThat(service.resourceChangeApproval(UUID.randomUUID()).executing()).isFalse();
     }
+
+    @Test
+    void firmwareUpdateTellsTheVersionsPerDevice() {
+        plan("alice", ResourceJobKind.FIRMWARE_UPDATE, null, "hash", device, device2);
+        var handler = new ResourceChangeActionHandler(plans, keycloak,
+                ResourceChangeActionHandler.DEFAULT_RESOURCE_MANAGEMENT_CLIENT_ID);
+        var cr = service.create(request(ChangeRequestAction.FIRMWARE_UPDATE, "resource-job:7"), alice);
+
+        assertThat(handler.perTargetChanges(cr)).get().satisfies(changes -> {
+            assertThat(changes.action()).isEqualTo(ChangeRequestAction.FIRMWARE_UPDATE);
+            assertThat(changes.targets()).containsExactly(
+                    ChangeRequestActionHandler.TargetChange.ofFirmware(device, "27", "28"),
+                    ChangeRequestActionHandler.TargetChange.ofFirmware(device2, "27", "28"));
+        });
+
+        // not the plan the change request was submitted for
+        plan("alice", ResourceJobKind.FIRMWARE_UPDATE, null, "other", device, device2);
+        assertThat(handler.perTargetChanges(cr)).isEmpty();
+    }
+
+    @Test
+    void otherJobsTellNoVersions() {
+        var handler = new ResourceChangeActionHandler(plans, keycloak,
+                ResourceChangeActionHandler.DEFAULT_RESOURCE_MANAGEMENT_CLIENT_ID);
+        assertThat(handler.perTargetChanges(propose(alice))).isEmpty();
+    }
 }

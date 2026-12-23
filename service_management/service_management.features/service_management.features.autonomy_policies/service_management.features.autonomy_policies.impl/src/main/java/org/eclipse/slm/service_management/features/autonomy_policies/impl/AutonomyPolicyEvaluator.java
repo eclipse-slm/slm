@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.AllowedChange.KEY_FIRMWARE;
+
 /**
  * Evaluates a change proposal against an approved autonomy policy. Pure logic without persistence: the policy, the
  * current autonomy level and the change request history are passed in.
@@ -69,6 +71,10 @@ public final class AutonomyPolicyEvaluator {
 
         if (proposal.changes().isEmpty()) {
             reasons.add("The change request contains no structured changes");
+        }
+        if (AutonomyPolicySpec.ACTION_FIRMWARE_UPDATE.equalsIgnoreCase(proposal.action())
+                && proposal.changes().stream().noneMatch(c -> KEY_FIRMWARE.equals(c.key()))) {
+            reasons.add("The firmware versions of the update are unknown");
         }
         for (var change : proposal.changes()) {
             if (change.declaredByRequester()) {
@@ -212,6 +218,11 @@ public final class AutonomyPolicyEvaluator {
                 reasons.add("Value '" + change.newValue() + "' of '" + change.key() + "' is not one of "
                         + rule.allowedValues());
             }
+        }
+        if (KEY_FIRMWARE.equals(change.key())) {
+            FirmwareVersion.violation(change.oldValue(), change.newValue(), rule.maxVersionJump())
+                    .ifPresent(reasons::add);
+            return;
         }
         if (rule.min() == null && rule.max() == null && rule.maxStep() == null) {
             return;
