@@ -32,6 +32,17 @@ public interface ResourcesRestApi {
     );
 
     /**
+     * As {@link #checkResourceAccess}, but also tells whether the caller may change the resource and which address it
+     * has now: for services that connect to resources on their own (e.g. to collect data) and have to notice a changed
+     * address. Unknown and not permitted ids are both missing.
+     */
+    @RequestMapping(value = "/access-checks/details", method = RequestMethod.POST)
+    @Operation(summary = "Access of the caller to the given resources and their current addresses")
+    ResponseEntity<List<ResourceAccessDetails>> getResourceAccessDetails(
+            @RequestBody ResourceAccessCheckRequest request
+    );
+
+    /**
      * Access check of a service of the SLM for a user whose token it does not have, because a job of the user waited:
      * on which of the given resources, clusters and capability services may the user run jobs now?
      */

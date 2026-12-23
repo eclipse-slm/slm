@@ -72,10 +72,16 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
         this.remoteAccessManager.registerResourceUpdatedListener(this);
     }
 
+    @Override
     public List<BasicResource> getResources(UserContext userContext) throws ResourceNotFoundException, ResourceRuntimeException {
+        return this.getResources(userContext, AccessMode.WRITE);
+    }
+
+    @Override
+    public List<BasicResource> getResources(UserContext userContext, AccessMode mode) throws ResourceNotFoundException, ResourceRuntimeException {
         try {
             var accessibleIds = accessControlService.getAccessibleObjectIds(
-                    userContext, AccessControlObjectType.RESOURCE);
+                    userContext, AccessControlObjectType.RESOURCE, mode);
             List<BasicResource> resources = accessibleIds
                     .map(resourceJpaRepository::findByIdIn)
                     .orElseGet(resourceJpaRepository::findAll);
