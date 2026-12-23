@@ -53,7 +53,7 @@ the device. The menu at the top right installs and removes capabilities and dele
 
 To install capabilities or deploy services, SLM needs remote access to the device. A remote access consists of a
 connection type, a port and a [credential](/docs/usage/common/credential-management). You add it together with the device or
-later with `+` next to **Remote Access** in the tab **Overview** of the device:
+later with `+` next to **Remote access** in the tab **Overview** of the device:
 
 | Connection type | Default port | Typical use |
 |---|---|---|

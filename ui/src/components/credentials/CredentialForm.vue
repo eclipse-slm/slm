@@ -107,7 +107,8 @@ const selectedExistingCredential = computed(() => {
 });
 
 const emitDebounced = debounce(() => {
-  validate().then((validationResult) => {
+  // Silent: fields the user has not touched yet are not marked as wrong
+  validate({mode: 'silent'}).then((validationResult) => {
       const formData = createFormData(validationResult.valid);
       emit('update:modelValue', formData);
   })
@@ -133,7 +134,7 @@ watch(credentialDataTypeVal, (value) => {
   ) {
     loadExistingCredentials();
   }
-  if (value !== USE_EXISTING_VALUE) {
+  if (value !== USE_EXISTING_VALUE && existingCredentialIdVal.value) {
     existingCredentialIdVal.value = '';
   }
 });

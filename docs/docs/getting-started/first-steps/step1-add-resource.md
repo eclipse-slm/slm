@@ -29,23 +29,23 @@ Enter a hostname (choose one if the device has none) and a valid IP address. The
 
 ![Dialog to add a device](/img/figures/first-steps/first-steps-step1-add-device-dialog.png)
 
-In the next step you add the remote access. Select **Connection Type**, **Connection Port** and **Credential Type**. If
+In the next step you add the remote access. Select **Connection type**, **Connection port** and **Credential type**. If
 SLM has no remote access to the device, click **Skip**. You can add it later on the page of the device.
 
 ::: warning ATTENTION
 The user must be in group `sudo` if you select `ssh` as connection type.
 :::
 
-The next fields depend on the credential type. For `Username / Password`, for example, enter a valid username and
+The next fields depend on the credential type. For `Username and password`, for example, enter a valid username and
 password for the device and a name for the credential:
 
 ::::tabs
-== Username / Password
+== Username and password
 ![Remote access with username and password](/img/figures/first-steps/first-steps-step1-set-cred-username-password.png)
 ==
 
 == SSH Key
-Select `Key Pair` as credential type.
+Select `Key pair` as credential type, enter the username and paste or upload the public and the private key.
 
 ![Remote access with an SSH key](/img/figures/first-steps/first-steps-step1-set-cred-ssh-key.png)
 ==

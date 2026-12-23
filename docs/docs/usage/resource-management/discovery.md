@@ -50,7 +50,7 @@ The table shows all scans, their state and the number of devices they found. Cli
 
 ![List of scans](/img/figures/use/discovery-5.png)
 
-After the scan has finished, the devices it found are in the inbox:
+After the scan has finished, the devices it found are listed under **Found devices**:
 
 ![Found devices](/img/figures/use/discovery-6.png)
 
@@ -62,7 +62,7 @@ Select one or more devices to act on them:
 - **Add** adds the devices to the devices managed by SLM.
 - **Ignore** hides the devices in all scans, also in later ones. Switch on **Ignored too** and click **Show again** to
   bring them back.
-- **Delete** removes the devices from the inbox. A later scan can find them again.
+- **Delete** removes the devices from the list. A later scan can find them again.
 
 ![Selected devices with the actions](/img/figures/use/discovery-7.png)
 
@@ -70,7 +70,7 @@ Confirm with **Add** in the dialog:
 
 ![Dialog to add found devices](/img/figures/use/discovery-8.png)
 
-After the device has been added, it disappears from the inbox. To see the device
+After the device has been added, it disappears from **Found devices**. To see the device
 
 ::: info GO TO
 Devices > All devices

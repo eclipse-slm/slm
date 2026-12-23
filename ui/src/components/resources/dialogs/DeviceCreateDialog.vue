@@ -190,6 +190,7 @@ function onNextButtonClicked() {
   >
     <template #content>
       <v-stepper
+        :model-value="currentStepNumber"
         flat
       >
         <template #default>

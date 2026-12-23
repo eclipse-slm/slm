@@ -9,7 +9,7 @@ As a developer of a service vendor you now see **Manage offerings** in the menu:
 If **Manage offerings** is not visible, reload the page or log out and in again.
 :::
 
-![Menu entry Service Vendor](/img/figures/first-steps/first-steps-step4-select-service-vendor.png)
+![Menu entry Manage offerings](/img/figures/first-steps/first-steps-step4-select-service-vendor.png)
 
 The page **Manage offerings** opens. If you are a developer of several vendors, select the vendor at the top of the page.
 
@@ -93,6 +93,12 @@ example needs none, so leave the field empty.
 Click **Next**. All environment variables marked as **Service option** become service options of the version. Service
 options are values that users can change when they deploy the service. For this example enter the following information
 for the two service options:
+
+| Key | Description | Type | Editable |
+|---|---|---|---|
+| `NODERED_PORT` | Port of Node-RED | Port | yes |
+| `TZ` | Time zone | Text | yes |
+
 ![Service options in the wizard](/img/figures/first-steps/first-steps-step4-wizard-step3.png)
 
 The service options are arranged in groups. The variables from `.env` and `env.list` each get a group of their own. You

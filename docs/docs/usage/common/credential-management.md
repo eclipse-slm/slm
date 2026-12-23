@@ -94,7 +94,7 @@ entity (e.g., when creating remote access for a resource) and then linked to tha
 ### Use credentials
 
 A Credential can be used in any entity that requires credentials (e.g., credentials for remote access to a resource). When using a credential, the user can 
-either select an existing credential or create a new one. In this example, `Use existing credential` is selected as **Credential Type**. The credential is immediately shown in the credential preview 
+either select an existing credential or create a new one. In this example, `Use existing credential` is selected as **Credential type**. The credential is immediately shown in the credential preview 
 area (including non-sensitive metadata).
 ![Select credential type for remote access](/img/figures/use/credential-management/add-credential-to-remote-access.png)
 

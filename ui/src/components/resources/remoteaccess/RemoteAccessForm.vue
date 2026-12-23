@@ -34,7 +34,7 @@ watch(showRemoteAccessUsername, (value) => {
   if (!value) {
     remoteAccessUsername.value = '';
     remoteAccessUsernameField.value = '';
-  } else {
+  } else if (remoteAccessUsername.value) {
     remoteAccessUsernameField.value = remoteAccessUsername.value;
   }
 });
@@ -79,7 +79,8 @@ watch(() => props.modelValue, (val) => {
 const credentialFormValid = computed(() => credentialFormData.value?.isFormValid ?? false);
 
 const emitDebounced = debounce(() => {
-  validate().then((validationResult) => {
+  // Silent: fields the user has not touched yet are not marked as wrong
+  validate({mode: 'silent'}).then((validationResult) => {
     const formValid = validationResult.valid && credentialFormValid.value;
     const formData = createFormData(formValid);
     emit('update:modelValue', formData);

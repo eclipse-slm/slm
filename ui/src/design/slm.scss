@@ -103,6 +103,8 @@ button:not([class*='v-']) {
 
 .v-dialog .v-card > .v-card-title { padding: 18px 24px 8px; }
 
+.v-dialog .v-card > h2 { font-size: 17px; font-weight: 600; color: c(heading); }
+
 // The label of a filled field sits on its upper border: leave room for it where the content is clipped
 .v-dialog .v-card > .v-card-title + .v-card-text,
 .v-dialog .v-card > .v-card-item + .v-card-text { padding-top: 10px; }

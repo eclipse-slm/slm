@@ -10,7 +10,7 @@
         <v-text-field
           v-bind="field"
           :label="$t('catalog.version')"
-          class="mb-2"
+          class="mt-2 mb-2"
           :error-messages="errors"
           :model-value="localVersion.version"
         />
