@@ -1811,6 +1811,8 @@ components:
         id:
           format: "uuid"
           type: "string"
+        interfacesRevision:
+          type: "string"
         ip:
           type: "string"
       type: "object"
