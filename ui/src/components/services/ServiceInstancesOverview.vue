@@ -16,15 +16,6 @@
   <!-- Outside the instance list: a waiting deployment has no instance yet -->
   <GatedServiceJobsTable />
 
-  <v-alert
-    v-if="requestedId && !selected && !loading"
-    type="warning"
-    closable
-    @click:close="close"
-  >
-    {{ t('services.notFound') }}
-  </v-alert>
-
   <base-empty-state
     v-if="services.length === 0 && !loading"
     icon="mdi-apps"
@@ -42,47 +33,49 @@
   <ServiceInstancesTable
     v-else
     :loading="loading"
-    @service-instance-clicked="open"
+    :active="preview?.rowId"
+    @open="open"
+    @shown="rows => shown = rows"
   />
-
-  <ServiceInstanceDetailsDialog
-    :service-instance="selected"
-    @closed="close"
-  />
+  <Transition name="slm-preview">
+    <ServicePreview
+      v-if="preview"
+      :row="preview"
+      :first="first"
+      :last="last"
+      @close="close"
+      @step="step"
+    />
+  </Transition>
 </template>
 
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted} from "vue";
+import {computed, onBeforeUnmount, onMounted, shallowRef} from "vue";
 import {useI18n} from "vue-i18n";
-import {useRoute, useRouter} from "vue-router";
 import ApiState from "@/api/apiState";
-import type {ServiceInstance} from "@/api/service-management/client";
 import GatedServiceJobsTable from "@/components/services/GatedServiceJobsTable.vue";
 import ServiceInstancesTable from "@/components/services/ServiceInstancesTable.vue";
-import ServiceInstanceDetailsDialog from "@/components/services/dialog/ServiceInstanceDetailsDialog.vue";
+import ServicePreview from "@/components/services/ServicePreview.vue";
+import type {ServiceRow} from "@/components/services/serviceInstances";
 import {useGatedJobsStore} from "@/stores/gatedJobsStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
+import {useListPreview} from "@/utils/useListPreview";
 
 const {t} = useI18n();
-const route = useRoute();
-const router = useRouter();
 const instancesStore = useServiceInstancesStore();
 const gatedJobsStore = useGatedJobsStore();
 
 const services = computed(() => instancesStore.services);
 const loading = computed(() => instancesStore.apiState === ApiState.LOADING || instancesStore.apiState === ApiState.UPDATING);
 
-/** The open service is part of the address, so it can be linked (?service=<id>). */
-const requestedId = computed(() => route.query.service ? String(route.query.service) : undefined);
-const selected = computed(() => services.value.find(service => service.id === requestedId.value) ?? null);
-
-function open(instance: ServiceInstance) {
-  router.push({query: {...route.query, service: instance.id}});
-}
-
-function close() {
-  router.replace({query: {...route.query, service: undefined}});
-}
+// The rows as the table shows them: filtered, sorted, on its current page
+const shown = shallowRef<ServiceRow[]>([]);
+const {preview, first, last, open, step, close} = useListPreview<ServiceRow>({
+  rows: () => (services.value.length > 0 ? shown.value : []),
+  key: ({rowId}) => rowId,
+  path: ({instance}) => `/services/instances/${instance.id}`,
+  activeRow: '.service-row--active',
+});
 
 onMounted(() => gatedJobsStore.startPolling());
 onBeforeUnmount(() => gatedJobsStore.stopPolling());

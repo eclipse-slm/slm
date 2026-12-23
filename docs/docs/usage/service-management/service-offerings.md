@@ -584,9 +584,13 @@ Services
 :::
 
 lists all service instances of the user. Search for a service, device or tag, filter by version, or click **Updates** to see
-only instances with a newer version. Click an instance for its details: overview, options, access, versions, change log
-and orders. The actions menu (three dots) changes the version or deletes the instance. Deleting an instance
-triggers the `UNDEPLOY` action and removes the service from the device. Instances can be organized in **service instance
-groups**; **By group** arranges the list by them.
+only instances with a newer version. Click a row for a preview, or the name to open the page of the instance. The arrows
+in the preview lead to the previous and the next instance of the list; `Esc` or a second click on the row closes it. On a
+narrow screen a click opens the page right away.
+
+The page of an instance has the tabs overview, options, access, versions, change log and orders. Each instance has its own
+address (`/services/instances/<id>`), so you can link to it. The actions menu (three dots) in the list and on the page
+changes the version or deletes the instance. Deleting an instance triggers the `UNDEPLOY` action and removes the service
+from the device. Instances can be organized in **service instance groups**; **By group** arranges the list by them.
 
 A complete walkthrough is part of the [First Steps](/docs/getting-started/first-steps/step5-deploy-service).

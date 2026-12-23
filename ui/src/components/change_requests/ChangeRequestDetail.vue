@@ -360,7 +360,7 @@
                 <router-link
                   v-if="cr.targetServiceInstanceId"
                   class="mono"
-                  :to="`/services/instances?service=${cr.targetServiceInstanceId}`"
+                  :to="`/services/instances/${cr.targetServiceInstanceId}`"
                 >
                   {{ cr.targetServiceInstanceId }}
                 </router-link>

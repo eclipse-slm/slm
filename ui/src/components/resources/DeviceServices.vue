@@ -18,7 +18,7 @@
       v-for="service in services"
       :key="service.id"
       prepend-icon="mdi-apps"
-      :to="{path: '/services/instances', query: {service: service.id}}"
+      :to="`/services/instances/${service.id}`"
       :title="serviceName(service)"
       :subtitle="service.ports?.length ? `:${service.ports.join(', :')}` : undefined"
     />
