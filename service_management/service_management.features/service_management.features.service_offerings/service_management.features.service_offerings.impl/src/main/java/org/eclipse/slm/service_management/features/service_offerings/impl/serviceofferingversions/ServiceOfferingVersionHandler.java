@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.exceptions.ServiceVendorAccessDenied;
 import org.apache.commons.io.FilenameUtils;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.minio.model.exceptions.*;
@@ -219,17 +220,8 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             throw new IllegalArgumentException("File is empty");
         }
 
-        var serviceOffering = this.serviceOfferingHandler
-                .getServiceOfferingById(serviceOfferingId);
-        var serviceOfferingVersionOptional = this.serviceOfferingVersionJpaRepository
-                .findById(serviceOfferingVersionId);
-
-        if(serviceOfferingVersionOptional.isEmpty()){
-            throw new ServiceOfferingVersionNotFoundException(serviceOfferingVersionId);
-        }
-
-        var serviceOfferingVersion = serviceOfferingVersionOptional.get();
-        var deploymentDefinition = serviceOfferingVersionOptional.get().getDeploymentDefinition();
+        var serviceOfferingVersion = this.getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
+        var deploymentDefinition = serviceOfferingVersion.getDeploymentDefinition();
         if( deploymentDefinition != null && deploymentDefinition.getDeploymentType() == DeploymentType.CODESYS){
 
             if(!FilenameUtils.getExtension(file.getOriginalFilename()).equals("zip")){
@@ -336,6 +328,25 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         this.deleteServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersions.get(0).getId());
     }
 
+    /**
+     * The id of an offering comes from the file in the repository. The first import of a repository may take over a
+     * stored offering only if it belongs to the vendor the repository was added for.
+     */
+    private void checkOfferingOfImport(ServiceOfferingCreateOrUpdateRequest request) {
+        if (request.getGitRepository() == null || request.getGitRepository().getServiceOffering() != null) {
+            return;
+        }
+        try {
+            var stored = this.serviceOfferingHandler.getServiceOfferingById(request.getId());
+            if (!stored.getServiceVendor().getId().equals(request.getServiceVendorId())) {
+                throw new ServiceVendorAccessDenied("Service offering '" + request.getId() + "' of the repository '"
+                        + request.getGitRepository().getRepositoryUrl() + "' belongs to another service vendor");
+            }
+        } catch (ServiceOfferingNotFoundException e) {
+            // Does not exist yet, it is created
+        }
+    }
+
     @Override
     public ServiceOffering onNewServiceOfferingVersionsDetected(Object sender, ServiceOfferingCreateOrUpdateRequest serviceOfferingCreateOrUpdateRequest,
                                                                 List<ServiceOfferingVersionDTOApi> newServiceOfferingVersions)
@@ -343,6 +354,7 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         if (serviceOfferingCreateOrUpdateRequest.getId() == null) {
             serviceOfferingCreateOrUpdateRequest.setId(UUID.randomUUID());
         }
+        this.checkOfferingOfImport(serviceOfferingCreateOrUpdateRequest);
         var serviceOffering = this.serviceOfferingHandler.createOrUpdateServiceOfferingWithId(serviceOfferingCreateOrUpdateRequest);
 
         for (var newServiceOfferingVersion : newServiceOfferingVersions) {
