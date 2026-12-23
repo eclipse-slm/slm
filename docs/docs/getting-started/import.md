@@ -80,14 +80,16 @@ reads the sheet `Devices` (and `Locations`, `Capabilities` for the referenced en
 | IP Address | string | no | IP address of the device |
 | Is Resource | string | no | Import flag. Use `yes` to import the row as device |
 | Resource ID | UUID | no | Unique ID of the device |
-| Connection Type | string | yes | Remote access connection type (e.g. `ssh`) |
-| Connection Port | number | yes | Remote access port (e.g. `22`) |
-| Username | string | yes | Remote access username |
-| Password | string | yes | Remote access password |
-| Location ID | UUID | yes | ID of the location from the `Locations` sheet |
+| Connection Type | string | no¹ | Remote access connection type (e.g. `ssh`) |
+| Connection Port | number | no¹ | Remote access port (e.g. `22`) |
+| Username | string | no¹ | Remote access username |
+| Password | string | no¹ | Remote access password |
+| Location ID | UUID | no¹ | ID of the location from the `Locations` sheet |
 | Asset ID | string | yes | Asset identifier of the device |
 | Firmware Version | string | yes | Firmware version of the device |
 | Capabilities | JSON array of strings | yes | Capability names from the `Capabilities` sheet, e.g. `["BaseConfig", "Docker:skip"]`. The suffix `:skip` links the capability without installing it. |
+
+¹ In this version every row needs a value in these columns; a row without one makes the whole import fail with `400`.
 
 Both endpoints need the full path of the owner group, which is `/users/<keycloak-user-id>` for a user's personal group,
 and an access token (see [API](/docs/usage/common/api#authentication)).
