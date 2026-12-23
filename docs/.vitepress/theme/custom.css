@@ -197,7 +197,48 @@
 .VPSidebar .VPSidebarItem > .item > .indicator { display: none; }
 .VPSidebar .VPSidebarItem.level-0 > .item .text { font-weight: 600; }
 
+/* A narrow bar in the colour of the menu, visible while the pointer or the focus is in the menu */
+.VPSidebar::-webkit-scrollbar { width: 10px; }
+.VPSidebar::-webkit-scrollbar-track { background: transparent; }
+.VPSidebar::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background: transparent content-box;
+}
+.VPSidebar:is(:hover, :focus-within)::-webkit-scrollbar-thumb { background-color: rgb(255 255 255 / 30%); }
+.VPSidebar::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 50%); }
+
+/* Firefox has no pseudo elements for it */
+@supports not selector(::-webkit-scrollbar) {
+  .VPSidebar { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .VPSidebar:is(:hover, :focus-within) { scrollbar-color: rgb(255 255 255 / 30%) transparent; }
+}
+
 /* ---------- Content ---------- */
+/* Width of the text: 43rem is the one of VitePress. Only on screens with room for a choice */
+.VPDoc.has-sidebar.has-aside .content-container { max-width: 54rem; }
+[data-slm-width='narrow'] .VPDoc.has-sidebar.has-aside .content-container { max-width: 43rem; }
+[data-slm-width='wide'] .VPDoc.has-sidebar.has-aside .content-container { max-width: none; }
+
+.slm-width { display: none; }
+
+@media (min-width: 90rem) {
+  .Layout:has(.VPSidebar) .slm-width { display: flex; gap: 2px; margin-inline-start: 1rem; }
+}
+
+.slm-width button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--slm-radius);
+  color: var(--slm-muted);
+}
+
+.slm-width button:hover { color: var(--slm-heading); }
+.slm-width button[aria-pressed='true'] { background-color: var(--slm-active); color: var(--slm-heading); }
+.slm-width path { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; }
+
 .vp-doc :is(h1, h2, h3, h4, h5, h6) { color: var(--slm-heading); }
 
 .vp-doc table {
