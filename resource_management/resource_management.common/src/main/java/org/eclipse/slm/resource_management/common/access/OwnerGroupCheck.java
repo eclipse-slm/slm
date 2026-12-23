@@ -28,10 +28,15 @@ public final class OwnerGroupCheck {
             return false;
         }
         if (KeycloakTokenUtil.isAdmin(jwtAuthenticationToken)
-                || jwtAuthenticationToken.getToken().hasClaim(CLAIM_CLIENT_ID)) {
+                || isServiceAccount(jwtAuthenticationToken)) {
             return true;
         }
         return getGroups(jwtAuthenticationToken).contains(fullPathOwnerGroupId);
+    }
+
+    /** Token of a backend service, not of a user. */
+    public static boolean isServiceAccount(JwtAuthenticationToken jwtAuthenticationToken) {
+        return jwtAuthenticationToken.getToken().hasClaim(CLAIM_CLIENT_ID);
     }
 
     /** Groups claim as list, also when it was built as an array (e.g. in tests). */

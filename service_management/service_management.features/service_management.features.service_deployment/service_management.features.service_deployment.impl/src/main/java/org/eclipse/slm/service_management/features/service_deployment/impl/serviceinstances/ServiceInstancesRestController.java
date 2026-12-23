@@ -86,8 +86,9 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     @Override
     public ResponseEntity<List<ServiceOrder>> getOrdersOfServiceInstance(
             UUID serviceInstanceId
-    ) {
-        var orders = this.serviceInstancesHandler.getOrdersOfServiceInstance(serviceInstanceId);
+    ) throws ServiceInstanceNotFoundException {
+        var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        var orders = this.serviceInstancesHandler.getOrdersOfServiceInstance(serviceInstanceId, jwtAuthenticationToken);
         return ResponseEntity.ok(orders);
     }
 

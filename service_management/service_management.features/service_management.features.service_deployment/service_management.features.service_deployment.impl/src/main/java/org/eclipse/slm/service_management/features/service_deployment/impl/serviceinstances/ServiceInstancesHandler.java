@@ -142,7 +142,13 @@ public class ServiceInstancesHandler {
         }
     }
 
-    public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId) {
+    public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId, JwtAuthenticationToken jwtAuthenticationToken)
+            throws ServiceInstanceNotFoundException {
+        this.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
+        return this.getOrdersOfServiceInstance(serviceInstanceId);
+    }
+
+    private List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId) {
         var orders = this.serviceOrderJpaRepository.findByServiceInstanceId(serviceInstanceId);
         return orders;
     }

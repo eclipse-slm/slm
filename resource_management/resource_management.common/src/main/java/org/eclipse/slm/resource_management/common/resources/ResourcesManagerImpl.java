@@ -160,6 +160,10 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
         if (fullPathOwnerGroupId == null || fullPathOwnerGroupId.isBlank()) {
             throw new ResourceDefinitionException("Owner group (fullPathOwnerGroupId) of resource cannot be null or empty");
         }
+        // Creating is not updating: the owner group of an existing resource must not be extended by another caller
+        if (this.resourceJpaRepository.existsById(resourceId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Resource [id='" + resourceId + "'] already exists");
+        }
 
         try {
             if (driverId == null) {
