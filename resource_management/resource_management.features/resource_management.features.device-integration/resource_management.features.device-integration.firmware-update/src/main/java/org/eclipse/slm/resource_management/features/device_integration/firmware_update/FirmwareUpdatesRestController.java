@@ -226,6 +226,7 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     public void assignFirmwareUpdateCredentialToResource(UUID resourceId, UUID credentialId) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         var userAccessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
+        this.checkResourceAccess(resourceId, jwtAuthenticationToken);
         this.firmwareUpdateManager.assignFirmwareUpdateCredentialToResource(resourceId, credentialId, userAccessToken);
     }
 
@@ -233,6 +234,7 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     public void unassignFirmwareUpdateCredentialFromResource(UUID resourceId, UUID credentialId, boolean deleteIfOrphaned) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         var userAccessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
+        this.checkResourceAccess(resourceId, jwtAuthenticationToken);
         this.firmwareUpdateManager.unassignFirmwareUpdateCredentialFromResource(resourceId, credentialId, userAccessToken, deleteIfOrphaned);
     }
 

@@ -114,6 +114,7 @@ public class ServiceVendorsRestController implements ServiceVendorsRestApi {
     }
 
     @Override
+    @AuthorizedAsSlmAdminOrApiKey
     public ResponseEntity<Void> addDeveloperToServiceVendor(UUID serviceVendorId, UUID userId)
             throws ServiceVendorNotFoundException, KeycloakUserNotFoundException, KeycloakGroupNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
@@ -124,6 +125,7 @@ public class ServiceVendorsRestController implements ServiceVendorsRestApi {
     }
 
     @Override
+    @AuthorizedAsSlmAdminOrApiKey
     public ResponseEntity<Void> removeDeveloperFromServiceVendor(UUID serviceVendorId, UUID userId)
             throws ServiceVendorNotFoundException, KeycloakUserNotFoundException, KeycloakGroupNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();

@@ -452,7 +452,7 @@ public class ServiceInstancesHandler {
         return this.getOrdersOfServiceInstance(serviceInstanceId);
     }
 
-    public List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId) {
+    private List<ServiceOrder> getOrdersOfServiceInstance(UUID serviceInstanceId) {
         var orders = this.serviceOrderJpaRepository.findByServiceInstanceId(serviceInstanceId);
         return orders;
     }

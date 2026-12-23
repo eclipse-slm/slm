@@ -179,6 +179,10 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
                     + "' cannot own resources: it has no Vault group (shared groups must be created with the user group"
                     + " API of the platform management)");
         }
+        // Creating is not updating: the owner group of an existing resource must not be extended by another caller
+        if (this.resourceJpaRepository.existsById(resourceId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Resource [id='" + resourceId + "'] already exists");
+        }
 
         try {
             if (driverId == null) {
