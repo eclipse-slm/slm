@@ -64,7 +64,7 @@ from the IDE. The **config exporter** prepares your working copy for this.
 ### 1. Install an SLM instance
 
 Follow the [installation instructions](/docs/getting-started/installation) and install a snapshot version
-(`SLM_VERSION=1.5.0-rc.8`, or a branch tag like `feature-xyz`). Note the **Consul master token** printed at the end
+(`SLM_VERSION=1.5.0-rc.9`, or a branch tag like `feature-xyz`). Note the **Consul master token** printed at the end
 of the installation.
 
 ### 2. Run the config exporter
