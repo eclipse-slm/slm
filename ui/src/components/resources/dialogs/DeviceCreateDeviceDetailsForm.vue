@@ -29,8 +29,8 @@ const { validate } = useForm({
   },
 });
 
-const { value: hostname, errorMessage: hostnameError } = useField<string>('hostname', (v: string) => v ? hostnameRule(v) : t('devices.form.hostnameRequired'));
-const { value: ip, errorMessage: ipError } = useField<string>('ip', (v: string) => v ? ipRule(v) : t('devices.form.ipRequired'));
+const { value: hostname, errorMessage: hostnameError, meta: hostnameMeta, handleBlur: onHostnameBlur } = useField<string>('hostname', (v: string) => v ? hostnameRule(v) : t('devices.form.hostnameRequired'));
+const { value: ip, errorMessage: ipError, meta: ipMeta, handleBlur: onIpBlur } = useField<string>('ip', (v: string) => v ? ipRule(v) : t('devices.form.ipRequired'));
 const { value: locationId } = useField<string>('locationId');
 const { value: assetId } = useField<string>('assetId');
 const { value: manufacturerName } = useField<string>('manufacturerName');
@@ -74,14 +74,16 @@ watch([hostname, ip, locationId, assetId, manufacturerName, product], async () =
       :label="$t('devices.form.hostname')"
       required
       prepend-inner-icon="mdi-dns"
-      :error-messages="hostnameError"
+      :error-messages="hostnameMeta.touched ? hostnameError : undefined"
+      @blur="onHostnameBlur"
     />
     <v-text-field
       v-model="ip"
       :label="$t('devices.form.ip')"
       required
       prepend-inner-icon="mdi-ip"
-      :error-messages="ipError"
+      :error-messages="ipMeta.touched ? ipError : undefined"
+      @blur="onIpBlur"
     />
     <LocationSelect
       v-if="locations.length > 0"

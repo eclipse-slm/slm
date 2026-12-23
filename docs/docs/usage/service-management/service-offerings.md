@@ -1,7 +1,7 @@
 # Service Offerings
 Services that are available for deployment via the Service Lifecycle Management are offered as so-called service offerings. A service offering can have multiple versions. After ordering a service offering, a new service instance is deployed based on the service offering and the selected version. 
 
-Only **developers of a service vendor** can create offerings. A user becomes developer of a vendor when an administrator
+Only **developers of a service vendor** and administrators can create and change offerings. A user becomes developer of a vendor when an administrator
 adds them under **Admin → Service vendors** (see [First Steps – Step 3](/docs/getting-started/first-steps/step3-create-service-vendor)).
 
 ## Deployment types

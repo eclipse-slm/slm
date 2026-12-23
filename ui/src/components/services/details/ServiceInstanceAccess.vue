@@ -52,7 +52,7 @@
     </v-table>
 
     <v-row
-      class="mt-2"
+      class="mt-5"
       dense
       align="center"
     >

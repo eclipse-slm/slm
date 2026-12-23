@@ -213,8 +213,10 @@ async function load() {
     await store.getServiceVendors();
     // The backend allows the same: administrators every vendor, others the vendors they develop for
     vendors.value = store.serviceVendors.filter(({id}) => userStore.mayManageVendor(id));
-    // With a single vendor there is nothing to choose
-    const id = props.serviceVendorId || (vendors.value.length === 1 ? vendors.value[0].id : undefined);
+    // Nothing to choose with a single vendor, or for an administrator who develops for one
+    const own = vendors.value.filter(({id}) => userStore.userGroups.includes(`/vendor_${id}`));
+    const single = [vendors.value, own].find(list => list.length === 1);
+    const id = props.serviceVendorId || single?.[0].id;
     if (id && vendors.value.some(other => other.id === id)) {
       select(id);
     }

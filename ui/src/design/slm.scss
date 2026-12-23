@@ -110,6 +110,9 @@ button:not([class*='v-']) {
 
 .v-window { padding-top: 8px; }
 
+// Room between an error text and the label of the next field
+.v-input--error > .v-input__details { padding-bottom: 8px; }
+
 .v-radio-group .v-selection-control-group--inline { gap: 4px 20px; }
 
 .v-divider { border-color: c(line); opacity: 1; }
