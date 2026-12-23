@@ -106,7 +106,11 @@ button:not([class*='v-']) {
 .v-dialog .v-card > .v-card-title + .v-card-text,
 .v-dialog .v-card > .v-card-item + .v-card-text { padding-top: 10px; }
 
+.v-dialog .v-card > .v-card-actions { padding: 12px 24px 18px; }
+
 .v-window { padding-top: 8px; }
+
+.v-radio-group .v-selection-control-group--inline { gap: 4px 20px; }
 
 .v-divider { border-color: c(line); opacity: 1; }
 

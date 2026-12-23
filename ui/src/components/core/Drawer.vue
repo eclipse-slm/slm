@@ -133,7 +133,7 @@ watch([() => route.path, mobile], () => {
 
 // With an open group the menu can be longer than the window
 const menu = ref<HTMLElement>();
-watch(() => route.path, async () => {
+watch([() => route.path, items, menu], async () => {
   await nextTick();
   const active = menu.value?.querySelectorAll('[aria-current=page]');
   active?.[active.length - 1]?.scrollIntoView({block: 'nearest'});
@@ -168,6 +168,7 @@ function isChildActive(parent: ResolvedNavItem, child: ResolvedNavItem) {
 
   &__logo {
     display: block;
+    flex: none;
     padding: 18px 20px 12px;
     overflow: hidden;
 
