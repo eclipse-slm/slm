@@ -35,7 +35,7 @@ class ServiceInstanceOrdersAccessTest {
                 .map(type -> (Object) mock(type, withSettings().defaultAnswer(call ->
                         call.getMethod().getReturnType() == Optional.class ? Optional.empty() : null)))
                 .toArray();
-        var controller = new ServiceInstancesRestController((ServiceInstancesHandler) constructor.newInstance(dependencies));
+        var controller = new ServiceInstancesRestController((ServiceInstancesHandler) constructor.newInstance(dependencies), null);
 
         assertThrows(ServiceInstanceNotFoundException.class, () -> controller.getOrdersOfServiceInstance(UUID.randomUUID()));
 

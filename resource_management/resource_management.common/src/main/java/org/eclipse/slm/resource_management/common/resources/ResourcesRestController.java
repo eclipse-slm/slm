@@ -164,7 +164,7 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     @Override
     public ResponseEntity<Set<String>> getOwnerGroupsOfResource(UUID resourceId) {
-        // Backend services look up whom to notify; their tokens have no groups and so no access of their own
+        // Backend services look up whom to notify, they have no access of their own to the resource
         if (!OwnerGroupCheck.isInternalBackendService(currentJwt())) {
             this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         }

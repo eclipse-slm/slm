@@ -43,11 +43,13 @@ class ExistingResourceAccessTest {
     ResourcesRestController controller;
 
     @BeforeEach void setUp() {
+        when(vault.ownerGroupHasVaultGroup(any())).thenReturn(true);
+        when(vault.createVaultPath(any(), any())).thenAnswer(i -> "resources/" + i.getArgument(0));
         access = new AccessControlService(policies);
         var manager = new ResourcesManagerImpl(resources, access, vault, Optional.empty(),
                 mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class), mock(ResourcesAasHandler.class),
                 mock(ResourceEventMessageSender.class), mock(RemoteAccessManager.class));
-        controller = new ResourcesRestController(manager, null);
+        controller = new ResourcesRestController(manager, null, null);
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
@@ -78,7 +80,7 @@ class ExistingResourceAccessTest {
         assertEquals(409, exception.getStatusCode().value());
         assertFalse(access.hasAccess(AccessControlObjectType.RESOURCE, id, new UserContext(Set.of(OTHER), false)));
         assertEquals("10.0.0.1", resources.findById(id).orElseThrow().getIp());
-        verify(vault, never()).initResourceKV(id, OTHER);
+        verify(vault, never()).createVaultPath(id, OTHER);
     }
 
     @Test
@@ -87,7 +89,7 @@ class ExistingResourceAccessTest {
         login(OWNER);
         controller.addExistingResourceWithId(id, request("owner-host", "10.0.0.1", OWNER));
         controller.setConnectionParametersOfResource(id, "parameters");
-        verify(vault).addSecretsForResource(eq(id), eq("ConnectionParameters"), any());
+        verify(vault).addSecretsForResource(eq("resources/" + id), eq("ConnectionParameters"), any());
         assertEquals(Set.of(OWNER), controller.getOwnerGroupsOfResource(id).getBody());
 
         login(OTHER);
@@ -95,7 +97,8 @@ class ExistingResourceAccessTest {
         assertThrows(ResourceNotFoundException.class, () -> controller.getOwnerGroupsOfResource(id));
         verify(vault, times(1)).addSecretsForResource(any(), any(), any());
 
-        var serviceToken = Jwt.withTokenValue("t").header("alg", "none").subject("s").claim("client_id", "notification-service").build();
+        var serviceToken = Jwt.withTokenValue("t").header("alg", "none").subject("s").claim("client_id", "notification-service")
+                .claim("groups", List.of("/backendServices/notification-service")).build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(serviceToken, List.of()));
         assertEquals(Set.of(OWNER), controller.getOwnerGroupsOfResource(id).getBody());
         assertThrows(ResourceNotFoundException.class, () -> controller.setConnectionParametersOfResource(id, "other"));
