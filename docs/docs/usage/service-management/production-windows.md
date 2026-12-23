@@ -81,6 +81,7 @@ with these differences:
   the cluster while the job waited, it ends as `FAILED`.
 - **One waiting job per resource:** another capability, cluster or firmware job on one of its resources is refused
   (HTTP 409) until the waiting job has started or is cancelled. Jobs that still await approval do not count.
+  An emergency change request replaces the waiting job; its own change request, if it has one, fails.
 - **Rights and change control** are checked when the job is requested and, as for service jobs, again when the windows
   open. On a resource under change control the job first waits in the state `AWAITING_APPROVAL` for a
   [change request](./change-requests.md#changes-of-resources). If a resource comes under change control while a job without
