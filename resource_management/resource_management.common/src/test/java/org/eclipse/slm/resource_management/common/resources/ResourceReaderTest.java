@@ -17,6 +17,7 @@ import org.eclipse.slm.resource_management.common.device_interfaces.DeviceInterf
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.location.LocationJpaRepository;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceSearchDataRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,7 @@ class ResourceReaderTest {
     private final AccessControlService accessControl = new AccessControlService(policies);
     private final ResourcesManager manager = new ResourcesManagerImpl(repository, accessControl, mock(ResourcesVaultClient.class),
             Optional.empty(), mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class), mock(ResourcesAasHandler.class),
-            mock(ResourceEventMessageSender.class), mock(RemoteAccessManager.class));
+            mock(ResourceEventMessageSender.class), mock(RemoteAccessManager.class), mock(ResourceSearchDataRepository.class));
     private final InterfaceRevisions revisions = new InterfaceRevisions();
     private final ResourceAccess access = new ResourceAccess(manager, repository, accessControl, revisions);
     private final DeviceInterfaceService interfaceService =
