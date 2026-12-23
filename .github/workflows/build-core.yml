@@ -148,14 +148,14 @@ jobs:
         if: needs.prepare.outputs.skip_docker_images != 'true'
         run: |
           for attempt in 1 2 3; do
-            docker pull eclipse-temurin:21-jdk-noble && break
+            docker pull eclipse-temurin:25-jdk-noble && break
             [ "$attempt" -lt 3 ] || exit 1
             echo "Pull failed (attempt $attempt), retrying"; sleep $((attempt * 15))
           done
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -240,10 +240,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/docker-mirror
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
       - name: Start the services
@@ -268,10 +268,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
       - name: Check that the OpenAPI specs are up to date
@@ -296,10 +296,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/docker-mirror
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -376,10 +376,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
       - uses: s4u/maven-settings-action@v4.1.0
@@ -410,10 +410,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
       - name: Set up Node.js
@@ -458,10 +458,10 @@ jobs:
       id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
       - name: Set up Node.js

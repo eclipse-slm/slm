@@ -1,6 +1,6 @@
 # Regenerating backend OpenAPI specifications
 
-Each backend has an opt-in generation test that starts an isolated Spring MVC context with its REST controllers and mocked collaborators. It does not start the backend application or connect to its infrastructure. Java 21, Maven, and the project's Maven dependencies are required; Docker and running SLM services are not.
+Each backend has an opt-in generation test that starts an isolated Spring MVC context with its REST controllers and mocked collaborators. It does not start the backend application or connect to its infrastructure. Java 25, Maven, and the project's Maven dependencies are required; Docker and running SLM services are not.
 
 To regenerate the specifications of all services at once, run from the repository root:
 
