@@ -16,6 +16,9 @@ public interface ResourcesManager {
 
     List<BasicResource> getResources(UserContext userContext) throws ResourceNotFoundException, ResourceRuntimeException;
 
+    /** Resources the user has access to in the given mode, see {@link #getResourceById(UUID, UserContext, AccessMode)}. */
+    List<BasicResource> getResources(UserContext userContext, AccessMode mode) throws ResourceNotFoundException, ResourceRuntimeException;
+
     Optional<BasicResource> getResourceById(UUID resourceId, UserContext userContext) throws ResourceRuntimeException;
 
     BasicResource getResourceByIdOrThrow(UUID resourceId, UserContext userContext) throws ResourceRuntimeException, ResourceNotFoundException;

@@ -4,6 +4,7 @@ import java.util.Optional;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.ResourceJobGate;
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.junit.jupiter.api.BeforeEach;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.Claims;
@@ -85,6 +86,17 @@ class CapabilityJobsRestControllerTest {
     private void resourceAccess(boolean access) {
         when(accessControlService.hasAccess(eq(AccessControlObjectType.RESOURCE), eq(resourceId), any()))
                 .thenReturn(access);
+        when(accessControlService.hasAccess(eq(AccessControlObjectType.RESOURCE), eq(resourceId), any(), eq(AccessMode.READ)))
+                .thenReturn(access);
+    }
+
+    @Test
+    void whoMayOnlyReadTheResourceSeesItsJobsButStartsNone() throws Exception {
+        when(accessControlService.hasAccess(eq(AccessControlObjectType.RESOURCE), eq(resourceId), any())).thenReturn(false);
+
+        mockMvc.perform(get("/resources/{id}/capabilities/jobs", resourceId)).andExpect(status().isOk());
+        installCapability().andExpect(status().isNotFound());
+        verifyNoInteractions(resourceJobGuard, resourceJobGate);
     }
 
     private org.springframework.test.web.servlet.ResultActions installCapability() throws Exception {

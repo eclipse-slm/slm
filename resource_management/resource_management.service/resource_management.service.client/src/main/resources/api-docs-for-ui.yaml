@@ -1866,6 +1866,20 @@ components:
           type: "array"
           uniqueItems: true
       type: "object"
+    ResourceAccessDetails:
+      properties:
+        changeable:
+          type: "boolean"
+        hostname:
+          type: "string"
+        id:
+          format: "uuid"
+          type: "string"
+        interfacesRevision:
+          type: "string"
+        ip:
+          type: "string"
+      type: "object"
     ResourceChangePlan:
       properties:
         contentHash:
@@ -2709,6 +2723,27 @@ paths:
                 $ref: "#/components/schemas/ResourceAccessCheckResponse"
           description: "OK"
       summary: "Check which of the given resources the caller may read"
+      tags:
+      - "Resources"
+  /resources/access-checks/details:
+    post:
+      operationId: "getResourceAccessDetails"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceAccessCheckRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ResourceAccessDetails"
+                type: "array"
+          description: "OK"
+      summary: "Access of the caller to the given resources and their current addresses"
       tags:
       - "Resources"
   /resources/access-checks/users/{userId}:
