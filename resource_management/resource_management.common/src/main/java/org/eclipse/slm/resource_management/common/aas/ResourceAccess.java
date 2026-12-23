@@ -1,10 +1,13 @@
 package org.eclipse.slm.resource_management.common.aas;
 
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.aas.submodels.aid.InterfaceRevisions;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
+import org.eclipse.slm.resource_management.common.resources.ResourceAccessDetails;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -37,12 +41,15 @@ public class ResourceAccess {
 
     private final AccessControlService accessControlService;
 
+    private final InterfaceRevisions interfaceRevisions;
+
     // Lazy: the ResourcesManager depends on the ResourcesAasHandler, which needs the AAS endpoint and thus the providers
     public ResourceAccess(@Lazy ResourcesManager resourcesManager, ResourceJpaRepository resourceJpaRepository,
-                          AccessControlService accessControlService) {
+                          AccessControlService accessControlService, InterfaceRevisions interfaceRevisions) {
         this.resourcesManager = resourcesManager;
         this.resourceJpaRepository = resourceJpaRepository;
         this.accessControlService = accessControlService;
+        this.interfaceRevisions = interfaceRevisions;
     }
 
     /**
@@ -59,10 +66,29 @@ public class ResourceAccess {
         if (isResourceReader(caller)) {
             return existing;
         }
-        // empty: an admin, who may access every resource
-        accessControlService.getAccessibleObjectIds(UserContext.fromJwt(caller), AccessControlObjectType.RESOURCE)
+        // empty: an admin or the system role, who may read every resource
+        accessControlService.getAccessibleObjectIds(UserContext.fromJwt(caller), AccessControlObjectType.RESOURCE, AccessMode.READ)
                 .ifPresent(existing::retainAll);
         return existing;
+    }
+
+    /**
+     * The resources among the given ones that the caller may read, with their current address and whether the caller
+     * may change them. {@link #ROLE_RESOURCE_READER} only allows reading.
+     */
+    public List<ResourceAccessDetails> accessDetails(Collection<UUID> resourceIds) {
+        var readable = this.readableForAas(resourceIds);
+        if (readable.isEmpty()) {
+            return List.of();
+        }
+        var user = UserContext.fromJwt((JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication());
+        // empty: an admin, who may change every resource
+        var changeable = accessControlService.getAccessibleObjectIds(user, AccessControlObjectType.RESOURCE, AccessMode.WRITE);
+        return resourceJpaRepository.findByIdIn(readable).stream()
+                .map(r -> new ResourceAccessDetails(r.getId(),
+                        changeable.map(ids -> ids.contains(r.getId())).orElse(true), r.getIp(), r.getHostname(),
+                        interfaceRevisions.of(r.getId())))
+                .toList();
     }
 
     /**
@@ -106,7 +132,7 @@ public class ResourceAccess {
         if (!(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken caller)) {
             return Optional.empty();
         }
-        return resourcesManager.getResourceById(resourceId, UserContext.fromJwt(caller));
+        return resourcesManager.getResourceById(resourceId, UserContext.fromJwt(caller), AccessMode.READ);
     }
 
     /** The resource id of an AAS id {@code Resource_<uuid>}; empty for any other id. */

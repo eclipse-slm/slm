@@ -11,6 +11,7 @@ import org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.access.OwnerGroupCheck;
@@ -68,6 +69,16 @@ public class CapabilityJobsRestController {
         }
     }
 
+    /** For the lists of jobs, which only show something. */
+    private void checkResourceReadable(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken)
+            throws ResourceNotFoundException {
+        if (!this.accessControlService.hasAccess(AccessControlObjectType.RESOURCE, resourceId,
+                UserContext.fromJwt(jwtAuthenticationToken),
+                AccessMode.READ)) {
+            throw new ResourceNotFoundException(resourceId);
+        }
+    }
+
     private JobSubject subjectOf(UUID capabilityId) {
         var capability = this.capabilitiesManager.getCapabilityByIdOrThrow(capabilityId);
         return JobSubject.of(capability.getName(), capabilityId.toString());
@@ -77,7 +88,7 @@ public class CapabilityJobsRestController {
     @Operation(summary = "Get capability jobs of resource")
     public ResponseEntity<List<CapabilityJobDTO>> getCapabilityJobsOfResource(@PathVariable(name = "resourceId") UUID resourceId)
             throws ResourceNotFoundException {
-        this.checkResourceAccess(resourceId,
+        this.checkResourceReadable(resourceId,
                 (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication());
         var capabilityJobsOfResource = this.capabilityJobService.getCapabilityJobsOfResource(resourceId);
         var dtos = CapabilityJobMapper.INSTANCE.toDtoList(capabilityJobsOfResource);

@@ -7,12 +7,14 @@ import org.apache.commons.codec.binary.Base64;
 import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.DeserializationException;
 import org.eclipse.digitaltwin.aas4j.v3.dataformat.core.SerializationException;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.resource_management.common.aas.ResourceSubmodelValues;
 import org.eclipse.slm.resource_management.common.aas.ResourcesSubmodelManager;
 import org.eclipse.slm.resource_management.common.aas.SubmodelsOverloadedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
+import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,12 +68,18 @@ public class SubmodelsRestController {
         return UserContext.fromJwt(jwtAuthenticationToken);
     }
 
+    /** Reading needs only read access; adding and deleting submodels needs the right to change the resource. */
+    private BasicResource readableResource(UUID resourceId) {
+        return this.resourcesManager.getResourceById(resourceId, currentUserContext(), AccessMode.READ)
+                .orElseThrow(() -> new ResourceNotFoundException(resourceId));
+    }
+
     @RequestMapping(value = "/{resourceId}/submodels", method = RequestMethod.GET)
     @Operation(summary = "Get resource submodels")
     public ResponseEntity getResourceSubmodels(
             @PathVariable(name = "resourceId") UUID resourceId
     ) throws ResourceNotFoundException {
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
+        var resource = this.readableResource(resourceId);
         return ResponseEntity.ok(resourcesSubmodelManager.getSubmodels(resource));
     }
 
@@ -87,7 +95,7 @@ public class SubmodelsRestController {
             @PathVariable(name = "resourceId") UUID resourceId,
             @RequestParam(name = "idShort", required = false) List<String> idShorts
     ) throws ResourceNotFoundException {
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
+        var resource = this.readableResource(resourceId);
         var jwtAuthenticationToken =
                 (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         try {
@@ -117,7 +125,7 @@ public class SubmodelsRestController {
             @RequestParam(name = "idShort", required = false) List<String> idShorts,
             @RequestParam(name = "submodelId", required = false) List<String> submodelIds
     ) throws ResourceNotFoundException, SerializationException, IOException {
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
+        var resource = this.readableResource(resourceId);
         var aasx = this.resourcesSubmodelManager.exportSubmodelsAsAasx(resource,
                 idShorts == null ? Set.of() : Set.copyOf(idShorts),
                 submodelIds == null ? Set.of() : Set.copyOf(submodelIds));

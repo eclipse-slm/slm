@@ -63,6 +63,15 @@ public class ResourcesRestController implements ResourcesRestApi {
     }
 
     @Override
+    public ResponseEntity<List<ResourceAccessDetails>> getResourceAccessDetails(ResourceAccessCheckRequest request) {
+        var ids = request == null || request.resourceIds() == null ? List.<UUID>of() : request.resourceIds();
+        if (ids.size() > ResourceAccessCheckRequest.MAX_RESOURCE_IDS || ids.stream().anyMatch(Objects::isNull)) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(this.resourceAccess.accessDetails(ids));
+    }
+
+    @Override
     public ResponseEntity<Set<UUID>> checkResourceAccessOfUser(String userId, ResourceAccessCheckRequest request) {
         var caller = currentUserContext();
         if (!caller.isAdmin() && !caller.isSystem()) {
@@ -85,7 +94,7 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     @Override
     public ResponseEntity<List<ResourceDTO>> getResources() throws ResourceNotFoundException {
-        var resources = this.resourcesManager.getResources(currentUserContext());
+        var resources = this.resourcesManager.getResources(currentUserContext(), AccessMode.READ);
         var resourceDTOs = ResourceMapper.INSTANCE.toDto(resources);
 
         return ResponseEntity.ok(resourceDTOs);
@@ -93,7 +102,8 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     @Override
     public ResponseEntity<ResourceDTO> getResource(UUID resourceId) throws ResourceNotFoundException {
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
+        var resource = this.resourcesManager.getResourceById(resourceId, currentUserContext(), AccessMode.READ)
+                .orElseThrow(() -> new ResourceNotFoundException(resourceId));
         var resourceDTO = ResourceMapper.INSTANCE.toDto(resource);
 
         return ResponseEntity.ok(resourceDTO);
@@ -166,7 +176,8 @@ public class ResourcesRestController implements ResourcesRestApi {
     public ResponseEntity<Set<String>> getOwnerGroupsOfResource(UUID resourceId) {
         // Backend services look up whom to notify, they have no access of their own to the resource
         if (!OwnerGroupCheck.isInternalBackendService(currentJwt())) {
-            this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
+            this.resourcesManager.getResourceById(resourceId, currentUserContext(), AccessMode.READ)
+                    .orElseThrow(() -> new ResourceNotFoundException(resourceId));
         }
         var ownerGroups = this.resourcesManager.getOwnerGroupsOfResource(resourceId);
         return ResponseEntity.ok(ownerGroups);

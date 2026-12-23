@@ -108,6 +108,25 @@ public class ResourcesRestControllerIT {
     }
 
     @Test
+    @DisplayName("Access details: who may change the resource and its address")
+    public void accessDetails() throws Exception {
+        var id = UUID.randomUUID();
+        when(resourceAccess.accessDetails(java.util.List.of(id))).thenReturn(java.util.List.of(
+                new ResourceAccessDetails(id, false, "192.0.2.1", null, "a-1")));
+        mockMvc.perform(post("/resources/access-checks/details").with(csrf())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"resourceIds\":[\"" + id + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().json("[{\"id\":\"" + id
+                        + "\",\"changeable\":false,\"ip\":\"192.0.2.1\"}]"));
+        mockMvc.perform(post("/resources/access-checks/details").with(csrf())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"resourceIds\":[null]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("Access check of another user: only for services of the SLM, 503 if Keycloak cannot be asked")
     public void accessCheckOfUser() throws Exception {
         var accessible = UUID.randomUUID();
@@ -151,8 +170,8 @@ public class ResourcesRestControllerIT {
             var resourceId = UUID.randomUUID();
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + resourceId;
 
-            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
-                    .thenThrow(new ResourceNotFoundException(resourceId));
+            when(resourcesManager.getResourceById(eq(resourceId), any(UserContext.class), eq(org.eclipse.slm.common.access.AccessMode.READ)))
+                    .thenReturn(java.util.Optional.empty());
 
             mockMvc.perform(
                             get(path))
@@ -166,8 +185,8 @@ public class ResourcesRestControllerIT {
             var resourceId = UUID.randomUUID();
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + resourceId;
 
-            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
-                    .thenThrow(new ResourceNotFoundException(resourceId));
+            when(resourcesManager.getResourceById(eq(resourceId), any(UserContext.class), eq(org.eclipse.slm.common.access.AccessMode.READ)))
+                    .thenReturn(java.util.Optional.empty());
 
             mockMvc.perform(
                             get(path))
@@ -180,8 +199,8 @@ public class ResourcesRestControllerIT {
         @WithJwt("default_user.json")
         public void resourceExists() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
-            when(resourcesManager.getResourceByIdOrThrow(eq(testResource.getId()), any(UserContext.class)))
-                    .thenReturn(testResource);
+            when(resourcesManager.getResourceById(eq(testResource.getId()), any(UserContext.class), eq(org.eclipse.slm.common.access.AccessMode.READ)))
+                    .thenReturn(java.util.Optional.of(testResource));
 
             var receivedResource = resourcesRestControllerITHelper.getResource(testResource.getId());
 
@@ -200,8 +219,8 @@ public class ResourcesRestControllerIT {
             var resourceId = UUID.randomUUID();
             var path = ResourcesRestApiConfig.BASE_PATH;
 
-            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
-                    .thenThrow(new ResourceNotFoundException(resourceId));
+            when(resourcesManager.getResourceById(eq(resourceId), any(UserContext.class), eq(org.eclipse.slm.common.access.AccessMode.READ)))
+                    .thenReturn(java.util.Optional.empty());
 
             mockMvc.perform(
                             get(path))
@@ -223,7 +242,7 @@ public class ResourcesRestControllerIT {
         public void twoResourcesPresent() throws Exception {
             var testResource1 = ResourcesRestControllerITHelper.getTestResource();
             var testResource2 = ResourcesRestControllerITHelper.getTestResource();
-            when(resourcesManager.getResources(any(UserContext.class)))
+            when(resourcesManager.getResources(any(UserContext.class), eq(org.eclipse.slm.common.access.AccessMode.READ)))
                     .thenReturn(List.of(testResource1, testResource2));
 
             var resources = resourcesRestControllerITHelper.getResources();
@@ -408,7 +427,7 @@ public class ResourcesRestControllerIT {
         @WithJwt("default_user.json")
         public void resourceExists() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
-            when(resourcesManager.getResources(any(UserContext.class)))
+            when(resourcesManager.getResources(any(UserContext.class), eq(org.eclipse.slm.common.access.AccessMode.READ)))
                     .thenReturn(List.of(testResource));
 
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + testResource.getId();

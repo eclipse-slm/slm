@@ -133,7 +133,8 @@ public class FirmwareUpdateManager {
     }
 
     public UpdateInformationResource getUpdateInformationOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, UserContext.fromJwt(jwtAuthenticationToken));
+        var resource = this.resourcesManager.getResourceById(resourceId, UserContext.fromJwt(jwtAuthenticationToken), AccessMode.READ)
+                .orElseThrow(() -> new ResourceNotFoundException(resourceId));
 
         return this.getUpdateInformation(resource, jwtAuthenticationToken);
     }
