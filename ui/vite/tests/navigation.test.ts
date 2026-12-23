@@ -57,6 +57,7 @@ describe('navigation', () => {
         ['main-menu-button-admin-change-management', 'change-management', undefined],
         ['main-menu-button-admin-users', 'users', undefined],
       ]],
+      ['main-menu-divider-about', undefined, undefined],
       ['main-menu-button-about', '/about', undefined],
     ])
     expect(r.find(i => i.id === 'main-menu-button-clusters')!.visible).toBe(true)
