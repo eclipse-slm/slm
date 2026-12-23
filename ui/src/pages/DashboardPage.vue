@@ -231,7 +231,7 @@ const attention = computed(() => [
     color: 'secondary',
     title: t('dashboard.updateFor', {version: update.version, product: update.product}),
     text: t('dashboard.devices', {count: n(update.devices)}, update.devices),
-    to: `/resources/instances?product=${encodeURIComponent(update.product)}&state=UPDATE_AVAILABLE`,
+    to: `/resources/instances?product=${encodeURIComponent(update.product)}&condition=UPDATE_AVAILABLE`,
   })),
   ...(summary.value?.withoutLocation ? [{
     key: 'location',
@@ -239,7 +239,7 @@ const attention = computed(() => [
     color: undefined,
     title: t('dashboard.withoutLocation', {count: n(summary.value.withoutLocation)}),
     text: t('dashboard.assignLocation'),
-    to: '/resources/instances?state=NO_LOCATION',
+    to: '/resources/instances?condition=NO_LOCATION',
   }] : []),
   ...(discoveryStore.discoveredResources.length ? [{
     key: 'discovery',

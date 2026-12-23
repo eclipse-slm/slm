@@ -3,13 +3,14 @@ import type {DeviceFilter, DevicePageRequest, DeviceSort, DeviceState} from '@/a
 import {deviceExtensions} from '@/customization/devices';
 
 /** Filters as named in the URL, so a filtered list can be linked and survives going back. */
-const FILTER_PARAMS = {
+export const FILTER_PARAMS = {
     q: 'q',
     locationId: 'location',
     product: 'product',
     manufacturer: 'manufacturer',
     capabilityId: 'capability',
-    state: 'state',
+    // not "state": the login uses that name, Keycloak refuses to return to a URL that contains it
+    state: 'condition',
 } as const satisfies Record<CoreFilterKey, string>;
 
 export type CoreFilterKey = Exclude<keyof DeviceFilter, 'extensions'>;

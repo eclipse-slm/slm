@@ -72,7 +72,7 @@
     <v-card
       v-if="summary && summary.withoutLocation > 0"
       class="slm-locations__none pa-5"
-      :to="{path: '/resources/instances', query: {state: 'NO_LOCATION'}}"
+      :to="{path: '/resources/instances', query: {condition: 'NO_LOCATION'}}"
     >
       <v-icon icon="mdi-map-marker-off-outline" />
       <span><b>{{ $t('devices.locations.without', {count: $n(summary.withoutLocation)}) }}</b>

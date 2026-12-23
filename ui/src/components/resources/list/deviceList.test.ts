@@ -2,20 +2,25 @@
 import {orderColumns} from '@/components/resources/list/useDeviceColumns';
 import {beforeEach, describe, expect, it} from 'vitest';
 import {ref} from 'vue';
-import {filterFromQuery, queryFromFilter, requestFromQuery, sameFilter} from './deviceListQuery';
+import {FILTER_PARAMS, filterFromQuery, queryFromFilter, requestFromQuery, sameFilter} from './deviceListQuery';
 import {readViews, useSavedViews} from './savedViews';
 
 describe('device list query', () => {
     it('reads filter, sorting and page from the URL', () => {
-        expect(requestFromQuery({q: 'plc', location: 'l1', state: 'UPDATE_AVAILABLE', sort: 'ip', dir: 'desc', page: '3'})).toEqual({
+        expect(requestFromQuery({q: 'plc', location: 'l1', condition: 'UPDATE_AVAILABLE', sort: 'ip', dir: 'desc', page: '3'})).toEqual({
             q: 'plc', locationId: 'l1', state: 'UPDATE_AVAILABLE', sort: 'ip', direction: 'desc', page: 2, size: 50,
         });
     });
 
     it('ignores unknown values', () => {
-        expect(requestFromQuery({state: 'X', sort: 'password', dir: 'up', page: '-4'})).toEqual({
+        expect(requestFromQuery({condition: 'X', sort: 'password', dir: 'up', page: '-4'})).toEqual({
             sort: 'hostname', direction: 'asc', page: 0, size: 50,
         });
+    });
+
+    it('uses no URL parameter that the login reserves', () => {
+        const reserved = ['state', 'session_state', 'code', 'iss', 'error'];
+        expect(Object.values(FILTER_PARAMS).filter(name => reserved.includes(name))).toEqual([]);
     });
 
     it('writes the same filter back', () => {
