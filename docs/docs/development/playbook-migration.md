@@ -84,6 +84,18 @@ Further variables sent by the caller (e.g. `service_id`, `docker_compose_file`) 
 
 Caller variables are stored with the job request. A caller that passes a document containing a secret puts the placeholder `__slm_secret__<name>__` in its place, where `<name>` is one of its secret variables. The Ansible Service replaces it before the playbook starts, so a playbook always gets the complete document. This is how the client secret of a service instance gets into `docker_compose_file` and `manifest_file`. Use `no_log: true` for tasks that would print these documents.
 
+### Parameters of the installation
+Values the user has to enter when a capability is installed are declared as `configParameters` of the `INSTALL` action. They are not passed as extra vars of the same name:
+
+| Parameter | In the playbook |
+|---|---|
+| `"secret": false` | `slm.service_meta.<name>` |
+| `"secret": true` | `slm_secrets.capability.<name>`; stored only in Vault, never part of `slm.service_meta` |
+
+They are stored with the capability service, so the later actions (`UNINSTALL`, `DEPLOY`, ...) get them the same way. Read an optional parameter with a fallback, e.g. <code v-pre>{{ slm.service_meta.service_port | default(9443) }}</code>.
+
+The list `parameter` of an action (`question_name`, `variable`, ...; the former AWX survey) is only stored with the capability: the installation dialog does not ask for these values and their `default` is not passed to the playbook. Use `configParameters` instead. The top-level extra vars AWX created from a survey do not exist any more: replace <code v-pre>{{ my_variable }}</code> with <code v-pre>{{ slm.service_meta.my_variable }}</code>.
+
 Migration of the former helper variables:
 
 | Before | Now |
