@@ -147,20 +147,20 @@ function isChildActive(parent: ResolvedNavItem, child: ResolvedNavItem) {
 
 <style lang="scss">
 /* A narrow bar in the colour of the menu, visible while the pointer or the focus is in the menu */
+.slm-nav .v-navigation-drawer__content { --slm-scrollbar: transparent; }
+.slm-nav .v-navigation-drawer__content:is(:hover, :focus-within) { --slm-scrollbar: rgb(255 255 255 / 35%); }
 .slm-nav .v-navigation-drawer__content::-webkit-scrollbar { width: 10px; }
 .slm-nav .v-navigation-drawer__content::-webkit-scrollbar-track { background: transparent; }
 .slm-nav .v-navigation-drawer__content::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 5px;
-  background: transparent content-box;
+  background-color: var(--slm-scrollbar);
+  background-clip: content-box;
 }
-.slm-nav .v-navigation-drawer__content:is(:hover, :focus-within)::-webkit-scrollbar-thumb { background-color: rgb(255 255 255 / 30%); }
-.slm-nav .v-navigation-drawer__content::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 50%); }
 
 /* Firefox has no pseudo elements for it */
 @supports not selector(::-webkit-scrollbar) {
-  .slm-nav .v-navigation-drawer__content { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-  .slm-nav .v-navigation-drawer__content:is(:hover, :focus-within) { scrollbar-color: rgb(255 255 255 / 30%) transparent; }
+  .slm-nav .v-navigation-drawer__content { scrollbar-width: thin; scrollbar-color: var(--slm-scrollbar) transparent; }
 }
 
 .slm-nav.v-navigation-drawer {
