@@ -41,6 +41,7 @@
         </template>
       </div>
       <div class="slm-dialog-actions">
+        <base-blocked-hint :show="!resourceId" />
         <v-btn @click="close">
           {{ $t('devices.cancel') }}
         </v-btn>

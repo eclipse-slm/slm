@@ -6,6 +6,7 @@ import {
     isChangeRequestRequired,
     approvalProgressText,
     availableActions,
+    decisionBlocker,
     changeRequestTarget,
     diffLines,
     humanApprovalCount,
@@ -206,5 +207,16 @@ describe('changeSummary', () => {
     it('finds device and kind of job of a changed setting', () => {
         expect(changedResource('resource.4711.FIRMWARE_UPDATE')).toEqual({id: '4711', kind: 'FIRMWARE_UPDATE'})
         expect(changedResource('option.port')).toBeNull()
+    })
+})
+
+describe('decisionBlocker', () => {
+    it('tells why a person cannot decide', () => {
+        expect(decisionBlocker(request(), approver, 'me')).toBeUndefined()
+        expect(decisionBlocker(request(), approver, 'requester')).toBe('own')
+        expect(decisionBlocker(request({approvals: [{approverType: 'HUMAN', approverRef: 'me', decision: 'APPROVED'}]}), approver, 'me')).toBe('decided')
+        expect(decisionBlocker(request(), operator, 'me')).toBe('role')
+        expect(decisionBlocker(request(), agent, 'me')).toBe('agent')
+        expect(decisionBlocker(request({state: 'APPROVED'}), operator, 'me')).toBeUndefined()
     })
 })

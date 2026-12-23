@@ -3,7 +3,6 @@
   "text": "Services, die du auf deinen Geräten installieren kannst.",
   "manage": "Angebote verwalten",
   "search": "Services suchen",
-  "all": "Alle",
   "vendor": "Anbieter",
   "category": "Kategorie",
   "version": "Version",
@@ -119,7 +118,8 @@
     },
     "showServices": "Services anzeigen",
     "showChangeRequests": "Änderungsanträge anzeigen",
-    "retry": "Für {count} Gerät erneut bestellen | Für {count} Geräte erneut bestellen"
+    "retry": "Für {count} Gerät erneut bestellen | Für {count} Geräte erneut bestellen",
+    "noDevice": "Bitte zuerst mindestens ein Gerät auswählen."
   },
   "wizard": {
     "newOffering": "Neues Angebot",
@@ -289,16 +289,5 @@
     "vendorUpdated": "Service-Anbieter gespeichert",
     "vendorFailed": "Der Service-Anbieter konnte nicht gespeichert werden"
   },
-  "categories": {
-    "title": "Service-Kategorien",
-    "add": "Kategorie hinzufügen",
-    "none": "Noch keine Kategorien.",
-    "new": "Neue Kategorie",
-    "edit": "Kategorie bearbeiten",
-    "created": "Kategorie angelegt",
-    "updated": "Kategorie gespeichert",
-    "failed": "Die Kategorie konnte nicht gespeichert werden",
-    "deleted": "Kategorie gelöscht",
-    "deleteFailed": "Die Kategorie konnte nicht gelöscht werden"
-  }
+  "categories": "Kategorien"
 }

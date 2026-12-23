@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
+import {useDebounceFn} from "@vueuse/core";
 import {useI18n} from "vue-i18n";
 import {useRouter} from "vue-router";
 import {useToast} from "@/utils/toast";
@@ -57,8 +58,14 @@ const selectionText = computed(() => props.serviceInstanceIds.length > 0
   ? t('ServiceRollouts.selectedInstances', {n: props.serviceInstanceIds.length})
   : t('ServiceRollouts.allInstances'));
 const progress = computed(() => rolloutProgress(preview.value));
-const canSubmit = computed(() => !busy.value && offeringId.value != null && (!needsVersion.value || targetVersionId.value != null)
-  && maxParallel.value >= 1 && maxFailures.value >= 1);
+const incomplete = computed(() => {
+  if (offeringId.value == null) return 'noOffering';
+  if (needsVersion.value && targetVersionId.value == null) return 'noVersion';
+  return maxParallel.value >= 1 && maxFailures.value >= 1 ? undefined : 'limits';
+});
+const canSubmit = computed(() => !busy.value && !incomplete.value);
+// Why the rollout cannot be started; a failed preview has its own message
+const blocked = computed(() => incomplete.value ?? (preview.value && progress.value.pending === 0 ? 'noTarget' : undefined));
 
 watch(() => props.show, show => {
   if (show) {
@@ -71,10 +78,15 @@ watch(() => props.show, show => {
   }
 }, {immediate: true});
 
-// Any change of the form invalidates the preview
-watch([offeringId, mode, targetVersionId, currentVersionId, maxParallel, maxFailures], () => {
+// Any change of the form needs a new preview; it is loaded once the input rests
+const loadPreview = useDebounceFn(() => {
+  if (props.show && !preview.value && !incomplete.value) onPreview();
+}, 400);
+watch([() => props.show, offeringId, mode, targetVersionId, currentVersionId, maxParallel, maxFailures], () => {
   preview.value = null;
-});
+  error.value = null;
+  loadPreview();
+}, {immediate: true});
 
 function reset() {
   offeringId.value = props.serviceOfferingId;
@@ -122,16 +134,19 @@ function errorMessage(e: unknown): string {
   return response?.data?.message || String(e);
 }
 
+// Only the answer to the last question counts
+let previewRequest = 0;
 function onPreview() {
+  const current = ++previewRequest;
   busy.value = true;
   error.value = null;
   ServiceManagementClient.serviceRolloutsApi.previewServiceRollout(request()).then(response => {
-    preview.value = response.data;
+    if (current === previewRequest) preview.value = response.data;
   }).catch(e => {
-    error.value = errorMessage(e);
+    if (current === previewRequest) error.value = errorMessage(e);
     logRequestError(e);
   }).finally(() => {
-    busy.value = false;
+    if (current === previewRequest) busy.value = false;
   });
 }
 
@@ -275,7 +290,11 @@ function onStart() {
         </div>
       </v-card-text>
       <v-card-actions>
-        <v-spacer />
+        <base-blocked-hint
+          class="pl-4"
+          :show="blocked !== undefined"
+          :text="t(`rollouts.blocked.${blocked}`)"
+        />
         <v-btn
           variant="text"
           @click="emit('closed')"
@@ -283,9 +302,9 @@ function onStart() {
           {{ t('ServiceRollouts.close') }}
         </v-btn>
         <v-btn
+          v-if="error && !preview"
           variant="text"
           :disabled="!canSubmit"
-          :loading="busy && !preview"
           @click="onPreview"
         >
           {{ t('ServiceRollouts.preview') }}
@@ -294,7 +313,7 @@ function onStart() {
           color="primary"
           variant="flat"
           :disabled="!canSubmit || !preview || progress.pending === 0"
-          :loading="busy && !!preview"
+          :loading="busy"
           @click="onStart"
         >
           {{ t('ServiceRollouts.start') }}

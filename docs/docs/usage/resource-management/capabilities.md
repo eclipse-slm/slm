@@ -36,13 +36,15 @@ failed entries are retried every `slm.capabilities.init.retry-interval` (default
 | Docker | Deployment | [slm-dc-docker](https://github.com/eclipse-slm/slm-dc-docker) |
 | Portainer | Deployment | [slm-dc-docker-portainer](https://github.com/eclipse-slm/slm-dc-docker-portainer) |
 | K3s-single | Deployment | [slm-dc-k3s-single](https://github.com/eclipse-slm/slm-dc-k3s-single) |
+| Docker Swarm | Deployment, cluster | [slm-dc-docker-swarm](https://github.com/eclipse-slm/slm-dc-docker-swarm) |
+| K3s | Deployment, cluster | [slm-dc-k3s](https://github.com/eclipse-slm/slm-dc-k3s) |
+| Kubernetes | Deployment, cluster | [slm-dc-k8s](https://github.com/eclipse-slm/slm-dc-k8s) |
 | CODESYS | Deployment | [slm-dc-codesys](https://github.com/eclipse-slm/slm-dc-codesys) |
 | Base-Config | Base configuration | [slm-cc-base](https://github.com/eclipse-slm/slm-cc-base) |
 | Self Description Service | Base configuration | [ansible-role-resource-self-description-service](https://github.com/eclipse-slm/ansible-role-resource-self-description-service) |
 | Systemd Service | Deployment | [slm-dc-systemd-service](https://github.com/eclipse-slm/slm-dc-systemd-service) (services as file archive with a systemd unit; one image for Python ≥ 3.9 and one for Python 2.7 / 3.6 - 3.8, see [Target runtime](/docs/usage/resource-management/target-runtime)) |
 
-The cluster capabilities (Docker Swarm, K3s, K8s) are not part of the default import, see
-[Clusters](/docs/usage/resource-management/clusters). Administrators can view and manage all capabilities in the UI
+Administrators can view and manage all capabilities in the UI
 under **Admin → Capabilities**. If the default capabilities are missing, see
 [Troubleshooting](/docs/operations/troubleshooting#default-deployment-capabilities-are-missing).
 

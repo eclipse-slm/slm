@@ -20,5 +20,6 @@
   "dark": "Dunkel",
   "more": "Mehr",
   "home": "Start",
-  "moreDevices": "{count} von {total} Geräten, zum Eingrenzen tippen"
+  "moreDevices": "{count} von {total} Geräten, zum Eingrenzen tippen",
+  "incomplete": "Bitte zuerst die Pflichtfelder ausfüllen."
 }

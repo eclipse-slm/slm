@@ -126,6 +126,10 @@ function onCancel() {
         >
           {{ $t('profile.credentials.cancel') }}
         </v-btn>
+        <base-blocked-hint
+          class="px-4"
+          :show="!canSubmit && !submitting"
+        />
         <v-btn
           :disabled="!canSubmit"
           color="primary"

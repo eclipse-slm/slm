@@ -32,5 +32,11 @@
     "WAITING": "Waits for production window",
     "SUCCEEDED": "Succeeded",
     "SKIPPED": "Skipped"
+  },
+  "blocked": {
+    "noOffering": "Choose a service first.",
+    "noVersion": "Choose the target version first.",
+    "limits": "Both limits must be at least 1.",
+    "noTarget": "No service needs to be changed. The table shows why."
   }
 }

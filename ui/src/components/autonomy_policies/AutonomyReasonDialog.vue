@@ -28,7 +28,10 @@
         </v-alert>
       </v-card-text>
       <v-card-actions>
-        <v-spacer />
+        <base-blocked-hint
+          class="px-4"
+          :show="reasonRequired && reason.trim() === ''"
+        />
         <v-btn
           variant="text"
           @click="emit('update:modelValue', false)"

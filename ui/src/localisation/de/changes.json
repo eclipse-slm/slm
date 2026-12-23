@@ -212,5 +212,18 @@
     "failed": "Die Risikoklasse konnte nicht gespeichert werden"
   },
   "reported": "gemeldet",
-  "reportedHint": "Mit „gemeldet“ markierte Zeilen stammen vom Antragsteller (bei Änderungen am Gerät: vom Gerät). Das SLM hat ihre Werte nicht geprüft."
+  "reportedHint": "Mit „gemeldet“ markierte Zeilen stammen vom Antragsteller (bei Änderungen am Gerät: vom Gerät). Das SLM hat ihre Werte nicht geprüft.",
+  "evidenceType": {
+    "STAGING_TEST": "Test auf Staging",
+    "TWIN_TEST": "Test am digitalen Zwilling",
+    "TEST_REPORT": "Testbericht",
+    "KPI": "Kennzahl"
+  },
+  "blocked": {
+    "own": "Das ist deine eigene Anfrage. Eine andere Person muss entscheiden.",
+    "decided": "Du hast bereits entschieden. Eine weitere Freigabe fehlt noch.",
+    "agent": "Agenten können nicht über Änderungsanfragen entscheiden.",
+    "role": "Du kannst Änderungen dieser Risikoklasse nicht freigeben.",
+    "approvers": "Freigabe durch: {names}."
+  }
 }

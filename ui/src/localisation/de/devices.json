@@ -210,7 +210,10 @@
     "deleteText": "{type}-Cluster {name} löschen? Er wird dabei von seinen Geräten deinstalliert.",
     "deleteBlocked": "{name} lässt sich nicht löschen, darauf laufen noch {count} Services:",
     "force": "Ohne Deinstallation entfernen",
-    "forceText": "Der Cluster wird sofort aus SLM entfernt, ohne Deinstallations-Job, z. B. wenn seine Geräte nicht erreichbar sind. Was er auf erreichbaren Geräten installiert hat, bleibt dort."
+    "forceText": "Der Cluster wird sofort aus SLM entfernt, ohne Deinstallations-Job, z. B. wenn seine Geräte nicht erreichbar sind. Was er auf erreichbaren Geräten installiert hat, bleibt dort.",
+    "noTypesAdmin": "Cluster-Typen kommen aus Capabilities. Importiere eine, zum Beispiel Docker Swarm, K3s oder Kubernetes.",
+    "noTypesUser": "Kein Cluster-Typ verfügbar. Bitte einen Administrator, eine Cluster-Capability zu importieren.",
+    "openCapabilities": "Capabilities öffnen"
   },
   "installed": "Installiert",
   "hardware": {

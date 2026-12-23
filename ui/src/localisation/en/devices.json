@@ -210,7 +210,10 @@
     "deleteText": "Delete the {type} cluster {name}? This uninstalls it from its devices.",
     "deleteBlocked": "{name} cannot be deleted, {count} services still run on it:",
     "force": "Remove without uninstalling",
-    "forceText": "The cluster is removed from SLM right away, without the uninstall job, e.g. if its devices cannot be reached. What it installed on reachable devices stays there."
+    "forceText": "The cluster is removed from SLM right away, without the uninstall job, e.g. if its devices cannot be reached. What it installed on reachable devices stays there.",
+    "noTypesAdmin": "Cluster types come from capabilities. Import one, for example Docker Swarm, K3s or Kubernetes.",
+    "noTypesUser": "No cluster type is available. Ask an administrator to import a cluster capability.",
+    "openCapabilities": "Open capabilities"
   },
   "installed": "Installed",
   "hardware": {

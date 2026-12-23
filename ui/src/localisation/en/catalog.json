@@ -3,7 +3,6 @@
   "text": "Services you can deploy to your devices.",
   "manage": "Manage offerings",
   "search": "Search services",
-  "all": "All",
   "vendor": "Vendor",
   "category": "Category",
   "version": "Version",
@@ -119,7 +118,8 @@
     },
     "showServices": "Show services",
     "showChangeRequests": "Show change requests",
-    "retry": "Order again for {count} device | Order again for {count} devices"
+    "retry": "Order again for {count} device | Order again for {count} devices",
+    "noDevice": "Choose at least one device first."
   },
   "wizard": {
     "newOffering": "New offering",
@@ -289,16 +289,5 @@
     "vendorUpdated": "Service vendor saved",
     "vendorFailed": "The service vendor could not be saved"
   },
-  "categories": {
-    "title": "Service categories",
-    "add": "Add category",
-    "none": "No categories yet.",
-    "new": "New category",
-    "edit": "Edit category",
-    "created": "Category created",
-    "updated": "Category saved",
-    "failed": "The category could not be saved",
-    "deleted": "Category deleted",
-    "deleteFailed": "The category could not be deleted"
-  }
+  "categories": "Categories"
 }

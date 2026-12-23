@@ -181,6 +181,19 @@ export function availableActions(
     };
 }
 
+export type DecisionBlocker = 'own' | 'decided' | 'agent' | 'role';
+
+/** Why the current user cannot decide about a submitted request; undefined if they can or nothing is to be decided. */
+export function decisionBlocker(
+    cr: ChangeRequest | null | undefined, perms: MyPermissions | null | undefined, userId: string | null | undefined,
+): DecisionBlocker | undefined {
+    if (!cr || !perms || cr.archived || cr.state !== 'SUBMITTED' || availableActions(cr, perms, userId).approve) return undefined;
+    if (perms.agent) return 'agent';
+    if (!!userId && cr.requester?.subject === userId) return 'own';
+    if ((cr.approvals ?? []).some(a => a.approverType === 'HUMAN' && !!userId && a.approverRef === userId)) return 'decided';
+    return 'role';
+}
+
 /** Whether the request waits for a decision of the current user (for highlighting in lists). */
 export function awaitsMyDecision(
     cr: ChangeRequest, perms: MyPermissions | null | undefined, userId: string | null | undefined,

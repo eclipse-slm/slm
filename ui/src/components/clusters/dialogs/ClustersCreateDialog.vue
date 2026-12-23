@@ -31,6 +31,20 @@
         <p class="text-muted">
           {{ $t(mode === 'new' ? 'devices.clusters.createNewText' : 'devices.clusters.addExistingText') }}
         </p>
+        <v-alert
+          v-if="loaded && types.length === 0"
+          type="info"
+        >
+          {{ $t(isAdmin ? 'devices.clusters.noTypesAdmin' : 'devices.clusters.noTypesUser') }}
+          <template
+            v-if="isAdmin"
+            #append
+          >
+            <v-btn to="/admin/capabilities">
+              {{ $t('devices.clusters.openCapabilities') }}
+            </v-btn>
+          </template>
+        </v-alert>
         <div id="resource-create-select-cluster-type">
           <v-select
             v-model="typeId"
@@ -92,6 +106,7 @@
         </v-alert>
       </div>
       <div class="slm-dialog-actions">
+        <base-blocked-hint :show="!valid && types.length > 0" />
         <v-btn @click="emit('canceled')">
           {{ $t('devices.cancel') }}
         </v-btn>
@@ -117,12 +132,17 @@ import ResourceManagementClient from '@/api/resource-management/resource-managem
 import DeviceSelect from '@/components/resources/DeviceSelect.vue';
 import {useGatedResourceJobsStore} from '@/stores/gatedResourceJobsStore';
 import {useResourceClustersStore} from '@/stores/resourceClustersStore';
+import {useUserStore} from '@/stores/userStore';
+import ApiState from '@/api/apiState';
 import {requestErrorText} from '@/utils/bulkRun';
 
 const props = defineProps<{show: boolean}>();
 const emit = defineEmits<{canceled: []}>();
 
 const store = useResourceClustersStore();
+const userStore = useUserStore();
+const isAdmin = computed(() => userStore.userRoles.includes('slm-admin'));
+const loaded = computed(() => store.apiState === ApiState.LOADED);
 const mode = ref<'new' | 'existing'>('new');
 const typeId = ref<string>();
 const members = ref<Record<string, string[]>>({});

@@ -32,5 +32,11 @@
     "WAITING": "Wartet auf Produktionsfenster",
     "SUCCEEDED": "Erfolgreich",
     "SKIPPED": "Übersprungen"
+  },
+  "blocked": {
+    "noOffering": "Bitte zuerst einen Service auswählen.",
+    "noVersion": "Bitte zuerst die Zielversion auswählen.",
+    "limits": "Beide Grenzen müssen mindestens 1 sein.",
+    "noTarget": "Kein Service muss geändert werden. Die Tabelle zeigt den Grund."
   }
 }

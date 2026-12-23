@@ -101,7 +101,7 @@
               :text="t(`changes.evidenceState.${evidence.status ?? 'UNKNOWN'}`)"
             />
             <div>
-              {{ evidence.type }}
+              {{ evidenceType(evidence.type) }}
               <div class="text-muted">
                 {{ evidence.summary }}
               </div>
@@ -119,7 +119,7 @@
               variant="text"
               size="small"
               :title="evidence.ref"
-              :aria-label="t('changes.openEvidence', {type: evidence.type})"
+              :aria-label="t('changes.openEvidence', {type: evidenceType(evidence.type)})"
             />
           </div>
         </div>
@@ -156,6 +156,12 @@
           >
             {{ t('changes.noDecisions') }}
           </p>
+          <base-blocked-hint
+            v-if="blockedText"
+            show
+            class="mt-2"
+            :text="blockedText"
+          />
         </div>
 
         <!-- On phones fixed above the bottom bar, so the decision is always in reach -->
@@ -446,6 +452,7 @@ import {useUserStore} from "@/stores/userStore";
 import {
   approvalProgressText,
   availableActions,
+  decisionBlocker,
   diffLines,
   evidenceStatusTone,
   humanApprovalCount,
@@ -458,7 +465,7 @@ const props = defineProps<{ changeRequestId: string }>();
 
 const POLL_INTERVAL_MS = 5000;
 
-const {t} = useI18n();
+const {t, te} = useI18n();
 const {mobile} = useBreakpoints();
 const store = useChangeManagementStore();
 const userStore = useUserStore();
@@ -473,6 +480,19 @@ let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
 const actions = computed(() =>
   availableActions(cr.value, store.permissions, userStore.userId, store.settings, store.riskClasses));
+const evidenceType = (type?: string) =>
+  type && te(`changes.evidenceType.${type}`) ? t(`changes.evidenceType.${type}`) : type ?? '';
+const blockedText = computed(() => {
+  const reason = decisionBlocker(cr.value, store.permissions, userStore.userId);
+  if (!reason) return undefined;
+  // The rules are only sent to admins, operators and approvers
+  const rule = store.riskClasses.find(riskClass => riskClass.level === cr.value?.riskClass);
+  const approvers = [...(rule?.approverRoles ?? []), ...(rule?.approverGroups ?? [])];
+  return [
+    t(`changes.blocked.${reason}`),
+    approvers.length > 0 ? t('changes.blocked.approvers', {names: approvers.join(', ')}) : '',
+  ].filter(Boolean).join(' ');
+});
 const reviewText = computed(() => {
   const key = cr.value?.type === 'EMERGENCY' ? 'changes.reviewEmergency' : 'changes.review';
   const due = cr.value?.reviewDueAt;

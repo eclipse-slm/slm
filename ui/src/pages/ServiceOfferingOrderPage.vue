@@ -125,6 +125,11 @@
           {{ $t('catalog.order.severalHint') }}
         </p>
         <div class="d-flex flex-column ga-2 mt-4">
+          <base-blocked-hint
+            v-if="selected.length === 0"
+            show
+            :text="$t('catalog.order.noDevice')"
+          />
           <v-btn
             color="primary"
             size="large"

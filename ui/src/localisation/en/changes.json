@@ -212,5 +212,18 @@
     "failed": "The risk class could not be saved"
   },
   "reported": "reported",
-  "reportedHint": "Rows marked \"reported\" were stated by the requester (for changes on a device: by the device). The SLM has not verified their values."
+  "reportedHint": "Rows marked \"reported\" were stated by the requester (for changes on a device: by the device). The SLM has not verified their values.",
+  "evidenceType": {
+    "STAGING_TEST": "Test on staging",
+    "TWIN_TEST": "Test on the digital twin",
+    "TEST_REPORT": "Test report",
+    "KPI": "Key figure"
+  },
+  "blocked": {
+    "own": "This is your own request. Another person has to decide.",
+    "decided": "You have already decided. Another approval is still missing.",
+    "agent": "Agents cannot decide about change requests.",
+    "role": "You cannot approve changes of this risk class.",
+    "approvers": "Approval by: {names}."
+  }
 }

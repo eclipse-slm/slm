@@ -33,7 +33,12 @@
       </div>
 
       <div class="confirm-dialog-action justify-center">
-        <slot name="actions-center" />
+        <slot name="actions-center">
+          <blocked-hint
+            :show="confirmButtonDisabled && !confirmLoading"
+            :text="confirmBlockedText || undefined"
+          />
+        </slot>
       </div>
 
       <div class="confirm-dialog-action justify-end">
@@ -59,6 +64,7 @@
 </template>
 
 <script setup>
+import BlockedHint from "@/components/base/BlockedHint.vue";
 import CustomDialog from "@/components/base/CustomDialog.vue";
 
 const emit = defineEmits(['confirmed', 'canceled']);
@@ -83,6 +89,11 @@ defineProps({
   confirmButtonDisabled: {
     type: Boolean,
     default: false
+  },
+  /** Why the button is disabled; without it the hint asks for the required fields */
+  confirmBlockedText: {
+    type: String,
+    default: ""
   },
   confirmLoading: {
     type: Boolean,

@@ -1,15 +1,15 @@
 # Clusters
 
-::: warning Requires a cluster capability
-None of the [default capabilities](./capabilities#default-capabilities) defines cluster member types. The cluster
-features described here require a cluster capability such as [slm-dc-k8s](https://github.com/eclipse-slm/slm-dc-k8s) to be added first, see
-[Add a capability via API](./capabilities#add-a-capability-via-api).
+::: tip Cluster types
+The types of clusters come from capabilities. Docker Swarm, K3s and Kubernetes are part of the
+[default capabilities](./capabilities#default-capabilities). Administrators can add further ones under
+**Admin → Capabilities**.
 :::
 
 The Service Lifecycle Management enables the [installation of new clusters](#install-new-clusters) and the integration of [existing clusters (managed clusters)](#add-managed-clusters). To deploy a service offering into a cluster, the corresponding deployment capability must have the deployment type of the service offering defined in the property `supportedDeploymentTypes`(see section [Deployment Capabilites](/docs/usage/resource-management/capabilities#deployment-capabilities) for details).
 
 ::: tip Status of the official cluster playbooks
-The playbooks of the cluster capabilities (`slm-dc-k3s`, `slm-dc-docker-swarm`, `slm-dc-k8s`) are migrated to the contract of the [Ansible Service](/docs/development/playbook-migration#migration-status-of-the-official-playbooks) and run in the images `ansible-ee-k3s`, `ansible-ee-docker-swarm` and `ansible-ee-k8s`. They are not part of the default import (`init/capabilities.json`), see [How clusters are executed](#how-clusters-are-executed). Examples below show the structure of a capability definition.
+The playbooks of the cluster capabilities (`slm-dc-k3s`, `slm-dc-docker-swarm`, `slm-dc-k8s`) are migrated to the contract of the [Ansible Service](/docs/development/playbook-migration#migration-status-of-the-official-playbooks) and run in the images `ansible-ee-k3s`, `ansible-ee-docker-swarm` and `ansible-ee-k8s`. They are part of the default import (`init/capabilities.json`), see [How clusters are executed](#how-clusters-are-executed). Examples below show the structure of a capability definition.
 :::
 
 ## Install new clusters

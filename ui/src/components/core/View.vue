@@ -1,17 +1,24 @@
 <template>
   <v-main>
-    <div class="slm-page">
+    <div
+      ref="page"
+      class="slm-page"
+      :class="{'slm-page--tight': width > 0 && width < 800}"
+    >
       <router-view />
     </div>
   </v-main>
   <resource-job-proposal />
 </template>
 
-<script>
+<script setup lang="ts">
+import {ref} from 'vue';
+import {useElementSize} from '@vueuse/core';
 import ResourceJobProposal from '@/components/production_windows/ResourceJobProposal.vue';
 
-export default {
-  name: 'DashboardCoreView',
-  components: {ResourceJobProposal},
-}
+defineOptions({name: 'DashboardCoreView'});
+
+// A side panel can leave less room than the width of the window tells
+const page = ref<HTMLElement>();
+const {width} = useElementSize(page);
 </script>

@@ -28,6 +28,7 @@
         </v-alert>
       </div>
       <div class="slm-dialog-actions">
+        <base-blocked-hint :show="!withoutLocation && !locationId" />
         <v-btn @click="emit('closed')">
           {{ $t('devices.cancel') }}
         </v-btn>
