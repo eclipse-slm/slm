@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, toRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { apiErrorMessage } from '@/utils/apiError';
 import { useToast } from '@/utils/toast';
 import logRequestError from '@/api/restApiHelper';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
@@ -16,6 +18,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['canceled', 'confirmed']);
 
+const { t } = useI18n();
 const $toast = useToast();
 const capabilitiesStore = useCapabilitiesStore();
 
@@ -37,7 +40,7 @@ function closeDialog() {
 
 async function createCapability() {
   if (!form.value.isFormValid) {
-    $toast.error('Please fill in all required fields correctly');
+    $toast.error(t('admin.checkForm'));
     return;
   }
   loading.value = true;
@@ -45,12 +48,12 @@ async function createCapability() {
     await capabilitiesStore.createCapability(
       buildCapabilityRequest(form.value.formData, globalThis.crypto?.randomUUID?.()),
     );
-    $toast.info('Capability created successfully');
+    $toast.info(t('admin.capabilities.created'));
     clearDialog();
     emit('confirmed');
   } catch (e) {
     logRequestError(e);
-    $toast.error('Failed to create capability');
+    $toast.error(apiErrorMessage(e, t('admin.capabilities.createFailed')));
   } finally {
     loading.value = false;
   }
@@ -60,10 +63,10 @@ async function createCapability() {
 <template>
   <ConfirmDialog
     :show="active"
-    title="Add capability"
+    :title="$t('admin.capabilities.add')"
     width="800px"
-    cancel-button-label="Cancel"
-    confirm-button-label="Create capability"
+    :cancel-button-label="$t('admin.cancel')"
+    :confirm-button-label="$t('admin.add')"
     :confirm-button-disabled="!form.isFormValid"
     :confirm-loading="loading"
     @canceled="closeDialog"
@@ -83,7 +86,7 @@ async function createCapability() {
         :disabled="loading"
         @click="formRef?.openImport()"
       >
-        Import
+        {{ $t('admin.capabilities.import') }}
       </v-btn>
     </template>
   </ConfirmDialog>

@@ -1,8 +1,9 @@
 <script setup>
-import DefaultTheme from "vitepress/theme";
+import DefaultTheme from "vitepress/theme-without-fonts";
 import { onMounted } from "vue";
 import { useRouter } from "vitepress";
 import mediumZoom from "medium-zoom";
+import ContentWidth from "./components/ContentWidth.vue";
 
 const { Layout } = DefaultTheme;
 const router = useRouter();
@@ -22,7 +23,9 @@ router.onAfterRouteChange = setupMediumZoom;
 </script>
 
 <template>
-  <Layout />
+  <Layout>
+    <template #nav-bar-content-after><ContentWidth /></template>
+  </Layout>
 </template>
 
 <style>

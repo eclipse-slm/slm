@@ -1,9 +1,9 @@
 <template>
-  <!-- ma-n3/pa-3 fill the padding of the material card heading (Vuetify 4 rows have no negative margins) -->
-  <div class="bg-secondary ma-n3 pa-3 text-display-small font-weight-light">
+  <h2 class="slm-heading">
     {{ text }}
-  </div>
+  </h2>
 </template>
+
 <script>
 export default {
   name: 'OverviewHeading',
@@ -15,3 +15,7 @@ export default {
   }
 }
 </script>
+
+<style lang="scss">
+.slm-heading { font-size: 17px; font-weight: 600; line-height: 1.35; color: rgb(var(--v-theme-heading)); }
+</style>

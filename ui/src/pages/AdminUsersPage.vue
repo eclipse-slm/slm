@@ -1,450 +1,232 @@
 <template>
-  <v-container
-    fluid
-    tag="section"
-  >
-    <base-material-card color="secondary">
-      <template #heading>
-        <overview-heading text="User Management" />
-      </template>
-
-      <v-tabs
-        v-model="activeTab"
-        class="mb-4"
+  <admin-section name="users">
+    <template #actions>
+      <v-btn
+        v-if="activeTab === 'groups'"
+        color="primary"
+        prepend-icon="mdi-plus"
+        data-testid="create-group-button"
+        @click="groupsPanel?.add()"
       >
-        <v-tab value="users">
-          Users
-        </v-tab>
-        <v-tab value="groups">
-          Groups
-        </v-tab>
-      </v-tabs>
-
-      <UserGroupsPanel v-if="activeTab === 'groups'" />
-
-      <div
-        v-show="activeTab === 'users'"
-        class="d-flex justify-end mb-4"
-      >
+        {{ $t('admin.groups.add') }}
+      </v-btn>
+      <template v-else>
         <v-btn
-          color="secondary"
-          :disabled="!hasSelectedUsers || deleteUsersInProgress"
-          @click="onDeleteSelectedClicked"
+          v-if="selectedUsernames.length > 0"
+          color="error"
+          variant="tonal"
+          prepend-icon="mdi-delete-outline"
+          @click="askDelete"
         >
-          <v-icon>
-            mdi-delete
-          </v-icon>
-        </v-btn>
-      </div>
-
-      <v-data-table
-        v-show="activeTab === 'users'"
-        v-model="selectedUsernames"
-        :headers="userTableHeaders"
-        :items="users"
-        item-key="username"
-        item-value="username"
-        show-select
-      >
-        <template #item.roles="{ item }">
-          <v-chip
-            v-for="role in item.roles"
-            :key="role"
-            size="small"
-            class="mr-1"
-            :color="role === 'slm-admin' ? 'success' : 'default'"
-          >
-            {{ role }}
-          </v-chip>
-          <span
-            v-if="item.roles.length === 0"
-            class="text-medium-emphasis"
-          >-</span>
-        </template>
-        <template #item.actions="{ item }">
-          <v-btn
-            icon="mdi-account-key"
-            variant="text"
-            title="Edit roles"
-            :data-testid="`edit-roles-${item.username}`"
-            @click="userToEditRoles = item"
-          />
-        </template>
-      </v-data-table>
-    </base-material-card>
-
-    <CustomDialog
-      :show="showCreateUserDialog"
-      title="Create User"
-      :width="'700'"
-      @canceled="onCancelCreateUser"
-    >
-      <template #content>
-        <ValidationForm ref="createUserValidationForm">
-          <v-row>
-            <v-col
-              cols="12"
-              md="6"
-            >
-              <Field
-                v-slot="{ field, errors }"
-                v-model="createUserForm.username"
-                name="Username"
-                :rules="usernameRule"
-              >
-                <v-text-field
-                  v-bind="field"
-                  label="Username"
-                  :error-messages="errors"
-                  :model-value="createUserForm.username"
-                />
-              </Field>
-            </v-col>
-            <v-col
-              cols="12"
-              md="6"
-            >
-              <Field
-                v-slot="{ field, errors }"
-                v-model="createUserForm.email"
-                name="Email"
-                :rules="emailRule"
-              >
-                <v-text-field
-                  v-bind="field"
-                  label="Email"
-                  :error-messages="errors"
-                  :model-value="createUserForm.email"
-                />
-              </Field>
-            </v-col>
-            <v-col
-              cols="12"
-              md="6"
-            >
-              <Field
-                v-slot="{ field, errors }"
-                v-model="createUserForm.firstName"
-                name="First Name"
-                :rules="firstNameRule"
-              >
-                <v-text-field
-                  v-bind="field"
-                  label="First Name"
-                  :error-messages="errors"
-                  :model-value="createUserForm.firstName"
-                />
-              </Field>
-            </v-col>
-            <v-col
-              cols="12"
-              md="6"
-            >
-              <Field
-                v-slot="{ field, errors }"
-                v-model="createUserForm.lastName"
-                name="Last Name"
-                :rules="lastNameRule"
-              >
-                <v-text-field
-                  v-bind="field"
-                  label="Last Name"
-                  :error-messages="errors"
-                  :model-value="createUserForm.lastName"
-                />
-              </Field>
-            </v-col>
-            <v-col cols="12">
-              <Field
-                v-slot="{ field, errors }"
-                v-model="createUserForm.password"
-                name="Password"
-                :rules="passwordRule"
-              >
-                <v-text-field
-                  v-bind="field"
-                  label="Password"
-                  type="password"
-                  :error-messages="errors"
-                  :model-value="createUserForm.password"
-                />
-              </Field>
-            </v-col>
-            <v-col cols="12">
-              <v-checkbox
-                v-model="createUserForm.isPasswordTemporary"
-                label="Temporary password"
-              />
-            </v-col>
-            <v-col cols="12">
-              <div class="text-subtitle-1">
-                Roles
-              </div>
-              <UserRolesSelect
-                v-model="createUserForm.roles"
-                :roles="assignableRoles"
-              />
-            </v-col>
-          </v-row>
-        </ValidationForm>
-      </template>
-
-      <template #actions>
-        <v-spacer />
-        <v-btn @click="onCancelCreateUser">
-          Cancel
+          {{ $t('admin.users.deleteSelected', {count: selectedUsernames.length}, selectedUsernames.length) }}
         </v-btn>
         <v-btn
           color="primary"
-          :loading="createUserInProgress"
-          :disabled="createUserInProgress"
-          @click="onCreateUser"
+          prepend-icon="mdi-plus"
+          @click="showCreateDialog = true"
         >
-          Create
+          {{ $t('admin.users.add') }}
         </v-btn>
       </template>
-    </CustomDialog>
+    </template>
 
-    <UserRolesDialog
+    <v-tabs v-model="activeTab">
+      <v-tab value="users">
+        {{ $t('admin.users.tabUsers') }}
+      </v-tab>
+      <v-tab value="groups">
+        {{ $t('admin.users.tabGroups') }}
+      </v-tab>
+    </v-tabs>
+
+    <user-groups-panel
+      v-if="activeTab === 'groups'"
+      ref="groupsPanel"
+    />
+    <template v-else>
+      <v-text-field
+        v-model="search"
+        class="user-search"
+        :label="$t('admin.search')"
+        prepend-inner-icon="mdi-magnify"
+        density="compact"
+        clearable
+        hide-details
+      />
+      <base-material-card>
+        <v-data-table
+          v-model="selectedUsernames"
+          class="slm-stack"
+          :headers="headers"
+          :items="users"
+          :loading="loading"
+          :search="search ?? ''"
+          :items-per-page="25"
+          :hide-default-footer="users.length <= 25"
+          :cell-props="stackedCells"
+          :no-data-text="$t('admin.noMatch')"
+          item-value="username"
+          show-select
+        >
+          <template #item.username="{ item }">
+            <b>{{ item.username }}</b>
+          </template>
+          <template #item.roles="{ item }">
+            <v-chip
+              v-for="role in item.roles"
+              :key="role"
+              size="small"
+              class="mr-1"
+            >
+              {{ role }}
+            </v-chip>
+            <span
+              v-if="item.roles.length === 0"
+              class="text-muted"
+            >{{ $t('admin.users.noRoles') }}</span>
+          </template>
+          <template #item.actions="{ item }">
+            <v-btn
+              icon="mdi-account-key-outline"
+              variant="text"
+              size="small"
+              :title="$t('admin.users.editRoles')"
+              :data-testid="`edit-roles-${item.username}`"
+              @click="userToEditRoles = item"
+            />
+          </template>
+        </v-data-table>
+      </base-material-card>
+    </template>
+
+    <user-create-dialog
+      :show="showCreateDialog"
+      :assignable-roles="assignableRoles"
+      @canceled="showCreateDialog = false"
+      @created="showCreateDialog = false; loadUsers()"
+    />
+    <user-roles-dialog
       :user="userToEditRoles"
       :assignable-roles="assignableRoles"
       @closed="userToEditRoles = null"
-      @saved="onRolesSaved"
+      @saved="userToEditRoles = null; loadUsers()"
     />
-
-    <ConfirmDialog
-      :show="showDeleteUsersDialog"
-      title="Delete users"
-      :text="deleteConfirmationText"
-      confirm-button-label="Delete"
-      cancel-button-label="Cancel"
-      :confirm-loading="deleteUsersInProgress"
-      :attention="true"
-      @canceled="onCancelDeleteUsers"
-      @confirmed="onDeleteUsersConfirmed"
-    />
-
-    <v-btn
-      v-if="activeTab === 'users'"
-      color="secondary"
-      icon="mdi-plus"
-      class="create-user-fab"
-      @click="showCreateUserDialog = true"
-    />
-  </v-container>
+    <confirm-dialog
+      :show="showDeleteDialog"
+      attention
+      width="500"
+      :title="$t('admin.users.deleteTitle')"
+      :confirm-button-label="$t('admin.delete')"
+      :cancel-button-label="$t('admin.cancel')"
+      :confirm-loading="deleting"
+      @canceled="showDeleteDialog = false"
+      @confirmed="onDelete"
+    >
+      <template #content>
+        <p>{{ $t('admin.users.deleteText', {names: selectedUsernames.join(', ')}) }}</p>
+        <p class="text-muted">
+          {{ $t('admin.users.deleteHint') }}
+        </p>
+        <v-alert
+          v-if="deleteErrors.length > 0"
+          type="error"
+          data-testid="delete-user-error"
+        >
+          <div
+            v-for="error in deleteErrors"
+            :key="error"
+          >
+            {{ error }}
+          </div>
+        </v-alert>
+      </template>
+    </confirm-dialog>
+  </admin-section>
 </template>
 
-<script>
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
-import UserGroupsPanel from "@/components/admin/UserGroupsPanel.vue";
-import UserRolesDialog from "@/components/admin/UserRolesDialog.vue";
-import UserRolesSelect from "@/components/admin/UserRolesSelect.vue";
-import CustomDialog from "@/components/base/CustomDialog.vue";
-import PlatformManagementClient from "@/api/platform-management/platform-management-client";
-import { Field, Form as ValidationForm } from "vee-validate";
-import * as yup from "yup";
+<script setup lang="ts">
+import {computed, ref} from 'vue';
+import {useI18n} from 'vue-i18n';
+import PlatformManagementClient, {type UserOverviewResponse} from '@/api/platform-management/platform-management-client';
+import AdminSection from '@/components/admin/AdminSection.vue';
+import UserCreateDialog from '@/components/admin/UserCreateDialog.vue';
+import UserGroupsPanel from '@/components/admin/UserGroupsPanel.vue';
+import UserRolesDialog from '@/components/admin/UserRolesDialog.vue';
+import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
+import {apiErrorMessage} from '@/utils/apiError';
+import {stackedCells} from '@/utils/stackedCells';
+import {useToast} from '@/utils/toast';
 
-const createEmptyUserForm = () => ({
-  username: '',
-  firstName: '',
-  lastName: '',
-  email: '',
-  password: '',
-  isPasswordTemporary: false,
-  roles: ['slm-operator'],
-});
+const {t} = useI18n();
+const $toast = useToast();
 
-export default {
-  name: 'AdminUsersPage',
-  components: {
-    OverviewHeading,
-    UserGroupsPanel,
-    UserRolesDialog,
-    UserRolesSelect,
-    ConfirmDialog,
-    CustomDialog,
-    Field,
-    ValidationForm,
-  },
-  setup() {
-    const usernameRule = yup
-      .string()
-      .required('Username is required')
-      .matches(/^[A-Za-z][A-Za-z0-9_-]*$/, "Username must start with a letter and contain only letters, numbers, '-' and '_'");
+const activeTab = ref('users');
+const groupsPanel = ref<InstanceType<typeof UserGroupsPanel>>();
+const users = ref<UserOverviewResponse[]>([]);
+const loading = ref(false);
+const search = ref<string | null>('');
+const assignableRoles = ref<string[]>([]);
+const userToEditRoles = ref<UserOverviewResponse | null>(null);
+const showCreateDialog = ref(false);
+const selectedUsernames = ref<string[]>([]);
+const showDeleteDialog = ref(false);
+const deleting = ref(false);
+const deleteErrors = ref<string[]>([]);
 
-    const firstNameRule = yup
-      .string()
-      .required('This field is required')
-      .matches(/^[A-Za-z][A-Za-z .-]*$/, "Must start with a letter and may only contain letters, spaces, '.' and '-'");
+const headers = computed(() => [
+  {title: t('admin.users.username'), key: 'username'},
+  {title: t('admin.users.firstName'), key: 'firstName'},
+  {title: t('admin.users.lastName'), key: 'lastName'},
+  {title: t('admin.users.email'), key: 'email'},
+  {title: t('admin.users.roles'), key: 'roles', sortable: false},
+  {title: '', key: 'actions', sortable: false, align: 'end' as const},
+]);
 
-    const lastNameRule = yup
-      .string()
-      .required('This field is required')
-      .matches(/^[A-Za-z][A-Za-z.-]*$/, "Must start with a letter and may only contain letters, '.' and '-'");
+async function loadUsers() {
+  loading.value = true;
+  try {
+    users.value = await PlatformManagementClient.getUsers();
+  } catch (e) {
+    $toast.error(apiErrorMessage(e, t('admin.users.loadFailed')));
+  } finally {
+    loading.value = false;
+  }
+}
 
-    const emailRule = yup
-      .string()
-      .required('Email is required')
-      .email('Email must be a valid email address');
+function askDelete() {
+  deleteErrors.value = [];
+  showDeleteDialog.value = true;
+}
 
-    const passwordRule = yup
-      .string()
-      .required('Password is required');
+async function onDelete() {
+  deleting.value = true;
+  deleteErrors.value = [];
+  const failed: string[] = [];
+  for (const username of selectedUsernames.value) {
+    try {
+      await PlatformManagementClient.deleteUser(username);
+    } catch (e) {
+      failed.push(username);
+      // 409: the user still owns objects, the message names them
+      deleteErrors.value.push(apiErrorMessage(e, t('admin.users.deleteFailed', {name: username})));
+    }
+  }
+  const count = selectedUsernames.value.length - failed.length;
+  if (count > 0) {
+    $toast.info(t('admin.users.deleted', {count}, count));
+  }
+  selectedUsernames.value = failed;
+  showDeleteDialog.value = failed.length > 0;
+  deleting.value = false;
+  await loadUsers();
+}
 
-    return {
-      usernameRule,
-      firstNameRule: firstNameRule.label('First name'),
-      lastNameRule: lastNameRule.label('Last name'),
-      emailRule,
-      passwordRule,
-    };
-  },
-  data() {
-    return {
-      activeTab: 'users',
-      users: [],
-      assignableRoles: [],
-      userToEditRoles: null,
-      showCreateUserDialog: false,
-      showDeleteUsersDialog: false,
-      selectedUsernames: [],
-      createUserForm: createEmptyUserForm(),
-      createUserInProgress: false,
-      deleteUsersInProgress: false,
-    };
-  },
-  computed: {
-    userTableHeaders() {
-      return [
-        { title: 'Username', key: 'username', sortable: true },
-        { title: 'First Name', key: 'firstName', sortable: true },
-        { title: 'Last Name', key: 'lastName', sortable: true },
-        { title: 'Email', key: 'email', sortable: true },
-        { title: 'Roles', key: 'roles', sortable: false },
-        { title: '', key: 'actions', sortable: false, align: 'end' },
-      ];
-    },
-    hasSelectedUsers() {
-      return this.selectedUsernames.length > 0;
-    },
-    deleteConfirmationText() {
-      const selectedCount = this.selectedUsernames.length;
-      const pluralSuffix = selectedCount === 1 ? '' : 's';
-      return `Are you sure you want to delete ${selectedCount} selected user${pluralSuffix}?`;
-    },
-  },
-  created() {
-    this.loadUsers();
-    this.loadAssignableRoles();
-  },
-  methods: {
-    async loadAssignableRoles() {
-      try {
-        this.assignableRoles = await PlatformManagementClient.getAssignableRoles();
-      } catch {
-        this.$toast.error('Failed to load the assignable roles');
-      }
-    },
-    async onRolesSaved() {
-      this.userToEditRoles = null;
-      await this.loadUsers();
-    },
-    async loadUsers() {
-      try {
-        this.users = await PlatformManagementClient.getUsers();
-      } catch {
-        this.$toast.error('Failed to load users');
-      }
-    },
-    onDeleteSelectedClicked() {
-      if (!this.hasSelectedUsers) {
-        return;
-      }
-
-      this.showDeleteUsersDialog = true;
-    },
-    onCancelCreateUser() {
-      this.showCreateUserDialog = false;
-      this.createUserForm = createEmptyUserForm();
-      this.$nextTick(() => {
-        this.$refs.createUserValidationForm?.resetForm();
-      });
-    },
-    onCancelDeleteUsers() {
-      this.showDeleteUsersDialog = false;
-    },
-    async onDeleteUsersConfirmed() {
-      if (!this.hasSelectedUsers) {
-        return;
-      }
-
-      this.deleteUsersInProgress = true;
-      const usernamesToDelete = [...this.selectedUsernames];
-      let deletedUsersCount = 0;
-
-      try {
-        for (const username of usernamesToDelete) {
-          try {
-            await PlatformManagementClient.deleteUser(username);
-            deletedUsersCount += 1;
-          } catch (error) {
-            const errorMessage = error?.response?.data?.message;
-            this.$toast.error(errorMessage || `Failed to delete user '${username}'`);
-          }
-        }
-
-        if (deletedUsersCount > 0) {
-          const pluralSuffix = deletedUsersCount === 1 ? '' : 's';
-          this.$toast.info(`Deleted ${deletedUsersCount} user${pluralSuffix}`);
-        }
-
-        this.onCancelDeleteUsers();
-        this.selectedUsernames = [];
-        await this.loadUsers();
-      } finally {
-        this.deleteUsersInProgress = false;
-      }
-    },
-    async onCreateUser() {
-      const validationResult = await this.$refs.createUserValidationForm?.validate();
-
-      if (!validationResult?.valid) {
-        this.$toast.error('Please fix the highlighted validation errors');
-        return;
-      }
-
-      const sanitizedUserForm = {
-        ...this.createUserForm,
-        username: this.createUserForm.username.trim(),
-        firstName: this.createUserForm.firstName.trim(),
-        lastName: this.createUserForm.lastName.trim(),
-        email: this.createUserForm.email.trim(),
-      };
-
-      this.createUserInProgress = true;
-
-      try {
-        await PlatformManagementClient.createUser(sanitizedUserForm);
-        this.$toast.info(`User '${sanitizedUserForm.username}' created`);
-        this.onCancelCreateUser();
-        await this.loadUsers();
-      } catch (error) {
-        this.$toast.error(error?.response?.data?.message || 'Failed to create user');
-      } finally {
-        this.createUserInProgress = false;
-      }
-    },
-  },
-};
+loadUsers();
+PlatformManagementClient.getAssignableRoles()
+  .then(roles => { assignableRoles.value = roles; })
+  .catch(e => $toast.error(apiErrorMessage(e, t('admin.users.rolesLoadFailed'))));
 </script>
 
 <style scoped>
-.create-user-fab {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 10;
-}
+.user-search { max-width: 380px; width: 100%; }
 </style>
-

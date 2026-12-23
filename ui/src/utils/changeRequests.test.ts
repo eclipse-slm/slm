@@ -1,14 +1,17 @@
 import {describe, expect, it} from 'vitest'
 import type {ChangeRequest, MyPermissions, RiskClass} from '@/api/service-management/client'
 import {
+    changedResource,
+    changeSummary,
     isChangeRequestRequired,
     approvalProgressText,
     availableActions,
+    decisionBlocker,
     changeRequestTarget,
     diffLines,
     humanApprovalCount,
     isApprover,
-    riskClassColor,
+    riskClassTone,
     riskClassLabel,
 } from '@/utils/changeRequests'
 
@@ -99,6 +102,14 @@ describe('availableActions', () => {
         expect(availableActions(cr, approver, 'me').confirmReview).toBe(true)
         expect(availableActions({...cr, reviewStatus: 'CONFIRMED'}, approver, 'me').confirmReview).toBe(false)
         expect(availableActions(cr, operator, 'op').confirmReview).toBe(false)
+        expect(availableActions(cr, approver, 'requester').confirmReview).toBe(false)
+    })
+
+    it('offers the review of an emergency change to other administrators only', () => {
+        const cr = request({state: 'SUCCEEDED', reviewStatus: 'PENDING', type: 'EMERGENCY'})
+        expect(availableActions(cr, admin, 'me').confirmReview).toBe(true)
+        expect(availableActions(cr, admin, 'requester').confirmReview).toBe(false)
+        expect(availableActions(cr, approver, 'me').confirmReview).toBe(false)
     })
 
     it('offers nothing without permissions or for archived requests', () => {
@@ -137,8 +148,8 @@ describe('presentation', () => {
         expect(riskClassLabel(2, riskClasses)).toBe('2 · Medium')
         expect(riskClassLabel(7, riskClasses)).toBe('Class 7')
         expect(riskClassLabel(undefined, riskClasses)).toBe('–')
-        expect(riskClassColor(3, riskClasses)).toBe('error')
-        expect(riskClassColor(0, riskClasses)).toBe('success')
+        expect(riskClassTone(3, riskClasses)).toBe('error')
+        expect(riskClassTone(0, riskClasses)).toBe('success')
     })
 
     it('describes the target', () => {
@@ -173,5 +184,39 @@ describe('isChangeRequestRequired', () => {
         expect(isChangeRequestRequired(error(403, {'slm-change-request-required': 'true'}))).toBe(false)
         expect(isChangeRequestRequired(new Error('network'))).toBe(false)
         expect(isChangeRequestRequired(null)).toBe(false)
+    })
+})
+
+describe('changeSummary', () => {
+    it('names service, target and versions', () => {
+        expect(changeSummary(request({action: 'UPDATE'}), {service: 'Grafana', target: 'edge-1', from: '1.0', to: '2.0'}))
+            .toBe('Updates Grafana on edge-1 from version 1.0 to version 2.0.')
+        expect(changeSummary(request({action: 'UNDEPLOY'}), {service: 'Grafana', target: 'edge-1', from: '1.0'}))
+            .toBe('Removes Grafana on edge-1.')
+    })
+
+    it('leaves out what is not known', () => {
+        expect(changeSummary(request({action: 'DEPLOY'}), {})).toBe('Deploys a service.')
+    })
+
+    it('has a text for jobs on devices', () => {
+        expect(changeSummary(request({action: 'FIRMWARE_UPDATE'}), {target: 'edge-1'})).toBe('Updates the firmware on edge-1.')
+        expect(changeSummary(request({action: 'RESOURCE_JOB'}), {target: 'edge-1'})).toBe('Runs a job on edge-1.')
+    })
+
+    it('finds device and kind of job of a changed setting', () => {
+        expect(changedResource('resource.4711.FIRMWARE_UPDATE')).toEqual({id: '4711', kind: 'FIRMWARE_UPDATE'})
+        expect(changedResource('option.port')).toBeNull()
+    })
+})
+
+describe('decisionBlocker', () => {
+    it('tells why a person cannot decide', () => {
+        expect(decisionBlocker(request(), approver, 'me')).toBeUndefined()
+        expect(decisionBlocker(request(), approver, 'requester')).toBe('own')
+        expect(decisionBlocker(request({approvals: [{approverType: 'HUMAN', approverRef: 'me', decision: 'APPROVED'}]}), approver, 'me')).toBe('decided')
+        expect(decisionBlocker(request(), operator, 'me')).toBe('role')
+        expect(decisionBlocker(request(), agent, 'me')).toBe('agent')
+        expect(decisionBlocker(request({state: 'APPROVED'}), operator, 'me')).toBeUndefined()
     })
 })

@@ -11,7 +11,7 @@ vi.mock('@/api/resource-management/resource-management-client', () => ({
 }))
 
 import {useResourceClustersStore} from '@/stores/resourceClustersStore'
-import {useResourceDevicesStore} from '@/stores/resourceDevicesStore'
+import {useDeviceNamesStore} from '@/stores/deviceNamesStore'
 import type {Cluster} from '@/api/resource-management/client'
 
 describe('resourceClustersStore', () => {
@@ -33,7 +33,7 @@ describe('resourceClustersStore', () => {
             capabilityService: null,
         }
         clusterApi.getClusterResources.mockResolvedValue({data: [cluster]})
-        useResourceDevicesStore().resources = [{id: 'r1', hostname: 'host-1', ip: '10.0.0.1'}]
+        useDeviceNamesStore().$patch({devices: {r1: {id: 'r1', hostname: 'host-1', ip: '10.0.0.1'}, r2: null}})
 
         const store = useResourceClustersStore()
         await store.getCluster()

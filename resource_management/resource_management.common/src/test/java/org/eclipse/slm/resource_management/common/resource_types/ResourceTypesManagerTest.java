@@ -1,5 +1,11 @@
 package org.eclipse.slm.resource_management.common.resource_types;
 
+import java.util.stream.Stream;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
@@ -72,7 +78,6 @@ class ResourceTypesManagerTest {
         );
         when(aasRepository.streamAllShells()).thenReturn(nameplates.stream().map(n -> shellReferencing(n)));
         when(submodelRegistry.streamAllSubmodelDescriptors()).thenReturn(nameplates.stream().map(ResourceTypesManagerTest::descriptor));
-        when(submodelRegistry.findSubmodelDescriptor(any())).thenReturn(Optional.empty());
         for (var nameplate : nameplates) {
             when(submodelRepository.findSubmodel(nameplate.getId())).thenReturn(Optional.of(nameplate));
         }
@@ -86,6 +91,27 @@ class ResourceTypesManagerTest {
         assertEquals(List.of(uiDevice), types.get(0).getResourceInstanceIds());
         assertEquals(List.of(nuc), types.get(1).getResourceInstanceIds());
         assertEquals(List.of(raspi1, raspi2), types.get(2).getResourceInstanceIds());
+    }
+
+    @Test
+    void manyNameplatesAreReadAsListAndMissingOnesOneByOne() {
+        var ids = Stream.generate(UUID::randomUUID).limit(ResourceTypesManager.MAX_SINGLE_READS + 2L).toList();
+        var nameplates = ids.stream().map(id -> nameplateV3(id, "Intel Corporation", productType("NUC"))).toList();
+        var last = nameplates.get(nameplates.size() - 1);
+        when(aasRepository.streamAllShells()).thenReturn(nameplates.stream().map(n -> shellReferencing(n)));
+        when(submodelRegistry.streamAllSubmodelDescriptors()).thenReturn(nameplates.stream().map(ResourceTypesManagerTest::descriptor));
+        when(submodelRepository.streamAllSubmodels(any(), anyInt())).thenAnswer(i -> Stream.empty());
+        when(submodelRepository.streamAllSubmodels(argThat(filter -> filter != null
+                && IDTASubmodelTemplates.NAMEPLATE_V3_SUBMODEL_SEMANTIC_ID.equals(filter.semanticId())), anyInt()))
+                .thenAnswer(i -> nameplates.stream().limit(nameplates.size() - 1L));
+        when(submodelRepository.findSubmodel(last.getId())).thenReturn(Optional.of(last));
+
+        var types = manager().getResourceTypes();
+
+        assertEquals(1, types.size());
+        assertEquals(ids, types.iterator().next().getResourceInstanceIds());
+        verify(submodelRepository, times(1)).findSubmodel(any());
+        verify(submodelRegistry, never()).findSubmodelDescriptor(any());
     }
 
     @Test

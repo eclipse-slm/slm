@@ -1,5 +1,9 @@
 import type { Theme } from 'vitepress';
-import DefaultTheme from 'vitepress/theme';
+// Without the default font (Inter); Geist is the font of the UI, bundled from the same packages
+import DefaultTheme from 'vitepress/theme-without-fonts';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist/wght-italic.css';
+import '@fontsource-variable/geist-mono';
 import { enhanceAppWithTabs } from 'vitepress-plugin-tabs/client';
 import versions from '../components/versions.vue';
 import Layout from "./Layout.vue";

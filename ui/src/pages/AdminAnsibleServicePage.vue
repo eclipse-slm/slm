@@ -1,75 +1,42 @@
 <template>
-  <v-container
-    id="admin-ansible-service"
-    fluid
-    tag="section"
+  <admin-section
+    name="ansible-service"
+    :api-state="store.apiState"
+    @retry="store.startPolling()"
   >
-    <div
-      v-if="loading"
-      class="text-center"
+    <v-tabs
+      v-model="tab"
+      show-arrows
     >
-      <v-progress-circular
-        :size="70"
-        :width="7"
-        color="primary"
-        indeterminate
-      />
-    </div>
-    <div v-if="failed">
-      Error
-    </div>
-
-    <base-material-card v-if="loaded">
-      <template #heading>
-        <overview-heading :text="t(`${prefix}.title`)" />
-      </template>
-
-      <v-tabs
-        v-model="tab"
-        color="primary"
+      <v-tab
+        v-for="key in ['jobs', 'operations', 'images']"
+        :key="key"
+        :value="key"
       >
-        <v-tab value="jobs">
-          {{ t(`${prefix}.tabs.jobs`) }}
-        </v-tab>
-        <v-tab value="operations">
-          {{ t(`${prefix}.tabs.operations`) }}
-        </v-tab>
-        <v-tab value="images">
-          {{ t(`${prefix}.tabs.images`) }}
-        </v-tab>
-      </v-tabs>
+        {{ t(`${prefix}.tabs.${key}`) }}
+      </v-tab>
+    </v-tabs>
+    <ansible-admin-jobs
+      v-if="tab === 'jobs'"
+      @cancel-failed="onCancelFailed"
+    />
+    <ansible-admin-operations v-else-if="tab === 'operations'" />
+    <ansible-admin-images v-else />
+  </admin-section>
 
-      <v-window
-        v-model="tab"
-        class="mt-4"
-      >
-        <v-window-item value="jobs">
-          <ansible-admin-jobs @cancel-failed="onCancelFailed" />
-        </v-window-item>
-        <v-window-item value="operations">
-          <ansible-admin-operations />
-        </v-window-item>
-        <v-window-item value="images">
-          <ansible-admin-images />
-        </v-window-item>
-      </v-window>
-    </base-material-card>
-
-    <v-snackbar
-      v-model="snackbar"
-      :color="snackbarColor"
-      :timeout="6000"
-    >
-      {{ snackbarText }}
-    </v-snackbar>
-  </v-container>
+  <v-snackbar
+    v-model="snackbar"
+    :color="snackbarColor"
+    :timeout="6000"
+  >
+    {{ snackbarText }}
+  </v-snackbar>
 </template>
 
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useI18n} from "vue-i18n";
-import ApiState from "@/api/apiState";
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
+import AdminSection from "@/components/admin/AdminSection.vue";
 import AnsibleAdminImages from "@/components/admin/ansible/AnsibleAdminImages.vue";
 import AnsibleAdminJobs from "@/components/admin/ansible/AnsibleAdminJobs.vue";
 import AnsibleAdminOperations from "@/components/admin/ansible/AnsibleAdminOperations.vue";
@@ -83,10 +50,6 @@ const tab = ref('jobs');
 const snackbar = ref(false);
 const snackbarText = ref('');
 const snackbarColor = ref('info');
-
-const loaded = computed(() => store.apiState === ApiState.LOADED || store.apiState === ApiState.UPDATING);
-const loading = computed(() => store.apiState === ApiState.LOADING || store.apiState === ApiState.INIT);
-const failed = computed(() => store.apiState === ApiState.ERROR);
 
 function show(text: string, color: string) {
     snackbarText.value = text;

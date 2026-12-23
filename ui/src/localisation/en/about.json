@@ -1,0 +1,17 @@
+{
+  "title": "About SLM",
+  "intro": "Version, variant and components of this installation.",
+  "version": "Version",
+  "variant": "Variant",
+  "components": "Components",
+  "component": "Component",
+  "built": "Built",
+  "status": "Status",
+  "up": "Running",
+  "down": "Problem",
+  "unknown": "Not reachable",
+  "copy": "Copy details",
+  "copied": "Details copied",
+  "docs": "Open documentation",
+  "licence": "Eclipse SLM is published under the Eclipse Public License 2.0."
+}

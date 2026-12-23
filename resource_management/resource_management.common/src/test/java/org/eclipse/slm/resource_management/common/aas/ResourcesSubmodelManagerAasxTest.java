@@ -57,7 +57,8 @@ class ResourcesSubmodelManagerAasxTest {
         var conceptDescriptionRepositoryClientFactory = mock(ConceptDescriptionRepositoryClientFactory.class, RETURNS_DEEP_STUBS);
 
         this.manager = new ResourcesSubmodelManager(aasRegistryClientFactory, aasRepositoryClientFactory,
-                submodelRegistryClientFactory, submodelRepositoryClientFactory, conceptDescriptionRepositoryClientFactory);
+                submodelRegistryClientFactory, submodelRepositoryClientFactory, conceptDescriptionRepositoryClientFactory,
+                mock(org.springframework.context.ApplicationEventPublisher.class));
         this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
         this.conceptDescriptionRepositoryClient =
                 AasClientSupport.conceptDescriptionRepositoryClient(conceptDescriptionRepositoryClientFactory);

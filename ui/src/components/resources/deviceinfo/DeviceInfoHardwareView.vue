@@ -3,65 +3,36 @@
     <progress-circular v-if="apiState===ApiState.LOADING" />
 
     <div v-else>
-      <v-row>
-        <v-col>
-          <v-spacer />
-        </v-col>
-        <v-col
-          cols="2"
-          class="text-right"
+      <div class="d-flex align-center flex-wrap ga-3 mb-4">
+        <v-select
+          v-model="selectedInterval"
+          :items="intervals"
+          :label="$t('devices.hardware.interval')"
+          :hint="$t('devices.hardware.next', {seconds: remainingTime})"
+          persistent-hint
+          density="compact"
+          max-width="220"
+          item-title="text"
+          item-value="value"
+        />
+        <v-spacer />
+        <v-btn
+          prepend-icon="mdi-refresh"
+          @click="getMetric"
         >
-          <v-select
-            v-model="selectedInterval"
-            :items="intervals"
-            :label="`Refresh interval (remaining: ${remainingTime} s)`"
-            class="mx-4"
-            variant="underlined"
-            item-title="text"
-            item-value="value"
-          />
-        </v-col>
-        <v-col
-          cols="1"
-          class="text-right"
-        >
-          <v-btn
-            class="mx-4"
-            color="secondary"
-            @click="getMetric"
-          >
-            <v-icon
-              icon="mdi-refresh"
-              color="white"
-            />
-          </v-btn>
-        </v-col>
-      </v-row>
+          {{ $t('devices.hardware.refresh') }}
+        </v-btn>
+      </div>
       <v-data-table
         v-if="metrics.length > 0"
         :headers="headers"
         :items-per-page="50"
-        class="elevation-1"
         item-key="name"
         :items="metrics"
         hide-default-footer
       >
         <template #item.value="{ item }">
-          <div v-if="item.unit === '%'">
-            {{ parseFloat(item.value).toFixed(2) }} %
-          </div>
-          <div v-else-if="item.unit === 'bytes'">
-            {{ parseFloat(item.value/1000000000).toFixed(2) }} GB
-          </div>
-          <div v-else-if="item.unit === 'kilobytes'">
-            {{ parseFloat(item.value/1000000).toFixed(2) }} GB
-          </div>
-          <div v-else-if="item.unit === 'seconds'">
-            {{ parseFloat(item.value/(1000*60)).toFixed(2) }} h
-          </div>
-          <div v-else>
-            {{ item.value }}
-          </div>
+          {{ formatMetric(item) }}
         </template>
       </v-data-table>
       <div
@@ -69,10 +40,9 @@
         class="my-4"
       >
         <v-alert
-          variant="outlined"
           type="info"
         >
-          No hardware information available
+          {{ $t('devices.hardware.none') }}
         </v-alert>
       </div>
     </div>
@@ -80,7 +50,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import ApiState from "@/api/apiState";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
@@ -92,11 +63,21 @@ const props = defineProps({
   }
 });
 
-const headers = ref([
-  { title: 'Category', value: 'category' },
-  { title: 'Metric', value: 'name' },
-  { title: 'Value', value: 'value' },
+const {t} = useI18n();
+const headers = computed(() => [
+  { title: t('devices.hardware.category'), value: 'category' },
+  { title: t('devices.hardware.metric'), value: 'name' },
+  { title: t('devices.hardware.value'), value: 'value' },
 ]);
+
+const UNITS = { '%': [1, '%'], bytes: [1e9, 'GB'], kilobytes: [1e6, 'GB'] };
+function formatMetric({value, unit}) {
+  if (value === undefined || value === null || value === '') {
+    return '–';
+  }
+  const [divisor, symbol] = UNITS[unit] ?? [];
+  return symbol && !Number.isNaN(parseFloat(value)) ? `${(parseFloat(value) / divisor).toFixed(2)} ${symbol}` : value;
+}
 
 const metrics = ref([]);
 const pollMetrics = ref(true);
@@ -125,15 +106,16 @@ const getMetric = () => {
       setTimeout(getMetric, selectedInterval.value * 1000);
     }
     metrics.value = [];
-    metrics.value.push({ category: 'System', name: 'OS', value: metric.OS });
-    metrics.value.push({ category: 'CPU', name: 'Architecture', value: metric.ProArc });
-    metrics.value.push({ category: 'CPU', name: 'Usage', value: metric.CPULoad, unit: '%' });
-    metrics.value.push({ category: 'RAM', name: 'Installed', value: metric.SizOfTheRam, unit: 'kilobytes' });
-    metrics.value.push({ category: 'RAM', name: 'Usage', value: metric.AllocatedMemory, unit: '%' });
+    metrics.value.push({ category: t('devices.hardware.system'), name: 'OS', value: metric.OS });
+    metrics.value.push({ category: 'CPU', name: t('devices.hardware.architecture'), value: metric.ProArc });
+    metrics.value.push({ category: 'CPU', name: t('devices.hardware.usage'), value: metric.CPULoad, unit: '%' });
+    metrics.value.push({ category: 'RAM', name: t('devices.hardware.installed'), value: metric.SizOfTheRam, unit: 'kilobytes' });
+    metrics.value.push({ category: 'RAM', name: t('devices.hardware.usage'), value: metric.AllocatedMemory, unit: '%' });
 
     remainingTime.value = selectedInterval.value;
   }).catch((e) => {
     console.log(e);
+    apiState.value = ApiState.LOADED;
     metrics.value = [];
   });
 };
@@ -144,19 +126,19 @@ const updateRemainingTime = () => {
   }
 };
 
+let countdown;
+
 onMounted(() => {
   getMetric();
-  setInterval(updateRemainingTime, 1000);
+  countdown = setInterval(updateRemainingTime, 1000);
 });
 
 onBeforeUnmount(() => {
   pollMetrics.value = false;
+  clearInterval(countdown);
 });
 
 watch(selectedInterval, (newInterval) => {
   remainingTime.value = newInterval;
 });
 </script>
-
-<style scoped>
-</style>

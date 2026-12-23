@@ -1,141 +1,111 @@
 <template>
-  <v-container
-    fluid
-    tag="section"
-  >
-    <base-material-card color="secondary">
-      <template #heading>
-        <overview-heading text="Service Categories" />
+  <base-empty-state
+    v-if="!categories?.length"
+    icon="mdi-shape-outline"
+    :title="$t('admin.categories.empty')"
+    :text="$t('admin.categories.emptyText')"
+  />
+  <base-material-card v-else>
+    <v-data-table
+      class="slm-stack"
+      :headers="headers"
+      :items="categories"
+      :items-per-page="25"
+      :hide-default-footer="categories.length <= 25"
+      :cell-props="stackedCells"
+      item-value="id"
+    >
+      <template #item.actions="{ item }">
+        <RowActionsMenu :items="rowActions(item)" />
       </template>
+    </v-data-table>
+  </base-material-card>
 
-      <no-item-available-note
-        v-if="serviceOfferingCategories == null || serviceOfferingCategories.length == 0"
-        item="service vendors "
-      />
-
-      <v-data-table
-        v-else
-        :footer-props="{
-          'items-per-page-options': [5, 10, 20, -1],
-          pageText: $t('vuetify.dataIterator.pageText'),
-          'items-per-page-text': $t('vuetify.dataIterator.itemsPerPageText'),
-          'items-per-page-all-text': $t('vuetify.dataIterator.itemsPerPageAllText')
-        }"
-        :headers="ServiceCategoriesTableHeaders"
-        item-key="id"
-        :items="serviceOfferingCategories"
+  <service-category-create-or-edit-dialog
+    :show="edited !== null"
+    :edit-mode="edited?.id !== undefined"
+    :service-category="edited"
+    @canceled="edited = null"
+    @confirmed="edited = null"
+  />
+  <ConfirmDialog
+    :show="toDelete !== null"
+    attention
+    :title="$t('admin.categories.deleteTitle')"
+    :confirm-button-label="$t('admin.delete')"
+    :cancel-button-label="$t('admin.cancel')"
+    :confirm-loading="deleting"
+    @canceled="toDelete = null"
+    @confirmed="onDelete"
+  >
+    <template #content>
+      <p>{{ $t('admin.categories.deleteText', {name: toDelete?.name}) }}</p>
+      <v-alert
+        v-if="deleteError"
+        type="error"
       >
-        <template #item.actions="{ item }">
-          <RowActionsMenu :items="rowActions(item)" />
-        </template>
-      </v-data-table>
-      <v-divider />
-      <v-btn
-        color="secondary"
-        @click="onAddServiceCategoryClicked"
-      >
-        Add Service Category
-      </v-btn>
-    </base-material-card>
-
-    <service-category-create-or-edit-dialog
-      :show="showCreateOrEditServiceCategoryDialog"
-      :edit-mode="editServiceCategory"
-      :service-category="selectedServiceCategory"
-      @canceled="onCreateOrEditDialogCanceled"
-      @confirmed="onCreateOrEditDialogConfirmed"
-    />
-  </v-container>
+        {{ deleteError }}
+      </v-alert>
+    </template>
+  </ConfirmDialog>
 </template>
 
-<script>
+<script setup lang="ts">
+import {computed, ref} from 'vue';
+import {useI18n} from 'vue-i18n';
+import logRequestError from '@/api/restApiHelper';
+import type {ServiceOfferingCategory} from '@/api/service-management/client';
+import ServiceManagementClient from '@/api/service-management/service-management-client';
+import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
+import ServiceCategoryCreateOrEditDialog from '@/components/service_offerings/ServiceCategoryCreateOrEditDialog.vue';
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
+import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
+import {apiErrorMessage} from '@/utils/apiError';
+import {stackedCells} from '@/utils/stackedCells';
+import {useToast} from '@/utils/toast';
 
-import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
-import ServiceCategoryCreateOrEditDialog from '@/components/service_offerings/ServiceCategoryCreateOrEditDialog'
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import ServiceManagementClient from "@/api/service-management/service-management-client";
+const {t} = useI18n();
+const $toast = useToast();
+const store = useServiceOfferingsStore();
 
-export default {
-    name: 'ServiceCategoriesTable',
-    components: {RowActionsMenu, OverviewHeading, ServiceCategoryCreateOrEditDialog, NoItemAvailableNote },
-    setup(){
-      const serviceOfferingsStore = useServiceOfferingsStore();
-      return {serviceOfferingsStore};
-    },
-    data () {
-      return {
-        selectedServiceCategory: null,
-        editServiceCategory: false,
-        showCreateOrEditServiceCategoryDialog: false,
-      }
-    },
-    computed: {
-      serviceOfferingCategories() {
-        return this.serviceOfferingsStore.serviceOfferingCategories
-      },
+const edited = ref<ServiceOfferingCategory | null>(null);
+const toDelete = ref<ServiceOfferingCategory | null>(null);
+const deleting = ref(false);
+const deleteError = ref('');
 
-      ServiceCategoriesTableHeaders () {
-        return [
-          { title: 'Name', value: 'name', sortable: true },
-          { title: 'Id', value: 'id', sortable: true },
-          { title: 'Actions', key: 'actions', sortable: false, align: 'center' },
-        ]
-      },
-    },
-    created () {
-      this.serviceOfferingsStore.getServiceOfferingCategories();
-    },
-    methods: {
-      rowActions (item) {
-        return [
-          { key: 'edit', title: 'Edit', icon: 'mdi-pencil', onClick: () => this.onEditServiceCategoryClicked(item) },
-          { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', onClick: () => this.onDeleteServiceCategoryClicked(item) },
-        ]
-      },
-      onEditServiceCategoryClicked (serviceCategory) {
-        this.selectedServiceCategory = serviceCategory
-        this.editServiceCategory = true
-        this.showCreateOrEditServiceCategoryDialog = true
-      },
-      onDeleteServiceCategoryClicked (serviceVendor) {
-        this.selectedServiceCategory = null
-        this.editServiceCategory = false
-        ServiceManagementClient.serviceCategoriesApi.deleteServiceCategories(serviceVendor.id).then(
-          () => {
-            this.$toast.info('Service category successfully deleted')
+const categories = computed(() => store.serviceOfferingCategories);
+const headers = computed(() => [
+  {title: t('admin.name'), key: 'name'},
+  {title: t('admin.id'), key: 'id'},
+  {title: '', key: 'actions', sortable: false, align: 'end' as const},
+]);
 
-            this.serviceOfferingsStore.getServiceOfferingCategories();
-          })
-          .catch(exception => {
-            this.$toast.error('Failed to create service category')
-            console.log('Service category deletion failed: ' + exception.response.data.message)
-            console.log(exception)
-          })
-      },
-      onAddServiceCategoryClicked () {
-        this.selectedServiceCategory = {
-          name: 'New Service Category',
-        }
-        this.editServiceCategory = false
-        this.showCreateOrEditServiceCategoryDialog = true
-      },
-      onCreateOrEditDialogCanceled () {
-        this.showCreateOrEditServiceCategoryDialog = false
-        this.selectedServiceCategory = null
-        this.editServiceCategory = false
-      },
-      onCreateOrEditDialogConfirmed () {
-        this.showCreateOrEditServiceCategoryDialog = false
-        this.selectedServiceCategory = null
-        this.editServiceCategory = false
+const rowActions = (category: ServiceOfferingCategory) => [
+  {key: 'edit', title: t('admin.edit'), icon: 'mdi-pencil', onClick: () => { edited.value = category; }},
+  {key: 'delete', title: t('admin.delete'), icon: 'mdi-delete', color: 'error', onClick: () => {
+    deleteError.value = '';
+    toDelete.value = category;
+  }},
+];
 
-        this.serviceOfferingsStore.getServiceOfferingCategories();
-      },
-    },
+async function onDelete() {
+  if (toDelete.value?.id === undefined) return;
+  deleting.value = true;
+  deleteError.value = '';
+  try {
+    await ServiceManagementClient.serviceCategoriesApi.deleteServiceCategories(toDelete.value.id);
+    $toast.info(t('admin.categories.deleted'));
+    toDelete.value = null;
+    store.getServiceOfferingCategories();
+  } catch (e) {
+    logRequestError(e);
+    deleteError.value = apiErrorMessage(e, t('admin.categories.deleteFailed'));
+  } finally {
+    deleting.value = false;
   }
-</script>
+}
 
-<style scoped>
-</style>
+store.getServiceOfferingCategories();
+
+defineExpose({add: () => { edited.value = {}; }});
+</script>

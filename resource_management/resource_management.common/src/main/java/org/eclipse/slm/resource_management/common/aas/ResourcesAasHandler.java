@@ -25,14 +25,18 @@ import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate
 import org.eclipse.slm.resource_management.common.resources.ResourceEvent;
 import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceAasChangedEvent;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceSearchData;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceSearchDataRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Qualifier;
-
-import jakarta.annotation.PostConstruct;
 
 import java.net.URI;
 import java.util.Collections;
@@ -60,6 +64,10 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
 
     private final String externalUrl;
 
+    private final ResourceSearchDataRepository searchDataRepository;
+
+    private final ApplicationEventPublisher events;
+
     public static final String SUBMODEL_PLATFORM_RESOURCES_ID_SHORT = "PlatformResources";
     public static final String SEMANTIC_ID_PLATFORM_RESOURCES_VALUE = "https://eclipse.dev/slm/aas/sm/PlatformResources";
 
@@ -79,7 +87,9 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                                SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
                                ResourceJpaRepository resourceJpaRepository,
                                @Qualifier("resourcesEndpoint") AasEndpoint resourcesEndpoint,
-                               @Value("${deployment.url}") String externalUrl) {
+                               @Value("${deployment.url}") String externalUrl,
+                               ResourceSearchDataRepository searchDataRepository,
+                               ApplicationEventPublisher events) {
         this.aasRegistryClient = AasClientSupport.aasRegistryClient(aasRegistryClientFactory);
         this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
         this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactory);
@@ -87,20 +97,43 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
         this.resourceJpaRepository = resourceJpaRepository;
         this.resourcesEndpoint = resourcesEndpoint;
         this.externalUrl = externalUrl;
+        this.searchDataRepository = searchDataRepository;
+        this.events = events;
     }
 
-    @PostConstruct
+    /**
+     * Creates missing AAS of the resources. In the background: with thousands of resources this takes minutes, during
+     * which the service would not be available.
+     */
+    @EventListener(ApplicationReadyEvent.class)
     public void init() {
-        // Create AAS for all resources
-        try {
-            var resources = resourceJpaRepository.findAll();
+        Thread.ofPlatform().daemon().name("resource-aas-init").start(this::createMissingAas);
+    }
 
-            for (var resource: resources) {
-                var digitalNameplateV3 = new DigitalNameplateV3.Builder("N/A", "N/A", "N/A", "N/A").build();
-                this.createResourceAasAndSubmodels(resource, digitalNameplateV3);
+    void createMissingAas() {
+        try {
+            var created = 0;
+            for (var resource : resourceJpaRepository.findAll()) {
+                // This takes minutes with many resources, some may have been deleted meanwhile
+                if (!resourceJpaRepository.existsById(resource.getId())) {
+                    continue;
+                }
+                var searchData = searchDataRepository.findById(resource.getId());
+                var digitalNameplateV3 = new DigitalNameplateV3.Builder(
+                        resource.getAssetId() == null ? "N/A" : resource.getAssetId(),
+                        searchData.map(ResourceSearchData::getManufacturer).orElse("N/A"),
+                        searchData.map(ResourceSearchData::getProduct).orElse("N/A"),
+                        "N/A").build();
+                if (this.createResourceAasAndSubmodels(resource, digitalNameplateV3)) {
+                    created++;
+                }
+            }
+            if (created > 0) {
+                LOG.info("Created the missing AAS of {} resources", created);
+                this.events.publishEvent(new ResourceShellsCreatedEvent(created));
             }
         } catch (RuntimeException e) {
-            LOG.error(e.getMessage());
+            LOG.error("Creating the missing AAS of the resources failed: {}", e.getMessage(), e);
         }
     }
 
@@ -119,7 +152,8 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
         return this.resourcesEndpoint.submodelUrl(URI.create(this.externalUrl), Map.of(), submodelId);
     }
 
-    public void createResourceAasAndSubmodels(BasicResource resource, DigitalNameplateV3 digitalNameplateV3) {
+    /** @return whether the resource had no AAS yet */
+    public boolean createResourceAasAndSubmodels(BasicResource resource, DigitalNameplateV3 digitalNameplateV3) {
         try {
             // Create AAS if it does not exist
             AssetAdministrationShell resourceAAS;
@@ -169,9 +203,11 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
                     deviceInfoSubmodelId,
                     DeviceInfoSubmodel.SUBMODEL_ID_SHORT,
                     DeviceInfoSubmodel.SEMANTIC_ID_VALUE);
+            return resourceAASOptional.isEmpty();
         }
         catch (AasClientException | RetryableException e) {
             LOG.error("Unable to create AAS and submodels for resource [id='" + resource.getId() + "']: " + e.getMessage(), e);
+            return false;
         }
     }
 
@@ -284,6 +320,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+        this.events.publishEvent(new ResourceAasChangedEvent(resourceId));
     }
 
 

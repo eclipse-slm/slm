@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import {computed, onMounted, ref} from "vue";
+import {useI18n} from "vue-i18n";
 import {useToast} from "@/utils/toast";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
@@ -8,6 +9,7 @@ import logRequestError from "@/api/restApiHelper";
 import type {DataPoint, DeviceInterface} from "@/api/resource-management/client";
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const props = defineProps({
   resourceId: {
@@ -37,16 +39,16 @@ function emptyInterface(): DeviceInterface {
     security: "nosec", purposes: [], dataPoints: []};
 }
 
-const tableHeaders = [
-  {title: "Name", key: "name", width: "18%"},
-  {title: "Protocol", key: "protocol", width: "10%"},
-  {title: "Host", key: "host", width: "20%"},
-  {title: "Port", key: "port", width: "8%"},
-  {title: "Path", key: "path", width: "14%"},
-  {title: "Security", key: "security", width: "10%"},
-  {title: "Data points", key: "dataPoints", width: "10%"},
-  {title: "Actions", key: "actions", width: "10%", sortable: false},
-];
+const tableHeaders = computed(() => [
+  {title: t('devices.name'), key: "name", width: "18%"},
+  {title: t('devices.interfaces.protocol'), key: "protocol", width: "10%"},
+  {title: t('devices.interfaces.host'), key: "host", width: "20%"},
+  {title: t('devices.port'), key: "port", width: "8%"},
+  {title: t('devices.interfaces.path'), key: "path", width: "14%"},
+  {title: t('devices.interfaces.security'), key: "security", width: "10%"},
+  {title: t('devices.interfaces.dataPoints'), key: "dataPoints", width: "10%"},
+  {title: t('devices.actions'), key: "actions", width: "10%", sortable: false},
+]);
 
 const isHttp = computed(() => form.value.protocol === "http" || form.value.protocol === "https");
 
@@ -67,7 +69,7 @@ function load() {
     })
     .catch(e => {
       logRequestError(e);
-      $toast.error("Failed to load the interfaces");
+      $toast.error(t('devices.interfaces.loadFailed'));
     })
     .finally(() => {
       loading.value = false;
@@ -119,13 +121,13 @@ function onSave() {
   saving.value = true;
   ResourceManagementClient.resourceInterfacesApi.putInterfaceOfResource(props.resourceId, body.name!, body)
     .then(() => {
-      $toast.info(`Interface '${body.name}' saved`);
+      $toast.info(t('devices.interfaces.saved', {name: body.name}));
       showDialog.value = false;
       load();
     })
     .catch(e => {
       logRequestError(e);
-      $toast.error(`Failed to save interface '${body.name}': ${e?.response?.data?.message ?? e?.message ?? ""}`);
+      $toast.error(t('devices.interfaces.saveFailed', {name: body.name, message: e?.response?.data?.message ?? e?.message ?? ""}));
     })
     .finally(() => {
       saving.value = false;
@@ -142,12 +144,12 @@ function onDeleteConfirmed() {
   const name = interfaceToDelete.value;
   ResourceManagementClient.resourceInterfacesApi.deleteInterfaceOfResource(props.resourceId, name)
     .then(() => {
-      $toast.info(`Interface '${name}' deleted`);
+      $toast.info(t('devices.interfaces.deleted', {name}));
       load();
     })
     .catch(e => {
       logRequestError(e);
-      $toast.error(`Failed to delete interface '${name}'`);
+      $toast.error(t('devices.interfaces.deleteFailed', {name}));
     });
 }
 </script>
@@ -159,24 +161,25 @@ function onDeleteConfirmed() {
     </div>
 
     <div v-else>
-      <div class="d-flex align-center mb-2">
-        <span class="text-body-2">
-          Where services of this device are reached and which values they offer. They appear in the
-          Asset Interfaces Description (AID) of the device.
+      <div class="d-flex flex-wrap align-center ga-3 mb-4">
+        <span
+          class="text-muted"
+          style="flex: 1 1 260px"
+        >
+          {{ $t('devices.interfaces.intro') }}
         </span>
-        <v-spacer />
         <v-btn
           id="button-add-interface"
           color="primary"
           prepend-icon="mdi-plus"
           @click="onAdd"
         >
-          Add interface
+          {{ $t('devices.interfaces.add') }}
         </v-btn>
       </div>
 
       <div v-if="interfaces.length === 0">
-        No interfaces entered
+        {{ $t('devices.interfaces.none') }}
       </div>
 
       <v-data-table
@@ -186,10 +189,9 @@ function onDeleteConfirmed() {
         item-key="name"
         hide-default-footer
         items-per-page="-1"
-        class="elevation-0"
       >
         <template #item.host="{ item }">
-          <span>{{ item.host ?? "(address of the device)" }}</span>
+          <span>{{ item.host ?? $t('devices.interfaces.deviceAddress') }}</span>
         </template>
         <template #item.dataPoints="{ item }">
           <span>{{ item.dataPoints?.length ?? 0 }}</span>
@@ -216,72 +218,71 @@ function onDeleteConfirmed() {
         width="900"
         scrollable
       >
-        <!-- the design shows the overflow of cards: without this the buttons leave the screen with many data points -->
-        <v-card style="min-height: 0">
-          <v-card-title>{{ isNew ? "Add interface" : `Edit interface '${form.name}'` }}</v-card-title>
+        <v-card>
+          <v-card-title>{{ isNew ? $t('devices.interfaces.add') : $t('devices.interfaces.edit', {name: form.name}) }}</v-card-title>
           <v-card-text>
             <v-text-field
               v-model="form.name"
-              label="Name"
-              hint="Lower case letters, digits and _, e.g. opcua"
+              :label="$t('devices.name')"
+              :hint="$t('devices.interfaces.nameHint')"
               persistent-hint
               :disabled="!isNew"
               :error="form.name !== '' && !nameValid"
             />
             <v-text-field
               v-model="form.title"
-              label="Title (optional)"
+              :label="$t('devices.interfaces.titleOptional')"
             />
             <v-select
               v-model="form.protocol"
-              label="Protocol"
+              :label="$t('devices.interfaces.protocol')"
               :items="PROTOCOLS"
             />
             <v-text-field
               v-model="form.host"
-              label="Host (optional)"
-              hint="Empty: IP address of the device"
+              :label="$t('devices.interfaces.hostOptional')"
+              :hint="$t('devices.interfaces.hostHint')"
               persistent-hint
             />
             <v-text-field
               v-model.number="form.port"
-              label="Port"
+              :label="$t('devices.port')"
               type="number"
               :error="form.port !== undefined && !portValid"
             />
             <v-text-field
               v-if="isHttp"
               v-model="form.path"
-              label="Path (optional)"
-              hint="Starts with /"
+              :label="$t('devices.interfaces.pathOptional')"
+              :hint="$t('devices.interfaces.pathHint')"
               persistent-hint
             />
             <v-text-field
               v-model="form.contentType"
-              label="Content type (optional)"
+              :label="$t('devices.interfaces.contentType')"
             />
             <v-select
               v-model="form.security"
-              label="Security"
+              :label="$t('devices.interfaces.security')"
               :items="SECURITIES"
             />
             <v-combobox
               v-model="form.purposes"
-              label="Purposes (IRIs, optional)"
+              :label="$t('devices.interfaces.purposes')"
               multiple
               chips
               closable-chips
             />
 
             <div class="d-flex align-center mt-4 mb-2">
-              <span class="text-subtitle-1">Data points</span>
+              <span class="text-subtitle-1">{{ $t('devices.interfaces.dataPoints') }}</span>
               <v-spacer />
               <v-btn
                 size="small"
                 prepend-icon="mdi-plus"
                 @click="addDataPoint"
               >
-                Add data point
+                {{ $t('devices.interfaces.addDataPoint') }}
               </v-btn>
             </div>
             <div
@@ -291,31 +292,31 @@ function onDeleteConfirmed() {
             >
               <v-text-field
                 v-model="dp.name"
-                label="Name"
+                :label="$t('devices.name')"
                 density="compact"
                 :error="!DATA_POINT_NAME_RULE.test(dp.name ?? '')"
               />
               <v-text-field
                 v-model="dp.address"
-                label="Address (e.g. OPC UA node id)"
+                :label="$t('devices.interfaces.address')"
                 density="compact"
                 :error="(dp.address ?? '').trim() === ''"
               />
               <v-select
                 v-model="dp.valueType"
-                label="Type"
+                :label="$t('devices.interfaces.valueType')"
                 :items="VALUE_TYPES"
                 density="compact"
                 clearable
               />
               <v-text-field
                 v-model="dp.unit"
-                label="Unit"
+                :label="$t('devices.interfaces.unit')"
                 density="compact"
               />
               <v-checkbox
                 v-model="dp.writable"
-                label="Writable"
+                :label="$t('devices.interfaces.writable')"
                 density="compact"
               />
               <v-btn
@@ -332,7 +333,7 @@ function onDeleteConfirmed() {
               :disabled="saving"
               @click="showDialog = false"
             >
-              Cancel
+              {{ $t('devices.cancel') }}
             </v-btn>
             <v-btn
               id="button-save-interface"
@@ -341,7 +342,7 @@ function onDeleteConfirmed() {
               :disabled="!formValid || saving"
               @click="onSave"
             >
-              Save
+              {{ $t('devices.save') }}
             </v-btn>
           </v-card-actions>
         </v-card>
@@ -349,9 +350,10 @@ function onDeleteConfirmed() {
 
       <confirm-dialog
         :show="showDeleteDialog"
-        title="Delete interface"
-        :text="`Do you want to delete the interface '${interfaceToDelete}'?`"
-        confirm-button-label="Delete"
+        :title="$t('devices.interfaces.delete')"
+        :text="$t('devices.interfaces.deleteText', {name: interfaceToDelete})"
+        :confirm-button-label="$t('devices.delete')"
+        :cancel-button-label="$t('devices.cancel')"
         @canceled="showDeleteDialog = false"
         @confirmed="onDeleteConfirmed"
       />

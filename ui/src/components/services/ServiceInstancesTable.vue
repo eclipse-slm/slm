@@ -1,487 +1,283 @@
 <template>
-  <v-container fluid>
-    <v-row>
+  <v-card>
+    <div class="service-filters">
       <v-text-field
-        v-model="searchServices"
-        label="Search services"
-        append-inner-icon="mdi-magnify"
+        v-model="filter.text"
+        class="service-filters__search"
+        :label="t('services.search')"
+        prepend-inner-icon="mdi-magnify"
+        density="compact"
         clearable
-        variant="underlined"
+        hide-details
       />
-      <v-spacer />
+      <v-select
+        v-model="filter.versionId"
+        class="service-filters__version"
+        :items="versionItems"
+        :label="t('services.version')"
+        density="compact"
+        clearable
+        hide-details
+      />
       <v-btn
-        class="ma-2"
-        color="secondary"
-        prepend-icon="mdi-update"
-        :disabled="rolloutOfferingId === undefined"
-        :title="selectedServiceInstanceIds.length > 0 && rolloutOfferingId === undefined ? $t('ServiceRollouts.bulkActionHint') : undefined"
-        @click="rolloutDialog = true"
+        :color="filter.updateAvailable ? 'secondary' : undefined"
+        prepend-icon="mdi-arrow-up-circle-outline"
+        :aria-pressed="filter.updateAvailable"
+        @click="filter.updateAvailable = !filter.updateAvailable"
       >
-        {{ $t('ServiceRollouts.bulkAction', {n: selectedServiceInstanceIds.length}) }}
+        {{ t('services.updateCount', {n: updateCount}) }}
+      </v-btn>
+      <v-btn
+        :color="grouped ? 'secondary' : undefined"
+        prepend-icon="mdi-group"
+        :aria-pressed="grouped"
+        @click="toggleGroups"
+      >
+        {{ t('services.groupBy') }}
       </v-btn>
       <v-spacer />
-      <v-btn-toggle
-        v-model="groupByServiceInstanceGroups"
-        class="px-2 py-2"
-        mandatory
-        base-color="disable"
-        @update:model-value="onGroupByServiceInstanceGroupsClicked"
+      <v-btn
+        v-if="selectedIds.length > 0"
+        color="primary"
+        prepend-icon="mdi-update"
+        :disabled="rolloutOfferingId === undefined"
+        @click="rolloutDialog = true"
       >
-        <v-btn
-          :color="groupByServiceInstanceGroups === 0 ? 'secondary' : 'disable'"
-        >
-          <v-icon color="white">
-            mdi-ungroup
-          </v-icon>
-        </v-btn>
-        <v-btn
-          :color="groupByServiceInstanceGroups === 1 ? 'secondary' : 'disable'"
-        >
-          <v-icon color="white">
-            mdi-group
-          </v-icon>
-        </v-btn>
-      </v-btn-toggle>
-    </v-row>
+        {{ t('ServiceRollouts.bulkAction', {n: selectedIds.length}) }}
+      </v-btn>
+    </div>
+    <p
+      v-if="selectedIds.length > 0 && rolloutOfferingId === undefined"
+      class="px-4 pb-3 text-muted"
+    >
+      {{ t('ServiceRollouts.bulkActionHint') }}
+    </p>
 
     <v-data-table
       id="table-service-instances"
-      v-model="selectedServiceInstanceIds"
+      v-model="selectedRows"
+      class="slm-stack"
       :headers="headers"
-      :items="groupedServices"
-      item-value="id"
+      :items="rows"
+      :items-per-page="25"
+      :loading="loading"
+      :no-data-text="t('services.noMatch')"
+      item-value="rowId"
       show-select
-      :search="searchServices"
-      :row-props="rowClass"
-      :group-by="groupByServiceInstanceGroups ? [{key: 'groupName'}] : []"
-      @click:row="onServiceInstanceClicked"
+      :row-props="rowProps"
+      :group-by="groupBy"
+      @click:row="(_event: unknown, row: { item: ServiceRow }) => emit('open', row.item)"
+      @update:current-items="onPageItems"
     >
       <template #group-header="{ item, columns, toggleGroup, isGroupOpen }">
         <tr>
           <td :colspan="columns.length">
             <v-btn
               :icon="isGroupOpen(item) ? '$expand' : '$next'"
-              class="ma-2"
+              size="small"
               variant="text"
+              :aria-label="String(item.value)"
               @click="toggleGroup(item)"
             />
-            {{ item.value }}
+            <strong>{{ item.value }}</strong>
           </td>
         </tr>
       </template>
 
-      <template #item.id="{ item : serviceInstance }">
-        {{ serviceInstance.id }}
-        <v-chip
-          v-if="waitingJobOfServiceInstance(serviceInstance.id)"
-          size="x-small"
-          color="info"
-          prepend-icon="mdi-calendar-clock"
-          class="ml-1"
-        >
-          {{ $t(`ProductionWindows.JobTypes.${waitingJobOfServiceInstance(serviceInstance.id).type}`) }}:
-          {{ $t('ProductionWindows.Jobs.Waiting') }}
-        </v-chip>
+      <template #item.name="{ item }">
+        <div class="service-name">
+          <router-link
+            class="service-name__link"
+            :to="servicePath(item)"
+            @click.stop
+          >
+            {{ item.name }}
+          </router-link>
+          <span class="text-muted">{{ item.version }}</span>
+          <ServiceStatusChips :row="item" />
+        </div>
+        <span
+          class="mono text-muted"
+          :title="item.instance.id"
+        >{{ item.instance.id?.substring(0, 8) }}</span>
       </template>
 
-      <template #item.offering="{ item : serviceInstance }">
-        <div
-          cols="10"
-          @click.stop="onServiceOfferingTextClicked(serviceInstance.serviceOfferingId)"
-        >
-          {{ getServiceOfferingText(serviceInstance) }}
-        </div>
+      <template #item.target="{ item }">
+        <TargetLabel :resource-id="item.instance.resourceId" />
       </template>
 
       <template #item.ports="{ item }">
-        <v-row>
-          <v-col>
-            <span>
-              <a
-                v-for="portLink in getPortLinks(item)"
-                :key="portLink.text"
-                :href="portLink.link"
-                target="_blank"
-                rel="noreferrer noopener"
-                @click.stop=""
-              >
-                {{ portLink.text }}
-              </a>
-            </span>
-          </v-col>
-        </v-row>
+        <ServicePortLinks :instance="item.instance" />
       </template>
 
-      <!-- Column: Tags -->
       <template #item.tags="{ item }">
         <v-chip
-          v-for="tag in item.tags"
+          v-for="tag in item.instance.tags"
           :key="tag"
+          class="mr-1"
         >
           {{ tag }}
         </v-chip>
       </template>
 
-      <template #item.resource="{ item : serviceInstance }">
-        <span
-          v-if="resourceById(serviceInstance.resourceId) !== undefined"
-          @click.stop="onResourceTextClicked(serviceInstance.resourceId)"
-        >
-          {{ resourceById(serviceInstance.resourceId).hostname }}
-        </span>
-        <span v-else-if="clusterById(serviceInstance.resourceId) !== undefined">
-          <v-icon
-            icon="mdi-server-network"
-            size="small"
-          />
-          {{ clusterById(serviceInstance.resourceId).name }}
-        </span>
-        <div v-else>
-          -
-        </div>
-      </template>
-
-      <!-- Column: Actions -->
-      <template
-        #item.actions="{ item : serviceInstance }"
-      >
-        <RowActionsMenu :items="serviceInstanceActions(serviceInstance)" />
+      <template #item.actions="{ item }">
+        <RowActionsMenu
+          :items="rowActions(item)"
+          :tooltip="t('services.actions')"
+        />
       </template>
     </v-data-table>
 
-    <service-instance-delete-dialog
-      :service="serviceToDelete"
-      :show="serviceToDelete != null"
-      :dependency-warnings="deleteDependencyWarnings"
-      @canceled="onServiceDeleteCanceled"
-      @confirmed="onServiceDeleteConfirmed"
-    />
-
-    <DeviceInfoView
-      :resource="selectedResource"
-      @closed="selectedResource = null"
-    />
+    <ServiceActionDialogs :dialogs="dialogs" />
 
     <ServiceRolloutDialog
       v-if="rolloutOfferingId !== undefined"
       :show="rolloutDialog"
       :service-offering-id="rolloutOfferingId"
-      :service-instance-ids="selectedServiceInstanceIds"
+      :service-instance-ids="selectedIds"
       @closed="rolloutDialog = false"
     />
-
-    <confirm-dialog
-      v-if="serviceVersionChange.dialog"
-      :show="serviceVersionChange.dialog"
-      :title="`Change version of service instance '${serviceVersionChange.serviceInstance.id}'?`"
-      @canceled="serviceVersionChange.dialog = false"
-      @confirmed="onServiceInstanceVersionChangedConfirmed"
-    >
-      <template #content>
-        Do you want to change to version '{{ serviceVersionChange.targetServiceVersion.version }}'?
-        <v-alert
-          v-if="serviceVersionChange.dependencyWarnings.length > 0"
-          class="mt-4"
-          type="warning"
-          variant="tonal"
-          density="compact"
-          title="Dependencies between service offerings"
-        >
-          <div
-            v-for="warning in serviceVersionChange.dependencyWarnings"
-            :key="warning"
-          >
-            {{ warning }}
-          </div>
-        </v-alert>
-      </template>
-    </confirm-dialog>
-
-    <ChangeRequestProposalDialog
-      :show="changeRequestProposal !== null"
-      :draft="changeRequestProposal?.draft"
-      :reason="changeRequestProposal?.reason"
-      @canceled="changeRequestProposal = null"
-      @submitted="changeRequestProposal = null"
-    />
-  </v-container>
+  </v-card>
 </template>
 
-<script>
-import ServiceInstanceDeleteDialog from '@/components/services/ServiceInstanceDeleteDialog.vue'
-import DeviceInfoView from '@/components/resources/deviceinfo/DeviceInfoView.vue'
-import RowActionsMenu from '@/components/tables/RowActionsMenu.vue'
-import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
+<script setup lang="ts">
+import {computed, reactive, ref} from "vue";
+import {useI18n} from "vue-i18n";
+import {useRouter} from "vue-router";
+import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
+import type {RowAction} from "@/components/tables/rowActions";
 import ServiceRolloutDialog from "@/components/service_rollouts/ServiceRolloutDialog.vue";
 import {commonServiceOfferingId} from "@/components/service_rollouts/serviceRollouts";
-import {serviceInstanceMixin} from "@/components/services/serviceInstanceMixin";
+import ServiceActionDialogs from "@/components/services/ServiceActionDialogs.vue";
+import ServicePortLinks from "@/components/services/ServicePortLinks.vue";
+import ServiceStatusChips from "@/components/services/ServiceStatusChips.vue";
+import TargetLabel from "@/components/services/TargetLabel.vue";
+import {
+  filterServices,
+  groupServices,
+  type ServiceFilter,
+  type ServiceRow,
+} from "@/components/services/serviceInstances";
+import {useServiceActions} from "@/components/services/useServiceActions";
+import {useServiceRows} from "@/components/services/useServiceRows";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
-import {useResourceClustersStore} from "@/stores/resourceClustersStore";
-import {storeToRefs} from "pinia";
-import ServiceManagementClient from "@/api/service-management/service-management-client";
-import logRequestError from "@/api/restApiHelper";
-import {useGatedJobsStore} from "@/stores/gatedJobsStore";
-import {isWaitingForProductionWindow} from "@/utils/gatedJob";
-import {removalDependencyWarnings, versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
-import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
-import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
 
-export default {
-    name: 'ServiceInstancesTable',
-    comments: {
-      ServiceInstanceDeleteDialog,
-    },
-    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog, ServiceRolloutDialog, ChangeRequestProposalDialog },
-    mixins: [ serviceInstanceMixin ],
-    emits: ['service-instance-clicked'],
-    setup(){
-      const serviceInstancesStore = useServiceInstancesStore();
-      const serviceOfferingsStore = useServiceOfferingsStore();
-      const resourceDevicesStore = useResourceDevicesStore();
-      const {serviceInstanceGroupById} = storeToRefs(serviceInstancesStore)
-      const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
-      const {resourceById} = storeToRefs(resourceDevicesStore)
-      const {clusterById} = storeToRefs(useResourceClustersStore())
-      const gatedJobsStore = useGatedJobsStore()
-      const {waitingJobOfServiceInstance} = storeToRefs(gatedJobsStore)
-      return {serviceInstancesStore, resourceDevicesStore, gatedJobsStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById, waitingJobOfServiceInstance};
-    },
-    data () {
-      return {
-        headers: [
-          { title: 'Id', key: 'id', sortable: true },
-          { title: 'Service Offering', key: 'offering', sortable: true },
-          { title: 'Ports', key: 'ports', sortable: true, width: '20%' },
-          { title: 'Tags', key: 'tags', sortable: true },
-          { title: 'Resource', key: 'resource', sortable: true },
-          { title: 'Actions', key: 'actions', align: 'center' },
-        ],
-        serviceToDelete: null,
-        selectedResource: null,
-        resourceTextHover: false,
-        availableVersionChangesOfServices: {},
-        serviceVersionChangeDialog: false,
-        serviceVersionChange: {
-          dialog: false,
-          serviceInstance: null,
-          targetServiceVersion: null,
-          dependencyWarnings: []
-        },
-        // set when change control rejects an update or undeploy: offers to submit it as a change request
-        changeRequestProposal: null,
-        deleteDependencyWarnings: [],
-        groupedServices: [],
-        groupByServiceInstanceGroups: 0,
-        searchServices: undefined,
-        selectedServiceInstanceIds: [],
-        rolloutDialog: false
-      }
-    },
-    computed: {
-      services () {
-        return this.serviceInstancesStore.services
-      },
-      /** Offering of the selected instances for a rollout; undefined if none or instances of several are selected. */
-      rolloutOfferingId () {
-        const selected = this.services.filter(service => this.selectedServiceInstanceIds.includes(service.id))
-        return commonServiceOfferingId(selected)
-      },
+const props = defineProps<{
+  loading?: boolean;
+  /** Row shown in the preview */
+  active?: string;
+}>();
+const emit = defineEmits<{
+  open: [row: ServiceRow];
+  /** The rows on the current page that can be seen, in their order */
+  shown: [rows: ServiceRow[]];
+}>();
 
-    },
-    watch: {
-      services: {
-        handler () {
-          this.rebuildGroupedServices()
-          this.updateAvailableVersionChanges()
-        },
-        immediate: true,
-        deep: true,
-      },
-      groupByServiceInstanceGroups () {
-        this.rebuildGroupedServices()
-      }
-    },
-    created() {
-      this.rebuildGroupedServices()
-      this.updateAvailableVersionChanges()
-    },
-    methods: {
-      serviceInstanceActions (serviceInstance) {
-        const versionChanges = this.availableVersionChangesOfServices[serviceInstance.id] ?? []
-        return [
-          {
-            key: 'change-version',
-            title: 'Change version',
-            icon: 'mdi-upload',
-            disabled: versionChanges.length === 0,
-            children: [
-              { key: 'versions', header: true, title: 'Available versions' },
-              ...versionChanges.map(change => ({
-                key: change.version,
-                title: change.version,
-                icon: change.changeType === 'UP' ? 'mdi-upload' : 'mdi-download',
-                color: change.changeType === 'UP' ? 'success' : 'warning',
-                onClick: () => this.onServiceInstanceVersionChangedClicked(serviceInstance, change),
-              })),
-            ],
-          },
-          { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', disabled: serviceInstance.markedForDelete, onClick: () => this.onDeleteClicked(serviceInstance) },
-        ]
-      },
-      rebuildGroupedServices () {
-        if (this.groupByServiceInstanceGroups === 1) {
-          this.groupedServices = []
-          this.services.forEach(service => {
-            if (service.groupIds.length === 0) {
-              const serviceWithGroup = JSON.parse(JSON.stringify(service))
-              serviceWithGroup.groupName = 'No group'
-              serviceWithGroup.rowId = service.id + "_ungrouped"
-              this.groupedServices.push(serviceWithGroup)
-            } else {
-              service.groupIds.forEach(groupId => {
-                const serviceWithGroup = JSON.parse(JSON.stringify(service))
-                serviceWithGroup.groupName = this.serviceInstanceGroupById(groupId).name
-                serviceWithGroup.rowId = service.id + "_" + serviceWithGroup.groupName
-                this.groupedServices.push(serviceWithGroup)
-              })
-            }
-          })
-        } else {
-          this.groupedServices = this.services
-        }
-      },
-      updateAvailableVersionChanges () {
-        this.availableVersionChangesOfServices = {}
-        this.services.forEach(service => {
-          ServiceManagementClient.serviceInstancesApi.getAvailableVersionChangesForServiceInstance(service.id).then(response => {
-            if (response.data && response.data.length > 0) {
-              this.availableVersionChangesOfServices[service.id] = response.data;
-            }
-          }).catch(logRequestError)
-        })
-      },
-      onDeleteClicked (clickedService) {
-        this.serviceToDelete = clickedService
-        this.deleteDependencyWarnings = []
-        removalDependencyWarnings(ServiceManagementClient.serviceInstancesApi, clickedService.id).then(warnings => {
-          if (this.serviceToDelete === clickedService) {
-            this.deleteDependencyWarnings = warnings
-          }
-        })
-      },
-      onServiceDeleteCanceled () {
-        this.serviceToDelete = null
-        this.deleteDependencyWarnings = []
-      },
-      onServiceDeleteConfirmed () {
-        const serviceInstance = this.serviceToDelete
-        this.serviceToDelete = null
-        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(serviceInstance.id).then(response => {
-          if (isWaitingForProductionWindow(response)) {
-            // The instance keeps running until the window opens
-            this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
-            this.gatedJobsStore.getWaitingJobs()
-            return
-          }
-          this.serviceInstancesStore.setServiceMarkedForDelete(serviceInstance);
-          this.serviceInstancesStore.updateStore()
-          this.$toast.info('Service deletion started')
-        }).catch(error => {
-          this.serviceToDelete = null
-          this.offerChangeRequestOrLog(error, {
-            action: 'UNDEPLOY',
-            title: `Undeploy service instance ${serviceInstance.id}`,
-            targetServiceInstanceId: serviceInstance.id,
-          })
-        })
-      },
+const {t} = useI18n();
+const router = useRouter();
+const instancesStore = useServiceInstancesStore();
+const toRow = useServiceRows();
+const {actions, dialogs} = useServiceActions();
 
-      offerChangeRequestOrLog (error, draft) {
-        if (isChangeRequestRequired(error)) {
-          this.changeRequestProposal = { draft, reason: errorMessage(error) }
-        } else {
-          logRequestError(error)
-        }
-      },
+const filter = reactive<ServiceFilter>({text: '', versionId: null, updateAvailable: false});
+const grouped = ref(false);
+const selectedRows = ref<string[]>([]);
+const rolloutDialog = ref(false);
 
-      onServiceOfferingTextClicked (serviceOfferingId) {
-        this.$router.push({ path: `/services/offerings/${serviceOfferingId}` })
-      },
+const services = computed<ServiceRow[]>(() => instancesStore.services.map(toRow));
 
-      onResourceTextClicked (resourceId) {
-        this.selectedResource = this.resourceById(resourceId)
-      },
+const filtered = computed(() => filterServices(services.value, filter));
+const rows = computed(() => grouped.value
+  ? groupServices(filtered.value, id => instancesStore.serviceInstanceGroupById(id)?.name, t('services.noGroup'))
+  : filtered.value);
+const updateCount = computed(() => services.value.filter(row => row.updateAvailable).length);
 
-      onServiceInstanceVersionChangedClicked(serviceInstance, availableUpdate) {
-        this.serviceVersionChange.dialog = true
-        this.serviceVersionChange.serviceInstance = serviceInstance
-        this.serviceVersionChange.targetServiceVersion = availableUpdate
-        this.serviceVersionChange.dependencyWarnings = []
-        versionChangeDependencyWarnings(ServiceManagementClient.serviceInstancesApi, serviceInstance.id,
-            availableUpdate.serviceOfferingVersionId).then(warnings => {
-          if (this.serviceVersionChange.targetServiceVersion === availableUpdate) {
-            this.serviceVersionChange.dependencyWarnings = warnings
-          }
-        })
-      },
+// Constant as long as nothing changes: a new array makes the table build its rows again
+const groupBy = computed(() => grouped.value ? [{key: 'groupName', order: 'asc' as const}] : []);
 
-      onServiceInstanceVersionChangedConfirmed() {
-        const serviceInstance = this.serviceVersionChange.serviceInstance
-        const target = this.serviceVersionChange.targetServiceVersion
-        this.serviceVersionChange.dialog = false
-        ServiceManagementClient.serviceInstancesApi.updateServiceInstanceToVersion(
-            serviceInstance.id,
-            target.serviceOfferingVersionId
-        ).then(response => {
-          if (isWaitingForProductionWindow(response)) {
-            this.$toast.info(this.$t('ProductionWindows.Notice.Waiting'))
-            this.gatedJobsStore.getWaitingJobs()
-          } else {
-            this.$toast.info('Version change started')
-          }
-        }).catch(error => this.offerChangeRequestOrLog(error, {
-          action: 'UPDATE',
-          title: `Update service instance ${serviceInstance.id} to version ${target.version}`,
-          targetServiceInstanceId: serviceInstance.id,
-          toVersionId: target.serviceOfferingVersionId,
-        }))
-      },
+/** What the table shows on its page: the rows, and the headings of the groups. The rows of a folded group are left out. */
+function onPageItems(items: unknown) {
+  emit('shown', (items as { type: string, raw: ServiceRow }[]).filter(({type}) => type === 'item').map(({raw}) => raw));
+}
 
-      onServiceInstanceClicked (event, serviceInstance) {
-        this.$emit('service-instance-clicked', serviceInstance.item)
-      },
+const versionItems = computed(() => {
+  const items = new Map<string, { title: string, count: number }>();
+  services.value.forEach(row => {
+    const id = row.instance.serviceOfferingVersionId;
+    if (id) {
+      items.set(id, {title: `${row.name} ${row.version}`, count: (items.get(id)?.count ?? 0) + 1});
+    }
+  });
+  return [...items].map(([value, item]) => ({value, title: `${item.title} (${item.count})`}))
+    .sort((a, b) => a.title.localeCompare(b.title));
+});
 
-      onGroupByServiceInstanceGroupsClicked () {
-        this.rebuildGroupedServices()
-      },
+/** Selected instances that are shown; a filter must not leave invisible ones in the selection. */
+const selectedInstances = computed(() => {
+  const chosen = new Set(selectedRows.value);
+  return [...new Map(rows.value.filter(row => chosen.has(row.rowId)).map(row => [row.instance.id!, row.instance])).values()];
+});
+const selectedIds = computed(() => selectedInstances.value.map(instance => instance.id!));
+/** Offering of the selected instances for a rollout; undefined if none or instances of several are selected. */
+const rolloutOfferingId = computed(() => commonServiceOfferingId(selectedInstances.value));
 
-      rowClass (item) {
-        return {
-          class: {
-            'text-grey text--lighten-1 row-pointer': item.markedForDelete,
-            'row-pointer': item.markedForDelete
-          }
-        };
-      },
+const headers = computed(() => [
+  column('name'),
+  column('target'),
+  column('ports', false),
+  column('tags', false),
+  {title: '', key: 'actions', sortable: false, align: 'end' as const},
+]);
 
-    },
-  }
+function column(key: string, sortable = true) {
+  const title = t(`services.column.${key}`);
+  return {title, key, sortable, cellProps: {'data-label': key === 'name' ? undefined : title}};
+}
 
+function rowProps({item}: { item: ServiceRow }) {
+  return {class: ['service-row', {
+    'text-muted': item.instance.markedForDelete,
+    'service-row--active': item.rowId === props.active,
+  }]};
+}
+
+const servicePath = (row: ServiceRow) => `/services/instances/${row.instance.id}`;
+
+function toggleGroups() {
+  grouped.value = !grouped.value;
+  selectedRows.value = [];
+}
+
+const rowActions = (row: ServiceRow): RowAction[] => [
+  {key: 'details', title: t('services.details'), icon: 'mdi-information-outline', onClick: () => {
+    void router.push(servicePath(row));
+  }},
+  ...actions(row),
+];
 </script>
 
-<style scoped>
-.row-pointer  {
-  cursor: pointer;
+<style scoped lang="scss">
+.service-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 16px;
+
+  &__search { flex: 2 1 240px; max-width: 420px; }
+  &__version { flex: 1 1 200px; max-width: 300px; }
 }
 
-span:hover {
-  color: #00a0e3;
+.service-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+
+  &__link { font-weight: 600; color: rgb(var(--v-theme-heading)); text-decoration: none; }
+  &__link:hover { text-decoration: underline; }
 }
 
-a { text-decoration: none; }
-a:hover {
-  color: #00a0e3;
-}
+:deep(.service-row) { cursor: pointer; }
+:deep(.service-row--active) { background: rgb(var(--v-theme-active)); }
 </style>

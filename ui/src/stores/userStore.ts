@@ -83,6 +83,17 @@ export const useUserStore = defineStore('userStore', {
 
             return isDeveloper
         },
+        isAdmin(): boolean{
+            return this.userRoles.includes('slm-admin')
+        },
+        /** Administrators and the developers of any vendor manage service offerings. */
+        mayManageOfferings(): boolean{
+            return this.isAdmin || this.isUserDeveloper
+        },
+        /** Whether the user may change the offerings of a vendor; the backend checks the same. */
+        mayManageVendor(): (serviceVendorId?: string) => boolean{
+            return serviceVendorId => this.isAdmin || this.userGroups.includes(`/vendor_${serviceVendorId}`)
+        },
         /** Shared groups (/userGroups/<name>) of the user, from the token; usable as owner group. */
         sharedUserGroups(): string[]{
             return this.userGroups.filter(group => group.startsWith('/userGroups/')).sort()

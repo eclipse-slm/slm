@@ -1,0 +1,150 @@
+{
+  "title": "Jobs",
+  "intro": "Alles, was SLM auf deinen Geräten ausführt, das Neueste zuerst.",
+  "back": "Jobs",
+  "loadFailed": "Jobs konnten nicht geladen werden",
+  "retry": "Erneut versuchen",
+  "search": "Nach Job, Gerät oder Ursache suchen",
+  "allStatus": "Alle",
+  "empty": "Noch keine Jobs",
+  "emptyText": "Jobs erscheinen hier, sobald du eine Capability installierst oder einen Service bereitstellst.",
+  "noMatch": "Kein passender Job",
+  "noMatchText": "Ändere die Suche oder den Status.",
+  "showAll": "Alle anzeigen",
+  "moreDevices": "{name} und {count} weitere",
+  "column": {
+    "job": "Job",
+    "device": "Gerät",
+    "started": "Gestartet",
+    "duration": "Dauer",
+    "status": "Status"
+  },
+  "status": {
+    "PENDING": "Wartet",
+    "PREPARING": "Wird vorbereitet",
+    "RUNNING": "Läuft",
+    "SUCCESSFUL": "Erfolgreich",
+    "FAILED": "Fehlgeschlagen",
+    "CANCELED": "Abgebrochen",
+    "TIMED_OUT": "Zeit überschritten",
+    "unknown": "Unbekannt"
+  },
+  "action": {
+    "install": "{name} installieren",
+    "remove": "{name} entfernen",
+    "deploy": "{name} bereitstellen",
+    "update": "{name} aktualisieren",
+    "check": "{name} prüfen",
+    "createCluster": "Cluster {name} anlegen",
+    "scaleCluster": "Cluster {name} skalieren",
+    "deleteCluster": "Cluster {name} löschen",
+    "profile": "Profiler {name} ausführen",
+    "run": "{name} ausführen"
+  },
+  "actionOnly": {
+    "install": "Capability installieren",
+    "remove": "Capability entfernen",
+    "deploy": "Bereitstellen",
+    "update": "Aktualisieren",
+    "check": "Prüfen",
+    "createCluster": "Cluster anlegen",
+    "scaleCluster": "Cluster skalieren",
+    "deleteCluster": "Cluster löschen",
+    "profile": "Profiler ausführen",
+    "run": "Playbook ausführen",
+    "service": {
+      "deploy": "Service bereitstellen",
+      "update": "Service aktualisieren",
+      "remove": "Service entfernen",
+      "check": "Service prüfen",
+      "run": "Service-Job"
+    }
+  },
+  "detail": {
+    "notFound": "Job nicht gefunden",
+    "notFoundText": "Er existiert nicht, oder du hast keinen Zugriff darauf.",
+    "devices": "Gerät | Gerät | Geräte",
+    "service": "Service",
+    "playbook": "Playbook",
+    "repository": "Repository",
+    "image": "Image",
+    "owner": "Eigentümer",
+    "created": "Angelegt",
+    "started": "Gestartet",
+    "finished": "Beendet",
+    "id": "Job-ID"
+  },
+  "tab": {
+    "progress": "Fortschritt",
+    "log": "Log",
+    "events": "Ereignisse",
+    "recap": "Zusammenfassung"
+  },
+  "step": {
+    "prepare": "Job vorbereiten",
+    "done": "Erledigt",
+    "failed": "Fehlgeschlagen",
+    "skipped": "Übersprungen",
+    "running": "Läuft",
+    "stopped": "Abgebrochen",
+    "showSkipped": "{count} übersprungenen Schritt anzeigen | {count} übersprungenen Schritt anzeigen | {count} übersprungene Schritte anzeigen",
+    "hideSkipped": "Übersprungene Schritte ausblenden"
+  },
+  "log": {
+    "live": "Live",
+    "follow": "Mitlaufen",
+    "empty": "Noch keine Log-Ausgabe",
+    "purged": "Das Log wurde am {date} beim Aufräumen entfernt.",
+    "retention": "Logs werden {count} Tag aufbewahrt. | Logs werden {count} Tag aufbewahrt. | Logs werden {count} Tage aufbewahrt.",
+    "purgedKept": "Status, Zeiten, Ereignisse und Zusammenfassung sind weiter vorhanden."
+  },
+  "event": {
+    "number": "#",
+    "event": "Ereignis",
+    "host": "Host",
+    "task": "Aufgabe",
+    "failed": "Fehler",
+    "time": "Zeit",
+    "empty": "Keine Ereignisse"
+  },
+  "recap": {
+    "host": "Host",
+    "ok": "Ok",
+    "changed": "Geändert",
+    "failures": "Fehler",
+    "unreachable": "Nicht erreichbar",
+    "skipped": "Übersprungen",
+    "rescued": "Behoben",
+    "ignored": "Ignoriert",
+    "empty": "Keine Zusammenfassung",
+    "emptyText": "Die Zusammenfassung gibt es, sobald das Playbook beendet ist."
+  },
+  "cancel": {
+    "action": "Job abbrechen",
+    "title": "Job abbrechen?",
+    "text": "Das laufende Playbook wird gestoppt. Bereits erfolgte Änderungen auf dem Gerät bleiben.",
+    "keep": "Weiterlaufen lassen",
+    "tooLate": "Der Job kann nicht mehr abgebrochen werden.",
+    "failed": "Der Job konnte nicht abgebrochen werden."
+  },
+  "cause": {
+    "message": "Meldung",
+    "PORT_IN_USE": {"title": "Port ist bereits belegt", "next": "Wähle einen anderen Port und stelle den Service erneut bereit."},
+    "DISK_FULL": {"title": "Zu wenig Speicherplatz", "next": "Entferne ungenutzte Images oder Dateien auf dem Gerät und versuche es erneut."},
+    "DEVICE_UNREACHABLE": {"title": "Gerät hat nicht geantwortet", "next": "Prüfe Strom, Netzwerk und Zugangsdaten des Geräts und versuche es erneut."},
+    "TIMED_OUT": {"title": "Der Job hat zu lange gedauert", "next": "Prüfe den letzten Schritt und ob das Gerät antwortet, und versuche es erneut."},
+    "PLAYBOOK_FAILED": {"title": "Ein Schritt des Playbooks ist fehlgeschlagen", "next": "Der fehlgeschlagene Schritt und das Log nennen den Grund."},
+    "RESOURCE_NOT_FOUND": {"title": "Gerät nicht gefunden", "next": "Prüfe, ob es das Gerät noch gibt und ob du Zugriff darauf hast."},
+    "SECRET_ACCESS_DENIED": {"title": "Kein Zugriff auf die Zugangsdaten", "next": "Prüfe die Zugangsdaten des Geräts und deinen Zugriff darauf."},
+    "REPO_CLONE_FAILED": {"title": "Playbook-Repository konnte nicht geladen werden", "next": "Prüfe Adresse, Branch und die Netzwerkverbindung von SLM."},
+    "IMAGE_PULL_FAILED": {"title": "Ausführungsumgebung konnte nicht geladen werden", "next": "Prüfe, ob es das Image gibt und ob SLM die Registry erreicht."},
+    "IMAGE_NOT_ALLOWED": {"title": "Ausführungsumgebung ist nicht erlaubt", "next": "Bitte einen Administrator, das Image zu erlauben, oder verwende ein anderes."},
+    "TOKEN_ACCESS_NOT_SUPPORTED": {"title": "Das Playbook verlangt ein Zugriffstoken", "next": "Das wird nicht unterstützt. Verwende eine neuere Version des Playbooks."},
+    "INVALID_REQUEST": {"title": "Die Anfrage war ungültig", "next": "Prüfe die eingegebenen Werte und versuche es erneut."},
+    "AUTHORIZATION_FAILED": {"title": "Fehlende Berechtigung", "next": "Bitte einen Administrator um Zugriff auf das Gerät oder den Service."},
+    "DEPENDENCY_UNAVAILABLE": {"title": "Ein Dienst von SLM hat nicht geantwortet", "next": "Versuche es in ein paar Minuten erneut. Bleibt es dabei, lass die Komponenten von einem Administrator prüfen."},
+    "SECRET_OUTPUT_NOT_CONFIGURED": {"title": "Das Playbook lieferte ein Geheimnis ohne Ablageort", "next": "Melde das dem Anbieter des Playbooks."},
+    "SERVICE_RESTARTED": {"title": "SLM wurde während des Jobs neu gestartet", "next": "Prüfe den Zustand des Geräts und versuche es erneut."},
+    "INTERNAL_ERROR": {"title": "Unerwarteter Fehler", "next": "Versuche es erneut. Bleibt es dabei, schicke die Job-ID an einen Administrator."}
+  }
+}

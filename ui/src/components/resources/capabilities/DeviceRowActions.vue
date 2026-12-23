@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import {computed, ref} from "vue";
+import {useI18n} from "vue-i18n";
 import {storeToRefs} from "pinia";
 import {useToast} from "@/utils/toast";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
@@ -13,6 +14,7 @@ import {useUserStore} from "@/stores/userStore";
 import {fallbackLogo} from "@/components/capabilities/capabilityForm";
 import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import type {RowAction} from "@/components/tables/rowActions";
+import type {ResourceDTO} from "@/api/resource-management/client";
 
 /**
  * Actions menu of a device row: the capabilities of the device (install, install without running the playbook,
@@ -21,10 +23,13 @@ import type {RowAction} from "@/components/tables/rowActions";
  */
 const props = withDefaults(defineProps<{
   resourceId: string;
+  /** The device if the caller has it, otherwise it is taken from the store of opened devices */
+  resource?: ResourceDTO;
   extraItems?: RowAction[];
-}>(), {extraItems: () => []});
+}>(), {resource: undefined, extraItems: () => []});
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const selectedCapabilityId = ref<string | undefined>(undefined);
 const selectedSkipInstall = ref(false);
@@ -32,7 +37,8 @@ const showCapabilityParamsDialog = ref(false);
 
 const userStore = useUserStore();
 const resourceDevicesStore = useResourceDevicesStore();
-const {resourceById} = storeToRefs(resourceDevicesStore);
+const resource = computed(() => props.resource ?? resourceDevicesStore.resourceById(props.resourceId));
+const deviceName = () => resource.value?.hostname || resource.value?.ip || props.resourceId;
 const capabilitiesStore = useCapabilitiesStore();
 const {availableDeviceCapabilities, isCapabilityInstalledOnResource} = storeToRefs(capabilitiesStore);
 const capabilityUtils = useCapabilityUtils();
@@ -53,17 +59,17 @@ const incompatibleReason = (capabilityId: string): string | undefined => {
   const entry = compatibility.value[capabilityId];
   if (!entry || entry.compatible) return undefined;
   return entry.status === 'NOT_PROFILED'
-      ? 'Device not profiled yet: the target runtime probe has to run first'
-      : `Capability not compatible with the device${entry.message ? ': ' + entry.message : ''}`;
+      ? t('devices.notProfiled')
+      : `${t('devices.notCompatible')}${entry.message ? ': ' + entry.message : ''}`;
 };
 
 const anyNotProfiled = () => Object.values(compatibility.value).some(entry => entry.status === 'NOT_PROFILED');
 
 const probeDevice = () => {
   ResourceManagementClient.targetRuntimeApi.probeTargetRuntimeOfResource(props.resourceId)
-      .then(() => $toast.info(`Profiling device '${resourceById.value(props.resourceId)?.hostname}' started`))
+      .then(() => $toast.info(t('devices.rowActions.profileStarted', {device: deviceName()})))
       .catch(error => {
-        $toast.error(`Failed to profile device '${resourceById.value(props.resourceId)?.hostname}'`);
+        $toast.error(t('devices.rowActions.profileFailed', {device: deviceName()}));
         logRequestError(error);
       });
 };
@@ -75,7 +81,7 @@ const addCapability = (capabilityId: string, skipInstall: boolean, configParamet
       .then(response => useGatedResourceJobsStore().noticeIfWaiting(response))
       .catch((e: unknown) => {
         logRequestError(e);
-        $toast.error(`Failed to install capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${resourceById.value(props.resourceId).hostname}'`);
+        $toast.error(t('devices.rowActions.installFailed', {name: capabilitiesStore.capabilityById(capabilityId).name, device: deviceName()}));
       });
 };
 
@@ -84,7 +90,7 @@ const removeCapability = (capabilityId: string) => {
       .then(response => useGatedResourceJobsStore().noticeIfWaiting(response))
       .catch((e: unknown) => {
         logRequestError(e);
-        $toast.error(`Failed to uninstall capability '${capabilitiesStore.capabilityById(capabilityId).name}' on device '${resourceById.value(props.resourceId).hostname}'`);
+        $toast.error(t('devices.rowActions.uninstallFailed', {name: capabilitiesStore.capabilityById(capabilityId).name, device: deviceName()}));
       });
 };
 
@@ -104,15 +110,14 @@ const onCapabilityParamsDialogConfirmed = (capabilityParametersMap: Record<strin
 };
 
 const capabilityEntries = (): RowAction[] => {
-  const resource = resourceById.value(props.resourceId);
-  const remoteAccess = resource?.remoteAccessAvailable;
+  const remoteAccess = resource.value?.remoteAccessAvailable;
   return capabilityUtils.getUniqueCapabilityClasses().flatMap((capabilityClass: string): RowAction[] => [
     {key: `class-${capabilityClass}`, header: true, title: insertWhiteSpaceInCamelCase(capabilityClass)},
     ...capabilityUtils.getCapabilitiesByCapabilityClass(capabilityClass).flatMap((capability: {id: string; name: string; logo?: string}): RowAction[] =>
-        isCapabilityInstalledOnResource.value(resource, capability.id)
+        resource.value && isCapabilityInstalledOnResource.value(resource.value, capability.id)
             ? [{
               key: `uninstall-${capability.id}`,
-              title: `Uninstall ${capability.name}`,
+              title: t('devices.rowActions.uninstall', {name: capability.name}),
               icon: capability.logo || fallbackLogo(capability.name),
               color: 'error',
               onClick: () => removeCapability(capability.id),
@@ -120,7 +125,7 @@ const capabilityEntries = (): RowAction[] => {
             : [
               {
                 key: `install-${capability.id}`,
-                title: `Install ${capability.name}`,
+                title: t('devices.rowActions.install', {name: capability.name}),
                 icon: capability.logo || fallbackLogo(capability.name),
                 color: 'primary',
                 disabled: !remoteAccess || !!incompatibleReason(capability.id),
@@ -129,7 +134,7 @@ const capabilityEntries = (): RowAction[] => {
               },
               {
                 key: `skip-${capability.id}`,
-                title: `Register ${capability.name} (skip install)`,
+                title: t('devices.rowActions.register', {name: capability.name}),
                 icon: 'mdi-skip-next',
                 color: 'primary',
                 hidden: !capabilityUtils.isCapabilitySkipable(capability),
@@ -140,7 +145,7 @@ const capabilityEntries = (): RowAction[] => {
     {key: 'probe-divider', divider: true},
     {
       key: 'probe',
-      title: 'Profile device (target runtime)',
+      title: t('devices.rowActions.profile'),
       icon: 'mdi-magnify-scan',
       disabled: !remoteAccess,
       onClick: probeDevice,
@@ -149,13 +154,12 @@ const capabilityEntries = (): RowAction[] => {
 };
 
 const items = computed<RowAction[]>(() => {
-  const resource = resourceById.value(props.resourceId);
   return [
     {
       key: 'capabilities',
-      title: 'Capabilities',
+      title: t('devices.capabilities'),
       icon: 'mdi-mushroom-outline',
-      disabled: !!resource?.clusterMember || availableDeviceCapabilities.value.length === 0,
+      disabled: !!resource.value?.clusterMember || availableDeviceCapabilities.value.length === 0,
       children: capabilityEntries(),
     },
     ...props.extraItems,

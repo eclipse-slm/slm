@@ -1,146 +1,127 @@
 <template>
-  <v-container
-    fluid
-    tag="section"
-  >
-    <!-- Service Vendors !-->
-    <base-material-card color="secondary">
-      <template #heading>
-        <overview-heading text="ServiceVendors" />
+  <base-empty-state
+    v-if="!vendors?.length"
+    icon="mdi-briefcase-outline"
+    :title="$t('admin.vendors.empty')"
+    :text="$t('admin.vendors.emptyText')"
+  />
+  <base-material-card v-else>
+    <v-data-table
+      class="slm-stack vendor-table"
+      :headers="headers"
+      :items="vendors"
+      :items-per-page="25"
+      :hide-default-footer="vendors.length <= 25"
+      :cell-props="stackedCells"
+      item-value="id"
+      hover
+      @click:row="(_event: unknown, row: {item: ServiceVendor}) => emit('serviceVendorClicked', row.item)"
+    >
+      <template #item.name="{ item }">
+        <b>{{ item.name }}</b>
       </template>
+      <template #item.id="{ item }">
+        <span class="mono">{{ item.id }}</span>
+      </template>
+      <template #item.actions="{ item }">
+        <RowActionsMenu :items="rowActions(item)" />
+      </template>
+    </v-data-table>
+  </base-material-card>
 
-      <no-item-available-note
-        v-if="serviceVendors == null || serviceVendors.length == 0"
-        item="service vendors "
-      />
-
-      <v-data-table
-        v-if="serviceVendors!= null && serviceVendors.length > 0"
-        :footer-props="{
-          'items-per-page-options': [5, 10, 20, -1],
-          pageText: $t('vuetify.dataIterator.pageText'),
-          'items-per-page-text': $t('vuetify.dataIterator.itemsPerPageText'),
-          'items-per-page-all-text': $t('vuetify.dataIterator.itemsPerPageAllText')
-        }"
-        :headers="ServiceVendorsTableHeaders"
-        item-key="id"
-        :items="serviceVendors"
-        @click:row="onRowClick"
+  <service-vendor-create-or-edit-dialog
+    :show="edited !== null"
+    :edit-mode="edited?.id !== undefined"
+    :service-vendor="edited"
+    @canceled="edited = null"
+    @confirmed="edited = null"
+  />
+  <ConfirmDialog
+    :show="toDelete !== null"
+    attention
+    :title="$t('admin.vendors.deleteTitle')"
+    :confirm-button-label="$t('admin.delete')"
+    :cancel-button-label="$t('admin.cancel')"
+    :confirm-loading="deleting"
+    @canceled="toDelete = null"
+    @confirmed="onDelete"
+  >
+    <template #content>
+      <p>{{ $t('admin.vendors.deleteText', {name: toDelete?.name}) }}</p>
+      <v-alert
+        v-if="deleteError"
+        type="error"
       >
-        <template #item.actions="{ item }">
-          <RowActionsMenu :items="rowActions(item)" />
-        </template>
-      </v-data-table>
-      <v-divider />
-      <v-btn
-        color="secondary"
-        @click="onAddServiceVendorClicked"
-      >
-        Add Service Vendor
-      </v-btn>
-    </base-material-card>
-
-    <service-vendor-create-or-edit-dialog
-      :show="showCreateOrEditServiceVendorDialog"
-      :edit-mode="editServiceVendor"
-      :service-vendor="selectedServiceVendor"
-      @canceled="onCreateOrEditDialogCanceled"
-      @confirmed="onCreateOrEditDialogConfirmed"
-    />
-  </v-container>
+        {{ deleteError }}
+      </v-alert>
+    </template>
+  </ConfirmDialog>
 </template>
 
-<script>
+<script setup lang="ts">
+import {computed, ref} from 'vue';
+import {useI18n} from 'vue-i18n';
+import logRequestError from '@/api/restApiHelper';
+import type {ServiceVendor} from '@/api/service-management/client';
+import ServiceManagementClient from '@/api/service-management/service-management-client';
+import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
+import ServiceVendorCreateOrEditDialog from '@/components/service_vendors/ServiceVendorCreateOrEditDialog.vue';
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
+import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
+import {apiErrorMessage} from '@/utils/apiError';
+import {stackedCells} from '@/utils/stackedCells';
+import {useToast} from '@/utils/toast';
 
-import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
-import ServiceVendorCreateOrEditDialog from '@/components/service_vendors/ServiceVendorCreateOrEditDialog'
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import ServiceManagementClient from "@/api/service-management/service-management-client";
+const emit = defineEmits<{serviceVendorClicked: [vendor: ServiceVendor]}>();
 
-export default {
-    name: 'ServiceVendorTable',
-    components: {RowActionsMenu, NoItemAvailableNote, OverviewHeading, ServiceVendorCreateOrEditDialog },
-    emits: ['serviceVendorClicked'],
-    setup(){
-      const servicesOfferingsStore = useServiceOfferingsStore();
-      return {servicesOfferingsStore};
-    },
-    data () {
-      return {
-        selectedServiceVendor: null,
-        editServiceVendor: false,
-        showCreateOrEditServiceVendorDialog: false,
-      }
-    },
-    computed: {
-      serviceVendors () {
-        return this.servicesOfferingsStore.serviceVendors
-      },
-      ServiceVendorsTableHeaders () {
-        return [
-          { title: 'Name', key: 'name', sortable: true },
-          { title: 'Description', key: 'description',  sortable: false },
-          { title: 'Id', key: 'id', sortable: true },
-          { title: 'Actions', key: 'actions', sortable: false, align: 'center' },
-        ]
-      },
-    },
-    created () {
-      this.servicesOfferingsStore.getServiceVendors();
-    },
-    methods: {
-      rowActions (item) {
-        return [
-          { key: 'edit', title: 'Edit', icon: 'mdi-pencil', onClick: () => this.onEditServiceVendorClicked(item) },
-          { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', onClick: () => this.onDeleteServiceVendorClicked(item) },
-        ]
-      },
-      onEditServiceVendorClicked (serviceVendor) {
-        this.selectedServiceVendor = serviceVendor
-        this.editServiceVendor = true
-        this.showCreateOrEditServiceVendorDialog = true
-      },
-      onDeleteServiceVendorClicked (serviceVendor) {
-        this.selectedServiceVendor = null
-        this.editServiceVendor = false
-        ServiceManagementClient.serviceVendorsApi.deleteServiceVendor(serviceVendor.id).then(
-          () => {
-            this.$toast.info('Service vendor successfully deleted')
-            this.servicesOfferingsStore.getServiceVendors();
-          })
-          .catch(exception => {
-            this.$toast.error('Failed to create service offering')
-            console.log('Service vendor deletion failed: ' + exception.response.data.message)
-            console.log(exception)
-          })
-      },
-      onAddServiceVendorClicked () {
-        this.selectedServiceVendor = {
-          name: 'New Service Vendor',
-          description: 'My new service vendor',
-        }
-        this.editServiceVendor = false
-        this.showCreateOrEditServiceVendorDialog = true
-      },
-      onCreateOrEditDialogCanceled () {
-        this.showCreateOrEditServiceVendorDialog = false
-        this.selectedServiceVendor = null
-        this.editServiceVendor = false
-      },
-      onCreateOrEditDialogConfirmed () {
-        this.showCreateOrEditServiceVendorDialog = false
-        this.selectedServiceVendor = null
-        this.editServiceVendor = false
-        this.servicesOfferingsStore.getServiceVendors();
-      },
-      onRowClick(click, row){
-        this.$emit('serviceVendorClicked', row.item)
-      }
-    },
+const {t} = useI18n();
+const $toast = useToast();
+const store = useServiceOfferingsStore();
+
+const edited = ref<ServiceVendor | null>(null);
+const toDelete = ref<ServiceVendor | null>(null);
+const deleting = ref(false);
+const deleteError = ref('');
+
+const vendors = computed(() => store.serviceVendors);
+const headers = computed(() => [
+  {title: t('admin.name'), key: 'name'},
+  {title: t('admin.description'), key: 'description', sortable: false},
+  {title: t('admin.id'), key: 'id'},
+  {title: '', key: 'actions', sortable: false, align: 'end' as const},
+]);
+
+const rowActions = (vendor: ServiceVendor) => [
+  {key: 'developers', title: t('admin.vendors.developers'), icon: 'mdi-account-multiple-outline', onClick: () => emit('serviceVendorClicked', vendor)},
+  {key: 'edit', title: t('admin.edit'), icon: 'mdi-pencil', onClick: () => { edited.value = vendor; }},
+  {key: 'delete', title: t('admin.delete'), icon: 'mdi-delete', color: 'error', onClick: () => {
+    deleteError.value = '';
+    toDelete.value = vendor;
+  }},
+];
+
+async function onDelete() {
+  if (!toDelete.value?.id) return;
+  deleting.value = true;
+  deleteError.value = '';
+  try {
+    await ServiceManagementClient.serviceVendorsApi.deleteServiceVendor(toDelete.value.id);
+    $toast.info(t('admin.vendors.deleted'));
+    toDelete.value = null;
+    store.getServiceVendors();
+  } catch (e) {
+    logRequestError(e);
+    deleteError.value = apiErrorMessage(e, t('admin.vendors.deleteFailed'));
+  } finally {
+    deleting.value = false;
   }
+}
+
+store.getServiceVendors();
+
+defineExpose({add: () => { edited.value = {}; }});
 </script>
 
 <style scoped>
+.vendor-table :deep(tbody tr) { cursor: pointer; }
 </style>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 
 import {computed, onMounted, ref} from 'vue';
+import {useI18n} from 'vue-i18n';
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import {ResourceCredentialReadDTO, ResourceCredentialScope} from "@/api/resource-management/client";
 import { useToast } from '@/utils/toast';
@@ -15,6 +16,9 @@ const props = defineProps({
   },
 });
 
+const $toast = useToast();
+const {t} = useI18n();
+
 const credentials = ref<ResourceCredentialReadDTO[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
@@ -26,15 +30,14 @@ const scopeOptions = [ResourceCredentialScope.RemoteAccess, ResourceCredentialSc
 
 const selectedCredentialIds = ref<string[]>([]);
 
-const tableHeaders = [
-  { title: 'Name', value: 'name' },
-  { title: 'Type', value: 'data.credentialDataType' },
-  { title: 'Scopes', value: 'scopes' },
-  { title: 'ID', value: 'id' },
-];
+const tableHeaders = computed(() => [
+  { title: t('profile.credentials.name'), value: 'name' },
+  { title: t('profile.credentials.type'), value: 'data.credentialDataType' },
+  { title: t('profile.credentials.scopes'), value: 'scopes' },
+  { title: t('profile.credentials.id'), value: 'id' },
+]);
 const deleting = ref(false);
 
-const $toast = useToast();
 
 async function deleteSelectedCredentials() {
   if (!selectedCredentialIds.value.length) return;
@@ -45,10 +48,10 @@ async function deleteSelectedCredentials() {
     );
     await loadCredentialsOfResource();
     selectedCredentialIds.value = [];
-    $toast.success('Credentials deleted');
+    $toast.success(t('devices.credentials.deleted'));
   } catch (_e) {
     console.error('Error deleting credentials', _e);
-    $toast.error('Error deleting credentials');
+    $toast.error(t('devices.credentials.deleteFailed'));
   } finally {
     deleting.value = false;
   }
@@ -75,7 +78,7 @@ function loadCredentialsOfResource() {
         credentials.value = response.data ?? [];
       })
       .catch((err) => {
-        error.value = err?.message ?? 'Error loading credentials';
+        error.value = err?.message ?? t('profile.credentials.loadFailed');
       })
       .finally(() => {
         loading.value = false;
@@ -109,7 +112,7 @@ const filteredCredentials = computed(() => {
           :disabled="!selectedCredentialIds.length || deleting"
           @click="onDeleteClicked"
         >
-          <v-icon color="white">
+          <v-icon>
             mdi-delete
           </v-icon>
         </v-btn>
@@ -129,12 +132,12 @@ const filteredCredentials = computed(() => {
       <v-select
         v-model="selectedScope"
         :items="scopeOptions"
-        label="Credential Scope"
+        :label="$t('devices.credentials.scope')"
         class="my-8"
         density="comfortable"
         clearable
         hide-details
-        placeholder="Keinen Filter (alle)"
+        :placeholder="$t('devices.credentials.allScopes')"
       />
 
       <div
@@ -153,7 +156,7 @@ const filteredCredentials = computed(() => {
         variant="tonal"
         density="comfortable"
       >
-        No credentials found for this resource.
+        {{ $t('devices.credentials.none') }}
       </v-alert>
 
       <div v-else>
@@ -164,7 +167,6 @@ const filteredCredentials = computed(() => {
           item-key="id"
           item-value="id"
           show-expand
-          class="elevation-1"
           :model-value="selectedCredentialIds"
           show-select
           @update:model-value="val => selectedCredentialIds = val"
@@ -208,10 +210,10 @@ const filteredCredentials = computed(() => {
     <!-- Confirm delete dialog -->
     <ConfirmDialog
       :show="showConfirmDeleteDialog"
-      title="Delete credentials"
-      :text="`Do you want to delete ${selectedCredentialIds.length} credential(s)?`"
-      confirm-button-label="Delete"
-      cancel-button-label="Cancel"
+      :title="$t('devices.credentials.deleteTitle')"
+      :text="$t('devices.credentials.deleteText', selectedCredentialIds.length)"
+      :confirm-button-label="$t('devices.delete')"
+      :cancel-button-label="$t('devices.cancel')"
       :attention="true"
       @canceled="showConfirmDeleteDialog = false"
       @confirmed="onConfirmDelete"
@@ -221,7 +223,7 @@ const filteredCredentials = computed(() => {
 
 <style scoped>
 pre {
-  background: #f5f5f5;
+  background: rgb(var(--v-theme-soft));
   padding: 8px;
   border-radius: 4px;
   font-size: 12px;

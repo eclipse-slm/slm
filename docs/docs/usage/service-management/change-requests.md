@@ -7,6 +7,13 @@ and a **risk class**. The risk class decides who has to approve it. Resources un
 operations only through an approved change request. Agents and devices never start jobs themselves: they propose a
 change request.
 
+::: info GO TO
+Change requests
+:::
+
+The list can be searched and filtered by state. Click a change request to see what changes and to approve, reject,
+withdraw or run it, depending on its state and your permissions.
+
 This page describes how an approved change request is executed and what the SLM does when an execution does not end
 as expected. Approval rules and automatic approvals are described in [Autonomy Policies](./autonomy-policies.md),
 waiting for a production window in [Production Windows](./production-windows.md).

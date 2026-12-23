@@ -24,15 +24,16 @@ Consul UI (`https://consul.<host>` or `http://<host>:{{ $consul.ports.http }}`).
 ## Failing jobs
 
 Installing capabilities, running profilers and deploying services is executed as jobs of the
-[Ansible Service](./ansible-service). An overview of all jobs can be found in the **Jobs** section of the UI. The status
-column shows whether a job failed or was successful.
+[Ansible Service](./ansible-service). **Jobs** in the UI lists all jobs. The column **Status**
+shows whether a job failed or was successful; click a status above the list to show only these jobs.
 
 ![failing-jobs-slm-overview](/img/figures/development/failing-jobs-slm-overview.png)
 
-Select a job to open its detail view with the error code and message, the events of the playbook run, the recap per
-host and the complete log. Attach the log and a screenshot of the job view when
+Click a job to open its page. For a failed job it shows the cause and what you can do next. **Progress** lists the steps of
+the playbook, **Log** the complete log, **Events** the events of the run and **Recap** the result per host. Progress and
+log of a running job are updated live. Attach the log and a screenshot of the job view when
 [reporting an issue](/docs/usage/common/reporting-issues). Administrators find all jobs of the realm and the state of
-the execution environment images under **Admin → Ansible Service**. The logs of finished jobs are removed after the
+the execution environment images under **Admin → Ansible service**. The logs of finished jobs are removed after the
 [log retention period](./ansible-service#job-log-retention) (default 90 days); the job itself is kept.
 
 How to analyze failing jobs via the API, the job containers and the typical causes are described in
@@ -64,13 +65,8 @@ deployment capabilities are available in the UI. Check the log of the container
 (`docker logs eclipse-slm-resource-management-init-1`) for the reason:
 
 <figure>
-    <img src='/img/figures/installation/known-issues-missing-dcs-dc-button-disabled.png' alt="Deployment capability button disabled">
-    <figcaption>Deployment Capability button disabled because of missing device deployment capabilities</figcaption>
-</figure>
-
-<figure>
-    <img src='/img/figures/installation/known-issues-missing-dcs-cluster-button-disabled.png' alt="Cluster button disabled">
-    <figcaption>Cluster button disabled because of missing cluster deployment capabilities</figcaption>
+    <img src='/img/figures/installation/known-issues-missing-dcs-dc-button-disabled.png' alt="Actions menu of a device without capabilities">
+    <figcaption>The entry <b>Capabilities</b> in the actions menu of a device is disabled because no capabilities are available</figcaption>
 </figure>
 
 To retry immediately, start the init container again:
@@ -82,20 +78,15 @@ docker start -a eclipse-slm-resource-management-init-1
 The container imports the capabilities and stops by itself. After reloading the UI, the capabilities are available:
 
 <figure>
-    <img src='/img/figures/installation/known-issues-missing-dcs-dc-button-enabled.png' alt="Deployment capability button enabled">
-    <figcaption>Deployment Capability button enabled</figcaption>
-</figure>
-
-<figure>
-    <img src='/img/figures/installation/known-issues-missing-dcs-cluster-types-available.png' alt="Cluster types available">
-    <figcaption>Default cluster types available in the selection form</figcaption>
+    <img src='/img/figures/installation/known-issues-missing-dcs-dc-button-enabled.png' alt="Actions menu of a device with capabilities">
+    <figcaption>The entry <b>Capabilities</b> is enabled</figcaption>
 </figure>
 
 The same applies to the default service offerings, which are imported by `eclipse-slm-service-management-init-1`.
 
 ### The Admin section is not visible
 
-Only users with the Keycloak realm role `slm-admin` see the **Admin** section. See
+Only users with the Keycloak realm role `slm-admin` see **Admin** in the menu. See
 [First Steps – Step 3](/docs/getting-started/first-steps/step3-create-service-vendor#make-default-user-an-admin).
 
 ## Reporting issues

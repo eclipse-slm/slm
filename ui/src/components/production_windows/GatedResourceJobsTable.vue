@@ -4,56 +4,56 @@
       <overview-heading :text="t(`${prefix}.Jobs.ResourceTitle`)" />
     </template>
 
-    <v-card-text>
-      <v-data-table
-        id="table-gated-resource-jobs"
-        :headers="headers"
-        :items="jobs"
-        item-value="id"
-        density="compact"
-      >
-        <template #item.kind="{ item }">
-          <v-chip
-            size="small"
-            :color="gatedJobStateColor(item.state)"
-            :prepend-icon="isAwaitingApproval(item) ? 'mdi-account-clock-outline' : 'mdi-calendar-clock'"
-          >
-            {{ t(`${prefix}.JobTypes.${item.kind}`) }}
-          </v-chip>
-        </template>
-        <template #item.resource="{ item }">
-          {{ resourcesText(item) }}
-        </template>
-        <template #item.lastEvaluation="{ item }">
-          <span class="text-body-small">{{ item.lastEvaluation ?? '' }}</span>
-        </template>
-        <template #item.nextWindowStart="{ item }">
-          {{ formatDateTime(item.nextWindowStart) }}
-        </template>
-        <template #item.deadline="{ item }">
-          {{ formatDateTime(item.deadline) }}
-        </template>
-        <template #item.actions="{ item }">
-          <v-btn
-            v-if="isAwaitingApproval(item) && item.requestedBy === userStore.userId"
-            icon="mdi-file-sign"
-            variant="text"
-            size="small"
-            color="primary"
-            :title="t(`${prefix}.Approval.ChangeRequest`)"
-            @click="gatedJobsStore.propose(item)"
-          />
-          <v-btn
-            icon="mdi-cancel"
-            variant="text"
-            size="small"
-            color="error"
-            :title="t(`${prefix}.Jobs.Cancel`)"
-            @click="jobToCancel = item"
-          />
-        </template>
-      </v-data-table>
-    </v-card-text>
+    <v-data-table
+      id="table-gated-resource-jobs"
+      class="slm-stack"
+      :cell-props="stackedCells"
+      :hide-default-footer="jobs.length <= 10"
+      :headers="headers"
+      :items="jobs"
+      item-value="id"
+      density="compact"
+    >
+      <template #item.kind="{ item }">
+        <v-icon
+          :icon="isAwaitingApproval(item) ? 'mdi-account-clock-outline' : 'mdi-calendar-clock'"
+          :color="gatedJobStateColor(item.state)"
+          size="18"
+          class="mr-1"
+        />
+        {{ t(`${prefix}.JobTypes.${item.kind}`) }}
+      </template>
+      <template #item.resource="{ item }">
+        {{ resourcesText(item) }}
+      </template>
+      <template #item.lastEvaluation="{ item }">
+        <span class="text-body-small">{{ item.lastEvaluation ?? '' }}</span>
+      </template>
+      <template #item.nextWindowStart="{ item }">
+        {{ formatDateTime(item.nextWindowStart) }}
+      </template>
+      <template #item.deadline="{ item }">
+        {{ formatDateTime(item.deadline) }}
+      </template>
+      <template #item.actions="{ item }">
+        <v-btn
+          v-if="isAwaitingApproval(item) && item.requestedBy === userStore.userId"
+          icon="mdi-file-sign"
+          variant="text"
+          size="small"
+          :title="t(`${prefix}.Approval.ChangeRequest`)"
+          @click="gatedJobsStore.propose(item)"
+        />
+        <v-btn
+          icon="mdi-cancel"
+          variant="text"
+          size="small"
+          color="error"
+          :title="t(`${prefix}.Jobs.Cancel`)"
+          @click="jobToCancel = item"
+        />
+      </template>
+    </v-data-table>
 
     <ConfirmDialog
       :show="jobToCancel !== null"
@@ -78,18 +78,19 @@ import type { GatedResourceJob } from '@/api/resource-management/client';
 import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import OverviewHeading from '@/components/base/OverviewHeading.vue';
 import { formatDateTime } from '@/utils/dateUtils';
+import { stackedCells } from '@/utils/stackedCells';
 import { gatedJobStateColor } from '@/utils/gatedJob';
 import { isAwaitingApproval } from '@/utils/resourceJobProposal';
 import { useUserStore } from '@/stores/userStore';
 import { useGatedResourceJobsStore } from '@/stores/gatedResourceJobsStore';
-import { useResourceDevicesStore } from '@/stores/resourceDevicesStore';
+import { useDeviceNamesStore } from '@/stores/deviceNamesStore';
 import { useResourceClustersStore } from '@/stores/resourceClustersStore';
 
 const { t } = useI18n();
 const $toast = useToast();
 const gatedJobsStore = useGatedResourceJobsStore();
+const deviceNamesStore = useDeviceNamesStore();
 const userStore = useUserStore();
-const resourceDevicesStore = useResourceDevicesStore();
 const resourceClustersStore = useResourceClustersStore();
 const prefix = 'ProductionWindows';
 
@@ -104,15 +105,15 @@ const headers = computed(() => [
   { title: t(`${prefix}.Jobs.Columns.LastEvaluation`), key: 'lastEvaluation', sortable: false },
   { title: t(`${prefix}.Jobs.Columns.NextWindowStart`), key: 'nextWindowStart' },
   { title: t(`${prefix}.Jobs.Columns.Deadline`), key: 'deadline' },
-  { title: t(`${prefix}.Jobs.Columns.Actions`), key: 'actions', sortable: false, align: 'center' as const },
+  { title: '', key: 'actions', sortable: false, align: 'end' as const },
 ]);
 
 onMounted(() => gatedJobsStore.startPolling());
 onUnmounted(() => gatedJobsStore.stopPolling());
 
 function resourcesText(job: GatedResourceJob) {
-  return (job.resourceIds ?? []).map(id => resourceDevicesStore.resourceById(id)?.hostname
-    ?? resourceClustersStore.clusterById(id)?.name
+  return (job.resourceIds ?? []).map(id => resourceClustersStore.clusterById(id)?.name
+    ?? deviceNamesStore.nameOf(id)
     ?? id).join(', ') || '-';
 }
 

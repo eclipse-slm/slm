@@ -12,10 +12,10 @@
         "devices": {
           "title": "Devices",
           "instances": {
-            "title": "Instances"
+            "title": "All devices"
           },
           "types": {
-            "title": "Types"
+            "title": "Device types"
           }
         },
         "clusters": {
@@ -24,10 +24,10 @@
         "discovery": {
           "title": "Discovery",
           "inbox": {
-              "title": "Inbox"
+            "title": "Found devices"
           },
           "jobs": {
-            "title": "Jobs"
+            "title": "Scans"
           },
           "drivers": {
             "title": "Drivers"
@@ -37,10 +37,10 @@
       "services": {
         "title": "Services",
         "serviceOfferings": {
-          "title": "Service Offerings"
+          "title": "Catalog"
         },
         "serviceVendor": {
-          "title": "Service Vendor"
+          "title": "Manage offerings"
         },
         "services": {
           "title": "Services"
@@ -49,7 +49,7 @@
           "title": "Rollouts"
         },
         "autonomyPolicies": {
-          "title": "Autonomy Policies",
+          "title": "Autonomy policies",
           "intro": "An autonomy policy is a versioned, human-approved envelope for a set of resources and service instances. Change requests inside the envelope are approved automatically.",
           "loadFailed": "The autonomy policies could not be loaded",
           "create": "New policy",
@@ -230,35 +230,34 @@
           }
         },
         "changeRequests": {
-          "title": "Change Requests"
+          "title": "Change requests"
         }
       },
-
       "admin": {
         "title": "Admin",
-        "components":{
+        "components": {
           "title": "Components"
         },
-        "service-categories":{
-          "title": "Service Categories"
+        "service-categories": {
+          "title": "Service categories"
         },
-        "service-vendors":{
-          "title": "Service Vendors"
+        "service-vendors": {
+          "title": "Service vendors"
         },
-        "capabilities":{
+        "capabilities": {
           "title": "Capabilities"
         },
-        "profilers":{
+        "profilers": {
           "title": "Profilers"
         },
         "production-windows": {
-          "title": "Production Windows"
+          "title": "Production windows"
         },
-        "change-management":{
-          "title": "Change Management"
+        "change-management": {
+          "title": "Change management"
         },
-        "ansible-service":{
-          "title": "Ansible Service",
+        "ansible-service": {
+          "title": "Ansible service",
           "tabs": {
             "jobs": "Jobs",
             "operations": "Operations",
@@ -267,8 +266,6 @@
           "jobs": {
             "filter": {
               "status": "Status",
-              "resourceId": "Resource ID",
-              "resourceIdInvalid": "Not a valid UUID",
               "user": "User",
               "since": "Created",
               "since1h": "Last hour",
@@ -280,13 +277,9 @@
             "column": {
               "status": "Status",
               "owner": "Owner",
-              "service": "Service / capability",
-              "playbook": "Repository / playbook",
               "image": "Image",
               "createdAt": "Created",
-              "duration": "Duration",
-              "errorCode": "Error",
-              "actions": "Actions"
+              "duration": "Duration"
             },
             "cancel": "Cancel",
             "cancelFailed": "Job {id} could not be canceled",
@@ -320,10 +313,7 @@
               "image": "Image",
               "present": "Available",
               "usedByJobs": "Used by",
-              "lastUsedAt": "Last used",
-              "pulling": "Pull state",
-              "lastPullError": "Last pull error",
-              "actions": "Actions"
+              "lastUsedAt": "Last used"
             },
             "default": "Default",
             "present": "Present",
@@ -343,13 +333,42 @@
               "pull-error": "Pull of {image} could not be started"
             }
           }
+        },
+        "users": {
+          "title": "Users and roles"
         }
+      },
+      "about": {
+        "title": "About SLM"
       }
+    },
+    "group": {
+      "overview": "Overview",
+      "infrastructure": "Infrastructure",
+      "applications": "Applications",
+      "automation": "Automation",
+      "administration": "Administration"
     }
   },
-
   "avatar": "Edge Deployment",
-  "buttons": "Buttons",
+  "buttons": {
+    "Generate": "Generate UUID",
+    "Cancel": "Cancel",
+    "Back": "Back",
+    "Save": "Save",
+    "Edit": "Edit",
+    "RandomDevice": "Random Device",
+    "Hide_info": "Cancel",
+    "Order": "Order",
+    "Checkout": "Checkout",
+    "Next": "Next",
+    "Finish": "Finish",
+    "Update": "Update",
+    "Create": "Create",
+    "AddLogic": "Add Logic",
+    "AddProperty": "Add Property",
+    "AddRequirement": "Add Requirement"
+  },
   "calendar": "Calendar",
   "charts": "Charts",
   "components": "Components",
@@ -390,11 +409,9 @@
   "vforms": "Validation Forms",
   "widgets": "Widgets",
   "wizard": "Wizard",
-
   "title.dashboard": "Dashboard",
   "title.resources": "Resources",
   "title.services": "Services",
-
   "SelectedDevice": {
     "DeviceInfos": "Device Infos",
     "connection": {
@@ -413,7 +430,6 @@
     "Token": "Access Token",
     "Services": "Services"
   },
-
   "vuetify": {
     "dataIterator": {
       "itemsPerPageText": "Resources per page",
@@ -437,26 +453,6 @@
     "Connection": "Connection",
     "URL": "URL"
   },
-
-  "buttons": {
-    "Generate": "Generate UUID",
-    "Cancel": "Cancel",
-    "Back": "Back",
-    "Save": "Save",
-    "Edit": "Edit",
-    "RandomDevice": "Random Device",
-    "Hide_info": "Cancel",
-    "Order": "Order",
-    "Checkout": "Checkout",
-    "Next": "Next",
-    "Finish": "Finish",
-    "Update": "Update",
-    "Create": "Create",
-    "AddLogic": "Add Logic",
-    "AddProperty": "Add Property",
-    "AddRequirement": "Add Requirement"
-  },
-
   "infoText": {
     "NoDevice": "No Devices detected, please reload the page",
     "NoService": "No Service detected, please reload the page",
@@ -467,24 +463,19 @@
     "SelectedDevice": "Selected Device",
     "ReloadPage": "Reload Page"
   },
-
   "RequirementLabels": {
     "PropertySemanticId": "Property Semantic Id",
     "PropertyValue": "Property Value",
     "ParentSubmodelsSemanticIds": "Parent Submodel Semantic Ids"
   },
-
-  "ServiceLabels": {
-    "Images": "Images",
-    "Documents": "Documents",
-    "Service_Requirements": "Service Requirements",
-    "Overview": "Overview",
-    "ChooseDeploymentType": "Choose a Deployment Type",
-    "Bill_Of_Materials": "Bill of Materials",
-    "Dependencies": "Dependencies"
-  },
-
   "BillOfMaterials": {
+    "Replace": "Replace",
+    "ManageText": "Shown in the catalog. Once the version is in use, it can no longer be replaced or removed.",
+    "CreateText": "Optional. Shown in the catalog, can also be added later.",
+    "Stored": "This version has a bill of materials.",
+    "RemoveTitle": "Remove the bill of materials?",
+    "RemoveText": "The catalog and the digital twin of the version no longer show it.",
+    "RemoveFailed": "The bill of materials was not removed",
     "Title": "Bill of materials",
     "None": "This version has no bill of materials.",
     "Upload": "Upload",
@@ -494,7 +485,6 @@
     "Uploaded": "Bill of materials uploaded",
     "Removed": "Bill of materials removed",
     "UploadFailed": "Upload of the bill of materials failed",
-    "Format": "Format",
     "Subject": "Describes",
     "Name": "Name",
     "Version": "Version",
@@ -506,7 +496,6 @@
     "Quantization": "Quantization",
     "Datasets": "Datasets"
   },
-
   "OfferingDependencies": {
     "Title": "Dependencies",
     "Hint": "Service instances of other service offerings that must run when an instance of this version is deployed.",
@@ -520,14 +509,6 @@
     "Add": "Add dependency",
     "InvalidVersionRange": "Invalid version range"
   },
-
-  "ServiceStepper": {
-    "Common": "Common",
-    "Deployment_Type": "DeploymentType",
-    "Service_Options": "Service Options",
-    "Requirements": "Requirements"
-  },
-
   "AAS": {
     "SubmodelTemplates": {
       "DigitalNameplateV3": {
@@ -655,7 +636,7 @@
     "headers": {
       "created": "Created",
       "finished": "Finished",
-      "offering": "Service Offering",
+      "offering": "Service",
       "mode": "Operation",
       "state": "State",
       "progress": "Progress",
@@ -699,8 +680,7 @@
         "Window": "Window",
         "Conditions": "Conditions",
         "Timeout": "Timeout (min)",
-        "Resources": "Resources",
-        "Actions": "Actions"
+        "Resources": "Resources"
       },
       "NonProductionTime": "outside shifts"
     },
@@ -766,7 +746,6 @@
     },
     "Assignments": {
       "None": "No resource has a production window",
-      "Resources": "Resources",
       "Profile": "Profile",
       "Assign": "Assign",
       "Remove": "Remove production window",
@@ -781,13 +760,8 @@
         "State": "Window",
         "Detail": "Detail",
         "OpenUntil": "Open until",
-        "NextWindowStart": "Next window",
-        "Actions": "Actions"
-      },
-      "Open": "open",
-      "Closed": "closed",
-      "NoWindow": "none",
-      "Unknown": "unknown"
+        "NextWindowStart": "Next window"
+      }
     },
     "Jobs": {
       "Title": "Jobs waiting for a production window",

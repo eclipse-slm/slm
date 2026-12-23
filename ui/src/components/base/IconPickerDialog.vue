@@ -81,7 +81,7 @@ function useManualName() {
 <template>
   <CustomDialog
     :show="show"
-    title="Select icon"
+    :title="$t('devices.icons.title')"
     width="720"
     hide-actions
     @canceled="emit('canceled')"
@@ -102,7 +102,7 @@ function useManualName() {
           variant="tonal"
           class="mb-4"
         >
-          Icon list could not be loaded. Enter an icon name instead.
+          {{ $t('devices.icons.loadFailed') }}
         </v-alert>
         <div class="d-flex align-center ga-2">
           <v-text-field
@@ -118,15 +118,15 @@ function useManualName() {
             :disabled="!manualName.trim()"
             @click="useManualName"
           >
-            Use
+            {{ $t('devices.icons.use') }}
           </v-btn>
         </div>
       </div>
       <div v-else>
         <v-text-field
           v-model="searchInput"
-          placeholder="Search icons"
-          aria-label="Search icons"
+          :placeholder="$t('devices.icons.search')"
+          :aria-label="$t('devices.icons.search')"
           prepend-inner-icon="mdi-magnify"
           variant="outlined"
           density="compact"
@@ -166,7 +166,7 @@ function useManualName() {
           v-if="rows.length === 0"
           class="text-center text-medium-emphasis pa-4"
         >
-          No icons found
+          {{ $t('devices.icons.none') }}
         </div>
       </div>
     </template>

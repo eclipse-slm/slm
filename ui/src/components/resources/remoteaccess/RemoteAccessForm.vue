@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
+import {useI18n} from "vue-i18n";
 import {useField, useForm} from "vee-validate";
 import CredentialForm from '@/components/credentials/CredentialForm.vue';
 import {CredentialFormData} from '@/components/credentials/CredentialTypes';
@@ -11,6 +12,7 @@ import {debounce} from "chart.js/helpers";
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: RemoteAccessFormData): void }>();
 const props = defineProps<{ modelValue: RemoteAccessFormData }>();
+const {t} = useI18n();
 
 // Stores
 const resourceDevicesStores = useResourceDevicesStore();
@@ -32,7 +34,7 @@ watch(showRemoteAccessUsername, (value) => {
   if (!value) {
     remoteAccessUsername.value = '';
     remoteAccessUsernameField.value = '';
-  } else {
+  } else if (remoteAccessUsername.value) {
     remoteAccessUsernameField.value = remoteAccessUsername.value;
   }
 });
@@ -49,18 +51,18 @@ const { validate } = useForm({
     credentialFormData: undefined
   }
 });
-const { value: connectionTypeField, errorMessage: connectionTypeError } = useField<string>('connectionTypeName', (v: string | undefined) => v ? true : 'Connection Type is required');
+const { value: connectionTypeField, errorMessage: connectionTypeError } = useField<string>('connectionTypeName', (v: string | undefined) => v ? true : t('devices.remoteAccess.typeRequired'));
 const { value: connectionPortField, errorMessage: connectionPortError } = useField<number | string>('connectionPort', (v: number | string | null | undefined) => {
-   if (v === undefined || v === null || v === '') return 'Connection Port is required';
+   if (v === undefined || v === null || v === '') return t('devices.remoteAccess.portRequired');
    const n = Number(v);
-   if (isNaN(n) || n < 1 || n > 65535) return 'Port must be a number between 1 and 65535';
+   if (isNaN(n) || n < 1 || n > 65535) return t('devices.remoteAccess.portInvalid');
    return true;
  });
 const { value: remoteAccessUsernameField, errorMessage: remoteAccessUsernameError } = useField<string>(
   'remoteAccessUsername',
   (v: string | undefined) => {
     if (!showRemoteAccessUsername.value) return true;
-    return v ? true : 'Username is required';
+    return v ? true : t('profile.credentials.form.usernameRequired');
   }
 );
 
@@ -77,7 +79,8 @@ watch(() => props.modelValue, (val) => {
 const credentialFormValid = computed(() => credentialFormData.value?.isFormValid ?? false);
 
 const emitDebounced = debounce(() => {
-  validate().then((validationResult) => {
+  // Silent: fields the user has not touched yet are not marked as wrong
+  validate({mode: 'silent'}).then((validationResult) => {
     const formValid = validationResult.valid && credentialFormValid.value;
     const formData = createFormData(formValid);
     emit('update:modelValue', formData);
@@ -103,12 +106,15 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
 
 <template>
   <v-row>
-    <v-col cols="9">
+    <v-col
+      cols="12"
+      sm="7"
+    >
       <v-select
         id="resource-select-connection-type"
         v-model="connectionTypeField"
         required
-        label="Connection Type"
+        :label="$t('devices.remoteAccess.type')"
         prepend-icon="mdi-connection"
         :items="resourceConnectionTypes"
         item-title="prettyName"
@@ -117,12 +123,15 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
         :error-messages="connectionTypeError"
       />
     </v-col>
-    <v-col cols="3">
+    <v-col
+      cols="12"
+      sm="5"
+    >
       <v-text-field
         v-model="connectionPortField"
         type="number"
         required
-        label="Connection Port"
+        :label="$t('devices.remoteAccess.port')"
         prepend-icon="mdi-counter"
         persistent-placeholder
         :error-messages="connectionPortError"
@@ -133,7 +142,7 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
   <v-text-field
     v-if="showRemoteAccessUsername"
     v-model="remoteAccessUsername"
-    label="Username"
+    :label="$t('profile.credentials.form.username')"
     prepend-icon="mdi-account"
     :error="!!remoteAccessUsernameError"
     :error-messages="remoteAccessUsernameError"

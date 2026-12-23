@@ -1,105 +1,113 @@
 <template>
-  <confirm-dialog
-    :show="active"
-    title="Delete resources"
-    cancel-button-label="Cancel"
-    confirm-button-label="Delete"
-    width="35%"
-    :attention="true"
-    @canceled="closeDialog"
-    @confirmed="onConfirmButtonClicked"
+  <ConfirmDialog
+    :show="show"
+    :title="$t('devices.deleteTitle')"
+    :cancel-button-label="$t(running ? 'devices.deleteStop' : 'devices.cancel')"
+    :confirm-button-label="$t('devices.delete')"
+    :confirm-button-disabled="tooMany || running"
+    width="520"
+    attention
+    @canceled="onCancel"
+    @confirmed="remove"
   >
     <template #content>
-      <v-container>
-        Do you want to delete the selected resources?
-        <v-data-table
-          :headers="tableHeaders"
-          :items="resources"
-          hide-default-footer
-          items-per-page="-1"
+      <v-alert
+        v-if="tooMany"
+        type="warning"
+      >
+        {{ $t('devices.deleteTooMany', {max: MAX_BULK_DEVICES, count: $n(resourceIds.length)}) }}
+      </v-alert>
+      <template v-else>
+        <p>
+          {{ resourceIds.length === 1
+            ? $t('devices.deleteOne', {name: nameOf(resourceIds[0])})
+            : $t('devices.deleteText', {count: $n(resourceIds.length)}) }}
+        </p>
+        <ul
+          v-if="resourceIds.length > 1"
+          class="my-3 ml-5"
         >
-          <template #item.product="{ item }">
-            <div>
-              {{ DeviceUtils.getProduct(item.id) }}
-            </div>
-          </template>
-
-          <template #item.manufacturer="{ item }">
-            <div>
-              {{ DeviceUtils.getManufacturer(item.id) }}
-            </div>
-          </template>
-        </v-data-table>
-        <div
-          v-if="loading"
-          style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.7); display: flex; align-items: center; justify-content: center; z-index: 10;"
-        >
-          <v-progress-circular
-            v-if="loading"
-            indeterminate
-            color="primary"
-            size="64"
+          <li
+            v-for="id in resourceIds.slice(0, SHOWN)"
+            :key="id"
+          >
+            {{ nameOf(id) }}
+          </li>
+          <li
+            v-if="resourceIds.length > SHOWN"
+            class="text-muted"
+          >
+            {{ $t('devices.deleteMore', {count: $n(resourceIds.length - SHOWN)}) }}
+          </li>
+        </ul>
+        <template v-if="running">
+          <v-progress-linear
+            :model-value="done / entries.length * 100"
+            color="secondary"
+            rounded
           />
-        </div>
-      </v-container>
+          <p
+            aria-live="polite"
+            class="mt-2"
+          >
+            {{ $t('devices.deleteProgress', {done: $n(done), total: $n(entries.length)}) }}
+          </p>
+        </template>
+      </template>
     </template>
-  </confirm-dialog>
+  </ConfirmDialog>
 </template>
 
 <script setup lang="ts">
-import {toRef, computed, ref} from "vue";
-import ResourceManagementClient from "@/api/resource-management/resource-management-client";
-import {storeToRefs} from "pinia";
-import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
-import DeviceUtils from "@/utils/deviceUtils";
-import logRequestError from "@/api/restApiHelper";
+import {computed} from 'vue';
+import {useI18n} from 'vue-i18n';
+import ResourceManagementClient from '@/api/resource-management/resource-management-client';
+import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
+import {useDeviceNamesStore} from '@/stores/deviceNamesStore';
+import {useResourceDevicesStore} from '@/stores/resourceDevicesStore';
+import {MAX_BULK_DEVICES, useBulkRun} from '@/utils/bulkRun';
+import {useToast} from '@/utils/toast';
 
-const props = defineProps({
-  show: {
-    type: Boolean,
-    default: false
-  },
-  resourceIds: {
-    type: Array,
-    default: () => []
-  }
+const SHOWN = 8;
+
+const props = defineProps<{show: boolean, resourceIds: string[]}>();
+/** `completed` gets the devices that were deleted; the others are still there. */
+const emit = defineEmits<{canceled: [], completed: [deleted: string[]]}>();
+
+const {t, n} = useI18n();
+const $toast = useToast();
+const store = useResourceDevicesStore();
+const names = useDeviceNamesStore();
+const nameOf = (id: string) => names.nameOf(id) ?? id;
+const tooMany = computed(() => props.resourceIds.length > MAX_BULK_DEVICES);
+
+const {entries, running, stoppedBy, done, run, cancel} = useBulkRun(async id => {
+  await ResourceManagementClient.resourcesApi.deleteResource(id);
+  return 'started';
 });
 
-const emit = defineEmits(['canceled', 'completed']);
-
-const resourceDevicesStore = useResourceDevicesStore();
-const { resourceById } = storeToRefs(resourceDevicesStore);
-
-const active = toRef(props, 'show');
-const loading = ref(false)
-
-const tableHeaders = [
-  { title: "Product", value: "product" },
-  { title: "Manufacturer", value: "manufacturer" },
-  { title: "Hostname", value: "hostname" },
-  { title: "IP ", value: "ip" },
-];
-
-const resources = computed(() =>
-    props.resourceIds
-        .map((id) => resourceById.value(id))
-        .filter(Boolean)
-);
-
-function closeDialog() {
-  emit('canceled');
+function onCancel() {
+  if (running.value) {
+    cancel();
+  } else {
+    emit('canceled');
+  }
 }
 
-async function onConfirmButtonClicked() {
-  loading.value = true;
-  await Promise.allSettled(
-      props.resourceIds.map(resourceId =>
-          ResourceManagementClient.resourcesApi.deleteResource(resourceId).then(() => {
-          }).catch(logRequestError)
-      )
-  );
-  loading.value = false;
-  emit('completed');
+async function remove() {
+  await run([...props.resourceIds]);
+  const deleted = entries.value.filter(({state}) => state === 'started').map(({id}) => id);
+  const failed = entries.value.filter(({state}) => state === 'failed');
+  if (failed.length > 0) {
+    const notStarted = entries.value.filter(({state}) => state === 'not-started').length;
+    $toast.error([
+      t('devices.deleteFailed', {count: n(failed.length)}, failed.length),
+      failed[0].message,
+      stoppedBy.value === 'failures' && notStarted > 0 ? t('devices.deleteStopped', {count: n(notStarted)}, notStarted) : '',
+    ].filter(Boolean).join(' '));
+  }
+  // Only now: the pages react to a removed device
+  deleted.forEach(id => store.deleteResource(id));
+  emit('completed', deleted);
 }
 </script>

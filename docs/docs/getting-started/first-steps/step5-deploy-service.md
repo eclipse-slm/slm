@@ -1,24 +1,31 @@
 # Step 5: Deploy a service
 
-In the last step we will deploy your created service offering from [Step 4](./step4-create-service-offering). The new offering is now listed in the
-Service Offering catalog available via Menu Item `Service Offerings`:
+In the last step we deploy the service offering you created in [Step 4](./step4-create-service-offering). The offering is
+now listed in the catalog:
 
-![first-steps-step5-wizard-service-offering-overview](/img/figures/first-steps/first-steps-step5-wizard-service-offering-overview.png)
+::: info GO TO
+Catalog
+:::
 
-To see the details of your service offering click on it:
-![first-steps-step5-wizard-service-offering-details](/img/figures/first-steps/first-steps-step5-wizard-service-offering-details.png)
+![Catalog with the new offering](/img/figures/first-steps/first-steps-step5-wizard-service-offering-overview.png)
 
-Click the `ORDER` button. Select the device you added in [Step 1](./step1-add-resource) as `Deployment Resource`. The service options can be changed or left at the default values. Click on the `CHECKOUT` button to deploy the service offering on the selected resource:
-![first-steps-step5-wizard-deploy](/img/figures/first-steps/first-steps-step5-wizard-deploy.png)
+Click the offering to see its details:
+![Details of the offering](/img/figures/first-steps/first-steps-step5-wizard-service-offering-details.png)
 
-The deployment of the service on your device is triggered and will take some time. After the deployment was successful you should see the service instance in the overview in the `Services` section:
-![first-steps-step5-wizard-service-instance](/img/figures/first-steps/first-steps-step5-wizard-service-instance.png)
+Click **Deploy**. Select the device you added in [Step 1](./step1-add-resource) under **Where**. Under **Settings** you
+can change the service options or keep the default values. Check the summary and click **Deploy**:
+![Page to deploy the service](/img/figures/first-steps/first-steps-step5-wizard-deploy.png)
 
-If you click on the port of the service instance your deployed Node-RED instance should open:
-![first-steps-step5-wizard-result](/img/figures/first-steps/first-steps-step5-wizard-result.png)
+The deployment starts as a job and takes some time. You can follow it under **Jobs**. After it was successful you see the
+service under **Services**:
+![List of services](/img/figures/first-steps/first-steps-step5-wizard-service-instance.png)
+
+Click the port of the service to open your Node-RED instance:
+![Node-RED](/img/figures/first-steps/first-steps-step5-wizard-result.png)
 
 **Congratulations, you have deployed your first service using the Service Lifecycle Management!** 
 
-To delete the Deployment go back to the service view and click on the :wastebasket: button. Confirm the deletion by clicking on `YES` in the pop-up:
+To remove the service, open its actions menu (three dots) under **Services** and select **Delete**. Confirm with
+**Delete**:
 
-![first-steps-step5-delete-service-instance](/img/figures/first-steps/first-steps-step5-delete-service-instance.png)
+![Dialog to delete a service](/img/figures/first-steps/first-steps-step5-delete-service-instance.png)

@@ -6,6 +6,7 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.BillOfMaterialsTooLargeException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.InvalidBillOfMaterialsException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
+import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingWriteGuard;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +54,9 @@ class ServiceOfferingVersionsBillOfMaterialsRestControllerTest extends AbstractR
 
     @MockitoBean
     private ServiceOfferingVersionHandler serviceOfferingVersionHandler;
+
+    @MockitoBean
+    private ServiceOfferingWriteGuard writeGuard;
 
     private String path() {
         return "/services/offerings/" + offeringId + "/versions/" + versionId + "/bill-of-materials";

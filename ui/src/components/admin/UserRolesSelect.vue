@@ -1,14 +1,26 @@
 <script setup lang="ts">
-import { operatorWithoutEffect, ROLE_ADMIN, roleConflict, roleDescription } from '@/components/admin/userRoles';
+import { useI18n } from 'vue-i18n';
+import { operatorWithoutEffect, ROLE_ADMIN, roleConflicts, roleDescriptionKey } from '@/components/admin/userRoles';
 
 const selected = defineModel<string[]>({ required: true });
 
-defineProps<{
+const props = defineProps<{
   /** Roles that can be assigned */
   roles: string[];
   /** Administrators cannot revoke their own admin role */
   adminLocked?: boolean;
 }>();
+
+const { t } = useI18n();
+
+const isLocked = (role: string) => Boolean(props.adminLocked) && role === ROLE_ADMIN;
+
+function hint(role: string): string {
+  const conflicts = roleConflicts(role, selected.value);
+  return isLocked(role) ? t('admin.users.ownAdmin')
+    : conflicts.length > 0 ? t('admin.users.conflict', { roles: conflicts.join(', ') })
+      : t(roleDescriptionKey(role));
+}
 </script>
 
 <template>
@@ -19,11 +31,8 @@ defineProps<{
       v-model="selected"
       :value="role"
       :label="role"
-      :disabled="(adminLocked && role === ROLE_ADMIN)
-        || (!selected.includes(role) && roleConflict(role, selected) !== undefined)"
-      :hint="adminLocked && role === ROLE_ADMIN
-        ? 'Your own admin role can only be revoked by another administrator'
-        : roleConflict(role, selected) ?? roleDescription(role)"
+      :disabled="isLocked(role) || (!selected.includes(role) && roleConflicts(role, selected).length > 0)"
+      :hint="hint(role)"
       persistent-hint
       density="compact"
       :data-testid="`role-${role}`"
@@ -31,11 +40,9 @@ defineProps<{
     <v-alert
       v-if="operatorWithoutEffect(selected)"
       type="info"
-      variant="tonal"
-      density="compact"
       class="mt-4"
     >
-      Agents and devices never start jobs, slm-operator has no effect for this user.
+      {{ $t('admin.users.operatorNoEffect') }}
     </v-alert>
   </div>
 </template>

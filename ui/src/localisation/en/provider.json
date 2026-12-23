@@ -1,0 +1,19 @@
+{
+  "title": "Service hosts",
+  "text": "Devices and clusters that can run services.",
+  "empty": "No service hosts",
+  "emptyText": "Install a capability such as Docker on a device first.",
+  "search": "Search host",
+  "column": {
+    "target": "Device or cluster",
+    "capability": "Capability",
+    "status": "State"
+  },
+  "status": {
+    "READY": "Ready",
+    "INSTALL": "Installing",
+    "UNINSTALL": "Uninstalling",
+    "FAILED": "Failed",
+    "UNKNOWN": "Unknown"
+  }
+}

@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.servicecategories;
 
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdminOrApiKey;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdmin;
 import jakarta.transaction.Transactional;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUserOrApiKey;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicecategories.ServiceCategoryNotFoundException;
@@ -48,7 +50,7 @@ public class ServiceOfferingOfferingCategoriesRestController implements ServiceO
     }
 
     @Override
-    @AuthorizedAsSlmUserOrApiKey
+    @AuthorizedAsSlmAdmin
     public ResponseEntity<ServiceCategoryCreateResponse> createServiceCategory(ServiceOfferingCategory serviceCategory) {
         var createdServiceCategory = this.serviceOfferingCategoryHandler.createServiceCategory(serviceCategory);
         var response = new ServiceCategoryCreateResponse(createdServiceCategory.getId());
@@ -58,14 +60,14 @@ public class ServiceOfferingOfferingCategoriesRestController implements ServiceO
 
     @Transactional
     @Override
-    @AuthorizedAsSlmUserOrApiKey
+    @AuthorizedAsSlmAdminOrApiKey
     public ResponseEntity<Void> createOrUpdateServiceCategory(ServiceOfferingCategory serviceCategory) {
         var createdOrUpdatedServiceCategory = this.serviceOfferingCategoryHandler.createOrUpdateServiceCategory(serviceCategory);
         return ResponseEntity.ok().build();
     }
 
     @Override
-    @AuthorizedAsSlmUserOrApiKey
+    @AuthorizedAsSlmAdmin
     public ResponseEntity<ServiceCategoryCreateResponse> deleteServiceCategories(long serviceCategoryId)
             throws ServiceCategoryNotFoundException {
         try {

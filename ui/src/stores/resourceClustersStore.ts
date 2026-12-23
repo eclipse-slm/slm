@@ -2,7 +2,7 @@ import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useDeviceNamesStore} from "@/stores/deviceNamesStore";
 import type {
     CapabilityServiceStatus,
     Cluster,
@@ -44,8 +44,6 @@ interface ResourcesClustersStoreState{
 }
 
 export const useResourceClustersStore = defineStore('resourcesClustersStore', {
-    persist: true,
-
     state:():ResourcesClustersStoreState => ({
         apiState: ApiState.INIT,
 
@@ -66,11 +64,12 @@ export const useResourceClustersStore = defineStore('resourcesClustersStore', {
         async getCluster () {
             try{
                 const response = await ResourceManagementClient.clusterApi.getClusterResources();
-                const resources = useResourceDevicesStore().resources
+                const names = useDeviceNamesStore()
+                await names.ensure((response.data ?? []).flatMap((cluster: Cluster) => cluster.memberResourceIds ?? []))
                 const receivedClusters: ResourceCluster[] = (response.data ?? []).map((cluster: Cluster) => {
                     const metaData = cluster.metaData ?? {}
                     const nodes: ClusterNode[] = (cluster.memberResourceIds ?? []).map(resourceId => {
-                        const resource = resources.find(r => r.id === resourceId)
+                        const resource = names.devices[resourceId]
                         return {ID: resourceId, Node: resource?.hostname ?? resourceId, Address: resource?.ip ?? ''}
                     })
                     return {

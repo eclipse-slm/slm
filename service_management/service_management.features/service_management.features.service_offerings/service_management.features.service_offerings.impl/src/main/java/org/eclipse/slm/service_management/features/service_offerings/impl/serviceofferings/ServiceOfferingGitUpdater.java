@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.exceptions.ServiceVendorAccessDenied;
 import org.eclipse.slm.common.utils.files.FilesUtil;
 import org.eclipse.slm.service_management.features.service_offerings.importer.ServiceOfferingUtil;
 import org.eclipse.slm.service_management.features.service_offerings.importer.ServiceOfferingVersionUtil;
@@ -186,6 +187,17 @@ public class ServiceOfferingGitUpdater implements ServiceOfferingGitUpdateTaskLi
             if (serviceOfferingGitRepository.getServiceOffering() != null) {
                 serviceOfferingCreateOrUpdateRequest.setId(serviceOfferingGitRepository.getServiceOffering().getId());
             }
+            var serviceVendorId = vendorIdOf(serviceOfferingGitRepository);
+            if (serviceVendorId == null) {
+                LOG.error("Ignoring git repo '" + serviceOfferingGitRepository.getRepositoryUrl() + "': it has neither a service "
+                        + "offering nor a service vendor");
+                return serviceOfferingGitRepository;
+            }
+            if (!serviceVendorId.equals(serviceOfferingCreateOrUpdateRequest.getServiceVendorId())) {
+                LOG.warn("Ignoring service vendor '" + serviceOfferingCreateOrUpdateRequest.getServiceVendorId() + "' in the file of git repo '"
+                        + serviceOfferingGitRepository.getRepositoryUrl() + "', its service offering belongs to vendor '" + serviceVendorId + "'");
+            }
+            serviceOfferingCreateOrUpdateRequest.setServiceVendorId(serviceVendorId);
             serviceOfferingCreateOrUpdateRequest.setGitRepository(serviceOfferingGitRepository);
             var serviceOffering = this.serviceOfferingGitUpdaterListener.onNewServiceOfferingVersionsDetected(
                     this, serviceOfferingCreateOrUpdateRequest, serviceOfferingVersions);
@@ -193,6 +205,17 @@ public class ServiceOfferingGitUpdater implements ServiceOfferingGitUpdateTaskLi
         }
 
         return serviceOfferingGitRepository;
+    }
+
+    /**
+     * The vendor the repository was added for, not the one in the file of the repository: who can write to the
+     * repository must not be able to put the offering under another vendor.
+     */
+    private static UUID vendorIdOf(ServiceOfferingGitRepository serviceOfferingGitRepository) {
+        if (serviceOfferingGitRepository.getServiceOffering() != null) {
+            return serviceOfferingGitRepository.getServiceOffering().getServiceVendor().getId();
+        }
+        return serviceOfferingGitRepository.getServiceVendorId();
     }
 
     private Git cloneGitRepo(ServiceOfferingGitRepository serviceOfferingGitRepository) {
@@ -304,7 +327,7 @@ public class ServiceOfferingGitUpdater implements ServiceOfferingGitUpdateTaskLi
             this.checkoutTagsAndCreateDTOs(newTags, serviceOfferingGitRepository);
         } catch (ServiceOfferingVersionCreateException | ServiceOfferingNotFoundException |
                  ServiceVendorNotFoundException | ServiceCategoryNotFoundException |
-                 ServiceOfferingVersionNotFoundException e) {
+                 ServiceOfferingVersionNotFoundException | ServiceVendorAccessDenied e) {
             LOG.error("Unable to add service offering versions for new tags '" + newTags + "': " + e.getMessage());
         }
     }

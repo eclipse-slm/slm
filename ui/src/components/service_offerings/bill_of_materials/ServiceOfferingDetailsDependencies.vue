@@ -1,45 +1,48 @@
 <template>
-  <v-container>
-    <base-material-card
-      flat
-      width="100%"
-      color="secondary"
+  <base-material-card
+    :title="$t('OfferingDependencies.Title')"
+    :text="$t('OfferingDependencies.Hint')"
+  >
+    <p
+      v-if="dependencies.length === 0"
+      class="text-muted mb-0"
     >
-      <template #heading>
-        {{ $t('OfferingDependencies.Title') }}
-      </template>
-      <v-card-text>
-        <div class="mb-2">
-          {{ $t('OfferingDependencies.Hint') }}
-        </div>
-        <div v-if="dependencies.length === 0">
-          {{ $t('OfferingDependencies.None') }}
-        </div>
-        <v-table
-          v-else
-          density="compact"
+      {{ $t('OfferingDependencies.None') }}
+    </p>
+    <v-table
+      v-else
+      class="slm-stack"
+    >
+      <thead>
+        <tr>
+          <th>{{ $t('OfferingDependencies.ServiceOffering') }}</th>
+          <th>{{ $t('OfferingDependencies.VersionRange') }}</th>
+          <th>{{ $t('OfferingDependencies.Scope') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="(dependency, index) in dependencies"
+          :key="index"
         >
-          <thead>
-            <tr>
-              <th>{{ $t('OfferingDependencies.ServiceOffering') }}</th>
-              <th>{{ $t('OfferingDependencies.VersionRange') }}</th>
-              <th>{{ $t('OfferingDependencies.Scope') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(dependency, index) in dependencies"
-              :key="index"
-            >
-              <td>{{ offeringName(dependency.serviceOfferingId) }}</td>
-              <td><code>{{ dependency.versionRange || '*' }}</code></td>
-              <td>{{ $t('OfferingDependencies.' + (dependency.scope || 'ANY')) }}</td>
-            </tr>
-          </tbody>
-        </v-table>
-      </v-card-text>
-    </base-material-card>
-  </v-container>
+          <td>
+            <router-link :to="`/services/offerings/${dependency.serviceOfferingId}`">
+              {{ offeringName(dependency.serviceOfferingId) }}
+            </router-link>
+          </td>
+          <td
+            class="mono"
+            :data-label="$t('OfferingDependencies.VersionRange')"
+          >
+            {{ dependency.versionRange || '*' }}
+          </td>
+          <td :data-label="$t('OfferingDependencies.Scope')">
+            {{ $t('OfferingDependencies.' + (dependency.scope || 'ANY')) }}
+          </td>
+        </tr>
+      </tbody>
+    </v-table>
+  </base-material-card>
 </template>
 
 <script>

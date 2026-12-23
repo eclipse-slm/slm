@@ -32,12 +32,16 @@ export default defineConfig({
   srcExclude: ['**/README.md', 'superpowers/**'],
   head: [
     ['link', { rel: 'icon', href: `${base}favicon.ico` }],
+    // Width of the text the reader chose (theme/components/ContentWidth.vue), before the page is shown
+    ['script', {}, "try{const w=localStorage.getItem('slm-docs-width');if(['narrow','medium','wide'].includes(w))document.documentElement.dataset.slmWidth=w}catch{}"],
     ['meta', { name: 'theme-color', content: '#00a0e3' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:title', content: 'Eclipse Service Lifecycle Management' }],
     ['meta', { property: 'og:description', content: 'Open-source platform to manage software services on the shop floor – from release to retirement.' }],
   ],
   markdown: {
+    // the default themes have too little contrast (comments, constants) on the surfaces of our theme
+    theme: { light: 'github-light-default', dark: 'github-dark-default' },
     config(md) {
       md.use(tabsMarkdownPlugin);
       md.use(lightbox, {});
@@ -48,7 +52,7 @@ export default defineConfig({
     siteTitle: "",
     logo: {
      light: '/img/logo.svg',
-     dark: '/img/logo_white.svg'
+     dark: '/img/logo_on_dark.png'
     },
 
     nav: [

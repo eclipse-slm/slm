@@ -8,7 +8,6 @@ import {
   fallbackLogo,
   getActionTabColorProps,
   hasActionErrors,
-  importErrorMessage,
   isNameTaken,
   newActionFormData,
   newCapabilityFormData,
@@ -193,15 +192,5 @@ describe('capabilityToFormData', () => {
 
   test('defaults unknown class to DeploymentCapability', () => {
     expect(capabilityToFormData({ capabilityClass: 'Other' }).capabilityClass).toBe('DeploymentCapability')
-  })
-})
-
-describe('importErrorMessage', () => {
-  test('uses the server message when present', () => {
-    expect(importErrorMessage({ response: { data: { message: 'File not found' } } })).toBe('File not found')
-  })
-  test('falls back to a generic message', () => {
-    expect(importErrorMessage(new Error('x'))).toBe('Failed to import capability')
-    expect(importErrorMessage({ response: { data: { message: '' } } })).toBe('Failed to import capability')
   })
 })

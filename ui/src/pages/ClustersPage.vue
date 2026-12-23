@@ -1,67 +1,52 @@
 <template>
-  <v-container
-    id="clusters"
-    fluid
-    tag="section"
+  <base-page-header
+    :title="$t('devices.clusters.title')"
+    :text="$t('devices.clusters.text')"
   >
-    <div
-      v-if="apiStateLoading"
-      class="text-center"
+    <v-btn
+      id="resources-button-add-resource"
+      color="primary"
+      prepend-icon="mdi-plus"
+      @click="showCreateDialog = true"
     >
-      <v-progress-circular
-        :size="70"
-        :width="7"
-        color="primary"
-        indeterminate
-      />
-    </div>
-    <div v-if="apiStateError">
-      Error
-    </div>
+      {{ $t('devices.clusters.add') }}
+    </v-btn>
+  </base-page-header>
 
-    <div v-if="apiStateLoaded">
-      <gated-resource-jobs-table class="mb-4" />
-      <clusters-overview />
-    </div>
-  </v-container>
+  <GatedResourceJobsTable />
+
+  <v-skeleton-loader
+    v-if="store.apiState === ApiState.INIT"
+    type="table-row-divider@4"
+  />
+  <base-empty-state
+    v-else-if="store.clusters.length === 0"
+    icon="mdi-server-network"
+    :title="$t('devices.clusters.empty')"
+    :text="$t('devices.clusters.emptyText')"
+  />
+  <ResourcesTableClusters v-else />
+
+  <ClustersCreateDialog
+    :show="showCreateDialog"
+    @canceled="showCreateDialog = false"
+  />
 </template>
-<script>
-import GatedResourceJobsTable from "@/components/production_windows/GatedResourceJobsTable.vue";
-import ClustersOverview from "@/components/clusters/ClustersOverview.vue";
 
-import ApiState from "@/api/apiState";
-import {useStore} from "@/stores/store";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+<script setup lang="ts">
+import {onBeforeUnmount, ref} from 'vue';
+import ApiState from '@/api/apiState';
+import ClustersCreateDialog from '@/components/clusters/dialogs/ClustersCreateDialog.vue';
+import GatedResourceJobsTable from '@/components/production_windows/GatedResourceJobsTable.vue';
+import ResourcesTableClusters from '@/components/resources/ResourcesTableClusters.vue';
+import {useResourceClustersStore} from '@/stores/resourceClustersStore';
 
-export default {
-      components: {
-          ClustersOverview,
-          GatedResourceJobsTable,
-      },
-    setup(){
-        const store = useStore();
-        const resourceDevicesStore = useResourceDevicesStore();
+const store = useResourceClustersStore();
+const showCreateDialog = ref(false);
+void store.updateStore();
 
-        return {store, resourceDevicesStore}
-    },
-      computed: {
-        apiStateResources() {
-          return this.resourceDevicesStore.apiState
-        },
-        resources () {
-          return this.resourceDevicesStore.resources
-        },
-
-          apiStateLoaded () {
-              return (this.apiStateResources === ApiState.LOADED || this.apiStateResources === ApiState.UPDATING)
-          },
-          apiStateLoading () {
-              return this.apiStateResources === ApiState.LOADING || this.apiStateResources === ApiState.INIT
-          },
-          apiStateError () {
-              return this.apiStateResources === ApiState.ERROR
-          },
-      },
-  }
-
+// No event tells that a cluster was installed, scaled or removed
+const REFRESH_INTERVAL_MS = 15000;
+const timer = setInterval(() => void store.getCluster(), REFRESH_INTERVAL_MS);
+onBeforeUnmount(() => clearInterval(timer));
 </script>

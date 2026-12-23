@@ -1,167 +1,131 @@
 <template>
-  <div>
-    <v-card>
-      <v-data-table
-        v-model:expanded="expanded"
-        :headers="clusterHeaders"
-        :items="clusters"
-        :row-props="rowClass"
-        item-value="id"
-        show-expand
-        @click:row="expandRow"
-      >
-        <template
-          #item.actions="{ item }"
-        >
-          <div>
-            <RowActionsMenu :items="clusterActions(item)" />
-          </div>
-        </template>
-
-        <template #expanded-row="{ columns, item}">
+  <v-card>
+    <v-data-table
+      v-model:expanded="expanded"
+      class="slm-stack"
+      :cell-props="stackedCells"
+      :headers="headers"
+      :items="store.clusters"
+      item-value="id"
+      show-expand
+      hover
+      @click:row="(_: Event, row: {item: ClusterRow}) => toggle(row.item)"
+    >
+      <template #item.name="{ item }">
+        <b>{{ item.name }}</b>
+        <small class="mono text-muted d-block">{{ item.id }}</small>
+      </template>
+      <template #item.status="{ item }">
+        <base-status-chip
+          v-if="item.status"
+          v-bind="STATES[item.status] ?? {}"
+          :text="$t(`devices.capabilityState.${item.status}`)"
+        />
+      </template>
+      <template #item.nodeCount="{ item }">
+        {{ item.nodes.length || $t('devices.clusters.external') }}
+      </template>
+      <template #item.actions="{ item }">
+        <RowActionsMenu :items="actions(item)" />
+      </template>
+      <template #expanded-row="{ columns, item }">
+        <tr>
           <td :colspan="columns.length">
-            <v-table
-              density="compact"
-              class="my-5"
-            >
-              <template #default>
-                <thead>
-                  <tr>
-                    <th>Node Name</th>
-                    <th>IP</th>
-                    <th>ID</th>
-                    <th>Member Type</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="node in item.nodes"
-                    :key="node.ID"
-                  >
-                    <td>{{ node.Node }}</td>
-                    <td>{{ node.Address }}</td>
-                    <td>{{ node.ID }}</td>
-                    <td>
-                      <v-chip
-                        class="mx-1"
-                        size="small"
-                        value="test"
-                      >
-                        {{ getClusterMemberTypeByNodeId(item.memberMapping[node.ID], item.clusterMemberTypes) }}
-                      </v-chip>
-                    </td>
-                  </tr>
-                </tbody>
-              </template>
+            <v-table density="compact">
+              <thead>
+                <tr>
+                  <th>{{ $t('devices.clusters.node') }}</th>
+                  <th>{{ $t('devices.ip') }}</th>
+                  <th>{{ $t('devices.clusters.role') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="node in item.nodes"
+                  :key="node.ID"
+                >
+                  <td>
+                    <router-link :to="`/resources/instances/${node.ID}`">
+                      {{ node.Node }}
+                    </router-link>
+                  </td>
+                  <td class="mono">
+                    {{ node.Address }}
+                  </td>
+                  <td>{{ role(item, node.ID) }}</td>
+                </tr>
+              </tbody>
             </v-table>
           </td>
-        </template>
-      </v-data-table>
-    </v-card>
+        </tr>
+      </template>
+    </v-data-table>
 
-    <cluster-delete-dialog
-      :show-dialog="showClusterDeleteDialog"
+    <ClusterDeleteDialog
+      :show-dialog="clusterForDelete !== null"
       :cluster="clusterForDelete"
-      @canceled="showClusterDeleteDialog = false"
-      @confirmed="showClusterDeleteDialog = false"
+      @canceled="clusterForDelete = null"
+      @confirmed="clusterForDelete = null"
     />
-    <cluster-scale-dialog :action="scaleAction" />
-  </div>
+    <ClusterScaleDialog :action="scaleAction" />
+  </v-card>
 </template>
 
-<script>
+<script setup lang="ts">
+import {computed, ref} from 'vue';
+import {useI18n} from 'vue-i18n';
+import ClusterDeleteDialog from '@/components/clusters/dialogs/ClusterDeleteDialog.vue';
+import ClusterScaleDialog from '@/components/clusters/dialogs/ClusterScaleDialog.vue';
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
+import {useResourceClustersStore} from '@/stores/resourceClustersStore';
+import {stackedCells} from '@/utils/stackedCells';
 
-import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
-import ClusterScaleDialog from '@/components/clusters/dialogs/ClusterScaleDialog.vue'
-import ClusterDeleteDialog from '@/components/clusters/dialogs/ClusterDeleteDialog.vue'
-import {useResourceClustersStore} from "@/stores/resourceClustersStore";
+const STATES: Record<string, {tone: 'success' | 'info' | 'warning' | 'error' | 'neutral', icon?: string}> = {
+  READY: {tone: 'success'},
+  INSTALL: {tone: 'info', icon: 'mdi-progress-download'},
+  UNINSTALL: {tone: 'warning'},
+  FAILED: {tone: 'error'},
+};
 
-export default {
-    name: 'ResourcesTableClusters',
-    components: {
-      RowActionsMenu,
-      ClusterScaleDialog,
-      ClusterDeleteDialog,
-    },
-    setup(){
-      const resourceClustersStore = useResourceClustersStore();
-      return {resourceClustersStore};
-    },
-    data () {
-      return {
-        expanded: [],
-        clusterHeaders: [
-          { title: '', key: 'data-table-expand' },
-          { title: 'ID', key: 'id' },
-          { title: 'Name', key: 'name' },
-          // { text: 'Server', value: 'server' },
-          { title: 'User', key: 'username' },
-          { title: 'Namespace', key: 'namespace' },
-          { title: 'Status', key: 'status'},
-          { title: 'Type', key: 'clusterType' },
-          { title: 'Node Count', key: 'nodeCount' },
-          { value: 'actions', align: 'center' },
-        ],
-        nodeHeaders: [
-          { title: 'Node Name', value: 'node' },
-        ],
-        scaleAction: null,
-        clusterForDelete: null,
-        showClusterDeleteDialog: false,
-      }
-    },
-    computed: {
-      clusters () {
-        return this.resourceClustersStore.clusters
-      },
-    },
-    methods: {
-      clusterActions (cluster) {
-        const nodesNotEditable = cluster.isManaged || cluster.status !== 'READY'
-        return [
-          { key: 'add-node', title: 'Add node', icon: 'mdi-server-plus', disabled: nodesNotEditable, onClick: () => this.addNodeToCluster(cluster) },
-          { key: 'remove-node', title: 'Remove node', icon: 'mdi-server-minus', disabled: nodesNotEditable, onClick: () => this.removeNodeFromCluster(cluster) },
-          { key: 'delete', title: 'Delete cluster', icon: 'mdi-delete', color: 'error', onClick: () => this.deleteCluster(cluster) },
-        ]
-      },
-      addNodeToCluster (cluster) {
-        this.scaleAction = 'up'
-        this.resourceClustersStore.selectedClusterForScale = cluster;
-      },
-      removeNodeFromCluster (cluster) {
-        this.scaleAction = 'down'
-        this.resourceClustersStore.selectedClusterForScale = cluster;
-      },
-      // One expanded row at a time; expanded holds item values (the cluster ids), not the items
-      expandRow (event, row) {
-        const item = row.item;
-        const wasExpanded = this.expanded.includes(item.id)
-        this.expanded = (!wasExpanded && item.nodes.length > 0) ? [item.id] : []
-      },
-      rowClass ({item}) {
-        return {
-          class: {
-            'text-grey text--lighten-1 row-pointer': item.markedForDelete,
-            'row-pointer': item.markedForDelete
-          }
-        }
-      },
-      getClusterMemberTypeByNodeId (clusterMemberTypeName, clusterMemberTypes) {
-        return clusterMemberTypes.find((clusterMemberType) => {
-          return clusterMemberType.name === clusterMemberTypeName
-        })?.prettyName
-      },
-      deleteCluster (clusterToDelete) {
-        this.clusterForDelete = clusterToDelete
-        this.showClusterDeleteDialog = true
-      },
-    },
-  }
+const {t} = useI18n();
+const store = useResourceClustersStore();
+type ClusterRow = typeof store.clusters[number];
 
-</script>
+const expanded = ref<string[]>([]);
+const scaleAction = ref<'up' | 'down'>('up');
+const clusterForDelete = ref<ClusterRow | null>(null);
 
-<style scoped>
-.row-pointer  {
-  cursor: pointer;
+const headers = computed(() => [
+  {title: t('devices.clusters.name'), key: 'name'},
+  {title: t('devices.clusters.type'), key: 'clusterType'},
+  {title: t('devices.clusters.status'), key: 'status'},
+  {title: t('devices.clusters.nodes'), key: 'nodeCount'},
+  {title: t('devices.clusters.namespace'), key: 'namespace'},
+  {title: t('devices.clusters.user'), key: 'username'},
+  {title: '', key: 'actions', sortable: false, align: 'end' as const},
+]);
+
+const role = (cluster: ClusterRow, nodeId: string) =>
+  cluster.clusterMemberTypes.find(({name}) => name === cluster.memberMapping[nodeId])?.prettyName;
+
+// One expanded row at a time
+function toggle(cluster: ClusterRow) {
+  expanded.value = !expanded.value.includes(cluster.id) && cluster.nodes.length > 0 ? [cluster.id] : [];
 }
-</style>
+
+function scale(cluster: ClusterRow, action: 'up' | 'down') {
+  scaleAction.value = action;
+  store.selectedClusterForScale = cluster;
+}
+
+function actions(cluster: ClusterRow) {
+  const disabled = cluster.isManaged || cluster.status !== 'READY';
+  return [
+    {key: 'add-node', title: t('devices.clusters.addNode'), icon: 'mdi-server-plus', disabled, onClick: () => scale(cluster, 'up')},
+    {key: 'remove-node', title: t('devices.clusters.removeNode'), icon: 'mdi-server-minus', disabled, onClick: () => scale(cluster, 'down')},
+    {key: 'delete', title: t('devices.clusters.delete'), icon: 'mdi-delete-outline', color: 'error', onClick: () => {
+      clusterForDelete.value = cluster;
+    }},
+  ];
+}
+</script>

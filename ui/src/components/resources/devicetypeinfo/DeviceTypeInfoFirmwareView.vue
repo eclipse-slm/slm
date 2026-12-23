@@ -2,7 +2,8 @@
 
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import {onMounted, ref} from "vue";
+import {computed, onMounted, ref} from "vue";
+import {useI18n} from "vue-i18n";
 import {UpdateInformationResourceType} from "@/api/resource-management/client";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
@@ -12,6 +13,7 @@ import {useToast} from "@/utils/toast";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const props = defineProps({
   resourceType: {
@@ -37,12 +39,12 @@ onMounted(() => {
   )
 });
 
-const tableHeadersFiles = [
-  { title: 'Name', key: 'fileName', value: 'fileName' },
-  { title: 'Size', key: 'fileSize', value: 'fileSizeBytes' },
-  { title: 'Date', key: 'fileUploadDate', value: 'uploadDate' },
-  { title: 'Actions', key: 'fileActions', value: 'fileActions' },
-];
+const tableHeadersFiles = computed(() => [
+  { title: t('devices.name'), key: 'fileName', value: 'fileName' },
+  { title: t('devices.firmwareTab.size'), key: 'fileSize', value: 'fileSizeBytes' },
+  { title: t('devices.firmwareTab.date'), key: 'fileUploadDate', value: 'uploadDate' },
+  { title: t('devices.actions'), key: 'fileActions', value: 'fileActions' },
+]);
 
 function humanFileSize(size) {
   const i = size == 0 ? 0 : Math.floor(Math.log(size) / Math.log(1024));
@@ -76,12 +78,12 @@ function triggerFileDownloadFromVendor (firmwareVersion) {
   ResourceManagementClient.resourcesUpdatesApi.downloadFirmwareUpdateFileFromVendor(softwareNameplateIdBase64Encoded)
       .then(() => {
         firmwareDownloadFromVendorActive.value = false;
-        $toast.info("Firmware successfully downloaded from vendor");
+        $toast.info(t('devices.firmwareTab.vendorDone'));
         refreshUpdateInformation();   // Refresh the update information after file download
       })
       .catch(error => {
         firmwareDownloadFromVendorActive.value = false;
-        $toast.error("Failed to download firmware update from vendor");
+        $toast.error(t('devices.firmwareTab.vendorFailed'));
         logRequestError(error)
       })
 
@@ -101,12 +103,12 @@ async function uploadFile(softwareNameplateId) {
     const softwareNameplateIdBase64Encoded = btoa(softwareNameplateId)
     ResourceManagementClient.resourcesUpdatesApi.addOrUpdateFirmwareUpdateFile(softwareNameplateIdBase64Encoded, selectedFile.value)
         .then(() => {
-          $toast.info("File uploaded successfully");
+          $toast.info(t('devices.firmwareTab.uploaded'));
           selectedFile.value = null;
           refreshUpdateInformation();   // Refresh the update information after upload
         })
   } catch (e) {
-    $toast.error("Failed to upload file");
+    $toast.error(t('devices.firmwareTab.uploadFailed'));
     console.log(e)
   }
 }
@@ -137,7 +139,7 @@ function refreshUpdateInformation() {
 
     <div v-else>
       <RowWithLabel
-        label="Available versions"
+        :label="$t('devices.firmwareTab.availableVersions')"
         :divider="false"
       />
       <v-expansion-panels
@@ -152,15 +154,15 @@ function refreshUpdateInformation() {
         >
           <template #text>
             <RowWithLabel
-              label="Version"
+              :label="$t('devices.firmwareTab.version')"
               :text="firmwareVersion.version"
             />
             <RowWithLabel
-              label="Date"
+              :label="$t('devices.firmwareTab.date')"
               :text="firmwareVersion.date"
             />
             <RowWithLabel
-              label="Installation URI"
+              :label="$t('devices.firmwareTab.uri')"
             >
               <template #content>
                 <a
@@ -186,19 +188,21 @@ function refreshUpdateInformation() {
                 />
                 <ConfirmDialog
                   :show="showConfirmFirmwareUpdateDownloadFromVendorDialog"
-                  title="Firmware update file already exists"
-                  text="Do you want to replace the existing firmware update file?"
+                  :title="$t('devices.firmwareTab.replaceTitle')"
+                  :text="$t('devices.firmwareTab.replaceText')"
+                  :confirm-button-label="$t('devices.firmwareTab.replace')"
+                  :cancel-button-label="$t('devices.cancel')"
                   @confirmed="showConfirmFirmwareUpdateDownloadFromVendorDialog = false; firmwareUpdateDownloadFromVendorConfirmed = true; triggerFileDownloadFromVendor(firmwareVersion)"
                   @canceled="showConfirmFirmwareUpdateDownloadFromVendorDialog = false; firmwareUpdateDownloadFromVendorConfirmed = false;"
                 />
               </template>
             </RowWithLabel>
             <RowWithLabel
-              label="Checksum"
+              :label="$t('devices.firmwareTab.checksum')"
               :text="firmwareVersion.installationChecksum"
             />
             <RowWithLabel
-              label="File"
+              :label="$t('devices.firmwareTab.file')"
             >
               <template #content>
                 <v-data-table
@@ -236,7 +240,7 @@ function refreshUpdateInformation() {
                     <v-col>
                       <v-file-input
                         v-model="selectedFile"
-                        label="Upload firmware update file"
+                        :label="$t('devices.firmwareTab.upload')"
                         variant="underlined"
                       />
                     </v-col>
@@ -248,7 +252,6 @@ function refreshUpdateInformation() {
                       >
                         <v-icon
                           icon="mdi-upload"
-                          color="white"
                         />
                       </v-btn>
                     </v-col>

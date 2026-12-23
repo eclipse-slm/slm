@@ -1,16 +1,20 @@
 # Step 2: Install Docker deployment capability
 
-Now that we have added a device, a deployment capability to deploy services needs to be installed. Click on the green 
-button on the right side of your resource and select `DOCKER`:
-![first-steps-step2-install-deployment-capability](/img/figures/first-steps/first-steps-step2-install-deployment-capability.png)
+Now that we have added a device, a deployment capability to deploy services needs to be installed. Open the actions menu
+(three dots) in the row of your device and select **Capabilities**, then **Install Docker**:
 
+![Actions menu of a device with the capabilities](/img/figures/first-steps/first-steps-step2-install-deployment-capability.png)
 
-The installation of the deployment capability on your device is triggered and will take some time. 
+::: tip INFO
+If the entry is greyed out, SLM has no remote access to the device or does not know its target runtime yet. Hover over
+the entry to see the reason, or see [Target Runtime](/docs/usage/resource-management/target-runtime).
+:::
 
-![first-steps-step2-install-deployment-capability-info](/img/figures/first-steps/first-steps-step2-install-deployment-capability-info.png)
+The installation starts as a job and takes some time. You find it under **Jobs**. Click the job to follow its progress
+and its log live:
 
-You can see the coressponding job in the `Jobs` section:
-![first-steps-step2-install-deployment-capability-jobs](/img/figures/first-steps/first-steps-step2-install-deployment-capability-jobs.png)
+![List of jobs with the installation](/img/figures/first-steps/first-steps-step2-install-deployment-capability-jobs.png)
 
-After the installation job was successful you should see `Docker` in the Capabilities column of your device:
-![first-steps-step2-install-deployment-capability-result](/img/figures/first-steps/first-steps-step2-install-deployment-capability-result.png)
+After the job was successful you see `Docker` in the column **Capabilities** of your device:
+
+![Device with the installed capability](/img/figures/first-steps/first-steps-step2-install-deployment-capability-result.png)

@@ -94,6 +94,10 @@ and an access token (see [API](/docs/usage/common/api#authentication)).
 
 ### Import devices
 
+Only administrators (role `slm-admin`) can add or rename locations with an import. For other users, all entries of the
+sheet `Locations` must already exist with the same name; otherwise the import is rejected with 403 and nothing is
+imported.
+
 ```sh
 curl --request POST \
   --url https://<host>/resource-management/importer/resources \

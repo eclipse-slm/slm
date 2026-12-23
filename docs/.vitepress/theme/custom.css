@@ -1,22 +1,310 @@
-/* Eclipse SLM brand colours (taken from the logo: #00A0E3 / #004263) */
-:root {
-  --vp-c-brand-1: #0079b0;
-  --vp-c-brand-2: #0090cf;
-  --vp-c-brand-3: #00a0e3;
-  --vp-c-brand-soft: rgba(0, 160, 227, 0.14);
+/* Look of the docs: the same colours, radii and fonts as the UI of Eclipse SLM. The --slm-* values are those of
+   ui/src/customization/theme.ts and ui/src/design/slm.scss; change them there first. Everything below maps them to the
+   variables of VitePress; rules are only for what has no variable. */
 
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(120deg, #00a0e3 30%, #004263);
+/* ---------- Values of the UI ---------- */
+:root {
+  --slm-background: #f5f9fb;
+  --slm-surface: #ffffff;
+  --slm-text: #17262f;
+  --slm-muted: #526570;
+  --slm-heading: #004263;
+  --slm-line: #dce7ec;
+  --slm-soft: #f4f8fa;
+  --slm-active: #daf2fd;
+  --slm-primary: #004263;
+  --slm-primary-hover: #0a5a82;
+  --slm-on-primary: #ffffff;
+  --slm-link: #0a6fb3;
+  --slm-accent: #00a0e3;
+  --slm-success: #15703a;
+  --slm-success-soft: #e4f5ea;
+  --slm-warning: #8f5200;
+  --slm-warning-soft: #fdf0dc;
+  --slm-error: #b42318;
+  --slm-error-soft: #fdeae7;
+  /* background of inline code, and of code inside a coloured box */
+  --slm-code: rgb(82 101 112 / 7%);
+  --slm-code-in-box: rgb(255 255 255 / 60%);
+  --slm-card-shadow: 0 1px 2px rgb(11 39 54 / 4%), 0 6px 20px rgb(11 39 54 / 3%);
+
+  /* Dark blue surfaces (sidebar, landing page), dark in both modes */
+  --slm-navigation: #004263;
+  --slm-on-navigation: #e3f1f8;
+  --slm-on-navigation-muted: #a3c8da;
+  --slm-on-navigation-accent: #5cc4f0;
+  --slm-on-navigation-line: rgb(255 255 255 / 18%);
+
+  --slm-radius: 8px;
+  --slm-radius-field: 10px;
+  --slm-radius-dialog: 14px;
 }
 
 .dark {
-  --vp-c-brand-1: #4cc9ff;
-  --vp-c-brand-2: #26b6f2;
-  --vp-c-brand-3: #00a0e3;
-  --vp-c-brand-soft: rgba(0, 160, 227, 0.18);
+  --slm-background: #0c161d;
+  --slm-surface: #13222c;
+  --slm-text: #e6eff4;
+  --slm-muted: #9db1bd;
+  --slm-heading: #e6f5fc;
+  --slm-line: #263b48;
+  --slm-soft: #182a35;
+  --slm-active: #143b50;
+  --slm-primary: #00a0e3;
+  --slm-primary-hover: #5cc4f0;
+  --slm-on-primary: #04202e;
+  --slm-link: #5cc4f0;
+  --slm-success: #6fd394;
+  --slm-success-soft: #15352a;
+  --slm-warning: #f3b765;
+  --slm-warning-soft: #3b2c17;
+  --slm-error: #ff9d90;
+  --slm-error-soft: #431f1d;
+  --slm-code-in-box: rgb(0 0 0 / 22%);
+  --slm-code: rgb(157 177 189 / 14%);
+  --slm-card-shadow: none;
+  --slm-navigation: #052a3d;
 }
 
-/* Landing page: full-bleed, no default page padding */
+/* ---------- Variables of VitePress ---------- */
+:root {
+  --vp-font-family-base: 'Geist Variable', system-ui, sans-serif;
+  --vp-font-family-mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+  --vp-c-bg: var(--slm-background);
+  --vp-c-bg-alt: var(--slm-surface);
+  --vp-c-bg-elv: var(--slm-surface);
+  --vp-c-bg-soft: var(--slm-soft);
+  --vp-c-border: var(--slm-line);
+  --vp-c-divider: var(--slm-line);
+  --vp-c-gutter: var(--slm-line);
+  --vp-c-text-1: var(--slm-text);
+  --vp-c-text-2: var(--slm-muted);
+  --vp-c-text-3: var(--slm-muted);
+
+  --vp-c-brand-1: var(--slm-link);
+  --vp-c-brand-2: var(--slm-heading);
+  --vp-c-brand-3: var(--slm-primary);
+  --vp-c-brand-soft: var(--slm-active);
+  --vp-c-success-1: var(--slm-success);
+  --vp-c-success-2: var(--slm-success);
+  --vp-c-success-soft: var(--slm-success-soft);
+  --vp-c-warning-1: var(--slm-warning);
+  --vp-c-warning-2: var(--slm-warning);
+  --vp-c-warning-soft: var(--slm-warning-soft);
+  --vp-c-danger-1: var(--slm-error);
+  --vp-c-danger-2: var(--slm-error);
+  --vp-c-danger-soft: var(--slm-error-soft);
+  --vp-c-caution-1: var(--slm-error);
+  --vp-c-caution-2: var(--slm-error);
+  --vp-c-caution-soft: var(--slm-error-soft);
+
+  --vp-shadow-3: 0 12px 34px rgb(4 20 30 / 18%);
+  --vp-backdrop-bg-color: rgb(4 20 30 / 50%);
+
+  --vp-nav-bg-color: var(--slm-surface);
+  --vp-nav-screen-bg-color: var(--slm-surface);
+  --vp-sidebar-bg-color: var(--slm-navigation);
+
+  --vp-button-brand-text: var(--slm-on-primary);
+  --vp-button-brand-hover-text: var(--slm-on-primary);
+  --vp-button-brand-hover-bg: var(--slm-primary-hover);
+  --vp-button-brand-active-text: var(--slm-on-primary);
+  --vp-button-brand-active-bg: var(--slm-primary-hover);
+  --vp-button-alt-border: var(--slm-line);
+  --vp-button-alt-bg: var(--slm-surface);
+  --vp-button-alt-hover-border: var(--slm-accent);
+  --vp-button-alt-hover-bg: var(--slm-surface);
+  --vp-button-alt-active-border: var(--slm-accent);
+  --vp-button-alt-active-bg: var(--slm-soft);
+
+  --vp-code-color: var(--slm-text);
+  --vp-code-bg: var(--slm-code);
+  --vp-code-copy-code-bg: var(--slm-surface);
+  --vp-code-copy-code-hover-border-color: var(--slm-accent);
+  --vp-code-copy-code-hover-bg: var(--slm-surface);
+
+  --vp-custom-block-info-border: var(--slm-line);
+  --vp-custom-block-info-bg: var(--slm-surface);
+  --vp-custom-block-tip-code-bg: var(--slm-code-in-box);
+  --vp-custom-block-warning-code-bg: var(--slm-code-in-box);
+  --vp-custom-block-danger-code-bg: var(--slm-code-in-box);
+  --vp-custom-block-caution-code-bg: var(--slm-code-in-box);
+
+  --vp-plugin-tabs-tab-bg: var(--slm-surface);
+
+  --vp-local-search-bg: var(--slm-surface);
+  --vp-local-search-result-bg: var(--slm-surface);
+  --vp-local-search-result-selected-bg: var(--slm-soft);
+  --vp-local-search-result-selected-border: var(--slm-accent);
+  --vp-local-search-highlight-bg: var(--slm-active);
+  --vp-local-search-highlight-text: var(--slm-heading);
+
+  --vp-home-hero-name-color: var(--slm-heading);
+}
+
+:focus-visible {
+  outline: 2px solid var(--slm-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Header ---------- */
+@media (min-width: 48rem) {
+  .VPNavBar .VPNavBarSearchButton {
+    border: 1px solid var(--slm-line);
+    border-radius: var(--slm-radius-field);
+    background: transparent;
+  }
+
+  .VPNavBar .VPNavBarSearchButton:hover { border-color: var(--slm-accent); }
+}
+
+@media (min-width: 60rem) {
+  /* The logo stands on the dark sidebar: white in both modes */
+  html:not(.dark) .VPNavBar.has-sidebar .title .VPImage.dark { display: block; }
+  html:not(.dark) .VPNavBar.has-sidebar .title .VPImage.light { display: none; }
+
+  .VPNav .VPNavBar.has-sidebar .divider::before { background-color: var(--slm-on-navigation-line); }
+}
+
+/* ---------- Sidebar: like the menu of the UI ---------- */
+/* The navigation starts at the left edge of the window as in the SLM UI, also on wide screens. VitePress centers a
+   layout of this width and puts what is left over beside the navigation. */
+.Layout:has(.VPSidebar) { --vp-layout-max-width: 100vw; }
+
+.VPSidebar {
+  color: var(--slm-on-navigation);
+  color-scheme: dark;
+  --vp-c-text-1: #ffffff;
+  --vp-c-text-2: var(--slm-on-navigation);
+  --vp-c-text-3: var(--slm-on-navigation-muted);
+  --vp-c-brand-1: #ffffff;
+  --vp-c-divider: var(--slm-on-navigation-line);
+  --vp-badge-tip-text: var(--slm-on-navigation-accent);
+  --vp-badge-tip-bg: rgb(4 32 46 / 45%);
+}
+
+.VPSidebar .VPSidebarItem > .item {
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  margin-bottom: 1px;
+  padding-inline: 10px;
+  border-radius: var(--slm-radius-field);
+  transition: background-color 0.15s;
+}
+
+.VPSidebar .VPSidebarItem > .item:hover { background-color: rgb(255 255 255 / 8%); }
+.VPSidebar .VPSidebarItem.is-active > .item { background-color: rgb(255 255 255 / 14%); }
+.VPSidebar .VPSidebarItem > .item > .indicator { display: none; }
+.VPSidebar .VPSidebarItem.level-0 > .item .text { font-weight: 600; }
+
+/* A narrow bar in the colour of the menu, visible while the pointer or the focus is in the menu */
+.VPSidebar { --slm-scrollbar: transparent; }
+.VPSidebar:is(:hover, :focus-within) { --slm-scrollbar: rgb(255 255 255 / 35%); }
+.VPSidebar::-webkit-scrollbar { width: 10px; }
+.VPSidebar::-webkit-scrollbar-track { background: transparent; }
+.VPSidebar::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background-color: var(--slm-scrollbar);
+  background-clip: content-box;
+}
+
+/* Firefox has no pseudo elements for it */
+@supports not selector(::-webkit-scrollbar) {
+  .VPSidebar { scrollbar-width: thin; scrollbar-color: var(--slm-scrollbar) transparent; }
+}
+
+/* ---------- Content ---------- */
+/* Width of the text: 43rem is the one of VitePress. Only on screens with room for a choice */
+.VPDoc.has-sidebar.has-aside .content-container { max-width: 54rem; }
+[data-slm-width='narrow'] .VPDoc.has-sidebar.has-aside .content-container { max-width: 43rem; }
+[data-slm-width='wide'] .VPDoc.has-sidebar.has-aside .content-container { max-width: none; }
+
+.slm-width { display: none; }
+
+@media (min-width: 90rem) {
+  .Layout:has(.VPSidebar) .slm-width { display: flex; gap: 2px; margin-inline-start: 1rem; }
+}
+
+.slm-width button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--slm-radius);
+  color: var(--slm-muted);
+}
+
+.slm-width button:hover { color: var(--slm-heading); }
+.slm-width button[aria-pressed='true'] { background-color: var(--slm-active); color: var(--slm-heading); }
+.slm-width path { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; }
+
+.vp-doc :is(h1, h2, h3, h4, h5, h6) { color: var(--slm-heading); }
+
+.vp-doc table {
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--slm-line);
+  border-radius: var(--slm-radius);
+  background-color: var(--slm-surface);
+  box-shadow: var(--slm-card-shadow);
+}
+
+.vp-doc tr,
+.vp-doc tr:nth-child(2n) {
+  border-top: 0;
+  background-color: transparent;
+}
+
+.vp-doc :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--slm-line);
+}
+
+.vp-doc th {
+  background-color: transparent;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.vp-doc tbody tr:last-child > td { border-bottom: 0; }
+.vp-doc tbody tr:hover > td { background-color: var(--slm-soft); }
+
+/* Below 40rem code blocks reach from edge to edge */
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--slm-line);
+  border-inline-width: 0;
+}
+
+@media (min-width: 40rem) {
+  .vp-doc div[class*='language-'] { border-inline-width: 1px; }
+}
+
+.plugin-tabs:not([data-variant='code']) { border: 1px solid var(--slm-line); }
+
+.custom-block.tip .custom-block-title { color: var(--slm-link); }
+.custom-block.warning .custom-block-title { color: var(--slm-warning); }
+.custom-block:is(.danger, .caution) .custom-block-title { color: var(--slm-error); }
+.custom-block:is(.info, .note, .details) :is(.custom-block-title, summary) { color: var(--slm-heading); }
+
+/* ---------- Buttons and search dialog ---------- */
+/* repeated class: the scoped rules of VitePress are more specific */
+.VPButton.VPButton.VPButton { border-radius: var(--slm-radius); font-weight: 500; }
+
+.VPLocalSearchBox .shell .result { border-width: 1px; border-radius: var(--slm-radius); }
+.VPLocalSearchBox .shell .search-bar { border-radius: var(--slm-radius); }
+/* the bar shows the focus with its border */
+.VPLocalSearchBox .shell .search-input:focus-visible { outline: none; }
+/* half transparent by default, too little contrast */
+.VPLocalSearchBox .shell :is(.excerpt, .search-keyboard-shortcuts) { opacity: 1; color: var(--slm-muted); }
+.VPLocalSearchBox .shell .title-icon { opacity: 1; }
+.VPLocalSearchBox .shell .search-keyboard-shortcuts kbd { background: transparent; border-color: var(--slm-line); box-shadow: none; }
+
+@media (min-width: 48rem) {
+  .VPLocalSearchBox .shell.shell { border-radius: var(--slm-radius-dialog); box-shadow: 0 24px 70px rgb(4 20 30 / 35%); }
+}
+
+/* ---------- Landing page: full-bleed, no default page padding ---------- */
 .VPPage:has(.slm-landing) { padding: 0 !important; }
 .VPContent:has(.slm-landing) { padding-top: var(--vp-nav-height) !important; }
 .VPContent:has(.slm-landing) .container:not(.slm-landing .container) { max-width: none; }

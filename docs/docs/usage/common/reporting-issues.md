@@ -11,6 +11,9 @@ A good bug report contains:
   job detail view (see [Troubleshooting](/docs/operations/troubleshooting#failing-jobs)),
 - screenshots if the problem is visible in the UI.
 
+**About SLM** in the menu lists the version, the variant and the components of your installation with their state. Click
+**Copy details** and paste them into the issue.
+
 ::: danger Security vulnerabilities
 Do **not** report security vulnerabilities in public issues. Follow the
 [security policy](https://github.com/eclipse-slm/slm/blob/develop/SECURITY.md) instead.

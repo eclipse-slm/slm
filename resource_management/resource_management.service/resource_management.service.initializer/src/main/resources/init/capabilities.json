@@ -16,6 +16,18 @@
     "ref": "2.0.1"
   },
   {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker-swarm",
+    "ref": "2.0.4"
+  },
+  {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k3s",
+    "ref": "2.0.2"
+  },
+  {
+    "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-k8s",
+    "ref": "2.0.4"
+  },
+  {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-codesys",
     "ref": "2.1.1"
   },

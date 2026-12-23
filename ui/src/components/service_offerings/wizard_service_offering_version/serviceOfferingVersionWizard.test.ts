@@ -14,6 +14,7 @@ import {
   toWizardDockerContainerDeploymentDefinition,
   type ServiceOption,
   type ServiceOptionCategory,
+  toApiVersion,
 } from './serviceOfferingVersionWizard'
 
 const option = (over: Partial<ServiceOption>): ServiceOption => ({
@@ -306,5 +307,35 @@ describe('Docker Compose', () => {
       dotEnvFile: { content: 'A=1', environmentVariables: [{ key: 'A', value: '1' }] },
       envFiles: { 'a.env': { fileName: 'a.env', content: 'B=2', environmentVariables: [] } },
     })).toEqual({ composeFile: 'x', dotEnvFile: 'A=1', envFiles: { 'a.env': 'B=2' } })
+  })
+})
+
+describe('toApiVersion', () => {
+  test('removes service options from the fixed configuration and incomplete dependencies', () => {
+    const wizardVersion = {
+      dependencies: [{ serviceOfferingId: 'a' }, { serviceOfferingId: null }],
+      deploymentDefinition: {
+        deploymentType: 'DOCKER_CONTAINER',
+        portMappings: [{ hostPort: 1, isServiceOption: true }, { hostPort: 2, isServiceOption: false }],
+        volumes: [], labels: [], environmentVariables: [{ key: 'A', isServiceOption: true }],
+      },
+    }
+    const version = toApiVersion(wizardVersion)
+    expect(version.dependencies).toEqual([{ serviceOfferingId: 'a' }])
+    expect(version.deploymentDefinition.portMappings).toEqual([{ hostPort: 2, isServiceOption: false }])
+    expect(version.deploymentDefinition.environmentVariables).toEqual([])
+    expect(wizardVersion.deploymentDefinition.portMappings).toHaveLength(2)
+  })
+
+  test('sends env files of compose versions as text', () => {
+    const version = toApiVersion({
+      deploymentDefinition: {
+        deploymentType: 'DOCKER_COMPOSE',
+        dotEnvFile: { content: 'A=1', environmentVariables: [] },
+        envFiles: { 'env.list': { content: 'B=2', environmentVariables: [] } },
+      },
+    })
+    expect(version.deploymentDefinition).toMatchObject({ dotEnvFile: 'A=1', envFiles: { 'env.list': 'B=2' } })
+    expect(version.dependencies).toEqual([])
   })
 })

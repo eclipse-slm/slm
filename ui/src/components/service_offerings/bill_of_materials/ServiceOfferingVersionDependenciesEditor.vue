@@ -1,76 +1,56 @@
 <template>
-  <base-material-card color="secondary">
-    <template #heading>
-      {{ $t('OfferingDependencies.Title') }}
-    </template>
-    <v-card-text>
-      <div class="mb-2">
-        {{ $t('OfferingDependencies.Hint') }}
+  <base-material-card
+    :title="$t('OfferingDependencies.Title')"
+    :text="$t('OfferingDependencies.Hint')"
+  >
+    <div
+      v-for="(dependency, index) in modelValue"
+      :key="index"
+      class="d-flex align-start ga-2 mb-3"
+    >
+      <div class="slm-field-row flex-grow-1">
+        <v-autocomplete
+          :model-value="dependency.serviceOfferingId"
+          :items="offeringItems"
+          item-title="name"
+          item-value="id"
+          :label="$t('OfferingDependencies.ServiceOffering')"
+          density="compact"
+          hide-details="auto"
+          @update:model-value="update(index, { serviceOfferingId: $event })"
+        />
+        <v-text-field
+          :model-value="dependency.versionRange"
+          :label="$t('OfferingDependencies.VersionRange')"
+          :hint="$t('OfferingDependencies.VersionRangeHint')"
+          :rules="[v => isValidVersionRange(v) || $t('OfferingDependencies.InvalidVersionRange')]"
+          density="compact"
+          hide-details="auto"
+          @update:model-value="update(index, { versionRange: $event })"
+        />
+        <v-select
+          :model-value="dependency.scope"
+          :items="scopeItems"
+          :label="$t('OfferingDependencies.Scope')"
+          density="compact"
+          hide-details="auto"
+          @update:model-value="update(index, { scope: $event })"
+        />
       </div>
-      <v-row
-        v-for="(dependency, index) in modelValue"
-        :key="index"
-        dense
-        align="center"
-      >
-        <v-col
-          cols="12"
-          md="5"
-        >
-          <v-select
-            :model-value="dependency.serviceOfferingId"
-            :items="offeringItems"
-            item-title="name"
-            item-value="id"
-            :label="$t('OfferingDependencies.ServiceOffering')"
-            density="compact"
-            @update:model-value="update(index, { serviceOfferingId: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="12"
-          md="3"
-        >
-          <v-text-field
-            :model-value="dependency.versionRange"
-            :label="$t('OfferingDependencies.VersionRange')"
-            :hint="$t('OfferingDependencies.VersionRangeHint')"
-            :rules="[v => isValidVersionRange(v) || $t('OfferingDependencies.InvalidVersionRange')]"
-            density="compact"
-            @update:model-value="update(index, { versionRange: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="10"
-          md="3"
-        >
-          <v-select
-            :model-value="dependency.scope"
-            :items="scopeItems"
-            :label="$t('OfferingDependencies.Scope')"
-            density="compact"
-            @update:model-value="update(index, { scope: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="2"
-          md="1"
-        >
-          <v-btn
-            icon="mdi-delete"
-            size="small"
-            @click="remove(index)"
-          />
-        </v-col>
-      </v-row>
       <v-btn
-        color="secondary"
-        prepend-icon="mdi-plus"
-        @click="add"
-      >
-        {{ $t('OfferingDependencies.Add') }}
-      </v-btn>
-    </v-card-text>
+        icon="mdi-delete-outline"
+        variant="text"
+        size="small"
+        :aria-label="$t('catalog.delete')"
+        @click="remove(index)"
+      />
+    </div>
+    <v-btn
+      prepend-icon="mdi-plus"
+      @click="add"
+    >
+      {{ $t('OfferingDependencies.Add') }}
+    </v-btn>
   </base-material-card>
 </template>
 

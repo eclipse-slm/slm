@@ -1,89 +1,71 @@
 <template>
-  <v-container>
-    <v-row>
-      <base-material-card
-        v-for="requirement in requirements"
-        :key="requirement.id"
-        flat
-        width="100%"
-        color="secondary"
+  <base-empty-state
+    v-if="requirements.length === 0"
+    icon="mdi-check-circle-outline"
+    :title="$t('catalog.requirements.none')"
+    :text="$t('catalog.requirements.noneText')"
+  />
+  <base-material-card
+    v-for="requirement in requirements"
+    :key="requirement.id"
+    :title="requirement.name"
+  >
+    <section
+      v-for="(logic, index) in requirement.logics"
+      :key="index"
+      :class="{'mt-5': index > 0}"
+    >
+      <p class="text-muted">
+        {{ $t(`catalog.requirements.${logic.type}`) }}
+      </p>
+      <div
+        v-for="(property, propertyIndex) in logic.properties"
+        :key="propertyIndex"
+        class="slm-requirement"
       >
-        <template #heading>
-          {{ requirement.name }}
-        </template>
-        <div
-          v-for="logic in requirement.logics"
-          :key="logic.id"
-          class="mt-0"
-        >
-          <v-card-title>
-            {{ logic.type }}
-          </v-card-title>
-          <v-card-text>
-            <v-card
-              v-for="property in logic.properties"
-              :key="property.id"
-              class="mt-0"
-            >
-              <v-card-title>
-                {{ property.name }}
-              </v-card-title>
-              <v-card-text>
-                <v-row>
-                  <v-col>
-                    {{ $t('RequirementLabels.PropertySemanticId') }}: <code>{{ property.semanticId }}</code>
-                  </v-col>
-                  <v-col>
-                    {{ $t('RequirementLabels.PropertyValue') }}: <code>{{ property.value }}</code>
-                  </v-col>
-                </v-row>
-                {{ $t('RequirementLabels.ParentSubmodelsSemanticIds') }}: <code>{{ property.parentSubmodelsSemanticIds.join(", ") }}</code>
-              </v-card-text>
-            </v-card>
-          </v-card-text>
-        </div>
-      </base-material-card>
-    </v-row>
-  </v-container>
+        <strong>{{ property.name }}</strong>
+        <dl class="slm-facts mt-2">
+          <dt>{{ $t('RequirementLabels.PropertyValue') }}</dt>
+          <dd class="mono">
+            {{ property.value }}
+          </dd>
+          <dt>{{ $t('RequirementLabels.PropertySemanticId') }}</dt>
+          <dd class="mono">
+            {{ property.semanticId }}
+          </dd>
+          <dt>{{ $t('RequirementLabels.ParentSubmodelsSemanticIds') }}</dt>
+          <dd class="mono">
+            {{ property.parentSubmodelsSemanticIds?.join(', ') }}
+          </dd>
+        </dl>
+      </div>
+    </section>
+  </base-material-card>
 </template>
 
-<script>
-import ServiceManagementClient from "@/api/service-management/service-management-client";
-import logRequestError from "@/api/restApiHelper";
+<script setup lang="ts">
+import {ref, watch} from 'vue';
+import type {ServiceOfferingDTOApi, ServiceRequirement} from '@/api/service-management/client';
+import ServiceManagementClient from '@/api/service-management/service-management-client';
+import logRequestError from '@/api/restApiHelper';
 
-export default {
-    name: 'ServiceDetailsRequirements',
-    props: {
-      serviceOffering: { type: Object, default: null },
-      serviceOfferingVersionId: { type: String, default: null }
-    },
-    data () {
-      return {
-        requirements: [],
-      }
-    },
-    watch: {
-      serviceOfferingVersionId: function() {
-        this.updateRequirements()
-      }
-    },
-    mounted () {
-      this.updateRequirements()
-    },
-    methods: {
-      updateRequirements() {
-        if (!this.serviceOfferingVersionId) {
-          return
-        }
-        ServiceManagementClient.serviceOfferingVersionsApi.getServiceOfferingVersionById(this.serviceOffering.id, this.serviceOfferingVersionId)
-          .then(response => {
-            this.requirements =response.data.serviceRequirements
-          }).catch(logRequestError)
-      }
-    }
+const props = defineProps<{
+  serviceOffering: ServiceOfferingDTOApi;
+  serviceOfferingVersionId?: string;
+}>();
+
+const requirements = ref<ServiceRequirement[]>([]);
+
+watch(() => props.serviceOfferingVersionId, async versionId => {
+  requirements.value = [];
+  if (!versionId) {
+    return;
   }
+  try {
+    const {data} = await ServiceManagementClient.serviceOfferingVersionsApi.getServiceOfferingVersionById(props.serviceOffering.id!, versionId);
+    requirements.value = data.serviceRequirements ?? [];
+  } catch (e) {
+    logRequestError(e);
+  }
+}, {immediate: true});
 </script>
-
-<style scoped>
-
-</style>

@@ -330,6 +330,34 @@ components:
             - "string"
             - "null"
         type: "object"
+    BulkLocationRequest:
+      properties:
+        filter:
+          $ref: "#/components/schemas/ResourceFilter"
+        ids:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        locationId:
+          format: "uuid"
+          type: "string"
+      type: "object"
+    BulkResult:
+      properties:
+        changed:
+          format: "int64"
+          type: "integer"
+        skipped:
+          items:
+            $ref: "#/components/schemas/Skipped"
+          type: "array"
+      type: "object"
+    BulkSkipReason:
+      enum:
+      - "NOT_FOUND"
+      - "UNCHANGED"
+      type: "string"
     Capability:
       discriminator:
         propertyName: "capabilityClass"
@@ -1425,6 +1453,15 @@ components:
       - "CANCELLED"
       - "FAILED"
       type: "string"
+    IdCount:
+      properties:
+        count:
+          format: "int64"
+          type: "integer"
+        id:
+          format: "uuid"
+          type: "string"
+      type: "object"
     IgnoreDiscoveredResourcesRequest:
       properties:
         ignored:
@@ -1505,9 +1542,36 @@ components:
         id:
           format: "uuid"
           type: "string"
+        level:
+          oneOf:
+          - $ref: "#/components/schemas/LocationLevel"
+          - type: "null"
         name:
           type: "string"
+        parentId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
       type: "object"
+    LocationCount:
+      properties:
+        devices:
+          format: "int64"
+          type: "integer"
+        locationId:
+          format: "uuid"
+          type: "string"
+        updateAvailable:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    LocationLevel:
+      enum:
+      - "SITE"
+      - "AREA"
+      - "LINE"
+      type: "string"
     NamedSecretRef:
       properties:
         engine:
@@ -1961,6 +2025,69 @@ components:
             type: "string"
           type: "array"
       type: "object"
+    ResourceFacets:
+      properties:
+        capabilities:
+          items:
+            $ref: "#/components/schemas/IdCount"
+          type: "array"
+        extensions:
+          additionalProperties:
+            items:
+              $ref: "#/components/schemas/ValueCount"
+            type: "array"
+          type: "object"
+        locations:
+          items:
+            $ref: "#/components/schemas/IdCount"
+          type: "array"
+        manufacturers:
+          items:
+            $ref: "#/components/schemas/ValueCount"
+          type: "array"
+        products:
+          items:
+            $ref: "#/components/schemas/ValueCount"
+          type: "array"
+        states:
+          items:
+            $ref: "#/components/schemas/StateCount"
+          type: "array"
+      type: "object"
+    ResourceFilter:
+      properties:
+        capabilityId:
+          format: "uuid"
+          type: "string"
+        extensions:
+          additionalProperties:
+            type: "string"
+          type: "object"
+        locationId:
+          format: "uuid"
+          type: "string"
+        manufacturer:
+          type: "string"
+        product:
+          type: "string"
+        q:
+          type: "string"
+        state:
+          $ref: "#/components/schemas/ResourceState"
+      type: "object"
+    ResourceIds:
+      properties:
+        ids:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        total:
+          format: "int64"
+          type: "integer"
+        truncated:
+          type: "boolean"
+      type: "object"
     ResourceJobKind:
       enum:
       - "CAPABILITY_INSTALL"
@@ -1972,6 +2099,126 @@ components:
       - "PROFILER"
       - "DISCOVERY"
       type: "string"
+    ResourceLookupItem:
+      properties:
+        hostname:
+          type: "string"
+        id:
+          format: "uuid"
+          type: "string"
+        ip:
+          type: "string"
+      type: "object"
+    ResourceLookupRequest:
+      properties:
+        ids:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+      type: "object"
+    ResourcePage:
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ResourceQueryItem"
+          type: "array"
+        page:
+          format: "int32"
+          type: "integer"
+        size:
+          format: "int32"
+          type: "integer"
+        total:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    ResourceQueryItem:
+      properties:
+        assetId:
+          type:
+          - "string"
+          - "null"
+        availableFirmwareVersion:
+          type:
+          - "string"
+          - "null"
+        capabilityServiceIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+        clusterMember:
+          type: "boolean"
+        driverId:
+          type:
+          - "string"
+          - "null"
+        firmwareVersion:
+          type:
+          - "string"
+          - "null"
+        hostname:
+          type:
+          - "string"
+          - "null"
+        id:
+          format: "uuid"
+          type: "string"
+        ip:
+          type:
+          - "string"
+          - "null"
+        locationId:
+          format: "uuid"
+          type:
+          - "string"
+          - "null"
+        manufacturer:
+          type:
+          - "string"
+          - "null"
+        product:
+          type:
+          - "string"
+          - "null"
+        remoteAccessAvailable:
+          type: "boolean"
+        remoteAccessIds:
+          items:
+            format: "uuid"
+            type: "string"
+          type: "array"
+      type: "object"
+    ResourceState:
+      enum:
+      - "UPDATE_AVAILABLE"
+      - "NO_CAPABILITY"
+      - "NO_LOCATION"
+      type: "string"
+    ResourceSummary:
+      properties:
+        locations:
+          items:
+            $ref: "#/components/schemas/LocationCount"
+          type: "array"
+        total:
+          format: "int64"
+          type: "integer"
+        updateAvailable:
+          format: "int64"
+          type: "integer"
+        updates:
+          items:
+            $ref: "#/components/schemas/UpdateCount"
+          type: "array"
+        withoutCapability:
+          format: "int64"
+          type: "integer"
+        withoutLocation:
+          format: "int64"
+          type: "integer"
+      type: "object"
     ResourceType:
       properties:
         manufacturerName:
@@ -2053,6 +2300,19 @@ components:
           - $ref: "#/components/schemas/DeploymentType"
           - type: "null"
       type: "object"
+    Skipped:
+      properties:
+        id:
+          format: "uuid"
+          type: "string"
+        reason:
+          $ref: "#/components/schemas/BulkSkipReason"
+      type: "object"
+    SortDirection:
+      enum:
+      - "asc"
+      - "desc"
+      type: "string"
     SpecificAssetId:
       properties:
         externalSubjectId:
@@ -2067,6 +2327,14 @@ components:
           type: "array"
         value:
           type: "string"
+      type: "object"
+    StateCount:
+      properties:
+        count:
+          format: "int64"
+          type: "integer"
+        value:
+          $ref: "#/components/schemas/ResourceState"
       type: "object"
     SubmodelDescriptor:
       properties:
@@ -2131,6 +2399,16 @@ components:
         systemdVersion:
           type: "string"
       type: "object"
+    UpdateCount:
+      properties:
+        devices:
+          format: "int64"
+          type: "integer"
+        product:
+          type: "string"
+        version:
+          type: "string"
+      type: "object"
     UpdateInformationResource:
       properties:
         availableFirmwareVersions:
@@ -2156,6 +2434,14 @@ components:
           items:
             $ref: "#/components/schemas/FirmwareVersionDetails"
           type: "array"
+      type: "object"
+    ValueCount:
+      properties:
+        count:
+          format: "int64"
+          type: "integer"
+        value:
+          type: "string"
       type: "object"
     VaultSecretRef:
       properties:
@@ -2488,6 +2774,27 @@ paths:
           description: "OK"
       summary: "Check on which of the given resources a user may run jobs (services\
         \ of the SLM and administrators only)"
+      tags:
+      - "Resources"
+  /resources/bulk/location:
+    put:
+      description: "For the resources with the given ids or the ones that match the\
+        \ filter when the request arrives. Without locationId the location is removed."
+      operationId: "setLocationOfResources"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkLocationRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BulkResult"
+          description: "OK"
+      summary: "Set or remove the location of many resources"
       tags:
       - "Resources"
   /resources/capabilities:
@@ -3138,6 +3445,8 @@ paths:
       - "Gated Resource Jobs"
   /resources/locations:
     delete:
+      description: "Refused with 409 while other locations or devices are attached\
+        \ to it."
       operationId: "deleteLocation"
       parameters:
       - in: "query"
@@ -3181,6 +3490,17 @@ paths:
         required: true
         schema:
           type: "string"
+      - in: "query"
+        name: "parentId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "level"
+        required: false
+        schema:
+          $ref: "#/components/schemas/LocationLevel"
       responses:
         "200":
           content:
@@ -3193,6 +3513,9 @@ paths:
       - "Location"
   /resources/locations/{locationId}:
     put:
+      description: "Without parentId or level, an existing location keeps its own.\
+        \ An empty value removes it: with an empty parentId the location becomes a\
+        \ top level one."
       operationId: "addLocation"
       parameters:
       - in: "path"
@@ -3206,6 +3529,18 @@ paths:
         required: true
         schema:
           type: "string"
+      - description: "Id of the parent location, empty: top level"
+        in: "query"
+        name: "parentId"
+        required: false
+        schema:
+          type: "string"
+      - description: "SITE, AREA or LINE, empty: none"
+        in: "query"
+        name: "level"
+        required: false
+        schema:
+          type: "string"
       responses:
         "200":
           content:
@@ -3213,9 +3548,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/Location"
           description: "OK"
-      summary: "Add new Location with id"
+      summary: "Add new Location with id or change an existing one"
       tags:
       - "Location"
+  /resources/lookup:
+    post:
+      description: "Resources that do not exist or are not accessible are left out.\
+        \ At most 1000 ids."
+      operationId: "lookupResources"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResourceLookupRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                items:
+                  $ref: "#/components/schemas/ResourceLookupItem"
+                type: "array"
+          description: "OK"
+      summary: "Get hostname and IP address of the given resources"
+      tags:
+      - "Resources"
   /resources/production-windows/assignments:
     get:
       operationId: "getAssignments"
@@ -3613,6 +3971,222 @@ paths:
       summary: "Get all service hoster"
       tags:
       - "Capability Providers"
+  /resources/query:
+    get:
+      operationId: "queryResources"
+      parameters:
+      - description: "Text in hostname, IP address, product or manufacturer"
+        in: "query"
+        name: "q"
+        required: false
+        schema:
+          type: "string"
+      - description: "The location or one below it"
+        in: "query"
+        name: "locationId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "product"
+        required: false
+        schema:
+          type: "string"
+      - in: "query"
+        name: "manufacturer"
+        required: false
+        schema:
+          type: "string"
+      - in: "query"
+        name: "capabilityId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "state"
+        required: false
+        schema:
+          $ref: "#/components/schemas/ResourceState"
+      - description: "Filters of extensions, each as key:value; the keys and values\
+          \ are the ones of the facets"
+        in: "query"
+        name: "filter"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
+      - description: "hostname, ip, product, firmwareVersion, location or the sort\
+          \ key of an extension"
+        in: "query"
+        name: "sort"
+        required: false
+        schema:
+          default: "hostname"
+          type: "string"
+      - in: "query"
+        name: "direction"
+        required: false
+        schema:
+          $ref: "#/components/schemas/SortDirection"
+          default: "asc"
+      - in: "query"
+        name: "page"
+        required: false
+        schema:
+          default: 0
+          format: "int32"
+          type: "integer"
+      - description: "At most 200"
+        in: "query"
+        name: "size"
+        required: false
+        schema:
+          default: 50
+          format: "int32"
+          type: "integer"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourcePage"
+          description: "OK"
+      summary: "Get one page of the resources that match a filter"
+      tags:
+      - "Resources"
+  /resources/query/facets:
+    get:
+      description: "Each facet is counted with all filters except its own."
+      operationId: "getResourceFacets"
+      parameters:
+      - description: "Text in hostname, IP address, product or manufacturer"
+        in: "query"
+        name: "q"
+        required: false
+        schema:
+          type: "string"
+      - description: "The location or one below it"
+        in: "query"
+        name: "locationId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "product"
+        required: false
+        schema:
+          type: "string"
+      - in: "query"
+        name: "manufacturer"
+        required: false
+        schema:
+          type: "string"
+      - in: "query"
+        name: "capabilityId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "state"
+        required: false
+        schema:
+          $ref: "#/components/schemas/ResourceState"
+      - description: "Filters of extensions, each as key:value; the keys and values\
+          \ are the ones of the facets"
+        in: "query"
+        name: "filter"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceFacets"
+          description: "OK"
+      summary: "Get the number of resources per filter value"
+      tags:
+      - "Resources"
+  /resources/query/ids:
+    get:
+      description: "At most 20000 ids."
+      operationId: "getResourceIds"
+      parameters:
+      - description: "Text in hostname, IP address, product or manufacturer"
+        in: "query"
+        name: "q"
+        required: false
+        schema:
+          type: "string"
+      - description: "The location or one below it"
+        in: "query"
+        name: "locationId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "product"
+        required: false
+        schema:
+          type: "string"
+      - in: "query"
+        name: "manufacturer"
+        required: false
+        schema:
+          type: "string"
+      - in: "query"
+        name: "capabilityId"
+        required: false
+        schema:
+          format: "uuid"
+          type: "string"
+      - in: "query"
+        name: "state"
+        required: false
+        schema:
+          $ref: "#/components/schemas/ResourceState"
+      - description: "Filters of extensions, each as key:value; the keys and values\
+          \ are the ones of the facets"
+        in: "query"
+        name: "filter"
+        required: false
+        schema:
+          items:
+            type: "string"
+          type: "array"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceIds"
+          description: "OK"
+      summary: "Get the ids of all resources that match a filter"
+      tags:
+      - "Resources"
+  /resources/summary:
+    get:
+      operationId: "getResourceSummary"
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResourceSummary"
+          description: "OK"
+      summary: "Get the numbers of all accessible resources, per location and per\
+        \ available update"
+      tags:
+      - "Resources"
   /resources/types:
     get:
       operationId: "getResourceTypes"

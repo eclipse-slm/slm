@@ -1,189 +1,103 @@
 <template>
-  <v-dialog
-    v-model="active"
-    max-width="800px"
-    @click:outside="closeDialog"
+  <confirm-dialog
+    :show="show"
+    :title="t('discovery.scan')"
+    :confirm-button-label="t('discovery.startScan')"
+    :cancel-button-label="t('discovery.cancel')"
+    :confirm-button-disabled="!driver"
+    width="560"
+    @canceled="emit('canceled')"
+    @confirmed="emit('completed', driver!, {filterValues, optionValues})"
   >
-    <template #default="{}">
-      <v-toolbar
-        color="primary"
-        theme="dark"
+    <template #content>
+      <p
+        v-if="drivers.length === 0"
+        class="text-muted"
       >
-        <v-row class="align-center justify-center">
-          <v-col>
-            Discover resources
-          </v-col>
-          <v-spacer />
-          <v-col
-            cols="1"
-          >
-            <v-btn
-              @click="closeDialog"
-            >
-              <v-icon>mdi-close</v-icon>
-            </v-btn>
-          </v-col>
-        </v-row>
-      </v-toolbar>
-      <v-card>
-        <ValidationForm
-          ref="observer"
-          v-slot="{ meta, handleSubmit, validate }"
-        >
-          <v-container>
-            <v-row class="my-2">
-              <Field
-                v-slot="{ field }"
-                v-model="selectedDriver"
-                name="resource id"
-                :rules="required"
-              >
-                <v-select
-                  v-bind="field"
-                  v-model="selectedDriver"
-                  :items="sortedDrivers"
-                  item-title="instanceId"
-                  class="mx-8"
-                  return-object
-                  label="Select driver to execute scan"
-                  autofocus
-                >
-                  <template #selection="{ item }">
-                    <span>{{ item.name }} (Vendor: {{ item.vendorName }} | Version: {{ item.version }})</span>
-                  </template>
-                  <template #item="{ item, props }">
-                    <v-list-item
-                      v-bind="props"
-                      :title="item.name + ' (Vendor: ' + item.vendorName + ' | Version: ' + item.version + ')'"
-                    />
-                  </template>
-                </v-select>
-              </Field>
-            </v-row>
+        {{ t('discovery.noDrivers') }}
+      </p>
+      <v-select
+        v-else
+        v-model="driver"
+        :items="driverItems"
+        :label="t('discovery.driver')"
+        autofocus
+      />
 
-            <div
-              v-if="selectedDriver"
-            >
-              <v-row
-                v-if="selectedDriver.discoveryRequestFilters.length > 0"
-                class="mx-6 my-2"
-              >
-                Filters
-              </v-row>
-              <v-row
-                v-for="filter in selectedDriver.discoveryRequestFilters"
-                :key="filter.key"
-              >
-                <v-text-field
-                  v-model="filterValues[filter.key]"
-                  class="mx-8"
-                  :label="filter.key"
-                  clearable
-                />
-              </v-row>
-
-              <v-row
-                v-if="selectedDriver.discoveryRequestOptions.length > 0"
-                class="mx-6 my-2"
-              >
-                Options
-              </v-row>
-              <v-row
-                v-for="option in selectedDriver.discoveryRequestOptions"
-                :key="option.key"
-              >
-                <v-text-field
-                  v-model="optionValues[option.key]"
-                  class="mx-8"
-                  :label="option.key"
-                  clearable
-                />
-              </v-row>
-            </div>
-          </v-container>
-          <v-card-actions>
-            <v-row class="mx-4">
-              <v-btn
-                @click="closeDialog"
-              >
-                Cancel
-              </v-btn>
-              <v-spacer />
-              <v-btn
-                justify="end"
-                variant="text"
-                :color="!meta.valid ? $vuetify.theme.themes.light.colors.disable : $vuetify.theme.themes.light.colors.secondary"
-                @click="!meta.valid ? validate() : handleSubmit(onScanButtonClicked)"
-              >
-                Scan
-              </v-btn>
-            </v-row>
-          </v-card-actions>
-        </ValidationForm>
-      </v-card>
+      <template v-if="driver">
+        <template v-if="driver.discoveryRequestFilters?.length">
+          <h3 class="scan-heading">
+            {{ t('discovery.filters') }}
+          </h3>
+          <v-text-field
+            v-for="filter in driver.discoveryRequestFilters"
+            :key="filter.key"
+            v-model="filterValues[filter.key!]"
+            :label="filter.key"
+            clearable
+          />
+        </template>
+        <template v-if="driver.discoveryRequestOptions?.length">
+          <h3 class="scan-heading">
+            {{ t('discovery.options') }}
+          </h3>
+          <v-text-field
+            v-for="option in driver.discoveryRequestOptions"
+            :key="option.key"
+            v-model="optionValues[option.key!]"
+            :label="option.key"
+            clearable
+          />
+        </template>
+      </template>
     </template>
-  </v-dialog>
+  </confirm-dialog>
 </template>
 
-<script>
-import {toRef} from "vue";
-import {Field, Form as ValidationForm} from "vee-validate";
-import * as yup from "yup";
+<script setup lang="ts">
+import {computed, ref, watch} from "vue";
+import {useI18n} from "vue-i18n";
+import type {DiscoveryRequest, DriverInfo} from "@/api/resource-management/client";
+import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 
-export default {
-    name: 'DiscoverDialog',
-    components: {
-      Field,
-      ValidationForm
-    },
-    props: {
-      show: {
-        type: Boolean,
-        default: false
-      },
-      drivers: {
-        type: Array,
-        default: () => []
-      }
+const props = withDefaults(defineProps<{ show?: boolean; drivers?: DriverInfo[] }>(), {show: false, drivers: () => []});
+const emit = defineEmits<{
+  (e: 'canceled'): void;
+  (e: 'completed', driver: DriverInfo, request: DiscoveryRequest): void;
+}>();
 
-    },
-    emits: ['canceled', 'completed'],
-    setup(props){
-      const active = toRef(props, 'show')
-      const required = yup.object().shape({
-          instanceId: yup.string().required("Is required")
-      })
-      return{
-        active, required
-      }
-    },
-    data () {
-      return {
-        dialog: this.active,
-        selectedDriver: undefined,
-        filterValues: {},
-        optionValues: {}
-      }
-    },
-  computed: {
-    sortedDrivers() {
-      const label = (d) => d.name || d.instanceId || ''
-      return [...this.drivers].sort((a, b) =>
-        label(a).localeCompare(label(b), undefined, {sensitivity: 'base'}) ||
-        (a.instanceId || '').localeCompare(b.instanceId || ''))
-    },
-    yup() {
-      return yup
-    }
-  },
-    methods: {
-      closeDialog () {
-        this.$emit('canceled')
-      },
-      onScanButtonClicked () {
-        this.$emit('completed', this.selectedDriver, this.filterValues, this.optionValues)
-        this.selectedDriver = undefined
-      }
-    }
+const {t} = useI18n();
+const driver = ref<DriverInfo>();
+const filterValues = ref<Record<string, string>>({});
+const optionValues = ref<Record<string, string>>({});
+
+const driverItems = computed(() => props.drivers
+  .map(value => ({
+    value,
+    title: value.name || value.instanceId || '',
+    props: {subtitle: [value.vendorName, value.version].filter(Boolean).join(' · ')},
+  }))
+  .sort((a, b) => a.title.localeCompare(b.title, undefined, {sensitivity: 'base'})
+    || (a.value.instanceId ?? '').localeCompare(b.value.instanceId ?? '')));
+
+watch(() => props.show, show => {
+  if (show) {
+    // The only driver needs no choice
+    driver.value = props.drivers.length === 1 ? props.drivers[0] : undefined;
   }
+});
+// Filters and options belong to the driver
+watch(driver, () => {
+  filterValues.value = {};
+  optionValues.value = {};
+});
 </script>
+
+<style scoped>
+.scan-heading {
+  margin: 8px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-heading));
+}
+</style>

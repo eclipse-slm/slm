@@ -1,76 +1,82 @@
 <template>
-  <div>
-    <!-- Outside the instance list: a waiting deployment has no instance yet -->
-    <gated-service-jobs-table class="mb-4" />
+  <base-page-header
+    :title="t('services.title')"
+    :text="t('services.text')"
+  >
+    <v-btn
+      v-if="services.length > 0"
+      color="primary"
+      prepend-icon="mdi-storefront-outline"
+      to="/services/offerings"
+    >
+      {{ t('services.openCatalog') }}
+    </v-btn>
+  </base-page-header>
 
-    <base-material-card>
-      <template #heading>
-        <overview-heading text="Service Instances" />
-      </template>
+  <!-- Outside the instance list: a waiting deployment has no instance yet -->
+  <GatedServiceJobsTable />
 
-      <no-item-available-note
-        v-if="!Object.keys(services).length"
-        item="services"
-      />
-      <v-card-text v-else>
-        <service-instances-table
-          class="mt-0 flex"
-          @service-instance-clicked="onServiceInstanceClicked"
-        />
-      </v-card-text>
-    </base-material-card>
-
-    <service-instance-details-dialog
-      :service-instance="selectedServiceInstance"
-      @closed="selectedServiceInstance = null"
+  <base-empty-state
+    v-if="services.length === 0 && !loading"
+    icon="mdi-apps"
+    :title="t('services.empty')"
+    :text="t('services.emptyText')"
+  >
+    <v-btn
+      color="primary"
+      prepend-icon="mdi-storefront-outline"
+      to="/services/offerings"
+    >
+      {{ t('services.openCatalog') }}
+    </v-btn>
+  </base-empty-state>
+  <ServiceInstancesTable
+    v-else
+    :loading="loading"
+    :active="preview?.rowId"
+    @open="open"
+    @shown="rows => shown = rows"
+  />
+  <Transition name="slm-preview">
+    <ServicePreview
+      v-if="preview"
+      :row="preview"
+      :first="first"
+      :last="last"
+      @close="close"
+      @step="step"
     />
-  </div>
+  </Transition>
 </template>
 
-<script>
-
-import ServiceInstancesTable from '@/components/services/ServiceInstancesTable'
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
-import ServiceInstanceDetailsDialog from "@/components/services/dialog/ServiceInstanceDetailsDialog.vue";
-import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
+<script setup lang="ts">
+import {computed, onBeforeUnmount, onMounted, shallowRef} from "vue";
+import {useI18n} from "vue-i18n";
+import ApiState from "@/api/apiState";
 import GatedServiceJobsTable from "@/components/services/GatedServiceJobsTable.vue";
+import ServiceInstancesTable from "@/components/services/ServiceInstancesTable.vue";
+import ServicePreview from "@/components/services/ServicePreview.vue";
+import type {ServiceRow} from "@/components/services/serviceInstances";
 import {useGatedJobsStore} from "@/stores/gatedJobsStore";
+import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
+import {useListPreview} from "@/utils/useListPreview";
 
-export default {
-    name: 'ServiceInstancesOverview',
-    components: {
-      GatedServiceJobsTable,
-      ServiceInstanceDetailsDialog,
-      OverviewHeading,
-      ServiceInstancesTable,
-      NoItemAvailableNote
-    },
-    setup(){
-      const serviceInstancesStore = useServiceInstancesStore();
-      const gatedJobsStore = useGatedJobsStore();
-      return {serviceInstancesStore, gatedJobsStore};
-    },
-    data () {
-      return {
-        selectedServiceInstance: null
-      }
-    },
-    computed: {
-      services () {
-        return this.serviceInstancesStore.services
-      },
-    },
-    mounted () {
-      this.gatedJobsStore.startPolling()
-    },
-    beforeUnmount () {
-      this.gatedJobsStore.stopPolling()
-    },
-    methods: {
-      onServiceInstanceClicked (serviceInstance) {
-        this.selectedServiceInstance = serviceInstance
-      },
-    }
-  }
+const {t} = useI18n();
+const instancesStore = useServiceInstancesStore();
+const gatedJobsStore = useGatedJobsStore();
+
+const services = computed(() => instancesStore.services);
+const loading = computed(() => instancesStore.apiState === ApiState.LOADING || instancesStore.apiState === ApiState.UPDATING);
+
+// The rows as the table shows them: filtered, sorted, on its current page
+const shown = shallowRef<ServiceRow[]>([]);
+const {preview, first, last, open, step, close} = useListPreview<ServiceRow>({
+  rows: () => (services.value.length > 0 ? shown.value : []),
+  key: ({rowId}) => rowId,
+  path: ({instance}) => `/services/instances/${instance.id}`,
+  activeRow: '.service-row--active',
+});
+
+onMounted(() => gatedJobsStore.startPolling());
+onBeforeUnmount(() => gatedJobsStore.stopPolling());
 </script>

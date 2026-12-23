@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/stores/capabilitiesStore', () => ({ useCapabilitiesStore: () => ({}) }))
-vi.mock('@/stores/resourceDevicesStore', () => ({ useResourceDevicesStore: () => ({}) }))
+vi.mock('@/stores/deviceNamesStore', () => ({
+  useDeviceNamesStore: () => ({ nameOf: (id: string) => (id === 'd-1' ? 'edge-01' : undefined) }),
+}))
 
+import { EVENTCLASS } from '@/api/notification-service/client'
 import NotificationTextGenerator from '@/utils/notificationTextGenerator'
 
 function cluster (eventType: string, payload: Record<string, unknown> | null) {
@@ -80,5 +83,20 @@ describe('production window notifications', () => {
     expect(NotificationTextGenerator.generateLocalizedText(
       gated({ event: 'GATE_CANCELLED', jobType: 'UPDATE', detail: 'Replaced by UNDEPLOY of the instance' }), null))
       .toBe('Waiting update cancelled: Replaced by UNDEPLOY of the instance')
+  })
+})
+
+describe('device and other notifications', () => {
+  function firmware (resourceId: string) {
+    return { type: EVENTCLASS.FirmwareUpdateJobEvent, firmwareUpdateJob: { resourceId, state: 'ACTIVATED' } } as never
+  }
+
+  it('names the device, or its id as long as the name is unknown', () => {
+    expect(NotificationTextGenerator.generateLocalizedText(firmware('d-1'), null)).toContain("device 'edge-01'")
+    expect(NotificationTextGenerator.generateLocalizedText(firmware('d-2'), null)).toContain("device 'd-2'")
+  })
+
+  it('describes notifications without a text of their own', () => {
+    expect(NotificationTextGenerator.generateLocalizedText({ subCategory: 'JOB', eventType: 'FAILED' } as never, null)).toBe('Job failed')
   })
 })

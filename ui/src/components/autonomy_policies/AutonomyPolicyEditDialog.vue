@@ -7,7 +7,7 @@
     @update:model-value="emit('update:modelValue', $event)"
   >
     <v-card>
-      <v-card-title class="d-flex align-center">
+      <v-card-title class="d-flex flex-wrap align-center">
         <span>{{ policy?.policyId ? t(`${prefix}.edit.titleEdit`) : t(`${prefix}.edit.titleCreate`) }}</span>
         <v-spacer />
         <v-switch
@@ -27,7 +27,6 @@
         <v-alert
           v-if="errorMessage"
           type="error"
-          variant="tonal"
           class="mb-4"
           closable
           @click:close="errorMessage = ''"
@@ -77,9 +76,8 @@
               cols="12"
               md="4"
             >
-              <v-autocomplete
+              <DeviceSelect
                 v-model="spec.scope!.resourceIds"
-                :items="resourceItems"
                 :label="t(`${prefix}.edit.resources`)"
                 multiple
                 chips
@@ -194,13 +192,14 @@ import {computed, ref, watch} from "vue";
 import {useI18n} from "vue-i18n";
 import type {AutonomyPolicy, AutonomyPolicySpec} from "@/api/service-management/client";
 import AutonomyEnvelopeForm from "@/components/autonomy_policies/AutonomyEnvelopeForm.vue";
+import {usePolicyNames} from "@/components/autonomy_policies/usePolicyNames";
+import DeviceSelect from "@/components/resources/DeviceSelect.vue";
 import {
     completeSpec,
     normalizeSpec,
     requestErrorMessage,
     useAutonomyPoliciesStore,
 } from "@/stores/autonomyPoliciesStore";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 
@@ -217,7 +216,7 @@ const emit = defineEmits<{
 const {t} = useI18n();
 const prefix = 'drawer.section.services.autonomyPolicies';
 const store = useAutonomyPoliciesStore();
-const resourceDevicesStore = useResourceDevicesStore();
+const {load, instanceName, offeringName} = usePolicyNames();
 const serviceInstancesStore = useServiceInstancesStore();
 const serviceOfferingsStore = useServiceOfferingsStore();
 
@@ -227,23 +226,13 @@ const jsonText = ref('');
 const errorMessage = ref('');
 const saving = ref(false);
 
-const resourceItems = computed(() => (resourceDevicesStore.resources ?? []).map(resource => ({
-    title: resource.hostname ? `${resource.hostname} (${resource.id})` : resource.id,
-    value: resource.id,
-})));
+const serviceInstanceItems = computed(() => serviceInstancesStore.services
+    .map(service => ({value: service.id, title: instanceName(service.id)}))
+    .sort((a, b) => a.title.localeCompare(b.title)));
 
-const serviceInstanceItems = computed(() => (serviceInstancesStore.services ?? []).map(service => {
-    const host = service.resourceId ? resourceDevicesStore.resourceById(service.resourceId)?.hostname : undefined;
-    return {
-        title: host ? `${service.id} @ ${host}` : service.id,
-        value: service.id,
-    };
-}));
-
-const serviceOfferingItems = computed(() => (serviceOfferingsStore.serviceOfferings ?? []).map(offering => ({
-    title: offering.name ? `${offering.name} (${offering.id})` : offering.id,
-    value: offering.id,
-})));
+const serviceOfferingItems = computed(() => serviceOfferingsStore.serviceOfferings
+    .map(offering => ({value: offering.id, title: offeringName(offering.id)}))
+    .sort((a, b) => a.title.localeCompare(b.title)));
 
 const overdueItems = computed(() => ['LOWER_TO_PROPOSE_ONLY', 'NOTIFY_ONLY'].map(value => ({
     value,
@@ -256,15 +245,7 @@ watch(() => props.modelValue, open => {
     jsonMode.value = false;
     jsonText.value = '';
     errorMessage.value = '';
-    if ((resourceDevicesStore.resources ?? []).length === 0) {
-        resourceDevicesStore.getResourcesFromBackend();
-    }
-    if ((serviceInstancesStore.services ?? []).length === 0) {
-        serviceInstancesStore.getServices();
-    }
-    if ((serviceOfferingsStore.serviceOfferings ?? []).length === 0) {
-        serviceOfferingsStore.getServiceOfferings();
-    }
+    load();
 }, {immediate: true});
 
 function parseJson(): AutonomyPolicySpec | null {

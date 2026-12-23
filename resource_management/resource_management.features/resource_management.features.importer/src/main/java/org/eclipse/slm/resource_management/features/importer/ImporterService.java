@@ -19,10 +19,11 @@ import org.eclipse.slm.resource_management.features.device_capabilities.jobs.Cap
 import org.eclipse.slm.resource_management.features.device_capabilities.jobs.CapabilityJobService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.BufferedInputStream;
 import org.eclipse.slm.common.access.UserContext;
@@ -93,8 +94,8 @@ public class ImporterService {
         var userAccessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
         var platformManagementClientUser = this.platformManagementClientFactory.create(userAccessToken);
 
-        for (var location : importDefinition.getLocations().entrySet()) {
-            this.locationHandler.addLocation(new Location(location.getKey(), location.getValue()));
+        for (var location : this.changedLocations(jwtAuthenticationToken, importDefinition)) {
+            this.locationHandler.addLocation(location);
         }
 
         for (var device : importDefinition.getDevices()) {
@@ -141,6 +142,28 @@ public class ImporterService {
                                 + describe(e), e);
             }
         }
+    }
+
+    /**
+     * The locations of the import which do not exist yet or have another name.
+     *
+     * @throws ResponseStatusException 403 if there are any and the user is not an administrator: only administrators
+     *                                 manage locations, see {@code LocationRestController}
+     */
+    private List<Location> changedLocations(JwtAuthenticationToken jwtAuthenticationToken, ImportDefinition importDefinition) {
+        var names = this.locationHandler.getLocations().stream()
+                .collect(Collectors.toMap(Location::getId, Location::getName));
+        var changed = importDefinition.getLocations().entrySet().stream()
+                .filter(location -> location.getValue() == null
+                        || !location.getValue().strip().equals(names.get(location.getKey())))
+                .map(location -> new Location(location.getKey(), location.getValue() == null ? "" : location.getValue()))
+                .toList();
+        if (!changed.isEmpty() && !UserContext.fromJwt(jwtAuthenticationToken).isAdmin()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only administrators may add or rename locations. New or renamed in the file: "
+                            + changed.stream().map(Location::getName).sorted().collect(Collectors.joining(", ")));
+        }
+        return changed;
     }
 
     public void importAasxFiles(JwtAuthenticationToken jwtAuthenticationToken, ImportDefinition importDefinition) {

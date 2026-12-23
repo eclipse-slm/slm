@@ -1,9 +1,9 @@
 <template>
   <ConfirmDialog
     :show="show"
-    title="Set configuration parameters of capability"
-    confirm-button-label="Install"
-    cancel-button-label="Cancel"
+    :title="$t('devices.rowActions.parameters')"
+    :confirm-button-label="$t('devices.bulk.install')"
+    :cancel-button-label="$t('devices.cancel')"
     @canceled="$emit('canceled')"
     @confirmed="$emit('confirmed', parameterMap)"
   >
@@ -92,7 +92,7 @@ const props = defineProps({
 
 defineEmits(['canceled', 'confirmed']);
 
-const visible = toRef(props, 'showDialog');
+const visible = toRef(props, 'show');
 const parameterMap = ref({});
 
 const capabilityUtils = useCapabilityUtils();

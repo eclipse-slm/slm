@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {useGatedResourceJobsStore} from "@/stores/gatedResourceJobsStore";
 import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
@@ -12,6 +13,7 @@ import type { FirmwareVersionDetails, UpdateInformationResource } from "@/api/re
 import { SectionState, type SectionStateChangeEvent } from "@/components/resources/deviceinfo/firmware/sectionState";
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const props = defineProps({
   resourceId: {
@@ -41,12 +43,12 @@ watch(
   { immediate: true }
 );
 
-const filesTableHeaders = [
-  { title: "Name", key: "fileName", value: "fileName" },
-  { title: "Size", key: "fileSize", value: "fileSizeBytes" },
-  { title: "Date", key: "fileUploadDate", value: "uploadDate" },
-  { title: "Actions", key: "fileActions", value: "fileActions" },
-];
+const filesTableHeaders = computed(() => [
+  { title: t('devices.name'), key: "fileName", value: "fileName" },
+  { title: t('devices.firmwareTab.size'), key: "fileSize", value: "fileSizeBytes" },
+  { title: t('devices.firmwareTab.date'), key: "fileUploadDate", value: "uploadDate" },
+  { title: t('devices.actions'), key: "fileActions", value: "fileActions" },
+]);
 
 const availableVersions = computed(
   () => props.firmwareUpdateInformation?.availableFirmwareVersions ?? []
@@ -57,7 +59,7 @@ const showConfirmFirmwareUpdateInstallation = ref(false);
 
 function installFirmwareUpdate() {
   if (!selectedFirmwareVersion.value?.softwareNameplateSubmodelId) {
-    $toast.error("No firmware version selected");
+    $toast.error(t('devices.firmwareTab.noVersion'));
     return;
   }
   const softwareNameplateSubmodelIdBase64Encoded = btoa(
@@ -73,11 +75,11 @@ function installFirmwareUpdate() {
         return;
       }
       emit("update-started");
-      $toast.info("Firmware update preparation started");
+      $toast.info(t('devices.firmwareTab.prepareStarted'));
     })
     .catch((e) => {
       console.error("Error starting firmware update preparation:", e);
-      $toast.error("Failed to start firmware update preparation");
+      $toast.error(t('devices.firmwareTab.prepareFailed'));
     })
     .finally(() => {
       selectedFirmwareVersion.value = null;
@@ -87,12 +89,12 @@ function installFirmwareUpdate() {
 
 <template>
   <RowWithLabel
-    label="Available versions"
+    :label="$t('devices.firmwareTab.availableVersions')"
     :divider="true"
   >
     <template #content>
       <div v-if="availableVersions?.length === 0">
-        No updates available
+        {{ $t('devices.firmwareTab.noUpdates') }}
       </div>
       <v-expansion-panels
         v-else
@@ -107,17 +109,15 @@ function installFirmwareUpdate() {
           <template #title>
             <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
               <v-row>
-                <v-col cols="11">
+                <v-col>
                   <span>{{ firmwareVersion.version }}</span>
                 </v-col>
-                <v-col cols="1">
-                  <v-btn
+                <v-col cols="auto">
+                  <base-status-chip
                     v-if="firmwareVersion.version === firmwareUpdateInformation?.currentFirmwareVersion?.version"
-                    color="secondary"
-                    size="small"
-                  >
-                    Installed
-                  </v-btn>
+                    tone="success"
+                    :text="$t('devices.installed')"
+                  />
                   <div v-else>
                     <v-btn
                       v-if="firmwareVersion.firmwareUpdateFile"
@@ -126,11 +126,13 @@ function installFirmwareUpdate() {
                       :disabled="firmwareUpdateInformation.isUpdateInProgress"
                       @click.stop="selectedFirmwareVersion = firmwareVersion; showConfirmFirmwareUpdateInstallation = true;"
                     >
-                      Install
+                      {{ $t('devices.firmwareTab.install') }}
                       <ConfirmDialog
                         :show="showConfirmFirmwareUpdateInstallation"
-                        :title="`Install firmware update`"
-                        :text="`Do you want to update the firmware of the device to version '${selectedFirmwareVersion?.version}'?`"
+                        :title="$t('devices.firmwareTab.installTitle')"
+                        :text="$t('devices.firmwareTab.installText', {version: selectedFirmwareVersion?.version})"
+                        :confirm-button-label="$t('devices.firmwareTab.install')"
+                        :cancel-button-label="$t('devices.cancel')"
                         @confirmed="showConfirmFirmwareUpdateInstallation = false; installFirmwareUpdate()"
                         @canceled="showConfirmFirmwareUpdateInstallation = false"
                       />
@@ -142,14 +144,14 @@ function installFirmwareUpdate() {
           </template>
           <template #text>
             <RowWithLabel
-              label="Version"
+              :label="$t('devices.firmwareTab.version')"
               :text="firmwareVersion.version"
             />
             <RowWithLabel
-              label="Date"
+              :label="$t('devices.firmwareTab.date')"
               :text="firmwareVersion.date"
             />
-            <RowWithLabel label="Installation URI">
+            <RowWithLabel :label="$t('devices.firmwareTab.uri')">
               <template #content>
                 <a
                   :href="firmwareVersion.installationUri"
@@ -158,10 +160,10 @@ function installFirmwareUpdate() {
               </template>
             </RowWithLabel>
             <RowWithLabel
-              label="Checksum"
+              :label="$t('devices.firmwareTab.checksum')"
               :text="firmwareVersion.installationChecksum"
             />
-            <RowWithLabel label="File">
+            <RowWithLabel :label="$t('devices.firmwareTab.file')">
               <template #content>
                 <v-data-table
                   v-if="firmwareVersion.firmwareUpdateFile"
@@ -186,7 +188,7 @@ function installFirmwareUpdate() {
                   </template>
                 </v-data-table>
                 <div v-else>
-                  No file available
+                  {{ $t('devices.firmwareTab.noFile') }}
                 </div>
               </template>
             </RowWithLabel>

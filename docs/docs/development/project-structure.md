@@ -54,6 +54,25 @@ The capabilities are split into three modules, so that an application can leave 
 without clusters leaves out the `cluster-capabilities` dependency (and its package in the scan lists of
 `Application`).
 
+### Extending the device list
+
+A module that keeps its own values per device can make the device list sortable and filterable by them. It needs a table
+with the primary key `resource_id` and a bean of type `ResourceQueryExtension` (module `resource_management.common`):
+
+```java
+@Bean
+ResourceQueryExtension warrantyExtension() {
+    return new ResourceQueryExtension("warranty", "device_warranty", Map.of("warrantyEnd", "warranty.end_date"),
+            List.of(new ResourceQueryExtension.Filter("warranty",
+                    "CASE WHEN warranty.end_date >= CURRENT_DATE THEN 'ACTIVE' WHEN warranty.end_date < CURRENT_DATE"
+                            + " THEN 'EXPIRED' END", List.of("ACTIVE", "EXPIRED"))));
+}
+```
+
+`GET /resources/query` then accepts `sort=warrantyEnd` and `filter=warranty:ACTIVE`; the facets, the ids and mass changes
+by filter support the filter as well. Devices without a value come last in both directions. The access rules are not
+affected. In the UI, `src/customization/devices.ts` declares the matching column and filter (see `ui/README.md`).
+
 ## Shared libraries (`common.*`)
 
 The services build on the shared modules of [slm-common](https://github.com/eclipse-slm/slm-common), versioned

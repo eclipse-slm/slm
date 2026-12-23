@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useField, useForm } from 'vee-validate';
 import type { Profiler } from '@/api/resource-management/client';
 import { useProfilersStore } from '@/stores/profilersStore';
@@ -9,6 +10,7 @@ import type { ProfilerForm, ProfilerFormData } from './profilerForm';
 const props = defineProps<{ modelValue: ProfilerForm; edit: boolean; profiler?: Profiler | null }>();
 const emit = defineEmits<{ (e: 'update:modelValue', value: ProfilerForm): void }>();
 
+const { t } = useI18n();
 const profilersStore = useProfilersStore();
 
 const parameterNames = (props.profiler?.action?.parameter ?? []).map((p) => p.variable);
@@ -16,18 +18,18 @@ const parameterNames = (props.profiler?.action?.parameter ?? []).map((p) => p.va
 const { validate } = useForm();
 
 function required(label: string) {
-  return (v: string) => !!v && v.trim() !== '' || `${label} is required`;
+  return (v: string) => !!v && v.trim() !== '' || t('admin.profilers.required', { field: t(`admin.profilers.${label}`) });
 }
 
 const { value: name, errorMessage: nameError } = useField<string>('name', (v: string) => {
-  if (!v || !v.trim()) return 'Name is required';
-  return !isNameTaken(v, profilersStore.profilers, props.profiler?.id) || 'A profiler with this name already exists';
+  if (!v || !v.trim()) return t('admin.profilers.required', { field: t('admin.name') });
+  return !isNameTaken(v, profilersStore.profilers, props.profiler?.id) || t('admin.profilers.nameTaken');
 }, { initialValue: props.modelValue.formData.name, validateOnMount: props.edit });
-const { value: repo, errorMessage: repoError } = useField<string>('repo', required('Repository'),
+const { value: repo, errorMessage: repoError } = useField<string>('repo', required('repository'),
   { initialValue: props.modelValue.formData.repo });
-const { value: gitRef, errorMessage: branchError } = useField<string>('ref', required('Branch'),
+const { value: gitRef, errorMessage: branchError } = useField<string>('ref', required('branch'),
   { initialValue: props.modelValue.formData.ref });
-const { value: playbook, errorMessage: playbookError } = useField<string>('playbook', required('Playbook'),
+const { value: playbook, errorMessage: playbookError } = useField<string>('playbook', required('playbook'),
   { initialValue: props.modelValue.formData.playbook });
 
 function currentFormData(): ProfilerFormData {
@@ -64,25 +66,25 @@ watch([name, repo, gitRef, playbook], async () => {
   <form @submit.prevent>
     <v-text-field
       v-model="name"
-      label="Name"
+      :label="$t('admin.name')"
       required
       :error-messages="nameError"
     />
     <v-text-field
       v-model="repo"
-      label="Repository"
+      :label="$t('admin.profilers.repository')"
       required
       :error-messages="repoError"
     />
     <v-text-field
       v-model="gitRef"
-      label="Branch"
+      :label="$t('admin.profilers.branch')"
       required
       :error-messages="branchError"
     />
     <v-text-field
       v-model="playbook"
-      label="Playbook"
+      :label="$t('admin.profilers.playbook')"
       required
       :error-messages="playbookError"
     />
@@ -92,7 +94,7 @@ watch([name, repo, gitRef, playbook], async () => {
       class="mt-2"
     >
       <div class="text-label-large mb-1">
-        Parameters
+        {{ $t('admin.profilers.parameters') }}
       </div>
       <v-chip
         v-for="variable in parameterNames"

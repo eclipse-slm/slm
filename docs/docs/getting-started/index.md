@@ -28,7 +28,7 @@ ordered from a self-service catalog and deployed automatically.
 - Navigation paths in the UI are shown as boxes like this:
 
 ::: info GO TO
-Devices > Instances
+Devices > All devices
 :::
 
 ::: tip

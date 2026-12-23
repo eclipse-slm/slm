@@ -1,63 +1,50 @@
 <template>
-  <div>
-    <div
-      v-if="apiStateLoading"
-      class="text-center"
+  <base-page-header
+    :title="$t('profile.title')"
+    :text="$t('profile.intro')"
+  >
+    <v-btn
+      prepend-icon="mdi-logout"
+      @click="globals.$keycloak.logoutFn()"
     >
-      <v-progress-circular
-        :size="70"
-        :width="7"
-        color="primary"
-        indeterminate
-      />
-    </div>
+      {{ $t('shell.logout') }}
+    </v-btn>
+  </base-page-header>
 
-    <div v-if="apiStateError">
-      Error
-    </div>
+  <div
+    id="user-profile"
+    class="slm-two"
+  >
+    <user-credentials />
 
-    <v-container
-      v-if="apiStateLoaded"
-      id="user-profile"
-      fluid
-      tag="section"
+    <v-progress-linear
+      v-if="loading"
+      indeterminate
+      color="secondary"
+    />
+    <v-alert
+      v-else-if="failed"
+      type="error"
     >
-      <user-profile-details
-        :user-id="userId"
-        :user-name="userName"
-        :user-info="userInfo"
-      />
-      <user-credentials />
-    </v-container>
+      {{ $t('profile.loadFailed') }}
+    </v-alert>
+    <user-profile-details v-else />
   </div>
 </template>
 
-<script>
-
-import ApiState from '@/api/apiState'
-import {useUserStore} from "@/stores/userStore";
+<script setup lang="ts">
+import {computed} from 'vue';
+import ApiState from '@/api/apiState';
+import UserCredentials from '@/components/user/UserCredentials.vue';
 import UserProfileDetails from '@/components/user/UserProfileDetails.vue';
-import UserCredentials from "@/components/user/UserCredentials.vue";
+import {globals} from '@/main';
+import {useUserStore} from '@/stores/userStore';
 
-export default {
-  components: {UserCredentials, UserProfileDetails },
-    setup(){
-      const userStore = useUserStore();
+const userStore = useUserStore();
+const loading = computed(() => userStore.apiState === ApiState.LOADING || userStore.apiState === ApiState.INIT);
+const failed = computed(() => userStore.apiState === ApiState.ERROR);
 
-      return {userStore};
-    },
-    computed: {
-      apiStateUser () { return this.userStore.apiState },
-      apiStateLoaded () { return this.apiStateUser === ApiState.LOADED },
-      apiStateLoading () {
-        if (this.apiStateUser === ApiState.INIT) { this.userStore.updateStore() }
-        return this.apiStateUser === ApiState.LOADING || this.apiStateUser === ApiState.INIT
-      },
-      apiStateError () { return this.apiStateUser === ApiState.ERROR },
-      userId() { return this.userStore.userId },
-      userName () { return this.userStore.userName },
-      userInfo () { return this.userStore.userInfo },
-      userRoles () { return this.userStore.userRoles },
-     },
-   }
+if (userStore.apiState === ApiState.INIT) {
+  userStore.updateStore();
+}
 </script>

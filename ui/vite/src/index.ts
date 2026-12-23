@@ -46,6 +46,8 @@ export function slmUi(options: SlmUiOptions = {}): PluginOption[] {
       const overridesDir = options.overridesDir && path.resolve(consumerRoot, options.overridesDir)
       return {
         root: packageRoot,
+        // Shown in Admin > Components
+        define: { 'import.meta.env.VITE_APP_BUILD_TIME': JSON.stringify(new Date().toISOString()) },
         envDir: consumerRoot,
         publicDir: path.join(packageRoot, 'public'),
         build: {

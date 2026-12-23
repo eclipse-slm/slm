@@ -1,4 +1,10 @@
-import type {RouteRecordRaw} from 'vue-router';
+import type {RouteLocationNormalized, RouteLocationRaw, RouteRecordRaw} from 'vue-router';
+
+/** Older links name the service in the query of the list (?service=<id>): they lead to its page. */
+export function redirectToService({query}: Pick<RouteLocationNormalized, 'query'>): RouteLocationRaw | true {
+  const id = [query.service].flat()[0];
+  return id ? {name: 'Service', params: {id}} : true;
+}
 
 export const defaultRoutes: RouteRecordRaw[] = [
   {
@@ -21,11 +27,22 @@ export const defaultRoutes: RouteRecordRaw[] = [
         path: '/access_denied',
         component: () => import('@/pages/AccessDeniedPage.vue'),
       },
+      // Unknown address: the router prefers every other route, also those of an extension
+      {
+        name: 'Not Found',
+        path: '/:pathMatch(.*)*',
+        component: () => import('@/pages/NotFoundPage.vue'),
+      },
       // Default Pages
       {
         name: 'User Profile',
         path: '/user',
         component: () => import('@/pages/UserProfilePage.vue'),
+      },
+      {
+        name: 'About',
+        path: '/about',
+        component: () => import('@/pages/AboutPage.vue'),
       },
       // Notifications
       {
@@ -65,6 +82,11 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'Resource Instances',
         path: '/resources/instances',
         component: () => import('@/pages/ResourceInstancesPage.vue'),
+      },
+      {
+        name: 'Resource Instance',
+        path: '/resources/instances/:id',
+        component: () => import('@/pages/DeviceDetailPage.vue'),
       },
       {
         name: 'Resource Types',
@@ -126,6 +148,7 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'Edit Service Offering',
         path: '/services/vendors/:serviceVendorId/offerings/:serviceOfferingId',
         component: () => import('@/pages/ServiceOfferingCreateOrEditPage.vue'),
+        meta: { developerPermissionRequired: true },
         props: route => ({
           editMode: true,
           serviceVendorId: route.params.serviceVendorId,
@@ -148,6 +171,7 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'Edit Service Offering Version',
         path: '/services/vendors/:serviceVendorId/offerings/:serviceOfferingId/versions/:serviceOfferingVersionId',
         component: () => import('@/pages/ServiceOfferingVersionCreateOrEditPage.vue'),
+        meta: { developerPermissionRequired: true },
         props: route => ({
           editMode: true,
           serviceVendorId: route.params.serviceVendorId,
@@ -160,6 +184,13 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'Services',
         path: '/services/instances',
         component: () => import('@/pages/ServiceInstancesPage.vue'),
+        beforeEnter: redirectToService,
+      },
+      {
+        name: 'Service',
+        path: '/services/instances/:id',
+        component: () => import('@/pages/ServiceInstanceDetailPage.vue'),
+        props: true,
       },
       // Service Rollouts (fleet update / rollback)
       {

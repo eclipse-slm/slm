@@ -56,7 +56,7 @@ no group membership to get access to an instance. A group matches the claim `gro
 
 ## In the UI
 
-Open the details of a service instance (**Services > Services**, click the instance) and expand **Access**. The table
+Open the page of a service instance (**Services**, click its name) and select the tab **Access**. The table
 lists every subject with its level. Owners can change a level, remove a subject, or add one with type, name and level.
 
 ## Via API

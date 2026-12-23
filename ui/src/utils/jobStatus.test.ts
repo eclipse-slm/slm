@@ -1,25 +1,17 @@
 import {describe, expect, it} from 'vitest'
-import {formatJobDate, jobLogPurgedNotice} from '@/utils/jobStatus'
+import {formatDuration, jobDurationMs} from '@/utils/jobStatus'
 
-describe('jobLogPurgedNotice', () => {
-    it('is null while the log is available', () => {
-        expect(jobLogPurgedNotice(null)).toBeNull()
-        expect(jobLogPurgedNotice({})).toBeNull()
-        expect(jobLogPurgedNotice({logsPurgedAt: null, logRetentionDays: 90})).toBeNull()
+describe('job duration', () => {
+    it('counts up to now while the job runs and is unknown before it starts', () => {
+        expect(jobDurationMs({}, 1000)).toBeNull()
+        expect(jobDurationMs({startedAt: '1970-01-01T00:00:01Z'}, 63_000)).toBe(62_000)
+        expect(jobDurationMs({startedAt: '1970-01-01T00:00:01Z', finishedAt: '1970-01-01T00:00:05Z'}, 63_000)).toBe(4_000)
     })
 
-    it('names the cleanup date and the retention', () => {
-        const purgedAt = '2026-03-04T03:45:00Z'
-        const notice = jobLogPurgedNotice({logsPurgedAt: purgedAt, logRetentionDays: 90})
-
-        expect(notice).toContain('Log removed by the log retention cleanup')
-        expect(notice).toContain(formatJobDate(purgedAt))
-        expect(notice).toContain('(retention 90 days)')
-    })
-
-    it('uses the singular for one day and omits an unknown retention', () => {
-        expect(jobLogPurgedNotice({logsPurgedAt: '2026-03-04T03:45:00Z', logRetentionDays: 1})).toContain('(retention 1 day)')
-        expect(jobLogPurgedNotice({logsPurgedAt: '2026-03-04T03:45:00Z'})).not.toContain('(retention')
-        expect(jobLogPurgedNotice({logsPurgedAt: '2026-03-04T03:45:00Z', logRetentionDays: 0})).not.toContain('(retention')
+    it('is shown with the units that matter', () => {
+        expect(formatDuration(null)).toBe('')
+        expect(formatDuration(9_500)).toBe('9s')
+        expect(formatDuration(62_000)).toBe('1m 2s')
+        expect(formatDuration(3_661_000)).toBe('1h 1m 1s')
     })
 })

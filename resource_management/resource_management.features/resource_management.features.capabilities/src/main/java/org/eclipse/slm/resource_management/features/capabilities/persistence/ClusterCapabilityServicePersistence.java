@@ -5,8 +5,11 @@ import org.eclipse.slm.common.access.AccessControlService;
 import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -93,6 +96,19 @@ public class ClusterCapabilityServicePersistence {
                         || (e.getMemberMapping() != null && e.getMemberMapping().containsKey(resourceId)))
                 .map(mapper::toClusterDomain)
                 .toList();
+    }
+
+    /** The resources among the given ones for which {@link #getServicesOfResource} returns a cluster. */
+    public Set<UUID> getMembersAmong(Collection<UUID> resourceIds) {
+        var members = new HashSet<UUID>();
+        for (var cluster : repository.findByServiceClass(CapabilityServiceClass.CLUSTER)) {
+            members.add(cluster.getResourceId());
+            if (cluster.getMemberMapping() != null) {
+                members.addAll(cluster.getMemberMapping().keySet());
+            }
+        }
+        members.retainAll(new HashSet<>(resourceIds));
+        return members;
     }
 
     public void delete(UUID serviceId) {

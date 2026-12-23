@@ -1,0 +1,53 @@
+{
+  "text": "Was Agenten ohne Rückfrage ändern dürfen.",
+  "globalOn": "Automatische Änderungen sind erlaubt",
+  "globalOff": "Automatische Änderungen sind ausgeschaltet",
+  "globalText": "Jede Richtlinie setzt eigene Grenzen. Sie können alle automatischen Änderungen auf einmal stoppen.",
+  "emptyText": "Ohne Richtlinie entscheidet ein Mensch über jeden Änderungsantrag.",
+  "appliesTo": "Gilt für",
+  "highestRisk": "Höchstes Risiko",
+  "autonomy": "Automatisch",
+  "version": "Version {n}",
+  "on": "An",
+  "off": "Aus",
+  "switchLabel": "Automatische Änderungen von {name}",
+  "rules": "Regeln",
+  "noScope": "Noch nichts ausgewählt.",
+  "scope": {
+    "devices": "Geräte",
+    "services": "Services",
+    "offerings": "Alle Services von"
+  },
+  "rule": {
+    "actions": "Erlaubte Aktionen: {actions}.",
+    "risk": "Bis Risikoklasse {level}.",
+    "noChanges": "Keine Einstellung ist freigegeben, daher wird nichts automatisch genehmigt.",
+    "change": "{key} darf sich ändern: {limits}.",
+    "values": "nur {values}",
+    "min": "mindestens {value}",
+    "max": "höchstens {value}",
+    "step": "um höchstens {value} auf einmal",
+    "versionJump": "höchstens um eine {jump}-Version",
+    "jump": {
+      "PATCH": "Patch",
+      "MINOR": "Minor",
+      "MAJOR": "Major"
+    },
+    "anyValue": "beliebiger Wert",
+    "rate": "Höchstens eine automatische Änderung pro Gerät innerhalb von {duration}. | Höchstens {n} automatische Änderungen pro Gerät innerhalb von {duration}.",
+    "targets": "Rollouts mit einem Ziel. | Rollouts mit höchstens {n} Zielen.",
+    "noTargets": "Rollouts werden nie automatisch genehmigt.",
+    "evidence": "Nachweis {type} muss den Status {status} haben.",
+    "evidenceTrusted": "Nachweis {type} muss den Status {status} haben; die Angabe des Antragstellers genügt.",
+    "stacking": "Die nächste Änderung wartet nicht auf die Prüfung der letzten.",
+    "noStacking": "Die nächste Änderung wartet, bis ein Mensch die letzte geprüft hat.",
+    "review": "Ein Mensch prüft jede automatische Änderung innerhalb von {duration}."
+  },
+  "duration": {
+    "week": "{n} Woche | {n} Wochen",
+    "day": "{n} Tag | {n} Tagen",
+    "hour": "{n} Stunde | {n} Stunden",
+    "minute": "{n} Minute | {n} Minuten",
+    "second": "{n} Sekunde | {n} Sekunden"
+  }
+}

@@ -1,35 +1,29 @@
 <template>
-  <div class="Site">
-    <v-main class="Site-content">
+  <v-main>
+    <div
+      ref="page"
+      class="slm-page"
+      :class="{'slm-page--tight': width > 0 && width < 800}"
+    >
+      <component
+        :is="pageNotice"
+        v-if="pageNotice"
+      />
       <router-view />
-    </v-main>
-    <dashboard-core-footer />
-    <resource-job-proposal />
-  </div>
+    </div>
+  </v-main>
+  <resource-job-proposal />
 </template>
 
-<script>
-import DashboardCoreFooter from "@/components/core/Footer.vue";
-import ResourceJobProposal from "@/components/production_windows/ResourceJobProposal.vue";
+<script setup lang="ts">
+import {ref} from 'vue';
+import {useElementSize} from '@vueuse/core';
+import ResourceJobProposal from '@/components/production_windows/ResourceJobProposal.vue';
+import pageNotice from '@/customization/pageNotice';
 
-export default {
-    name: 'DashboardCoreView',
+defineOptions({name: 'DashboardCoreView'});
 
-    components: {
-      DashboardCoreFooter,
-      ResourceJobProposal
-    },
-  }
+// A side panel can leave less room than the width of the window tells
+const page = ref<HTMLElement>();
+const {width} = useElementSize(page);
 </script>
-
-<style scoped>
-.Site {
-  display: flex;
-  min-height: 100vh;
-  flex-direction: column;
-}
-
-.Site-content {
-  flex: 1;
-}
-</style>

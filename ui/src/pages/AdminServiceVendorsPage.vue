@@ -1,53 +1,33 @@
 <template>
-  <div>
-    <!-- Service Vendors !-->
-    <service-vendor-table @service-vendor-clicked="onServiceVendorClicked" />
-
-    <!-- Developers !-->
-    <service-vendors-developers-table
-      v-if="selectedServiceVendor != null"
-      :service-vendor="selectedServiceVendor"
-      @closed="selectedServiceVendor = null"
+  <admin-section name="service-vendors">
+    <template #actions>
+      <v-btn
+        color="primary"
+        prepend-icon="mdi-plus"
+        @click="table?.add()"
+      >
+        {{ $t('admin.vendors.add') }}
+      </v-btn>
+    </template>
+    <service-vendor-table
+      ref="table"
+      @service-vendor-clicked="vendor = $event"
     />
-  </div>
+  </admin-section>
+
+  <service-vendor-developers-table
+    :service-vendor="vendor"
+    @closed="vendor = null"
+  />
 </template>
 
-<script>
+<script setup lang="ts">
+import {ref} from 'vue';
+import type {ServiceVendor} from '@/api/service-management/client';
+import AdminSection from '@/components/admin/AdminSection.vue';
+import ServiceVendorDevelopersTable from '@/components/service_vendors/ServiceVendorDevelopersTable.vue';
+import ServiceVendorTable from '@/components/service_vendors/ServiceVendorTable.vue';
 
-
-import ServiceVendorsDevelopersTable from '@/components/service_vendors/ServiceVendorDevelopersTable'
-import ServiceVendorTable from '@/components/service_vendors/ServiceVendorTable'
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-
-export default {
-  name: 'AdminServiceVendorsPage',
-  components: {ServiceVendorTable, ServiceVendorsDevelopersTable,},
-  setup() {
-    const serviceOfferingsStore = useServiceOfferingsStore();
-    return {serviceOfferingsStore};
-  },
-  data() {
-    return {
-      selectedServiceVendor: null,
-      editServiceVendor: false,
-      showCreateOrEditServiceVendorDialog: false,
-    }
-  },
-  computed: {
-    serviceVendors() {
-      return this.serviceOfferingsStore.serviceVendors
-    },
-  },
-  created() {
-    this.serviceOfferingsStore.getServiceVendors();
-  },
-  methods: {
-    onServiceVendorClicked(serviceVendor) {
-      this.selectedServiceVendor = serviceVendor
-    },
-  },
-}
+const table = ref<InstanceType<typeof ServiceVendorTable>>();
+const vendor = ref<ServiceVendor | null>(null);
 </script>
-
-<style scoped>
-</style>

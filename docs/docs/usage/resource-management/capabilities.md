@@ -36,13 +36,15 @@ failed entries are retried every `slm.capabilities.init.retry-interval` (default
 | Docker | Deployment | [slm-dc-docker](https://github.com/eclipse-slm/slm-dc-docker) |
 | Portainer | Deployment | [slm-dc-docker-portainer](https://github.com/eclipse-slm/slm-dc-docker-portainer) |
 | K3s-single | Deployment | [slm-dc-k3s-single](https://github.com/eclipse-slm/slm-dc-k3s-single) |
+| Docker Swarm | Deployment, cluster | [slm-dc-docker-swarm](https://github.com/eclipse-slm/slm-dc-docker-swarm) |
+| K3s | Deployment, cluster | [slm-dc-k3s](https://github.com/eclipse-slm/slm-dc-k3s) |
+| Kubernetes | Deployment, cluster | [slm-dc-k8s](https://github.com/eclipse-slm/slm-dc-k8s) |
 | CODESYS | Deployment | [slm-dc-codesys](https://github.com/eclipse-slm/slm-dc-codesys) |
 | Base-Config | Base configuration | [slm-cc-base](https://github.com/eclipse-slm/slm-cc-base) |
 | Self Description Service | Base configuration | [ansible-role-resource-self-description-service](https://github.com/eclipse-slm/ansible-role-resource-self-description-service) |
 | Systemd Service | Deployment | [slm-dc-systemd-service](https://github.com/eclipse-slm/slm-dc-systemd-service) (services as file archive with a systemd unit; one image for Python ≥ 3.9 and one for Python 2.7 / 3.6 - 3.8, see [Target runtime](/docs/usage/resource-management/target-runtime)) |
 
-The cluster capabilities (Docker Swarm, K3s, K8s) are not part of the default import, see
-[Clusters](/docs/usage/resource-management/clusters). Administrators can view and manage all capabilities in the UI
+Administrators can view and manage all capabilities in the UI
 under **Admin → Capabilities**. If the default capabilities are missing, see
 [Troubleshooting](/docs/operations/troubleshooting#default-deployment-capabilities-are-missing).
 
@@ -65,14 +67,20 @@ rewritten URL is stored in the actions): both need access to the mirror over htt
 ## Install a capability on a resource
 
 ::: info GO TO
-Devices > Instances
+Devices > All devices
 :::
 
-Use the capability button in the row of a resource and select the capability. Installation runs as a job (see
-**Jobs**). After the job has finished successfully, the capability is listed in the *Capabilities* column of the
-resource. A step-by-step example is part of the [First Steps](/docs/getting-started/first-steps/step2-install-deployment-capability).
+Open the actions menu (three dots) of a device, select **Capabilities** and then **Install …**. Entries that cannot be
+used on the device are greyed out and show the reason. Installation runs as a job (see **Jobs**). After the job has
+finished successfully, the capability is listed in the column **Capabilities** of the device and in the tab
+**Capabilities** of its page. There, or in the same menu with **Uninstall …**, you remove it again. A step-by-step
+example is part of the [First Steps](/docs/getting-started/first-steps/step2-install-deployment-capability).
 
-Capabilities whose install action is marked as `skipable` can also be **linked without installation** – useful when the
+To install a capability on several devices, select them in the list and click **Install capability**, see
+[Change several devices at once](./devices#change-several-devices-at-once).
+
+Capabilities whose install action is marked as `skipable` can also be **linked without installation**
+(**Register … (skip install)** in the menu) – useful when the
 software (e.g. Docker) is already present on the resource.
 
 ### Lifecycle of an installed capability

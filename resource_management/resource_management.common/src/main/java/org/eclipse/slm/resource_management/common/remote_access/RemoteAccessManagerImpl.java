@@ -82,6 +82,13 @@ public class RemoteAccessManagerImpl implements RemoteAccessManager {
     }
 
     @Override
+    public java.util.Map<UUID, List<UUID>> getRemoteAccessIdsOfResources(java.util.Collection<UUID> resourceIds) {
+        return remoteAccessJpaRepository.findByResourceIdIn(resourceIds).stream()
+                .collect(Collectors.groupingBy(RemoteAccessEntity::getResourceId,
+                        Collectors.mapping(RemoteAccessEntity::getId, Collectors.toList())));
+    }
+
+    @Override
     public List<UUID> getRemoteAccessIdsOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
         return getRemoteAccessesOfResource(resourceId, jwtAuthenticationToken).stream()
                 .map(RemoteAccessDTOReadMinimal::getId)

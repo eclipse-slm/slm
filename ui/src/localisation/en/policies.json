@@ -1,0 +1,53 @@
+{
+  "text": "What agents may change without asking.",
+  "globalOn": "Automatic changes are allowed",
+  "globalOff": "Automatic changes are switched off",
+  "globalText": "Each policy sets its own limits. You can stop all automatic changes at once.",
+  "emptyText": "Without a policy, a person decides on every change request.",
+  "appliesTo": "Applies to",
+  "highestRisk": "Highest risk",
+  "autonomy": "Automatic",
+  "version": "version {n}",
+  "on": "On",
+  "off": "Off",
+  "switchLabel": "Automatic changes of {name}",
+  "rules": "Rules",
+  "noScope": "Nothing chosen yet.",
+  "scope": {
+    "devices": "Devices",
+    "services": "Services",
+    "offerings": "All services of"
+  },
+  "rule": {
+    "actions": "Allowed actions: {actions}.",
+    "risk": "Up to risk class {level}.",
+    "noChanges": "No setting is listed as allowed, so nothing is approved automatically.",
+    "change": "{key} may change: {limits}.",
+    "values": "only {values}",
+    "min": "at least {value}",
+    "max": "at most {value}",
+    "step": "by at most {value} at a time",
+    "versionJump": "by at most a {jump} version",
+    "jump": {
+      "PATCH": "patch",
+      "MINOR": "minor",
+      "MAJOR": "major"
+    },
+    "anyValue": "any value",
+    "rate": "At most one automatic change per device within {duration}. | At most {n} automatic changes per device within {duration}.",
+    "targets": "Rollouts with one target. | Rollouts with at most {n} targets.",
+    "noTargets": "Rollouts are never approved automatically.",
+    "evidence": "Evidence {type} must have the state {status}.",
+    "evidenceTrusted": "Evidence {type} must have the state {status}; the statement of the requester is enough.",
+    "stacking": "The next change does not wait for the review of the last one.",
+    "noStacking": "The next change waits until a person has reviewed the last one.",
+    "review": "A person reviews each automatic change within {duration}."
+  },
+  "duration": {
+    "week": "{n} week | {n} weeks",
+    "day": "{n} day | {n} days",
+    "hour": "{n} hour | {n} hours",
+    "minute": "{n} minute | {n} minutes",
+    "second": "{n} second | {n} seconds"
+  }
+}

@@ -1,16 +1,14 @@
 <template>
-  <v-chip
-    :color="changeRequestStateColor(state)"
-    size="small"
-    variant="flat"
-    :prepend-icon="changeRequestStateIcon(state)"
-  >
-    {{ state }}
-  </v-chip>
+  <base-status-chip
+    :tone="changeRequestStateTone(state)"
+    :icon="changeRequestStateIcon(state)"
+    :live="state === 'EXECUTING'"
+    :text="state ? $t(`changes.state.${state}`) : '–'"
+  />
 </template>
 
 <script setup lang="ts">
-import {changeRequestStateColor, changeRequestStateIcon} from "@/utils/changeRequests";
+import {changeRequestStateIcon, changeRequestStateTone} from "@/utils/changeRequests";
 
 defineProps<{ state?: string | null }>();
 </script>

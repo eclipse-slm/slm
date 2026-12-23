@@ -1,69 +1,67 @@
-1<template>
-  <div>
-    <v-container fluid>
-      <base-material-card>
-        <template #heading>
-          <overview-heading text="Drivers" />
-        </template>
+<template>
+  <base-page-header
+    id="discovery"
+    :title="t('discovery.drivers')"
+    :text="t('discovery.driversText')"
+  />
 
-        <no-item-available-note
-          v-if="!drivers.length"
-          item="drivers"
-        />
-
-        <v-card-text v-else>
-          <v-row
-            density="compact"
-            class="ml-8 mb-8 align-center"
-          >
-            <v-text-field
-              v-model="searchDrivers"
-              label="Search drivers"
-              append-inner-icon="mdi-magnify"
-              clearable
-              variant="underlined"
-            />
-            <v-spacer />
-          </v-row>
-          <v-row>
-            <v-data-table
-              id="table-discovered-resources"
-              v-model="selectedDiscoveredResourceIds"
-              :headers="tableHeaders"
-              :items="drivers"
-              :search="searchDrivers"
-              :loading="apiState === ApiState.INIT || apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
-            />
-          </v-row>
-        </v-card-text>
-      </base-material-card>
-    </v-container>
-  </div>
+  <base-empty-state
+    v-if="drivers.length === 0 && apiState !== ApiState.LOADING"
+    icon="mdi-connection"
+    :title="t('discovery.noDriversTitle')"
+    :text="t('discovery.noDrivers')"
+  />
+  <v-card v-else>
+    <div class="pa-4">
+      <v-text-field
+        v-model="search"
+        :label="t('discovery.searchDrivers')"
+        prepend-inner-icon="mdi-magnify"
+        density="compact"
+        max-width="420"
+        clearable
+        hide-details
+      />
+    </div>
+    <v-data-table
+      id="table-drivers"
+      class="slm-stack"
+      :headers="headers"
+      :items="drivers"
+      :items-per-page="25"
+      :hide-default-footer="drivers.length <= 25"
+      :cell-props="stackedCells"
+      :search="search ?? ''"
+      :loading="apiState === ApiState.INIT || apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
+    >
+      <template #item.name="{ item }">
+        <strong>{{ item.name || item.instanceId }}</strong>
+      </template>
+      <template #item.instanceId="{ item }">
+        <span class="mono">{{ item.instanceId }}</span>
+      </template>
+      <template #item.ipv4Address="{ item }">
+        <span class="mono">{{ item.ipv4Address }}</span>
+      </template>
+    </v-data-table>
+  </v-card>
 </template>
 
-<script setup>
-import { ref } from 'vue';
-import { useDiscoveryStore } from "@/stores/discoveryStore";
+<script setup lang="ts">
+import {computed, ref} from "vue";
 import {storeToRefs} from "pinia";
+import {useI18n} from "vue-i18n";
 import ApiState from "@/api/apiState";
-import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
-import OverviewHeading from "@/components/base/OverviewHeading.vue";
+import type {DriverInfo} from "@/api/resource-management/client";
+import {useDiscoveryStore} from "@/stores/discoveryStore";
+import {stackedCells} from "@/utils/stackedCells";
 
-const discoveryStore = useDiscoveryStore();
-const { drivers, apiState } = storeToRefs(discoveryStore);
+defineProps<{ drivers: DriverInfo[] }>();
 
-const selectedDiscoveredResourceIds = ref([]);
-const searchDrivers = ref(undefined);
+const {t} = useI18n();
+const {apiState} = storeToRefs(useDiscoveryStore());
+const search = ref<string | null>('');
 
-const tableHeaders = [
-  { title: 'Name', key: 'name', value: 'name' },
-  { title: 'Vendor', key: 'vendorName', value: 'vendorName' },
-  { title: 'Version', key: 'version', value: 'version' },
-  { title: 'Id', key: 'instanceId', value: 'instanceId' },
-  { title: 'IP address', key: 'ipv4Address', value: 'ipv4Address' },
-  { title: 'Port ', key: 'portNumber', value: 'portNumber' },
-];
+const headers = computed(() => ['name', 'vendorName', 'version', 'instanceId', 'ipv4Address', 'portNumber']
+  .map(key => ({title: t(`discovery.driverColumn.${key}`), key})));
 </script>
-
-<style>
-</style>

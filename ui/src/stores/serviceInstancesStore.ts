@@ -56,12 +56,16 @@ export const useServiceInstancesStore = defineStore('serviceInstancesStore', {
             })
         },
 
-        async getServices () {
-            await ServiceManagementClient.serviceInstancesApi.getServicesOfUser()
-                .then(
-                    response => {
-                        this.setServices(response.data)
-                    }).catch(logRequestError)
+        /** Returns whether the services could be loaded. */
+        async getServices (): Promise<boolean> {
+            try {
+                const response = await ServiceManagementClient.serviceInstancesApi.getServicesOfUser();
+                this.setServices(response.data);
+                return true;
+            } catch (e) {
+                logRequestError(e);
+                return false;
+            }
         },
 
         async getServiceInstanceGroups () {
@@ -73,23 +77,20 @@ export const useServiceInstancesStore = defineStore('serviceInstancesStore', {
                         }
                     }).catch(logRequestError)
         },
-        async updateStore () {
+        /** Returns whether the services could be loaded; if not, the store keeps the ones it had. */
+        async updateStore (): Promise<boolean> {
             if (this.apiState === ApiState.INIT) {
                 this.apiState = ApiState.LOADING;
             } else {
                 this.apiState = ApiState.UPDATING;
             }
 
-            return Promise.all([
+            const [, loaded] = await Promise.all([
                 this.getServiceInstanceGroups(),
                 this.getServices(),
-            ]).then(() => {
-                this.apiState = ApiState.LOADED;
-                console.log("serviceInstancesStore updated")
-            }).catch((e) => {
-                this.apiState = ApiState.ERROR;
-                console.log("Failed to update serviceInstancesStore: ", e)
-            });
+            ]);
+            this.apiState = loaded ? ApiState.LOADED : ApiState.ERROR;
+            return loaded;
         },
     },
 });

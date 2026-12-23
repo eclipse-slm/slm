@@ -3,8 +3,6 @@ import type {RawAxiosRequestHeaders} from 'axios'
 import {defineStore} from "pinia";
 
 interface StoreState{
-  barColor: string,
-  themeColorMain_: string,
   drawer: null | boolean,
   // Never filled: loadInstances resets it and getInstance does not store anything
   allInstances: unknown[],
@@ -15,18 +13,11 @@ interface StoreState{
 export const useStore = defineStore('store', {
   persist: true,
   state:():StoreState => ({
-    barColor: 'rgba(70, 70, 70, 0.8), rgba(0, 0, 0, .8)',
-    themeColorMain_: '#179C7D',
     drawer: null,
     allInstances: [],
     Header: null,
     applicationUrl: ''
   }),
-  getters: {
-    themeColorMain: (state) => {
-      return state.themeColorMain_
-    },
-  },
   actions: {
     async loadInstances () {
       this.allInstances = [];

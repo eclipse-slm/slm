@@ -11,11 +11,16 @@ import moment from 'moment';
 
 import {Chart, registerables} from 'chart.js';
 import {createVuetify} from "vuetify";
+import {vuetifyOptions} from "@/app/vuetifyOptions";
 import cors from "cors";
 import NotificationServiceWebsocketClient from "@/api/notification-service/notificationServiceWebsocketClient";
 
+// Fonts and icons are part of the build: installations run without internet access
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '@mdi/font/css/materialdesignicons.css';
 import 'vuetify/styles';
-import '@/design/overrides.sass';
+import '@/design/slm.scss';
 import upperFirst from 'lodash/upperFirst';
 import camelCase from 'lodash/camelCase';
 
@@ -33,7 +38,6 @@ import {useJobsStore} from "@/stores/jobsStore";
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate';
 import * as yup from "yup";
 import i18nInstance from '@/utils/i18n'
-import theme from "@/customization/theme";
 import customizeApp from "@/customization/customizeApp";
 import yupValidateIPv4 from "@/utils/yup.custom";
 import {VueKeycloakInstance} from "@dsb-norge/vue-keycloak-js/dist/types";
@@ -144,18 +148,7 @@ app.config.globalProperties.moment = moment;
 app.use(enums);
 
 
-const vuetify = createVuetify({
-    // lang: {
-    //     t: (key, ...params) => i18n.t(key, params),
-    // },
-    theme: {
-        defaultTheme: 'light',
-        themes: {
-            dark: theme,
-            light: theme,
-        },
-    },
-});
+const vuetify = createVuetify(vuetifyOptions);
 app.use(vuetify);
 
 app.use(cors)

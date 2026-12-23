@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {useToast} from "@/utils/toast";
 import {CredentialDataType} from "@/api/platform-management/client";
 import {debounce} from "chart.js/helpers";
@@ -10,6 +11,7 @@ import type { CredentialReadDTO } from '@/api/platform-management/client'
 import CredentialDisplay from '@/components/credentials/CredentialDisplay.vue'
 
 const $toast = useToast();
+const {t} = useI18n();
 
 const emit = defineEmits<{ (e: 'update:modelValue', value: CredentialFormData): void }>();
 const props = defineProps({
@@ -22,7 +24,7 @@ const { validate } = useForm();
 
 const credentialNameRule = (v: string | undefined) => {
   if (credentialDataTypeVal.value && credentialDataTypeVal.value !== USE_EXISTING_VALUE) {
-    return v ? true : 'Credential Name is required';
+    return v ? true : t('profile.credentials.form.nameRequired');
   }
   return true;
 };
@@ -30,43 +32,43 @@ const { value: credentialNameVal, errorMessage: credentialNameError } = useField
 
 const USE_EXISTING_VALUE = 'USE_EXISTING';
 type CredentialTypeOption = { title: string, value: string };
-const { value: credentialDataTypeVal, errorMessage: credentialDataTypeError } = useField<string | undefined>('credentialDataType', (v: string | undefined) => v ? true : 'Credential Type is required');
+const { value: credentialDataTypeVal, errorMessage: credentialDataTypeError } = useField<string | undefined>('credentialDataType', (v: string | undefined) => v ? true : t('profile.credentials.form.typeRequired'));
 
 const { value: usernameVal, errorMessage: usernameError } = useField<string>('username', (v: string | undefined) => {
-  if (credentialDataTypeVal.value === CredentialDataType.UsernamePassword) return v ? true : 'Username is required';
+  if (credentialDataTypeVal.value === CredentialDataType.UsernamePassword) return v ? true : t('profile.credentials.form.usernameRequired');
   return true;
 });
 const { value: passwordVal, errorMessage: passwordError } = useField<string>('password', (v: string | undefined) => {
-  if (credentialDataTypeVal.value === CredentialDataType.UsernamePassword) return v ? true : 'Password is required';
+  if (credentialDataTypeVal.value === CredentialDataType.UsernamePassword) return v ? true : t('profile.credentials.form.passwordRequired');
   return true;
 });
 const { value: publicKeyVal, errorMessage: publicKeyError } = useField<string>('publicKey', (v: string | undefined) => {
-  if (credentialDataTypeVal.value === CredentialDataType.KeyPair) return v ? true : 'Public key is required';
+  if (credentialDataTypeVal.value === CredentialDataType.KeyPair) return v ? true : t('profile.credentials.form.publicKeyRequired');
   return true;
 });
 const { value: privateKeyVal, errorMessage: privateKeyError } = useField<string>('privateKey', (v: string | undefined) => {
-  if (credentialDataTypeVal.value === CredentialDataType.KeyPair) return v ? true : 'Private key is required';
+  if (credentialDataTypeVal.value === CredentialDataType.KeyPair) return v ? true : t('profile.credentials.form.privateKeyRequired');
   return true;
 });
 const { value: existingCredentialIdVal, errorMessage: existingCredentialIdError } = useField<string>('existingCredentialId', (v: string | undefined) => {
-  if (credentialDataTypeVal.value === USE_EXISTING_VALUE) return v ? true : 'Existing credential is required';
+  if (credentialDataTypeVal.value === USE_EXISTING_VALUE) return v ? true : t('profile.credentials.form.existingRequired');
   return true;
 });
 
 const credentialTypeOptions = computed(() => {
   const options: CredentialTypeOption[] = [
     {
-      title: 'Username / Password',
+      title: t('profile.credentials.types.USERNAME_PASSWORD'),
       value: CredentialDataType.UsernamePassword
     },
     {
-      title: 'Key Pair',
+      title: t('profile.credentials.types.KEY_PAIR'),
       value: CredentialDataType.KeyPair
     }
   ];
   if (props.allowExisting) {
     options.push({
-      title: 'Use existing credential',
+      title: t('profile.credentials.form.useExisting'),
       value: USE_EXISTING_VALUE,
     });
   }
@@ -91,7 +93,7 @@ const existingCredentialOptions = computed(() => {
     const type = credential.data?.credentialDataType;
     const username = usernameOf(credential);
     const name = credential.name;
-    const typeLabel = type === CredentialDataType.UsernamePassword ? 'Username / Password' : 'Key Pair';
+    const typeLabel = type === CredentialDataType.UsernamePassword ? t('profile.credentials.types.USERNAME_PASSWORD') : t('profile.credentials.types.KEY_PAIR');
     const detail = username ? ` - ${username}` : '';
     return {
       title: `${name ? name + ' | ' : ''}${typeLabel}${detail} (${credential.id})`,
@@ -105,7 +107,8 @@ const selectedExistingCredential = computed(() => {
 });
 
 const emitDebounced = debounce(() => {
-  validate().then((validationResult) => {
+  // Silent: fields the user has not touched yet are not marked as wrong
+  validate({mode: 'silent'}).then((validationResult) => {
       const formData = createFormData(validationResult.valid);
       emit('update:modelValue', formData);
   })
@@ -131,7 +134,7 @@ watch(credentialDataTypeVal, (value) => {
   ) {
     loadExistingCredentials();
   }
-  if (value !== USE_EXISTING_VALUE) {
+  if (value !== USE_EXISTING_VALUE && existingCredentialIdVal.value) {
     existingCredentialIdVal.value = '';
   }
 });
@@ -157,7 +160,7 @@ function onPublicKeyFileChange(file: File | null) {
     publicKeyVal.value = String(reader.result ?? '');
   };
   reader.onerror = () => {
-    $toast.error("Error reading file");
+    $toast.error(t('profile.credentials.form.fileFailed'));
   };
   reader.readAsText(file);
 }
@@ -173,7 +176,7 @@ function onPrivateKeyFileChange(file: File | null) {
     privateKeyVal.value = String(reader.result ?? '');
   };
   reader.onerror = () => {
-    $toast.error("Error reading file");
+    $toast.error(t('profile.credentials.form.fileFailed'));
   };
   reader.readAsText(file);
 }
@@ -195,7 +198,7 @@ async function loadExistingCredentials() {
     const response = await PlatformManagementClient.credentialsApi.getCredentialsOfUser();
     existingCredentials.value = response.data ?? [];
   } catch (err: unknown) {
-    existingCredentialsError.value = (err instanceof Error ? err.message : undefined) ?? 'Error loading credentials';
+    existingCredentialsError.value = (err instanceof Error ? err.message : undefined) ?? t('profile.credentials.loadFailed');
   } finally {
     existingCredentialsLoading.value = false;
   }
@@ -277,8 +280,8 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
       :items="credentialTypeOptions"
       item-title="title"
       item-value="value"
-      label="Credential Type"
-      placeholder="Select type of credential"
+      :label="$t('profile.credentials.form.credentialType')"
+      :placeholder="$t('profile.credentials.form.typePlaceholder')"
       density="comfortable"
       :error="!!credentialDataTypeError"
       :error-messages="credentialDataTypeError"
@@ -287,7 +290,7 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
     <v-text-field
       v-if="credentialDataTypeVal && credentialDataTypeVal !== USE_EXISTING_VALUE"
       v-model="credentialNameVal"
-      label="Credential Name"
+      :label="$t('profile.credentials.form.credentialName')"
       :error="!!credentialNameError"
       :error-messages="credentialNameError"
       class="mb-2"
@@ -295,8 +298,8 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
 
     <div v-if="credentialDataTypeVal === USE_EXISTING_VALUE && selectedExistingCredential">
       <div class="mb-2">
-        <span class="text-body-small">Credential Name:</span>
-        <span class="font-weight-bold ml-1">{{ (selectedExistingCredential.data as any)?.name ?? '-' }}</span>
+        <span class="text-body-small">{{ $t('profile.credentials.form.credentialName') }}:</span>
+        <span class="font-weight-bold ml-1">{{ selectedExistingCredential.name ?? '-' }}</span>
       </div>
     </div>
 
@@ -315,8 +318,8 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
         :items="existingCredentialOptions"
         item-title="title"
         item-value="value"
-        label="Existing Credential"
-        placeholder="Select existing credential"
+        :label="$t('profile.credentials.form.existing')"
+        :placeholder="$t('profile.credentials.form.existingPlaceholder')"
         density="comfortable"
         :loading="existingCredentialsLoading"
         :error="!!existingCredentialIdError"
@@ -338,13 +341,13 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
     <div v-else-if="credentialDataTypeVal === CredentialDataType.UsernamePassword">
       <v-text-field
         v-model="usernameVal"
-        label="Username"
+        :label="$t('profile.credentials.form.username')"
         :error="!!usernameError"
         :error-messages="usernameError"
       />
       <v-text-field
         v-model="passwordVal"
-        label="Password"
+        :label="$t('profile.credentials.form.password')"
         :type="showPassword ? 'text' : 'password'"
         :append-inner-icon="showPassword ? 'mdi-eye' : 'mdi-eye-off'"
         :error="!!passwordError"
@@ -357,10 +360,10 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
     <div v-else-if="credentialDataTypeVal === CredentialDataType.KeyPair">
       <div class="mt-2 mb-2">
         <div class="text-label-large">
-          Public Key
+          {{ $t('profile.credentials.form.publicKey') }}
         </div>
         <div class="text-body-small">
-          Enter public key or upload key file
+          {{ $t('profile.credentials.form.publicKeyHint') }}
         </div>
       </div>
       <div>
@@ -384,10 +387,10 @@ function customCredentialFilter(_value: string, queryText: string, item?: { valu
 
       <div class="mt-2 mb-2">
         <div class="text-label-large">
-          Private Key
+          {{ $t('profile.credentials.form.privateKey') }}
         </div>
         <div class="text-body-small">
-          Enter private key or upload key file
+          {{ $t('profile.credentials.form.privateKeyHint') }}
         </div>
       </div>
       <div>

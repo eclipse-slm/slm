@@ -29,7 +29,7 @@ docs/
 └── .vitepress/
     ├── config.mts                 # site config, navigation and sidebar
     ├── components/versions.vue    # version switcher in the navigation bar
-    └── theme/                     # theme extensions, landing page component, brand colors
+    └── theme/                     # theme extensions, landing page component; custom.css: colors and fonts of the UI
 ```
 
 ## Writing guidelines
@@ -40,7 +40,7 @@ docs/
 - Mark navigation paths in the UI with the `GO TO` box:
   ```md
   ::: info GO TO
-  Devices > Instances
+  Devices > All devices
   :::
   ```
 - Use `::: tip`, `::: warning` and `::: danger` boxes sparingly and only for information that really matters.

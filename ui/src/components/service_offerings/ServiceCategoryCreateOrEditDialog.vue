@@ -1,123 +1,82 @@
 <template>
-  <v-dialog
-    v-model="active"
-    width="400"
-    @click:outside="$emit('canceled')"
+  <ConfirmDialog
+    :show="show"
+    :title="$t(editMode ? 'admin.categories.editTitle' : 'admin.categories.addTitle')"
+    :confirm-button-label="$t(editMode ? 'admin.save' : 'admin.create')"
+    :cancel-button-label="$t('admin.cancel')"
+    :confirm-button-disabled="!name.trim()"
+    :confirm-loading="saving"
+    @canceled="$emit('canceled')"
+    @confirmed="save"
   >
-    <template v-if="serviceCategoryUpdate != null">
-      <v-card>
-        <v-toolbar
-          color="primary"
-          theme="dark"
-        >
-          Create new service category
-        </v-toolbar>
-        <v-card-text>
-          <v-container class="pa-8">
-            <v-text-field
-              v-model="serviceCategoryUpdate.name"
-              label="Name"
-              required
-              prepend-icon="mdi-account"
-            />
-          </v-container>
-        </v-card-text>
-        <v-card-actions class="justify-center">
-          <v-btn
-            variant="elevated"
-            color="error"
-            @click="$emit('canceled')"
-          >
-            Cancel
-          </v-btn>
-          <v-spacer />
-          <v-btn
-            variant="elevated"
-            color="info"
-            @click="onConfirmedClicked"
-          >
-            <div v-if="editMode">
-              Update
-            </div>
-            <div v-else>
-              Create
-            </div>
-          </v-btn>
-        </v-card-actions>
-      </v-card>
+    <template #content>
+      <v-text-field
+        v-model="name"
+        :label="$t('admin.name')"
+        autofocus
+        @keydown.enter="name.trim() && save()"
+      />
+      <v-alert
+        v-if="error"
+        type="error"
+      >
+        {{ error }}
+      </v-alert>
     </template>
-  </v-dialog>
+  </ConfirmDialog>
 </template>
 
-<script>
+<script setup lang="ts">
+import {ref, watch} from 'vue';
+import {useI18n} from 'vue-i18n';
+import logRequestError from '@/api/restApiHelper';
+import type {ServiceOfferingCategory} from '@/api/service-management/client';
+import ServiceManagementClient from '@/api/service-management/service-management-client';
+import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
+import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
+import {apiErrorMessage} from '@/utils/apiError';
+import {useToast} from '@/utils/toast';
 
-import {toRef} from 'vue'
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import ServiceManagementClient from "@/api/service-management/service-management-client";
+const props = withDefaults(defineProps<{
+  show?: boolean;
+  editMode?: boolean;
+  serviceCategory?: ServiceOfferingCategory | null;
+}>(), {show: false, editMode: false, serviceCategory: null});
+const emit = defineEmits<{canceled: [], confirmed: [category: ServiceOfferingCategory]}>();
 
-export default {
-    name: 'ServiceCategoryCreateOrEditDialog',
-    props: {
-      show: {
-        type: Boolean,
-        default: false
-      },
-      editMode: {
-        type: Boolean,
-        default: false
-      },
-      serviceCategory: {
-        type: Object,
-        default: null
-      }
-    },
-    emits: ['canceled', 'confirmed'],
-    setup(props){
-      const active = toRef(props, 'show')
-      return{
-        active
-      }
-    },
-    data () {
-      return {
-      }
-    },
-    computed: {
-      serviceCategoryUpdate () {
-        return JSON.parse(JSON.stringify(this.serviceCategory))
-      },
-    },
-    methods: {
-      onConfirmedClicked () {
-        let apiCall
-        if (this.editMode) {
-          apiCall = ServiceManagementClient.serviceCategoriesApi.createOrUpdateServiceCategory(this.serviceCategoryUpdate)
-        } else {
-          apiCall = ServiceManagementClient.serviceCategoriesApi.createServiceCategory(this.serviceCategoryUpdate)
-        }
+const {t} = useI18n();
+const $toast = useToast();
+const name = ref('');
+const saving = ref(false);
+const error = ref('');
 
-        apiCall.then(response => {
-          if (this.editMode) {
-            this.$toast.info('Service category successfully updated')
-          } else {
-            this.$toast.info('Service category successfully created')
-          }
-
-          const serviceOfferingsStore = useServiceOfferingsStore();
-          serviceOfferingsStore.getServiceOfferingCategories();
-
-          // On creation the backend assigns the id of the category
-          const serviceCategory = { ...this.serviceCategoryUpdate }
-          if (!this.editMode && response?.data?.serviceCategoryId != null) {
-            serviceCategory.id = response.data.serviceCategoryId
-          }
-          this.$emit('confirmed', serviceCategory)
-        }).catch(exception => {
-          this.$toast.error('Failed to create service category')
-          console.log('Service category creation failed: ' + exception.response.data.message)
-          console.log(exception)
-        })
-      },
-    }
+watch(() => props.show, show => {
+  if (show) {
+    name.value = props.serviceCategory?.name ?? '';
+    error.value = '';
   }
+}, {immediate: true});
+
+async function save() {
+  const category = {...props.serviceCategory, name: name.value.trim()};
+  saving.value = true;
+  error.value = '';
+  try {
+    if (props.editMode) {
+      await ServiceManagementClient.serviceCategoriesApi.createOrUpdateServiceCategory(category);
+    } else {
+      // On creation the backend assigns the id of the category
+      const {data} = await ServiceManagementClient.serviceCategoriesApi.createServiceCategory(category);
+      category.id = data?.serviceCategoryId ?? category.id;
+    }
+    $toast.info(t(props.editMode ? 'admin.categories.updated' : 'admin.categories.created'));
+    useServiceOfferingsStore().getServiceOfferingCategories();
+    emit('confirmed', category);
+  } catch (e) {
+    logRequestError(e);
+    error.value = apiErrorMessage(e, t('admin.categories.saveFailed'));
+  } finally {
+    saving.value = false;
+  }
+}
 </script>

@@ -1,6 +1,6 @@
 <template>
   <div class="autonomy-policy-dry-run">
-    <div class="text-body-small mb-2">
+    <div class="text-muted mb-4">
       {{ t(`${prefix}.dryRun.hint`) }}
     </div>
     <v-row density="compact">
@@ -19,9 +19,16 @@
         cols="12"
         md="6"
       >
-        <v-combobox
+        <DeviceSelect
+          v-if="targetKind === 'resource'"
           v-model="targetId"
-          :items="targetItems"
+          :label="t(`${prefix}.dryRun.targetKinds.resource`)"
+          density="compact"
+        />
+        <v-combobox
+          v-else
+          v-model="targetId"
+          :items="instanceItems"
           :return-object="false"
           :label="t(`${prefix}.dryRun.target`)"
           density="compact"
@@ -45,7 +52,7 @@
       >
         <v-select
           v-model="action"
-          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT', 'FIRMWARE_UPDATE']"
+          :items="actionItems"
           :label="t(`${prefix}.dryRun.action`)"
           density="compact"
         />
@@ -105,7 +112,6 @@
     <v-btn
       class="mt-2"
       size="small"
-      variant="tonal"
       prepend-icon="mdi-plus"
       @click="changes.push({key: '', oldValue: '', newValue: ''})"
     >
@@ -167,7 +173,6 @@
     <div class="d-flex mt-2">
       <v-btn
         size="small"
-        variant="tonal"
         prepend-icon="mdi-plus"
         @click="evidence.push({type: '', status: '', ref: ''})"
       >
@@ -188,7 +193,6 @@
     <v-alert
       v-if="errorMessage"
       type="error"
-      variant="tonal"
       class="mt-4"
     >
       {{ errorMessage }}
@@ -197,7 +201,6 @@
     <v-alert
       v-if="result"
       :type="decisionAlertType(result.decision)"
-      variant="tonal"
       class="mt-4"
     >
       <div class="font-weight-bold">
@@ -205,9 +208,9 @@
       </div>
       <div
         v-if="result.policyId"
-        class="text-body-small"
+        class="text-muted"
       >
-        {{ t(`${prefix}.dryRun.evaluatedBy`, {version: result.policyVersion ?? '-', level: result.autonomyLevel ?? '-'}) }}
+        {{ t(`${prefix}.dryRun.evaluatedBy`, {version: result.policyVersion ?? '-', level: result.autonomyLevel ? t(`${prefix}.level.${result.autonomyLevel}`) : '-'}) }}
       </div>
       <ul
         v-if="(result.reasons ?? []).length > 0"
@@ -228,16 +231,19 @@
 import {computed, ref, watch} from "vue";
 import {useI18n} from "vue-i18n";
 import type {AutonomyDecision, AutonomyEvaluation, AutonomyPolicy, Change, Evidence} from "@/api/service-management/client";
+import {usePolicyNames} from "@/components/autonomy_policies/usePolicyNames";
+import DeviceSelect from "@/components/resources/DeviceSelect.vue";
 import {FIRMWARE_KEY, requestErrorMessage, useAutonomyPoliciesStore} from "@/stores/autonomyPoliciesStore";
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 
 const props = defineProps<{ policy: AutonomyPolicy }>();
 
 const {t} = useI18n();
 const prefix = 'drawer.section.services.autonomyPolicies';
+const actionItems = computed(() => ['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT', 'FIRMWARE_UPDATE']
+    .map(value => ({value, title: t(`changes.action.${value}`)})));
 const store = useAutonomyPoliciesStore();
-const resourceDevicesStore = useResourceDevicesStore();
+const {instanceName} = usePolicyNames();
 const serviceInstancesStore = useServiceInstancesStore();
 
 type TargetKind = 'resource' | 'serviceInstance';
@@ -257,26 +263,21 @@ const targetKindItems = computed(() => (['resource', 'serviceInstance'] as Targe
     title: t(`${prefix}.dryRun.targetKinds.${value}`),
 })));
 
-/** Suggest the targets in the scope of the policy; any other id can be typed in. */
-const targetItems = computed(() => {
+/** Suggest the instances in the scope of the policy; any other id can be typed in. */
+const instanceItems = computed(() => {
     const scope = props.policy.spec?.scope;
-    if (targetKind.value === 'resource') {
-        return (scope?.resourceIds ?? []).map(id => ({
-            value: id,
-            title: resourceDevicesStore.resourceById(id)?.hostname ? `${resourceDevicesStore.resourceById(id).hostname} (${id})` : id,
-        }));
-    }
     // listed instances and the known instances of the listed offerings (the SLM resolves the offering of an instance)
     const offerings = scope?.serviceOfferingIds ?? [];
     const ofOfferings = (serviceInstancesStore.services ?? [])
         .filter(instance => instance.serviceOfferingId && offerings.includes(instance.serviceOfferingId))
         .map(instance => instance.id);
-    return [...new Set([...(scope?.serviceInstanceIds ?? []), ...ofOfferings])].map(id => ({value: id, title: id}));
+    return [...new Set([...(scope?.serviceInstanceIds ?? []), ...ofOfferings])].map(id => ({value: id, title: instanceName(id)}));
 });
 
-watch(targetKind, () => {
-    targetId.value = null;
-});
+// Start with a device of the policy, any other can be chosen
+watch(targetKind, kind => {
+    targetId.value = kind === 'resource' ? props.policy.spec?.scope?.resourceIds?.[0] ?? null : null;
+}, {immediate: true});
 
 watch(action, value => {
     if (value === 'FIRMWARE_UPDATE' && changes.value.every(change => !change.key)) {

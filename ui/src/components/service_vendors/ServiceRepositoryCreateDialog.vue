@@ -1,166 +1,142 @@
 <template>
   <v-dialog
-    v-model="active"
-    width="400"
-    @click:outside="$emit('canceled')"
+    :model-value="show"
+    width="480"
+    @update:model-value="$emit('canceled')"
   >
-    <template #default="{}">
-      <ValidationForm
-        ref="observer"
-        v-slot="{ meta, handleSubmit, validate }"
-      >
-        <v-card>
-          <v-toolbar
-            color="primary"
-            theme="dark"
+    <ValidationForm @submit="$emit('confirmed', {...repository, id: repository.id || null})">
+      <v-card>
+        <v-toolbar :title="$t('catalog.vendors.addRepository')" />
+        <v-card-text>
+          <Field
+            v-slot="{ field, errors }"
+            v-model="repository.address"
+            name="address"
+            :rules="required"
           >
-            Create new service repository
-          </v-toolbar>
-          <v-card-text>
-            {{ repository.id }}
-            <v-container class="pa-8">
-              <Field
-                v-slot="{ field, errors }"
-                v-model="repository.id"
-                name="Id"
-                :rules="repository.id != null ? reg_required : {}"
-              >
-                <v-text-field
-                  v-bind="field"
-                  label="Id"
-                  placeholder="Generated"
-                  prepend-icon="mdi-fingerprint"
-                  :error-messages="errors"
-                  :model-value="repository.id"
-                />
-              </Field>
-              <Field
-                v-slot="{ field, errors }"
-                v-model="repository.address"
-                name="Address"
-                :rules="required"
-              >
-                <v-text-field
-                  v-bind="field"
-                  label="Address"
-                  prepend-icon="mdi-earth"
-                  :error-messages="errors"
-                  :model-value="repository.address"
-                />
-              </Field>
-              <Field
-                v-slot="{ field, errors }"
-                v-model="repository.username"
-                name="Username"
-                :rules="required"
-              >
-                <v-text-field
-                  v-bind="field"
-                  label="Username"
-                  required
-                  prepend-icon="mdi-account"
-                  :error-messages="errors"
-                  :model-value="repository.username"
-                />
-              </Field>
-              <Field
-                v-slot="{ field, errors }"
-                v-model="repository.password"
-                name="Password"
-                :rules="required"
-              >
-                <v-text-field
-                  v-bind="field"
-                  :append-icon="showPassword ? 'mdi-eye' : 'mdi-eye-off'"
-                  :type="showPassword ? 'text' : 'password'"
-                  label="Password"
-                  pass
-                  prepend-icon="mdi-lock"
-                  :error-messages="errors"
-                  :model-value="repository.password"
-                  @click:append="showPassword = !showPassword"
-                />
-              </Field>
-              <v-select
-                v-model="repository.type"
-                :items="repositoryTypes"
-                disabled
-                prepend-icon="mdi-set-left"
-              />
-            </v-container>
-          </v-card-text>
-          <v-card-actions class="justify-center">
-            <v-btn
-              variant="elevated"
-              color="error"
-              @click="$emit('canceled')"
-            >
-              Cancel
-            </v-btn>
-            <v-spacer />
-            <v-btn
-              variant="elevated"
-              :color="!meta.valid ? $vuetify.theme.themes.light.colors.disable : $vuetify.theme.themes.light.colors.secondary"
-              @click="!meta.valid ? validate() : handleSubmit(onConfirmedClicked)"
-            >
-              Create
-            </v-btn>
-          </v-card-actions>
-        </v-card>
-      </ValidationForm>
-    </template>
+            <v-text-field
+              v-bind="field"
+              :label="$t('catalog.vendors.address')"
+              class="mb-1"
+              :error-messages="errors"
+              :model-value="repository.address"
+              placeholder="registry.example.org"
+            />
+          </Field>
+          <Field
+            v-slot="{ field, errors }"
+            v-model="repository.username"
+            name="username"
+            :rules="required"
+          >
+            <v-text-field
+              v-bind="field"
+              :label="$t('catalog.wizard.username')"
+              class="mb-1"
+              :error-messages="errors"
+              :model-value="repository.username"
+              autocomplete="off"
+            />
+          </Field>
+          <Field
+            v-slot="{ field, errors }"
+            v-model="repository.password"
+            name="password"
+            :rules="required"
+          >
+            <v-text-field
+              v-bind="field"
+              :label="$t('catalog.wizard.password')"
+              class="mb-1"
+              :error-messages="errors"
+              :model-value="repository.password"
+              autocomplete="new-password"
+              :append-inner-icon="showPassword ? 'mdi-eye' : 'mdi-eye-off'"
+              :type="showPassword ? 'text' : 'password'"
+              @click:append-inner="showPassword = !showPassword"
+            />
+          </Field>
+          <Field
+            v-slot="{ field, errors }"
+            v-model="repository.id"
+            name="id"
+            :rules="uuid"
+          >
+            <v-text-field
+              v-bind="field"
+              :label="$t('catalog.vendors.repositoryId')"
+              class="mb-1"
+              :error-messages="errors"
+              :model-value="repository.id"
+              :hint="$t('catalog.vendors.repositoryIdHint')"
+              persistent-hint
+            />
+          </Field>
+        </v-card-text>
+        <v-card-actions class="px-6 pb-5">
+          <v-spacer />
+          <v-btn @click="$emit('canceled')">
+            {{ $t('buttons.Cancel') }}
+          </v-btn>
+          <v-btn
+            color="primary"
+            variant="flat"
+            type="submit"
+          >
+            {{ $t('catalog.create') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </ValidationForm>
   </v-dialog>
 </template>
 
 <script>
-import {toRef} from "vue";
 import {Field, Form as ValidationForm} from "vee-validate";
-import * as yup from 'yup';
+import {required} from "@/components/service_offerings/validation";
 
+const emptyRepository = () => ({
+  id: null,
+  address: null,
+  username: null,
+  password: null,
+  type: 'DOCKER_REGISTRY',
+})
+
+/** Access to a private registry; at the moment only Docker registries. */
 export default {
-    name: 'ServiceRepositoryCreateDialog',
-    components: {Field, ValidationForm},
-    props: {
-      show: {
-        type: Boolean,
-        default: false
-      },
+  name: 'ServiceRepositoryCreateDialog',
+  components: {Field, ValidationForm},
+  props: {
+    show: {
+      type: Boolean,
+      default: false
     },
-    emits: ['canceled', 'confirmed'],
-    setup(props){
-      const required = yup.string().required();
-      const reg_required = yup.string().matches(/^[0-9A-F]{8}-[0-9A-F]{4}-[4][0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/i)
-      const active = toRef(props, 'show')
-      return {
-        required,
-        active,
-        reg_required
+  },
+  emits: ['canceled', 'confirmed'],
+  setup () {
+    return {required}
+  },
+  data () {
+    return {
+      showPassword: false,
+      repository: emptyRepository(),
+    }
+  },
+  watch: {
+    // The input stays while the request runs or if it failed
+    show (show) {
+      if (show) {
+        this.repository = emptyRepository()
+        this.showPassword = false
       }
     },
-    data () {
-      return {
-        showPassword: false,
-        repository: {
-          id: null,
-          address: null,
-          username: null,
-          password: null,
-          type: 'DOCKER_REGISTRY',
-        },
-        repositoryTypes: ['DOCKER_REGISTRY'],
-      }
+  },
+  methods: {
+    uuid (value) {
+      return !value || /^[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/i.test(value)
+        || this.$t('catalog.validation.uuid')
     },
-    methods: {
-      onConfirmedClicked () {
-        this.$emit('confirmed', this.repository)
-        this.repository = {
-          id: null,
-          address: null,
-          username: null,
-          password: null,
-          type: 'DOCKER_REGISTRY',
-        }
-      },
-    },
-  }
+  },
+}
 </script>

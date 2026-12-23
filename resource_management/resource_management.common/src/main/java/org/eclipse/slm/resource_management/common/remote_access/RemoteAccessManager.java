@@ -4,7 +4,9 @@ import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.resource_management.common.resources.ResourceUpdatedListener;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public interface RemoteAccessManager {
@@ -15,6 +17,9 @@ public interface RemoteAccessManager {
     List<RemoteAccessDTOReadMinimal> getRemoteAccessesOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken, AccessMode mode);
 
     List<UUID> getRemoteAccessIdsOfResource(UUID resourceId);
+
+    /** The remote accesses of many resources at once; resources without any are missing in the result. */
+    Map<UUID, List<UUID>> getRemoteAccessIdsOfResources(Collection<UUID> resourceIds);
 
     List<UUID> getRemoteAccessIdsOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken);
 

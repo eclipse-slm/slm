@@ -19,7 +19,7 @@ To check if you have a discovery driver installed
 Discovery > Drivers
 :::
 
-If you see a message saying "No drivers available", you need to install one first. Here is one example of a discovery 
+If you see the message **No drivers**, you need to install one first. Here is one example of a discovery 
 driver:
 
 ![Overview of Discovery Drivers](/img/figures/use/discovery-1.png)
@@ -29,55 +29,53 @@ driver:
 To start a discovery
 
 ::: info GO TO
-Discovery > Inbox
+Discovery > Found devices
 :::
 
-... and click on the "magnifying glass" button in the lower right corner:
-![Start Discovery](/img/figures/use/discovery-2.png)
+... and click **Scan network**:
+![Button to scan the network](/img/figures/use/discovery-2.png)
 
-Then select the discovery driver you want to use and click on "Scan" at the bottom right of the dialog:
+Then select the discovery driver you want to use. Depending on the driver you can limit the scan and set options. Click
+**Start scan**:
 
-![Start Discovery Dialog](/img/figures/use/discovery-3.png)
+![Dialog to start a scan](/img/figures/use/discovery-3.png)
 
-At the bottom right of the window a status messages indicates that the discovery has started running:
-
-![Discovery Running](/img/figures/use/discovery-4.png)
-
-To check the status of the discovery job 
+To check the status of the scan
 
 ::: info GO TO
-Discovery > Jobs
+Discovery > Scans
 :::
 
-The job view displays a table showing all discovery jobs and their properties:
+The table shows all scans, their state and the number of devices they found. Click a scan to see its devices:
 
-![Discovery Jobs](/img/figures/use/discovery-5.png)
+![List of scans](/img/figures/use/discovery-5.png)
 
-After the discovery job has finished, you can check the results in the inbox:
+After the scan has finished, the devices it found are listed under **Found devices**:
 
-![Discovery Results](/img/figures/use/discovery-6.png)
+![Found devices](/img/figures/use/discovery-6.png)
 
-To hide a discovered device in the inbox, click on the "Hide" button in the "Actions" column of the far right of the 
-table. 
-To add the device to the resources managed by the SLM, check the checkbox of the device and click the "Add" button next 
-to the "Discover" button at the bottom right of the view:
+You can search the found devices and switch the filters **Ignored too**, **Latest scan only** and **Without duplicates**
+on or off.
 
-![Add Discovered Device](/img/figures/use/discovery-7.png)
+Select one or more devices to act on them:
 
-Confirm the adding of the device in the dialog by clicking on "Add" at the bottom right of the dialog:
+- **Add** adds the devices to the devices managed by SLM.
+- **Ignore** hides the devices in all scans, also in later ones. Switch on **Ignored too** and click **Show again** to
+  bring them back.
+- **Delete** removes the devices from the list. A later scan can find them again.
 
-![Add Discovered Device Dialog](/img/figures/use/discovery-8.png)
+![Selected devices with the actions](/img/figures/use/discovery-7.png)
 
-After the device has been added, the device will disappear from the discovery inbox. To see the device
+Confirm with **Add** in the dialog:
+
+![Dialog to add found devices](/img/figures/use/discovery-8.png)
+
+After the device has been added, it disappears from **Found devices**. To see the device
 
 ::: info GO TO
-Devices > Instances
+Devices > All devices
 :::
 
-where the device is listed as a resource and can be managed like any other resource:
+where the device can be managed like any other device:
 
-![Added Device in Resource Overview](/img/figures/use/discovery-9.png)
-
-
-
-
+![Added device in the list of devices](/img/figures/use/discovery-9.png)

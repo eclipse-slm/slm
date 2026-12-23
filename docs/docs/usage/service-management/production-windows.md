@@ -139,7 +139,8 @@ While it cannot reach the SLM, it should use the last answer only for a short ti
 
 ## Profiles
 
-Administrators manage profiles under **Admin → Production windows** or via
+Administrators manage profiles under **Admin → Production windows** (tab **Profiles**; the tab **Resources**
+assigns them) or via
 `/resources/production-windows/profiles` of the resource management. One profile is usually assigned to many resources.
 
 | Field | Meaning |

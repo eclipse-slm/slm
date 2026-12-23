@@ -67,24 +67,19 @@
     "SelectedDevice": "Ausgewähltes Gerät",
     "ReloadPage": "Seite neuladen"
   },
-
   "RequirementLabels": {
     "PropertySemanticId": "Semantische Id der Eigenschaft",
     "PropertyValue": "Wert der Eigenschaft",
     "ParentSubmodelsSemanticIds": "Semantische Ids der übergeordneten Teilmodelle"
   },
-
-  "ServiceLabels": {
-    "Images": "Bilder",
-    "Documents": "Dokumente",
-    "Service_Requirements": "Serviceanforderungen",
-    "Overview": "Überblick",
-    "ChooseDeploymentType": "Wählen Sie einen Bereitstellungstype",
-    "Bill_Of_Materials": "Stückliste",
-    "Dependencies": "Abhängigkeiten"
-  },
-
   "BillOfMaterials": {
+    "Replace": "Ersetzen",
+    "ManageText": "Wird im Katalog angezeigt. Sobald die Version verwendet wird, kann sie nicht mehr ersetzt oder entfernt werden.",
+    "CreateText": "Optional. Wird im Katalog angezeigt und kann auch später ergänzt werden.",
+    "Stored": "Diese Version hat eine Stückliste.",
+    "RemoveTitle": "Stückliste entfernen?",
+    "RemoveText": "Der Katalog und der digitale Zwilling der Version zeigen sie dann nicht mehr an.",
+    "RemoveFailed": "Die Stückliste wurde nicht entfernt",
     "Title": "Stückliste (SBOM)",
     "None": "Diese Version hat keine Stückliste.",
     "Upload": "Hochladen",
@@ -94,7 +89,6 @@
     "Uploaded": "Stückliste hochgeladen",
     "Removed": "Stückliste entfernt",
     "UploadFailed": "Hochladen der Stückliste fehlgeschlagen",
-    "Format": "Format",
     "Subject": "Beschreibt",
     "Name": "Name",
     "Version": "Version",
@@ -106,7 +100,6 @@
     "Quantization": "Quantisierung",
     "Datasets": "Datensätze"
   },
-
   "OfferingDependencies": {
     "Title": "Abhängigkeiten",
     "Hint": "Service-Instanzen anderer Service-Angebote, die laufen müssen, wenn eine Instanz dieser Version bereitgestellt wird.",
@@ -119,13 +112,6 @@
     "ANY": "Beliebig",
     "Add": "Abhängigkeit hinzufügen",
     "InvalidVersionRange": "Ungültiger Versionsbereich"
-  },
-
-  "ServiceStepper": {
-    "Common": "Allgemein",
-    "Deployment_Type": "Bereitstellungstyp",
-    "Service_Options": "Serviceoptionen",
-    "Requirements": "Anforderungen"
   },
   "ServiceRollouts": {
     "title": "Rollouts",
@@ -210,8 +196,7 @@
         "Window": "Fenster",
         "Conditions": "Bedingungen",
         "Timeout": "Timeout (min)",
-        "Resources": "Ressourcen",
-        "Actions": "Aktionen"
+        "Resources": "Ressourcen"
       },
       "NonProductionTime": "außerhalb der Schichten"
     },
@@ -277,7 +262,6 @@
     },
     "Assignments": {
       "None": "Keine Ressource hat ein Produktionsfenster",
-      "Resources": "Ressourcen",
       "Profile": "Profil",
       "Assign": "Zuweisen",
       "Remove": "Produktionsfenster entfernen",
@@ -292,13 +276,8 @@
         "State": "Fenster",
         "Detail": "Detail",
         "OpenUntil": "Offen bis",
-        "NextWindowStart": "Nächstes Fenster",
-        "Actions": "Aktionen"
-      },
-      "Open": "offen",
-      "Closed": "geschlossen",
-      "NoWindow": "keins",
-      "Unknown": "unbekannt"
+        "NextWindowStart": "Nächstes Fenster"
+      }
     },
     "Jobs": {
       "Title": "Jobs, die auf ein Produktionsfenster warten",
@@ -513,7 +492,17 @@
             "evaluatedBy": "Richtlinienversion {version}, Autonomiestufe {level}"
           }
         }
+      },
+      "about": {
+        "title": "Über SLM"
       }
+    },
+    "group": {
+      "overview": "Überblick",
+      "infrastructure": "Infrastruktur",
+      "applications": "Anwendungen",
+      "automation": "Automatisierung",
+      "administration": "Administration"
     }
   }
 }

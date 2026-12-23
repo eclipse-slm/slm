@@ -26,15 +26,6 @@ export function isRaise(from: AutonomyLevel | undefined, to: AutonomyLevel): boo
     return AUTONOMY_LEVELS.indexOf(to) > AUTONOMY_LEVELS.indexOf(from ?? 'PROPOSE_ONLY');
 }
 
-export function autonomyLevelColor(level: AutonomyLevel | undefined): string {
-    switch (level) {
-        case 'ENVELOPE':
-            return 'warning';
-        default:
-            return 'success';
-    }
-}
-
 /**
  * Message of a failed request: the backend returns the reason of 400/403/409 in the message of the Spring error body.
  */

@@ -34,6 +34,7 @@ import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.eclipse.slm.resource_management.common.resources.search.FirmwareVersions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -43,7 +44,6 @@ import jakarta.annotation.PostConstruct;
 import javax.net.ssl.SSLException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 import org.eclipse.slm.common.credentials.model.CredentialEntityLinkCreateDTO;
@@ -375,21 +375,8 @@ public class FirmwareUpdateManager {
         }
 
         // Sort available firmware versions from new to old
-        availableFirmwareVersions.sort((o1, o2) -> {
-            SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
-            if (o1.getDate() == null || o1.getDate().isEmpty() || o2.getDate() == null || o2.getDate().isEmpty()) {
-                return 0;
-            }
-            try {
-                var date1 = formatter.parse(o1.getDate());
-                var date2 = formatter.parse(o2.getDate());
-
-                return date2.compareTo(date1);
-            } catch (Exception e) {
-                LOG.error("Error parsing date: {}", e.getMessage());
-                return 0;
-            }
-        });
+        availableFirmwareVersions.sort(Comparator.comparing(FirmwareVersionDetails::getDate,
+                FirmwareVersions.RELEASE_DATE_NEWEST_FIRST));
 
         return availableFirmwareVersions;
     }

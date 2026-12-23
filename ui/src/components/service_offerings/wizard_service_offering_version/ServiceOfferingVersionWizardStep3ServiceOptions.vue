@@ -1,112 +1,97 @@
 <template>
   <ValidationForm
-    ref="observer"
-    v-slot="{ meta, handleSubmit, validate }"
+    v-slot="{ handleSubmit }"
+    @submit="() => {}"
   >
-    <div
-      v-for="serviceOptionCategory in localVersion.serviceOptionCategories"
+    <base-empty-state
+      v-if="localVersion.serviceOptionCategories.length === 0"
+      icon="mdi-tune"
+      :title="$t('catalog.wizard.noOptions')"
+      :text="$t('catalog.wizard.noOptionsText')"
+    />
+    <p
+      v-else
+      class="text-muted"
+    >
+      {{ $t('catalog.wizard.optionsHint') }}
+    </p>
+    <base-material-card
+      v-for="(serviceOptionCategory, index) in localVersion.serviceOptionCategories"
       :key="serviceOptionCategory.id"
     >
-      <base-material-card color="secondary">
-        <template #heading>
-          <v-row class="my-1">
-            <v-btn
-              icon="mdi-arrow-up"
-              variant="text"
-              size="small"
-              class="mx-2"
-              @click="
-                onMoveServiceOptionCategoryUpClicked(serviceOptionCategory.id)
-              "
-            />
-            <v-btn
-              icon="mdi-arrow-down"
-              variant="text"
-              size="small"
-              @click="
-                onMoveServiceOptionCategoryDownClicked(serviceOptionCategory.id)
-              "
-            />
-            <v-text-field
-              v-model="serviceOptionCategory.name"
-              class="mx-6"
-              density="compact"
-            />
-            <v-btn
-              icon="mdi-delete"
-              variant="text"
-              size="small"
-              class="mx-4"
-              @click="
-                onServiceOptionCategoryDeleteClicked(serviceOptionCategory.id)
-              "
-            />
-          </v-row>
-        </template>
-        <v-card-text>
-          <service-options-definition-table
-            :service-option-category="serviceOptionCategory"
+      <template #heading>
+        <v-text-field
+          v-model="serviceOptionCategory.name"
+          :label="$t('catalog.wizard.optionCategory')"
+          density="compact"
+          hide-details
+          class="slm-narrow"
+        />
+      </template>
+      <template #after-heading>
+        <div>
+          <v-btn
+            icon="mdi-arrow-up"
+            variant="text"
+            size="small"
+            :disabled="index === 0"
+            :aria-label="$t('catalog.wizard.moveUp')"
+            @click="onMoveServiceOptionCategoryUpClicked(serviceOptionCategory.id)"
           />
-        </v-card-text>
-      </base-material-card>
-    </div>
-
-    <v-row>
-      <v-col>
-        <v-btn
-          v-if="localVersion.serviceOptionCategories.length > 0"
-          color="secondary"
-          @click="onNewServiceOptionCategoryClicked"
-        >
-          <v-icon>mdi-plus</v-icon>
-          Service Option Category
-        </v-btn>
-        <div v-else>
-          No service options defined in previous steps
+          <v-btn
+            icon="mdi-arrow-down"
+            variant="text"
+            size="small"
+            :disabled="index === localVersion.serviceOptionCategories.length - 1"
+            :aria-label="$t('catalog.wizard.moveDown')"
+            @click="onMoveServiceOptionCategoryDownClicked(serviceOptionCategory.id)"
+          />
+          <v-btn
+            icon="mdi-delete-outline"
+            variant="text"
+            size="small"
+            :aria-label="$t('catalog.delete')"
+            @click="onServiceOptionCategoryDeleteClicked(serviceOptionCategory.id)"
+          />
         </div>
-      </v-col>
-    </v-row>
+      </template>
+      <service-options-definition-table :service-option-category="serviceOptionCategory" />
+    </base-material-card>
 
-    <!-- Navigation Buttons-->
-    <v-card-actions>
-      <v-btn
-        variant="elevated"
-        :color="$vuetify.theme.themes.light.colors.secondary"
-        @click="$emit('step-canceled', stepNumber)"
-      >
-        {{ $t("buttons.Back") }}
-      </v-btn>
-      <v-spacer />
-      <v-btn
-        variant="elevated"
-        :color="
-          !meta.valid
-            ? $vuetify.theme.themes.light.colors.disable
-            : $vuetify.theme.themes.light.colors.secondary
-        "
-        @click="!meta.valid ? validate() : handleSubmit(emitStepCompleted)"
-      >
-        {{ $t("buttons.Next") }}
-      </v-btn>
-    </v-card-actions>
+    <v-btn
+      v-if="localVersion.serviceOptionCategories.length > 0"
+      class="mt-4"
+      prepend-icon="mdi-plus"
+      @click="onNewServiceOptionCategoryClicked"
+    >
+      {{ $t('catalog.wizard.addCategory') }}
+    </v-btn>
+
+    <wizard-actions
+      :back="$t('buttons.Back')"
+      :next="$t('catalog.next')"
+      @back="$emit('step-canceled', stepNumber)"
+      @next="handleSubmit(emitStepCompleted)"
+    />
   </ValidationForm>
 </template>
 
 <script>
 import serviceOfferingVersionStepMixin
   from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
-import {serviceOptionMixin} from "@/utils/serviceOptionUtil";
 import serviceOptionsDefinitionTable
   from "@/components/service_offerings/wizard_service_offering_version/serviceOptions/serviceOptionsDefinitionTable";
+import WizardActions from "@/components/service_offerings/wizard/WizardActions.vue";
 import {Form as ValidationForm} from "vee-validate";
 
 export default {
   name: "ServiceOfferingVersionWizardStep3ServiceOptions",
   components: {
     serviceOptionsDefinitionTable,
-    ValidationForm
+    ValidationForm,
+    WizardActions
   },
-  mixins: [serviceOptionMixin, serviceOfferingVersionStepMixin],
+  mixins: [serviceOfferingVersionStepMixin],
   props: {
     editMode: {
       type: Boolean,
@@ -126,8 +111,8 @@ export default {
   methods: {
     onNewServiceOptionCategoryClicked() {
       this.localVersion.serviceOptionCategories.push({
-        id: this.localVersion.serviceOptionCategories.length + 1,
-        name: "New Service Option Category",
+        id: Math.max(0, ...this.localVersion.serviceOptionCategories.map(category => Number(category.id) || 0)) + 1,
+        name: this.$t('catalog.wizard.newCategory'),
         serviceOptions: [],
       });
     },
@@ -147,7 +132,7 @@ export default {
         );
       } else {
         this.$toast.warning(
-          `A category that contains service options cannot be deleted`
+          this.$t('catalog.wizard.categoryNotEmpty')
         );
       }
     },

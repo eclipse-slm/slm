@@ -193,9 +193,3 @@ const isNameplateV3 = nameplateSubmodel.value.semanticId === 'https://admin-shel
     </v-row>
   </div>
 </template>
-
-<style scoped>
-.v-divider {
-  border-color: #000000;
-}
-</style>

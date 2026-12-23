@@ -8,6 +8,7 @@ import org.eclipse.slm.resource_management.common.adapters.ResourcesVaultClient;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.location.LocationJpaRepository;
 import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessManager;
+import org.eclipse.slm.resource_management.common.resources.search.ResourceSearchDataRepository;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -48,7 +49,7 @@ class ExistingResourceAccessTest {
         access = new AccessControlService(policies);
         var manager = new ResourcesManagerImpl(resources, access, vault, Optional.empty(),
                 mock(LocationJpaRepository.class), mock(ApplicationEventPublisher.class), mock(ResourcesAasHandler.class),
-                mock(ResourceEventMessageSender.class), mock(RemoteAccessManager.class));
+                mock(ResourceEventMessageSender.class), mock(RemoteAccessManager.class), mock(ResourceSearchDataRepository.class));
         controller = new ResourcesRestController(manager, null, null);
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }

@@ -190,5 +190,15 @@ public class CapabilitiesManager implements ICapabilitiesManager {
     public boolean isResourceClusterMember(UUID resourceId) throws ResourceNotFoundException {
         return !this.clusterCapabilityServicePersistence.getServicesOfResource(resourceId).isEmpty();
     }
+
+    @Override
+    public Map<UUID, List<UUID>> getCapabilityServiceIdsOfResources(Collection<UUID> resourceIds) {
+        return this.capabilityServiceQueryService.getCapabilityServiceIdsOfResources(resourceIds);
+    }
+
+    @Override
+    public Set<UUID> getClusterMembers(Collection<UUID> resourceIds) {
+        return this.clusterCapabilityServicePersistence.getMembersAmong(resourceIds);
+    }
     //endregion ICapabilitiesService
 }

@@ -1,89 +1,52 @@
 <template>
-  <v-container>
-    <!-- Service Description !-->
-    <v-row>
-      <base-material-card
-        flat
-        width="100%"
-        color="secondary"
+  <base-material-card>
+    <offering-image
+      :offering="serviceOffering"
+      class="mx-n4 mt-n3 mb-4"
+    />
+    <p class="slm-pre-line">
+      {{ serviceOffering.description }}
+    </p>
+    <dl class="slm-facts">
+      <template
+        v-for="[key, value, mono] in facts"
+        :key="key"
       >
-        <template #heading>
-          <div>
-            {{ $t('labels.Description') }}
-          </div>
-        </template>
-        <v-card-text>
-          {{ serviceOffering.description }}
-        </v-card-text>
-      </base-material-card>
-    </v-row>
-    <!-- Service Images !-->
-    <v-row>
-      <base-material-card
-        v-if="serviceOffering.images"
-        flat
-        width="100%"
-        color="secondary"
-      >
-        <template #heading>
-          <div>
-            {{ $t('ServiceLabels.Images') }}
-          </div>
-        </template>
-        <v-row class="pa-4">
-          <v-col cols="4">
-            <v-img
-              :src="serviceOffering.img"
-              height="200px"
-            />
-          </v-col>
-          <v-col cols="4">
-            <v-img
-              :src="serviceOffering.img"
-              height="200px"
-            />
-          </v-col>
-          <v-col cols="4">
-            <v-img
-              :src="serviceOffering.img"
-              height="200px"
-            />
-          </v-col>
-        </v-row>
-      </base-material-card>
-    </v-row>
-    <!-- Service Documents !-->
-    <v-row>
-      <base-material-card
-        v-if="serviceOffering.documents"
-        flat
-        width="100%"
-        color="secondary"
-      >
-        <template #heading>
-          <div>
-            {{ $t('ServiceLabels.Documents') }}
-          </div>
-        </template>
-        <v-card-text>
-          Doc 1
-        </v-card-text>
-        <v-card-text>
-          Doc 2
-        </v-card-text>
-      </base-material-card>
-    </v-row>
-  </v-container>
+        <dt>{{ $t(`catalog.${key}`) }}</dt>
+        <dd :class="{mono}">
+          {{ value }}
+        </dd>
+      </template>
+    </dl>
+  </base-material-card>
 </template>
 
-<script>
-  export default {
-    name: 'ServiceDetailsOverview',
-    props: {
-      serviceOffering: { type: Object, default: null },
-    },
-  }
+<script setup lang="ts">
+import {computed} from 'vue';
+import {useI18n} from 'vue-i18n';
+import type {ServiceOfferingDTOApi} from '@/api/service-management/client';
+import OfferingImage from '@/components/service_offerings/OfferingImage.vue';
+import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
+import {formatJobDate} from '@/utils/jobStatus';
+
+const props = defineProps<{
+  serviceOffering: ServiceOfferingDTOApi;
+  version?: {version?: string, created?: string};
+}>();
+
+const store = useServiceOfferingsStore();
+const {t} = useI18n();
+
+const facts = computed(() => ([
+  ['version', props.version?.version ?? t('catalog.noVersion'), true],
+  ['created', props.version?.created && formatJobDate(props.version.created, false)],
+  ['category', store.serviceOfferingCategoryNameById(props.serviceOffering.serviceCategoryId)],
+  ['vendor', store.serviceVendorById(props.serviceOffering.serviceVendorId)?.name],
+  ['source', t(props.serviceOffering.scmBased ? 'catalog.sourceGit' : 'catalog.sourceManual')],
+  ['id', props.serviceOffering.id, true],
+] as [string, string | undefined, boolean?][]).filter(([, value]) => value));
 </script>
 
-<style scoped>
+<style lang="scss">
+.slm-pre-line { white-space: pre-line; overflow-wrap: anywhere; }
 </style>

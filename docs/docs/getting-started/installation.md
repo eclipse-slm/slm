@@ -45,7 +45,8 @@ Plan for a dedicated VM. No official minimum is defined yet.
 The installer script downloads the installer images and asks for the required values (hostname, IP address,
 installation directory) if they are not set as environment variables.
 
-**With web UI.** Start the installer UI, start the installation there and follow the logs live:
+**With web UI.** The installer UI leads through the installation: address of the host, features, their settings and the
+accounts. Then it shows the progress and, if needed, the log:
 
 ```shell
 curl -fsSL -o slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm-installer/main/slm-installer.sh
@@ -54,7 +55,7 @@ chmod +x slm-installer.sh
 ```
 
 The installer UI is then available at `http://<installer-host>:6060`. When the installation is finished, stop the
-installer with the **Stop Installer** button in the top-right app bar. The installer's REST API is documented at
+installer with **Stop installer**. The installer's REST API is documented at
 `http://<installer-host>:6060/api/docs`.
 
 **Without UI (CLI).** Runs the installation and exits when it has finished:

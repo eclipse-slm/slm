@@ -76,13 +76,17 @@ Credentials are managed via the Platform Management API under `https://<host>/pl
 (list, create, update, delete, manage scopes and entity links). See [API](/docs/usage/common/api).
 
 ## Usage in UI
-The UI provides a centralized credentials section in the user profile. It allows users to search and filter credentials by scope, inspect metadata and view
+::: info GO TO
+Account menu (top right) > Profile
+:::
+
+The profile has a section **Credentials** with all your credentials. It allows users to search and filter credentials by scope, inspect metadata and view
 non-sensitive credential details in a structured way.
 ![User credentials overview](/img/figures/use/credential-management/user-credentials-overview.png)
 
 ### Create credential
 
-New credentials can be created directly from the credentials section. The dialog guides the user through selecting the credential type and entering the
+New credentials are created with **Add credential**. The dialog guides the user through selecting the credential type and entering the
 required fields (for example username and password) together with a descriptive credential name. Credentials can be also created in the context of a specific
 entity (e.g., when creating remote access for a resource) and then linked to that entity immediately after creation.
 ![Create credential dialog](/img/figures/use/credential-management/create-credential.png)
@@ -90,7 +94,7 @@ entity (e.g., when creating remote access for a resource) and then linked to tha
 ### Use credentials
 
 A Credential can be used in any entity that requires credentials (e.g., credentials for remote access to a resource). When using a credential, the user can 
-either select an existing credential or create a new one. In this example, an existing credential is selected and immediately shown in the credential preview 
+either select an existing credential or create a new one. In this example, `Use existing credential` is selected as **Credential type**. The credential is immediately shown in the credential preview 
 area (including non-sensitive metadata).
 ![Select credential type for remote access](/img/figures/use/credential-management/add-credential-to-remote-access.png)
 

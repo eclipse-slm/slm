@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, toRef } from 'vue';
+import { useI18n } from 'vue-i18n';
 import logRequestError from '@/api/restApiHelper';
 import { useUserStore } from '@/stores/userStore';
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
@@ -11,6 +12,7 @@ import DeviceCreateDeviceDetailsForm from "@/components/resources/dialogs/Device
 import { DeviceDetailsForm } from "@/components/resources/dialogs/DeviceDialogCreateTypes";
 import {useToast} from "@/utils/toast";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
+import resourceQueryApi from "@/api/resource-management/resourceQueryApi";
 
 const props = defineProps({
   show: {
@@ -21,6 +23,7 @@ const props = defineProps({
 const emit = defineEmits(['canceled', 'confirmed']);
 
 const $toast = useToast();
+const {t} = useI18n();
 
 // Dialog visibility
 const active = toRef(props, 'show');
@@ -29,21 +32,22 @@ const active = toRef(props, 'show');
 const deviceDetailsLoading = ref(false);
 const remoteAccessLoading = ref(false);
 
+// Texts are keys, translated in the template
 const stepperItems = [
   {
-    title: 'Device Details',
+    title: 'devices.form.details',
     value: 1,
-    backButtonText: "Cancel",
-    nextButtonText: "Create device",
+    backButtonText: 'devices.cancel',
+    nextButtonText: 'devices.form.create',
     confirmAction: createResource,
     isValid: () => deviceDetailsForm.value.isFormValid,
     isLoading: () => deviceDetailsLoading.value
   },
   {
-    title: 'Remote Access',
+    title: 'devices.remoteAccess.title',
     value: 2,
-    backButtonText: "Skip",
-    nextButtonText: "Add remote access",
+    backButtonText: 'devices.skip',
+    nextButtonText: 'devices.remoteAccess.add',
     confirmAction: addRemoteAccess,
     isValid: () => remoteAccessFormData.value.isFormValid,
     isLoading: () => remoteAccessLoading.value
@@ -97,7 +101,7 @@ function moveToNextStep() {
 
 async function createResource() {
   if (!deviceDetailsForm.value.isFormValid) {
-    $toast.error('Please fill in all required fields correctly');
+    $toast.error(t('devices.form.incomplete'));
     return;
   }
   deviceDetailsLoading.value = true;
@@ -115,11 +119,18 @@ async function createResource() {
     });
     if (response.status === 201) {
       createdResourceId.value = response.data
-      $toast.info("Device created successfully");
+      const locationId = deviceDetailsForm.value.formData.locationId;
+      if (locationId) {
+        await resourceQueryApi.setLocation({ids: [response.data]}, locationId).catch(e => {
+          logRequestError(e);
+          $toast.warning(t('devices.form.locationFailed'));
+        });
+      }
+      $toast.info(t('devices.form.created'));
       moveToNextStep();
     }
     else {
-      $toast.error('Failed to create device');
+      $toast.error(t('devices.form.createFailed'));
       console.error('Unexpected response while creating resource:', response);
     }
   } catch (e) {
@@ -131,7 +142,7 @@ async function createResource() {
 
 async function addRemoteAccess() {
   if (!remoteAccessFormData.value.isFormValid) {
-    $toast.error('Please fill in all required fields correctly');
+    $toast.error(t('devices.form.incomplete'));
     return;
   }
   if (!createdResourceId.value) {
@@ -145,7 +156,7 @@ async function addRemoteAccess() {
       ownerGroup.value ?? userStore.fullPathUserGroupId,
       remoteAccessFormData.value
     );
-    $toast.info("Remote access added successfully");
+    $toast.info(t('devices.remoteAccess.added'));
     confirmDialog()
   } catch (e) {
     logRequestError(e);
@@ -168,10 +179,10 @@ function onNextButtonClicked() {
 <template>
   <ConfirmDialog
     :show="active"
-    :title="'Add device'"
+    :title="$t('devices.add')"
     :width="'800px'"
-    :cancel-button-label="currentStepperItem.backButtonText"
-    :confirm-button-label="currentStepperItem.nextButtonText"
+    :cancel-button-label="$t(currentStepperItem.backButtonText)"
+    :confirm-button-label="$t(currentStepperItem.nextButtonText)"
     :confirm-button-disabled="!currentStepperItem.isValid()"
     :confirm-loading="currentStepperItem.isLoading()"
     @canceled="closeDialog"
@@ -179,6 +190,7 @@ function onNextButtonClicked() {
   >
     <template #content>
       <v-stepper
+        :model-value="currentStepNumber"
         flat
       >
         <template #default>
@@ -192,7 +204,7 @@ function onNextButtonClicked() {
                 :step="`Step {{ n }}`"
                 :value="stepperItem.value"
               >
-                {{ stepperItem.title }}
+                {{ $t(stepperItem.title) }}
               </v-stepper-item>
 
               <v-divider
@@ -226,9 +238,6 @@ function onNextButtonClicked() {
 </template>
 
 <style scoped>
-.v-divider {
-  border-color: #000000;
-}
 .v-stepper-header {
   box-shadow: 0 1px 0 0 rgba(var(--v-theme-primary), 0.3) !important;
 }

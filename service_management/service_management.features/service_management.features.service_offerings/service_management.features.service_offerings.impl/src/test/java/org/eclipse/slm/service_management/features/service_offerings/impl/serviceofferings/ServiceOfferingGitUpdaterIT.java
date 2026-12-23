@@ -53,6 +53,7 @@ public class ServiceOfferingGitUpdaterIT {
         updater.setServiceOfferingGitUpdaterListener(listener);
 
         var gitRepository = new ServiceOfferingGitRepository(UUID.randomUUID(), REPO_URL);
+        gitRepository.setServiceVendorId(UUID.randomUUID());
         var result = updater.initServiceOfferingFromGitRepo(gitRepository);
         try {
             verify(listener, times(1)).onNewServiceOfferingVersionsDetected(any(), any(), any());

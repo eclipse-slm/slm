@@ -8,7 +8,10 @@
       <v-card-title>{{ t(`${prefix}.global.historyTitle`) }}</v-card-title>
       <v-card-text>
         <v-data-table
+          class="slm-stack"
           :headers="headers"
+          :cell-props="stackedCells"
+          :hide-default-footer="entries.length <= 10"
           :items="entries"
           :loading="loading"
           :sort-by="[{key: 'timestamp', order: 'desc'}]"
@@ -16,7 +19,7 @@
           density="compact"
         >
           <template #item.timestamp="{ item }">
-            {{ formatAutonomyDate(item.timestamp) }}
+            {{ formatDateTime(item.timestamp) }}
           </template>
           <template #no-data>
             {{ t(`${prefix}.audit.empty`) }}
@@ -37,8 +40,9 @@
 import {computed, ref, watch} from "vue";
 import {useI18n} from "vue-i18n";
 import type {AutonomyAuditEntry} from "@/api/service-management/client";
-import {formatAutonomyDate} from "@/components/autonomy_policies/autonomyPolicyFormat";
 import {GLOBAL_AUTONOMY_LEVEL_ID, useAutonomyPoliciesStore} from "@/stores/autonomyPoliciesStore";
+import {formatDateTime} from "@/utils/dateUtils";
+import {stackedCells} from "@/utils/stackedCells";
 
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>();

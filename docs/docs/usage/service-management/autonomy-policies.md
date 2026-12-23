@@ -201,7 +201,7 @@ target, keep a human in the loop. Without such a run there is no evidence, and a
   autonomy"). Then no policy approves a change automatically, whatever its own level; the levels of the policies stay
   as they are. Only a signed-in `slm-admin` switches it on again. Every
   change of the global level is reported to the `slm-admin` users and to the reviewers of all policies; the button
-  "History" next to the switch shows who changed it, when and why. Rollbacks of agents to the directly previous version
+  "History" at the top of the page shows who changed it, when and why. Rollbacks of agents to the directly previous version
   are not policy approvals: they follow the rollback rule of the change requests (daily limit per service instance)
   and keep running, so an agent can still undo its last change.
 - Kill switches also act on changes that were approved by a policy but have not started yet (e.g. with
