@@ -167,6 +167,22 @@ class ResourcesAasEndpointsTest {
     }
 
     @Test
+    void aDescriptorWhoseIdShortIsTheSubmodelIdDoesNotExcludeTheSubmodel() {
+        var registry = mock(SubmodelRegistryClient.class);
+        var submodelId = "DeviceInfo-" + resourceId;
+        var descriptor = new DefaultSubmodelDescriptor.Builder().id(submodelId).idShort(submodelId).build();
+        when(registry.findSubmodelDescriptor(submodelId)).thenReturn(Optional.of(descriptor));
+        var values = new ResourceSubmodelValues(AasEndpoint.builder("/resources")
+                .apiVersion(ApiVersion.V3_0)
+                .shells(new ResourceShellProvider(resources))
+                .submodels(deviceInfo)
+                .build(), registry);
+
+        assertThat(values.collect(resourceId, null, Set.of("DeviceInfo"))).containsOnlyKeys("DeviceInfo");
+        assertThat(values.collect(resourceId, null, Set.of("Nameplate"))).isEmpty();
+    }
+
+    @Test
     void aFailingRegistryFallsBackToTheMetadata() {
         var registry = mock(SubmodelRegistryClient.class);
         when(registry.findSubmodelDescriptor(any())).thenThrow(new IllegalStateException("registry down"));
