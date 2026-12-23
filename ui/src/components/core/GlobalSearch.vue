@@ -120,7 +120,7 @@ const groups = computed(() => {
           title: service.metaData?.service_name ?? service.id,
           subtitle: service.id,
           icon: 'mdi-apps',
-          to: `/services/instances?service=${service.id}`,
+          to: `/services/instances/${service.id}`,
         })),
     }, {
       title: t('shell.searchCatalog'),

@@ -84,7 +84,7 @@ function column(key: string, text: string, sortable = true) {
           v-if="item.serviceInstanceId"
           class="mono"
           :title="item.serviceInstanceId"
-          :to="`/services/instances?service=${item.serviceInstanceId}`"
+          :to="`/services/instances/${item.serviceInstanceId}`"
         >
           {{ item.serviceInstanceId.substring(0, 8) }}
         </router-link>

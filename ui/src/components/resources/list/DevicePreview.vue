@@ -3,7 +3,7 @@
     :label="$t('devices.preview')"
     icon="mdi-monitor"
     :title="device.hostname || device.ip || device.id!"
-    :subtitle="device.product"
+    :subtitle="device.product ?? undefined"
     :to="`/resources/instances/${device.id}`"
     :open-title="$t('devices.open')"
     :previous-title="$t('devices.previewPrevious')"
@@ -21,7 +21,7 @@
         v-for="service in services"
         :key="service.id"
         class="slm-preview__item"
-        :to="{path: '/services/instances', query: {service: service.id}}"
+        :to="`/services/instances/${service.id}`"
       >
         {{ serviceName(service) }}
       </router-link>
