@@ -16,6 +16,7 @@ import org.apache.commons.io.IOUtils;
 import org.eclipse.slm.aas.core.id.IdEncoder;
 import org.eclipse.slm.common.minio.model.exceptions.*;
 import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
@@ -73,6 +74,15 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     private void checkResourceAccess(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
         if (!this.accessControlService.hasAccess(
                 AccessControlObjectType.RESOURCE, resourceId, UserContext.fromJwt(jwtAuthenticationToken))) {
+            throw new ResourceNotFoundException(resourceId);
+        }
+    }
+
+    /** For the lists of jobs, which only show something. */
+    private void checkResourceReadable(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        if (!this.accessControlService.hasAccess(
+                AccessControlObjectType.RESOURCE, resourceId, UserContext.fromJwt(jwtAuthenticationToken),
+                AccessMode.READ)) {
             throw new ResourceNotFoundException(resourceId);
         }
     }
@@ -164,7 +174,7 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     @Override
     public ResponseEntity<List<FirmwareUpdateJob>> getFirmwareUpdateJobsOfResource(UUID resourceId) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
-        this.checkResourceAccess(resourceId, jwtAuthenticationToken);
+        this.checkResourceReadable(resourceId, jwtAuthenticationToken);
         var firmwareUpdateJobs = this.firmwareUpdateJobService.getFirmwareUpdateJobsOfResource(resourceId);
 
         return ResponseEntity.ok(firmwareUpdateJobs);

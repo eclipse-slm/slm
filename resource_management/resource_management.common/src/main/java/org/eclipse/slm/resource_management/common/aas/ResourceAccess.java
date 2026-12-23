@@ -62,8 +62,8 @@ public class ResourceAccess {
         if (isResourceReader(caller)) {
             return existing;
         }
-        // empty: an admin, who may access every resource
-        accessControlService.getAccessibleObjectIds(UserContext.fromJwt(caller), AccessControlObjectType.RESOURCE)
+        // empty: an admin or the system role, who may read every resource
+        accessControlService.getAccessibleObjectIds(UserContext.fromJwt(caller), AccessControlObjectType.RESOURCE, AccessMode.READ)
                 .ifPresent(existing::retainAll);
         return existing;
     }
@@ -73,20 +73,11 @@ public class ResourceAccess {
      * may change them. {@link #ROLE_RESOURCE_READER} only allows reading.
      */
     public List<ResourceAccessDetails> accessDetails(Collection<UUID> resourceIds) {
-        if (resourceIds.isEmpty()
-                || !(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken caller)) {
-            return List.of();
-        }
-        var user = UserContext.fromJwt(caller);
-        var readable = new HashSet<>(resourceIds);
-        if (!isResourceReader(caller)) {
-            // empty: an admin or the system role, who may read every resource
-            accessControlService.getAccessibleObjectIds(user, AccessControlObjectType.RESOURCE, AccessMode.READ)
-                    .ifPresent(readable::retainAll);
-        }
+        var readable = this.readableForAas(resourceIds);
         if (readable.isEmpty()) {
             return List.of();
         }
+        var user = UserContext.fromJwt((JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication());
         // empty: an admin, who may change every resource
         var changeable = accessControlService.getAccessibleObjectIds(user, AccessControlObjectType.RESOURCE, AccessMode.WRITE);
         return resourceJpaRepository.findByIdIn(readable).stream()
@@ -136,7 +127,7 @@ public class ResourceAccess {
         if (!(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken caller)) {
             return Optional.empty();
         }
-        return resourcesManager.getResourceById(resourceId, UserContext.fromJwt(caller));
+        return resourcesManager.getResourceById(resourceId, UserContext.fromJwt(caller), AccessMode.READ);
     }
 
     /** The resource id of an AAS id {@code Resource_<uuid>}; empty for any other id. */

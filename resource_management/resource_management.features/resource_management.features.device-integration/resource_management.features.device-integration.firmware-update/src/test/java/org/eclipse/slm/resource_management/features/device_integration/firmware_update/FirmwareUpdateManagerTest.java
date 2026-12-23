@@ -101,12 +101,13 @@ class FirmwareUpdateManagerTest {
     }
 
     @Test
-    void readAccessIsNotEnoughForUsers() {
-        when(resourcesManager.getResourceById(eq(resource.getId()), any(), eq(AccessMode.READ))).thenReturn(Optional.of(resource));
+    void usersNeedReadAccess() {
         when(resourcesManager.getResourceByIdOrThrow(any(), any())).thenThrow(new ResourceNotFoundException(resource.getId()));
-
         assertThatThrownBy(() -> manager.getUpdateInformationOfResource(resource.getId(), token))
                 .isInstanceOf(ResourceNotFoundException.class);
+
+        when(resourcesManager.getResourceById(eq(resource.getId()), any(), eq(AccessMode.READ))).thenReturn(Optional.of(resource));
+        assertThat(manager.getUpdateInformationOfResource(resource.getId(), token).getCurrentFirmwareVersion().getVersion()).isEqualTo("1.0.0");
     }
 
     private void softwareNameplate(String id, String version, String releaseDate) {
