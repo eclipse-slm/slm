@@ -1,5 +1,17 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.servicerepositories;
 
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
+import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorJpaRepository;
+import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorRepository;
+import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorGuard;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.*;
 import tools.jackson.core.type.TypeReference;
 import org.eclipse.slm.vault.client.VaultClient;
@@ -42,6 +54,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     classes = {
         ServiceRepositoriesRestController.class,
         ServiceRepositoryHandler.class,
+        ServiceVendorGuard.class,
+        ServiceVendorRepository.class,
+        ServiceRepositoriesRestControllerIT.RolesFromToken.class,
     }
 )
 @AutoConfigureMockMvc
@@ -60,6 +75,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("Service Repositories (/services/vendors/{serviceVendorId}/repositories)")
 public class ServiceRepositoriesRestControllerIT extends AbstractRestControllerIT {
 
+    /** Roles of the test users from the claim realm_access, as in the service */
+    @Configuration
+    static class RolesFromToken {
+        @Bean
+        Converter<Jwt, AbstractAuthenticationToken> rolesFromToken() {
+            return jwt -> new JwtAuthenticationToken(jwt, String.valueOf(jwt.getClaims().get("realm_access")).contains("slm-admin")
+                    ? List.of(new SimpleGrantedAuthority("ROLE_slm-admin")) : List.of());
+        }
+    }
+
     private static final Logger LOG = LoggerFactory.getLogger(ServiceRepositoriesRestControllerIT.class);
 
     public String getBasePath(UUID serviceVendorId) {
@@ -68,6 +93,12 @@ public class ServiceRepositoriesRestControllerIT extends AbstractRestControllerI
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private ServiceVendorJpaRepository serviceVendorJpaRepository;
+
+    @MockitoBean
+    private KeycloakAdminClient keycloakAdminClient;
 
     @Autowired
     private ServiceRepositoryHandler serviceRepositoryHandler;
@@ -152,7 +183,7 @@ public class ServiceRepositoriesRestControllerIT extends AbstractRestControllerI
                 iss = "https://localhost/auth/realms/fabos",
                 preferredUsername = "testUser123",
                 otherClaims = @Claims(
-                    stringArrayClaims = @StringArrayClaim(name = "groups", value = { "vendor_c12c5a32-c57d-4afd-89f4-9bcd4ae7bee3" })
+                    stringArrayClaims = @StringArrayClaim(name = "groups", value = { "/vendor_c12c5a32-c57d-4afd-89f4-9bcd4ae7bee3" })
                 )
             )
         )

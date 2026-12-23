@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings;
 
+import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorGuard;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.service_management.common.impl.AbstractRestControllerIT;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOffering;
@@ -53,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest({ServiceOfferingRestController.class, ServiceOfferingVersionsRestController.class})
 @ContextConfiguration(classes = {ServiceOfferingRestController.class, ServiceOfferingVersionsRestController.class,
-        ServiceOfferingWriteGuard.class, ServiceVendorRepository.class})
+        ServiceOfferingWriteGuard.class, ServiceVendorGuard.class, ServiceVendorRepository.class})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @DisplayName("REST API | Who may change service offerings and versions")

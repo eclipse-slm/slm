@@ -536,15 +536,15 @@ for these automatic jobs yet.
 | Who | May |
 |---|---|
 | Every signed-in user | See offerings, versions and bills of materials, order services |
-| Developers of a service vendor | Create, change and delete the offerings of this vendor and their versions, including requirements, files and bill of materials |
-| Administrators (`slm-admin`) | The same for every vendor |
+| Developers of a service vendor | Create, change and delete the offerings of this vendor and their versions, including requirements, files and bill of materials; manage the registries (service repositories) of this vendor |
+| Administrators (`slm-admin`) | The same for every vendor, create, change and delete service categories |
 
 Service Management checks this for every request, everything else is refused with HTTP 403. An offering can only be moved
 to another vendor by someone who may change the offerings of both. A user who becomes developer of a vendor has to sign
 in again before it takes effect.
 
-With the API key of the service only offerings, versions and bills of materials with a given ID can be created or updated
-(`PUT`), which is what the initializer does.
+With the API key of the service, offerings, versions, bills of materials, service repositories and service categories can
+only be created or updated with `PUT`, which is what the initializer does.
 
 An offering from a Git repository belongs to the vendor the repository was added for. A different `serviceVendorId` in
 `fabos.yaml` is ignored (with a warning in the log). If the `id` in the file is the one of an existing offering of another

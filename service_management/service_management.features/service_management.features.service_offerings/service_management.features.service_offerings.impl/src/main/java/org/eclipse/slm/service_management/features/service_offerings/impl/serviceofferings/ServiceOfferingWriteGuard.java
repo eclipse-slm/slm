@@ -1,47 +1,33 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings;
 
+import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorGuard.ApiKey;
+import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorGuard;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.ServiceOfferingNotFoundException;
-import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.exceptions.ServiceVendorAccessDenied;
-import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorRepository;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
 /**
- * Who may change service offerings and their versions: administrators and the developers of the service vendor the
- * offering belongs to. The API key of the service may only do what the initializer needs (create or update offerings,
- * versions and bills of materials with a given id). Reading is not restricted by this class.
+ * Who may change service offerings and their versions: see {@link ServiceVendorGuard}, for the vendor the offering belongs
+ * to. The API key may create or update offerings, versions and bills of materials with a given id. Reading is not
+ * restricted by this class.
  */
 @Component
 public class ServiceOfferingWriteGuard {
 
-    /** Whether a call may also be made with the API key of the service. */
-    public enum ApiKey { ALLOWED, REFUSED }
-
-    private static final String ADMIN_AUTHORITY = "ROLE_slm-admin";
-
-    private static final String API_KEY_AUTHORITY = "API_KEY";
-
     private final ServiceOfferingHandler serviceOfferingHandler;
 
-    private final ServiceVendorRepository serviceVendorRepository;
+    private final ServiceVendorGuard serviceVendorGuard;
 
     public ServiceOfferingWriteGuard(ServiceOfferingHandler serviceOfferingHandler,
-                                     ServiceVendorRepository serviceVendorRepository) {
+                                     ServiceVendorGuard serviceVendorGuard) {
         this.serviceOfferingHandler = serviceOfferingHandler;
-        this.serviceVendorRepository = serviceVendorRepository;
+        this.serviceVendorGuard = serviceVendorGuard;
     }
 
     /** The caller may change the offerings of the vendor. */
     public void checkVendor(UUID serviceVendorId, ApiKey apiKey) {
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (!this.mayWrite(authentication, serviceVendorId, apiKey)) {
-            throw new ServiceVendorAccessDenied("Only administrators and developers of service vendor '" + serviceVendorId
-                    + "' may change its service offerings");
-        }
+        this.serviceVendorGuard.check(serviceVendorId, apiKey);
     }
 
     /** The caller may change the stored offering, i.e. the offerings of the vendor it belongs to. */
@@ -61,17 +47,5 @@ public class ServiceOfferingWriteGuard {
             // Does not exist yet: only the vendor it is created for counts
         }
         this.checkVendor(newServiceVendorId, apiKey);
-    }
-
-    private boolean mayWrite(Authentication authentication, UUID serviceVendorId, ApiKey apiKey) {
-        if (authentication instanceof JwtAuthenticationToken jwtAuthenticationToken) {
-            return hasAuthority(authentication, ADMIN_AUTHORITY)
-                    || this.serviceVendorRepository.getServiceVendorsOfDeveloper(jwtAuthenticationToken).contains(serviceVendorId);
-        }
-        return apiKey == ApiKey.ALLOWED && authentication != null && hasAuthority(authentication, API_KEY_AUTHORITY);
-    }
-
-    private static boolean hasAuthority(Authentication authentication, String authority) {
-        return authentication.getAuthorities().stream().anyMatch(granted -> authority.equals(granted.getAuthority()));
     }
 }

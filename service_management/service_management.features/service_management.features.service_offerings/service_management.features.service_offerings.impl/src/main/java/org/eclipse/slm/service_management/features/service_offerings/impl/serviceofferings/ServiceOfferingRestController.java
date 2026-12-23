@@ -1,6 +1,6 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings;
 
-import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingWriteGuard.ApiKey;
+import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorGuard.ApiKey;
 import org.eclipse.slm.common.model.DeploymentType;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUserOrApiKey;
 import org.eclipse.slm.common.utils.objectmapper.ObjectMapperUtils;

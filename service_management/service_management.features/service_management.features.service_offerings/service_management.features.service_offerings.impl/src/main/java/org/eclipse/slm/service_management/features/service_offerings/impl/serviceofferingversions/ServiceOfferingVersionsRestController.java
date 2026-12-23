@@ -1,7 +1,7 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingWriteGuard;
-import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingWriteGuard.ApiKey;
+import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorGuard.ApiKey;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.minio.model.exceptions.*;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUserOrApiKey;
