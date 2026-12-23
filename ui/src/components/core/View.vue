@@ -4,17 +4,20 @@
       <router-view />
     </v-main>
     <dashboard-core-footer />
+    <resource-job-proposal />
   </div>
 </template>
 
 <script>
 import DashboardCoreFooter from "@/components/core/Footer.vue";
+import ResourceJobProposal from "@/components/production_windows/ResourceJobProposal.vue";
 
 export default {
     name: 'DashboardCoreView',
 
     components: {
-      DashboardCoreFooter
+      DashboardCoreFooter,
+      ResourceJobProposal
     },
   }
 </script>

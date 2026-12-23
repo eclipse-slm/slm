@@ -26,7 +26,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -90,6 +89,18 @@ public class ResourceJobGate {
         this.changeControlClient = changeControlClient;
         this.approvals = approvals;
         this.clock = clock;
+    }
+
+    /**
+     * @param needsApproval of {@link org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard}
+     * @param subject       shown to the approvers, only asked if the job needs approval
+     * @param payload       see {@link #gate(ResourceOperation, Object, JwtAuthenticationToken)}
+     * @return the job that waits for approval or a production window, or empty if the caller shall start it now
+     */
+    public Optional<GatedResourceJob> gate(ResourceOperation operation, boolean needsApproval,
+                                           Supplier<JobSubject> subject, Object payload, JwtAuthenticationToken jwt) {
+        return needsApproval ? Optional.of(this.awaitApproval(operation, subject.get(), payload, jwt))
+                : this.gate(operation, payload, jwt);
     }
 
     /**
@@ -242,36 +253,22 @@ public class ResourceJobGate {
      *
      * @param requesterId Keycloak user id of the user the job runs for
      * @throws RequesterRights.RequesterRightsLostException if the user was deleted or misses the role or an access
-     * @throws ResourceUnderChangeControlException          if a resource is under change control and the user is not an
-     *                                                      administrator
+     * @throws ResourceUnderChangeControlException          if a resource is under change control: the job needs a
+     *                                                      change request, see the other {@code decide}
      * @throws JobCheckUnavailableException                 if a check could not be made: do not start, ask again later
      */
     public JobStartDecision decide(ResourceOperation operation, String requesterId) {
         if (operation.resourceIds().isEmpty()) {
             throw new IllegalArgumentException("A job without resources cannot be checked");
         }
-        var user = available("rights of the requester",
+        available("rights of the requester",
                 () -> this.requesterRights.check(requesterId, operation.resourceIds()));
-        var underChangeControl = new ArrayList<UUID>();
-        for (var resourceId : operation.resourceIds()) {
-            if (!available("change control", () -> this.changeControlClient.isUnderChangeControl(resourceId))) {
-                continue;
-            }
-            if (!user.isAdmin()) {
-                throw new ResourceUnderChangeControlException("Resource [" + resourceId + "] is under change control: "
-                        + operation.kind() + " is only allowed for admins");
-            }
-            underChangeControl.add(resourceId);
-        }
-        var wait = this.startOf(operation, false);
-        if (wait.isPresent()) {
-            return wait.get();
-        }
+        var underChangeControl = this.underChangeControl(operation.resourceIds());
         if (!underChangeControl.isEmpty()) {
-            LOG.warn("{} for admin [id='{}'] on resources {} under change control (no change request for jobs of the "
-                    + "resource management)", operation.kind(), requesterId, underChangeControl);
+            throw new ResourceUnderChangeControlException("Resources " + underChangeControl + " are under change control: "
+                    + operation.kind() + " needs a change request");
         }
-        return new JobStartDecision.StartNow();
+        return this.startOf(operation, false).orElseGet(JobStartDecision.StartNow::new);
     }
 
     /**
@@ -304,7 +301,7 @@ public class ResourceJobGate {
                     + "' does not permit the job (any more)");
         }
         available("rights of the requester",
-                () -> this.requesterRights.check(plan.requesterId(), operation.resourceIds()));
+                () -> this.requesterRights.checkApproved(plan.requesterId(), operation.resourceIds()));
         return this.startOf(operation, approval == ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY)
                 .orElseGet(JobStartDecision.StartNow::new);
     }

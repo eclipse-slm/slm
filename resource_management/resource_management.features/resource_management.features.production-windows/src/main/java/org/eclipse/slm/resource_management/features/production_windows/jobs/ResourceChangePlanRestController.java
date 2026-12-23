@@ -57,10 +57,10 @@ public class ResourceChangePlanRestController implements ResourceChangePlanRestA
     @AuthorizedAsSlmUser
     public ResponseEntity<Void> endResourceChangePlan(String type, String id, End end) {
         var provider = this.provider(type, id);
-        if (end.changeRequestId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "changeRequestId is missing");
+        if (end.changeRequestId() == null || end.outcome() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "changeRequestId or outcome is missing");
         }
-        provider.end(id, end.changeRequestId(), end.reason());
+        provider.end(id, end.changeRequestId(), end.outcome(), end.reason());
         return ResponseEntity.noContent().build();
     }
 

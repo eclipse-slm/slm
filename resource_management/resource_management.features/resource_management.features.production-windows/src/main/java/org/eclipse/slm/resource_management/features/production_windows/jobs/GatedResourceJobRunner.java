@@ -4,7 +4,6 @@ import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import java.util.concurrent.Callable;
 import org.eclipse.slm.resource_management.common.jobguard.DelayedJobToken;
-import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.jobguard.ChangeControlClient;
 import org.eclipse.slm.resource_management.common.jobguard.RequesterRights;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceChangeApprovals;
@@ -152,9 +151,14 @@ public class GatedResourceJobRunner {
             this.repository.save(job);
             return;
         }
-        final UserContext requester;
+        // with a change request its approval was confirmed above
+        var approved = job.getChangeRequestId() != null;
         try {
-            requester = this.requesterRights.check(job.getRequestedBy(), job.getAccessChecked());
+            if (approved) {
+                this.requesterRights.checkApproved(job.getRequestedBy(), job.getAccessChecked());
+            } else {
+                this.requesterRights.check(job.getRequestedBy(), job.getAccessChecked());
+            }
         } catch (RequesterRights.RequesterRightsLostException e) {
             this.gate.finish(job, GatedResourceJobState.FAILED, e.getMessage());
             return;
@@ -165,8 +169,7 @@ public class GatedResourceJobRunner {
             this.repository.save(job);
             return;
         }
-        // with a change request its approval was confirmed above
-        if (job.getChangeRequestId() == null && !requester.isAdmin() && !this.changeControlPermits(job)) {
+        if (!approved && !this.changeControlPermits(job)) {
             return;
         }
         this.start(job);

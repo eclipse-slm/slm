@@ -68,9 +68,12 @@ class CapabilityJobsRestControllerTest {
     @MockitoBean
     private ResourceJobGate resourceJobGate;
 
+    @MockitoBean
+    private org.eclipse.slm.resource_management.features.capabilities.CapabilitiesManager capabilitiesManager;
+
     private GatedResourceJob waits() {
         var job = new GatedResourceJob(UUID.randomUUID());
-        when(resourceJobGate.gate(any(), any(), any())).thenReturn(Optional.of(job));
+        when(resourceJobGate.gate(any(), anyBoolean(), any(), any(), any())).thenReturn(Optional.of(job));
         return job;
     }
 
@@ -123,15 +126,40 @@ class CapabilityJobsRestControllerTest {
     @Test
     void installOfCapabilityIsAccepted() throws Exception {
         installCapability().andExpect(status().isOk());
-        verify(resourceJobGuard).check(ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL, resourceId));
+        verify(resourceJobGuard).needsApproval(ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL, resourceId));
     }
 
     @Test
-    void installOnResourceUnderChangeControlIsAConflictAndStartsNoJob() throws Exception {
-        doThrow(new ResourceUnderChangeControlException("under change control"))
-                .when(resourceJobGuard).check(any());
+    void installOnResourceUnderChangeControlWaitsForApproval() throws Exception {
+        var job = new GatedResourceJob(UUID.randomUUID());
+        when(resourceJobGuard.needsApproval(any())).thenReturn(true);
+        when(resourceJobGate.gate(any(), eq(true), any(), any(), any())).thenReturn(Optional.of(job));
 
-        installCapability().andExpect(status().isConflict());
+        installCapability().andExpect(status().isAccepted());
+        verifyNoInteractions(capabilityJobService);
+    }
+
+    @Test
+    void refusedCallersStartAndRequestNothing() throws Exception {
+        when(resourceJobGuard.needsApproval(any()))
+                .thenThrow(new org.springframework.security.access.AccessDeniedException("agent"));
+
+        // answered with 403 by the security filter chain, which this test does not have
+        org.assertj.core.api.Assertions.assertThatThrownBy(this::installCapability)
+                .hasRootCauseInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(this::uninstallCapability)
+                .hasRootCauseInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verifyNoInteractions(capabilityJobService, resourceJobGate);
+    }
+
+    @Test
+    void skippedInstallOnResourceUnderChangeControlIsAConflict() throws Exception {
+        doThrow(new ResourceUnderChangeControlException("under change control")).when(resourceJobGuard).check(any());
+
+        mockMvc.perform(put("/resources/" + resourceId + "/capabilities").with(csrf())
+                .param("capabilityId", capabilityId.toString()).param("fullPathOwnerGroupId", "/users/u")
+                .param("skipInstall", "true").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isConflict());
         verifyNoInteractions(capabilityJobService);
     }
 
@@ -160,7 +188,7 @@ class CapabilityJobsRestControllerTest {
     @Test
     void uninstallOnAccessibleResourceIsAccepted() throws Exception {
         uninstallCapability().andExpect(status().isOk());
-        verify(resourceJobGuard).check(ResourceOperation.of(ResourceJobKind.CAPABILITY_UNINSTALL, resourceId));
+        verify(resourceJobGuard).needsApproval(ResourceOperation.of(ResourceJobKind.CAPABILITY_UNINSTALL, resourceId));
         verify(capabilityJobService).uninstallCapability(any(), eq(resourceId), eq(capabilityId));
     }
 

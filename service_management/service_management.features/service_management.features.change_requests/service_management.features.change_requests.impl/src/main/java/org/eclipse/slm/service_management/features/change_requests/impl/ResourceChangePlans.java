@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanOutcome;
 import org.eclipse.slm.resource_management.common.resources.ResourceAccessCheckRequest;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlan;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanRestApi;
@@ -70,9 +71,9 @@ class ResourceChangePlans {
     }
 
     /** @return false if the plan does not exist */
-    boolean end(PlanRef ref, UUID changeRequestId, String reason) {
+    boolean end(PlanRef ref, UUID changeRequestId, ResourceChangePlanOutcome outcome, String reason) {
         return this.tell(plans -> plans.endResourceChangePlan(ref.type(), ref.id(),
-                new ResourceChangePlanRestApi.End(changeRequestId, reason)));
+                new ResourceChangePlanRestApi.End(changeRequestId, outcome, reason)));
     }
 
     /** The resources the user may run jobs on. */

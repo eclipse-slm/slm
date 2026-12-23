@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -72,7 +73,7 @@ class ClustersRestControllerTest {
 
     private GatedResourceJob waits() {
         var job = new GatedResourceJob(UUID.randomUUID());
-        when(resourceJobGate.gate(any(), any(), any())).thenReturn(Optional.of(job));
+        when(resourceJobGate.gate(any(), anyBoolean(), any(), any(), any())).thenReturn(Optional.of(job));
         return job;
     }
 
@@ -243,19 +244,33 @@ class ClustersRestControllerTest {
                         .param("resourceId", resourceId.toString()))
                 .andExpect(status().isOk());
 
-        verify(resourceJobGuard).check(org.eclipse.slm.resource_management.common.jobguard.ResourceOperation.of(
+        verify(resourceJobGuard).needsApproval(org.eclipse.slm.resource_management.common.jobguard.ResourceOperation.of(
                 org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind.CLUSTER_SCALE,
                 clusterId, existingMember, resourceId));
     }
 
     @Test
-    void deleteUnderChangeControlIsAConflictAndStartsNoJob() throws Exception {
+    void jobsUnderChangeControlWaitForApproval() throws Exception {
+        access(AccessControlObjectType.CAPABILITY_SERVICE, clusterId, true);
+        when(resourceJobGuard.needsApproval(any())).thenReturn(true);
+        when(resourceJobGate.gate(any(), eq(true), any(), any(), any()))
+                .thenReturn(Optional.of(new GatedResourceJob(UUID.randomUUID())));
+
+        create(false, 202);
+        mockMvc.perform(delete("/resources/clusters/" + clusterId).with(csrf())).andExpect(status().isAccepted());
+
+        verify(clusterHandler, never()).create(any(), any());
+        verify(clusterHandler, never()).delete(any(), any());
+    }
+
+    @Test
+    void forceDeleteUnderChangeControlIsAConflict() throws Exception {
         access(AccessControlObjectType.CAPABILITY_SERVICE, clusterId, true);
         org.mockito.Mockito.doThrow(new org.eclipse.slm.resource_management.common.jobguard
                         .ResourceUnderChangeControlException("under change control"))
                 .when(resourceJobGuard).check(any());
 
-        mockMvc.perform(delete("/resources/clusters/" + clusterId).with(csrf()))
+        mockMvc.perform(delete("/resources/clusters/" + clusterId).param("force", "true").with(csrf()))
                 .andExpect(status().isConflict());
 
         verify(clusterHandler, never()).delete(any(), any());

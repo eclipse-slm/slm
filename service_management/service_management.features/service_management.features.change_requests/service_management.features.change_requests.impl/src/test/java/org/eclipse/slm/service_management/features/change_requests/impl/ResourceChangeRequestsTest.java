@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.change_requests.impl;
 
+import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlanOutcome;
 import org.eclipse.slm.common.keycloak.config.KeycloakAdminClient;
 import org.eclipse.slm.common.keycloak.config.KeycloakUserAccess;
 import org.eclipse.slm.resource_management.common.change_plans.ResourceChangePlan;
@@ -133,7 +134,7 @@ class ResourceChangeRequestsTest {
         plan("alice", ResourceJobKind.CAPABILITY_INSTALL, null, "hash", device);
         when(plans.status(REF)).thenReturn(Optional.of(ResourceChangePlanStatus.running(null)));
         when(plans.start(any(), any())).thenReturn(true);
-        when(plans.end(any(), any(), any())).thenReturn(true);
+        when(plans.end(any(), any(), any(), any())).thenReturn(true);
         when(plans.executableBy(any(), any())).thenAnswer(inv -> Set.copyOf(inv.<Collection<UUID>>getArgument(1)));
         userHas("alice", "slm-user", "slm-operator");
     }
@@ -189,7 +190,7 @@ class ResourceChangeRequestsTest {
         assertThat(service.approve(cr.id(), null, bob).state()).isEqualTo(ChangeRequestState.EXECUTING);
 
         verify(plans).start(REF, cr.id());
-        verify(plans, never()).end(any(), any(), any());
+        verify(plans, never()).end(any(), any(), any(), any());
     }
 
     @Test
@@ -260,44 +261,44 @@ class ResourceChangeRequestsTest {
         plan("alice", ResourceJobKind.CAPABILITY_INSTALL, null, "other", device);
         assertThat(service.approve(cr.id(), null, bob).state()).isEqualTo(ChangeRequestState.FAILED);
         verify(plans, never()).start(any(), any());
-        verify(plans).end(eq(REF), eq(cr.id()), contains("content"));
+        verify(plans).end(eq(REF), eq(cr.id()), eq(ResourceChangePlanOutcome.FAILED), contains("content"));
     }
 
     @Test
     void rejectedWithdrawnAndFailedChangeRequestsEndThePlan() {
         var rejected = propose(alice);
         service.reject(rejected.id(), null, bob);
-        verify(plans).end(REF, rejected.id(), "Change request rejected");
+        verify(plans).end(REF, rejected.id(), ResourceChangePlanOutcome.REJECTED, "Change request rejected");
         var withdrawn = propose(alice);
         service.withdraw(withdrawn.id(), alice);
-        verify(plans).end(REF, withdrawn.id(), "Change request withdrawn");
+        verify(plans).end(REF, withdrawn.id(), ResourceChangePlanOutcome.WITHDRAWN, "Change request withdrawn");
         var failed = propose(alice);
         when(plans.start(any(), any())).thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "down"));
         assertThat(service.approve(failed.id(), null, bob).state()).isEqualTo(ChangeRequestState.FAILED);
-        verify(plans).end(REF, failed.id(), "Change request failed: down");
+        verify(plans).end(REF, failed.id(), ResourceChangePlanOutcome.FAILED, "Change request failed: down");
     }
 
     @Test
     void planThatCouldNotBeEndedIsEndedLater() {
         var cr = propose(alice);
-        doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).when(plans).end(any(), any(), any());
+        doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).when(plans).end(any(), any(), any(), any());
         assertThat(service.reject(cr.id(), null, bob).state()).isEqualTo(ChangeRequestState.REJECTED);
         service.checkPlannedChanges();
-        org.mockito.Mockito.doReturn(true).when(plans).end(any(), any(), any());
+        org.mockito.Mockito.doReturn(true).when(plans).end(any(), any(), any(), any());
         service.checkPlannedChanges();
         service.checkPlannedChanges();
-        verify(plans, times(3)).end(REF, cr.id(), "Change request rejected");
+        verify(plans, times(3)).end(REF, cr.id(), ResourceChangePlanOutcome.REJECTED, "Change request rejected");
     }
 
     @Test
     void planThatRefusesToEndIsAskedTwice() {
         var cr = propose(alice);
-        doThrow(new ResponseStatusException(HttpStatus.CONFLICT)).when(plans).end(any(), any(), any());
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT)).when(plans).end(any(), any(), any(), any());
         service.reject(cr.id(), null, bob);
         for (int i = 0; i < 3; i++) {
             service.checkPlannedChanges();
         }
-        verify(plans, times(2)).end(REF, cr.id(), "Change request rejected");
+        verify(plans, times(2)).end(REF, cr.id(), ResourceChangePlanOutcome.REJECTED, "Change request rejected");
     }
 
     @Test
@@ -333,7 +334,7 @@ class ResourceChangeRequestsTest {
         assertThat(service.checkExecutions(GRACE, TIMEOUT)).isEqualTo(1);
         assertThat(stateOf(cr)).isEqualTo(ChangeRequestState.SUCCEEDED);
         assertThat(service.resourceChangeApproval(cr.id()).executing()).isFalse();
-        verify(plans, never()).end(any(), any(), any());
+        verify(plans, never()).end(any(), any(), any(), any());
     }
 
     @Test
@@ -365,7 +366,7 @@ class ResourceChangeRequestsTest {
         assertThat(service.resourceChangeApproval(cr.id()))
                 .isEqualTo(new ResourceChangeApproval(cr.id(), null, null, false, false));
         assertThat(stateOf(cr)).isEqualTo(ChangeRequestState.FAILED);
-        verify(plans).end(REF, cr.id(), "Change request failed: autonomy switched off");
+        verify(plans).end(REF, cr.id(), ResourceChangePlanOutcome.FAILED, "Change request failed: autonomy switched off");
     }
 
     @Test

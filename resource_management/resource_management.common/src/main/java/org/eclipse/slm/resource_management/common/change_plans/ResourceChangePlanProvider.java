@@ -23,7 +23,7 @@ public interface ResourceChangePlanProvider {
     void start(String id, UUID changeRequestId);
 
     /** The change request was rejected, withdrawn or failed: start nothing any more, running jobs finish. */
-    void end(String id, UUID changeRequestId, String reason);
+    void end(String id, UUID changeRequestId, ResourceChangePlanOutcome outcome, String reason);
 
     ResourceChangePlanStatus status(String id);
 }

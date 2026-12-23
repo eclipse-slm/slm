@@ -13,7 +13,7 @@ describe('gatedResourceJobsStore', () => {
     beforeEach(() => {
         setActivePinia(createPinia())
         vi.clearAllMocks()
-        api.getGatedResourceJobs.mockResolvedValue({data: [{id: 'a'}]})
+        api.getGatedResourceJobs.mockImplementation(async (state: string) => ({data: state === 'WAITING' ? [{id: 'a'}] : []}))
     })
 
     it('notices only jobs that wait', async () => {
@@ -24,6 +24,20 @@ describe('gatedResourceJobsStore', () => {
         expect(store.noticeIfWaiting({status: 202})).toBe(true)
         expect(info).toHaveBeenCalledOnce()
         await vi.waitFor(() => expect(store.waitingJobs).toHaveLength(1))
+    })
+
+    it('asks for a change request if the job needs an approval', async () => {
+        const store = useGatedResourceJobsStore()
+        const job = {id: 'b', state: 'AWAITING_APPROVAL'}
+        api.getGatedResourceJobs.mockImplementation(async (state: string) => ({data: state === 'WAITING' ? [{id: 'a'}] : [job]}))
+
+        expect(store.noticeIfWaiting({status: 202, data: job})).toBe(true)
+
+        expect(info).not.toHaveBeenCalled()
+        expect(store.proposal).toEqual({job, justRequested: true})
+        await vi.waitFor(() => expect(store.waitingJobs.map(waiting => waiting.id)).toEqual(['b', 'a']))
+        store.closeProposal()
+        expect(store.proposal).toBeNull()
     })
 
     it('reloads after a cancel and keeps the list if loading fails', async () => {

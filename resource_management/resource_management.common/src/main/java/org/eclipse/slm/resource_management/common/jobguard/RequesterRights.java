@@ -61,10 +61,23 @@ public class RequesterRights {
      * @throws RuntimeException             if Keycloak cannot be asked
      */
     public UserContext check(String userId, Collection<UUID> objectIds) {
+        return this.check(userId, objectIds, false);
+    }
+
+    /** Like {@link #check} for a job whose change request was approved: its requester may be an agent. */
+    public UserContext checkApproved(String userId, Collection<UUID> objectIds) {
+        return this.check(userId, objectIds, true);
+    }
+
+    private UserContext check(String userId, Collection<UUID> objectIds, boolean approved) {
         var access = this.keycloakAdminClient.getUserAccess(userId)
                 .orElseThrow(() -> new RequesterRightsLostException("The requester was deleted or disabled"));
         switch (SlmOperatorAccess.decide(access.realmRoles())) {
-            case AGENT_OR_DEVICE -> throw new RequesterRightsLostException("The requester is an agent or a device now");
+            case AGENT_OR_DEVICE -> {
+                if (!approved || access.realmRoles().contains(SlmRoles.DEVICE)) {
+                    throw new RequesterRightsLostException("The requester is an agent or a device now");
+                }
+            }
             case NOT_OPERATOR -> throw new RequesterRightsLostException(
                     "The requester no longer has the role " + SlmRoles.OPERATOR);
             case ALLOWED -> {
