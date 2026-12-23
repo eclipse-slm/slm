@@ -86,7 +86,8 @@ its way. Rollouts report their end themselves and are not checked.
 
 ## Reviews of emergency changes
 
-An administrator may execute an emergency change at once, without approval. Another administrator reviews it
+An administrator may execute an emergency change at once, without approval: in the dialog for the change request with
+*Emergency: run now without approval*, or with `POST /change-requests/emergency`. Another administrator reviews it
 afterwards, within one day. If the review is overdue, the change request gets the entry *review overdue* in its log,
 and the administrators, the owners of the resource and the requester are notified once. Reviews of automatically
 approved changes are handled by their autonomy policy.
