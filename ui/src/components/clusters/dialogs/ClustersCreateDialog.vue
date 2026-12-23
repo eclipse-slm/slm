@@ -65,7 +65,7 @@
             :label="memberType.prettyName"
             multiple
             :item-disabled="device => !!device.clusterMember || isUsedInOtherRole(device.id!, memberType.name!)"
-            :messages="$t('devices.clusters.minimum', {count: memberType.minNumber ?? 0})"
+            :messages="$t('devices.clusters.minimum', {count: memberType.minNumber ?? 0}, memberType.minNumber ?? 0)"
           />
         </template>
         <template v-else>
@@ -127,6 +127,7 @@
 <script setup lang="ts">
 /** Installs a cluster on devices, or adds one that already runs. */
 import {computed, ref, watch} from 'vue';
+import {useI18n} from 'vue-i18n';
 import type {ActionConfigParameter} from '@/api/resource-management/client';
 import ResourceManagementClient from '@/api/resource-management/resource-management-client';
 import DeviceSelect from '@/components/resources/DeviceSelect.vue';
@@ -135,10 +136,13 @@ import {useResourceClustersStore} from '@/stores/resourceClustersStore';
 import {useUserStore} from '@/stores/userStore';
 import ApiState from '@/api/apiState';
 import {requestErrorText} from '@/utils/bulkRun';
+import {useToast} from '@/utils/toast';
 
 const props = defineProps<{show: boolean}>();
 const emit = defineEmits<{canceled: []}>();
 
+const {t} = useI18n();
+const $toast = useToast();
 const store = useResourceClustersStore();
 const userStore = useUserStore();
 const isAdmin = computed(() => userStore.userRoles.includes('slm-admin'));
@@ -195,7 +199,10 @@ async function submit() {
         ? Object.fromEntries(Object.entries(members.value).flatMap(([role, ids]) => ids.map(id => [id, role]))) : {},
       configParameterValues: isNew ? {} : values.value,
     });
-    useGatedResourceJobsStore().noticeIfWaiting(response);
+    if (!useGatedResourceJobsStore().noticeIfWaiting(response)) {
+      $toast.info(t(isNew ? 'devices.clusters.createStarted' : 'devices.clusters.added'));
+    }
+    void store.getCluster();
     emit('canceled');
   } catch (e) {
     error.value = requestErrorText(e);

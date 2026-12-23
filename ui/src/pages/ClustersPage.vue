@@ -34,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref} from 'vue';
+import {onBeforeUnmount, ref} from 'vue';
 import ApiState from '@/api/apiState';
 import ClustersCreateDialog from '@/components/clusters/dialogs/ClustersCreateDialog.vue';
 import GatedResourceJobsTable from '@/components/production_windows/GatedResourceJobsTable.vue';
@@ -44,4 +44,9 @@ import {useResourceClustersStore} from '@/stores/resourceClustersStore';
 const store = useResourceClustersStore();
 const showCreateDialog = ref(false);
 void store.updateStore();
+
+// No event tells that a cluster was installed, scaled or removed
+const REFRESH_INTERVAL_MS = 15000;
+const timer = setInterval(() => void store.getCluster(), REFRESH_INTERVAL_MS);
+onBeforeUnmount(() => clearInterval(timer));
 </script>

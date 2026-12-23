@@ -65,6 +65,7 @@ import {computed, ref, watch} from 'vue';
 import ResourceManagementClient from '@/api/resource-management/resource-management-client';
 import logRequestError from '@/api/restApiHelper';
 import {useGatedResourceJobsStore} from '@/stores/gatedResourceJobsStore';
+import {useResourceClustersStore} from '@/stores/resourceClustersStore';
 import {useServiceInstancesStore} from '@/stores/serviceInstancesStore';
 import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
 
@@ -93,7 +94,10 @@ watch(() => props.showDialog, () => {
 function deleteCluster() {
   ResourceManagementClient.clusterApi
     .deleteClusterResource(props.cluster!.id, force.value && props.cluster!.status === 'FAILED')
-    .then(response => useGatedResourceJobsStore().noticeIfWaiting(response)).catch(logRequestError);
+    .then(response => {
+      useGatedResourceJobsStore().noticeIfWaiting(response);
+      return useResourceClustersStore().getCluster();
+    }).catch(logRequestError);
   emit('confirmed');
 }
 </script>

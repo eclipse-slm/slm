@@ -92,6 +92,7 @@ async function submit() {
       ? api.addClusterMember(cluster.value!.id, resourceId.value!)
       : api.removeClusterMember(cluster.value!.id, resourceId.value!));
     useGatedResourceJobsStore().noticeIfWaiting(response);
+    void store.getCluster();
     close();
   } catch (e) {
     logRequestError(e);
