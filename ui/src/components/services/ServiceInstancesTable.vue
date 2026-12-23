@@ -65,8 +65,9 @@
       item-value="rowId"
       show-select
       :row-props="rowProps"
-      :group-by="grouped ? [{key: 'groupName', order: 'asc'}] : []"
-      @click:row="(_event: unknown, row: { item: ServiceRow }) => emit('service-instance-clicked', row.item.instance)"
+      :group-by="groupBy"
+      @click:row="(_event: unknown, row: { item: ServiceRow }) => emit('open', row.item)"
+      @update:current-items="onPageItems"
     >
       <template #group-header="{ item, columns, toggleGroup, isGroupOpen }">
         <tr>
@@ -85,25 +86,15 @@
 
       <template #item.name="{ item }">
         <div class="service-name">
-          <strong>{{ item.name }}</strong>
+          <router-link
+            class="service-name__link"
+            :to="servicePath(item)"
+            @click.stop
+          >
+            {{ item.name }}
+          </router-link>
           <span class="text-muted">{{ item.version }}</span>
-          <base-status-chip
-            v-if="item.updateAvailable"
-            tone="info"
-            icon="mdi-arrow-up-circle-outline"
-            :text="t('services.update')"
-          />
-          <base-status-chip
-            v-if="waitingJob(item)"
-            tone="warning"
-            icon="mdi-calendar-clock"
-            :text="`${t(`ProductionWindows.JobTypes.${waitingJob(item)?.type}`)}: ${t('ProductionWindows.Jobs.Waiting')}`"
-          />
-          <base-status-chip
-            v-if="item.instance.markedForDelete"
-            icon="mdi-delete-clock-outline"
-            :text="t('services.deleting')"
-          />
+          <ServiceStatusChips :row="item" />
         </div>
         <span
           class="mono text-muted"
@@ -131,20 +122,13 @@
 
       <template #item.actions="{ item }">
         <RowActionsMenu
-          :items="actions(item)"
+          :items="rowActions(item)"
           :tooltip="t('services.actions')"
         />
       </template>
     </v-data-table>
 
-    <ServiceInstanceDeleteDialog
-      :service="serviceToDelete?.instance"
-      :name="serviceToDelete ? rowName(serviceToDelete) : ''"
-      :show="serviceToDelete !== null"
-      :dependency-warnings="deleteWarnings"
-      @canceled="serviceToDelete = null"
-      @confirmed="onDeleteConfirmed"
-    />
+    <ServiceActionDialogs :dialogs="dialogs" />
 
     <ServiceRolloutDialog
       v-if="rolloutOfferingId !== undefined"
@@ -153,109 +137,68 @@
       :service-instance-ids="selectedIds"
       @closed="rolloutDialog = false"
     />
-
-    <ConfirmDialog
-      :show="versionChange !== null"
-      :title="t('services.changeVersion.title')"
-      :confirm-button-label="t('services.changeVersion.confirm')"
-      :cancel-button-label="t('services.cancel')"
-      width="480"
-      @canceled="versionChange = null"
-      @confirmed="onVersionChangeConfirmed"
-    >
-      <template #content>
-        <p v-if="versionChange">
-          {{ t('services.changeVersion.text', {
-            name: rowName(versionChange.row), from: versionChange.row.version, to: versionChange.target.version,
-          }) }}
-        </p>
-        <DependencyWarnings :warnings="versionWarnings" />
-      </template>
-    </ConfirmDialog>
-
-    <ChangeRequestProposalDialog
-      :show="proposal !== null"
-      :draft="proposal?.draft"
-      :reason="proposal?.reason"
-      @canceled="proposal = null"
-      @submitted="proposal = null"
-    />
   </v-card>
 </template>
 
 <script setup lang="ts">
 import {computed, reactive, ref} from "vue";
 import {useI18n} from "vue-i18n";
-import {useToast} from "@/utils/toast";
-import logRequestError from "@/api/restApiHelper";
-import ServiceManagementClient from "@/api/service-management/service-management-client";
-import type {ChangeRequestCreateRequest, ServiceInstance} from "@/api/service-management/client";
-import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
+import {useRouter} from "vue-router";
 import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import type {RowAction} from "@/components/tables/rowActions";
-import ChangeRequestProposalDialog from "@/components/change_requests/ChangeRequestProposalDialog.vue";
 import ServiceRolloutDialog from "@/components/service_rollouts/ServiceRolloutDialog.vue";
 import {commonServiceOfferingId} from "@/components/service_rollouts/serviceRollouts";
-import DependencyWarnings from "@/components/services/DependencyWarnings.vue";
-import ServiceInstanceDeleteDialog from "@/components/services/ServiceInstanceDeleteDialog.vue";
+import ServiceActionDialogs from "@/components/services/ServiceActionDialogs.vue";
 import ServicePortLinks from "@/components/services/ServicePortLinks.vue";
+import ServiceStatusChips from "@/components/services/ServiceStatusChips.vue";
 import TargetLabel from "@/components/services/TargetLabel.vue";
 import {
   filterServices,
   groupServices,
-  offeringVersion,
   type ServiceFilter,
   type ServiceRow,
-  type VersionChange,
-  versionChanges,
 } from "@/components/services/serviceInstances";
-import {useTargetNames} from "@/components/services/useTargetNames";
-import {useGatedJobsStore} from "@/stores/gatedJobsStore";
+import {useServiceActions} from "@/components/services/useServiceActions";
+import {useServiceRows} from "@/components/services/useServiceRows";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
-import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
-import {errorMessage, isChangeRequestRequired} from "@/utils/changeRequests";
-import {isWaitingForProductionWindow} from "@/utils/gatedJob";
-import {removalDependencyWarnings, versionChangeDependencyWarnings} from "@/utils/offeringDependencies";
 
-defineProps<{ loading?: boolean }>();
-const emit = defineEmits<{ (e: 'service-instance-clicked', instance: ServiceInstance): void }>();
+const props = defineProps<{
+  loading?: boolean;
+  /** Row shown in the preview */
+  active?: string;
+}>();
+const emit = defineEmits<{
+  open: [row: ServiceRow];
+  /** The rows on the current page that can be seen, in their order */
+  shown: [rows: ServiceRow[]];
+}>();
 
 const {t} = useI18n();
-const $toast = useToast();
+const router = useRouter();
 const instancesStore = useServiceInstancesStore();
-const offeringsStore = useServiceOfferingsStore();
-const gatedJobsStore = useGatedJobsStore();
-const {targetName} = useTargetNames();
-const api = ServiceManagementClient.serviceInstancesApi;
+const toRow = useServiceRows();
+const {actions, dialogs} = useServiceActions();
 
 const filter = reactive<ServiceFilter>({text: '', versionId: null, updateAvailable: false});
 const grouped = ref(false);
 const selectedRows = ref<string[]>([]);
 const rolloutDialog = ref(false);
-const serviceToDelete = ref<ServiceRow | null>(null);
-const deleteWarnings = ref<string[]>([]);
-const versionChange = ref<{ row: ServiceRow, target: VersionChange } | null>(null);
-const versionWarnings = ref<string[]>([]);
-/** Set when change control rejects an update or undeploy: offers to submit it as a change request. */
-const proposal = ref<{ draft: ChangeRequestCreateRequest, reason: string | null } | null>(null);
 
-const services = computed<ServiceRow[]>(() => instancesStore.services.map(instance => {
-  const offering = offeringsStore.serviceOfferingById(instance.serviceOfferingId);
-  return {
-    rowId: instance.id!,
-    instance,
-    name: offering?.name ?? instance.metaData?.service_name ?? instance.id!,
-    version: offeringVersion(offering, instance.serviceOfferingVersionId)?.version ?? '',
-    target: targetName(instance.resourceId),
-    updateAvailable: changesOf(instance).some(change => change.newer),
-  };
-}));
+const services = computed<ServiceRow[]>(() => instancesStore.services.map(toRow));
 
 const filtered = computed(() => filterServices(services.value, filter));
 const rows = computed(() => grouped.value
   ? groupServices(filtered.value, id => instancesStore.serviceInstanceGroupById(id)?.name, t('services.noGroup'))
   : filtered.value);
 const updateCount = computed(() => services.value.filter(row => row.updateAvailable).length);
+
+// Constant as long as nothing changes: a new array makes the table build its rows again
+const groupBy = computed(() => grouped.value ? [{key: 'groupName', order: 'asc' as const}] : []);
+
+/** What the table shows on its page: the rows, and the headings of the groups. The rows of a folded group are left out. */
+function onPageItems(items: unknown) {
+  emit('shown', (items as { type: string, raw: ServiceRow }[]).filter(({type}) => type === 'item').map(({raw}) => raw));
+}
 
 const versionItems = computed(() => {
   const items = new Map<string, { title: string, count: number }>();
@@ -292,113 +235,25 @@ function column(key: string, sortable = true) {
 }
 
 function rowProps({item}: { item: ServiceRow }) {
-  return {class: item.instance.markedForDelete ? 'service-row text-muted' : 'service-row'};
+  return {class: ['service-row', {
+    'text-muted': item.instance.markedForDelete,
+    'service-row--active': item.rowId === props.active,
+  }]};
 }
 
-function changesOf(instance: ServiceInstance): VersionChange[] {
-  return versionChanges(offeringsStore.serviceOfferingById(instance.serviceOfferingId), instance.serviceOfferingVersionId);
-}
-
-const rowName = (row: ServiceRow) => t('services.nameOnTarget', {name: row.name, target: row.target});
-const waitingJob = (row: ServiceRow) => gatedJobsStore.waitingJobOfServiceInstance(row.instance.id);
+const servicePath = (row: ServiceRow) => `/services/instances/${row.instance.id}`;
 
 function toggleGroups() {
   grouped.value = !grouped.value;
   selectedRows.value = [];
 }
 
-function actions(row: ServiceRow): RowAction[] {
-  const changes = changesOf(row.instance);
-  return [
-    {key: 'details', title: t('services.details'), icon: 'mdi-information-outline',
-      onClick: () => emit('service-instance-clicked', row.instance)},
-    {
-      key: 'change-version', title: t('services.changeVersion.action'), icon: 'mdi-upload', disabled: changes.length === 0,
-      children: [
-        {key: 'versions', header: true, title: t('services.changeVersion.available')},
-        ...changes.map(change => ({
-          key: change.versionId,
-          title: change.version,
-          icon: change.newer ? 'mdi-upload' : 'mdi-download',
-          color: change.newer ? 'success' : 'warning',
-          onClick: () => onVersionChange(row, change),
-        })),
-      ],
-    },
-    {key: 'delete', title: t('services.delete.confirm'), icon: 'mdi-delete-outline', color: 'error',
-      disabled: row.instance.markedForDelete, onClick: () => onDelete(row)},
-  ];
-}
-
-function onDelete(row: ServiceRow) {
-  serviceToDelete.value = row;
-  deleteWarnings.value = [];
-  removalDependencyWarnings(api, row.instance.id!).then(warnings => {
-    if (serviceToDelete.value?.instance.id === row.instance.id) {
-      deleteWarnings.value = warnings;
-    }
-  });
-}
-
-function onVersionChange(row: ServiceRow, target: VersionChange) {
-  versionChange.value = {row, target};
-  versionWarnings.value = [];
-  versionChangeDependencyWarnings(api, row.instance.id!, target.versionId).then(warnings => {
-    if (versionChange.value?.target.versionId === target.versionId && versionChange.value.row.instance.id === row.instance.id) {
-      versionWarnings.value = warnings;
-    }
-  });
-}
-
-/** True if the job waits for the production window: the instance stays as it is until the window opens. */
-function noticeWaiting(response: { status?: number }): boolean {
-  if (!isWaitingForProductionWindow(response)) {
-    return false;
-  }
-  $toast.info(t('ProductionWindows.Notice.Waiting'));
-  gatedJobsStore.getWaitingJobs();
-  return true;
-}
-
-function onRejected(error: unknown, draft: ChangeRequestCreateRequest, message: string) {
-  if (isChangeRequestRequired(error)) {
-    proposal.value = {draft, reason: errorMessage(error)};
-  } else {
-    logRequestError(error);
-    $toast.error(errorMessage(error) ?? message);
-  }
-}
-
-function onDeleteConfirmed() {
-  const row = serviceToDelete.value!;
-  serviceToDelete.value = null;
-  api.deleteServiceInstance(row.instance.id!).then(response => {
-    if (!noticeWaiting(response)) {
-      instancesStore.setServiceMarkedForDelete(row.instance);
-      instancesStore.updateStore();
-      $toast.info(t('services.delete.started'));
-    }
-  }).catch(error => onRejected(error, {
-    action: 'UNDEPLOY',
-    title: t('services.delete.proposal', {name: rowName(row)}),
-    targetServiceInstanceId: row.instance.id,
-  }, t('services.delete.failed')));
-}
-
-function onVersionChangeConfirmed() {
-  const {row, target} = versionChange.value!;
-  versionChange.value = null;
-  api.updateServiceInstanceToVersion(row.instance.id!, target.versionId).then(response => {
-    if (!noticeWaiting(response)) {
-      $toast.info(t('services.changeVersion.started'));
-    }
-  }).catch(error => onRejected(error, {
-    action: 'UPDATE',
-    title: t('services.changeVersion.proposal', {name: rowName(row), version: target.version}),
-    targetServiceInstanceId: row.instance.id,
-    toVersionId: target.versionId,
-  }, t('services.changeVersion.failed')));
-}
+const rowActions = (row: ServiceRow): RowAction[] => [
+  {key: 'details', title: t('services.details'), icon: 'mdi-information-outline', onClick: () => {
+    void router.push(servicePath(row));
+  }},
+  ...actions(row),
+];
 </script>
 
 <style scoped lang="scss">
@@ -418,7 +273,11 @@ function onVersionChangeConfirmed() {
   flex-wrap: wrap;
   gap: 4px 8px;
   align-items: center;
+
+  &__link { font-weight: 600; color: rgb(var(--v-theme-heading)); text-decoration: none; }
+  &__link:hover { text-decoration: underline; }
 }
 
 :deep(.service-row) { cursor: pointer; }
+:deep(.service-row--active) { background: rgb(var(--v-theme-active)); }
 </style>

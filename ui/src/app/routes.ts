@@ -1,4 +1,10 @@
-import type {RouteRecordRaw} from 'vue-router';
+import type {RouteLocationNormalized, RouteLocationRaw, RouteRecordRaw} from 'vue-router';
+
+/** Older links name the service in the query of the list (?service=<id>): they lead to its page. */
+export function redirectToService({query}: Pick<RouteLocationNormalized, 'query'>): RouteLocationRaw | true {
+  const id = [query.service].flat()[0];
+  return id ? {name: 'Service', params: {id}} : true;
+}
 
 export const defaultRoutes: RouteRecordRaw[] = [
   {
@@ -176,6 +182,13 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'Services',
         path: '/services/instances',
         component: () => import('@/pages/ServiceInstancesPage.vue'),
+        beforeEnter: redirectToService,
+      },
+      {
+        name: 'Service',
+        path: '/services/instances/:id',
+        component: () => import('@/pages/ServiceInstanceDetailPage.vue'),
+        props: true,
       },
       // Service Rollouts (fleet update / rollback)
       {
