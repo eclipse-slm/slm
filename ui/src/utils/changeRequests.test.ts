@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import type {ChangeRequest, MyPermissions, RiskClass} from '@/api/service-management/client'
 import {
+    changedResource,
     changeSummary,
     isChangeRequestRequired,
     approvalProgressText,
@@ -187,5 +188,15 @@ describe('changeSummary', () => {
 
     it('leaves out what is not known', () => {
         expect(changeSummary(request({action: 'DEPLOY'}), {})).toBe('Deploys a service.')
+    })
+
+    it('has a text for jobs on devices', () => {
+        expect(changeSummary(request({action: 'FIRMWARE_UPDATE'}), {target: 'edge-1'})).toBe('Updates the firmware on edge-1.')
+        expect(changeSummary(request({action: 'RESOURCE_JOB'}), {target: 'edge-1'})).toBe('Runs a job on edge-1.')
+    })
+
+    it('finds device and kind of job of a changed setting', () => {
+        expect(changedResource('resource.4711.FIRMWARE_UPDATE')).toEqual({id: '4711', kind: 'FIRMWARE_UPDATE'})
+        expect(changedResource('option.port')).toBeNull()
     })
 })

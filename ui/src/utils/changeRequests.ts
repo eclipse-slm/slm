@@ -244,6 +244,12 @@ export function errorMessage(error: unknown): string | null {
     return data?.message || data?.detail || null;
 }
 
+/** Device and kind of job of a changed setting with the key resource.<id>.<kind>, null for every other setting. */
+export function changedResource(key?: string): { id: string, kind: string } | null {
+    const match = /^resource\.([^.]+)\.(.+)$/.exec(key ?? '');
+    return match ? {id: match[1], kind: match[2]} : null;
+}
+
 /** What a change request does, in one sentence. Parts that are not known are left out. */
 export function changeSummary(
     cr: ChangeRequest, names: { service?: string, target?: string, from?: string, to?: string },
