@@ -189,6 +189,7 @@ Properties of the service management:
 
 | Property | Default | Meaning |
 |---|---|---|
+| `service-management.change-requests.resource-management-client-id` | `resource_management` | Keycloak client of the resource management. Only its service account may propose planned changes of resources on behalf of a user. |
 | `service-management.change-requests.watchdog-interval-ms` | `60000` | How often the watchdog runs. |
 | `service-management.change-requests.execution-grace` | `PT5M` | How long an execution may run before the watchdog looks at it. |
 | `service-management.change-requests.execution-timeout` | `PT24H` | Executions that still run after this time fail. `PT0S` switches the timeout off. |

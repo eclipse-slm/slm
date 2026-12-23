@@ -42,10 +42,14 @@ class ResourceChangeActionHandler implements PlannedChangeActionHandler {
 
     private final ResourceChangePlans plans;
     private final KeycloakAdminClient keycloakAdminClient;
+    /** Keycloak client of the resource management, as an installation creates it. */
+    static final String DEFAULT_RESOURCE_MANAGEMENT_CLIENT_ID = "resource_management";
+
     private final String resourceManagementClientId;
 
     ResourceChangeActionHandler(ResourceChangePlans plans, KeycloakAdminClient keycloakAdminClient,
-            @Value("${service-management.change-requests.resource-management-client-id:resource-management}")
+            @Value("${service-management.change-requests.resource-management-client-id:"
+                    + DEFAULT_RESOURCE_MANAGEMENT_CLIENT_ID + "}")
             String resourceManagementClientId) {
         this.plans = plans;
         this.keycloakAdminClient = keycloakAdminClient;
