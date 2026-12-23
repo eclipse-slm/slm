@@ -120,9 +120,9 @@
         <DevicePreview
           v-if="preview"
           :device="preview"
-          :first="previewIndex === 0"
-          :last="previewIndex === page.items.length - 1"
-          @close="previewId = undefined"
+          :first="first"
+          :last="last"
+          @close="close"
           @step="step"
         />
       </Transition>
@@ -142,13 +142,12 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from 'vue';
+import {computed, ref, watch} from 'vue';
 import {useI18n} from 'vue-i18n';
 import {useRoute, useRouter} from 'vue-router';
 import type {DeviceItem} from '@/api/resource-management/resourceQueryApi';
 import ResourceManagementClient from '@/api/resource-management/resource-management-client';
 import logRequestError from '@/api/restApiHelper';
-import {useBreakpoints} from '@/app/useBreakpoints';
 import GatedResourceJobsTable from '@/components/production_windows/GatedResourceJobsTable.vue';
 import ResourcesTableDevices from '@/components/resources/ResourcesTableDevices.vue';
 import DeviceCreateDialog from '@/components/resources/dialogs/DeviceCreateDialog.vue';
@@ -165,12 +164,12 @@ import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
 import {useCapabilitiesStore} from '@/stores/capabilitiesStore';
 import {useResourceDevicesStore} from '@/stores/resourceDevicesStore';
 import {useToast} from '@/utils/toast';
+import {useListPreview} from '@/utils/useListPreview';
 
 const {t} = useI18n();
 const $toast = useToast();
 const route = useRoute();
 const router = useRouter();
-const {narrow} = useBreakpoints();
 const resourceDevicesStore = useResourceDevicesStore();
 const {page, facets, loading, failed, request, filter, filtered, load, setFilter, setSort, setPage} = useDeviceList();
 
@@ -179,14 +178,12 @@ const showColumns = ref(false);
 // The dashboard opens the dialog with ?add=1
 const showCreateDialog = ref(route.query.add === '1');
 const selected = ref(new Set<string>());
-const previewId = ref<string>();
-const preview = computed(() => (narrow.value ? undefined : page.value?.items.find(({id}) => id === previewId.value)));
-const previewIndex = computed(() => page.value?.items.findIndex(({id}) => id === previewId.value) ?? -1);
-
-function step(by: number) {
-  previewId.value = page.value?.items[previewIndex.value + by]?.id ?? previewId.value;
-  void nextTick(() => document.querySelector('.slm-devices__row--active')?.scrollIntoView({block: 'nearest'}));
-}
+const {preview, first, last, open, step, close} = useListPreview<DeviceItem>({
+  rows: () => page.value?.items ?? [],
+  key: ({id}) => id!,
+  path: ({id}) => `/resources/instances/${id}`,
+  activeRow: '.slm-devices__row--active',
+});
 
 const view = computed(() => (route.query.view === 'locations' ? 'locations' : 'list'));
 const setView = (value: string) => router.replace({query: value === 'locations' ? {view: value} : {}});
@@ -199,14 +196,6 @@ watch(filter, (next, previous) => {
 });
 
 const applyView = (saved: SavedView) => router.replace({query: queryFromFilter(saved.filter, saved.sort, saved.direction)});
-
-function open(device: DeviceItem) {
-  if (narrow.value) {
-    router.push(`/resources/instances/${device.id}`);
-  } else {
-    previewId.value = previewId.value === device.id ? undefined : device.id;
-  }
-}
 
 const pageActions = computed(() => [
   {key: 'refresh', title: t('devices.refresh'), icon: 'mdi-refresh', onClick: () => {
