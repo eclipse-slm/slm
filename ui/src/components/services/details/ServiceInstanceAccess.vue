@@ -223,4 +223,8 @@ watch(() => props.serviceInstanceId, load);
   min-width: 150px;
   max-width: 180px;
 }
+
+@media (max-width: 767px) {
+  .access-level { max-width: none; }
+}
 </style>

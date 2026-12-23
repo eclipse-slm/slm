@@ -20,7 +20,8 @@
     </template>
 
     <template #actions>
-      <!-- Three equal columns keep the optional centre action centred regardless of button widths -->
+      <!-- Three equal columns keep an optional centre action centred regardless of button widths; a hint gets the room
+           the buttons leave -->
       <div class="confirm-dialog-action justify-start">
         <v-btn
           id="button-cancel-dialog"
@@ -32,7 +33,10 @@
         </v-btn>
       </div>
 
-      <div class="confirm-dialog-action justify-center">
+      <div
+        class="confirm-dialog-action justify-center"
+        :class="{'confirm-dialog-action--hint': !$slots['actions-center']}"
+      >
         <slot name="actions-center">
           <blocked-hint
             :show="confirmButtonDisabled && !confirmLoading"
@@ -119,4 +123,6 @@ defineProps({
   display: flex;
   flex: 1 1 0;
 }
+
+.confirm-dialog-action--hint { flex: 1000 1 0; min-width: 0; }
 </style>
