@@ -9,8 +9,8 @@ The driver is responsible for discovering resources in your environment and prov
 Drivers are separate containers that implement the gRPC interfaces of the
 [Industrial Asset Hub](https://github.com/industrial-asset-hub) (device discovery) and register themselves in the
 **driver registry** that is part of the SLM stack. The Resource Management queries this registry to find the available
-drivers. Drivers are not deployed by default; enable them with `RESOURCE_MANAGEMENT.DRIVERS.ENABLED` in the installer
-[configuration](/docs/operations/configuration#optional-components). The same drivers are used for
+drivers. Drivers are not deployed by default: select the [TCP/IP driver](#tcpip-driver) in the installer UI or configure
+drivers in the [override file](/docs/operations/configuration#drivers) of the installer. The same drivers are used for
 [firmware updates](./firmware-update).
 
 To check if you have a discovery driver installed
@@ -23,6 +23,19 @@ If you see the message **No drivers**, you need to install one first. Here is on
 driver:
 
 ![Overview of Discovery Drivers](/img/figures/use/discovery-1.png)
+
+### TCP/IP driver {#tcpip-driver}
+
+The [TCP/IP driver](https://github.com/eclipse-slm/driver-tcpip) finds devices in the configured IPv4 networks by opening
+TCP connections. It reports the name (reverse DNS) or IP address and the open ports, but not the manufacturer or product.
+
+::: warning
+Scan only networks you are allowed to scan. Some industrial controllers react badly to unexpected connections.
+:::
+
+The driver runs in the Docker network of SLM and therefore usually does not see the MAC addresses of the devices. It then
+identifies a device by its IP address: a device that gets a new IP address appears as a new device. Use fixed addresses
+or DHCP reservations for the devices to avoid this.
 
 ## Start Discovery
 

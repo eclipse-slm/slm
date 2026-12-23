@@ -92,9 +92,38 @@ See [Ansible Service](/docs/operations/ansible-service) for the Spring propertie
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `RESOURCE_MANAGEMENT.DRIVERS.ENABLED` | `false` | Deploy device drivers used for [discovery](/docs/usage/resource-management/discovery) and [firmware updates](/docs/usage/resource-management/firmware-update). |
+| `RESOURCE_MANAGEMENT.DRIVERS.ENABLED` | `false` | Deploy device drivers used for [discovery](/docs/usage/resource-management/discovery) and [firmware updates](/docs/usage/resource-management/firmware-update). Needs `COMPOSE_DEFINITION`, see [Drivers](#drivers). |
+| `RESOURCE_MANAGEMENT.DRIVERS.COMPOSE_DEFINITION` | `{}` | Compose definition with the drivers as `services`. The installation fails if drivers are enabled and it has no service. |
 | `GRAFANA.ENABLED` | `true` | Grafana dashboards under `https://<host>/grafana`. |
 | `IRS.ENABLED` | `true` | Information Receiving Service under `https://<host>/irs`. |
+
+### Drivers
+
+The installer UI offers the [TCP/IP driver](https://github.com/eclipse-slm/driver-tcpip) as a feature in the group
+**Device discovery**; it only asks for the networks to scan. Without the UI, or for other drivers, set both keys in
+the override file:
+
+```yaml
+RESOURCE_MANAGEMENT:
+  DRIVERS:
+    ENABLED: true
+    COMPOSE_DEFINITION:
+      services:
+        driver-tcpip:
+          image: ghcr.io/eclipse-slm/driver-tcpip:1.0.0
+          restart: unless-stopped
+          networks:
+            eclipse-slm_default:
+              aliases:
+                - driver-tcpip
+          environment:
+            SCAN_TARGETS: 192.168.1.0/24
+            GRPC_SERVER_ENDPOINT_ADDRESS: driver-tcpip
+            GRPC_REGISTRY_ADDRESS: driver-registry:50051
+```
+
+The installer adds the network `eclipse-slm_default` to the definition. All settings of the driver are described in its
+[README](https://github.com/eclipse-slm/driver-tcpip#configuration).
 
 ## Runtime configuration of the backend services
 
