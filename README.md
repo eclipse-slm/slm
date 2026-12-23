@@ -70,7 +70,7 @@ See the [installation guide](https://eclipse-slm.github.io/slm/docs/getting-star
 mvn clean install -Ddocker.image.skip=true
 ```
 
-Requires JDK 21, Maven and – for integration tests – Docker. Details are in the
+Requires JDK 25, Maven and – for integration tests – Docker. Details are in the
 [development guide](https://eclipse-slm.github.io/slm/docs/development/development-environment).
 
 ## Contributing
