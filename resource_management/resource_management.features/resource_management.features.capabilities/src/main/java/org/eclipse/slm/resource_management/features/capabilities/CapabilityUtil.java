@@ -92,6 +92,32 @@ public class CapabilityUtil {
         return customMeta;
     }
 
+    /**
+     * Completes the given values of the INSTALL action with the default value of every non-secret config parameter
+     * the caller did not send (a value the caller sent, even an empty one, is kept). Callers without an
+     * installation dialog (API, automatic installation, change requests) thus get the defaults of the definition,
+     * like the dialog of the UI prefills them.
+     */
+    public static Map<String, String> withDefaultConfigParameters(
+            Capability capability,
+            Map<String, String> configParameter
+    ) {
+        var result = new java.util.HashMap<String, String>();
+        if (configParameter != null) {
+            result.putAll(configParameter);
+        }
+        var installAction = capability.getActions() == null ? null : capability.getActions().get(ActionType.INSTALL);
+        if (installAction == null) {
+            return result;
+        }
+        for (var parameter : installAction.getConfigParameters()) {
+            if (!parameter.getSecret() && parameter.getDefaultValue() != null) {
+                result.putIfAbsent(parameter.getName(), parameter.getDefaultValue());
+            }
+        }
+        return result;
+    }
+
     public static Optional<Integer> getServicePortFromConfigParameter(
             Capability capability,
             Map<String, String> configParameter

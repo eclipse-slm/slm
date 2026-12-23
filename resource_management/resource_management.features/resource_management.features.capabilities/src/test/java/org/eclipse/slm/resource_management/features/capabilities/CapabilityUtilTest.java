@@ -44,4 +44,25 @@ public class CapabilityUtilTest {
         assertThat(nonSecretConfigParameter.get("password"))
                 .isEqualTo(configParams.get("password"));
     }
+
+    @Test
+    public void testWithDefaultConfigParametersFillsMissingNonSecretValues() {
+        // username and password both have the default "" ; the secret one is never filled in
+        Map<String, String> result = CapabilityUtil.withDefaultConfigParameters(capability, Map.of());
+
+        assertThat(result).containsEntry("username", "").doesNotContainKey("password");
+    }
+
+    @Test
+    public void testWithDefaultConfigParametersKeepsGivenValues() {
+        Map<String, String> result = CapabilityUtil.withDefaultConfigParameters(
+                capability, Map.of("username", "given", "other", "x"));
+
+        assertThat(result).containsEntry("username", "given").containsEntry("other", "x");
+    }
+
+    @Test
+    public void testWithDefaultConfigParametersAcceptsNull() {
+        assertThat(CapabilityUtil.withDefaultConfigParameters(capability, null)).containsKey("username");
+    }
 }
