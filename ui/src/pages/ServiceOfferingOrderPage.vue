@@ -179,6 +179,7 @@ import {useUserStore} from '@/stores/userStore';
 import {MAX_BULK_DEVICES, useBulkRun, type BulkResult} from '@/utils/bulkRun';
 import {errorMessage, isChangeRequestRequired} from '@/utils/changeRequests';
 import {isWaitingForProductionWindow} from '@/utils/gatedJob';
+import AnsibleServiceClient from '@/api/ansible-service/ansible-service-client';
 import {useToast} from '@/utils/toast';
 
 const props = defineProps<{serviceOfferingId: string, serviceOfferingVersionId: string}>();
@@ -256,12 +257,43 @@ function order() {
   }
 }
 
+/** Deploy jobs of a device, undefined if the jobs cannot be read. */
+async function deployJobsOf(resourceId: string): Promise<string[] | undefined> {
+  try {
+    return ((await AnsibleServiceClient.jobsApi.getJobs()).data ?? [])
+      .filter(job => job.correlation?.type === 'SERVICE_DEPLOY' && job.resourceIds?.includes(resourceId))
+      .map(job => job.id!);
+  } catch (error) {
+    logRequestError(error);
+    return undefined;
+  }
+}
+
+/** The order does not name its job: it is the deploy job of the device that was not there before. */
+async function startedJob(resourceId: string, before?: string[]): Promise<string | undefined> {
+  for (let attempt = 0; before && attempt < 5; attempt++) {
+    const jobId = (await deployJobsOf(resourceId))?.find(id => !before.includes(id));
+    if (jobId) {
+      return jobId;
+    }
+    await new Promise(resolve => setTimeout(resolve, 700));
+  }
+  return undefined;
+}
+
 async function orderSingle(resourceId: string) {
   ordering.value = true;
   try {
+    const deployJobs = await deployJobsOf(resourceId);
     const response = await sendOrder(resourceId);
-    $toast.info(t(isWaitingForProductionWindow(response) ? 'ProductionWindows.Notice.Waiting' : 'catalog.order.started'));
-    router.push('/services/instances');
+    if (isWaitingForProductionWindow(response)) {
+      $toast.info(t('ProductionWindows.Notice.Waiting'));
+      router.push('/services/instances');
+      return;
+    }
+    const jobId = await startedJob(resourceId, deployJobs);
+    $toast.info(t('catalog.order.started'));
+    router.push(jobId ? `/jobs/${jobId}` : '/services/instances');
   } catch (error) {
     if (isChangeRequestRequired(error)) {
       changeRequestProposal.value = {reason: errorMessage(error), draft: changeRequestDraft(resourceId)};
