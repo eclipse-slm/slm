@@ -69,14 +69,20 @@ public class FirmwareUpdateJobStateMachineInterceptor implements StateMachineInt
                     LOG.debug("Updating firmware update job state to: {}", state.getId());
                     try {
                         firmwareUpdateJob.setState(state.getId());
-                        this.firmwareUpdateJobJpaRepository.save(firmwareUpdateJob);
+
+                        // The job of the message is outdated if the start fails right away (saved as PREPARING or
+                        // ACTIVATING meanwhile): saving it would be rejected and the job would never end
+                        var storedJob = this.firmwareUpdateJobJpaRepository.findById(firmwareUpdateJob.getId())
+                                .orElse(firmwareUpdateJob);
+                        storedJob.setState(state.getId());
+                        this.firmwareUpdateJobJpaRepository.save(storedJob);
 
                         this.saveFirmwareUpdateJobStateTransition(
                                 transition.getSource().getId(),
                                 transition.getTarget().getId(),
-                                firmwareUpdateJob);
+                                storedJob);
 
-                        firmwareUpdateJobEventMessageSender.sendMessage(firmwareUpdateJob);
+                        firmwareUpdateJobEventMessageSender.sendMessage(storedJob);
                     } catch (Exception e) {
                         LOG.error("Error while updating firmware update process state: {}", e.getMessage(), e);
                     }
