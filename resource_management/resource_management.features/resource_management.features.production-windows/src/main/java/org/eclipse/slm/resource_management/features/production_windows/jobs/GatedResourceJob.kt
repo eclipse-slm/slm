@@ -59,11 +59,21 @@ class GatedResourceJob(id: UUID? = null) : AbstractBaseEntityUuid(id) {
     @Column(columnDefinition = "LONGTEXT", nullable = false)
     var windows: Map<UUID, UUID> = mapOf()
 
-    /** Parameters of the job for its handler. Never returned by the API (they can contain passwords). */
+    /**
+     * Parameters of the job for its handler, only set while the job is stored or started. Never in the database or
+     * returned by the API: they can contain passwords, see [payloadRef].
+     */
     @get:JsonIgnore
     @set:JsonIgnore
-    @Column(columnDefinition = "LONGTEXT")
+    @Transient
     var payload: String? = null
+
+    /** Where [GatedResourceJobPayloads] keeps the payload, null as soon as it is deleted. */
+    @get:JsonIgnore
+    @set:JsonIgnore
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(length = 36)
+    var payloadRef: UUID? = null
 
     /** Keycloak subject of the user whose rights were checked when the job was requested. */
     @Column(nullable = false)

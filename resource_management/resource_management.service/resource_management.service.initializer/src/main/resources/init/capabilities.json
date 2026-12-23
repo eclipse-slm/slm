@@ -1,11 +1,11 @@
 [
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker",
-    "ref": "2.0.1"
+    "ref": "2.0.2"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-dc-docker-portainer",
-    "ref": "2.0.2"
+    "ref": "2.0.3"
   },
   {
     "repositoryUrl": "https://github.com/eclipse-slm/slm-cc-base",
