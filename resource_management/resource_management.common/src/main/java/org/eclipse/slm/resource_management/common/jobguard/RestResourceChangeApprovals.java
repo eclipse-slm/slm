@@ -26,7 +26,7 @@ public class RestResourceChangeApprovals implements ResourceChangeApprovals {
     public RestResourceChangeApprovals(
             @Value("${service-management.url:http://localhost:9020/service-management}") String serviceManagementUrl,
             KeycloakServiceClient keycloakServiceClient) {
-        this.restClient = RestClient.builder().baseUrl(serviceManagementUrl).build();
+        this.restClient = ServiceManagementRequests.restClient(serviceManagementUrl);
         this.keycloakServiceClient = keycloakServiceClient;
     }
 

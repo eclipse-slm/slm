@@ -74,7 +74,7 @@ class ResourceChangeRequestsTest {
     private final Caller bob = caller("bob", null, "slm-user", "slm-operator", "slm-approver");
     private final Caller agent = caller("agent", null, "slm-user", "slm-agent");
     private final Caller admin = caller("admin", null, "slm-user", "slm-operator", "slm-admin");
-    private final Caller resourceManagement = caller("rm", "resource-management", "slm-user", "slm-system");
+    private final Caller resourceManagement = caller("rm", "resource_management", "slm-user", "slm-system");
 
     private static Caller caller(String subject, String client, String... roles) {
         var jwt = Jwt.withTokenValue("token").header("alg", "none").subject(subject)
@@ -115,7 +115,8 @@ class ResourceChangeRequestsTest {
         ObjectProvider<ApprovalPolicyEvaluator> evaluators = mock(ObjectProvider.class);
         when(evaluators.orderedStream()).thenAnswer(inv -> Stream.of(new RiskClassApprovalEvaluator()));
         ObjectProvider<ChangeRequestActionHandler> handlers = mock(ObjectProvider.class);
-        var handler = new ResourceChangeActionHandler(plans, keycloak, "resource-management");
+        var handler = new ResourceChangeActionHandler(plans, keycloak,
+                ResourceChangeActionHandler.DEFAULT_RESOURCE_MANAGEMENT_CLIENT_ID);
         when(handlers.orderedStream()).thenAnswer(inv -> Stream.of(handler));
         var clock = new Clock() {
             @Override public ZoneId getZone() { return ZoneOffset.UTC; }
@@ -251,7 +252,7 @@ class ResourceChangeRequestsTest {
         assertThatThrownBy(() -> propose(resourceManagement)).isInstanceOf(AccessDeniedException.class);
         // another service, or a person with the client id only
         assertStatus(() -> propose(caller("sm", "service-management", "slm-user", "slm-system")), HttpStatus.NOT_FOUND);
-        assertStatus(() -> propose(caller("eve", "resource-management", "slm-user", "slm-admin")), HttpStatus.NOT_FOUND);
+        assertStatus(() -> propose(caller("eve", "resource_management", "slm-user", "slm-admin")), HttpStatus.NOT_FOUND);
         assertThat(store).isEmpty();
     }
 

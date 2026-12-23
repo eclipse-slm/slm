@@ -164,7 +164,13 @@
     "justification": "Begründung (erforderlich)",
     "riskClass": "Risikoklasse (optional)",
     "riskHint": "Der Server kann sie auf die Standardklasse erhöhen, senkt sie aber nie.",
-    "failed": "Der Änderungsantrag konnte nicht eingereicht werden: {reason}"
+    "failed": "Der Änderungsantrag konnte nicht eingereicht werden: {reason}",
+    "emergency": "Notfall: sofort ohne Freigabe ausführen",
+    "emergencyHint": "Ein anderer Administrator prüft die Änderung danach",
+    "emergencyRun": "Als Notfall ausführen",
+    "emergencyText": "Die Änderung läuft sofort, ohne Freigabe und außerhalb des Produktionsfensters.",
+    "emergencyRunning": "Die Notfalländerung läuft",
+    "emergencyFailed": "Die Notfalländerung ist fehlgeschlagen, siehe Änderungsantrag"
   },
   "control": {
     "on": "Änderungskontrolle an",

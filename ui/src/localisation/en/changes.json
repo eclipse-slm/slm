@@ -164,7 +164,13 @@
     "justification": "Justification (required)",
     "riskClass": "Risk class (optional)",
     "riskHint": "The server may raise it to the default class, it never lowers it.",
-    "failed": "The change request could not be submitted: {reason}"
+    "failed": "The change request could not be submitted: {reason}",
+    "emergency": "Emergency: run now without approval",
+    "emergencyHint": "Another administrator reviews the change afterwards",
+    "emergencyRun": "Run as emergency",
+    "emergencyText": "The change runs now, without approval and outside of the production window.",
+    "emergencyRunning": "Emergency change is running",
+    "emergencyFailed": "The emergency change failed, see the change request"
   },
   "control": {
     "on": "Change control on",

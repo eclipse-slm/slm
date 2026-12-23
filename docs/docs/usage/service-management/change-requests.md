@@ -93,7 +93,8 @@ its way. Rollouts report their end themselves and are not checked.
 
 ## Reviews of emergency changes
 
-An administrator may execute an emergency change at once, without approval. Another administrator reviews it
+An administrator may execute an emergency change at once, without approval: in the dialog for the change request with
+*Emergency: run now without approval*, or with `POST /change-requests/emergency`. Another administrator reviews it
 afterwards, within one day. If the review is overdue, the change request gets the entry *review overdue* in its log,
 and the administrators, the owners of the resource and the requester are notified once. Reviews of automatically
 approved changes are handled by their autonomy policy.
@@ -196,6 +197,7 @@ Properties of the service management:
 
 | Property | Default | Meaning |
 |---|---|---|
+| `service-management.change-requests.resource-management-client-id` | `resource_management` | Keycloak client of the resource management. Only its service account may propose planned changes of resources on behalf of a user. |
 | `service-management.change-requests.watchdog-interval-ms` | `60000` | How often the watchdog runs. |
 | `service-management.change-requests.execution-grace` | `PT5M` | How long an execution may run before the watchdog looks at it. |
 | `service-management.change-requests.execution-timeout` | `PT24H` | Executions that still run after this time fail. `PT0S` switches the timeout off. |
