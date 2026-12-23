@@ -61,6 +61,7 @@ class ResourceReaderTest {
             new DeviceInterfaceService(interfaces, repository, manager, mock(ApplicationEventPublisher.class));
     private final SubmodelsRestController submodelsApi =
             new SubmodelsRestController(manager, submodels, mock(ResourceSubmodelValues.class), 2);
+    private final ResourcesRestController resourcesApi = new ResourcesRestController(manager, access, null);
     private UserContext user;
     /** Level of the user on the resource, null: none */
     private AccessLevel granted;
@@ -96,6 +97,7 @@ class ResourceReaderTest {
         assertThat(interfaceService.list(id, user)).isEmpty();
         assertThat(submodelsApi.getResourceSubmodels(id).getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(submodelsApi.getResourceSubmodelValues(id, null).getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(resourcesApi.getOwnerGroupsOfResource(id).getStatusCode().is2xxSuccessful()).isTrue();
     }
 
     @Test
@@ -109,6 +111,7 @@ class ResourceReaderTest {
             assertThatThrownBy(() -> submodelsApi.addSubmodels(id, new MockMultipartFile("aasx", new byte[0])))
                     .isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> submodelsApi.deleteSubmodel(id, "aWQ")).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> resourcesApi.setConnectionParametersOfResource(id, "other")).isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> manager.setLocationOfResource(id, UUID.randomUUID(), user)).isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> manager.updateResource(id, new ResourceUpdateRequest(), user)).isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> manager.deleteResource(id, user)).isInstanceOf(RuntimeException.class);
@@ -128,6 +131,7 @@ class ResourceReaderTest {
         assertThat(access.mayReadAas(id)).isFalse();
         assertThat(access.readableForAas(List.of(id))).isEmpty();
         assertThat(access.accessDetails(List.of(id))).isEmpty();
+        assertThatThrownBy(() -> resourcesApi.getOwnerGroupsOfResource(id)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> submodelsApi.getResourceSubmodels(id)).isInstanceOf(ResourceNotFoundException.class);
     }
 }

@@ -130,6 +130,22 @@ class ResourceChangeActionHandler implements PlannedChangeActionHandler {
                 RecordedBy.SLM)).toList();
     }
 
+    /**
+     * The versions of a firmware update per device, as stated by the resource management. Empty for other jobs, and if
+     * the plan is not the one the change request was submitted for.
+     */
+    @Override
+    public Optional<PerTargetChanges> perTargetChanges(ChangeRequest changeRequest) {
+        if (changeRequest.action() != ChangeRequestAction.FIRMWARE_UPDATE) {
+            return Optional.empty();
+        }
+        return this.plans.plan(refOf(changeRequest))
+                .filter(plan -> plan.contentHash() != null && plan.contentHash().equals(changeRequest.contentHash()))
+                .map(plan -> new PerTargetChanges(ChangeRequestAction.FIRMWARE_UPDATE, plan.items().stream()
+                        .map(item -> TargetChange.ofFirmware(item.resourceId(), item.fromVersion(), item.toVersion()))
+                        .toList()));
+    }
+
     /** The hash of the plan itself: the resource management compares it before every start of a job. */
     @Override
     public String contentHash(ChangeRequest changeRequest) {

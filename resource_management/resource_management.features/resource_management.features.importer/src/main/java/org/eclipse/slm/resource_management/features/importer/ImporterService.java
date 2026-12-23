@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.BufferedInputStream;
 import org.eclipse.slm.common.access.UserContext;
@@ -130,6 +131,9 @@ public class ImporterService {
                     // group is the one chosen for the import, which need not be a group of the importing user.
                     this.resourcesManager.setLocationOfResource(addedResource.getId(), device.locationId, new UserContext(java.util.Set.of(), true, userAccessToken));
                 }
+            } catch (ResponseStatusException e) {
+                LOG.warn("Import of device '{}' (resource '{}') rejected: {}", device.hostname, device.resourceId, e.getReason());
+                throw e;
             } catch (Exception e) {
                 LOG.error("Failed to import device '{}' (resource '{}')", device.hostname, device.resourceId, e);
                 throw new ResourceManagementImportRuntimeException(

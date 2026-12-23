@@ -42,7 +42,7 @@ public final class OwnerGroupCheck {
     }
 
     /** Service account of one of the SLM services: {@code client_id} claim and a group below /backendServices. */
-    static boolean isInternalBackendService(JwtAuthenticationToken jwtAuthenticationToken) {
+    public static boolean isInternalBackendService(JwtAuthenticationToken jwtAuthenticationToken) {
         return jwtAuthenticationToken.getToken().hasClaim(CLAIM_CLIENT_ID)
                 && getGroups(jwtAuthenticationToken).stream().anyMatch(g -> g.startsWith(BACKEND_SERVICES_GROUP_PREFIX));
     }

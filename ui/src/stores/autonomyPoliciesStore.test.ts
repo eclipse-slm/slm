@@ -144,6 +144,15 @@ describe('autonomy policy helpers', () => {
         expect(JSON.stringify(normalizeSpec(spec).envelope)).not.toContain('maxTargets')
     })
 
+    it('firmware is limited by the version jump, numeric limits are left out', () => {
+        const spec = normalizeSpec({name: 'p', envelope: {allowedActions: ['FIRMWARE_UPDATE'], allowedChanges: [
+            {key: ' firmware ', maxVersionJump: 'MINOR', min: 1, allowedValues: []},
+            {key: 'timeout', max: 3},
+        ]}})
+        expect(spec.envelope?.allowedChanges?.[0]).toEqual({key: 'firmware', maxVersionJump: 'MINOR', allowedValues: undefined})
+        expect(spec.envelope?.allowedChanges?.[1]).not.toHaveProperty('maxVersionJump')
+    })
+
     it('completeSpec copies the spec deeply', () => {
         const original = {name: 'p', scope: {resourceIds: ['r1']}, envelope: {maxRiskClass: 2, allowedChanges: [{key: 'k', allowedValues: ['a']}]}}
         const copy = completeSpec(original)

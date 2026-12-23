@@ -160,6 +160,7 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     @Override
     public ResponseEntity<Void> setConnectionParametersOfResource(UUID resourceId, String connectionParameters) {
+        this.resourcesManager.getResourceByIdOrThrow(resourceId, currentUserContext());
         this.resourcesManager.setConnectionParametersOfResource(resourceId, connectionParameters);
 
         return ResponseEntity.ok().build();
@@ -173,6 +174,11 @@ public class ResourcesRestController implements ResourcesRestApi {
 
     @Override
     public ResponseEntity<Set<String>> getOwnerGroupsOfResource(UUID resourceId) {
+        // Backend services look up whom to notify, they have no access of their own to the resource
+        if (!OwnerGroupCheck.isInternalBackendService(currentJwt())) {
+            this.resourcesManager.getResourceById(resourceId, currentUserContext(), AccessMode.READ)
+                    .orElseThrow(() -> new ResourceNotFoundException(resourceId));
+        }
         var ownerGroups = this.resourcesManager.getOwnerGroupsOfResource(resourceId);
         return ResponseEntity.ok(ownerGroups);
     }

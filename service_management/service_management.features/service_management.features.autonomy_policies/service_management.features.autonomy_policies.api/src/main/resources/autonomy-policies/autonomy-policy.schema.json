@@ -52,8 +52,8 @@
       "properties": {
         "maxRiskClass": { "type": "integer", "minimum": 0 },
         "allowedActions": {
-          "type": "array", "items": { "type": "string" },
-          "description": "Actions of a change request that may be approved automatically; absent means UPDATE only"
+          "type": "array", "items": { "enum": ["DEPLOY", "UPDATE", "UNDEPLOY", "ROLLOUT", "FIRMWARE_UPDATE"] },
+          "description": "Actions of a change request that may be approved automatically; absent means UPDATE only. FIRMWARE_UPDATE (single update or rollout) covers only devices listed in scope.resourceIds and needs an allowed change with the key firmware; UPDATE and ROLLOUT never cover firmware"
         },
         "allowedChanges": {
           "type": "array",
@@ -65,7 +65,8 @@
               "min": { "type": "number" },
               "max": { "type": "number" },
               "maxStep": { "type": "number", "minimum": 0, "description": "Maximum absolute difference between old and new value" },
-              "allowedValues": { "type": "array", "items": { "type": "string" } }
+              "allowedValues": { "type": "array", "items": { "type": "string" } },
+              "maxVersionJump": { "enum": ["PATCH", "MINOR", "MAJOR"], "description": "Only for the key firmware, and required there: largest step of a firmware update. Downgrades, pre-releases and versions that are not major.minor.patch are never approved automatically" }
             }
           }
         },
@@ -92,7 +93,7 @@
         "allowStacking": { "type": "boolean", "default": false },
         "maxTargets": {
           "type": "integer", "minimum": 1,
-          "description": "Most service instances a change with several targets (a rollout) may change to be approved automatically; absent means rollouts are never approved automatically"
+          "description": "Most service instances or devices a change with several targets (a rollout) may change to be approved automatically; absent means rollouts are never approved automatically"
         }
       }
     }

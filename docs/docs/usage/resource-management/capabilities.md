@@ -153,7 +153,7 @@ Every action has the `actionClass` `AnsibleAction` and runs the playbook `playbo
 | `image` | Execution environment image. Must start with an allowed prefix (default `ghcr.io/eclipse-slm/`). Without `image` the bare base image is used, which contains no collections or roles. |
 | `images` | Optional: several images with the requirements a target has to meet for each (`[{"image", "requires": {"python": [">=3.9"]}}]`); the first fitting entry is used. See [Target runtime](/docs/usage/resource-management/target-runtime). |
 | `connectionTypes` | Connection types of the resource the action can run on (`ssh`, `WinSsh`, `winrm`, `http`, `tcp`, case-insensitive). |
-| `configParameters` | Parameters requested from the user before the action runs. |
+| `configParameters` | Parameters requested from the user before the capability is installed (`INSTALL` action). The playbooks read them as `slm.service_meta.<name>`, those with `"secret": true` as `slm_secrets.capability.<name>`, see [Playbook authors](/docs/development/playbook-migration#parameters-of-the-installation). |
 | `secretRefs` | List of Vault secrets (`name`, `engine`, `path`), available in the playbook as `slm_secrets.refs.<name>`. |
 | `repoCredentialRef` | Vault secret (`engine`, `path`) with the credentials for a private `repo`. |
 | `timeoutMinutes`, `resources` | Job timeout and container limits (cpus, memory). |

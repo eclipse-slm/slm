@@ -106,17 +106,33 @@ public interface ChangeRequestActionHandler {
 
     /**
      * What a change request without a single target (e.g. a rollout) does to one of its targets: the service instance,
-     * its resource and offering, and the version it changes from and to.
+     * its resource and offering, and the version it changes from and to. For a change of the resource itself (a
+     * firmware update) only the resource and the version texts are set.
+     *
+     * @param fromVersion firmware version the SLM knows of the resource, null if unknown or not a firmware update
+     * @param toVersion   firmware version after the change, null if unknown or not a firmware update
      */
     record TargetChange(java.util.UUID serviceInstanceId, java.util.UUID resourceId, java.util.UUID serviceOfferingId,
-                        java.util.UUID fromVersionId, java.util.UUID toVersionId) {
+                        java.util.UUID fromVersionId, java.util.UUID toVersionId, String fromVersion,
+                        String toVersion) {
+
+        public TargetChange(java.util.UUID serviceInstanceId, java.util.UUID resourceId,
+                            java.util.UUID serviceOfferingId, java.util.UUID fromVersionId,
+                            java.util.UUID toVersionId) {
+            this(serviceInstanceId, resourceId, serviceOfferingId, fromVersionId, toVersionId, null, null);
+        }
+
+        public static TargetChange ofFirmware(java.util.UUID resourceId, String fromVersion, String toVersion) {
+            return new TargetChange(null, resourceId, null, null, null, fromVersion, toVersion);
+        }
     }
 
     /**
      * What a change request without a single target does to each of its targets.
      *
-     * @param action  the action as for a single target ({@code UPDATE} or {@code ROLLBACK} for a rollout)
-     * @param targets every affected service instance
+     * @param action  the action as for a single target ({@code UPDATE} or {@code ROLLBACK} for a rollout,
+     *                {@code FIRMWARE_UPDATE} for firmware)
+     * @param targets every affected service instance, or every resource whose firmware is updated
      */
     record PerTargetChanges(ChangeRequestAction action, java.util.List<TargetChange> targets) {
         public PerTargetChanges {
@@ -125,8 +141,8 @@ public interface ChangeRequestActionHandler {
     }
 
     /**
-     * For a change request without a single target (e.g. a rollout): what it does to each target, so that it can be
-     * checked like a set of single changes (e.g. by an autonomy policy). Empty if unknown or not such a change request
+     * For a change request without a single target (e.g. a rollout) and for firmware updates: what it does to each
+     * target, so that it can be checked like a set of single changes (e.g. by an autonomy policy). Empty if unknown or not such a change request
      * (the default).
      */
     default java.util.Optional<PerTargetChanges> perTargetChanges(ChangeRequest changeRequest) {

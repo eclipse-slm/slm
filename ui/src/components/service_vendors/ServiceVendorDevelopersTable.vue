@@ -16,6 +16,7 @@
         />
 
         <v-autocomplete
+          v-if="isAdmin"
           v-model="addedDevelopers"
           :items="developersAvailableForSharing"
           label="Add developer"
@@ -48,6 +49,7 @@
                 <td>{{ developer.email }}</td>
                 <td>
                   <v-btn
+                    v-if="isAdmin"
                     class="ma-1"
                     color="error"
                     size="small"
@@ -66,6 +68,7 @@
         <v-divider />
 
         <v-btn
+          v-if="isAdmin"
           class="ma-1"
           color="secondary"
           align="right"
@@ -121,6 +124,11 @@ export default {
     computed: {
       userId() {
         return this.userStore.userId
+      },
+
+      // Only admins may add and remove developers
+      isAdmin() {
+        return this.userStore.userRoles.includes('slm-admin')
       },
 
       tableHeaders () {

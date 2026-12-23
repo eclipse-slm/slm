@@ -3,10 +3,12 @@ package org.eclipse.slm.service_management.features.autonomy_policies.impl.chang
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyDecision;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyEvaluation;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicy;
+import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal;
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.AutonomyPolicyService;
 import org.eclipse.slm.service_management.features.change_requests.api.Change;
 import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequest;
+import org.eclipse.slm.service_management.features.change_requests.api.ChangeRequestAction;
 import org.eclipse.slm.service_management.features.change_requests.api.RecordedBy;
 import org.eclipse.slm.service_management.features.change_requests.api.RequesterType;
 import org.eclipse.slm.service_management.features.change_requests.api.RiskClass;
@@ -36,7 +38,8 @@ import java.util.UUID;
  * A change request without a single target (a rollout) is evaluated against the policy of its offering, by what it
  * does to each target ({@link ChangeRequestActionHandler#perTargetChanges}): every target's change must be approved
  * on its own, the envelope must allow the action of the whole change and limit the number of targets
- * ({@code maxTargets}), and the policy alone must cover every affected target.
+ * ({@code maxTargets}), and the policy alone must cover every affected target. A firmware update is evaluated against
+ * the policy that lists its devices, see {@link AutonomyPolicyService#evaluateFirmwareUpdate}.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 100)
@@ -62,7 +65,8 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
 
     @Override
     public ApprovalEvaluation evaluate(ChangeRequest changeRequest, RiskClass riskClass) {
-        if (changeRequest.targetResourceId() == null && changeRequest.targetServiceInstanceId() == null
+        if (!isFirmwareUpdate(changeRequest)
+                && changeRequest.targetResourceId() == null && changeRequest.targetServiceInstanceId() == null
                 && changeRequest.serviceOfferingId() == null) {
             // no single target and no offering: no policy can cover it
             return ApprovalEvaluation.abstain();
@@ -78,7 +82,9 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
 
     private ApprovalEvaluation decide(ChangeRequest changeRequest, RiskClass riskClass) {
         var proposal = toProposal(changeRequest);
-        var result = hasSingleTarget(changeRequest) ? service.evaluateForChangeRequest(proposal)
+        var result = isFirmwareUpdate(changeRequest)
+                ? service.evaluateFirmwareUpdate(proposal, perTargetProposals(changeRequest))
+                : hasSingleTarget(changeRequest) ? service.evaluateForChangeRequest(proposal)
                 : service.evaluateForChangeRequest(proposal, perTargetProposals(changeRequest));
         return switch (result.decision()) {
             case ABSTAIN -> ApprovalEvaluation.abstain();
@@ -150,6 +156,10 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
         return covering.size() == 1 && covering.get(0).policyId().equals(policyId);
     }
 
+    private static boolean isFirmwareUpdate(ChangeRequest cr) {
+        return cr.action() == ChangeRequestAction.FIRMWARE_UPDATE;
+    }
+
     private static boolean isHuman(ChangeRequest cr) {
         return cr.requester() != null && cr.requester().type() == RequesterType.HUMAN;
     }
@@ -200,13 +210,21 @@ public class AutonomyApprovalPolicyEvaluator implements ApprovalPolicyEvaluator 
         }
         var whole = toProposal(cr);
         var otherChanges = whole.changes().stream()
-                .filter(c -> !Change.KEY_VERSION.equals(c.key())).toList();
+                .filter(c -> !Change.KEY_VERSION.equals(c.key()))
+                // the same update as below, as text for people; never drops what a requester declared
+                .filter(c -> !(isFirmwareUpdate(cr) && c.key() != null && !c.declaredByRequester()
+                        && c.key().startsWith(Change.KEY_RESOURCE_PREFIX)))
+                .toList();
         return perTarget.get().targets().stream().map(t -> {
             var changes = new java.util.ArrayList<ChangeProposal.Change>();
             if (t.toVersionId() != null && !t.toVersionId().equals(t.fromVersionId())) {
                 changes.add(new ChangeProposal.Change(Change.KEY_VERSION,
                         t.fromVersionId() == null ? null : t.fromVersionId().toString(), t.toVersionId().toString(),
                         ChangeProposal.RECORDED_BY_SLM));
+            }
+            if (isFirmwareUpdate(cr)) {
+                changes.add(new ChangeProposal.Change(AutonomyPolicySpec.AllowedChange.KEY_FIRMWARE, t.fromVersion(),
+                        t.toVersion(), ChangeProposal.RECORDED_BY_SLM));
             }
             changes.addAll(otherChanges);
             return new ChangeProposal(cr.id(), perTarget.get().action().name(), t.resourceId(), t.serviceInstanceId(),

@@ -87,6 +87,7 @@ public class GatedResourceJobRunner {
             initialDelayString = "${resource-management.production-windows.tick-ms:10000}")
     public void tick() {
         this.dropUnapproved();
+        this.repository.findByFinishedAtIsNotNullAndPayloadRefIsNotNull().forEach(this.gate::deletePayload);
         for (var job : this.repository.findByState(GatedResourceJobState.WAITING)) {
             try {
                 this.process(job);
@@ -233,6 +234,16 @@ public class GatedResourceJobRunner {
             this.repository.save(waitingJob);
             return;
         }
+        final Optional<String> payload;
+        try {
+            payload = this.gate.readPayload(waitingJob);
+        } catch (RuntimeException e) {
+            LOG.warn("Gated job [id='{}'] keeps waiting, its parameters could not be read from Vault ({})",
+                    waitingJob.getId(), e.getClass().getSimpleName());
+            waitingJob.setLastEvaluation("Window open, but the parameters of the job could not be read from Vault");
+            this.repository.save(waitingJob);
+            return;
+        }
         // Claim the job: fails if it was cancelled meanwhile (version of the entity)
         final GatedResourceJob job;
         try {
@@ -242,6 +253,12 @@ public class GatedResourceJobRunner {
             LOG.info("Gated job [id='{}'] changed meanwhile, not started", waitingJob.getId());
             return;
         }
+        // after the claim: a job that was cancelled meanwhile has no payload either
+        if (payload.isEmpty()) {
+            this.gate.finish(job, GatedResourceJobState.FAILED, "The parameters of the job no longer exist");
+            return;
+        }
+        job.setPayload(payload.get());
         try {
             var handler = this.handlers.get(job.getKind());
             if (handler == null) {

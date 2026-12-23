@@ -8,4 +8,6 @@ import java.util.UUID;
 public interface GatedResourceJobJpaRepository extends JpaRepository<GatedResourceJob, UUID> {
 
     List<GatedResourceJob> findByState(GatedResourceJobState state);
+
+    List<GatedResourceJob> findByFinishedAtIsNotNullAndPayloadRefIsNotNull();
 }
